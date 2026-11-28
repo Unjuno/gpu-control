@@ -53,21 +53,20 @@
   rollback with atomic, individually reversible reservations while retaining
   legacy counts as an upgrade baseline, and rejects non-finite or unsafe
   integer metrics before receipt creation. Migration 0044 adds the reservation
-  ledger. Focused OAuth/Colab tests pass 12/12 and migration replay passes;
-  full Sites CI and exact-head review are pending. No production D1 migration
-  occurred.
+  ledger. Focused OAuth/Colab tests pass 12/12 and the full Sites suite passes
+  236/236; build, artifact validation, migration replay and diff checks pass.
+  The fix is pushed at `2e0cc11`; exact-head CI and review are pending. No
+  production D1 migration occurred.
 - `policies/repository-state.yaml` remains `mode: parked` and explicitly keeps
   owner-selected GPU admission disabled. No current claim is made that PR #70
   has been merged, deployed, migrated in hosted D1, or accepted in a new
   ordinary ChatGPT run.
 - GitHub reports PR #70 open and not merged. `main` requires one
-  approving review and approval after the latest push. No approval exists for
-  the current head, so this code has not been merged or deployed. The last
-  completed regular review covers `593fa20`; its Colab cleanup finding and a
-  cancellation recovery finding have source fixes at `487ad1b`. Security
-  review of `617c6c5` reported a P3 OAuth storage-growth issue; its A28 source
-  fix and migration are local and not yet pushed. No clean review result exists
-  for the latest code.
+  approving review from someone other than the latest pusher. No approval
+  exists for the current head, so this code has not been merged or deployed.
+  The latest code batch is `2e0cc11`; it includes fixes for the OAuth quota
+  rollback and Colab non-finite-metrics findings from review of `b3b59d7`.
+  Exact-head CI and re-review are pending.
 - The D1 source tree includes migrations through `0044_mcp_oauth_authorization_reservations.sql`;
   the deployed D1 migration level has not been re-verified. Colab admission
   defaults closed and the exact-submit positive-CU attestation is persisted;
