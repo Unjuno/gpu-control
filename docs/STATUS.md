@@ -23,7 +23,8 @@
   not deployed. Production owner-selected execution is not yet accepted.
 - The current source candidate is [PR #70](https://github.com/Unjuno/gpu-control/pull/70),
   branch `codex/owner-training-workloads`, head
-  `742d1d950c641e00e3a0075804227d9bed28b814`. It adds owner-selected GitHub
+  `98a4152338819df7006e0058fece88b93e7e9028` (a docs-only update over code
+  head `742d1d950c641e00e3a0075804227d9bed28b814`). It adds owner-selected GitHub
   source planning and strict experiment manifest/lock checks for Modal, plus a
   hosted Colab MCP route with owner-scoped Google OAuth, operation journaling,
   artifact verification and run-owned cleanup. Fixed RunPod/Kaggle/Hugging Face
@@ -38,12 +39,14 @@
 - Local validation at `742d1d9`: focused OAuth tests 9/9, full Sites Worker
   suite 239/239, acyclic Worker graph across 86 modules, Worker build, artifact
   validation and `git diff --check` pass. All 7 exact-head GitHub Actions checks
-  pass. No hosted D1 migration, Site deployment, provider configuration,
-  credential operation or experiment was performed.
+  passed on `742d1d9`; checks for the docs-only PR head `98a4152` are queued.
+  No hosted D1 migration, Site deployment, provider configuration, credential
+  operation or experiment was performed.
 - GitHub reports the PR open, mergeable, and not merged. The dedicated Codex
   Security diff-scan connector rejected the managed worktree before creating a
   scan; this is not a no-findings result. An exact-head Security Review was
-  requested in PR discussion and is pending. The protected `main` branch
+  requested against code head `742d1d9`; the latest `98a4152` commit changes
+  documentation only and needs a refreshed exact-head review. The protected `main` branch
   requires an approving review from someone other than the latest pusher;
   automated Codex comments do not satisfy that rule. Exact-head CI passes, but
   the required independent approval is still missing. The PR is not deployed,
