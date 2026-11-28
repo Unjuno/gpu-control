@@ -1,15 +1,10 @@
 import { sha256Bytes, sha256Hex as sha256 } from "./sha256.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
+import { decodeBase64Url, encodeBase64Url } from "./base64url.js";
 
 const API_ORIGIN = "https://api.github.com";
 const API_VERSION = "2022-11-28";
 const INSTALL_STATE_TTL_SECONDS = 600;
-
-function base64Url(bytes) {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
-}
 
 function utf8(value) {
   return new TextEncoder().encode(value);
@@ -97,8 +92,8 @@ export function githubAppOwnerConnectionConfigured(env) {
 
 export async function createGithubAppJwt(env, now = Math.floor(Date.now() / 1000)) {
   if (!githubAppConfigured(env) || !Number.isSafeInteger(now)) throw new Error("GITHUB_APP_NOT_CONFIGURED");
-  const header = base64Url(utf8(JSON.stringify({ alg: "RS256", typ: "JWT" })));
-  const payload = base64Url(utf8(JSON.stringify({ iss: env.GITHUB_APP_ID, iat: now - 60, exp: now + 540 })));
+  const header = encodeBase64Url(utf8(JSON.stringify({ alg: "RS256", typ: "JWT" })));
+  const payload = encodeBase64Url(utf8(JSON.stringify({ iss: env.GITHUB_APP_ID, iat: now - 60, exp: now + 540 })));
   const unsigned = `${header}.${payload}`;
   let key;
   try {
@@ -108,7 +103,7 @@ export async function createGithubAppJwt(env, now = Math.floor(Date.now() / 1000
     throw new Error("GITHUB_APP_NOT_CONFIGURED");
   }
   const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, utf8(unsigned));
-  return `${unsigned}.${base64Url(new Uint8Array(signature))}`;
+  return `${unsigned}.${encodeBase64Url(new Uint8Array(signature))}`;
 }
 
 function randomHex(bytes = 32) {
@@ -117,13 +112,11 @@ function randomHex(bytes = 32) {
 }
 
 function randomBase64Url(bytes = 32) {
-  return base64Url(crypto.getRandomValues(new Uint8Array(bytes)));
+  return encodeBase64Url(crypto.getRandomValues(new Uint8Array(bytes)));
 }
 
 function fromBase64Url(value, errorCode) {
-  if (typeof value !== "string" || !/^[A-Za-z0-9_-]+$/.test(value)) throw new Error(errorCode);
-  const base64 = value.replaceAll("-", "+").replaceAll("_", "/");
-  try { return Uint8Array.from(atob(base64 + "=".repeat((4 - base64.length % 4) % 4)), (char) => char.charCodeAt(0)); }
+  try { return decodeBase64Url(value); }
   catch { throw new Error(errorCode); }
 }
 
@@ -147,7 +140,7 @@ async function sealGithubUserToken(env, owner, githubUserId, tokenType, token) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv,
     additionalData: githubTokenAad(owner, githubUserId, tokenType), tagLength: 128 }, key, utf8(token));
-  return { iv: base64Url(iv), ciphertext: base64Url(new Uint8Array(ciphertext)) };
+  return { iv: encodeBase64Url(iv), ciphertext: encodeBase64Url(new Uint8Array(ciphertext)) };
 }
 
 async function openGithubUserToken(env, owner, githubUserId, tokenType, row) {
@@ -165,7 +158,7 @@ async function openGithubUserToken(env, owner, githubUserId, tokenType, row) {
 }
 
 async function pkceChallenge(verifier) {
-  return base64Url(await sha256Bytes(utf8(verifier)));
+  return encodeBase64Url(await sha256Bytes(utf8(verifier)));
 }
 
 export async function createGithubInstallationUrl(db, owner, appSlug, now = Math.floor(Date.now() / 1000)) {

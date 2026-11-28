@@ -18,6 +18,15 @@ const duplicateCanonicalJsonFixtures = workerTestFiles.filter((file) =>
 assert.deepEqual(duplicateCanonicalJsonFixtures, [],
   "Worker tests must import canonical_json.js instead of defining local canonical serializers");
 
+// OAuth token, PKCE, and encrypted-state values use the same URL-safe byte
+// encoding. Keep its alphabet/padding rules in one leaf implementation.
+const base64UrlCodec = join(workerRoot, "base64url.js");
+const duplicateBase64UrlCodecs = workerFiles.filter((file) => file !== base64UrlCodec &&
+  /replaceAll\("\+", "-"\)\.replaceAll\("\/", "_"\)|replaceAll\("-", "\+"\)\.replaceAll\("_", "\/"\)/
+    .test(readFileSync(file, "utf8")));
+assert.deepEqual(duplicateBase64UrlCodecs, [],
+  "Worker modules must use base64url.js instead of duplicating base64url alphabet conversion");
+
 // ChatGPT's identity header and allowlist are interpreted only in the request
 // authentication boundary. Other modules may ask its exported helpers, but
 // must not read the raw identity header or allowlist.

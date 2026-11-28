@@ -1,5 +1,6 @@
 import { githubAppOAuthConfigured, readGithubOAuthIdentity } from "./github_app_connection.js";
 import { sha256Bytes, sha256Hex as sha256 } from "./sha256.js";
+import { encodeBase64Url } from "./base64url.js";
 
 const READ_SCOPE = "experiments:read";
 const EXECUTE_SCOPE = "experiments:execute";
@@ -8,14 +9,8 @@ const CODE_TTL_SECONDS = 120;
 const ACCESS_TTL_SECONDS = 900;
 const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
 
-function bytesToBase64Url(bytes) {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
-}
-
 function randomBase64Url(length = 32) {
-  return bytesToBase64Url(crypto.getRandomValues(new Uint8Array(length)));
+  return encodeBase64Url(crypto.getRandomValues(new Uint8Array(length)));
 }
 
 function randomHex(length = 16) {
@@ -24,7 +19,7 @@ function randomHex(length = 16) {
 }
 
 async function pkceChallenge(verifier) {
-  return bytesToBase64Url(await sha256Bytes(verifier));
+  return encodeBase64Url(await sha256Bytes(verifier));
 }
 
 function validOrigin(origin) {

@@ -1,5 +1,6 @@
 import { sha256Bytes, sha256Hex as sha256 } from "./sha256.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
+import { decodeBase64Url, encodeBase64Url } from "./base64url.js";
 
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -11,22 +12,15 @@ const CONNECTION_TTL_SECONDS = 600;
 const MAX_GOOGLE_RESPONSE_BYTES = 16 * 1024;
 
 const utf8 = (value) => new TextEncoder().encode(value);
-const base64Url = (bytes) => {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
-};
 function fromBase64Url(value) {
-  if (typeof value !== "string" || !/^[A-Za-z0-9_-]+$/.test(value)) throw new Error("GOOGLE_COLAB_CRYPTO_NOT_CONFIGURED");
-  const base64 = value.replaceAll("-", "+").replaceAll("_", "/");
-  try { return Uint8Array.from(atob(base64 + "=".repeat((4 - base64.length % 4) % 4)), (char) => char.charCodeAt(0)); }
+  try { return decodeBase64Url(value); }
   catch { throw new Error("GOOGLE_COLAB_CRYPTO_NOT_CONFIGURED"); }
 }
 function randomHex(bytes = 32) {
   return [...crypto.getRandomValues(new Uint8Array(bytes))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
-function randomBase64Url(bytes = 32) { return base64Url(crypto.getRandomValues(new Uint8Array(bytes))); }
-async function pkceChallenge(verifier) { return base64Url(await sha256Bytes(utf8(verifier))); }
+function randomBase64Url(bytes = 32) { return encodeBase64Url(crypto.getRandomValues(new Uint8Array(bytes))); }
+async function pkceChallenge(verifier) { return encodeBase64Url(await sha256Bytes(utf8(verifier))); }
 function validOwner(owner) { return typeof owner === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$/.test(owner); }
 function validText(value, min = 1, max = 512) { return typeof value === "string" && value.length >= min && value.length <= max; }
 
@@ -70,7 +64,7 @@ async function encryptRefreshToken(env, token) {
   const key = await encryptionKey(env);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv, tagLength: 128 }, key, utf8(token));
-  return { ciphertext: base64Url(new Uint8Array(encrypted)), iv: base64Url(iv) };
+  return { ciphertext: encodeBase64Url(new Uint8Array(encrypted)), iv: encodeBase64Url(iv) };
 }
 
 async function decryptRefreshToken(env, row) {
@@ -100,7 +94,7 @@ export async function encryptGoogleColabOperationData(env, owner, runId, fingerp
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: colabOperationAad(owner, runId, fingerprint), tagLength: 128 },
     key, utf8(serialized));
-  return { ciphertext: base64Url(new Uint8Array(ciphertext)), iv: base64Url(iv) };
+  return { ciphertext: encodeBase64Url(new Uint8Array(ciphertext)), iv: encodeBase64Url(iv) };
 }
 
 /** Decrypt only when the ciphertext is still bound to its original run owner. */

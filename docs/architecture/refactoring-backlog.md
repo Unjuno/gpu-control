@@ -160,6 +160,11 @@ acceptance.
   release capacity and abandoned requests expire after ten minutes. Migrations
   `0043` and `0044` are superseded in this candidate; verify the forward path
   before production.
+- **A33 — Give owner OAuth protocols one Base64URL byte codec:** completed in
+  this source candidate. GitHub App OAuth, MCP OAuth and Colab connection use
+  `worker/base64url.js` for the shared alphabet/padding contract. Domain
+  modules keep their protocol validation and public errors; an architecture
+  guard prevents inline alphabet-conversion copies from returning.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations

@@ -108,6 +108,9 @@ owns the read-only provider/workload capability projection and derives common
 workload metadata from the generated workload registry and provider route
 catalog; `provider_budget_policy.js` owns the D1-backed budget projection and atomic provider reservation checks;
 and `github_tools.js` owns owner-scoped GitHub MCP operations.
+The GitHub App, external MCP OAuth and Google Colab connection share
+`worker/base64url.js` for byte encoding and decoding; protocol modules retain
+their own input bounds and domain error mapping.
 
 Python core plan, workload, capability, lifecycle, and result fingerprints use
 `src/gpu_control/canonical_json.py` as their single serialization/digest

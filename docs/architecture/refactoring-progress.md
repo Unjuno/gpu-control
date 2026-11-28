@@ -5,6 +5,27 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A33: give OAuth flows one Base64URL codec
+
+**Finding:** GitHub App OAuth, MCP OAuth and Google Colab connection each
+implemented the same unpadded Base64URL byte encoder. GitHub and Colab also
+duplicated strict alphabet decoding. A change to token, PKCE or encrypted-state
+encoding could therefore drift across authentication protocols.
+
+**Change:** `worker/base64url.js` is now the single encoder/decoder for unpadded
+RFC 4648 Base64URL bytes. GitHub and Colab adapters map codec failures to their
+existing domain errors; token format, owner binding, encryption AAD, OAuth
+state transitions and persisted encodings remain in their original owners.
+Added unit coverage for round trips, URL-safe alphabet, padding and malformed
+input. The architecture guard rejects reintroduced inline Base64URL alphabet
+conversion.
+
+**Validation:** full Sites Worker suite passes (239); focused GitHub/MCP OAuth,
+Colab and codec tests pass (31); Worker architecture guard passes with an
+acyclic graph of 86 runtime modules; registry freshness, Worker build, Site
+artifact validation and `git diff --check` pass. No schema, persisted format,
+credential, provider, admission or deployment state changed.
+
 ## 2026-11-29 — A0/A1: record the live ChatGPT tool-schema drift
 
 **Finding:** the authenticated ChatGPT plugin's current tool declarations still
