@@ -11,11 +11,12 @@ provider accounts, deploy production, or remove externally used interfaces.
 Current mode is `parked` in `policies/repository-state.yaml`.
 
 The agent-facing MCP surface is intended to work from ordinary ChatGPT/Work
-and compatible external MCP clients. This is a product requirement, not proof
-that every client has been connected or that the current source candidate is
-deployed. Keep client compatibility, owner authentication, run discovery,
-budget/admission boundaries, and lifecycle evidence explicit in release
-acceptance.
+and compatible external MCP clients. Sites v95 is deployed and the owner read
+path succeeds, but owner-selected execution remains blocked by missing GitHub
+App and Modal adapter configuration. Public Site visibility is separate from
+MCP authority: anonymous MCP access returned HTTP 401. Keep client
+compatibility, owner authentication, run discovery, budget/admission
+boundaries, and lifecycle evidence explicit in release acceptance.
 
 ## Ordering principles
 
@@ -150,10 +151,11 @@ acceptance.
 - **A30 — Keep empty Colab outputs from stranding cleanup:** completed in this
   source candidate. The generated runner excludes zero-byte artifacts and
   verifies the receipt with the production parser.
-- **A31 — Verify the public Site owner identity boundary:** an anonymous POST
-  forging the configured owner ID returned 401. This is useful boundary
-  evidence, but a denial from a genuinely separate signed-in ChatGPT account
-  and revocation behavior remain unverified.
+- **A31 — Verify the public Site owner identity boundary:** Sites v95 remains
+  publicly viewable; an unauthenticated MCP `tools/list` POST returned 401,
+  while owner capabilities reports one configured owner and authorizes the
+  connected owner. This verifies the anonymous boundary, not denial from a
+  genuinely separate signed-in ChatGPT account or owner revocation.
 - **A32 — Bound outstanding public OAuth consent work:** completed in this
   source candidate. Migration `0045` replaces persistent daily counters with
   atomic limits on unconsumed, unexpired consent requests; completed requests
@@ -194,25 +196,24 @@ acceptance.
 
 ### A0. Reconcile branch, review, deployment and provider acceptance
 
-- **Evidence:** PR #70 is the active source candidate. Its head, diff size,
-  mergeability and check/review state change on every push. Refresh them from
-  GitHub immediately before release claims; this backlog is not the authority
-  for transient CI state. The PR remains separate from deployment and
-  provider acceptance. Repository mode remains `parked`; owner-training
-  admission and live D1 remain unchanged. Source, CI, review, migration and
-  deployment evidence must be reported as separate facts.
+- **Evidence:** PR #70 is merged at `7c4ea0b`; Sites v95 is deployed, while the
+  live owner-selected route remains blocked by `GITHUB_APP_NOT_CONFIGURED` and
+  unready/closed Modal adapter gates. Refresh GitHub and provider state before
+  release claims; this backlog is not the authority for transient CI or
+  deployment state. Repository mode remains `parked`. Source, CI, security
+  review, migration, deployment, owner authentication and provider readiness
+  are separate facts.
 - **Work:** maintain a compact release record that separately names source
   head, merge SHA, Sites deployment/version, applied D1 migration, live tool
   schema, provider configuration, and exact end-to-end acceptance run.
-- **Current agent-first invariant:** a user describes the experiment in a
-  compatible MCP client; the agent resolves authorized source and compatible
-  external GPU, carries IDs/provider details internally, and returns verified
-  result and cleanup. ChatGPT chat/Work is an important client, not a product
-  boundary. Modal and Google Colab have owner-selected source paths in the
-  PR #70 candidate; Colab's source now connects prepare/submit/status/cancel/
-  artifact/reconcile through the shared MCP ledger. Neither source status nor
-  local tests prove deployed readiness or a live run. RunPod arbitrary-source
-  follows after Colab; Kaggle/Hugging Face remain fixed-workload routes.
+- **Current agent-first invariant:** the owner describes the experiment in
+  ChatGPT chat/Work; the agent resolves owner-authorized source and an actually
+  ready external GPU, carries IDs/provider details internally, and returns
+  verified result and cleanup. Public Site visibility does not grant another
+  person use of the owner's credentials or budget. Modal and Colab have
+  owner-selected source paths in merged/deployed source, but account and
+  provider readiness remain separate. RunPod arbitrary-source follows after
+  Colab; Kaggle/Hugging Face remain fixed-workload routes.
 - **Done when:** no current-state document promotes PR source or old canaries
   into present-day deployed capability; the first-run ChatGPT prompt names
   actual available actions and blockers.
@@ -237,12 +238,11 @@ acceptance.
   hard `$1.00` Sites monthly maximum. It is not a signed live billing API
   attestation; release remains blocked until account-side limit and evidence
   are verified.
-- **Remaining:** independent security review, migration/deploy, production
-  settings, admission, and a real ChatGPT end-to-end GPU lifecycle remain
-  unverified. Current PR head, implementation commit, and exact-head CI are
-  maintained in [Project status](../STATUS.md); do not copy transient SHA or
-  check state into this task pool. Source/tests do not close product
-  acceptance.
+- **Remaining:** least-privilege GitHub App setup and selected-repository
+  binding, Modal profile/budget readiness, separate-account denial, exact-head
+  security review, and a real ChatGPT end-to-end GPU lifecycle. Keep admission
+  closed until those gates and the parked repository policy permit a bounded
+  run. Source/tests do not close product acceptance.
 - **Work:** from a request such as “try training this repository,” discover
   repositories selected in the owner's GitHub App, pin the current default
   commit, inspect the contract, and select only a currently compatible and
