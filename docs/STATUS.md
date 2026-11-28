@@ -3,10 +3,9 @@
 ## Source/release checkpoint — 2026-11-29
 
 - The current source candidate is [PR #70](https://github.com/Unjuno/gpu-control/pull/70),
-  branch `codex/owner-training-workloads`, exact head
-  `4a3abe3ab00278a2f986df588222564d5e413f46`. GitHub is the live authority
-  for PR head, review and exact-head CI; architecture documents record fixed
-  source checkpoints. All exact-head GitHub checks pass (Project bridge,
+  branch `codex/owner-training-workloads`. GitHub is the live authority for PR
+  head, review and exact-head CI; architecture documents record fixed source
+  checkpoints. All exact-head GitHub checks pass (Project bridge,
   Python 3.11–3.13, Sites Worker/D1, trusted reference container, and Gateway).
   The full Modal adapter suite also passes locally.
 - The candidate implements owner-selected GitHub source selection, immutable
@@ -28,9 +27,10 @@
   ordinary ChatGPT run.
 - GitHub reports PR #70 open and blocked on review. `main` requires one
   approving review and approval after the latest push. No approval exists for
-  the current head, so this code has not been merged or deployed. The latest
-  automated review request is pending; prior review threads for the reported
-  cancellation, uncertain-result, and output-buffering defects are resolved.
+  the current head, so this code has not been merged or deployed. Codex's latest
+  automated review comment found no major issues, but it is not an approving
+  review. Prior review threads for the reported cancellation, uncertain-result,
+  and output-buffering defects are resolved.
 - The D1 source tree includes migrations through `0039_colab_positive_cu_attestation.sql`;
   the deployed D1 migration level has not been re-verified. Colab admission
   defaults closed and the exact-submit positive-CU attestation is persisted;
