@@ -23,14 +23,14 @@
   not deployed. Production owner-selected execution is not yet accepted.
 - The current source candidate is [PR #70](https://github.com/Unjuno/gpu-control/pull/70),
   branch `codex/owner-training-workloads`. Its latest runtime-code head is
-  the A36 OAuth destination disclosure batch. Query GitHub for the exact
+  A36 OAuth destination disclosure (`344e181`). Query GitHub for the exact
   current branch tip and live check/review state. The candidate adds
-  owner-selected GitHub
-  source planning and strict experiment manifest/lock checks for Modal, plus a
-  hosted Colab MCP route with owner-scoped Google OAuth, operation journaling,
-  artifact verification and run-owned cleanup. Fixed RunPod/Kaggle/Hugging Face
-  workload routes do not imply arbitrary repository support. Colab's direct
-  CLI remains separate from the shared Site run ledger.
+  owner-selected GitHub source planning and strict experiment manifest/lock
+  checks for Modal, plus a hosted Colab MCP route with owner-scoped Google
+  OAuth, operation journaling, artifact verification and run-owned cleanup.
+  Fixed RunPod/Kaggle/Hugging Face workload routes do not imply arbitrary
+  repository support. Colab's direct CLI remains separate from the shared Site
+  run ledger.
 - The latest OAuth correction replaces daily cumulative allowance counters
   with atomic caps on outstanding requests only: 20 per hashed edge IP, 50 per
   OAuth client, and 200 total. Completed requests release capacity immediately;
@@ -40,19 +40,19 @@
 - Local validation after A36: focused OAuth tests 9/9, full Sites Worker suite
   239/239, acyclic Worker graph across 86 modules, Worker build, artifact
   validation and `git diff --check` pass. All 7 GitHub Actions checks passed on
-  the immediately preceding code-only parent before A36; exact-head checks for
-  A36 are live GitHub state and must pass before release. No hosted D1
-  migration, Site deployment, provider configuration, credential operation or
-  experiment was performed.
+  exact runtime-code head `344e181`. Regular Codex review reported no major
+  issues on that head. No hosted D1 migration, Site deployment, provider
+  configuration, credential operation or experiment was performed.
 - GitHub reports the PR open, mergeable, and not merged. The dedicated Codex
   Security diff-scan connector rejected the managed worktree before creating a
-  scan; this is not a no-findings result. An exact-head Security Review was
-  Security Review identified a P2 OAuth destination disclosure issue; A36 adds
-  a fix and requires fresh exact-head security review. The protected `main` branch
-  requires an approving review from someone other than the latest pusher;
-  automated Codex comments do not satisfy that rule. Exact-head CI passes, but
-  the required independent approval is still missing. The PR is not deployed,
-  so its changes do not yet enable owner-selected model training in ChatGPT.
+  scan; this is not a no-findings result. Security Review identified a P2 OAuth
+  destination disclosure issue on the parent; A36 displays the unverified
+  destination, adds an attacker-domain regression, and resolves that finding
+  thread. A fresh exact-head Security Review is pending. The protected `main`
+  branch requires an approving review from someone other than the latest
+  pusher; automated Codex comments do not satisfy that rule. The PR is not
+  deployed, so its changes do not yet enable owner-selected model training in
+  ChatGPT.
 - For module ownership, duplicated contracts, state authority and remaining
   refactoring work, see [the repository architecture map](architecture/repository-map.md)
   and [the prioritized backlog](architecture/refactoring-backlog.md).
