@@ -64,16 +64,6 @@ function oauthJson(value, status = 200) {
   } });
 }
 
-function html(value, status = 200, headers = {}) {
-  return new Response(value, { status, headers: { "content-type": "text/html; charset=utf-8",
-    "cache-control": "no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
-    "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", ...headers } });
-}
-
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[character]);
-}
-
 export function mcpProtectedResourceMetadata(origin) {
   return { resource: canonicalResource(origin), authorization_servers: [origin], bearer_methods_supported: ["header"],
     scopes_supported: [READ_SCOPE, EXECUTE_SCOPE] };
@@ -196,9 +186,7 @@ export async function createMcpOAuthConsent(db, params, origin, remoteAddress,
     }
     throw new Error("MCP_OAUTH_AUTHORIZATION_STORAGE_UNAVAILABLE");
   }
-  const scopeLabels = scopes.map((scope) => scope === READ_SCOPE ? "実験と結果の閲覧" : "実験計画の作成と実行操作");
-  const page = `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GPU Controlへの接続</title><main style="font:16px/1.6 system-ui,sans-serif;max-width:640px;margin:3rem auto;padding:1.5rem;border:1px solid #ddd;border-radius:12px"><h1>GPU Controlへの接続</h1><p><strong>${escapeHtml(client.client_name)}</strong> がGPU Controlに接続しようとしています。</p><p>許可する操作:</p><ul>${scopeLabels.map((label) => `<li>${escapeHtml(label)}</li>`).join("")}</ul><p>この許可だけでprovider設定や実験が変更されることはありません。実験の実行には、GPU Controlの個別plan・予算・admissionルールが引き続き適用されます。</p><form method="post" action="/oauth/authorize"><input type="hidden" name="csrf" value="${csrf}"><button type="submit" style="font:inherit;padding:.75rem 1rem">GitHubで本人確認して接続</button></form></main></html>`;
-  return { response: html(page, 200, { "set-cookie": `__Host-gpu-control-mcp-consent=${csrf}; Max-Age=${AUTHORIZATION_TTL_SECONDS}; Path=/; Secure; HttpOnly; SameSite=Lax` }) };
+  return { client_name: client.client_name, scopes, csrf, expires_in: AUTHORIZATION_TTL_SECONDS };
 }
 
 export async function beginMcpOAuthGitHubLogin(db, csrf, env, now = Math.floor(Date.now() / 1000)) {

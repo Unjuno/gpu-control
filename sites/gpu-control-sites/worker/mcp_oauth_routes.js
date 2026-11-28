@@ -36,7 +36,16 @@ export function createMcpOAuthRoutes({ htmlPage, escapeHtml }) {
           scope: getOne("scope"), state: getOne("state"), code_challenge: getOne("code_challenge"),
           code_challenge_method: getOne("code_challenge_method"), resource: getOne("resource"),
         }, url.origin, request.headers.get("cf-connecting-ip"));
-        return consent.response;
+        const scopeLabels = consent.scopes.map((scope) => scope === "experiments:read"
+          ? "実験と結果の閲覧" : "実験計画の作成と実行操作");
+        const content = `<p><strong>${escapeHtml(consent.client_name)}</strong> がGPU Controlに接続しようとしています。</p>
+          <p>許可する操作:</p><ul>${scopeLabels.map((label) => `<li>${escapeHtml(label)}</li>`).join("")}</ul>
+          <p>この許可だけでprovider設定や実験が変更されることはありません。実験の実行には、GPU Controlの個別plan・予算・admissionルールが引き続き適用されます。</p>
+          <form method="post" action="/oauth/authorize"><input type="hidden" name="csrf" value="${escapeHtml(consent.csrf)}">
+          <button type="submit">GitHubで本人確認して接続</button></form>`;
+        const response = htmlPage("GPU Controlへの接続", content);
+        response.headers.append("set-cookie", `__Host-gpu-control-mcp-consent=${consent.csrf}; Max-Age=${consent.expires_in}; Path=/; Secure; HttpOnly; SameSite=Lax`);
+        return response;
       } catch (error) {
         const message = mcpOAuthError(error);
         const status = message === "MCP_OAUTH_AUTHORIZATION_RATE_LIMITED" ? 429

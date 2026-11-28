@@ -165,6 +165,11 @@ acceptance.
   `worker/base64url.js` for the shared alphabet/padding contract. Domain
   modules keep their protocol validation and public errors; an architecture
   guard prevents inline alphabet-conversion copies from returning.
+- **A34 — Keep MCP OAuth presentation in the shared route boundary:**
+  completed in this source candidate. OAuth state/domain code returns consent
+  data; `mcp_oauth_routes.js` renders it with the Worker's shared HTML renderer
+  so CSP, frame, cache and content-type policy have one owner. Escaping and the
+  one-time CSRF cookie remain explicit at the HTTP boundary.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations

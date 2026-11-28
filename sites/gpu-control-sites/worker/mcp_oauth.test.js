@@ -76,7 +76,7 @@ async function authorizeClientForLinkedOwner(db, client, at) {
     scope: "experiments:read", state: "client-state", code_challenge: await challenge(verifier),
     code_challenge_method: "S256", resource };
   const consent = await createMcpOAuthConsent(db, auth, origin, "192.0.2.1", at);
-  const csrf = (await consent.response.text()).match(/name="csrf" value="([A-Za-z0-9_-]{43})"/)?.[1];
+  const csrf = consent.csrf;
   assert.ok(csrf);
   const login = await beginMcpOAuthGitHubLogin(db, csrf, { GITHUB_APP_ID: "1", GITHUB_APP_SLUG: "gpu-control",
     GITHUB_APP_PRIVATE_KEY: "configured", GITHUB_APP_CLIENT_ID: "github-client",
@@ -109,7 +109,7 @@ test("Sites HTTP exposes OAuth discovery, public-client registration and owner c
     const registered = await worker.fetch(new Request(`${origin}/oauth/register`, {
       method: "POST",
       headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10" },
-      body: JSON.stringify({ client_name: "Example chat client", redirect_uris: [callback] }),
+      body: JSON.stringify({ client_name: "Example <img src=x> chat client", redirect_uris: [callback] }),
     }), env);
     assert.equal(registered.status, 201);
     const client = await registered.json();
@@ -125,7 +125,11 @@ test("Sites HTTP exposes OAuth discovery, public-client registration and owner c
     }), env);
     assert.equal(consent.status, 200);
     assert.match(consent.headers.get("set-cookie"), /__Host-gpu-control-mcp-consent=/);
-    assert.match(await consent.text(), /Example chat client/);
+    assert.match(consent.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+    assert.equal(consent.headers.get("x-frame-options"), "DENY");
+    const consentHtml = await consent.text();
+    assert.match(consentHtml, /Example &lt;img src=x&gt; chat client/);
+    assert.doesNotMatch(consentHtml, /Example <img src=x> chat client/);
 
     for (let index = 1; index < 20; index += 1) {
       const allowed = await worker.fetch(new Request(authorizationUrl, {
@@ -192,12 +196,12 @@ test("OAuth capacity is released as soon as consent is consumed or expires", asy
 
     db.sqlite.prepare("UPDATE mcp_oauth_authorization_requests SET consumed_at=?").run(now);
     const consumedCapacity = await createConsent(db, clientId, "after-consumption", "192.0.2.77");
-    assert.equal(consumedCapacity.response.status, 200);
+    assert.ok(consumedCapacity.csrf);
     assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS count FROM mcp_oauth_authorization_requests")
       .get().count, 1, "consumed records are pruned before the next authorization");
 
     const expiredCapacity = await createConsent(db, clientId, "after-expiry", "192.0.2.77", now + 601);
-    assert.equal(expiredCapacity.response.status, 200);
+    assert.ok(expiredCapacity.csrf);
     assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS count FROM mcp_oauth_authorization_requests")
       .get().count, 1, "expired records are pruned and do not consume capacity");
   } finally { db.sqlite.close(); }
@@ -296,8 +300,9 @@ test("MCP OAuth authorizes one linked owner, binds audience, rotates refresh tok
       scope: "experiments:read experiments:execute", state: "client-state", code_challenge: await challenge(verifier),
       code_challenge_method: "S256", resource };
     const consent = await createMcpOAuthConsent(db, auth, origin, "192.0.2.20", now);
-    assert.match(consent.response.headers.get("content-security-policy"), /frame-ancestors 'none'/);
-    const csrf = (await consent.response.text()).match(/name="csrf" value="([A-Za-z0-9_-]{43})"/)?.[1];
+    assert.deepEqual(consent.scopes, ["experiments:execute", "experiments:read"]);
+    assert.equal(consent.expires_in, 600);
+    const csrf = consent.csrf;
     assert.ok(csrf);
     const login = await beginMcpOAuthGitHubLogin(db, csrf, { GITHUB_APP_ID: "1", GITHUB_APP_SLUG: "gpu-control",
       GITHUB_APP_PRIVATE_KEY: "configured", GITHUB_APP_CLIENT_ID: "github-client",
@@ -354,7 +359,7 @@ test("MCP OAuth rejects unregistered redirects, insecure remote redirects, dupli
       "192.0.2.2", now),
       /MCP_OAUTH_REDIRECT_URI_INVALID/);
     const consent = await createMcpOAuthConsent(db, base, origin, "192.0.2.2", now);
-    const csrf = (await consent.response.text()).match(/name="csrf" value="([A-Za-z0-9_-]{43})"/)?.[1];
+    const csrf = consent.csrf;
     const login = await beginMcpOAuthGitHubLogin(db, csrf, { GITHUB_APP_ID: "1", GITHUB_APP_SLUG: "gpu-control",
       GITHUB_APP_PRIVATE_KEY: "configured", GITHUB_APP_CLIENT_ID: "github-client",
       GITHUB_APP_CLIENT_SECRET: "x".repeat(20), GITHUB_APP_OAUTH_CALLBACK_URL: `${origin}/github/oauth/callback` }, now);

@@ -5,6 +5,26 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A34: render MCP OAuth consent through the shared Site boundary
+
+**Finding:** `mcp_oauth.js` owned both OAuth authorization state and a private
+HTML renderer/escape helper, while `index.js` already provided the common Site
+renderer with CSP, frame, cache and content-type headers. The second rendering
+path could drift on security headers and duplicated presentation behavior in
+the domain module.
+
+**Change:** consent creation now returns a bounded view model (client name,
+validated scopes, CSRF value and expiry). `mcp_oauth_routes.js` renders the
+view through the common HTML renderer, escapes dynamic content, and attaches
+the same short-lived HttpOnly/Secure/SameSite consent cookie. OAuth protocol,
+scope, storage and authorization semantics are unchanged.
+
+**Validation:** all 239 Sites Worker tests pass, including hostile client-name
+escaping, CSP and X-Frame-Options assertions; the Worker dependency graph is
+acyclic across 86 runtime modules; registry freshness, Worker build, artifact
+validation and `git diff --check` pass. No credentials, providers, admission,
+deployment, or live run state changed.
+
 ## 2026-11-29 — A33: give OAuth flows one Base64URL codec
 
 **Finding:** GitHub App OAuth, MCP OAuth and Google Colab connection each

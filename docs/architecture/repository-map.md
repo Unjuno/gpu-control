@@ -72,7 +72,9 @@ MCP clients—discovery, dynamic client registration, consent, token exchange,
 and revocation—is composed through `worker/mcp_oauth_routes.js`. GitHub setup
 and the shared callback that proves GitHub identity for both GitHub App and
 MCP-client connections live in `worker/github_oauth_routes.js`. These route
-modules reuse the Worker's shared request-body parsers and HTML renderer.
+modules reuse the Worker's shared request-body parsers and HTML renderer. MCP
+OAuth domain code returns consent view data only; the route owns HTML escaping,
+the one-time consent cookie, and common rendering/security headers.
 
 ## Module dependency graph
 
