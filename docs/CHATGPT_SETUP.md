@@ -105,6 +105,38 @@ owner_selected_trainingのready_to_prepareとblockerを報告してください�
 推測で追加しないでください。
 ```
 
+Before asking ChatGPT to start a run, require the live
+`experiment_capabilities` response to show that exact provider and workload as
+enabled and unblocked. For owner-selected source training, require
+`owner_selected_training.ready_to_prepare=true` and a successful
+`training_preview` or `training_prepare` for the requested source. A registered
+source with `executable=false`, `pending_review`, closed admission, or a missing
+execution profile cannot be run. Do not substitute a fixed demo workload or a
+different provider. A user request can authorize one exact plan's submit, but
+cannot override authentication, budget, admission, or release gates.
+
+### Quick start from an ordinary ChatGPT conversation
+
+Attach **GPU Control — ChatGPT実験管理** to the conversation, then ask:
+
+```text
+GPU Controlのexperiment_capabilitiesを確認して、今このアカウントで実行可能な
+GPU workloadと、私のGitHubソースからの学習機能の状態を教えてください。
+まだ実験は開始しないでください。
+```
+
+For a run, state the goal, GitHub repository if applicable, and that you want
+the agent to execute it. The agent should choose from live capabilities, keep
+plan/run IDs internally, and carry the instruction through prepare, submit,
+monitoring, result verification, and cleanup. If the route is disabled, it must
+report that blocker directly. Never paste provider API keys into chat.
+
+Public visibility does not grant public execution access. Execution must be
+bound to your authenticated ChatGPT identity; provider credentials and budgets
+remain server-side. The current candidate still needs its protected release
+gates and live identity-isolation verification before owner-selected training
+can be described as available.
+
 For a real run, name a registered workload or, when the current capabilities
 advertise `owner_selected_training.ready_to_prepare=true`, give ChatGPT the
 GitHub repository to use. The agent should keep registration/run IDs and retry

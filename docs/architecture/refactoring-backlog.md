@@ -139,15 +139,34 @@ acceptance.
   proceeds. Focused and full local validation passed; code is pushed at
   `487ad1b`, with exact-head CI and review pending. No live provider action
   occurred.
-- **A28 — Bound unauthenticated OAuth authorization state:** implemented in
-  the current local batch. Atomic daily IP/client/global counters cap consent
-  request creation and a new D1 table prunes after expiry. Focused tests cover
-  each quota and rejected-row behavior. Exact-head CI and security re-review
-  remain pending; production D1 is untouched.
-- **Next:** continue identifying duplicated ownership at provider boundaries
-  and split oversized composition modules only where a stable contract and
-  clear behavior owner can be established. Do not merge or collapse distinct
-  authorization, budget, admission, pricing, or provider-lifecycle concepts.
+- **A28 — Bound unauthenticated OAuth authorization state:** its initial
+  daily-counter implementation was superseded. See A29 and A32 for the current
+  reservation-ledger design and outstanding-request limits.
+- **A29 — Make OAuth quota rollback exact and reject invalid Colab metrics:**
+  completed in this source candidate. Each accepted authorization has its own
+  reversible reservation, preserving prior quota use on failed consent
+  creation; generated metrics reject non-finite and unsafe numeric values
+  before receipt emission.
+- **A30 — Keep empty Colab outputs from stranding cleanup:** completed in this
+  source candidate. The generated runner excludes zero-byte artifacts and
+  verifies the receipt with the production parser.
+- **A31 — Verify the public Site owner identity boundary:** an anonymous POST
+  forging the configured owner ID returned 401. This is useful boundary
+  evidence, but a denial from a genuinely separate signed-in ChatGPT account
+  and revocation behavior remain unverified.
+- **A32 — Bound outstanding public OAuth consent work:** completed in this
+  source candidate. Migration `0045` replaces persistent daily counters with
+  atomic limits on unconsumed, unexpired consent requests; completed requests
+  release capacity and abandoned requests expire after ten minutes. Migrations
+  `0043` and `0044` are superseded in this candidate; verify the forward path
+  before production.
+- **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
+  identity boundary with a genuinely separate account, complete required
+  exact-head independent security review and protected merge, apply migrations
+  and deploy, then prove an owner-selected run and cleanup end to end. Continue
+  provider-boundary cleanup only when it does not obscure or postpone those
+  usability and access guarantees. Keep authorization, budget, admission,
+  pricing, and provider-lifecycle concepts distinct.
 
 ## P0 — release truth and runnable ChatGPT path
 

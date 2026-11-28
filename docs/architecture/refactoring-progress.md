@@ -5,6 +5,33 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A0/A1: make the owner-only first run and release boundary explicit
+
+**Finding:** the ChatGPT setup guide showed a discovery prompt and a path to
+training, but did not place a live-capability gate next to the quick-start
+instructions. An owner could read registration as proof that a source was
+executable or infer that an open candidate was already released. The backlog's
+active cleanup list also stopped at A28 even though the progress log had A29–A32;
+it did not distinguish the superseded daily quota from the current outstanding
+consent limit.
+
+**Change:** `docs/CHATGPT_SETUP.md` now gives an ordinary-chat discovery prompt,
+requires current enabled/unblocked capability and successful source preview or
+prepare before execution, prohibits fallback to a demo/different provider when
+the requested route is disabled, and states that public Site visibility does
+not itself grant execution. The architecture backlog now tracks A29–A32,
+marks A28's daily-counter version superseded, and orders owner-only release and
+end-to-end acceptance ahead of generic cleanup.
+
+**Validation:** reviewed current PR #70 tool contracts and owner-training
+skill, called the authenticated `experiment_capabilities` and
+`training_list` tools, and confirmed the live product response reports
+owner-selected training disabled and existing MAP registration
+`pending_review`/`executable=false`. `git diff --check` passes. No execution,
+credential, provider configuration, deployment or production state was
+changed. The change is documentation-only on a branch based on current PR #70
+head; its CI and review state have not yet been evaluated.
+
 ## 2026-11-29 — A32: make public OAuth capacity recoverable
 
 **Finding:** Security Review identified that the A28 daily authorization
