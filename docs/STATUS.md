@@ -12,9 +12,11 @@
 - **Live owner boundary:** the connected owner's `experiment_capabilities`
   response reports one configured owner and `current_owner_authorized=true`.
   Owner-authenticated `training_list` succeeds. A direct unauthenticated MCP
-  `tools/list` POST returned HTTP 401. Thus public visibility alone did not
-  grant an anonymous caller MCP access. A separate second ChatGPT account and
-  live owner revocation test remain unverified.
+  `tools/list` POST and a request forging an `oai-authenticated-user-id`
+  returned HTTP 401. Thus public visibility alone did not grant an anonymous
+  caller MCP access, and an arbitrary caller-supplied identity header did not
+  authenticate. A separate second ChatGPT account and live owner revocation
+  test remain unverified.
 - **Owner-selected repository execution is not ready:** live capabilities
   report `GITHUB_APP_NOT_CONFIGURED`, no connected GitHub App, no ready Modal
   adapter profile, and owner-selected admission disabled. The separate fixed

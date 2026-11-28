@@ -152,9 +152,10 @@ boundaries, and lifecycle evidence explicit in release acceptance.
   source candidate. The generated runner excludes zero-byte artifacts and
   verifies the receipt with the production parser.
 - **A31 — Verify the public Site owner identity boundary:** Sites v95 remains
-  publicly viewable; an unauthenticated MCP `tools/list` POST returned 401,
-  while owner capabilities reports one configured owner and authorizes the
-  connected owner. This verifies the anonymous boundary, not denial from a
+  publicly viewable; unauthenticated and caller-forged
+  `oai-authenticated-user-id` MCP `tools/list` POSTs returned 401, while owner
+  capabilities reports one configured owner and authorizes the connected
+  owner. This verifies the anonymous/header-forgery boundary, not denial from a
   genuinely separate signed-in ChatGPT account or owner revocation.
 - **A32 — Bound outstanding public OAuth consent work:** completed in this
   source candidate. Migration `0045` replaces persistent daily counters with

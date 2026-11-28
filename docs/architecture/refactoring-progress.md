@@ -3938,8 +3938,9 @@ was changed.
 
 **Validation:** compared statements against merged GitHub main, Sites v95
 deployment status, a live owner capability/list call, the anonymous HTTP 401,
-and the live `GITHUB_APP_NOT_CONFIGURED`/Modal readiness blockers. Documentation
-only; no provider health check or experiment was started. The dedicated Codex
+an HTTP 401 for a caller-forged owner-identity header, and the live
+`GITHUB_APP_NOT_CONFIGURED`/Modal readiness blockers. Documentation only; no
+provider health check or experiment was started. The dedicated Codex
 Security diff-scan connector refused this worktree before starting a scan; this
 is not a no-findings result. A second signed-in ChatGPT principal has not been
 tested.

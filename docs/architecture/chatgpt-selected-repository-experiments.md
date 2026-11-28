@@ -7,10 +7,12 @@ GitHub `main` contains merge commit
 `1910c7cf70c337386791eba0fbd5ebcf384c7b06` and reports MCP ready.
 
 Live check on 2026-11-29: the Site is publicly viewable, but an unauthenticated
-MCP `tools/list` request returned HTTP 401. The authenticated owner capability
-response reports one configured owner and `current_owner_authorized=true`, and
-owner-authenticated `training_list` succeeds. A separate second ChatGPT account
-and owner revocation have not been tested.
+MCP `tools/list` request and a request forging an
+`oai-authenticated-user-id` returned HTTP 401. The authenticated owner
+capability response reports one configured owner and
+`current_owner_authorized=true`, and owner-authenticated `training_list`
+succeeds. A separate second ChatGPT account and owner revocation have not been
+tested.
 
 The same capability response reports `GITHUB_APP_NOT_CONFIGURED`, no connected
 GitHub App, no ready Modal adapter profile, and owner-selected admission
