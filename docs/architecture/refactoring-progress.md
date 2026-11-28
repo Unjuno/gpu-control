@@ -5,6 +5,31 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A32: make public OAuth capacity recoverable
+
+**Finding:** Security Review identified that the A28 daily authorization
+allowance could be consumed by unauthenticated callers using many valid public
+OAuth clients and edge IPs. Existing grants remained usable, but a new owner
+connection could be denied until the next UTC day. Daily counters therefore
+protected storage growth while creating an unnecessarily persistent
+availability failure.
+
+**Change:** the authoritative limit is now the number of outstanding consent
+requests: 20 per hashed edge IP, 50 per client, and 200 globally. The D1 insert
+trigger enforces all three limits against unconsumed, unexpired requests in the
+same atomic insert. Requests expire after ten minutes and completed requests
+release their slot immediately. The handler prunes completed and expired rows
+before inserting; the raw IP is never stored. Migration 0045 removes the
+superseded daily-counter/reservation tables after adding the hashed-IP field.
+
+**Validation:** focused OAuth tests pass 9/9; all Sites Worker tests pass
+236/236; the Worker graph is acyclic across 85 modules; build, artifact
+validation, D1 forward replay, append-only migration check, and `git diff
+--check` pass. This is local PR source only. Security re-review, exact-head CI,
+merge, hosted D1 migration, and deployment remain unverified. No account,
+provider credential, Site access policy, provider setting, or experiment was
+changed.
+
 ## 2026-11-29 — A31: probe the public Site owner-identity boundary
 
 **Question:** the owner wants a publicly viewable Site without exposing the

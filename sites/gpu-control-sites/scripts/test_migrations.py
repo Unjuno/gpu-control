@@ -110,8 +110,9 @@ for path in paths[paths.index(oauth_migration) + 1:]:
     conn.executescript(path.read_text(encoding="utf-8"))
 oauth_tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'mcp_oauth_%'")}
 assert oauth_tables == {"mcp_oauth_clients", "mcp_oauth_registration_limits", "mcp_oauth_authorization_requests",
-                       "mcp_oauth_authorization_limits", "mcp_oauth_authorization_reservations",
-                       "mcp_oauth_authorization_cleanup_days", "mcp_oauth_authorization_codes", "mcp_oauth_tokens"}
+                       "mcp_oauth_authorization_codes", "mcp_oauth_tokens"}
+assert "requester_ip_hash" in {row[1] for row in conn.execute("PRAGMA table_info(mcp_oauth_authorization_requests)")}
+assert conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name='mcp_oauth_authorization_requests_enforce_pending_caps'").fetchone() == (1,)
 try:
     conn.execute("INSERT INTO mcp_oauth_tokens VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                  ("a" * 64, "unknown", "client", "owner", "experiments:read", "https://example.test/mcp",

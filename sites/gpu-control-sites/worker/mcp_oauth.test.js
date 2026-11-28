@@ -45,6 +45,7 @@ function database({ currentSchema = false } = {}) {
     sqlite.exec(readFileSync(new URL("../drizzle/0036_mcp_oauth_clients.sql", import.meta.url), "utf8"));
     sqlite.exec(readFileSync(new URL("../drizzle/0043_mcp_oauth_authorization_limits.sql", import.meta.url), "utf8"));
     sqlite.exec(readFileSync(new URL("../drizzle/0044_mcp_oauth_authorization_reservations.sql", import.meta.url), "utf8"));
+    sqlite.exec(readFileSync(new URL("../drizzle/0045_mcp_oauth_pending_authorization_caps.sql", import.meta.url), "utf8"));
   }
   return {
     sqlite,
@@ -148,7 +149,7 @@ test("Sites HTTP exposes OAuth discovery, public-client registration and owner c
   } finally { db.sqlite.close(); }
 });
 
-test("OAuth authorization creation enforces client and global daily limits without retaining rejected requests", async () => {
+test("OAuth authorization creation bounds outstanding requests per client and globally", async () => {
   const db = database();
   try {
     const clientIds = Array.from({ length: 11 }, (_, index) => seedOAuthClient(db, String(index)));
@@ -173,32 +174,32 @@ test("OAuth authorization creation enforces client and global daily limits witho
         /MCP_OAUTH_AUTHORIZATION_RATE_LIMITED/);
       assert.equal(globalDb.sqlite.prepare("SELECT COUNT(*) AS count FROM mcp_oauth_authorization_requests")
         .get().count, 200);
-      const globalKey = createHash("sha256").update("gpu-control-mcp-authorization:global").digest("hex");
-      assert.equal(globalDb.sqlite.prepare(`SELECT COUNT(*) AS count FROM mcp_oauth_authorization_reservations
-        WHERE limiter_hash=? AND period_day=?`).get(globalKey,
-          new Date(now * 1000).toISOString().slice(0, 10)).count, 200);
     } finally { globalDb.sqlite.close(); }
   } finally { db.sqlite.close(); }
 });
 
-test("rejected OAuth reservations preserve earlier accepted quota atomically", async () => {
+test("OAuth capacity is released as soon as consent is consumed or expires", async () => {
   const db = database();
   try {
-    const clientId = seedOAuthClient(db, "legacy-quota");
-    const day = new Date(now * 1000).toISOString().slice(0, 10);
-    const ipHash = createHash("sha256").update("gpu-control-mcp-authorization:ip:192.0.2.77").digest("hex");
-    const globalHash = createHash("sha256").update("gpu-control-mcp-authorization:global").digest("hex");
-    db.sqlite.prepare("INSERT INTO mcp_oauth_authorization_limits VALUES (?, ?, ?)").run(ipHash, day, 1);
-    db.sqlite.prepare("INSERT INTO mcp_oauth_authorization_limits VALUES (?, ?, ?)").run(globalHash, day, 200);
-
-    await assert.rejects(createConsent(db, clientId, "global-already-full", "192.0.2.77"),
+    const clientId = seedOAuthClient(db, "released-capacity");
+    for (let index = 0; index < 20; index += 1) {
+      await createConsent(db, clientId, `pending-${index}`, "192.0.2.77");
+    }
+    await assert.rejects(createConsent(db, clientId, "still-pending", "192.0.2.77"),
       /MCP_OAUTH_AUTHORIZATION_RATE_LIMITED/);
-    assert.equal(db.sqlite.prepare(`SELECT authorization_count FROM mcp_oauth_authorization_limits
-      WHERE limiter_hash=? AND period_day=?`).get(ipHash, day).authorization_count, 1);
-    assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS count FROM mcp_oauth_authorization_reservations")
-      .get().count, 0, "a rejected multi-bucket reservation must leave no partial rows");
     assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS count FROM mcp_oauth_authorization_requests")
-      .get().count, 0);
+      .get().count, 20, "a denied request does not add an authorization row");
+
+    db.sqlite.prepare("UPDATE mcp_oauth_authorization_requests SET consumed_at=?").run(now);
+    const consumedCapacity = await createConsent(db, clientId, "after-consumption", "192.0.2.77");
+    assert.equal(consumedCapacity.response.status, 200);
+    assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS count FROM mcp_oauth_authorization_requests")
+      .get().count, 1, "consumed records are pruned before the next authorization");
+
+    const expiredCapacity = await createConsent(db, clientId, "after-expiry", "192.0.2.77", now + 601);
+    assert.equal(expiredCapacity.response.status, 200);
+    assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS count FROM mcp_oauth_authorization_requests")
+      .get().count, 1, "expired records are pruned and do not consume capacity");
   } finally { db.sqlite.close(); }
 });
 
