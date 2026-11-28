@@ -19,6 +19,20 @@ async function challenge(value) {
   return b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 }
 
+function seedOAuthClient(db, suffix) {
+  const clientId = `gpc_client_${suffix.padEnd(32, "A")}`;
+  db.sqlite.prepare(`INSERT INTO mcp_oauth_clients
+    (client_id,client_name,redirect_uris_json,created_at,revoked_at) VALUES (?,?,?, ?, NULL)`)
+    .run(clientId, `Client ${suffix}`, JSON.stringify([callback]), now);
+  return clientId;
+}
+
+async function createConsent(db, clientId, state, remoteAddress, at = now) {
+  return createMcpOAuthConsent(db, { response_type: "code", client_id: clientId, redirect_uri: callback,
+    scope: "experiments:read", state, code_challenge: await challenge(verifier),
+    code_challenge_method: "S256", resource }, origin, remoteAddress, at);
+}
+
 function database({ currentSchema = false } = {}) {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec("PRAGMA foreign_keys=ON");
@@ -29,6 +43,7 @@ function database({ currentSchema = false } = {}) {
   } else {
     sqlite.exec(readFileSync(new URL("../drizzle/0035_github_owner_identity.sql", import.meta.url), "utf8"));
     sqlite.exec(readFileSync(new URL("../drizzle/0036_mcp_oauth_clients.sql", import.meta.url), "utf8"));
+    sqlite.exec(readFileSync(new URL("../drizzle/0043_mcp_oauth_authorization_limits.sql", import.meta.url), "utf8"));
   }
   return {
     sqlite,
@@ -58,7 +73,7 @@ async function authorizeClientForLinkedOwner(db, client, at) {
   const auth = { response_type: "code", client_id: client.client_id, redirect_uri: callback,
     scope: "experiments:read", state: "client-state", code_challenge: await challenge(verifier),
     code_challenge_method: "S256", resource };
-  const consent = await createMcpOAuthConsent(db, auth, origin, at);
+  const consent = await createMcpOAuthConsent(db, auth, origin, "192.0.2.1", at);
   const csrf = (await consent.response.text()).match(/name="csrf" value="([A-Za-z0-9_-]{43})"/)?.[1];
   assert.ok(csrf);
   const login = await beginMcpOAuthGitHubLogin(db, csrf, { GITHUB_APP_ID: "1", GITHUB_APP_SLUG: "gpu-control",
@@ -103,10 +118,25 @@ test("Sites HTTP exposes OAuth discovery, public-client registration and owner c
       code_challenge: await challenge(verifier), code_challenge_method: "S256", resource })) {
       authorizationUrl.searchParams.set(key, value);
     }
-    const consent = await worker.fetch(new Request(authorizationUrl), env);
+    const consent = await worker.fetch(new Request(authorizationUrl, {
+      headers: { "cf-connecting-ip": "192.0.2.10" },
+    }), env);
     assert.equal(consent.status, 200);
     assert.match(consent.headers.get("set-cookie"), /__Host-gpu-control-mcp-consent=/);
     assert.match(await consent.text(), /Example chat client/);
+
+    for (let index = 1; index < 20; index += 1) {
+      const allowed = await worker.fetch(new Request(authorizationUrl, {
+        headers: { "cf-connecting-ip": "192.0.2.10" },
+      }), env);
+      assert.equal(allowed.status, 200);
+    }
+    const limited = await worker.fetch(new Request(authorizationUrl, {
+      headers: { "cf-connecting-ip": "192.0.2.10" },
+    }), env);
+    assert.equal(limited.status, 429);
+    assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS count FROM mcp_oauth_authorization_requests")
+      .get().count, 20);
 
     const tokenWithBearerHeader = await worker.fetch(new Request(`${origin}/oauth/token`, {
       method: "POST", headers: { authorization: "Bearer ignored",
@@ -114,6 +144,39 @@ test("Sites HTTP exposes OAuth discovery, public-client registration and owner c
       body: "grant_type=authorization_code",
     }), env);
     assert.equal(tokenWithBearerHeader.status, 400);
+  } finally { db.sqlite.close(); }
+});
+
+test("OAuth authorization creation enforces client and global daily limits without retaining rejected requests", async () => {
+  const db = database();
+  try {
+    const clientIds = Array.from({ length: 11 }, (_, index) => seedOAuthClient(db, String(index)));
+    for (let index = 0; index < 50; index += 1) {
+      const ip = `192.0.2.${30 + Math.floor(index / 20)}`;
+      await createConsent(db, clientIds[0], `client-${index}`, ip);
+    }
+    await assert.rejects(createConsent(db, clientIds[0], "client-limit", "192.0.2.40"),
+      /MCP_OAUTH_AUTHORIZATION_RATE_LIMITED/);
+    assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS count FROM mcp_oauth_authorization_requests")
+      .get().count, 50);
+
+    const globalDb = database();
+    try {
+      const globalClients = Array.from({ length: 11 }, (_, index) => seedOAuthClient(globalDb, `global-${index}`));
+      for (let index = 0; index < 200; index += 1) {
+        const client = globalClients[Math.floor(index / 20)];
+        const ip = `198.51.100.${Math.floor(index / 20) + 1}`;
+        await createConsent(globalDb, client, `global-${index}`, ip);
+      }
+      await assert.rejects(createConsent(globalDb, globalClients[10], "global-limit", "203.0.113.1"),
+        /MCP_OAUTH_AUTHORIZATION_RATE_LIMITED/);
+      assert.equal(globalDb.sqlite.prepare("SELECT COUNT(*) AS count FROM mcp_oauth_authorization_requests")
+        .get().count, 200);
+      const globalKey = createHash("sha256").update("gpu-control-mcp-authorization:global").digest("hex");
+      assert.equal(globalDb.sqlite.prepare(`SELECT authorization_count FROM mcp_oauth_authorization_limits
+        WHERE limiter_hash=? AND period_day=?`).get(globalKey,
+          new Date(now * 1000).toISOString().slice(0, 10)).authorization_count, 200);
+    } finally { globalDb.sqlite.close(); }
   } finally { db.sqlite.close(); }
 });
 
@@ -209,7 +272,7 @@ test("MCP OAuth authorizes one linked owner, binds audience, rotates refresh tok
     const auth = { response_type: "code", client_id: client.client_id, redirect_uri: callback,
       scope: "experiments:read experiments:execute", state: "client-state", code_challenge: await challenge(verifier),
       code_challenge_method: "S256", resource };
-    const consent = await createMcpOAuthConsent(db, auth, origin, now);
+    const consent = await createMcpOAuthConsent(db, auth, origin, "192.0.2.20", now);
     assert.match(consent.response.headers.get("content-security-policy"), /frame-ancestors 'none'/);
     const csrf = (await consent.response.text()).match(/name="csrf" value="([A-Za-z0-9_-]{43})"/)?.[1];
     assert.ok(csrf);
@@ -264,9 +327,10 @@ test("MCP OAuth rejects unregistered redirects, insecure remote redirects, dupli
     const client = await registerMcpOAuthClient(db, { client_name: "Example", redirect_uris: [callback] }, "192.0.2.2", now);
     const base = { response_type: "code", client_id: client.client_id, redirect_uri: callback, state: "state",
       code_challenge: await challenge(verifier), code_challenge_method: "S256", resource };
-    await assert.rejects(createMcpOAuthConsent(db, { ...base, redirect_uri: "http://127.0.0.1:39281/other" }, origin, now),
+    await assert.rejects(createMcpOAuthConsent(db, { ...base, redirect_uri: "http://127.0.0.1:39281/other" }, origin,
+      "192.0.2.2", now),
       /MCP_OAUTH_REDIRECT_URI_INVALID/);
-    const consent = await createMcpOAuthConsent(db, base, origin, now);
+    const consent = await createMcpOAuthConsent(db, base, origin, "192.0.2.2", now);
     const csrf = (await consent.response.text()).match(/name="csrf" value="([A-Za-z0-9_-]{43})"/)?.[1];
     const login = await beginMcpOAuthGitHubLogin(db, csrf, { GITHUB_APP_ID: "1", GITHUB_APP_SLUG: "gpu-control",
       GITHUB_APP_PRIVATE_KEY: "configured", GITHUB_APP_CLIENT_ID: "github-client",

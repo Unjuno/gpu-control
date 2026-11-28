@@ -5,6 +5,29 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A28: bound public OAuth authorization storage
+
+**Finding:** exact-head Codex Security Review found that unauthenticated callers
+could repeatedly create ten-minute `/oauth/authorize` records. Registration
+limits did not protect this separate route, so valid public-client requests
+could grow the shared D1 table without a fixed ceiling.
+
+**Change:** OAuth authorization creation now reserves atomic daily counters
+for edge IP, client and global dimensions, capped at 20, 50 and 200 requests.
+Rejected requests do not create consent rows; failed reservations roll back
+their earlier counters. The first accepted request of a day prunes expired
+consent rows and old limiter rows. D1 migration 0043 owns the limiter table and
+period index. The endpoint returns 429 at the cap and 503 when the limiter
+cannot safely read or update storage.
+
+**Validation:** full Sites Worker suite passes 235/235; focused OAuth tests
+pass 8/8, including HTTP 429 at the IP
+limit, client limit, global 200-request ceiling, and proof that denied requests
+do not add consent rows. D1 forward migration replay and `git diff --check`
+pass; Worker build and artifact validation pass. The change is local and
+exact-head CI/security re-review are pending. No production migration,
+provider call, admission, credential, deployment or experiment was changed.
+
 ## 2026-11-29 — A27: complete cancellation and Colab result recovery
 
 **Finding:** two open review findings exposed terminal-state gaps. A cancelled
@@ -24,9 +47,9 @@ metrics, allowing normal terminal cleanup to run.
 one skip; focused Modal lifecycle/backend suites 22/22; generated Colab code
 was executed with mocked provider commands for both missing and malformed
 metrics; Worker build, artifact validation, D1 migration replay and
-`git diff --check` pass. This is local source evidence only. The current code
-changes are not yet pushed; exact-head CI and review remain pending. No
-provider call, credential, admission, deployment or experiment was changed.
+`git diff --check` pass. The code is pushed at `487ad1b`; exact-head CI and
+review remain pending. No provider call, credential, admission, deployment or
+experiment was changed.
 
 ## 2026-11-29 — A26: fail closed on multiple provider-spending owners
 

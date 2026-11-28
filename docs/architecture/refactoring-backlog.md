@@ -136,8 +136,14 @@ acceptance.
   deterministic Sandbox names are absent before deleting run data, including
   recovery when the journal has no handle. Colab turns missing or invalid
   metrics after an exit-zero workload into a failed receipt so runtime cleanup
-  proceeds. Focused and full local validation passed; exact-head CI and review
-  are pending, and no live provider action occurred.
+  proceeds. Focused and full local validation passed; code is pushed at
+  `487ad1b`, with exact-head CI and review pending. No live provider action
+  occurred.
+- **A28 — Bound unauthenticated OAuth authorization state:** implemented in
+  the current local batch. Atomic daily IP/client/global counters cap consent
+  request creation and a new D1 table prunes after expiry. Focused tests cover
+  each quota and rejected-row behavior. Exact-head CI and security re-review
+  remain pending; production D1 is untouched.
 - **Next:** continue identifying duplicated ownership at provider boundaries
   and split oversized composition modules only where a stable contract and
   clear behavior owner can be established. Do not merge or collapse distinct

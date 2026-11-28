@@ -35,12 +35,15 @@ export function createMcpOAuthRoutes({ htmlPage, escapeHtml }) {
           client_id: getOne("client_id"), redirect_uri: getOne("redirect_uri"), response_type: getOne("response_type"),
           scope: getOne("scope"), state: getOne("state"), code_challenge: getOne("code_challenge"),
           code_challenge_method: getOne("code_challenge_method"), resource: getOne("resource"),
-        }, url.origin);
+        }, url.origin, request.headers.get("cf-connecting-ip"));
         return consent.response;
       } catch (error) {
         const message = mcpOAuthError(error);
+        const status = message === "MCP_OAUTH_AUTHORIZATION_RATE_LIMITED" ? 429
+          : ["MCP_OAUTH_AUTHORIZATION_RATE_LIMIT_UNAVAILABLE", "MCP_OAUTH_AUTHORIZATION_STORAGE_UNAVAILABLE"].includes(message)
+            ? 503 : 400;
         return htmlPage("GPU Controlへの接続を開始できません",
-          `<p>OAuth要求を確認できませんでした（${escapeHtml(message)}）。MCPクライアント設定を確認してください。</p>`, 400);
+          `<p>OAuth要求を確認できませんでした（${escapeHtml(message)}）。MCPクライアント設定を確認してください。</p>`, status);
       }
     }
     if (request.method !== "POST") return htmlPage("Method Not Allowed", "<p>GETまたはPOSTを使用してください。</p>", 405);

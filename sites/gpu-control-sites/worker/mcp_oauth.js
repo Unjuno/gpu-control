@@ -4,6 +4,10 @@ import { sha256Bytes, sha256Hex as sha256 } from "./sha256.js";
 const READ_SCOPE = "experiments:read";
 const EXECUTE_SCOPE = "experiments:execute";
 const AUTHORIZATION_TTL_SECONDS = 600;
+const AUTHORIZATION_IP_DAILY_LIMIT = 20;
+const AUTHORIZATION_CLIENT_DAILY_LIMIT = 50;
+const AUTHORIZATION_GLOBAL_DAILY_LIMIT = 200;
+const AUTHORIZATION_LIMIT_RETENTION_DAYS = 7;
 const CODE_TTL_SECONDS = 120;
 const ACCESS_TTL_SECONDS = 900;
 const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
@@ -156,7 +160,68 @@ export async function registerMcpOAuthClient(db, body, remoteAddress, now = Math
     grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" };
 }
 
-export async function createMcpOAuthConsent(db, params, origin, now = Math.floor(Date.now() / 1000)) {
+async function releaseAuthorizationLimits(db, periodDay, reserved) {
+  for (const limiterHash of reserved.reverse()) {
+    try {
+      await db.prepare(`UPDATE mcp_oauth_authorization_limits
+        SET authorization_count=authorization_count-1
+        WHERE limiter_hash=? AND period_day=? AND authorization_count>1`)
+        .bind(limiterHash, periodDay).run();
+      await db.prepare(`DELETE FROM mcp_oauth_authorization_limits
+        WHERE limiter_hash=? AND period_day=? AND authorization_count=1`)
+        .bind(limiterHash, periodDay).run();
+    } catch { /* Keep an overcount if rollback storage is unavailable. */ }
+  }
+}
+
+async function reserveAuthorizationLimits(db, remoteAddress, clientId, now) {
+  if (typeof remoteAddress !== "string" || remoteAddress.length < 1 || remoteAddress.length > 128) {
+    throw new Error("MCP_OAUTH_AUTHORIZATION_RATE_LIMIT_UNAVAILABLE");
+  }
+  const periodDay = new Date(now * 1000).toISOString().slice(0, 10);
+  const retentionDay = new Date((now - AUTHORIZATION_LIMIT_RETENTION_DAYS * 24 * 60 * 60) * 1000)
+    .toISOString().slice(0, 10);
+  const entries = [
+    [await sha256(`gpu-control-mcp-authorization:ip:${remoteAddress}`), AUTHORIZATION_IP_DAILY_LIMIT],
+    [await sha256(`gpu-control-mcp-authorization:client:${clientId}`), AUTHORIZATION_CLIENT_DAILY_LIMIT],
+    [await sha256("gpu-control-mcp-authorization:global"), AUTHORIZATION_GLOBAL_DAILY_LIMIT],
+  ];
+  const reserved = [];
+  for (const [index, [limiterHash, maximum]] of entries.entries()) {
+    let row;
+    try {
+      row = await db.prepare(`INSERT INTO mcp_oauth_authorization_limits
+        (limiter_hash, period_day, authorization_count) VALUES (?, ?, 1)
+        ON CONFLICT(limiter_hash, period_day) DO UPDATE
+        SET authorization_count=authorization_count+1
+        WHERE authorization_count<? RETURNING authorization_count`)
+        .bind(limiterHash, periodDay, maximum).first();
+    } catch {
+      await releaseAuthorizationLimits(db, periodDay, reserved);
+      throw new Error("MCP_OAUTH_AUTHORIZATION_STORAGE_UNAVAILABLE");
+    }
+    if (!row) {
+      await releaseAuthorizationLimits(db, periodDay, reserved);
+      throw new Error("MCP_OAUTH_AUTHORIZATION_RATE_LIMITED");
+    }
+    reserved.push(limiterHash);
+    if (index === 2 && row.authorization_count === 1) {
+      try {
+        await Promise.all([
+          db.prepare("DELETE FROM mcp_oauth_authorization_requests WHERE expires_at<=?").bind(now).run(),
+          db.prepare("DELETE FROM mcp_oauth_authorization_limits WHERE period_day<?").bind(retentionDay).run(),
+        ]);
+      } catch {
+        await releaseAuthorizationLimits(db, periodDay, reserved);
+        throw new Error("MCP_OAUTH_AUTHORIZATION_STORAGE_UNAVAILABLE");
+      }
+    }
+  }
+  return { periodDay, reserved };
+}
+
+export async function createMcpOAuthConsent(db, params, origin, remoteAddress,
+    now = Math.floor(Date.now() / 1000)) {
   if (!db || !Number.isSafeInteger(now) || params?.response_type !== "code" || !validClientId(params.client_id) ||
       typeof params.redirect_uri !== "string" || !validRedirectUri(params.redirect_uri) ||
       typeof params.state !== "string" || params.state.length < 1 || params.state.length > 512 ||
@@ -176,11 +241,17 @@ export async function createMcpOAuthConsent(db, params, origin, now = Math.floor
   }
   const csrf = randomBase64Url(32);
   const consentHash = await sha256(csrf);
-  await db.prepare(`INSERT INTO mcp_oauth_authorization_requests
-    (consent_hash, client_id, redirect_uri, client_state, code_challenge, scope, resource, created_at, expires_at, github_state_hash, consumed_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)`)
-    .bind(consentHash, params.client_id, params.redirect_uri, params.state, params.code_challenge,
-      scopes.join(" "), params.resource, now, now + AUTHORIZATION_TTL_SECONDS).run();
+  const { periodDay, reserved } = await reserveAuthorizationLimits(db, remoteAddress, params.client_id, now);
+  try {
+    await db.prepare(`INSERT INTO mcp_oauth_authorization_requests
+      (consent_hash, client_id, redirect_uri, client_state, code_challenge, scope, resource, created_at, expires_at, github_state_hash, consumed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)`)
+      .bind(consentHash, params.client_id, params.redirect_uri, params.state, params.code_challenge,
+        scopes.join(" "), params.resource, now, now + AUTHORIZATION_TTL_SECONDS).run();
+  } catch {
+    await releaseAuthorizationLimits(db, periodDay, reserved);
+    throw new Error("MCP_OAUTH_AUTHORIZATION_STORAGE_UNAVAILABLE");
+  }
   const scopeLabels = scopes.map((scope) => scope === READ_SCOPE ? "実験と結果の閲覧" : "実験計画の作成と実行操作");
   const page = `<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GPU Controlへの接続</title><main style="font:16px/1.6 system-ui,sans-serif;max-width:640px;margin:3rem auto;padding:1.5rem;border:1px solid #ddd;border-radius:12px"><h1>GPU Controlへの接続</h1><p><strong>${escapeHtml(client.client_name)}</strong> がGPU Controlに接続しようとしています。</p><p>許可する操作:</p><ul>${scopeLabels.map((label) => `<li>${escapeHtml(label)}</li>`).join("")}</ul><p>この許可だけでprovider設定や実験が変更されることはありません。実験の実行には、GPU Controlの個別plan・予算・admissionルールが引き続き適用されます。</p><form method="post" action="/oauth/authorize"><input type="hidden" name="csrf" value="${csrf}"><button type="submit" style="font:inherit;padding:.75rem 1rem">GitHubで本人確認して接続</button></form></main></html>`;
   return { response: html(page, 200, { "set-cookie": `__Host-gpu-control-mcp-consent=${csrf}; Max-Age=${AUTHORIZATION_TTL_SECONDS}; Path=/; Secure; HttpOnly; SameSite=Lax` }) };
@@ -409,7 +480,8 @@ export async function authenticateMcpAccessToken(db, token, resource, now = Math
 export function mcpOAuthError(error) {
   const codes = new Set(["MCP_OAUTH_CLIENT_METADATA_INVALID", "MCP_OAUTH_REGISTRATION_RATE_LIMIT_UNAVAILABLE",
     "MCP_OAUTH_REGISTRATION_RATE_LIMITED", "MCP_OAUTH_REGISTRATION_STORAGE_UNAVAILABLE",
-    "MCP_OAUTH_AUTHORIZATION_REQUEST_INVALID", "MCP_OAUTH_SCOPE_INVALID",
+    "MCP_OAUTH_AUTHORIZATION_RATE_LIMIT_UNAVAILABLE", "MCP_OAUTH_AUTHORIZATION_RATE_LIMITED",
+    "MCP_OAUTH_AUTHORIZATION_STORAGE_UNAVAILABLE", "MCP_OAUTH_AUTHORIZATION_REQUEST_INVALID", "MCP_OAUTH_SCOPE_INVALID",
     "MCP_OAUTH_CLIENT_UNKNOWN", "MCP_OAUTH_REDIRECT_URI_INVALID", "MCP_OAUTH_LOGIN_NOT_CONFIGURED",
     "MCP_OAUTH_AUTHORIZATION_REQUEST_EXPIRED", "MCP_OAUTH_AUTHORIZATION_REQUEST_REPLAYED",
     "MCP_OAUTH_OWNER_NOT_ALLOWED",

@@ -41,8 +41,16 @@
   as failed so runtime cleanup can proceed. Full Worker tests pass 234/234,
   full Python tests pass with one skip, the focused Modal tests pass 22/22, and
   the generated Colab runner was executed against missing and malformed metrics
-  fixtures. This local batch is not pushed yet; exact-head CI and review remain
-  pending.
+  fixtures. The batch is pushed at `487ad1b`; exact-head CI and review for that
+  source change remain pending.
+- The current-head security review reported that public OAuth authorization
+  requests could grow D1 without bound. The local A28 change applies atomic
+  daily limits of 20 requests per edge IP, 50 per OAuth client and 200 total,
+  stores no rejected requests, and prunes expired rows once per day. Migration
+  `0043_mcp_oauth_authorization_limits.sql` is local only; exact-head CI and
+  security re-review remain pending. The full Worker suite passes 235/235;
+  migration replay, build and artifact validation pass. No production D1
+  migration occurred.
 - `policies/repository-state.yaml` remains `mode: parked` and explicitly keeps
   owner-selected GPU admission disabled. No current claim is made that PR #70
   has been merged, deployed, migrated in hosted D1, or accepted in a new
@@ -51,10 +59,11 @@
   approving review and approval after the latest push. No approval exists for
   the current head, so this code has not been merged or deployed. The last
   completed regular review covers `593fa20`; its Colab cleanup finding and a
-  cancellation recovery finding have local fixes awaiting exact-head review.
-  The independent security review was still running at the latest GitHub read;
-  no clean security result is claimed.
-- The D1 source tree includes migrations through `0039_colab_positive_cu_attestation.sql`;
+  cancellation recovery finding have source fixes at `487ad1b`. Security
+  review of `617c6c5` reported a P3 OAuth storage-growth issue; its A28 source
+  fix and migration are local and not yet pushed. No clean review result exists
+  for the latest code.
+- The D1 source tree includes migrations through `0043_mcp_oauth_authorization_limits.sql`;
   the deployed D1 migration level has not been re-verified. Colab admission
   defaults closed and the exact-submit positive-CU attestation is persisted;
   its account-level cost is still unknown and runtime egress is unrestricted.
