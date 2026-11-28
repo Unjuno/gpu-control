@@ -5,6 +5,31 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A0/A1: record the live ChatGPT tool-schema drift
+
+**Finding:** the authenticated ChatGPT plugin's current tool declarations still
+require `commit` for `training_register`, and require `idempotency_key`,
+`max_cost_microusd`, and `runtime_seconds` for `training_prepare`. The PR #70
+source contract differs: registration requires only the repository, while
+training prepare has no required inputs and the Worker generates a retry key
+or resolves server-owned defaults for registered sources. Therefore source
+tests and a green PR cannot by themselves give the connected ChatGPT agent the
+low-friction input contract.
+
+**Decision:** retain the source contract and its MCP schema tests as the target
+API. Do not reintroduce user-supplied commits, retry IDs or policy defaults to
+match stale published metadata. Update the Sites release artifact after the
+protected source release, then inspect the actual connected ChatGPT tool list
+and verify the required fields against this target. Treat this mismatch as a
+deployment/client-schema gate, not as a second server implementation.
+
+**Validation:** compared current connected tool declarations from the
+authenticated `GPU Control — ChatGPT実験管理` MCP integration with
+`worker/mcp_tool_contract.js`, `worker/training_input_contract.js`, and the
+contract tests at PR head `59dcd51`. Those source tests assert repository-only
+registration and optional training prepare inputs. No registration, plan,
+provider operation, credential, deployment or production state was changed.
+
 ## 2026-11-29 — A0/A1: make the owner-only first run and release boundary explicit
 
 **Finding:** the ChatGPT setup guide showed a discovery prompt and a path to

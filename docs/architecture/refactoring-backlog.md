@@ -163,10 +163,12 @@ acceptance.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations
-  and deploy, then prove an owner-selected run and cleanup end to end. Continue
-  provider-boundary cleanup only when it does not obscure or postpone those
-  usability and access guarantees. Keep authorization, budget, admission,
-  pricing, and provider-lifecycle concepts distinct.
+  and deploy, verify the connected ChatGPT tool schemas use repository/default
+  inputs without asking the owner for commit, retry key or internal IDs, then
+  prove an owner-selected run and cleanup end to end. Continue provider-boundary
+  cleanup only when it does not obscure or postpone those usability and access
+  guarantees. Keep authorization, budget, admission, pricing, and
+  provider-lifecycle concepts distinct.
 
 ## P0 — release truth and runnable ChatGPT path
 
