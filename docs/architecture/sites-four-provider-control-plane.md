@@ -8,15 +8,15 @@ connected and owner-authenticated. Client choice must not create a second plan,
 budget, or run-history system. Historical live acceptances below were made
 through ChatGPT/Sites and do not prove the external OAuth client handshake.
 
-This document describes the fixed-workload provider design as previously
-verified; its provider rows are not a fresh live check. The current PR #70
-source candidate additionally implements owner-selected repository lanes for
-Modal GPU and Google Colab. The Colab route uses Google's hosted API MCP behind
-Sites and the shared owner-bound run lifecycle; it is a fifth compute provider
-in source, not a direct parallel MCP or CLI control plane. Both lanes remain
-unmerged and undispatched under parked policy. See [the selected-repository
-architecture](chatgpt-selected-repository-experiments.md) and [Colab provider
-design](google-colab-provider.md).
+The fixed-workload provider rows below are architectural contracts, not a live
+provider-readiness check. PR #70 is merged and Sites v95 is deployed. That
+source adds owner-selected repository lanes for Modal GPU and Google Colab; the
+Colab route uses Google's hosted API MCP behind Sites and the shared
+owner-bound run lifecycle. The live capability check still reports owner
+training blocked by missing GitHub App configuration and an unready Modal
+adapter/profile. Repository admission remains parked. See [the
+selected-repository architecture](chatgpt-selected-repository-experiments.md)
+and [Colab provider design](google-colab-provider.md).
 
 The last verified production ChatGPT/Sites path had four compute providers:
 
@@ -25,12 +25,12 @@ The last verified production ChatGPT/Sites path had four compute providers:
 3. Kaggle
 4. Hugging Face
 
-Google Colab is a fifth provider implemented in the current source candidate,
-not a separate control plane or a deployed capability. Google
+Google Colab is a fifth provider implemented in merged source, but it is not a
+ready live capability until its account connection, runtime state, policy, and
+end-to-end cleanup are verified. Google
 offers a hosted MCP endpoint at `https://colaboratory.googleapis.com/mcp`.
-Sites uses a separate owner-scoped Google OAuth grant. PR #70 source implements
-that connection and the shared lifecycle; the route remains unavailable on the
-deployed Site until deployment/configuration and live acceptance. The hosted API
+Sites uses a separate owner-scoped Google OAuth grant. The merged source
+implements that connection and the shared lifecycle. The hosted API
 exposes neither remaining Compute Units nor an exact per-run quote. Submit
 therefore requires a fresh owner attestation of positive CU, discloses unknown
 actual consumption, forbids top-up/fallback, and keeps admission disabled by
@@ -96,7 +96,7 @@ Gateway API, OAuth, worker, PostgreSQL store, migrations, or service modules.
 | RunPod | Sites -> RunPod REST v2 | Sites secret | independent $1/run reservation; no Sites monthly cap; exact Pod termination required |
 | Kaggle | Sites -> Modal adapter -> Kaggle | Modal secret | free-first; no paid fallback |
 | Hugging Face | Sites -> Modal adapter -> private ZeroGPU Space | Modal secrets and Space secret | free ZeroGPU only; no paid fallback |
-| Google Colab owner-selected source (implemented in PR #70; not deployed) | Authenticated MCP client -> Sites D1 plan/operation journal -> owner-scoped Google OAuth -> hosted Colab API MCP | GPU Control Google connection, server-side only | bounded runtime/resource; exact dollar/CU cap unavailable; admission closed by default |
+| Google Colab owner-selected source (merged; live readiness not verified) | Authenticated MCP client -> Sites D1 plan/operation journal -> owner-scoped Google OAuth -> hosted Colab API MCP | GPU Control Google connection, server-side only | bounded runtime/resource; exact dollar/CU cap unavailable; admission closed by default |
 
 The Modal reservation sum covers only Modal CPU/GPU workload compute. It does
 not count Modal control-function hosting charges for the Kaggle/Hugging Face
@@ -114,14 +114,14 @@ configuration uses only `PROVIDER_ADAPTER_URL`, `PROVIDER_ADAPTER_KEY_ID`, and
 ## Activation acceptance
 
 - No Railway resource or PostgreSQL service is required.
-- Google Colab's source path now includes its owner-scoped Sites connection,
-  bounded plans, same-operation recovery, status, cancellation, results and
-  cleanup. It remains unavailable in the deployed product until OAuth/config
-  and migration are released, independent security review completes, and a
-  bounded live GPU run verifies artifacts and cleanup. Direct Google MCP app
-  calls remain outside the Sites ledger and are not product acceptance.
-- The last verified production Site reported four fixed-workload providers.
-  Refresh live capability state before making a current deployment claim.
+- Google Colab's merged source path includes its owner-scoped Sites
+  connection, bounded plans, same-operation recovery, status, cancellation,
+  results and cleanup. OAuth/configuration and end-to-end acceptance remain
+  unverified. Direct Google MCP app calls remain outside the Sites ledger and
+  are not product acceptance.
+- Sites v95 is deployed. The Site remains publicly viewable, but anonymous MCP
+  access returned HTTP 401; the authenticated owner read path succeeded. This
+  does not mean provider admission or arbitrary repository execution is ready.
 - Kaggle and Hugging Face calls work through the authenticated Modal adapter.
 - RunPod cannot start without an exact price-bound plan and one-use confirmation.
 - RunPod also remains disabled until the authenticated completion transport has

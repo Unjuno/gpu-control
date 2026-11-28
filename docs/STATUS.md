@@ -2,66 +2,44 @@
 
 ## Source/release checkpoint — 2026-11-29
 
-- **User's security requirement:** keep the Site publicly viewable, but only
-  the owner's authenticated ChatGPT/MCP identity may use the owner's connected
-  GitHub and provider accounts or consume GPU budgets. Public visibility is not
-  execution authority.
-- **Live production evidence:** a read-only `experiment_capabilities` request
-  from the connected ChatGPT MCP returned `status=ok`. It reported Modal CPU as
-  configured, admission-enabled, paid, and capped at `$0.01` per run. No health
-  probe or experiment was started. Its response did not contain
-  `machine_state.owner_access`, so the deployed runtime allowlist cannot be
-  confirmed from this response. A direct anonymous MCP `experiment_list` POST
-  returned HTTP 401. Earlier testing also found that a forged exact owner ID
-  returned 401, but a genuinely separate signed-in ChatGPT account denial and
-  live revocation remain unverified.
-- The live ChatGPT tool schema still requires a commit for
-  `training_register`, and `idempotency_key`, `max_cost_microusd`, and
-  `runtime_seconds` for `training_prepare`; its registration description says
-  training is limited to the configured MAP-44M source. PR #70's source adds
-  server-side defaults and owner-selected source support, but that contract is
-  not deployed. Production owner-selected execution is not yet accepted.
-- The current source candidate is [PR #70](https://github.com/Unjuno/gpu-control/pull/70),
-  branch `codex/owner-training-workloads`. Its latest runtime-code head is
-  A36 OAuth destination disclosure (`344e181`). Query GitHub for the exact
-  current branch tip and live check/review state. The candidate adds
-  owner-selected GitHub source planning and strict experiment manifest/lock
-  checks for Modal, plus a hosted Colab MCP route with owner-scoped Google
-  OAuth, operation journaling, artifact verification and run-owned cleanup.
-  Fixed RunPod/Kaggle/Hugging Face workload routes do not imply arbitrary
-  repository support. Colab's direct CLI remains separate from the shared Site
-  run ledger.
-- The latest OAuth correction replaces daily cumulative allowance counters
-  with atomic caps on outstanding requests only: 20 per hashed edge IP, 50 per
-  OAuth client, and 200 total. Completed requests release capacity immediately;
-  abandoned requests expire after ten minutes. Migration 0045 removes the
-  superseded daily-counter/reservation tables. This bounds pending-state growth
-  while avoiding a day-long lockout of a legitimate new connection.
-- Local validation after A36: focused OAuth tests 9/9, full Sites Worker suite
-  239/239, acyclic Worker graph across 86 modules, Worker build, artifact
-  validation and `git diff --check` pass. All 7 GitHub Actions checks passed on
-  exact runtime-code head `344e181`. Regular Codex review reported no major
-  issues on that head. No hosted D1 migration, Site deployment, provider
-  configuration, credential operation or experiment was performed.
-- GitHub reports the PR open, mergeable, and not merged. The dedicated Codex
-  Security diff-scan connector rejected the managed worktree before creating a
-  scan; this is not a no-findings result. Security Review identified a P2 OAuth
-  destination disclosure issue on the parent; A36 displays the unverified
-  destination, adds an attacker-domain regression, and resolves that finding
-  thread. A fresh exact-head Security Review is pending. The protected `main`
-  branch requires an approving review from someone other than the latest
-  pusher; automated Codex comments do not satisfy that rule. The PR is not
-  deployed, so its changes do not yet enable owner-selected model training in
-  ChatGPT.
+- **User requirement:** the Site may remain publicly viewable, but only the
+  authenticated owner may use connected GitHub/provider accounts or consume
+  GPU budget. Site visibility and execution authority are separate controls.
+- **Source and deployment:** PR #70 is merged in GitHub `main` at
+  `7c4ea0b0649c8b87ab0b92b6dc5eb528f84726cb`. Sites v95 is deployed from its
+  AppGen source commit `1910c7cf70c337386791eba0fbd5ebcf384c7b06`; the
+  deployment reports MCP ready. The Site remains public.
+- **Live owner boundary:** the connected owner's `experiment_capabilities`
+  response reports one configured owner and `current_owner_authorized=true`.
+  Owner-authenticated `training_list` succeeds. A direct unauthenticated MCP
+  `tools/list` POST returned HTTP 401. Thus public visibility alone did not
+  grant an anonymous caller MCP access. A separate second ChatGPT account and
+  live owner revocation test remain unverified.
+- **Owner-selected repository execution is not ready:** live capabilities
+  report `GITHUB_APP_NOT_CONFIGURED`, no connected GitHub App, no ready Modal
+  adapter profile, and owner-selected admission disabled. The separate fixed
+  Modal GPU admission switch is also disabled. No provider health call or new
+  experiment was started for this checkpoint. The current source has the
+  GitHub/Modal/Colab lifecycles, but code availability is not account setup or
+  runtime readiness.
+- **Security-review limit:** the dedicated Codex Security diff-scan connector
+  refused the current worktree before starting a scan. This is not a
+  no-findings result. Anonymous MCP denial is verified; denial for a separate
+  signed-in ChatGPT principal and owner revocation are not yet verified.
+- **Provider state:** the repository policy remains `parked`; paid and
+  owner-selected admission must remain closed until their explicit release
+  conditions are met. Current capability data, not old run records or prior
+  authorization, determines whether a new run may be prepared.
 - For module ownership, duplicated contracts, state authority and remaining
   refactoring work, see [the repository architecture map](architecture/repository-map.md)
   and [the prioritized backlog](architecture/refactoring-backlog.md).
-- Known product gaps remain: deployed `owner_access` evidence; a genuinely
-  separate signed-in ChatGPT account test; hosted application of migration
-  0045; exact-head independent security review; protected-branch approval; and
-  post-release confirmation that the owner can register and run an arbitrary
-  supported model from normal ChatGPT conversation with exact-plan
-  authorization, budget gates, provider evidence and cleanup.
+- Remaining product acceptance: configure the least-privilege GitHub App and
+  selected-repository owner binding; verify a separate signed-in account is
+  denied; validate the Modal adapter/profile and budget configuration without
+  opening admission by accident; complete a valid exact-head security review;
+  then run one owner-requested, bounded test only when current plan and budget
+  conditions allow it. Verify GPU evidence, artifacts and cleanup before
+  calling owner-selected training usable.
 
 The dated entries below are historical snapshots. Their deployment versions,
 provider configuration, costs and readiness must not be treated as current
@@ -98,7 +76,7 @@ without a fresh live check.
 Operational setup, rotation, removal, emergency stop and the first ChatGPT
 verification prompt are in [ChatGPT Sites setup](CHATGPT_SETUP.md).
 
-## Earlier live owner-only API boundary check — 2026-11-29
+## Pre-PR #70 deployment owner boundary — historical snapshot (superseded)
 
 - The production Site remains publicly viewable. Its Sites account access
   policy has one owner and zero external visitors; public visibility does not

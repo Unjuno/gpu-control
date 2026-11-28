@@ -5,8 +5,8 @@
   retention conformance remains open.
 - **Date:** 2026-11-28
 - **Scope:** Sites product-ledger ownership and provider-specific recovery
-  records in the PR #70 source candidate. This decision does not imply
-  deployment or provider-route acceptance.
+  records implemented in merged PR #70. Sites v95 is deployed; this decision
+  does not imply account configuration or provider-route acceptance.
 
 ## Context
 

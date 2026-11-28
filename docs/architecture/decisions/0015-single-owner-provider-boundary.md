@@ -1,7 +1,9 @@
 # ADR 0015: Keep provider credentials behind one Sites owner
 
-- **Status:** accepted for the PR #70 source candidate; production still uses
-  the currently configured single-owner allowlist.
+- **Status:** accepted in merged PR #70 and deployed to Sites v95. Live
+  capabilities report one configured owner and authorize the connected owner;
+  anonymous MCP access returned HTTP 401. A second signed-in ChatGPT identity
+  denial and live revocation are not yet verified.
 - **Date:** 2026-11-29
 - **Scope:** the shared Sites MCP control plane and every provider credential
   and budget configured on that deployment.

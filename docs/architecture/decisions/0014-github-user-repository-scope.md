@@ -1,6 +1,8 @@
 # ADR 0014: Revalidate owner GitHub access for every source operation
 
-- **Status:** accepted for the PR #70 source candidate; migration and release are not deployed.
+- **Status:** accepted in merged PR #70 and deployed to Sites v95; GitHub App
+  credentials, migration state, and owner connection are not yet verified in
+  production.
 - **Date:** 2026-11-29
 - **Scope:** GitHub repository discovery and read-token issuance for owner-selected sources.
 
