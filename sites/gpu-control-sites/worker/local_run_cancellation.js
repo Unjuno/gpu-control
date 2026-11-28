@@ -1,5 +1,5 @@
 export async function cancelLocalRun(env, owner, runId, { synchronizeRunpod }) {
-  const selectRun = () => env.DB.prepare("SELECT id, state, cancel_requested, cleanup_state, failure_code FROM runs WHERE id = ? AND owner_id = ?")
+  const selectRun = () => env.DB.prepare("SELECT id, state, cancel_requested, cleanup_state, failure_code, provider_phase FROM runs WHERE id = ? AND owner_id = ?")
     .bind(runId, owner).first();
   let row = await selectRun();
   if (!row) {
@@ -37,6 +37,29 @@ export async function cancelLocalRun(env, owner, runId, { synchronizeRunpod }) {
       WHERE r.id=? AND r.owner_id=?`).bind(runId, owner).first();
   } catch {}
   if (cancelProvider?.provider === "runpod_gpu") {
+    if (row.state === "queued") {
+      const now = Math.floor(Date.now() / 1000);
+      await env.DB.batch([
+        env.DB.prepare(`UPDATE runs SET state='cancelled', provider_phase='terminal',
+            failure_code='caller_cancelled_before_start', cleanup_state='confirmed', updated_at=?
+          WHERE id=? AND owner_id=? AND state='queued'
+          RETURNING id`).bind(now, runId, owner),
+        env.DB.prepare(`UPDATE plans SET state='expired'
+          WHERE id=? AND owner_id=? AND state='queued'
+            AND EXISTS (SELECT 1 FROM runs r WHERE r.id=plans.id AND r.owner_id=plans.owner_id
+              AND r.state='cancelled' AND r.cleanup_state='confirmed'
+              AND r.failure_code='caller_cancelled_before_start')`).bind(runId, owner),
+      ]);
+      row = await selectRun();
+      if (!row) throw new Error("RUN_NOT_FOUND");
+      if (row.state === "cancelled" && row.failure_code === "caller_cancelled_before_start") return {
+        schema_version: 2, status: "ok",
+        human_summary: "RunPod experiment cancelled while queued, before provider submission; no Pod was created.",
+        machine_state: { run_id: row.id, state: row.state, provider_phase: row.provider_phase,
+          cancellation_requested: false, provider_resource_created: false, cleanup_state: row.cleanup_state },
+        next_allowed_actions: ["experiment_status"], blocking_reason: null,
+      };
+    }
     if (row.state === "running" && row.cancel_requested !== 1) {
       const requested = await env.DB.prepare(`UPDATE runs SET cancel_requested=1, updated_at=?
         WHERE id=? AND owner_id=? AND state='running' AND cancel_requested=0 RETURNING id, state, cancel_requested`)
@@ -45,7 +68,18 @@ export async function cancelLocalRun(env, owner, runId, { synchronizeRunpod }) {
       else row = await selectRun();
       if (!row) throw new Error("RUN_NOT_FOUND");
     }
-    const runpod = await synchronizeRunpod(env, owner, runId, { cancel: true });
+    let runpod;
+    try { runpod = await synchronizeRunpod(env, owner, runId, { cancel: true }); }
+    catch (error) {
+      if (error?.message !== "RUNPOD_ACCOUNT_LEASE_MISSING") throw error;
+      row = await selectRun();
+      if (!row || row.state !== "running" || row.cancel_requested !== 1) throw error;
+      return { schema_version: 2, status: "pending",
+        human_summary: "RunPod cancellation was recorded before provider submission finished; check the same run for cleanup confirmation.",
+        machine_state: { run_id: row.id, state: row.state, provider_phase: row.provider_phase,
+          cancellation_requested: true, provider_resource_created: "unknown", cleanup_state: row.cleanup_state },
+        next_allowed_actions: ["experiment_status"], blocking_reason: null };
+    }
     if (!runpod) throw new Error("RUN_NOT_FOUND");
     const cleanupConfirmed = ["succeeded", "failed", "cancelled"].includes(runpod.state) && runpod.cleanup_state === "confirmed";
     return { schema_version: 2, status: cleanupConfirmed ? "ok" : "pending",

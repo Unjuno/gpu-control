@@ -198,6 +198,15 @@ acceptance.
   cancellation path. Prepared-plan cancellation does not call a provider or
   allocate compute. SQLite-backed tests verify same-owner idempotency and
   cross-owner denial; full validation passes on top of PR #72.
+- **A40 — Linearize RunPod cancel against provider creation:** completed in
+  this batch. A RunPod run cancelled while queued becomes terminal before
+  account-lease reservation. Submission rechecks that tombstone after its D1
+  batch, and uses a compare-and-set cancellation checkpoint after pre-submit
+  checks. Cancellation observed before the submit claim releases the unused
+  per-run reservation and never calls RunPod. If the submit claim wins first,
+  cancellation is reported as in-flight and same-run reconciliation must
+  confirm whether a provider resource was created and cleaned up. SQLite-backed races cover cancellation after budget reservation,
+  after queued-run creation, and during pre-submit checks.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations

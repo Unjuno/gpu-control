@@ -3972,3 +3972,26 @@ forged `oai-authenticated-user-id` returned HTTP 401 with a bearer challenge.
 This verifies the owner's current path and anonymous spoof rejection only; a
 second genuinely signed-in ChatGPT account still must be tested before claiming
 cross-account denial.
+
+## 2026-11-29 — A40: linearize RunPod cancellation before provider creation
+
+**Finding:** prepared-plan cancellation could race with RunPod submission after
+budget reservation or after the D1 run entered `queued`. The submit path could
+then fail with an authorization error, retain an unused reservation, or move
+past a cancellation recorded while pre-submit checks were still running.
+
+**Change:** queued RunPod cancellation now atomically marks the run terminal
+and expires its plan before account-lease allocation. Submit rechecks that
+owner-bound tombstone after its D1 batch, safely releases an unused per-run
+reservation, and uses a conditional cancellation checkpoint after provider
+preflight. Cancellation recorded before the submit claim stops the request;
+if the submit claim wins first, cancellation is in-flight and existing same-run
+status/cancel/cleanup recovery must confirm whether a provider resource was
+created and cleaned up.
+
+**Validation:** SQLite-backed tests cover cancellation after budget
+reservation, after queued-run creation, and during pre-submit checks; each
+asserts that no provider job is created and that unused reservations and
+leases are cleared. The full Sites suite passes 246 tests; Worker graph, build,
+artifact validation, D1 replay, and diff checks are verified separately in
+this batch. No RunPod or other provider was contacted.

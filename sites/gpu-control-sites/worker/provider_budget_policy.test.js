@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
 import { assessModalTrainingBudget, prepareModalComputeBudgetReservation,
-  readProviderBudgetPolicy, reserveProviderBudget } from "./provider_budget_policy.js";
+  readProviderBudgetPolicy, releaseCancelledRunpodReservation, reserveProviderBudget } from "./provider_budget_policy.js";
 
 function database({ modalMonthly = 30_000_000, modalReserved = 0, freePolicies } = {}) {
   const result = (value) => ({ first: async () => value, all: async () => ({ results: value }), bind() { return this; } });
@@ -88,6 +88,37 @@ test("provider budget reservation enforces its per-run policy and exact retry bi
   } finally {
     sqlite.close();
   }
+});
+
+test("only an owner-bound terminal pre-submit cancellation releases its RunPod reservation", async () => {
+  const sqlite = new DatabaseSync(":memory:");
+  try {
+    sqlite.exec(`CREATE TABLE runs (
+      id TEXT PRIMARY KEY, owner_id TEXT, state TEXT, cleanup_state TEXT, failure_code TEXT
+    );
+    CREATE TABLE provider_budget_reservations (
+      run_id TEXT PRIMARY KEY, provider TEXT, period_key TEXT, reserved_microusd INTEGER, created_at INTEGER
+    );
+    INSERT INTO runs VALUES ('cancelled-owner-run', 'owner-a', 'cancelled', 'confirmed', 'caller_cancelled_before_start');
+    INSERT INTO runs VALUES ('cancelled-other-run', 'owner-b', 'cancelled', 'confirmed', 'caller_cancelled_before_start');
+    INSERT INTO runs VALUES ('active-owner-run', 'owner-a', 'running', 'pending', NULL);
+    INSERT INTO provider_budget_reservations VALUES ('cancelled-owner-run', 'runpod_gpu', '2026-11', 1000000, 1);
+    INSERT INTO provider_budget_reservations VALUES ('cancelled-other-run', 'runpod_gpu', '2026-11', 1000000, 1);
+    INSERT INTO provider_budget_reservations VALUES ('active-owner-run', 'runpod_gpu', '2026-11', 1000000, 1);`);
+    const db = { prepare(sql) {
+      const statement = sqlite.prepare(sql);
+      return { bind(...values) { return { async run() {
+        const result = statement.run(...values);
+        return { meta: { changes: Number(result.changes) } };
+      } }; } };
+    } };
+
+    const result = await releaseCancelledRunpodReservation(db, { runId: "cancelled-owner-run", ownerId: "owner-a" });
+    assert.equal(result.meta.changes, 1);
+    assert.equal(sqlite.prepare("SELECT count(*) AS n FROM provider_budget_reservations WHERE run_id='cancelled-owner-run'").get().n, 0);
+    assert.equal(sqlite.prepare("SELECT count(*) AS n FROM provider_budget_reservations WHERE run_id='cancelled-other-run'").get().n, 1);
+    assert.equal(sqlite.prepare("SELECT count(*) AS n FROM provider_budget_reservations WHERE run_id='active-owner-run'").get().n, 1);
+  } finally { sqlite.close(); }
 });
 
 test("Modal compute policy must match the bounded monthly and per-run limits", async () => {
