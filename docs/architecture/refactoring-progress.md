@@ -5,6 +5,30 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A31: probe the public Site owner-identity boundary
+
+**Question:** the owner wants a publicly viewable Site without exposing the
+connected GitHub/provider authority or allowing visitors to spend on shared
+GPU credentials. An anonymous or arbitrary non-owner request returning 401
+would not prove that a caller cannot copy the owner ID into the identity header.
+
+**Evidence:** the Sites connector reports the production Site as `public` with
+one owner user, no groups, and no external visitors. A direct unauthenticated
+POST to the published MCP endpoint carrying the exact Sites-policy owner
+account ID in `oai-authenticated-user-id` returned HTTP 401 (12-byte response).
+The request only asked for `tools/list`; no owner data or write tool result was
+returned. A synthetic forged ID also returns 401. The authenticated owner MCP
+connection still reads capabilities and training registrations. OpenAI's
+[Sites sharing guide](https://help.openai.com/en/articles/20001339-creating-and-using-chatgpt-sites)
+and [Sites plugin guide](https://help.openai.com/en/articles/20001547-hosting-a-plugin-with-chatgpt-sites)
+state that Site sharing and plugin/connected-app authorization are separate.
+
+**Boundary:** this is direct evidence that a public request cannot gain access
+by supplying the owner identity header. It does not replace an end-to-end
+denial test from a genuinely separate signed-in ChatGPT account, nor prove
+behavior after account revocation. No access settings, provider configuration,
+credentials, admission, database, deployment or experiment were changed.
+
 ## 2026-11-29 — A28: bound public OAuth authorization storage
 
 **Finding:** exact-head Codex Security Review found that unauthenticated callers

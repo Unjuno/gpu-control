@@ -51,8 +51,12 @@ ChatGPT flow.
 
 The publishing conversation cached Version 34's tool schema. A later goal turn
 loaded the new schema, prepared an exact plan, and completed one owner-confirmed
-Modal CPU run with result and cleanup. Separate-account denial and stronger
-host-confirmation provenance remain unverified.
+Modal CPU run with result and cleanup. A current direct request to the public
+Site MCP endpoint carrying the exact policy-listed owner account ID as a forged
+`oai-authenticated-user-id` returned HTTP 401. This shows that the public
+endpoint does not accept that caller-supplied identity alone. Denial from a
+genuinely separate signed-in ChatGPT account and stronger host-confirmation
+provenance remain unverified.
 The ChatGPT host's write confirmation is a user-facing approval surface, not a
 cryptographic attestation that a human operated the UI. MCP annotations do not
 replace the Worker's owner authorization, exact-plan validation, short expiry,

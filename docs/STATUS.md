@@ -7,21 +7,26 @@
   more than one distinct identity, both Sites-header and OAuth MCP callers are
   denied. Multiple ChatGPT/MCP clients may still use the same owner's account.
   The change is not deployed. It narrows configured identities but does not
-  independently prove the live edge's authenticated-header provenance. A
-  fresh anonymous request and a request with an arbitrary forged identity to
-  the live `/mcp` endpoint both received HTTP 401; a forged request using the
-  actual owner identity was not attempted, so this is not full edge proof.
+  independently prove the live edge's authenticated-header provenance. The
+  live Site access policy is `public`, with the owner as the only listed user,
+  no groups, and no external visitors. A direct request to its public MCP URL
+  carrying the exact policy-listed account ID as a forged
+  `oai-authenticated-user-id` received HTTP 401; an arbitrary forged ID also
+  received 401. Caller-supplied identity alone cannot invoke the endpoint. A
+  genuinely separate signed-in ChatGPT account and revocation test remain open.
 - **Current ChatGPT check:** read-only `experiment_capabilities` and
-  `training_list` calls succeeded for the connected owner. Production still
-  advertises fixed registered workloads; arbitrary owner-selected repository
-  execution in PR #70 remains unavailable until release gates complete. No
-  provider execution was started for this check.
+  `training_list` calls succeeded for the connected owner. Production advertises
+  the fixed TinyStories Modal CPU route; owner-registered MAP-44M and other
+  repositories report `executable=false` / `pending_review`. Arbitrary
+  owner-selected repository execution in PR #70 remains unavailable until
+  release gates complete. No provider execution was started for this check.
 - The current source candidate is [PR #70](https://github.com/Unjuno/gpu-control/pull/70),
   branch `codex/owner-training-workloads`. GitHub is the live authority for PR
   head, review and exact-head CI; architecture documents record fixed source
-  checkpoints. All exact-head GitHub checks pass (Project bridge,
-  Python 3.11–3.13, Sites Worker/D1, trusted reference container, and Gateway).
-  The full Modal adapter suite also passes locally.
+  checkpoints. Current head is `ff75dd87f79d1d13eb93c927a7cba1ae96ba8224`.
+  Exact-head regular Codex review completed with no major issues. Its Security
+  Review remains running and all seven GitHub Actions checks remain queued as
+  of 2026-11-28 20:50 UTC. Local Sites validation is recorded below.
 - The candidate implements owner-selected GitHub source selection, immutable
   commit planning and strict `.gpu-control/experiment.json`/lock checks for
   Modal, plus a hosted Colab MCP provider using an owner-scoped Google OAuth
@@ -57,9 +62,10 @@
   236/236; build, artifact validation, migration replay and diff checks pass.
   Exact-head review then found that zero-byte outputs could still make a failed
   Colab receipt unparsable. A30 excludes empty artifacts and verifies the
-  generated receipt with the production parser. Full Sites tests remain
-  236/236; exact-head CI and re-review are pending. No production D1 migration
-  occurred.
+  generated receipt with the production parser. At current head, the full
+  Sites suite passes 236/236, the Worker graph is acyclic across 85 modules,
+  build, artifact validation, D1 migration replay and `git diff --check` pass.
+  No production D1 migration occurred.
 - `policies/repository-state.yaml` remains `mode: parked` and explicitly keeps
   owner-selected GPU admission disabled. No current claim is made that PR #70
   has been merged, deployed, migrated in hosted D1, or accepted in a new
@@ -67,9 +73,9 @@
 - GitHub reports PR #70 open and not merged. `main` requires one
   approving review from someone other than the latest pusher. No approval
   exists for the current head, so this code has not been merged or deployed.
-  The latest pushed code batch fixes OAuth quota rollback, Colab non-finite
-  metrics and empty-artifact receipt issues reported on earlier heads. Its
-  exact-head CI and review are pending.
+  The latest pushed code batch is `ff75dd87f79d1d13eb93c927a7cba1ae96ba8224`.
+  The exact-head regular review found no major issues; Security Review remains
+  running and CI remains queued. This code is not merged or deployed.
 - The D1 source tree includes migrations through `0044_mcp_oauth_authorization_reservations.sql`;
   the deployed D1 migration level has not been re-verified. Colab admission
   defaults closed and the exact-submit positive-CU attestation is persisted;
