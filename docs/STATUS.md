@@ -2,109 +2,55 @@
 
 ## Source/release checkpoint — 2026-11-29
 
-- **Owner boundary:** production is currently configured for one owner. This
-  source batch makes that a fail-closed runtime rule: if the allowlist contains
-  more than one distinct identity, both Sites-header and OAuth MCP callers are
-  denied. Multiple ChatGPT/MCP clients may still use the same owner's account.
-  The change is not deployed. It narrows configured identities but does not
-  independently prove the live edge's authenticated-header provenance. The
-  live Site access policy is `public`, with the owner as the only listed user,
-  no groups, and no external visitors. A direct request to its public MCP URL
-  carrying the exact policy-listed account ID as a forged
-  `oai-authenticated-user-id` received HTTP 401; an arbitrary forged ID also
-  received 401. Caller-supplied identity alone cannot invoke the endpoint. A
-  genuinely separate signed-in ChatGPT account and revocation test remain open.
-- **Current ChatGPT check:** read-only `experiment_capabilities` and
-  `training_list` calls succeeded for the connected owner. Production advertises
-  the fixed TinyStories Modal CPU route; owner-registered MAP-44M and other
-  repositories report `executable=false` / `pending_review`. Arbitrary
-  owner-selected repository execution in PR #70 remains unavailable until
-  release gates complete. No provider execution was started for this check.
+- **User's security requirement:** keep the Site publicly viewable, but only
+  the owner's authenticated ChatGPT/MCP identity may use the owner's connected
+  GitHub and provider accounts or consume GPU budgets. Public visibility is not
+  execution authority.
+- **Live production evidence:** the Site is `public`, with one owner account,
+  no groups and no external visitors. Read-only `experiment_capabilities` and
+  `training_list` calls succeeded for the connected owner. A public MCP request
+  with the exact policy-listed owner ID forged in
+  `oai-authenticated-user-id` returned HTTP 401; an arbitrary forged ID also
+  returned 401. This demonstrates that the caller-supplied header alone does
+  not grant access. A separate signed-in ChatGPT account denial and live
+  revocation test remain unverified.
+- Production currently advertises the fixed TinyStories Modal CPU route.
+  Owner-registered MAP-44M and other repositories still report
+  `executable=false` / `pending_review`. The custom-training feature in PR #70
+  is not available in production yet. No provider execution was started during
+  this checkpoint.
 - The current source candidate is [PR #70](https://github.com/Unjuno/gpu-control/pull/70),
-  branch `codex/owner-training-workloads`. GitHub is the live authority for PR
-  head, review and exact-head CI; architecture documents record fixed source
-  checkpoints. Current head is `ff75dd87f79d1d13eb93c927a7cba1ae96ba8224`.
-  Exact-head regular Codex review completed with no major issues. Its Security
-  Review remains running and all seven GitHub Actions checks remain queued as
-  of 2026-11-28 20:50 UTC. Local Sites validation is recorded below.
-- The candidate implements owner-selected GitHub source selection, immutable
-  commit planning and strict `.gpu-control/experiment.json`/lock checks for
-  Modal, plus a hosted Colab MCP provider using an owner-scoped Google OAuth
-  connection, D1 operation journal, verified R2 artifacts and run-owned
-  cleanup. RunPod/Kaggle/Hugging Face custom-repository execution is not
-  implied by their fixed-workload routes. MAP-44M and owner-selected training
-  share the exact-plan MCP submit authorization across compatible clients;
-  current run guides no longer direct MAP users to its legacy authorization
-  URL. Colab's direct CLI remains a separate local/CI route outside the shared
-  run ledger. `experiment_reconcile` is a manual MCP operation; no background
-  schedule is configured. Modal custom-training dispatch journals use Modal
-  Dict, whose entries expire after seven idle days; see A3 in the architecture
-  backlog for the recovery-retention gap.
-- The latest local recovery batch fixes two findings: Modal cancellation with no
-  recoverable handle retries cleanup only after both deterministic Sandbox
-  names are absent; Colab reports exit-zero runs with missing or invalid metrics
-  as failed so runtime cleanup can proceed. Full Worker tests pass 234/234,
-  full Python tests pass with one skip, the focused Modal tests pass 22/22, and
-  the generated Colab runner was executed against missing and malformed metrics
-  fixtures. The batch is pushed at `487ad1b`; exact-head CI and review for that
-  source change remain pending.
-- The current-head security review reported that public OAuth authorization
-  requests could grow D1 without bound. The local A28 change applies atomic
-  daily limits of 20 requests per edge IP, 50 per OAuth client and 200 total,
-  stores no rejected requests, and prunes expired rows once per day. Migration
-  `0043_mcp_oauth_authorization_limits.sql` is on the PR branch. Exact-head
-  review found that rollback could erase previously accepted quota and that
-  Python accepts non-finite JSON metrics. A29 replaces mutable counter
-  rollback with atomic, individually reversible reservations while retaining
-  legacy counts as an upgrade baseline, and rejects non-finite or unsafe
-  integer metrics before receipt creation. Migration 0044 adds the reservation
-  ledger. Focused OAuth/Colab tests pass 12/12 and the full Sites suite passes
-  236/236; build, artifact validation, migration replay and diff checks pass.
-  Exact-head review then found that zero-byte outputs could still make a failed
-  Colab receipt unparsable. A30 excludes empty artifacts and verifies the
-  generated receipt with the production parser. At current head, the full
-  Sites suite passes 236/236, the Worker graph is acyclic across 85 modules,
-  build, artifact validation, D1 migration replay and `git diff --check` pass.
-  No production D1 migration occurred.
-- `policies/repository-state.yaml` remains `mode: parked` and explicitly keeps
-  owner-selected GPU admission disabled. No current claim is made that PR #70
-  has been merged, deployed, migrated in hosted D1, or accepted in a new
-  ordinary ChatGPT run.
-- GitHub reports PR #70 open and not merged. `main` requires one
-  approving review from someone other than the latest pusher. No approval
-  exists for the current head, so this code has not been merged or deployed.
-  The latest pushed code batch is `ff75dd87f79d1d13eb93c927a7cba1ae96ba8224`.
-  The exact-head regular review found no major issues; Security Review remains
-  running and CI remains queued. This code is not merged or deployed.
-- The D1 source tree includes migrations through `0044_mcp_oauth_authorization_reservations.sql`;
-  the deployed D1 migration level has not been re-verified. Colab admission
-  defaults closed and the exact-submit positive-CU attestation is persisted;
-  its account-level cost is still unknown and runtime egress is unrestricted.
-- For module ownership, duplicated contracts, state authority and the next
-  refactoring batches, see [the repository architecture map](architecture/repository-map.md)
+  branch `codex/owner-training-workloads`, head
+  `52ad7c31fcb17d0ed7acbc33f26c456459116946`. It adds owner-selected GitHub
+  source planning and strict experiment manifest/lock checks for Modal, plus a
+  hosted Colab MCP route with owner-scoped Google OAuth, operation journaling,
+  artifact verification and run-owned cleanup. Fixed RunPod/Kaggle/Hugging Face
+  workload routes do not imply arbitrary repository support. Colab's direct
+  CLI remains separate from the shared Site run ledger.
+- The latest OAuth correction replaces daily cumulative allowance counters
+  with atomic caps on outstanding requests only: 20 per hashed edge IP, 50 per
+  OAuth client, and 200 total. Completed requests release capacity immediately;
+  abandoned requests expire after ten minutes. Migration 0045 removes the
+  superseded daily-counter/reservation tables. This bounds pending-state growth
+  while avoiding a day-long lockout of a legitimate new connection.
+- Local validation at `52ad7c3`: focused OAuth tests 9/9, full Sites Worker
+  suite 236/236, acyclic Worker graph across 85 modules, Worker build, artifact
+  validation, D1 migration replay, append-only migration check and
+  `git diff --check` all pass. No hosted D1 migration, Site deployment,
+  provider configuration, credential operation or experiment was performed.
+- GitHub reports the PR open and not merged. The protected `main` branch
+  requires an approving review from someone other than the latest pusher;
+  automated Codex comments do not satisfy that rule. Exact-head review and CI
+  for `52ad7c3` are pending. The PR is not deployed, so its changes do not yet
+  enable owner-selected model training in ChatGPT.
+- For module ownership, duplicated contracts, state authority and remaining
+  refactoring work, see [the repository architecture map](architecture/repository-map.md)
   and [the prioritized backlog](architecture/refactoring-backlog.md).
-- Focused tests for RunPod public errors and custom-training journal loss
-  pass 5/5 across their two suites. Current RunPod plan/provider/MCP contract
-  tests pass 28/28, including the shared execution-cost policy and rejection
-  of stale undercounted plans. Exact-head CI and review state are visible on
-  [PR #70](https://github.com/Unjuno/gpu-control/pull/70).
-  The Colab
-  lifecycle integration test covers same-request-ID recovery after lost
-  mocked runtime-create and cleanup responses on both status and cancellation.
-  A non-empty deletion response leaves cleanup pending; a later exact empty
-  success response confirms cleanup without replaying execution. It does not
-  prove Google's live idempotency behavior or real Colab execution. The earlier
-  independent Security Review does not cover the current PR head. The automated
-  diff scanner could not start on the linked worktree; no independent scan
-  result is claimed for the current candidate.
-- The `31bc183` follow-up also fails closed when a submitted Colab plan has lost
-  its operation journal: status, cancel and repeated submit report uncertainty
-  without contacting Colab. The `748ac11` RunPod follow-up preserves an
-  ambiguous cancellation request and completes cancellation when the same
-  receipt is recovered, while returning pending until cleanup is confirmed.
-  Commits `27372e1` and `5b4410a` expose fixed recovery state/errors to MCP
-  clients and correct the Colab CLI guide; they do not change provider
-  execution or admission.
+- Known product gaps remain: a genuinely separate signed-in ChatGPT account
+  test; hosted application of migration 0045; exact-head code/security reviews
+  and CI; the protected-branch approval; and post-release confirmation that
+  the owner can register and run a model from normal ChatGPT conversation with
+  exact-plan authorization, budget gates, provider evidence and cleanup.
 
 The dated entries below are historical snapshots. Their deployment versions,
 provider configuration, costs and readiness must not be treated as current
