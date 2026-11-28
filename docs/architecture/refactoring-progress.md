@@ -25,6 +25,29 @@ acyclic across 86 runtime modules; registry freshness, Worker build, artifact
 validation and `git diff --check` pass. No credentials, providers, admission,
 deployment, or live run state changed.
 
+## 2026-11-29 — A35: align release and architecture snapshots with live evidence
+
+**Finding:** `docs/STATUS.md` and the architecture map still named earlier
+source heads, test counts and module measurements. The currently connected
+ChatGPT MCP also exposes a stricter deployed input contract than the PR #70
+source intends, and its latest capability response omits the owner-allowlist
+projection. Without separating these observations, source readiness could be
+mistaken for the usable production experience.
+
+**Change:** refreshed the source checkpoint and structural measurements,
+recorded current connected-tool inputs and paid Modal CPU admission as live
+observations, and stated that they do not prove the candidate is deployed or
+that the allowlist is configured. Recorded an anonymous production MCP request
+returning HTTP 401, while leaving separate signed-in account denial and
+revocation as unverified. The PR description now carries the same evidence.
+
+**Validation:** the recorded 239/239 Worker tests, 86-module acyclic graph,
+build, artifact check and seven exact-head CI passes are tied to source head
+`742d1d9`. Documentation only; no production migration, deployment, provider
+configuration, credential operation, health probe or experiment was performed.
+The Codex Security diff-scan connector rejected the worktree before creating a
+scan; an exact-head GitHub Security Review was requested and remains pending.
+
 ## 2026-11-29 — A33: give OAuth flows one Base64URL codec
 
 **Finding:** GitHub App OAuth, MCP OAuth and Google Colab connection each

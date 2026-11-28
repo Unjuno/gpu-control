@@ -10,12 +10,12 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Measured at source checkpoint `7fd3f0d`:** the Sites Worker graph is acyclic
-across 85 runtime modules. `worker/index.js` is 147 lines and
+**Measured at source checkpoint `742d1d9`:** the Sites Worker graph is acyclic
+across 86 runtime modules. `worker/index.js` is 147 lines and
 `worker/mcp_tool_dispatch.js` is 113 lines; owner-selected training
 registration coverage is isolated in
-`worker/training_registration.integration.test.js` (683 lines).
-`worker/index.test.js` is 1,893 lines. This map measures source structure only;
+`worker/training_registration.integration.test.js` (713 lines).
+`worker/index.test.js` is 1,897 lines. This map measures source structure only;
 it does not establish release or hosted-client behavior.
 
 This is an evidence-backed map of the current repository, not a claim that all

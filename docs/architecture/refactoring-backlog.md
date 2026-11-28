@@ -170,6 +170,11 @@ acceptance.
   data; `mcp_oauth_routes.js` renders it with the Worker's shared HTML renderer
   so CSP, frame, cache and content-type policy have one owner. Escaping and the
   one-time CSRF cookie remain explicit at the HTTP boundary.
+- **A35 — Keep source, live client contract, and release evidence distinct:**
+  completed in this documentation batch. The current ChatGPT tool inputs,
+  public anonymous response, paid-route status, PR head, and remaining
+  cross-account uncertainty are recorded separately; the repository map's
+  measured line counts and graph size now identify the same source checkpoint.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations

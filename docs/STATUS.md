@@ -6,22 +6,24 @@
   the owner's authenticated ChatGPT/MCP identity may use the owner's connected
   GitHub and provider accounts or consume GPU budgets. Public visibility is not
   execution authority.
-- **Live production evidence:** the Site is `public`, with one owner account,
-  no groups and no external visitors. Read-only `experiment_capabilities` and
-  `training_list` calls succeeded for the connected owner. A public MCP request
-  with the exact policy-listed owner ID forged in
-  `oai-authenticated-user-id` returned HTTP 401; an arbitrary forged ID also
-  returned 401. This demonstrates that the caller-supplied header alone does
-  not grant access. A separate signed-in ChatGPT account denial and live
-  revocation test remain unverified.
-- Production currently advertises the fixed TinyStories Modal CPU route.
-  Owner-registered MAP-44M and other repositories still report
-  `executable=false` / `pending_review`. The custom-training feature in PR #70
-  is not available in production yet. No provider execution was started during
-  this checkpoint.
+- **Live production evidence:** a read-only `experiment_capabilities` request
+  from the connected ChatGPT MCP returned `status=ok`. It reported Modal CPU as
+  configured, admission-enabled, paid, and capped at `$0.01` per run. No health
+  probe or experiment was started. Its response did not contain
+  `machine_state.owner_access`, so the deployed runtime allowlist cannot be
+  confirmed from this response. A direct anonymous MCP `experiment_list` POST
+  returned HTTP 401. Earlier testing also found that a forged exact owner ID
+  returned 401, but a genuinely separate signed-in ChatGPT account denial and
+  live revocation remain unverified.
+- The live ChatGPT tool schema still requires a commit for
+  `training_register`, and `idempotency_key`, `max_cost_microusd`, and
+  `runtime_seconds` for `training_prepare`; its registration description says
+  training is limited to the configured MAP-44M source. PR #70's source adds
+  server-side defaults and owner-selected source support, but that contract is
+  not deployed. Production owner-selected execution is not yet accepted.
 - The current source candidate is [PR #70](https://github.com/Unjuno/gpu-control/pull/70),
   branch `codex/owner-training-workloads`, head
-  `52ad7c31fcb17d0ed7acbc33f26c456459116946`. It adds owner-selected GitHub
+  `742d1d950c641e00e3a0075804227d9bed28b814`. It adds owner-selected GitHub
   source planning and strict experiment manifest/lock checks for Modal, plus a
   hosted Colab MCP route with owner-scoped Google OAuth, operation journaling,
   artifact verification and run-owned cleanup. Fixed RunPod/Kaggle/Hugging Face
@@ -33,24 +35,28 @@
   abandoned requests expire after ten minutes. Migration 0045 removes the
   superseded daily-counter/reservation tables. This bounds pending-state growth
   while avoiding a day-long lockout of a legitimate new connection.
-- Local validation at `52ad7c3`: focused OAuth tests 9/9, full Sites Worker
-  suite 236/236, acyclic Worker graph across 85 modules, Worker build, artifact
-  validation, D1 migration replay, append-only migration check and
-  `git diff --check` all pass. No hosted D1 migration, Site deployment,
-  provider configuration, credential operation or experiment was performed.
-- GitHub reports the PR open and not merged. The protected `main` branch
+- Local validation at `742d1d9`: focused OAuth tests 9/9, full Sites Worker
+  suite 239/239, acyclic Worker graph across 86 modules, Worker build, artifact
+  validation and `git diff --check` pass. All 7 exact-head GitHub Actions checks
+  pass. No hosted D1 migration, Site deployment, provider configuration,
+  credential operation or experiment was performed.
+- GitHub reports the PR open, mergeable, and not merged. The dedicated Codex
+  Security diff-scan connector rejected the managed worktree before creating a
+  scan; this is not a no-findings result. An exact-head Security Review was
+  requested in PR discussion and is pending. The protected `main` branch
   requires an approving review from someone other than the latest pusher;
-  automated Codex comments do not satisfy that rule. Exact-head review and CI
-  for `52ad7c3` are pending. The PR is not deployed, so its changes do not yet
-  enable owner-selected model training in ChatGPT.
+  automated Codex comments do not satisfy that rule. Exact-head CI passes, but
+  the required independent approval is still missing. The PR is not deployed,
+  so its changes do not yet enable owner-selected model training in ChatGPT.
 - For module ownership, duplicated contracts, state authority and remaining
   refactoring work, see [the repository architecture map](architecture/repository-map.md)
   and [the prioritized backlog](architecture/refactoring-backlog.md).
-- Known product gaps remain: a genuinely separate signed-in ChatGPT account
-  test; hosted application of migration 0045; exact-head code/security reviews
-  and CI; the protected-branch approval; and post-release confirmation that
-  the owner can register and run a model from normal ChatGPT conversation with
-  exact-plan authorization, budget gates, provider evidence and cleanup.
+- Known product gaps remain: deployed `owner_access` evidence; a genuinely
+  separate signed-in ChatGPT account test; hosted application of migration
+  0045; exact-head independent security review; protected-branch approval; and
+  post-release confirmation that the owner can register and run an arbitrary
+  supported model from normal ChatGPT conversation with exact-plan
+  authorization, budget gates, provider evidence and cleanup.
 
 The dated entries below are historical snapshots. Their deployment versions,
 provider configuration, costs and readiness must not be treated as current
@@ -87,7 +93,7 @@ without a fresh live check.
 Operational setup, rotation, removal, emergency stop and the first ChatGPT
 verification prompt are in [ChatGPT Sites setup](CHATGPT_SETUP.md).
 
-## Live owner-only API boundary — 2026-11-29
+## Earlier live owner-only API boundary check — 2026-11-29
 
 - The production Site remains publicly viewable. Its Sites account access
   policy has one owner and zero external visitors; public visibility does not
