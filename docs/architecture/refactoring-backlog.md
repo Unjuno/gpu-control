@@ -180,6 +180,16 @@ acceptance.
   identity; consent now displays the registered redirect origin as unverified
   and warns that it receives the authorization code. Exact-head Security
   Review must confirm the finding is closed before protected merge.
+- **A37 — Keep training cleanup state authoritative:** completed in this batch.
+  Provider execution terminality no longer projects as a completed training run
+  before cleanup is confirmed. The same run remains `cleanup_pending`, only
+  status reconciliation is offered, and result metadata is not persisted.
+- **A38 — Verify the owner-only live identity boundary:** open. The Worker
+  allows exactly one configured Site identity and rejects anonymous and other
+  IDs in local/observed requests. The Site's hosted identity headers and a real
+  second signed-in ChatGPT account have not been independently verified. Keep
+  public visibility separate from authenticated MCP use; do not claim
+  unauthorized callers are excluded until this evidence is complete.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations

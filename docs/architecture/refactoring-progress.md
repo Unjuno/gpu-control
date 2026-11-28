@@ -5,6 +5,31 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A37: keep unconfirmed provider cleanup non-terminal
+
+**Finding:** the training Worker accepted a provider's `succeeded`, `failed`,
+or `cancelled` execution state before checking cleanup confirmation. A success
+response could therefore offer checkpoint/artifact retrieval while the D1 run
+remained `dispatching`, creating conflicting lifecycle signals.
+
+**Change:** terminal provider execution without confirmed cleanup now projects
+as `cleanup_pending`, retains the original execution state separately, exposes
+only `training_status` for the same run, is not persisted as a terminal result,
+and direct checkpoint/artifact calls are rejected until cleanup is confirmed.
+The MCP contract and operator Skill state the same rule. Added an integration
+regression asserting that success plus unknown cleanup cannot produce a
+terminal D1 record or retrieve result data.
+
+**Validation:** the full Sites suite passes 240/240, the Worker import graph
+remains acyclic across 86 modules, and the Worker build, artifact validation
+and `git diff --check` pass. No provider was contacted; no admission,
+credential, or deployment setting was changed.
+
+**Release note:** one-owner allowlisting is implemented, but the live Sites
+identity-header provenance and a denial from a genuinely separate signed-in
+ChatGPT account are not proven by this code test. Do not treat this source
+change as a completed owner-only production security acceptance.
+
 ## 2026-11-29 — A34: render MCP OAuth consent through the shared Site boundary
 
 **Finding:** `mcp_oauth.js` owned both OAuth authorization state and a private

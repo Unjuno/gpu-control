@@ -23,7 +23,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     const local = await trainingPlanState(env, owner, args.run_id);
     const timeoutRecovery = local.machine_state.state === "failed" &&
       local.machine_state.failure_code === "TRAINING_RUNTIME_LIMIT";
-    if (local.machine_state.state !== "dispatching" && local.machine_state.state !== "succeeded" && !timeoutRecovery) {
+    if (local.machine_state.state !== "succeeded" && !timeoutRecovery) {
       throw new Error("RESULT_NOT_READY");
     }
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
@@ -39,7 +39,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
   }
   if (name === "training_artifact") {
     const local = await trainingPlanState(env, owner, args.run_id);
-    if (local.machine_state.state !== "dispatching" && local.machine_state.state !== "succeeded") {
+    if (local.machine_state.state !== "succeeded") {
       throw new Error("RESULT_NOT_READY");
     }
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
@@ -62,7 +62,15 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       run_id: args.run_id, plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan,
     });
     const adapterOutcomeUnknown = remote?.state === "not_found" || remote?.state === "uncertain";
-    const state = adapterOutcomeUnknown ? "uncertain" : remote?.state;
+    const providerState = adapterOutcomeUnknown ? "uncertain" : remote?.state;
+    const terminalProviderState = ["succeeded", "failed", "cancelled"].includes(providerState);
+    const cleanupConfirmed = terminalProviderState &&
+      (remote?.cleanup_state === "confirmed" || remote?.cleanup === "confirmed");
+    // A provider's execution may have ended while its resource is still live.
+    // Keep the public run non-terminal until cleanup has been verified so the
+    // caller can only reconcile the same run, not collect results or resubmit.
+    const cleanupUnconfirmed = terminalProviderState && !cleanupConfirmed;
+    const state = cleanupUnconfirmed ? "cleanup_pending" : providerState;
     if (!["staging", "running", "cleanup_pending", "cancel_requested", "cancelled", "succeeded", "failed", "uncertain"].includes(state)) {
       throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
     }
@@ -73,8 +81,6 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     if (state === "succeeded" && Array.isArray(remote.artifacts) && remote.artifacts.length > 0) {
       nextActions.push("training_artifact");
     }
-    const cleanupConfirmed = ["succeeded", "failed", "cancelled"].includes(state) &&
-      (remote?.cleanup_state === "confirmed" || remote?.cleanup === "confirmed");
     const persistedResult = cleanupConfirmed ? { ...remote,
       execution_kind: local.machine_state.execution_kind || "map_training", cleanup: "confirmed" } : remote;
     if (cleanupConfirmed && !await persistTrainingTerminalResult(env.DB, owner, args.run_id,
@@ -83,12 +89,17 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     }
     return { ...local, human_summary: adapterOutcomeUnknown
         ? "Modalの実行結果を確定できないため、provider resource・cleanup状態は不明です。二重実行を避けて同じrunの照合を続けます。"
+        : cleanupUnconfirmed
+        ? "実行処理は終了していますが、provider resourceのcleanupは未確認です。同じrunの状態照合を続けます。"
         : "Modalの学習実行状態です。",
       machine_state: { ...local.machine_state, ...remote, state,
+        ...(cleanupUnconfirmed ? { execution_state: providerState,
+          cleanup_state: remote?.cleanup_state || remote?.cleanup || "unknown" } : {}),
         ...(adapterOutcomeUnknown ? { provider_resource_created: "unknown", cleanup_state: "unknown" } : {}),
         ...(cleanupConfirmed ? { cleanup_state: "confirmed" } : {}) },
       next_allowed_actions: nextActions,
-      ...(adapterOutcomeUnknown ? { blocking_reason: "SUBMISSION_OUTCOME_UNCONFIRMED" } : {}) };
+      ...(adapterOutcomeUnknown ? { blocking_reason: "SUBMISSION_OUTCOME_UNCONFIRMED" }
+        : cleanupUnconfirmed ? { blocking_reason: "CLEANUP_UNCONFIRMED" } : {}) };
   }
   if (name === "training_submit") return submitTrainingPlan(env, owner, args, delegate,
     isConfigured, getSourceToken);
