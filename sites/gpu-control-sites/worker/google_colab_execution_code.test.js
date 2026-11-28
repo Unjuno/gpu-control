@@ -27,6 +27,8 @@ test("Colab execution code pins public source and hash-locked dependencies witho
   assert.match(code, /nvidia-smi/);
   assert.match(code, /torch\.cuda\.is_available\(\)/);
   assert.match(code, /GPU_SPEC_MISMATCH/);
+  assert.match(code, /def finite_json\(value\):/);
+  assert.match(code, /math\.isfinite\(value\)/);
   assert.match(code, /if outcome\['exit_code'\] == 0 and outcome\['metrics'\] is None:\s+outcome\['state'\] = 'failed'\s+outcome\['error_code'\] = 'METRICS_INVALID'/);
   assert.match(code, /stdout=subprocess\.DEVNULL, stderr=subprocess\.DEVNULL/);
   assert.equal((code.match(/capture_output=True, text=True/g) || []).length, 1,
@@ -57,7 +59,7 @@ test("Colab execution code rejects mutable, malformed, or overlong plans", () =>
     { message: "GOOGLE_COLAB_EXECUTION_PLAN_INVALID" });
 });
 
-test("Colab execution marks a successful process failed when metrics are missing or invalid", () => {
+test("Colab execution rejects missing, malformed, non-finite and unsafe metrics values", () => {
   const fakeRoot = mkdtempSync(join(tmpdir(), "gpu-control-colab-receipt-test-"));
   const runIds = [];
   const bin = join(fakeRoot, "bin");
@@ -79,7 +81,12 @@ cuda = type('Cuda', (), {'is_available': staticmethod(lambda: True),
   }
 
   try {
-    for (const [suffix, metricsFile] of [["missing", null], ["invalid", "not-json"]]) {
+    for (const [suffix, metricsFile, expectedState] of [
+      ["missing", null, "failed"], ["invalid", "not-json", "failed"],
+      ["nan", "{\"loss\":NaN}", "failed"], ["nested-infinity", "{\"nested\":[{\"loss\":Infinity}]}", "failed"],
+      ["overflow", "{\"loss\":1e999}", "failed"], ["oversized-integer", `{"step":${"9".repeat(400)}}`, "failed"],
+      ["finite", "{\"loss\":0.42,\"step\":100}", "succeeded"],
+    ]) {
       const runId = randomUUID().replaceAll("-", "");
       runIds.push(runId);
       const root = `/tmp/gpu-control-${runId}`;
@@ -100,9 +107,14 @@ cuda = type('Cuda', (), {'is_available': staticmethod(lambda: True),
       assert.ok(receiptLine, result.stdout);
       const receipt = JSON.parse(receiptLine.slice("GPU_CONTROL_RECEIPT:".length));
       assert.equal(receipt.exit_code, 0, JSON.stringify(receipt));
-      assert.equal(receipt.state, "failed");
-      assert.equal(receipt.error_code, "METRICS_INVALID");
-      assert.equal(receipt.metrics, null);
+      assert.equal(receipt.state, expectedState);
+      if (expectedState === "failed") {
+        assert.equal(receipt.error_code, "METRICS_INVALID");
+        assert.equal(receipt.metrics, null);
+      } else {
+        assert.equal(receipt.metrics.loss, 0.42);
+        assert.equal(receipt.metrics.step, 100);
+      }
       rmSync(root, { recursive: true, force: true });
       rmSync(`/tmp/gpu-control-${runId}.receipt.json`, { force: true });
     }

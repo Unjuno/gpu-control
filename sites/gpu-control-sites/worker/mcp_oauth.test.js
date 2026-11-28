@@ -44,6 +44,7 @@ function database({ currentSchema = false } = {}) {
     sqlite.exec(readFileSync(new URL("../drizzle/0035_github_owner_identity.sql", import.meta.url), "utf8"));
     sqlite.exec(readFileSync(new URL("../drizzle/0036_mcp_oauth_clients.sql", import.meta.url), "utf8"));
     sqlite.exec(readFileSync(new URL("../drizzle/0043_mcp_oauth_authorization_limits.sql", import.meta.url), "utf8"));
+    sqlite.exec(readFileSync(new URL("../drizzle/0044_mcp_oauth_authorization_reservations.sql", import.meta.url), "utf8"));
   }
   return {
     sqlite,
@@ -173,10 +174,31 @@ test("OAuth authorization creation enforces client and global daily limits witho
       assert.equal(globalDb.sqlite.prepare("SELECT COUNT(*) AS count FROM mcp_oauth_authorization_requests")
         .get().count, 200);
       const globalKey = createHash("sha256").update("gpu-control-mcp-authorization:global").digest("hex");
-      assert.equal(globalDb.sqlite.prepare(`SELECT authorization_count FROM mcp_oauth_authorization_limits
+      assert.equal(globalDb.sqlite.prepare(`SELECT COUNT(*) AS count FROM mcp_oauth_authorization_reservations
         WHERE limiter_hash=? AND period_day=?`).get(globalKey,
-          new Date(now * 1000).toISOString().slice(0, 10)).authorization_count, 200);
+          new Date(now * 1000).toISOString().slice(0, 10)).count, 200);
     } finally { globalDb.sqlite.close(); }
+  } finally { db.sqlite.close(); }
+});
+
+test("rejected OAuth reservations preserve earlier accepted quota atomically", async () => {
+  const db = database();
+  try {
+    const clientId = seedOAuthClient(db, "legacy-quota");
+    const day = new Date(now * 1000).toISOString().slice(0, 10);
+    const ipHash = createHash("sha256").update("gpu-control-mcp-authorization:ip:192.0.2.77").digest("hex");
+    const globalHash = createHash("sha256").update("gpu-control-mcp-authorization:global").digest("hex");
+    db.sqlite.prepare("INSERT INTO mcp_oauth_authorization_limits VALUES (?, ?, ?)").run(ipHash, day, 1);
+    db.sqlite.prepare("INSERT INTO mcp_oauth_authorization_limits VALUES (?, ?, ?)").run(globalHash, day, 200);
+
+    await assert.rejects(createConsent(db, clientId, "global-already-full", "192.0.2.77"),
+      /MCP_OAUTH_AUTHORIZATION_RATE_LIMITED/);
+    assert.equal(db.sqlite.prepare(`SELECT authorization_count FROM mcp_oauth_authorization_limits
+      WHERE limiter_hash=? AND period_day=?`).get(ipHash, day).authorization_count, 1);
+    assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS count FROM mcp_oauth_authorization_reservations")
+      .get().count, 0, "a rejected multi-bucket reservation must leave no partial rows");
+    assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS count FROM mcp_oauth_authorization_requests")
+      .get().count, 0);
   } finally { db.sqlite.close(); }
 });
 

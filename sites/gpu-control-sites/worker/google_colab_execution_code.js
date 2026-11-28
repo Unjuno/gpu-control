@@ -28,6 +28,7 @@ pathlib = __import__('pathlib')
 subprocess = __import__('subprocess')
 sys = __import__('sys')
 time = __import__('time')
+math = __import__('math')
 
 CFG = json.loads(${JSON.stringify(config)})
 ROOT = pathlib.Path('/tmp/gpu-control-' + CFG['run_id'])
@@ -35,6 +36,13 @@ RECEIPT = pathlib.Path('/tmp/gpu-control-' + CFG['run_id'] + '.receipt.json')
 
 def emit(value):
     print('GPU_CONTROL_RECEIPT:' + json.dumps(value, sort_keys=True, separators=(',', ':')))
+
+def finite_json(value):
+    if isinstance(value, float): return math.isfinite(value)
+    if type(value) is int: return abs(value) <= 9007199254740991
+    if isinstance(value, dict): return all(isinstance(key, str) and finite_json(item) for key, item in value.items())
+    if isinstance(value, list): return all(finite_json(item) for item in value)
+    return value is None or isinstance(value, (str, bool))
 
 if RECEIPT.exists():
     emit(json.loads(RECEIPT.read_text(encoding='utf-8')))
@@ -85,7 +93,8 @@ else:
         if metrics_path.is_file() and not metrics_path.is_symlink() and metrics_path.stat().st_size <= 8192:
             try:
                 metrics = json.loads(metrics_path.read_text(encoding='utf-8'))
-                if isinstance(metrics, dict): outcome['metrics'] = metrics
+                if isinstance(metrics, dict) and finite_json(metrics): outcome['metrics'] = metrics
+                else: outcome['error_code'] = 'METRICS_INVALID'
             except Exception:
                 outcome['error_code'] = 'METRICS_INVALID'
         if outcome['exit_code'] == 0 and outcome['metrics'] is None:

@@ -160,18 +160,11 @@ export async function registerMcpOAuthClient(db, body, remoteAddress, now = Math
     grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" };
 }
 
-async function releaseAuthorizationLimits(db, periodDay, reserved) {
-  for (const limiterHash of reserved.reverse()) {
-    try {
-      await db.prepare(`UPDATE mcp_oauth_authorization_limits
-        SET authorization_count=authorization_count-1
-        WHERE limiter_hash=? AND period_day=? AND authorization_count>1`)
-        .bind(limiterHash, periodDay).run();
-      await db.prepare(`DELETE FROM mcp_oauth_authorization_limits
-        WHERE limiter_hash=? AND period_day=? AND authorization_count=1`)
-        .bind(limiterHash, periodDay).run();
-    } catch { /* Keep an overcount if rollback storage is unavailable. */ }
-  }
+async function releaseAuthorizationLimits(db, reservationId) {
+  try {
+    await db.prepare("DELETE FROM mcp_oauth_authorization_reservations WHERE reservation_id=?")
+      .bind(reservationId).run();
+  } catch { /* Keep an overcount if rollback storage is unavailable. */ }
 }
 
 async function reserveAuthorizationLimits(db, remoteAddress, clientId, now) {
@@ -182,42 +175,50 @@ async function reserveAuthorizationLimits(db, remoteAddress, clientId, now) {
   const retentionDay = new Date((now - AUTHORIZATION_LIMIT_RETENTION_DAYS * 24 * 60 * 60) * 1000)
     .toISOString().slice(0, 10);
   const entries = [
-    [await sha256(`gpu-control-mcp-authorization:ip:${remoteAddress}`), AUTHORIZATION_IP_DAILY_LIMIT],
-    [await sha256(`gpu-control-mcp-authorization:client:${clientId}`), AUTHORIZATION_CLIENT_DAILY_LIMIT],
-    [await sha256("gpu-control-mcp-authorization:global"), AUTHORIZATION_GLOBAL_DAILY_LIMIT],
+    ["ip", await sha256(`gpu-control-mcp-authorization:ip:${remoteAddress}`), AUTHORIZATION_IP_DAILY_LIMIT],
+    ["client", await sha256(`gpu-control-mcp-authorization:client:${clientId}`), AUTHORIZATION_CLIENT_DAILY_LIMIT],
+    ["global", await sha256("gpu-control-mcp-authorization:global"), AUTHORIZATION_GLOBAL_DAILY_LIMIT],
   ];
-  const reserved = [];
-  for (const [index, [limiterHash, maximum]] of entries.entries()) {
-    let row;
-    try {
-      row = await db.prepare(`INSERT INTO mcp_oauth_authorization_limits
-        (limiter_hash, period_day, authorization_count) VALUES (?, ?, 1)
-        ON CONFLICT(limiter_hash, period_day) DO UPDATE
-        SET authorization_count=authorization_count+1
-        WHERE authorization_count<? RETURNING authorization_count`)
-        .bind(limiterHash, periodDay, maximum).first();
-    } catch {
-      await releaseAuthorizationLimits(db, periodDay, reserved);
-      throw new Error("MCP_OAUTH_AUTHORIZATION_STORAGE_UNAVAILABLE");
-    }
-    if (!row) {
-      await releaseAuthorizationLimits(db, periodDay, reserved);
+  const reservationId = randomBase64Url(24);
+  const placeholders = entries.map(() => "(?, ?, ?, ?)").join(", ");
+  const bindings = entries.flatMap(([, limiterHash, limitCount]) =>
+    [reservationId, limiterHash, periodDay, limitCount]);
+  try {
+    // The trigger checks all three buckets inside one atomic multi-row insert.
+    // If any bucket is full, SQLite/D1 aborts every reservation for this call.
+    await db.prepare(`INSERT INTO mcp_oauth_authorization_reservations
+      (reservation_id, limiter_hash, period_day, limit_count) VALUES ${placeholders}`)
+      .bind(...bindings).run();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes("MCP_OAUTH_AUTHORIZATION_RATE_LIMITED")) {
       throw new Error("MCP_OAUTH_AUTHORIZATION_RATE_LIMITED");
     }
-    reserved.push(limiterHash);
-    if (index === 2 && row.authorization_count === 1) {
-      try {
-        await Promise.all([
-          db.prepare("DELETE FROM mcp_oauth_authorization_requests WHERE expires_at<=?").bind(now).run(),
-          db.prepare("DELETE FROM mcp_oauth_authorization_limits WHERE period_day<?").bind(retentionDay).run(),
-        ]);
-      } catch {
-        await releaseAuthorizationLimits(db, periodDay, reserved);
-        throw new Error("MCP_OAUTH_AUTHORIZATION_STORAGE_UNAVAILABLE");
-      }
-    }
+    throw new Error("MCP_OAUTH_AUTHORIZATION_STORAGE_UNAVAILABLE");
   }
-  return { periodDay, reserved };
+  let cleanupDay;
+  try {
+    cleanupDay = await db.prepare(`INSERT INTO mcp_oauth_authorization_cleanup_days(period_day)
+      VALUES (?) ON CONFLICT(period_day) DO NOTHING RETURNING period_day`).bind(periodDay).first();
+    if (cleanupDay) {
+      await Promise.all([
+        db.prepare("DELETE FROM mcp_oauth_authorization_requests WHERE expires_at<=?").bind(now).run(),
+        db.prepare("DELETE FROM mcp_oauth_authorization_limits WHERE period_day<?").bind(retentionDay).run(),
+        db.prepare("DELETE FROM mcp_oauth_authorization_reservations WHERE period_day<?").bind(retentionDay).run(),
+        db.prepare("DELETE FROM mcp_oauth_authorization_cleanup_days WHERE period_day<?").bind(retentionDay).run(),
+      ]);
+    }
+  } catch {
+    if (cleanupDay) {
+      try {
+        await db.prepare("DELETE FROM mcp_oauth_authorization_cleanup_days WHERE period_day=?")
+          .bind(periodDay).run();
+      } catch { /* Leave the marker if it cannot be safely cleared. */ }
+    }
+    await releaseAuthorizationLimits(db, reservationId);
+    throw new Error("MCP_OAUTH_AUTHORIZATION_STORAGE_UNAVAILABLE");
+  }
+  return { periodDay, reservationId };
 }
 
 export async function createMcpOAuthConsent(db, params, origin, remoteAddress,
@@ -241,7 +242,7 @@ export async function createMcpOAuthConsent(db, params, origin, remoteAddress,
   }
   const csrf = randomBase64Url(32);
   const consentHash = await sha256(csrf);
-  const { periodDay, reserved } = await reserveAuthorizationLimits(db, remoteAddress, params.client_id, now);
+  const { reservationId } = await reserveAuthorizationLimits(db, remoteAddress, params.client_id, now);
   try {
     await db.prepare(`INSERT INTO mcp_oauth_authorization_requests
       (consent_hash, client_id, redirect_uri, client_state, code_challenge, scope, resource, created_at, expires_at, github_state_hash, consumed_at)
@@ -249,7 +250,7 @@ export async function createMcpOAuthConsent(db, params, origin, remoteAddress,
       .bind(consentHash, params.client_id, params.redirect_uri, params.state, params.code_challenge,
         scopes.join(" "), params.resource, now, now + AUTHORIZATION_TTL_SECONDS).run();
   } catch {
-    await releaseAuthorizationLimits(db, periodDay, reserved);
+    await releaseAuthorizationLimits(db, reservationId);
     throw new Error("MCP_OAUTH_AUTHORIZATION_STORAGE_UNAVAILABLE");
   }
   const scopeLabels = scopes.map((scope) => scope === READ_SCOPE ? "実験と結果の閲覧" : "実験計画の作成と実行操作");

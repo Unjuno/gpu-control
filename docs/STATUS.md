@@ -47,10 +47,15 @@
   requests could grow D1 without bound. The local A28 change applies atomic
   daily limits of 20 requests per edge IP, 50 per OAuth client and 200 total,
   stores no rejected requests, and prunes expired rows once per day. Migration
-  `0043_mcp_oauth_authorization_limits.sql` is local only; exact-head CI and
-  security re-review remain pending. The full Worker suite passes 235/235;
-  migration replay, build and artifact validation pass. No production D1
-  migration occurred.
+  `0043_mcp_oauth_authorization_limits.sql` is on the PR branch. Exact-head
+  review found that rollback could erase previously accepted quota and that
+  Python accepts non-finite JSON metrics. A29 replaces mutable counter
+  rollback with atomic, individually reversible reservations while retaining
+  legacy counts as an upgrade baseline, and rejects non-finite or unsafe
+  integer metrics before receipt creation. Migration 0044 adds the reservation
+  ledger. Focused OAuth/Colab tests pass 12/12 and migration replay passes;
+  full Sites CI and exact-head review are pending. No production D1 migration
+  occurred.
 - `policies/repository-state.yaml` remains `mode: parked` and explicitly keeps
   owner-selected GPU admission disabled. No current claim is made that PR #70
   has been merged, deployed, migrated in hosted D1, or accepted in a new
@@ -63,7 +68,7 @@
   review of `617c6c5` reported a P3 OAuth storage-growth issue; its A28 source
   fix and migration are local and not yet pushed. No clean review result exists
   for the latest code.
-- The D1 source tree includes migrations through `0043_mcp_oauth_authorization_limits.sql`;
+- The D1 source tree includes migrations through `0044_mcp_oauth_authorization_reservations.sql`;
   the deployed D1 migration level has not been re-verified. Colab admission
   defaults closed and the exact-submit positive-CU attestation is persisted;
   its account-level cost is still unknown and runtime egress is unrestricted.

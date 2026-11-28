@@ -28,6 +28,29 @@ pass; Worker build and artifact validation pass. The change is local and
 exact-head CI/security re-review are pending. No production migration,
 provider call, admission, credential, deployment or experiment was changed.
 
+## 2026-11-29 — A29: make OAuth quota rollback exact and validate finite metrics
+
+**Finding:** exact-head review reproduced a quota rollback that deleted a
+previously accepted counter when its value returned to one. The same review
+found Python's JSON parser accepts `NaN`, `Infinity`, and overflowing numbers,
+which could produce a receipt that JavaScript cannot parse and prevent Colab
+runtime cleanup.
+
+**Change:** authorization usage is now stored as individually reversible
+reservation rows. A single multi-row insert and a D1 trigger enforce the IP,
+client and global limits atomically. A failed consent removes only its unique
+reservation, while pre-migration counter values remain a quota baseline.
+Migration 0044 adds the reservation ledger and daily cleanup marker. The
+generated Colab runner recursively rejects non-finite floats and integers
+outside JavaScript's safe range before emitting metrics.
+
+**Validation:** focused OAuth and Colab tests pass 12/12, including legacy
+quota preservation, atomic rejection without partial reservations, nested
+`Infinity`, `NaN`, numeric overflow, oversized integers, and normal finite
+metrics. D1 forward migration replay passes. Full Sites CI and exact-head
+review are pending. No production migration, provider call, deployment,
+credential, admission or experiment was changed.
+
 ## 2026-11-29 — A27: complete cancellation and Colab result recovery
 
 **Finding:** two open review findings exposed terminal-state gaps. A cancelled
