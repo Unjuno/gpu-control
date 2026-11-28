@@ -78,8 +78,12 @@ The release check must distinguish code merged to the GitHub PR, the Sites versi
 
 ## Owner-selected repository lifecycle
 
-The fixed workload lifecycle above is not the only user path. For a user-owned
-repository, the current candidate exposes a separate sequence:
+The fixed workload lifecycle above is not the only implemented user path. For
+a user-owned repository, merged source exposes a separate sequence. Sites v95
+is deployed, but the live capability gate currently reports
+`GITHUB_APP_NOT_CONFIGURED`, an unready Modal adapter/profile, and closed
+owner-selected admission. Until those gates are configured and rechecked, do
+not call the sequence below executable:
 
 1. Use owner readiness already returned by `experiment_capabilities`. If the
    GitHub App is not connected, start the one-time connection flow. If the user
@@ -100,7 +104,7 @@ repository, the current candidate exposes a separate sequence:
 5. Recover or monitor the same run, retrieve bounded result/artifact data and
    verify provider terminal state and cleanup before declaring completion.
 
-PR #70 also adds Google Colab owner-selected execution through the same
+PR #70 adds Google Colab owner-selected execution through the same
 `experiment_prepare` / `experiment_submit` / status / result / artifact / cancel
 contract. It uses Google's hosted Colab MCP, an owner-scoped Google OAuth
 connection, and a D1 operation journal; it is not a direct local CLI dispatch.
@@ -110,9 +114,9 @@ their balance or a dollar cap. Colab-managed runtime egress is unrestricted.
 
 The Modal `training_*` route and Colab `experiment_*` route remain separate
 provider implementations behind shared MCP ownership and run history; they do
-not share a misleading generic provider command. Both are source-only in the
-open, unmerged PR #70 and remain unavailable under parked admission until
-release gates pass. Direct `google-colab-cli` jobs are a separate local/CI
+not share a misleading generic provider command. Both are present in merged
+and deployed source, but unavailable until their account, adapter, budget and
+admission gates pass under the parked policy. Direct `google-colab-cli` jobs are a separate local/CI
 workflow and do not appear in the shared ledger. Fixed RunPod/Kaggle/Hugging
 Face routes remain limited to their registered workloads. See [the
 selected-repository design](chatgpt-selected-repository-experiments.md), [Colab

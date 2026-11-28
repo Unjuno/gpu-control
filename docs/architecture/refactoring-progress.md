@@ -3921,3 +3921,26 @@ installation. Migration 0042 clears stale bindings so the owner reconnects.
 coverage; D1 migration replay passes; the Worker dependency graph remains
 acyclic across 85 modules. Hosted migration, deployment, and live source reads
 were not performed. PR #70 remains the source candidate and is not deployed.
+## 2026-11-29 — A37: align release and owner-authentication records
+
+**Finding:** the architecture status still described PR #70 as open and Sites
+v95 as undeployed. Live evidence now shows the merged source and MCP deployment
+are present, while custom-source execution remains blocked by absent GitHub App
+configuration and closed Modal adapter/admission gates. The Site is publicly
+viewable, but an anonymous MCP request is rejected with HTTP 401 and the
+connected owner can read owner-scoped tools.
+
+**Change:** updated the project checkpoint, selected-repository architecture,
+and architecture index to distinguish source merge, Site deployment,
+owner-only authorization, and provider readiness. Kept repository policy
+`parked`; no admission, access audience, provider credential, or compute state
+was changed.
+
+**Validation:** compared statements against merged GitHub main, Sites v95
+deployment status, a live owner capability/list call, the anonymous HTTP 401,
+an HTTP 401 for a caller-forged owner-identity header, and the live
+`GITHUB_APP_NOT_CONFIGURED`/Modal readiness blockers. Documentation only; no
+provider health check or experiment was started. The dedicated Codex
+Security diff-scan connector refused this worktree before starting a scan; this
+is not a no-findings result. A second signed-in ChatGPT principal has not been
+tested.

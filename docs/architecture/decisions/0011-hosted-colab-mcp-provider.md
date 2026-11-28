@@ -131,9 +131,9 @@ provider routes; that would fork authorization, retries, history, and cleanup.
   ledger. A future CI execution host must implement the same owner-bound job
   protocol rather than act as a second control plane.
 
-## Current implementation status (2026-11-28)
+## Implementation status at merge (2026-11-28)
 
-The PR #70 source candidate wires the owner-scoped OAuth connection and
+Merged PR #70 wires the owner-scoped OAuth connection and
 fixed hosted MCP client into the shared provider lifecycle. It prepares
 owner-selected public GitHub sources, persists a Colab operation journal,
 recovers status against stable runtime/session/execution IDs, routes
@@ -142,11 +142,12 @@ Colab in the explicit `experiment_reconcile` MCP operation and provider
 capabilities. No automatic background schedule is configured in this
 repository; reconciliation advances only when an authenticated MCP client
 calls it. The local lifecycle integration test covers lost runtime-create
-response recovery with a fake provider. This is source evidence only:
-independent security review, production OAuth/configuration and migration, and
-one bounded live GPU acceptance remain incomplete. Admission is closed by
-default. The exact-call positive-CU attestation is part of the submit contract;
-keep admission closed until the remaining release gates pass.
+response recovery with a fake provider. Sites v95 now deploys the merged
+implementation, but that is not provider acceptance: production Colab
+connection/readiness, independent security review, migration state, and one
+bounded live GPU acceptance remain unverified. Admission is closed by default.
+The exact-call positive-CU attestation is part of the submit contract; keep
+admission closed until the remaining release gates pass.
 
 ## References
 

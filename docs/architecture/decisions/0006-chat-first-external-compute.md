@@ -39,9 +39,10 @@ itself.
    adapters and capability data, not in agent instructions or separate user
    workflows.
 5. **Provider rollout is evidence-based and staged.** Modal is the first
-   owner-selected GPU implementation in PR #70. Colab now has a source-level
-   adapter using the same owner-scoped MCP lifecycle; live acceptance and
-   release gates remain open. RunPod owner-selected source execution is the
+   owner-selected GPU implementation in merged PR #70 and Sites v95. Live
+   GitHub App and adapter/profile gates currently block it. Colab has a merged
+   adapter using the same owner-scoped MCP lifecycle; account setup and live
+   acceptance remain open. RunPod owner-selected source execution is the
    next required route. Kaggle and Hugging Face can be selected only for
    workload types their adapters actually support. Each route is advertised
    only after live acceptance for its claimed capability.
@@ -57,9 +58,9 @@ itself.
   capability statements.
 - A single conversational journey can choose among providers without exposing
   provider payloads or requiring provider-specific plans from the user.
-- PR #70 now contains owner-selected source lanes for Modal and hosted Colab,
-  but neither is a released capability. RunPod, Kaggle and Hugging Face still
-  support only their current fixed workloads; that does not imply arbitrary-
+- Sites v95 contains owner-selected source lanes for Modal and hosted Colab,
+  but their required account and provider readiness is not established. RunPod,
+  Kaggle and Hugging Face still support only their current fixed workloads; that does not imply arbitrary-
   source execution.
 - Acceptance evidence must identify the exact source commit, selected provider,
   observed GPU, result provenance and cleanup. Unit tests, preview, CPU runs and

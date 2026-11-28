@@ -1,6 +1,9 @@
 # ADR 0005: Reserve one shared ceiling for Modal compute routes
 
-- **Status:** proposed in PR #70; not deployed or runtime-accepted.
+- **Status:** accepted in merged PR #70 and deployed to Sites v95; current
+  Modal GPU/owner-selected budget readiness is not accepted. Live capabilities
+  report the shared Modal budget state unavailable, so custom admission stays
+  closed.
 - **Date:** 2026-11-28
 - **Supersedes:** ADR 0004's separate Modal CPU and GPU budget scopes.
 - **Scope:** Sites D1 reservation accounting for Modal CPU/GPU workload compute.

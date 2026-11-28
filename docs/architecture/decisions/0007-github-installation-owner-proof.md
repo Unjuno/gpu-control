@@ -1,6 +1,8 @@
 # ADR 0007: Prove GitHub installation access before binding it to a Sites owner
 
-- **Status:** accepted for the PR #70 source candidate; deployment is not approved.
+- **Status:** accepted in merged PR #70 and deployed to Sites v95; GitHub App
+  server configuration and the owner's selected-repository connection are not
+  configured yet.
 - **Date:** 2026-11-28
 - **Scope:** one-time GitHub App connection used to read an owner-selected
   training repository.

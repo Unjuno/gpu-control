@@ -78,10 +78,12 @@ reads, silent paid fallback, and false success without result/cleanup evidence.
 
 ## Current implementation gap
 
-PR #70 implements a Modal-only owner-selected source lane in source. It is not
-merged or verified live in this checkpoint. RunPod/Kaggle/Hugging Face custom
-repository routes and Colab integration are not implied. `parked` policy and
-closed admission remain authoritative. See the
+PR #70 is merged and Sites v95 is deployed with Modal and Colab owner-selected
+source lanes. Live GitHub App and Modal adapter/profile gates currently block
+the Modal route; account readiness and end-to-end cleanup remain unverified
+for Colab. RunPod/Kaggle/Hugging Face custom repository routes are not
+implemented by their fixed-workload adapters. `parked` policy and closed
+admission remain authoritative. See the
 [repository map](../repository-map.md) and
 [refactoring backlog](../refactoring-backlog.md).
 

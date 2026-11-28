@@ -62,10 +62,14 @@ conversations a reliable front end for external compute.
 - [Sites provider control plane](sites-four-provider-control-plane.md):
   fixed-workload provider topology and Colab's shared-lifecycle integration.
 
-The current source candidate is PR #70, branch `codex/owner-training-workloads`.
-That is not the deployed Site revision. `policies/repository-state.yaml` is
-authoritative for activation and remains `parked`; a source implementation,
-green CI, or a historical live canary does not change that policy.
+PR #70 is merged in `main` at `7c4ea0b0649c8b87ab0b92b6dc5eb528f84726cb`.
+Sites v95 is deployed from AppGen source commit
+`1910c7cf70c337386791eba0fbd5ebcf384c7b06`. The Site is publicly viewable,
+while an unauthenticated MCP request returns HTTP 401 and the connected owner
+can read the owner-scoped tools. Owner-selected execution is not ready:
+GitHub App configuration is missing, Modal adapter/profile readiness is false,
+and admission remains disabled. `policies/repository-state.yaml` remains the
+authoritative activation policy and is still `parked`.
 
 ## Evidence convention
 
