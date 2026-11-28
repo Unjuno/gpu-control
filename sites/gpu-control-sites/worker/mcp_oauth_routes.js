@@ -36,9 +36,12 @@ export function createMcpOAuthRoutes({ htmlPage, escapeHtml }) {
           scope: getOne("scope"), state: getOne("state"), code_challenge: getOne("code_challenge"),
           code_challenge_method: getOne("code_challenge_method"), resource: getOne("resource"),
         }, url.origin, request.headers.get("cf-connecting-ip"));
+        const redirectOrigin = new URL(consent.redirect_uri).origin;
         const scopeLabels = consent.scopes.map((scope) => scope === "experiments:read"
           ? "実験と結果の閲覧" : "実験計画の作成と実行操作");
-        const content = `<p><strong>${escapeHtml(consent.client_name)}</strong> がGPU Controlに接続しようとしています。</p>
+        const content = `<p><strong>${escapeHtml(consent.client_name)}</strong>（クライアントが申告した未確認の名前）がGPU Controlに接続しようとしています。</p>
+          <p>認可コードと権限の送信先（未確認の登録先）: <code>${escapeHtml(redirectOrigin)}</code></p>
+          <p>クライアント名と送信先はGPU Controlが運営者を確認したものではありません。知らない送信先なら接続を中止してください。</p>
           <p>許可する操作:</p><ul>${scopeLabels.map((label) => `<li>${escapeHtml(label)}</li>`).join("")}</ul>
           <p>この許可だけでprovider設定や実験が変更されることはありません。実験の実行には、GPU Controlの個別plan・予算・admissionルールが引き続き適用されます。</p>
           <form method="post" action="/oauth/authorize"><input type="hidden" name="csrf" value="${escapeHtml(consent.csrf)}">

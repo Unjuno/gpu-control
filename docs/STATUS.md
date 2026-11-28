@@ -23,9 +23,9 @@
   not deployed. Production owner-selected execution is not yet accepted.
 - The current source candidate is [PR #70](https://github.com/Unjuno/gpu-control/pull/70),
   branch `codex/owner-training-workloads`. Its latest runtime-code head is
-  `742d1d950c641e00e3a0075804227d9bed28b814`; later commits have refreshed
-  release documentation only. Query GitHub for the current branch tip and live
-  check/review state. The candidate adds owner-selected GitHub
+  the A36 OAuth destination disclosure batch. Query GitHub for the exact
+  current branch tip and live check/review state. The candidate adds
+  owner-selected GitHub
   source planning and strict experiment manifest/lock checks for Modal, plus a
   hosted Colab MCP route with owner-scoped Google OAuth, operation journaling,
   artifact verification and run-owned cleanup. Fixed RunPod/Kaggle/Hugging Face
@@ -37,18 +37,18 @@
   abandoned requests expire after ten minutes. Migration 0045 removes the
   superseded daily-counter/reservation tables. This bounds pending-state growth
   while avoiding a day-long lockout of a legitimate new connection.
-- Local validation at `742d1d9`: focused OAuth tests 9/9, full Sites Worker
-  suite 239/239, acyclic Worker graph across 86 modules, Worker build, artifact
-  validation and `git diff --check` pass. All 7 exact-head GitHub Actions checks
-  passed on this code head. They also passed on documentation-only branch head
-  `611532c`; later exact-head statuses are live GitHub state. No hosted D1
+- Local validation after A36: focused OAuth tests 9/9, full Sites Worker suite
+  239/239, acyclic Worker graph across 86 modules, Worker build, artifact
+  validation and `git diff --check` pass. All 7 GitHub Actions checks passed on
+  the immediately preceding code-only parent before A36; exact-head checks for
+  A36 are live GitHub state and must pass before release. No hosted D1
   migration, Site deployment, provider configuration, credential operation or
   experiment was performed.
 - GitHub reports the PR open, mergeable, and not merged. The dedicated Codex
   Security diff-scan connector rejected the managed worktree before creating a
   scan; this is not a no-findings result. An exact-head Security Review was
-  requested against documentation-only head `611532c`; any later head needs a
-  fresh exact-head review. The protected `main` branch
+  Security Review identified a P2 OAuth destination disclosure issue; A36 adds
+  a fix and requires fresh exact-head security review. The protected `main` branch
   requires an approving review from someone other than the latest pusher;
   automated Codex comments do not satisfy that rule. Exact-head CI passes, but
   the required independent approval is still missing. The PR is not deployed,

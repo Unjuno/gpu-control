@@ -10,8 +10,8 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Measured at source checkpoint `742d1d9`:** the Sites Worker graph is acyclic
-across 86 runtime modules. `worker/index.js` is 147 lines and
+**Measured in the 2026-11-29 A36 source batch:** the Sites Worker graph is
+acyclic across 86 runtime modules. `worker/index.js` is 147 lines and
 `worker/mcp_tool_dispatch.js` is 113 lines; owner-selected training
 registration coverage is isolated in
 `worker/training_registration.integration.test.js` (713 lines).
@@ -74,7 +74,8 @@ and the shared callback that proves GitHub identity for both GitHub App and
 MCP-client connections live in `worker/github_oauth_routes.js`. These route
 modules reuse the Worker's shared request-body parsers and HTML renderer. MCP
 OAuth domain code returns consent view data only; the route owns HTML escaping,
-the one-time consent cookie, and common rendering/security headers.
+the one-time consent cookie, common rendering/security headers, and display of
+the registered redirect origin as an unverified authorization-code recipient.
 
 ## Module dependency graph
 

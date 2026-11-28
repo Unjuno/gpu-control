@@ -186,7 +186,8 @@ export async function createMcpOAuthConsent(db, params, origin, remoteAddress,
     }
     throw new Error("MCP_OAUTH_AUTHORIZATION_STORAGE_UNAVAILABLE");
   }
-  return { client_name: client.client_name, scopes, csrf, expires_in: AUTHORIZATION_TTL_SECONDS };
+  return { client_name: client.client_name, redirect_uri: params.redirect_uri, scopes, csrf,
+    expires_in: AUTHORIZATION_TTL_SECONDS };
 }
 
 export async function beginMcpOAuthGitHubLogin(db, csrf, env, now = Math.floor(Date.now() / 1000)) {

@@ -175,6 +175,11 @@ acceptance.
   public anonymous response, paid-route status, PR head, and remaining
   cross-account uncertainty are recorded separately; the repository map's
   measured line counts and graph size now identify the same source checkpoint.
+- **A36 — Expose unverified OAuth code destinations before owner consent:**
+  source fix completed in this batch. Dynamic client names are not trusted
+  identity; consent now displays the registered redirect origin as unverified
+  and warns that it receives the authorization code. Exact-head Security
+  Review must confirm the finding is closed before protected merge.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations

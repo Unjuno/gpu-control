@@ -48,6 +48,30 @@ configuration, credential operation, health probe or experiment was performed.
 The Codex Security diff-scan connector rejected the worktree before creating a
 scan; an exact-head GitHub Security Review was requested and remains pending.
 
+## 2026-11-29 — A36: show the unverified OAuth code destination
+
+**Finding:** the external MCP OAuth consent page showed a client-provided name
+and requested scopes but not the registered redirect origin. Since public
+dynamic registration permits any client name and HTTPS redirect, a phishing
+client could claim to be an official ChatGPT integration while receiving the
+owner's authorization code and resulting scoped token.
+
+**Change:** the consent view model now carries the exact validated redirect URI.
+The route displays only its origin as an unverified registered destination,
+states that client names/destinations are not endorsed by GPU Control, and
+advises the owner to stop if they do not recognize it. The origin is escaped
+plain text, not a clickable link. Existing CSRF, PKCE, scope, redirect matching,
+rate limits, token ownership and revocation behavior are unchanged.
+
+**Validation:** the OAuth HTTP test registers the misleading name
+`Official ChatGPT MCP <img src=x>` with `https://attacker.example/…` and asserts
+that the page shows the unverified origin, emits no attacker link, and escapes
+the client name. Focused OAuth tests pass 9/9; the full Sites suite passes
+239/239, the Worker graph is acyclic across 86 modules, and build plus artifact
+validation pass. Independent Security Review identified this as P2 and a fresh
+exact-head review is required after the fix. No production OAuth, credential,
+provider or execution state changed.
+
 ## 2026-11-29 — A33: give OAuth flows one Base64URL codec
 
 **Finding:** GitHub App OAuth, MCP OAuth and Google Colab connection each

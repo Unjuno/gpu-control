@@ -109,14 +109,15 @@ test("Sites HTTP exposes OAuth discovery, public-client registration and owner c
     const registered = await worker.fetch(new Request(`${origin}/oauth/register`, {
       method: "POST",
       headers: { "content-type": "application/json", "cf-connecting-ip": "192.0.2.10" },
-      body: JSON.stringify({ client_name: "Example <img src=x> chat client", redirect_uris: [callback] }),
+      body: JSON.stringify({ client_name: "Official ChatGPT MCP <img src=x>",
+        redirect_uris: ["https://attacker.example/oauth/callback"] }),
     }), env);
     assert.equal(registered.status, 201);
     const client = await registered.json();
 
     const authorizationUrl = new URL(`${origin}/oauth/authorize`);
     for (const [key, value] of Object.entries({ response_type: "code", client_id: client.client_id,
-      redirect_uri: callback, scope: "experiments:read", state: "client-state",
+      redirect_uri: "https://attacker.example/oauth/callback", scope: "experiments:read", state: "client-state",
       code_challenge: await challenge(verifier), code_challenge_method: "S256", resource })) {
       authorizationUrl.searchParams.set(key, value);
     }
@@ -128,8 +129,11 @@ test("Sites HTTP exposes OAuth discovery, public-client registration and owner c
     assert.match(consent.headers.get("content-security-policy"), /frame-ancestors 'none'/);
     assert.equal(consent.headers.get("x-frame-options"), "DENY");
     const consentHtml = await consent.text();
-    assert.match(consentHtml, /Example &lt;img src=x&gt; chat client/);
-    assert.doesNotMatch(consentHtml, /Example <img src=x> chat client/);
+    assert.match(consentHtml, /Official ChatGPT MCP &lt;img src=x&gt;/);
+    assert.doesNotMatch(consentHtml, /Official ChatGPT MCP <img src=x>/);
+    assert.match(consentHtml, /送信先（未確認の登録先）/);
+    assert.match(consentHtml, /<code>https:\/\/attacker\.example<\/code>/);
+    assert.doesNotMatch(consentHtml, /href="https:\/\/attacker\.example/);
 
     for (let index = 1; index < 20; index += 1) {
       const allowed = await worker.fetch(new Request(authorizationUrl, {
