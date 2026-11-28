@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { buildGoogleColabExecutionCode } from "./google_colab_execution_code.js";
+import { parseGoogleColabExecutionReceipt } from "./google_colab_result.js";
 import { GOOGLE_COLAB_MAX_ARTIFACT_BYTES, GOOGLE_COLAB_MAX_RUNTIME_SECONDS,
   GOOGLE_COLAB_MAX_TOTAL_ARTIFACT_BYTES } from "./google_colab_execution_limits.js";
 
@@ -85,7 +86,7 @@ cuda = type('Cuda', (), {'is_available': staticmethod(lambda: True),
       ["missing", null, "failed"], ["invalid", "not-json", "failed"],
       ["nan", "{\"loss\":NaN}", "failed"], ["nested-infinity", "{\"nested\":[{\"loss\":Infinity}]}", "failed"],
       ["overflow", "{\"loss\":1e999}", "failed"], ["oversized-integer", `{"step":${"9".repeat(400)}}`, "failed"],
-      ["finite", "{\"loss\":0.42,\"step\":100}", "succeeded"],
+      ["empty", "", "failed"], ["finite", "{\"loss\":0.42,\"step\":100}", "succeeded"],
     ]) {
       const runId = randomUUID().replaceAll("-", "");
       runIds.push(runId);
@@ -106,11 +107,14 @@ cuda = type('Cuda', (), {'is_available': staticmethod(lambda: True),
       const receiptLine = result.stdout.split(/\r?\n/).find((line) => line.startsWith("GPU_CONTROL_RECEIPT:"));
       assert.ok(receiptLine, result.stdout);
       const receipt = JSON.parse(receiptLine.slice("GPU_CONTROL_RECEIPT:".length));
+      assert.doesNotThrow(() => parseGoogleColabExecutionReceipt(receiptLine, { runId,
+        repository: "owner/model", commit: "b".repeat(40), outputs: manifest.outputs, accelerator: "T4" }));
       assert.equal(receipt.exit_code, 0, JSON.stringify(receipt));
       assert.equal(receipt.state, expectedState);
       if (expectedState === "failed") {
         assert.equal(receipt.error_code, "METRICS_INVALID");
         assert.equal(receipt.metrics, null);
+        if (suffix === "empty") assert.deepEqual(receipt.artifacts, []);
       } else {
         assert.equal(receipt.metrics.loss, 0.42);
         assert.equal(receipt.metrics.step, 100);

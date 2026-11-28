@@ -51,6 +51,22 @@ metrics. D1 forward migration replay passes. Full Sites CI and exact-head
 review are pending. No production migration, provider call, deployment,
 credential, admission or experiment was changed.
 
+## 2026-11-29 — A30: omit empty Colab artifacts from receipts
+
+**Finding:** review showed that a zero-byte declared output was included in a
+failed Colab receipt even though the receipt parser requires artifact size to
+be positive. This could keep a failed run in `execution_pending` and prevent
+runtime deletion.
+
+**Change:** the generated runner omits zero-byte artifacts. Its regression
+case passes the emitted receipt through the production parser, including an
+empty `metrics.json` case.
+
+**Validation:** full Sites Worker suite passes 236/236; focused generated-runner
+cases pass 3/3; Worker build, artifact validation, D1 migration replay and diff
+check pass. Exact-head CI and re-review are pending. No production migration,
+provider call, deployment, credential, admission or experiment was changed.
+
 ## 2026-11-29 — A27: complete cancellation and Colab result recovery
 
 **Finding:** two open review findings exposed terminal-state gaps. A cancelled

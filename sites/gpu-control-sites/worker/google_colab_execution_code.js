@@ -114,6 +114,8 @@ else:
             if ROOT.resolve() not in output.parents or not output.is_file() or output.is_symlink():
                 continue
             size = output.stat().st_size
+            if size == 0:
+                continue
             if size > ${GOOGLE_COLAB_MAX_ARTIFACT_BYTES} or total_bytes + size > ${GOOGLE_COLAB_MAX_TOTAL_ARTIFACT_BYTES}:
                 outcome['error_code'] = 'OUTPUT_LIMIT_EXCEEDED'
                 outcome['state'] = 'failed'

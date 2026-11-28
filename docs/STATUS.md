@@ -55,8 +55,11 @@
   integer metrics before receipt creation. Migration 0044 adds the reservation
   ledger. Focused OAuth/Colab tests pass 12/12 and the full Sites suite passes
   236/236; build, artifact validation, migration replay and diff checks pass.
-  The fix is pushed at `2e0cc11`; exact-head CI and review are pending. No
-  production D1 migration occurred.
+  Exact-head review then found that zero-byte outputs could still make a failed
+  Colab receipt unparsable. A30 excludes empty artifacts and verifies the
+  generated receipt with the production parser. Full Sites tests remain
+  236/236; exact-head CI and re-review are pending. No production D1 migration
+  occurred.
 - `policies/repository-state.yaml` remains `mode: parked` and explicitly keeps
   owner-selected GPU admission disabled. No current claim is made that PR #70
   has been merged, deployed, migrated in hosted D1, or accepted in a new
@@ -64,9 +67,9 @@
 - GitHub reports PR #70 open and not merged. `main` requires one
   approving review from someone other than the latest pusher. No approval
   exists for the current head, so this code has not been merged or deployed.
-  The latest code batch is `2e0cc11`; it includes fixes for the OAuth quota
-  rollback and Colab non-finite-metrics findings from review of `b3b59d7`.
-  Exact-head CI and re-review are pending.
+  The latest pushed code batch fixes OAuth quota rollback, Colab non-finite
+  metrics and empty-artifact receipt issues reported on earlier heads. Its
+  exact-head CI and review are pending.
 - The D1 source tree includes migrations through `0044_mcp_oauth_authorization_reservations.sql`;
   the deployed D1 migration level has not been re-verified. Colab admission
   defaults closed and the exact-submit positive-CU attestation is persisted;
