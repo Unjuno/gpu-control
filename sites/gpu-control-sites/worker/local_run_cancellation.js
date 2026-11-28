@@ -1,8 +1,36 @@
 export async function cancelLocalRun(env, owner, runId, { synchronizeRunpod }) {
-  const selectRun = () => env.DB.prepare("SELECT id, state, cancel_requested, cleanup_state FROM runs WHERE id = ? AND owner_id = ?")
+  const selectRun = () => env.DB.prepare("SELECT id, state, cancel_requested, cleanup_state, failure_code FROM runs WHERE id = ? AND owner_id = ?")
     .bind(runId, owner).first();
   let row = await selectRun();
-  if (!row) throw new Error("RUN_NOT_FOUND");
+  if (!row) {
+    const now = Math.floor(Date.now() / 1000);
+    // Reserve the plan ID as a terminal run before expiring the plan. Submit
+    // paths only transition prepared plans to queued, so this conditional
+    // insert arbitrates cancel-vs-submit without claiming an active run was
+    // stopped. D1 batch keeps the tombstone and plan transition together.
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO runs
+        (id, owner_id, plan_id, state, cleanup_state, failure_code, created_at, updated_at)
+        SELECT id, owner_id, id, 'cancelled', 'confirmed', 'caller_cancelled_before_submit', ?, ?
+        FROM plans WHERE id=? AND owner_id=? AND state='prepared'
+        ON CONFLICT(id) DO NOTHING`).bind(now, now, runId, owner),
+      env.DB.prepare(`UPDATE plans SET state='expired'
+        WHERE id=? AND owner_id=? AND state='prepared'
+          AND EXISTS (SELECT 1 FROM runs r WHERE r.id=plans.id AND r.owner_id=plans.owner_id
+            AND r.state='cancelled' AND r.cleanup_state='confirmed'
+            AND r.failure_code='caller_cancelled_before_submit')`).bind(runId, owner),
+    ]);
+    row = await selectRun();
+    if (row) {
+      if (row.failure_code === "caller_cancelled_before_submit") return {
+        schema_version: 2, status: "ok",
+        human_summary: "Prepared experiment cancelled before provider submission; no compute was allocated.",
+        machine_state: { run_id: row.id, state: row.state, cancellation_requested: false,
+          provider_resource_created: false, cleanup_state: row.cleanup_state },
+        next_allowed_actions: [], blocking_reason: null,
+      };
+    } else throw new Error("RUN_NOT_FOUND");
+  }
   let cancelProvider = null;
   try {
     cancelProvider = await env.DB.prepare(`SELECT p.provider FROM plans p JOIN runs r ON r.plan_id=p.id
