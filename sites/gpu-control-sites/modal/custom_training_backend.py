@@ -315,9 +315,12 @@ class CustomTrainingBackend:
         return {"state": "cancelled", "cleanup": "confirmed", "gpu_used": False}
 
     def reconcile_cancelled_stage(self, run_id):
-        """Retry cleanup only after the provider confirms the stage is absent."""
+        """Retry cleanup only after the provider confirms both sandboxes are absent."""
         if not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None:
             raise ValueError("invalid_run_id")
+        sandbox = self.lookup(f"custom-training-{run_id}")
+        if sandbox is not None:
+            return {"state": "uncertain"}
         stage = self.lookup(f"custom-training-stage-{run_id}")
         if stage is not None:
             return {"state": "uncertain"}

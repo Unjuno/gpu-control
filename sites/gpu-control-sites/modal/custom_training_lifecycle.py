@@ -109,7 +109,15 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
         recover = getattr(backend, "recover", None)
         handle = recover(record.get("plan", {})) if callable(recover) else None
         if not isinstance(handle, str):
-            return {"state": "cancel_requested" if record.get("state") == "cancel_requested" else "uncertain"}
+            if record.get("state") == "cancel_requested":
+                reconcile = getattr(backend, "reconcile_cancelled_stage", None)
+                cancelled = reconcile(run_id) if callable(reconcile) else None
+                if (isinstance(cancelled, dict) and cancelled.get("state") == "cancelled" and
+                        cancelled.get("cleanup") == "confirmed"):
+                    store.put(key, {**record, "state": "cancelled", "terminal": cancelled})
+                    return cancelled
+                return {"state": "cancel_requested"}
+            return {"state": "uncertain"}
         record = {**record, "handle": _handle(handle),
                   "state": "cancel_requested" if record.get("state") == "cancel_requested" else "running"}
         store.put(key, record)

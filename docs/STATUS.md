@@ -35,16 +35,25 @@
   schedule is configured. Modal custom-training dispatch journals use Modal
   Dict, whose entries expire after seven idle days; see A3 in the architecture
   backlog for the recovery-retention gap.
+- The latest local recovery batch fixes two findings: Modal cancellation with no
+  recoverable handle retries cleanup only after both deterministic Sandbox
+  names are absent; Colab reports exit-zero runs with missing or invalid metrics
+  as failed so runtime cleanup can proceed. Full Worker tests pass 234/234,
+  full Python tests pass with one skip, the focused Modal tests pass 22/22, and
+  the generated Colab runner was executed against missing and malformed metrics
+  fixtures. This local batch is not pushed yet; exact-head CI and review remain
+  pending.
 - `policies/repository-state.yaml` remains `mode: parked` and explicitly keeps
   owner-selected GPU admission disabled. No current claim is made that PR #70
   has been merged, deployed, migrated in hosted D1, or accepted in a new
   ordinary ChatGPT run.
-- GitHub reports PR #70 open and blocked on review. `main` requires one
+- GitHub reports PR #70 open and not merged. `main` requires one
   approving review and approval after the latest push. No approval exists for
-  the current head, so this code has not been merged or deployed. Codex's latest
-  automated review comment found no major issues, but it is not an approving
-  review. Prior review threads for the reported cancellation, uncertain-result,
-  and output-buffering defects are resolved.
+  the current head, so this code has not been merged or deployed. The last
+  completed regular review covers `593fa20`; its Colab cleanup finding and a
+  cancellation recovery finding have local fixes awaiting exact-head review.
+  The independent security review was still running at the latest GitHub read;
+  no clean security result is claimed.
 - The D1 source tree includes migrations through `0039_colab_positive_cu_attestation.sql`;
   the deployed D1 migration level has not been re-verified. Colab admission
   defaults closed and the exact-submit positive-CU attestation is persisted;

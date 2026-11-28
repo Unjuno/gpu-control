@@ -88,6 +88,9 @@ else:
                 if isinstance(metrics, dict): outcome['metrics'] = metrics
             except Exception:
                 outcome['error_code'] = 'METRICS_INVALID'
+        if outcome['exit_code'] == 0 and outcome['metrics'] is None:
+            outcome['state'] = 'failed'
+            outcome['error_code'] = 'METRICS_INVALID'
         total_bytes = 0
         for relative in CFG['outputs']:
             candidate = ROOT / relative

@@ -5,6 +5,29 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A27: complete cancellation and Colab result recovery
+
+**Finding:** two open review findings exposed terminal-state gaps. A cancelled
+Modal staging run with no recoverable handle could return indefinitely without
+reaching cleanup-only reconciliation. A Colab training process that exited
+zero while omitting or corrupting `metrics.json` emitted a nominal success
+receipt; the control plane rejected it before runtime cleanup.
+
+**Change:** Modal lifecycle recovery now retries cleanup reconciliation when a
+durably cancelled record has no recoverable handle. The provider backend checks
+that both the GPU Sandbox and staging Sandbox names are absent before deleting
+per-run volumes and confirming cancellation. Colab execution emits a failed
+receipt with `METRICS_INVALID` when an otherwise successful process lacks valid
+metrics, allowing normal terminal cleanup to run.
+
+**Validation:** full Sites Worker suite 234/234; full Python suite passed with
+one skip; focused Modal lifecycle/backend suites 22/22; generated Colab code
+was executed with mocked provider commands for both missing and malformed
+metrics; Worker build, artifact validation, D1 migration replay and
+`git diff --check` pass. This is local source evidence only. The current code
+changes are not yet pushed; exact-head CI and review remain pending. No
+provider call, credential, admission, deployment or experiment was changed.
+
 ## 2026-11-29 — A26: fail closed on multiple provider-spending owners
 
 **Finding:** production uses shared provider credentials and budgets, while

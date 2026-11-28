@@ -131,6 +131,13 @@ acceptance.
   reflects shared provider credentials and budgets; multiple clients for the
   same owner remain supported. ADR 0015 records the invariant and the separate
   unresolved live Sites-header provenance check.
+- **A27 — Finish cancellation and Colab terminal cleanup recovery:** completed
+  in the current local batch. Modal cleanup reconciliation verifies both
+  deterministic Sandbox names are absent before deleting run data, including
+  recovery when the journal has no handle. Colab turns missing or invalid
+  metrics after an exit-zero workload into a failed receipt so runtime cleanup
+  proceeds. Focused and full local validation passed; exact-head CI and review
+  are pending, and no live provider action occurred.
 - **Next:** continue identifying duplicated ownership at provider boundaries
   and split oversized composition modules only where a stable contract and
   clear behavior owner can be established. Do not merge or collapse distinct

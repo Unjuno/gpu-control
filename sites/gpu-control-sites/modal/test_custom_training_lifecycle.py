@@ -288,3 +288,28 @@ def test_cancel_without_journal_persists_intent_even_when_provider_handle_is_not
                     validate=lambda *_: None, admission_enabled=True) == {"state": "cancel_requested"}
     assert store[f"custom-training:{run}"] == {
         "owner": "owner", "fingerprint": fingerprint, "plan": plan, "state": "cancel_requested"}
+
+
+def test_lost_stage_without_recoverable_handle_reconciles_cleanup_until_confirmed():
+    run = "c" * 32
+    fingerprint = "d" * 64
+    plan = {"run_id": run}
+    store = Store({f"custom-training:{run}": {
+        "owner": "owner", "fingerprint": fingerprint, "plan": plan, "state": "cancel_requested"}})
+    recoveries, reconciliations = [], []
+    cleanup = iter([{"state": "uncertain"},
+                    {"state": "cancelled", "cleanup": "confirmed", "gpu_used": False}])
+    backend = SimpleNamespace(
+        recover=lambda _plan: recoveries.append("recover") or None,
+        reconcile_cancelled_stage=lambda run_id: reconciliations.append(run_id) or next(cleanup),
+        start=lambda *_args, **_kwargs: pytest.fail("must not allocate"),
+    )
+    args = {"run_id": run, "plan_fingerprint": fingerprint, "approved_plan": plan}
+    assert dispatch(store, backend, "owner", "status", args,
+                    validate=lambda *_: None, admission_enabled=True) == {"state": "cancel_requested"}
+    assert dispatch(store, backend, "owner", "status", args,
+                    validate=lambda *_: None, admission_enabled=True) == {
+                        "state": "cancelled", "cleanup": "confirmed", "gpu_used": False}
+    assert recoveries == ["recover", "recover"]
+    assert reconciliations == [run, run]
+    assert store[f"custom-training:{run}"]["terminal"]["cleanup"] == "confirmed"

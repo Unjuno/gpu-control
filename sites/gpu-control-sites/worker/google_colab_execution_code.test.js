@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { buildGoogleColabExecutionCode } from "./google_colab_execution_code.js";
@@ -23,6 +27,7 @@ test("Colab execution code pins public source and hash-locked dependencies witho
   assert.match(code, /nvidia-smi/);
   assert.match(code, /torch\.cuda\.is_available\(\)/);
   assert.match(code, /GPU_SPEC_MISMATCH/);
+  assert.match(code, /if outcome\['exit_code'\] == 0 and outcome\['metrics'\] is None:\s+outcome\['state'\] = 'failed'\s+outcome\['error_code'\] = 'METRICS_INVALID'/);
   assert.match(code, /stdout=subprocess\.DEVNULL, stderr=subprocess\.DEVNULL/);
   assert.equal((code.match(/capture_output=True, text=True/g) || []).length, 1,
     "only the bounded single-GPU nvidia-smi query may capture output");
@@ -50,4 +55,62 @@ test("Colab execution code rejects mutable, malformed, or overlong plans", () =>
     { message: "GOOGLE_COLAB_EXECUTION_PLAN_INVALID" });
   assert.throws(() => buildGoogleColabExecutionCode({ ...valid, visibility: "private" }),
     { message: "GOOGLE_COLAB_EXECUTION_PLAN_INVALID" });
+});
+
+test("Colab execution marks a successful process failed when metrics are missing or invalid", () => {
+  const fakeRoot = mkdtempSync(join(tmpdir(), "gpu-control-colab-receipt-test-"));
+  const runIds = [];
+  const bin = join(fakeRoot, "bin");
+  const fakeModules = join(fakeRoot, "modules");
+  mkdirSync(bin);
+  mkdirSync(fakeModules);
+  writeFileSync(join(fakeModules, "torch.py"), `
+__version__ = 'test'
+version = type('Version', (), {'cuda': 'test'})()
+cuda = type('Cuda', (), {'is_available': staticmethod(lambda: True),
+    'get_device_name': staticmethod(lambda _index: 'Tesla T4'), 'device_count': staticmethod(lambda: 1)})()
+`);
+  writeFileSync(join(fakeModules, "pip.py"), "raise SystemExit(0)\n");
+  for (const [name, body] of [["nvidia-smi", "#!/bin/sh\nprintf 'Tesla T4\\n'\n"],
+    ["git", "#!/bin/sh\nexit 0\n"]]) {
+    const path = join(bin, name);
+    writeFileSync(path, body);
+    chmodSync(path, 0o755);
+  }
+
+  try {
+    for (const [suffix, metricsFile] of [["missing", null], ["invalid", "not-json"]]) {
+      const runId = randomUUID().replaceAll("-", "");
+      runIds.push(runId);
+      const root = `/tmp/gpu-control-${runId}`;
+      mkdirSync(root);
+      writeFileSync(join(root, "requirements.lock"), "");
+      writeFileSync(join(root, "train.py"), metricsFile === null ? "pass\n" :
+        `from pathlib import Path\nPath('metrics.json').write_text(${JSON.stringify(metricsFile)})\n`);
+      const code = buildGoogleColabExecutionCode({ runId, repository: "owner/model", commit: "b".repeat(40),
+        visibility: "public", manifest: { ...manifest, python_version: "3.12" },
+        runtimeSeconds: 60, accelerator: "T4" }).replace(
+        "actual_python = f'{sys.version_info.major}.{sys.version_info.minor}'",
+        "actual_python = CFG['python_version']");
+      const result = spawnSync("python3", ["-c", code], { encoding: "utf8", env: {
+        ...process.env, PATH: `${bin}:${process.env.PATH}`, PYTHONPATH: `${fakeModules}:${process.env.PYTHONPATH || ""}`,
+      } });
+      assert.equal(result.status, 0, `${result.stderr}\n${result.stdout}`);
+      const receiptLine = result.stdout.split(/\r?\n/).find((line) => line.startsWith("GPU_CONTROL_RECEIPT:"));
+      assert.ok(receiptLine, result.stdout);
+      const receipt = JSON.parse(receiptLine.slice("GPU_CONTROL_RECEIPT:".length));
+      assert.equal(receipt.exit_code, 0, JSON.stringify(receipt));
+      assert.equal(receipt.state, "failed");
+      assert.equal(receipt.error_code, "METRICS_INVALID");
+      assert.equal(receipt.metrics, null);
+      rmSync(root, { recursive: true, force: true });
+      rmSync(`/tmp/gpu-control-${runId}.receipt.json`, { force: true });
+    }
+  } finally {
+    for (const runId of runIds) {
+      rmSync(`/tmp/gpu-control-${runId}`, { recursive: true, force: true });
+      rmSync(`/tmp/gpu-control-${runId}.receipt.json`, { force: true });
+    }
+    rmSync(fakeRoot, { recursive: true, force: true });
+  }
 });
