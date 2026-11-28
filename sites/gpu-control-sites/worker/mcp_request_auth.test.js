@@ -7,9 +7,10 @@ import { authenticateMcpPrincipal, mcpAuthorizationChallenge, mcpOwnerAllowlistS
 
 const request = (headers = {}) => new Request("https://gpu-control.example/mcp", { headers });
 
-test("Sites identity resolves only an exact allowlisted owner within the header bound", () => {
-  const env = { GPU_CONTROL_ALLOWED_USER_IDS: "owner-a, owner-b" };
+test("Sites identity resolves only the configured single owner within the header bound", () => {
+  const env = { GPU_CONTROL_ALLOWED_USER_IDS: "owner-a" };
   assert.equal(sitesOwnerFromRequest(request({ "oai-authenticated-user-id": "owner-a" }), env), "owner-a");
+  assert.equal(sitesOwnerFromRequest(request({ "oai-authenticated-user-id": "owner-b" }), env), null);
   assert.equal(sitesOwnerFromRequest(request({ "oai-authenticated-user-id": "owner-a,owner-b" }), env), null);
   assert.equal(sitesOwnerFromRequest(request({ "oai-authenticated-user-id": "x".repeat(257) }), env), null);
   assert.equal(sitesOwnerFromRequest(request({ "oai-authenticated-user-id": "owner-a" }), {}), null);
@@ -23,8 +24,23 @@ test("owner allowlist status exposes only a count and scope, never identities", 
     configured: true, allowed_owner_count: 1, scope: "single_owner",
   });
   assert.deepEqual(mcpOwnerAllowlistStatus({ GPU_CONTROL_ALLOWED_USER_IDS: "owner-a,owner-b" }), {
-    configured: true, allowed_owner_count: 2, scope: "multiple_owners",
+    configured: false, allowed_owner_count: 0, scope: "closed",
   });
+});
+
+test("a multi-owner setting fails closed for both Sites identity and OAuth bearer", async () => {
+  const token = `gpc_at_${"a".repeat(43)}`;
+  const DB = { prepare(sql) {
+    assert.match(sql, /FROM mcp_oauth_tokens/);
+    return { bind() { return { first: async () => ({ owner_id: "owner-a", client_id: "client",
+      scope: "experiments:read experiments:execute", resource: "https://gpu-control.example/mcp",
+      expires_at: 2_000_000_000 }) }; } };
+  } };
+  const env = { DB, GPU_CONTROL_ALLOWED_USER_IDS: "owner-a,owner-b" };
+  assert.deepEqual(await authenticateMcpPrincipal(request({ "oai-authenticated-user-id": "owner-a" }), env),
+    { denied: "forbidden" });
+  assert.deepEqual(await authenticateMcpPrincipal(request({ authorization: `Bearer ${token}` }), env),
+    { denied: "forbidden" });
 });
 
 test("ChatGPT Sites principal receives the existing read and execute scopes", async () => {

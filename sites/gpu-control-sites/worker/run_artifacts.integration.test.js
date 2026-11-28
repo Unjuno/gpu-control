@@ -14,8 +14,7 @@ test("artifact chunks require the authenticated owner and verify stored content"
     fingerprint: "a".repeat(64), source_sha: sourceSha };
   let bucketReads = 0;
   let corruptObject = false;
-  const env = { GPU_CONTROL_ALLOWED_USER_IDS: "test-owner,different-owner", DB: {} };
-  env.GPU_CONTROL_ALLOWED_USER_IDS = "test-owner,different-owner";
+  const env = { GPU_CONTROL_ALLOWED_USER_IDS: "test-owner", DB: {} };
   env.DB.prepare = (sql) => ({
     bind(run, owner) { return { async first() {
       assert.match(sql, /owner_id = \?/);
@@ -54,8 +53,7 @@ test("artifact chunks require the authenticated owner and verify stored content"
   assert.equal(result.machine_state.eof, false);
 
   const denied = await artifactCall("different-owner", args);
-  const deniedRpc = await denied.json();
-  assert.equal(deniedRpc.result.isError, true);
+  assert.equal(denied.status, 403);
   assert.equal(bucketReads, 1);
 
   corruptObject = true;

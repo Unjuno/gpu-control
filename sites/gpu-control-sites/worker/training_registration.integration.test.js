@@ -20,7 +20,7 @@ const siteOrigin = "https://gpu-control-sites.unjuno.chatgpt.site";
 function environment() {
   return {
     CPU_WORKLOAD_ADMISSION_ENABLED: "false",
-    GPU_CONTROL_ALLOWED_USER_IDS: "test-owner,other-owner",
+    GPU_CONTROL_ALLOWED_USER_IDS: "test-owner",
     CPU_WORKLOAD_REPOSITORY: "Unjuno/gpu-control",
     CPU_WORKLOAD_SOURCE_SHA: sourceSha,
     CPU_WORKLOAD_IMAGE_DIGEST: imageDigest,
@@ -78,7 +78,7 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
       CREATE TABLE modal_gpu_admission_policy (
         scope TEXT PRIMARY KEY, admission_enabled INTEGER NOT NULL, updated_at INTEGER NOT NULL);
       INSERT INTO modal_gpu_admission_policy VALUES ('workspace', 1, 0);`);
-    const env = { ...environment(), GPU_CONTROL_ALLOWED_USER_IDS: "test-owner,other-owner",
+    const env = { ...environment(), GPU_CONTROL_ALLOWED_USER_IDS: "test-owner",
       MAP_TRAINING_CONTROL_PLANE_SHA: "e".repeat(40), MAP_TRAINING_MONTHLY_MICROUSD: "1000000", DB: {
       prepare(sql) {
         const statement = db.prepare(sql);
@@ -111,6 +111,7 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
     } };
     const call = async (owner, name, args) => {
       const response = await toolCall(env, owner, name, args);
+      if (response.status === 403) return { error: "SITE_USER_NOT_AUTHORIZED" };
       return JSON.parse((await response.json()).result.content[0].text);
     };
     const args = { repository: "Unjuno/model-as-a-paper", commit: sourceSha };
@@ -132,7 +133,7 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
       run_name: ownSpecs.find(item => item.execution_spec_id === spec.machine_state.execution_spec_id).run_name,
       steps: ownSpecs.find(item => item.execution_spec_id === spec.machine_state.execution_spec_id).steps,
     }, { dataset: "papers", run_name: "map44m-first", steps: 100 });
-    assert.deepEqual((await call("other-owner", "training_list", {})).machine_state.execution_specs, []);
+    assert.equal((await call("other-owner", "training_list", {})).error, "SITE_USER_NOT_AUTHORIZED");
     assert.equal((await call("test-owner", "training_register", { ...args, dataset: "../papers" })).error, "INVALID_ARGUMENTS");
     assert.equal((await call("test-owner", "training_register", { ...args, command: ["python", "train.py"] })).error, "INVALID_ARGUMENTS");
     const unsupportedConfig = await call("test-owner", "training_register", {
@@ -141,7 +142,7 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
     assert.equal(unsupportedConfig.blocking_reason, "TRAINING_PROFILE_UNAVAILABLE");
     const retry = await call("test-owner", "training_register", { ...args, repository: "https://github.com/unjuno/model-as-a-paper" });
     assert.equal(retry.machine_state.registration_id, first.machine_state.registration_id);
-    env.GPU_CONTROL_ALLOWED_USER_IDS += ",selected-owner";
+    env.GPU_CONTROL_ALLOWED_USER_IDS = "selected-owner";
     const appKeys = generateKeyPairSync("rsa", { modulusLength: 2048 });
     env.GITHUB_APP_ID = "12345";
     env.GITHUB_APP_SLUG = "gpu-control-source";
@@ -370,7 +371,8 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
     } finally { globalThis.fetch = originalFetch; }
     assert.equal((await call("selected-owner", "training_register",
       { repository: "sample-owner/sample-model", command: ["python", "train.py"] })).error, "INVALID_ARGUMENTS");
-    assert.deepEqual((await call("other-owner", "training_list", {})).machine_state.registrations, []);
+    env.GPU_CONTROL_ALLOWED_USER_IDS = "test-owner";
+    assert.equal((await call("other-owner", "training_list", {})).error, "SITE_USER_NOT_AUTHORIZED");
     const own = (await call("test-owner", "training_list", {})).machine_state.registrations;
     assert.equal(own.length, 1);
     assert.equal(own[0].execution_profile_configured, false);
@@ -400,13 +402,15 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
     env.MAP_TRAINING_ACCOUNT_EVIDENCE_JSON = JSON.stringify(modalAccountEvidence({
       gpu: "L4", usageLimitUsd: "1.00", hourlyPriceUsd: "0.400000",
     }));
-    env.GPU_CONTROL_ALLOWED_USER_IDS += ",minimal-owner";
+    env.GPU_CONTROL_ALLOWED_USER_IDS = "minimal-owner";
     const repoOnly = await call("minimal-owner", "training_register", { repository: "https://github.com/Unjuno/model-as-a-paper" });
     assert.equal(repoOnly.machine_state.commit, sourceSha);
     assert.match(repoOnly.machine_state.registration_id, /^[0-9a-f]{32}$/);
+    env.GPU_CONTROL_ALLOWED_USER_IDS = "test-owner";
     const readyPreview = await call("test-owner", "training_preview", specPreview);
     assert.equal(readyPreview.status, "ok");
     assert.equal(readyPreview.machine_state.image_digest, env.MAP_TRAINING_IMAGE_DIGEST);
+    env.GPU_CONTROL_ALLOWED_USER_IDS = "minimal-owner";
     const minimalPreview = await call("minimal-owner", "training_preview", { registration_id: repoOnly.machine_state.registration_id });
     assert.equal(minimalPreview.status, "ok");
     assert.equal(minimalPreview.machine_state.runtime_seconds, 120);
@@ -415,6 +419,7 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
     assert.equal(minimalPrepare.status, "ok");
     assert.match(minimalPrepare.machine_state.idempotency_key, /^map-[0-9a-f]{32}$/);
     assert.equal((await call("minimal-owner", "training_cancel", { run_id: minimalPrepare.machine_state.run_id })).machine_state.state, "cancelled");
+    env.GPU_CONTROL_ALLOWED_USER_IDS = "test-owner";
     const savedPlan = await call("test-owner", "training_prepare",
       { ...specPreview, idempotency_key: "map-prepared-without-admission" });
     assert.equal(savedPlan.status, "ok");
@@ -438,7 +443,7 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
     delete env.MAP_TRAINING_HOURLY_MICROUSD;
     delete env.MAP_TRAINING_QUOTE_EXPIRES_AT;
     assert.equal((await call("other-owner", "training_preview", specPreview)).error,
-      "TRAINING_REGISTRATION_NOT_FOUND");
+      "SITE_USER_NOT_AUTHORIZED");
     const otherSource = await call("test-owner", "training_register", { ...args, commit: "f".repeat(40) });
     assert.equal((await call("test-owner", "training_preview",
       { ...specPreview, registration_id: otherSource.machine_state.registration_id })).error,
@@ -453,7 +458,7 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
       runtime_seconds: 120,
       max_cost_microusd: 100000 };
     assert.equal((await call("other-owner", "training_preview", preview)).error,
-      "TRAINING_REGISTRATION_NOT_FOUND");
+      "SITE_USER_NOT_AUTHORIZED");
     assert.equal((await call("test-owner", "training_preview", preview)).blocking_reason,
       "TRAINING_PROFILE_UNAVAILABLE");
     env.MAP_TRAINING_SOURCE_SHA = "c".repeat(40);
@@ -509,14 +514,14 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
     assert.equal(saved.approved_plan.control_plane_sha, env.MAP_TRAINING_CONTROL_PLANE_SHA);
     assert.ok(saved.machine_state.expires_at <= Math.floor(Date.now() / 1000) + 600);
     const run = { run_id: saved.machine_state.run_id };
-    assert.equal((await call("other-owner", "training_cancel", run)).error, "RUN_NOT_FOUND");
+    assert.equal((await call("other-owner", "training_cancel", run)).error, "SITE_USER_NOT_AUTHORIZED");
     assert.equal((await call("test-owner", "training_status", run)).machine_state.state, "prepared");
     assert.equal(saved.machine_state.executable, false);
     assert.deepEqual((await call("test-owner", "training_prepare", prepare)).machine_state, saved.machine_state);
     assert.equal((await call("test-owner", "training_prepare",
       { ...prepare, max_cost_microusd: 200000 })).error, "IDEMPOTENCY_KEY_CONFLICT");
     assert.equal((await call("other-owner", "training_prepare", prepare)).error,
-      "TRAINING_REGISTRATION_NOT_FOUND");
+      "SITE_USER_NOT_AUTHORIZED");
     const cancelled = await call("test-owner", "training_cancel", run);
     assert.equal(cancelled.machine_state.state, "cancelled");
     assert.deepEqual(await call("test-owner", "training_cancel", run), cancelled);
@@ -667,7 +672,7 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
     assert.equal(history.machine_state.runs.find(run => run.run_id === submission.run_id).state, "dispatching");
     assert.ok(history.machine_state.runs.every(run => Number.isInteger(run.dispatch_claimed_at)));
     assert.deepEqual(history.next_allowed_actions, ["training_preview", "training_status"]);
-    assert.deepEqual((await call("other-owner", "training_list", {})).machine_state.runs, []);
+    assert.equal((await call("other-owner", "training_list", {})).error, "SITE_USER_NOT_AUTHORIZED");
     assert.equal(await persistTrainingTerminalResult(env.DB, "test-owner", submission.run_id,
       submission.plan_fingerprint, { state: "succeeded", cleanup: "confirmed", gpu_used: true,
         exit_code: 0, checkpoint: { filename: "checkpoint.pt", size_bytes: 1, sha256: "d".repeat(64) },
@@ -691,11 +696,11 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
     assert.equal(rejectedStatus.machine_state.reason, "TRAINING_ADMISSION_DISABLED");
     assert.deepEqual(rejectedStatus.next_allowed_actions, []);
     assert.equal((await call("other-owner", "training_status",
-      { run_id: submission.run_id })).error, "RUN_NOT_FOUND");
+      { run_id: submission.run_id })).error, "SITE_USER_NOT_AUTHORIZED");
     assert.equal((await call("other-owner", "training_checkpoint",
-      { run_id: submission.run_id, offset: 0, max_bytes: 64 })).error, "RUN_NOT_FOUND");
+      { run_id: submission.run_id, offset: 0, max_bytes: 64 })).error, "SITE_USER_NOT_AUTHORIZED");
     assert.equal((await call("other-owner", "training_preview", bySource)).error,
-      "TRAINING_REGISTRATION_NOT_FOUND");
+      "SITE_USER_NOT_AUTHORIZED");
     assert.equal((await call("test-owner", "training_preview",
       { ...preview, runtime_seconds: 3001 })).error, "INVALID_ARGUMENTS");
     assert.equal((await call("test-owner", "training_preview",

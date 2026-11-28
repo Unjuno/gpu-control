@@ -125,6 +125,12 @@ acceptance.
 - **A25 — Route owner-training recovery from the approved plan:** completed
   in this batch. The Modal adapter uses the signed owner-selected execution
   kind when recovering a run without its local submission journal.
+- **A26 — Enforce one provider-spending owner:** completed in this batch.
+  `mcp_request_auth.js` now fails closed if the deployment allowlist names more
+  than one distinct identity, for both ChatGPT Sites and OAuth clients. This
+  reflects shared provider credentials and budgets; multiple clients for the
+  same owner remain supported. ADR 0015 records the invariant and the separate
+  unresolved live Sites-header provenance check.
 - **Next:** continue identifying duplicated ownership at provider boundaries
   and split oversized composition modules only where a stable contract and
   clear behavior owner can be established. Do not merge or collapse distinct

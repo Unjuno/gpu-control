@@ -104,12 +104,8 @@ test("ambiguous RunPod cancellation stays pending and is retried after receipt r
 
 test("does not let another Site user cancel an owned run", async () => {
   const { env, run, updates } = cancellationEnvironment("queued");
-  env.GPU_CONTROL_ALLOWED_USER_IDS = "test-owner,other-owner";
   const response = await toolCall(env, "other-owner", "experiment_cancel", { run_id: run.id });
-  const rpc = await response.json();
-
-  assert.equal(rpc.result.isError, true);
-  assert.deepEqual(JSON.parse(rpc.result.content[0].text), { error: "RUN_NOT_FOUND" });
+  assert.equal(response.status, 403);
   assert.equal(updates(), 0);
 });
 

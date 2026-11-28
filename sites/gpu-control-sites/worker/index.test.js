@@ -44,7 +44,7 @@ function environment({ heartbeatAt, admission = "false", heartbeatDigest = image
   };
   return {
     CPU_WORKLOAD_ADMISSION_ENABLED: admission,
-    GPU_CONTROL_ALLOWED_USER_IDS: "test-owner,other-owner",
+    GPU_CONTROL_ALLOWED_USER_IDS: "test-owner",
     CPU_WORKLOAD_REPOSITORY: "Unjuno/gpu-control",
     CPU_WORKLOAD_SOURCE_SHA: sourceSha,
     CPU_WORKLOAD_IMAGE_DIGEST: imageDigest,
@@ -1269,7 +1269,6 @@ test("rejects a malformed UTF-16 prompt before writing a plan", async () => {
 test("prepare idempotency keys are isolated by Site owner", async () => {
   const plans = new Map();
   const env = environment();
-  env.GPU_CONTROL_ALLOWED_USER_IDS = "test-owner,different-owner";
   env.DB.prepare = (sql) => ({ bind(...values) {
     if (sql.includes("INSERT OR IGNORE INTO plans")) {
       assert.match(sql, /owner_id/);
@@ -1289,6 +1288,7 @@ test("prepare idempotency keys are isolated by Site owner", async () => {
     parameters: { prompt: "A", max_new_tokens: 1, seed: 1 },
     runtime_seconds: 10, max_cost_usd: "0.01", idempotency_key: "same-key-0001" };
   const firstResult = JSON.parse((await (await toolCall(env, "test-owner", "experiment_prepare", args)).json()).result.content[0].text);
+  env.GPU_CONTROL_ALLOWED_USER_IDS = "different-owner";
   const secondResult = JSON.parse((await (await toolCall(env, "different-owner", "experiment_prepare", args)).json()).result.content[0].text);
   const first = firstResult.machine_state;
   const second = secondResult.machine_state;

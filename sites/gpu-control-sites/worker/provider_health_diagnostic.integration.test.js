@@ -18,7 +18,7 @@ function authorizedHealthEnvironment({ admission = "true", alreadyChecked = fals
     CPU_WORKLOAD_ADMISSION_ENABLED: admission,
     CPU_WORKLOAD_SOURCE_SHA: sourceSha,
     CPU_WORKLOAD_IMAGE_DIGEST: imageDigest,
-    GPU_CONTROL_ALLOWED_USER_IDS: "test-owner,other-owner",
+    GPU_CONTROL_ALLOWED_USER_IDS: "test-owner",
     MODAL_API_URL: modalApiUrl,
     MODAL_PROXY_TOKEN_ID: "wk-12345678",
     MODAL_PROXY_TOKEN_SECRET: "ws-12345678",
@@ -166,9 +166,7 @@ test("Modal health diagnostic is owner-scoped and performs one authenticated GET
   };
   try {
     const denied = await toolCall(env, "other-owner", "experiment_provider_health", healthArgs);
-    assert.equal(denied.status, 200);
-    const deniedValue = JSON.parse((await denied.json()).result.content[0].text);
-    assert.equal(deniedValue.blocking_reason, "HUMAN_AUTHORIZATION_REQUIRED");
+    assert.equal(denied.status, 403);
     assert.equal(called, false, "unauthorized caller must not reach Modal");
 
     const response = await toolCall(env, "test-owner", "experiment_provider_health", healthArgs);

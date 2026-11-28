@@ -16,14 +16,19 @@ export function mcpOwnerAllowlistStatus(env) {
   return {
     configured: owners.size > 0,
     allowed_owner_count: owners.size,
-    scope: owners.size === 0 ? "closed" : owners.size === 1 ? "single_owner" : "multiple_owners",
+    scope: owners.size === 1 ? "single_owner" : "closed",
   };
 }
 
 function configuredMcpOwners(env) {
-  return new Set(typeof env?.GPU_CONTROL_ALLOWED_USER_IDS === "string"
+  const configured = typeof env?.GPU_CONTROL_ALLOWED_USER_IDS === "string"
     ? env.GPU_CONTROL_ALLOWED_USER_IDS.split(",").map((value) => value.trim()).filter(Boolean)
-    : []);
+    : [];
+  const owners = new Set(configured);
+  // This control plane holds provider credentials and budgets for one person.
+  // A multi-owner setting would let another Sites/OAuth identity spend them.
+  // Fail closed until per-owner provider credentials and budgets exist.
+  return owners.size === 1 ? owners : new Set();
 }
 
 export function sitesPlatformIdentityPresent(request) {

@@ -1,10 +1,10 @@
 # Connect another MCP client
 
-GPU Control has one owner-scoped experiment control plane. ChatGPT and any
-compatible remote MCP client can connect to the same MCP URL using their
-supported authentication flow. They share the same plans, provider policies,
-run history, results, artifacts, and cleanup records. No client receives
-provider credentials.
+GPU Control has one owner-scoped experiment control plane with exactly one
+configured human owner. ChatGPT and any compatible remote MCP client can
+connect to the same MCP URL as that owner using their supported authentication
+flow. They share the same plans, provider policies, run history, results,
+artifacts, and cleanup records. No client receives provider credentials.
 
 “Use it from another chat, agent, or compatible automation client” means
 connecting that client to this remote MCP endpoint and authenticating as the

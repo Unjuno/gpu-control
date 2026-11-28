@@ -15,7 +15,7 @@ test("Site confirmation binds one exact plan to the authenticated owner and cons
     runtime_seconds: 15, max_cost_usd: "0.01", state: "prepared", expires_at: now + 300 };
   const challenges = new Map();
   const authorizations = new Map();
-  const env = { GPU_CONTROL_ALLOWED_USER_IDS: "test-owner,other-owner", DB: {} };
+  const env = { GPU_CONTROL_ALLOWED_USER_IDS: "test-owner", DB: {} };
   env.DB.prepare = (sql) => ({ bind(...values) { return {
     values,
     async first() {

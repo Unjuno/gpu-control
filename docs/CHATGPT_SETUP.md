@@ -40,7 +40,7 @@ The Modal provider adapter is secret-bearing infrastructure, not a fifth
 provider. Chat input cannot select a command, image, repository, provider URL,
 credential, owner ID, or arbitrary environment variable.
 
-## Current verified state
+## Historical verified state (Sites v72, 2026-11-23)
 
 As of the Sites v72 publication:
 
@@ -81,9 +81,11 @@ it is not yet a verified live connection path.
 The public Site and execution authority are separate boundaries. Anonymous
 visitors may view the Site, but every stateful MCP tool requires the Sites
 authenticated user ID or a valid resource-bound OAuth bearer token. ChatGPT
-identities are restricted by `GPU_CONTROL_ALLOWED_USER_IDS`; OAuth owners are
-resolved through the immutable GitHub subject linked to that Sites owner. D1
-reads and writes are owner-scoped.
+MCP access is restricted to exactly one distinct configured Sites owner.
+OAuth clients must resolve to that same owner through the immutable linked
+GitHub subject. A second identity fails closed because provider credentials and
+budgets are shared by the deployment; D1 reads and writes remain owner-scoped.
+Multiple MCP clients for the same owner are supported.
 
 ## First verification prompt
 
@@ -255,19 +257,14 @@ Their provider credentials and D1 free policies are separate. Removing the
 shared Modal adapter transport disables both adapter-backed routes, so use that
 only for an emergency stop or complete adapter retirement.
 
-## Add another ChatGPT account
+## Connect another client for the same owner
 
-Do not make execution open to every Site visitor. To authorize another account:
-
-1. grant that account access through the supported Sites access policy;
-2. obtain its Site-scoped authenticated user ID through the supported signed-in
-   flow, without accepting a user-supplied claimed ID;
-3. append that exact ID to `GPU_CONTROL_ALLOWED_USER_IDS`;
-4. verify the new account sees no existing owner's runs;
-5. verify a third, unlisted account receives `SITE_USER_NOT_AUTHORIZED`;
-6. perform a new-account prepare-only check before any real execution.
-
-User IDs are Site-scoped and must not be copied from another Site.
+Connect another ChatGPT conversation or compatible MCP client using the same
+owner identity. A different human or ChatGPT account is not supported by this
+deployment: do not add another ID to `GPU_CONTROL_ALLOWED_USER_IDS`. That
+setting fails closed when it contains more than one distinct identity. Supporting
+multiple people requires separate provider credentials and independently
+enforced budgets for each owner first.
 
 ## Emergency stop
 

@@ -2,6 +2,20 @@
 
 ## Source/release checkpoint — 2026-11-29
 
+- **Owner boundary:** production is currently configured for one owner. This
+  source batch makes that a fail-closed runtime rule: if the allowlist contains
+  more than one distinct identity, both Sites-header and OAuth MCP callers are
+  denied. Multiple ChatGPT/MCP clients may still use the same owner's account.
+  The change is not deployed. It narrows configured identities but does not
+  independently prove the live edge's authenticated-header provenance. A
+  fresh anonymous request and a request with an arbitrary forged identity to
+  the live `/mcp` endpoint both received HTTP 401; a forged request using the
+  actual owner identity was not attempted, so this is not full edge proof.
+- **Current ChatGPT check:** read-only `experiment_capabilities` and
+  `training_list` calls succeeded for the connected owner. Production still
+  advertises fixed registered workloads; arbitrary owner-selected repository
+  execution in PR #70 remains unavailable until release gates complete. No
+  provider execution was started for this check.
 - The current source candidate is [PR #70](https://github.com/Unjuno/gpu-control/pull/70),
   branch `codex/owner-training-workloads`. GitHub is the live authority for PR
   head, review and exact-head CI; architecture documents record fixed source

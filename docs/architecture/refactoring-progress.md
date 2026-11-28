@@ -5,6 +5,32 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A26: fail closed on multiple provider-spending owners
+
+**Finding:** production uses shared provider credentials and budgets, while
+`GPU_CONTROL_ALLOWED_USER_IDS` accepted multiple distinct Sites/OAuth users.
+Per-owner run rows did not isolate who could consume those shared accounts.
+
+**Change:** `mcp_request_auth.js` now admits exactly one distinct configured
+identity. Empty or multi-identity configuration denies both platform-header
+and OAuth bearer principals before tool dispatch. Multiple clients linked to
+the same identity continue to share the existing owner ledger. ADR 0015 records
+why a future second operator requires per-owner provider credentials and
+budgets. The legacy plural binding remains to avoid an unnecessary deployment
+secret rename.
+
+**Validation:** focused MCP authentication, run ownership, artifact, training,
+authorization and provider-health suites passed 74/74, then the full Sites
+suite passed 233/233; the Worker graph is acyclic across 85 runtime modules.
+The D1 forward-migration replay, Worker build, artifact validation and
+`git diff --check` also pass. This is source/test evidence only; PR #70 remains
+unmerged and undeployed. The exact-head security review must also cover this
+change. The live Sites edge's authenticated-header provenance remains an
+independent open check: an anonymous request and an arbitrary unlisted forged
+identity each received HTTP 401, but the actual owner identity was not used in
+a forged request. No provider call, credential, admission, deployment, or
+experiment was changed.
+
 ## 2026-11-29 — A23/A24/A25: close authorization and recovery gaps
 
 **Finding:** exact-head review found three behavioral defects in the

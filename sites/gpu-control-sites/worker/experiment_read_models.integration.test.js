@@ -33,7 +33,7 @@ function sqliteListEnvironment() {
 
 function readModelEnvironment() {
   return {
-    GPU_CONTROL_ALLOWED_USER_IDS: "test-owner,different-owner",
+    GPU_CONTROL_ALLOWED_USER_IDS: "test-owner",
     DB: { prepare() { throw new Error("each read-model case must declare its query result"); } },
   };
 }
@@ -46,7 +46,7 @@ async function toolCall(env, user, name, args) {
   }), env);
 }
 
-test("another Site user cannot read an owned run status or result", async () => {
+test("a non-owner Site identity cannot read an owned run status or result", async () => {
   const runId = "8".repeat(32);
   const privateMarker = "owner-private-result-marker";
   const row = {
@@ -59,32 +59,36 @@ test("another Site user cannot read an owned run status or result", async () => 
     parameters_json: JSON.stringify({ prompt: "private", max_new_tokens: 1, seed: 1 }),
   };
   const env = readModelEnvironment();
-  env.GPU_CONTROL_ALLOWED_USER_IDS = "test-owner,different-owner";
-  env.DB.prepare = (sql) => ({ bind(run, owner) { return { async first() {
-    assert.match(sql, /r\.owner_id = \?/);
-    assert.equal(run, runId);
-    return owner === "test-owner" ? row : null;
-  } }; } });
+  let databaseQueries = 0;
+  env.GPU_CONTROL_ALLOWED_USER_IDS = "test-owner";
+  env.DB.prepare = (sql) => {
+    databaseQueries++;
+    return { bind(run, owner) { return { async first() {
+      assert.match(sql, /r\.owner_id = \?/);
+      assert.equal(run, runId);
+      return owner === "test-owner" ? row : null;
+    } }; } };
+  };
 
   for (const name of ["experiment_status", "experiment_result"]) {
     const response = await toolCall(env, "different-owner", name, { run_id: runId });
-    const rpc = await response.json();
-    assert.equal(rpc.result.isError, true);
-    assert.deepEqual(JSON.parse(rpc.result.content[0].text), { error: "RUN_NOT_FOUND" });
-    assert.equal(JSON.stringify(rpc).includes(privateMarker), false);
+    assert.equal(response.status, 403);
+    assert.equal(await response.text(), "");
   }
+  assert.equal(databaseQueries, 0, "unconfigured identity is denied before D1 reads");
+  assert.equal(row.result_json.includes(privateMarker), true);
 });
 
-test("experiment_list returns no other owner's run metadata", async () => {
+test("experiment_list queries only the configured owner's run metadata", async () => {
   const env = readModelEnvironment();
-  env.GPU_CONTROL_ALLOWED_USER_IDS = "test-owner,different-owner";
+  env.GPU_CONTROL_ALLOWED_USER_IDS = "test-owner";
   env.DB.prepare = (sql) => ({ bind(...values) { return { async all() {
     assert.match(sql, /WHERE/);
-    assert.equal(values[sql.includes("FROM gateway_delegated_plans") ? 1 : 0], "different-owner");
+    assert.equal(values[sql.includes("FROM gateway_delegated_plans") ? 1 : 0], "test-owner");
     return { results: [] };
   } }; } });
 
-  const response = await toolCall(env, "different-owner", "experiment_list", {});
+  const response = await toolCall(env, "test-owner", "experiment_list", {});
   const rpc = await response.json();
   assert.equal(rpc.result.isError, false);
   assert.deepEqual(JSON.parse(rpc.result.content[0].text).machine_state.experiments, []);
