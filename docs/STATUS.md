@@ -3,14 +3,12 @@
 ## Source/release checkpoint — 2026-11-29
 
 - The current source candidate is [PR #70](https://github.com/Unjuno/gpu-control/pull/70),
-  branch `codex/owner-training-workloads`. GitHub is the live authority for PR
-  head, review and exact-head CI; architecture documents record only fixed
-  source checkpoints. At source head `78a2a17a7493c1d48143ec427728402d7f130d22`,
-  the 222-test Sites suite, 85-module acyclic Worker graph, Worker
-  build/artifact validation, and D1 forward migration replay pass locally.
-  All three exact-head GitHub Actions workflows passed (CI run `46170711441`,
-  Project bridge tests `46170711445`, Sites provider runtime offline tests
-  `46170711444`).
+  branch `codex/owner-training-workloads`, exact head
+  `4a3abe3ab00278a2f986df588222564d5e413f46`. GitHub is the live authority
+  for PR head, review and exact-head CI; architecture documents record fixed
+  source checkpoints. All exact-head GitHub checks pass (Project bridge,
+  Python 3.11–3.13, Sites Worker/D1, trusted reference container, and Gateway).
+  The full Modal adapter suite also passes locally.
 - The candidate implements owner-selected GitHub source selection, immutable
   commit planning and strict `.gpu-control/experiment.json`/lock checks for
   Modal, plus a hosted Colab MCP provider using an owner-scoped Google OAuth
@@ -28,8 +26,11 @@
   owner-selected GPU admission disabled. No current claim is made that PR #70
   has been merged, deployed, migrated in hosted D1, or accepted in a new
   ordinary ChatGPT run.
-- GitHub currently reports the PR open and mergeable, with review required.
-  The current source head has not received an independent security review.
+- GitHub reports PR #70 open and blocked on review. `main` requires one
+  approving review and approval after the latest push. No approval exists for
+  the current head, so this code has not been merged or deployed. The latest
+  automated review request is pending; prior review threads for the reported
+  cancellation, uncertain-result, and output-buffering defects are resolved.
 - The D1 source tree includes migrations through `0039_colab_positive_cu_attestation.sql`;
   the deployed D1 migration level has not been re-verified. Colab admission
   defaults closed and the exact-submit positive-CU attestation is persisted;
@@ -94,6 +95,22 @@ without a fresh live check.
 
 Operational setup, rotation, removal, emergency stop and the first ChatGPT
 verification prompt are in [ChatGPT Sites setup](CHATGPT_SETUP.md).
+
+## Live owner-only API boundary — 2026-11-29
+
+- The production Site remains publicly viewable. Its Sites account access
+  policy has one owner and zero external visitors; public visibility does not
+  grant MCP execution authority.
+- Production environment revision 69 sets the secret
+  `GPU_CONTROL_ALLOWED_USER_IDS` to the one owner identity recovered from the
+  existing owner-scoped D1 records. The secret value is not returned or logged.
+  After deployment, the authenticated ChatGPT `training_list` call succeeds,
+  verifying the current owner remains admitted. Worker authorization compares
+  the platform-authenticated identity to this list before accessing owner data.
+- The live training list has three source registrations, all currently marked
+  non-executable. The owner-selected repository execution changes in PR #70
+  are source-only until the PR is approved, merged and deployed. No GPU or
+  provider job was started for this check.
 
 ## Modal asynchronous repeat accepted — 2026-11-15
 

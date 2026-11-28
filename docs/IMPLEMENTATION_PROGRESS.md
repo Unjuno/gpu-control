@@ -4808,3 +4808,26 @@ Sites `npm test` passes 221 tests and the Worker graph is acyclic across 84
 runtime modules. Worker build, artifact validation, D1 forward migration
 replay, and `git diff --check` pass. No provider API, credential, admission,
 deployment, or live compute state was used.
+
+
+## 2026-11-29 architecture batch — owner-only execution and cancellation recovery
+
+Bound the public MCP execution surface to the single current owner identity.
+The Sites page remains public, while the production Worker allowlist contains
+only the owner identity present in the existing owner-scoped training records.
+The secret remained masked; after publishing environment revision 69, the
+current ChatGPT connection successfully read its owner-scoped training list.
+The Site access policy reports one account owner and zero external visitors.
+This separates public page visibility from permission to reach provider APIs.
+
+PR #70 also persists cancellation before handle recovery, preserves that intent
+when a provider handle appears after a lost create response, and retries staged
+volume cleanup only after provider lookup confirms the CPU stage is absent.
+These recovery paths cannot advance the cancelled run to GPU allocation.
+
+Validation: exact-head GitHub CI passes for PR head `4a3abe3`; the complete
+Modal adapter pytest suite passes locally; Sites CI verifies the 85-module
+acyclic Worker graph and D1/Worker contracts. Live owner `training_list`
+returns three registrations, all non-executable. No provider job or GPU was
+started. PR #70 remains open because `main` requires an approving review after
+the latest push; owner-selected training source changes are not yet deployed.
