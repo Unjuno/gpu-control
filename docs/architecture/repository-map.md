@@ -10,8 +10,8 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Measured at source commit `1e37018` (2026-11-29):** the Sites Worker graph
-is acyclic across 89 runtime modules. `worker/index.js` is 143 lines and
+**Measured at source commit `4785030` (2026-11-29):** the Sites Worker graph
+is acyclic across 90 runtime modules. `worker/index.js` is 143 lines and
 `worker/mcp_tool_dispatch.js` is 113 lines. The former 1,873-line
 `worker/index.test.js` integration suite is split by contract into
 `worker/index_auth_capabilities.integration.test.js` (292 lines),
@@ -27,7 +27,7 @@ Owner-selected training registration remains isolated in
 source structure only; it does not establish release or hosted-client behavior.
 
 The A44 architecture guard and package builder share one check requiring every
-runtime module to be reachable from `worker/index.js`; the current 88-module
+runtime module to be reachable from `worker/index.js`; the current 90-module
 inventory contains no orphaned modules. A synthetic graph fixture protects
 this packaging contract.
 

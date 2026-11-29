@@ -325,8 +325,11 @@ acceptance.
   `owner_identity.js`; the previous identical predicate existed in six
   implementations. Two focused tests lock accepted and rejected boundaries,
   and the architecture guard prevents copies. The full Sites suite passes
-  258/258 and the acyclic/reachable Worker graph has 90 modules. Exact-head CI
-  is pending.
+  258/258 and the acyclic/reachable Worker graph has 90 modules. Exact source
+  `4785030e0fcbfeb906160cad932b21e478af3f70` passes CI run `46253745341`,
+  Project bridge `46253745338`, and Sites provider runtime `46253745339`. ADR
+  0017 distinguishes syntax checking from authentication and other identifier
+  domains.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations

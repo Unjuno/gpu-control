@@ -4800,6 +4800,9 @@ authentication.
 
 **Validation:** full Sites suite passes 258/258; the Worker graph is acyclic
 and reachable across 90 runtime modules; build, artifact validation, and
-`git diff --check` pass. Source commit `4785030` is pushed to PR #72; exact-head
-CI is pending. No provider, credential, budget, admission, or deployment state
-changed.
+`git diff --check` pass. Source commit
+`4785030e0fcbfeb906160cad932b21e478af3f70` is pushed to PR #72; exact-source CI
+run `46253745341`, Project bridge run `46253745338`, and Sites provider runtime
+run `46253745339` all pass. ADR 0017 records that syntax validation is separate
+from authentication and other identifier domains. No provider, credential,
+budget, admission, or deployment state changed.
