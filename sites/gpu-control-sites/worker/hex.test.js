@@ -21,9 +21,13 @@ test("lowercase hex validation uses a byte length and rejects other encodings", 
 });
 
 test("lowercase hex JSON Schema patterns match runtime byte lengths", () => {
-  assert.equal(lowercaseHexPattern(16), "^[0-9a-f]{32}$");
-  assert.equal(lowercaseHexPattern(20), "^[0-9a-f]{40}$");
-  assert.equal(lowercaseHexPattern(32), "^[0-9a-f]{64}$");
+  assert.equal(lowercaseHexPattern(16), "^(?:[0-9a-f]{32})(?![\\s\\S])");
+  assert.equal(lowercaseHexPattern(20), "^(?:[0-9a-f]{40})(?![\\s\\S])");
+  assert.equal(lowercaseHexPattern(32), "^(?:[0-9a-f]{64})(?![\\s\\S])");
+  const exactEnd = new RegExp(lowercaseHexPattern(16));
+  assert.equal(exactEnd.test("a".repeat(32)), true);
+  assert.equal(exactEnd.test(`${"a".repeat(32)}\n`), false);
+  assert.equal(exactEnd.test(`${"a".repeat(32)}\r\n`), false);
   assert.throws(() => lowercaseHexPattern(0), { name: "TypeError", message: "HEX_BYTE_LENGTH_INVALID" });
   assert.equal(lowercaseHexFragment(6), "[0-9a-f]{12}");
   assert.throws(() => lowercaseHexFragment(4097), { name: "TypeError", message: "HEX_BYTE_LENGTH_INVALID" });

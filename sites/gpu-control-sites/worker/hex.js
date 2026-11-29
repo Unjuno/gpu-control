@@ -29,5 +29,5 @@ export function lowercaseHexDigitsFragment(digitLength) {
 
 /** JSON Schema pattern for the same canonical lowercase-hex byte representation. */
 export function lowercaseHexPattern(byteLength) {
-  return `^${lowercaseHexFragment(byteLength)}$`;
+  return `^(?:${lowercaseHexFragment(byteLength)})(?![\\s\\S])`;
 }
