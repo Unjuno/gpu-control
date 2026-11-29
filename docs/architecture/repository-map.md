@@ -34,17 +34,21 @@ contains 40 implementation modules and 140 explicit runtime import edges, with
 no cycles under the guard. `providers/runpod_time.py` owns UTC parsing,
 validation, and `Z` formatting for RunPod pricing, occupancy, and reconciliation
 evidence; an AST check prevents duplicate timestamp codecs in RunPod modules.
+**Measured at source commit `b9d2a91` (2026-11-29):** the reusable Python core
+contains 41 implementation modules and 144 explicit runtime import edges, with
+no cycles under the same guard. `gpu_control.json_object` owns duplicate-key
+rejection and optional size-bounded object decoding for persisted execution,
+lifecycle, result, and provider-capture contracts.
 **Measured at source commit `bf88e5d` (2026-11-29):** the reusable Python core
 contains 42 implementation modules and 154 explicit runtime import edges, with
 no cycles under the same guard. `gpu_control.utc_timestamp` owns direct ISO
 parsing, UTC-offset validation and canonical `Z` formatting across the core and
 Gateway runtime; its generic ISO parser preserves offset semantics for Docker
 epoch conversion. Domain callers retain their error and whitespace contracts.
-**Measured at source commit `b9d2a91` (2026-11-29):** the reusable Python core
-contains 41 implementation modules and 144 explicit runtime import edges, with
-no cycles under the same guard. `gpu_control.json_object` owns duplicate-key
-rejection and optional size-bounded object decoding for persisted execution,
-lifecycle, result, and provider-capture contracts.
+**Measured at A80 source commit (2026-11-29):** the core remains acyclic at 42
+modules/156 edges. `gpu_control.json_object` also owns bounded UTF-8/JSON object
+decoding for authenticated RunPod log results and Orbitune acceptance bytes;
+domain bounds, authentication, schemas, and public errors remain local.
 **Measured at source commit `56bdbc6` (2026-11-29):** the Sites Worker graph
 is acyclic across 90 runtime modules. `worker/index.js` is 143 lines and
 `worker/mcp_tool_dispatch.js` is 113 lines. The former 1,873-line
@@ -236,7 +240,7 @@ Sites Worker.
 | Modal provider adapter | Verify signed Sites envelope; dispatch bounded provider/runtime operations | `modal/provider_adapter.py`, `modal/provider_adapter_core.py` | Separate Modal service and secret boundary. Adapter has provider-specific code and owner-training orchestration. |
 | Custom GPU staging/execution | Fetch pinned source, resolve hash-locked wheels for manifest Python, execute manifest entrypoint under CPU/memory hard limits, collect bounded outputs and cleanup | `modal/custom_training_*.py`, `modal/custom_sandbox_entrypoint.py` | Implemented in PR #70 source; admission and release acceptance are separate. Source fetch and job execution are separate sandboxes. |
 | Provider runtime shared with Gateway tests | Shared Kaggle/HF contracts, backends, artifacts, settings and canonical Orbitune payloads | `sites/gpu-control-sites/modal/provider_runtime/` | Packaged into the adapter and Gateway worker image, imported/wrapped by Gateway code. Gateway no longer carries a second Orbitune payload copy. Verify every compatibility wrapper's real caller before retirement. |
-| Generic Python control library | Offline policy, source/container verification, execution plans, provider lifecycle and RunPod client | `src/gpu_control/` | Root package; Gateway depends on it. Sites Worker does not import it. AST contracts keep `gpu_control` independent of `gpu_gateway` and the Sites provider runtime, give Python core/Gateway UTC syntax one owner in `utc_timestamp.py`, and make persisted control-plane JSON decoding canonical in `json_object.py`. Domain boundaries retain their existing error and whitespace policy. This package is not automatically the live Sites policy engine. |
+| Generic Python control library | Offline policy, source/container verification, execution plans, provider lifecycle and RunPod client | `src/gpu_control/` | Root package; Gateway depends on it. Sites Worker does not import it. AST contracts keep `gpu_control` independent of `gpu_gateway` and the Sites provider runtime, give Python core/Gateway UTC syntax one owner in `utc_timestamp.py`, and give persisted plus authenticated byte-result JSON object decoding one owner in `json_object.py`. Domain boundaries retain their existing error, size, and whitespace policy. This package is not automatically the live Sites policy engine. |
 | Legacy Gateway service | OAuth, FastAPI, PostgreSQL store, queue worker, recovery supervisor and API | `gateway/gpu_gateway/`, `gateway/deploy/` | Not the current production path; `gateway/app.py` identifies local compatibility use. `errors.py` owns app errors, `oauth_schema.py` owns OAuth tables, and `tests/test_package_boundaries.py` guards the acyclic implementation graph. Do not deploy its templates for Sites. |
 | GitHub Project Checks | Owner-selected, immutable-source CPU checks in a trusted container; separate from GPU experiment routing | `project_control/`, `.github/workflows/project-checks-ci.yml` | Active Project Checks workflow; no imports from the retired Gateway comment bridge. Results are public repository comments and do not change GPU provider admission. |
 | Workload examples | Fixed and research workloads, Dockerfiles, data contracts | `workloads/`, `sites/gpu-control-sites/modal/provider_runtime/workloads/` | Source payloads and workload instructions are untrusted data, not control-plane policy. |

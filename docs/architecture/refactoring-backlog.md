@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A80 — Share bounded JSON object decoding for authenticated result bytes:**
+  implemented in the current source batch. RunPod log results and Orbitune
+  acceptance now use `gpu_control.json_object` for UTF-8 decoding, duplicate
+  key rejection, and object-shape validation. Existing marker bounds,
+  signatures, schemas and domain errors remain unchanged; the architecture
+  guard now covers these byte-oriented contracts too.
 - **A79 — Give Python UTC timestamp syntax one owner:** implemented in the
   current source batch. `gpu_control.utc_timestamp` now owns ISO parsing, UTC
   validation/normalization, and canonical `Z` formatting for core and RunPod

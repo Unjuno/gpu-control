@@ -5,6 +5,32 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A80: share the JSON object decoder for authenticated bytes
+
+**Finding:** persisted contracts used `gpu_control.json_object`, but RunPod
+log-result verification and Orbitune acceptance each carried another
+UTF-8/de-duplicate/JSON/object-shape implementation. Those authentication and
+schema boundaries are distinct; the underlying object decoder is not.
+
+**Change:** `gpu_control.json_object.load_json_object` now accepts bytes as
+well as text, performs bounded UTF-8 decoding, and exposes structured parser
+failure reasons. RunPod and Orbitune keep their marker checks, size limits,
+authentication, schema validation, error classes and exact user-facing errors.
+The AST architecture guard prevents direct `json.loads` in the two byte
+contracts and existing persisted contracts. ADR 0030 records the broader
+ownership boundary.
+
+**Validation:** root Python suite passes 671 tests, with one skipped and five
+subtests passing. Gateway suite passes 578 tests, with 26 skipped and one
+existing Starlette deprecation warning. The core graph contains 42 modules and
+156 explicit runtime edges and remains acyclic; the Gateway graph remains 41
+modules and 105 edges. Focused decoder, RunPod result, Orbitune acceptance, and
+package-boundary tests pass 85, with one skipped. No provider, credential,
+budget, admission, deployment, or live experiment operation occurred.
+The exact source commit `d2fd4feb19e485c8a218cfe431d4166ddd9d82e4` passes CI
+run `46270030173`, Project bridge run `46270030076`, and Sites provider runtime
+run `46270030105`. Independent batch review remains pending.
+
 ## 2026-11-29 — A79: give Python UTC timestamp syntax one owner
 
 **Finding:** execution, pricing, human authorization, lifecycle, result,
