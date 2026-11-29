@@ -86,13 +86,20 @@ const confirmationChallengeSources = workerFiles.filter((file) =>
 assert.deepEqual(confirmationChallengeSources, [],
   "Browser authorization challenge issuance and consumption must stay inside training_authorization_routes.js");
 
-// Owner-selected runtime profile values and its literal admission flag are
-// normalized in one module. The live gate stays semantically separate from
-// profile validity; callers must not re-parse either setting.
+// Owner-selected runtime profile values and provider configuration bindings
+// are normalized in one module. Guard direct, bracket-notation, and object
+// destructuring reads so a syntax change cannot bypass ownership checks.
 function modulesReadingBindingsOutside(boundary, bindings) {
-  const directRead = new RegExp(`\\benv\\??\\.(?:${bindings.join("|")})\\b`);
+  const name = `(?:${bindings.join("|")})`;
+  const directRead = new RegExp(`\\benv(?:\\?\\.|\\s*\\.\\s*)${name}\\b|\\benv(?:\\?\\.)?\\[\\s*["']${name}["']\\s*\\]`);
+  const destructuredRead = new RegExp(`\\b(?:const|let|var)\\s*\\{[^}]*\\b${name}\\b[^}]*\\}\\s*=\\s*env\\b`, "s");
+  const sample = bindings[0];
+  assert.match(`env.${sample}`, directRead);
+  assert.match(`env?.${sample}`, directRead);
+  assert.match(`env["${sample}"]`, directRead);
+  assert.match(`const { ${sample}: alias } = env`, destructuredRead);
   return workerFiles.filter((file) =>
-    file !== boundary && directRead.test(readFileSync(file, "utf8")));
+    file !== boundary && [directRead, destructuredRead].some((pattern) => pattern.test(readFileSync(file, "utf8"))));
 }
 
 const trainingRuntimeProfileBoundary = join(workerRoot, "training_runtime_profile.js");
