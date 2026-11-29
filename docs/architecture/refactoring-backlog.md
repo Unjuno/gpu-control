@@ -185,12 +185,15 @@ acceptance.
   before cleanup is confirmed. The same run remains `cleanup_pending`, only
   status reconciliation is offered, and result metadata is not persisted.
 - **A38 — Verify the owner-only live identity boundary:** partially verified.
-  The authenticated ChatGPT GPU Control tool reports one configured owner and
-  the current owner authorized. A direct unauthenticated POST to the public
-  Site with a forged `oai-authenticated-user-id` returned HTTP 401. This does
-  not prove the behavior for a genuinely separate signed-in ChatGPT account;
-  that test remains open. Keep public visibility separate from authenticated
-  MCP use and do not claim cross-account denial until that evidence exists.
+  The live Sites record is `public`, has one explicitly allowed account and
+  zero external visitors. Authenticated ChatGPT capabilities reports one
+  allowed owner and the current owner authorized. A direct unauthenticated
+  `tools/list` POST carrying the actual owner account ID in
+  `oai-authenticated-user-id` returned HTTP 403 before MCP data was returned.
+  This demonstrates that copying the owner ID into an anonymous request does
+  not authenticate it. Denial from a genuinely separate signed-in ChatGPT
+  account and post-revocation behavior remain unverified; do not claim full
+  cross-account acceptance until those checks pass.
 - **A39 — Cancel owner-held prepared plans:** completed in this batch.
   `experiment_cancel` now atomically reserves a terminal cancellation row and
   expires only a still-prepared plan. It re-reads the owner-bound run after the
@@ -223,13 +226,19 @@ acceptance.
 
 ### A0. Reconcile branch, review, deployment and provider acceptance
 
-- **Evidence:** PR #70 is the active source candidate. Its head, diff size,
-  mergeability and check/review state change on every push. Refresh them from
-  GitHub immediately before release claims; this backlog is not the authority
-  for transient CI state. The PR remains separate from deployment and
-  provider acceptance. Repository mode remains `parked`; owner-training
-  admission and live D1 remain unchanged. Source, CI, review, migration and
-  deployment evidence must be reported as separate facts.
+- **Evidence:** PR #70 was merged into `main` at `7c4ea0b`; its owner-selected
+  training and Colab source are therefore part of GitHub `main`, but source
+  merge did not configure or enable those production routes. PR #72 is the
+  current follow-up candidate at `f69ed8a`; its exact-head CI and Project bridge
+  checks pass, while GitHub has no review and protected `main` rejected the
+  merge for lack of approval from someone other than the latest pusher. The
+  live Sites deployment is Version 95 at environment revision 69, from the
+  separate Sites source history, not PR #72. Live capabilities currently block
+  owner-selected training with `GITHUB_APP_NOT_CONFIGURED`, disable Modal GPU,
+  and show Colab disconnected. Repository mode remains `parked`. Refresh GitHub,
+  Sites and provider state before release claims; this backlog is not the
+  authority for transient state. Keep source, CI, review, configuration,
+  migration, deployment and provider acceptance as separate facts.
 - **Work:** maintain a compact release record that separately names source
   head, merge SHA, Sites deployment/version, applied D1 migration, live tool
   schema, provider configuration, and exact end-to-end acceptance run.
@@ -253,7 +262,7 @@ acceptance.
   custom Modal Sandbox, outputs and cleanup. `experiment_capabilities`
   exposes owner-selected readiness separately from fixed workloads.
   `OWNER_TRAINING_ADMISSION_ENABLED` is independently gated; policy is parked.
-- **Security correction in PR #70:** the GitHub Setup URL installation ID no
+- **Security correction merged via PR #70:** the GitHub Setup URL installation ID no
   longer binds directly to a Sites owner. A one-time GitHub user OAuth+PKCE
   flow proves access to the exact installation before binding. Forward
   migration 0033 invalidates older, unverified bindings. Modal CPU/memory hard
@@ -266,8 +275,11 @@ acceptance.
   hard `$1.00` Sites monthly maximum. It is not a signed live billing API
   attestation; release remains blocked until account-side limit and evidence
   are verified.
-- **Remaining:** independent security review, migration/deploy, production
-  settings, admission, and a real ChatGPT end-to-end GPU lifecycle remain
+- **Remaining:** the live GitHub App is not configured, Modal GPU admission is
+  disabled, and Colab is not connected. The ordinary ChatGPT owner-selected
+  path therefore remains unavailable despite its implementation on `main`.
+  Cross-account denial, protected merge of PR #72, matching Sites source
+  publication, and a real owner-selected end-to-end lifecycle remain
   unverified. Current PR head, implementation commit, and exact-head CI are
   maintained in [Project status](../STATUS.md); do not copy transient SHA or
   check state into this task pool. Source/tests do not close product

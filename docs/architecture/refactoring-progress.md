@@ -3997,3 +3997,53 @@ asserts that no provider job is created and that unused reservations and
 leases are cleared. The full Sites suite passes 247 tests; Worker graph, build,
 artifact validation, D1 replay, and diff checks are verified separately in
 this batch. No RunPod or other provider was contacted.
+
+## 2026-11-29 — refresh owner boundary and release truth
+
+**Purpose:** align the current project record with the user's actual goal:
+normal ChatGPT use by the owner, with public visibility allowed and no third
+party access to the owner's provider authority or GPU budget.
+
+**Live evidence:** Sites reports GPU Control Version 95 as successfully
+deployed with MCP enabled at environment revision 69. Its Sites access mode is
+`public`, with one explicitly allowed account and zero external visitors. The
+authenticated ChatGPT capabilities response reports `allowed_owner_count=1`
+and `current_owner_authorized=true`. An unauthenticated direct `tools/list`
+POST carrying the actual owner account ID in `oai-authenticated-user-id`
+returned HTTP 403 (17-byte body). This proves the direct forged-header request
+was denied; it does not prove denial from a genuinely separate signed-in
+ChatGPT account or behavior after revocation.
+
+The live D1 overview contains the OAuth, owner-identity, training, provider
+budget and account-lease tables, including tables from the recent migration
+series. Only table names were inspected; no rows or migration ledger were
+read. Live capabilities show Kaggle and Hugging Face fixed workloads enabled
+without paid fallback, RunPod restricted to its registered workload, Modal
+CPU enabled, Modal GPU disabled, owner-selected GitHub training blocked by
+`GITHUB_APP_NOT_CONFIGURED`, and Colab unconfigured/disconnected. No experiment,
+provider health probe, credential or admission change, or deployment occurred.
+
+Sites records Version 95's source identifier as
+`1910c7cf70c337386791eba0fbd5ebcf384c7b06`. It is not a commit in
+`Unjuno/gpu-control`; prior source-reconciliation evidence establishes that
+the Site has a separate source history. Therefore it is not evidence that PR
+#72 is deployed.
+
+**GitHub reconciliation:** PR #70 is already merged into `main` at
+`7c4ea0b`. PR #73 was squash-merged into PR #72's branch. PR #72 is open against
+`main` at `f69ed8a`; exact-head CI run 1120 and Project bridge run 916 passed.
+The full local Sites suite reports 247 passing tests, and build, artifact,
+migration-replay, and diff checks pass. GitHub has no submitted review for PR
+#72; an attempted squash merge was rejected by protected-branch policy because
+approval from someone other than the latest pusher is required. The final
+RunPod race changes followed the prior independent Security Review, so those
+changes have test/CI coverage but no fresh independent review.
+
+**Current boundary:** implementation, live authentication and actual user
+readiness are different states. Existing fixed free GPU workloads remain
+available through the authenticated ChatGPT connection, but owner-selected
+source execution is not ready. Keep the goal active until the GitHub App and
+provider configuration gaps are resolved, exact current review/protected
+merge gates pass, Sites runs the intended source, a normal ChatGPT conversation
+completes an owner-selected experiment through cleanup, and a genuinely
+separate signed-in account is denied.
