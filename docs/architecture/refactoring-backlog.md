@@ -927,6 +927,10 @@ modules; the exact pushed head and CI are recorded in the progress log.
   copied migration list, hand-built provider-budget tables, and duplicate
   adapter. The three registration/source/plan cases pass against current schema
   constraints; the complete Sites suite remains 253/253.
+- **Progress (2026-11-29):** Colab operation-store and provider-adapter store
+  tests now share the migrated Sites D1 adapter, keeping only their domain
+  seeding and assertions local. Five focused tests and the full 253-test Sites
+  suite pass; migration replay, build, and artifact validation pass.
 
 ### A9. Consolidate Python/Gateway provider runtime duplication by consumer
 

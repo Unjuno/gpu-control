@@ -1,27 +1,20 @@
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { applySitesMigrations } from "../test-support/apply_sites_migrations.js";
+import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
 import { createGoogleColabOperation, readGoogleColabOperation, transitionGoogleColabOperation } from "./google_colab_operation_store.js";
 
 function database() {
-  const sqlite = new DatabaseSync(":memory:");
-  applySitesMigrations(sqlite);
-  const db = { prepare(sql) { return { bind(...values) {
-    const statement = sqlite.prepare(sql);
-    return { first: async () => statement.get(...values) || null,
-      run: async () => statement.run(...values) };
-  } }; } };
+  const { sqlite, DB, close } = createMigratedSitesDatabase();
   const runId = "a".repeat(32), owner = "chat-owner", fingerprint = "b".repeat(64);
   sqlite.prepare(`INSERT INTO gateway_delegated_plans
     (id,owner_id,idempotency_key,fingerprint,workload,approved_plan_json,state,created_at,expires_at)
     VALUES (?,?,?,?,?,?,'prepared',?,?)`).run(runId, owner, "test-idempotency-key", fingerprint,
       "colab-owner-training", "{}", 100, 1000);
-  return { db, sqlite, runId, owner, fingerprint };
+  return { db: DB, sqlite, close, runId, owner, fingerprint };
 }
 
 test("Colab operation creation is persisted before runtime allocation and exact retries reuse its request ID", async () => {
-  const { db, sqlite, owner, runId, fingerprint } = database();
+  const { db, close, owner, runId, fingerprint } = database();
   try {
     const input = { owner, runId, fingerprint, runtimeRequestId: "12345678-1234-4234-8234-123456789abc", now: 200 };
     const created = await createGoogleColabOperation(db, input);
@@ -31,11 +24,11 @@ test("Colab operation creation is persisted before runtime allocation and exact 
       runtimeRequestId: "12345678-1234-4234-8234-123456789abd" }),
     { message: "GOOGLE_COLAB_OPERATION_NOT_CREATED" });
     assert.equal(await readGoogleColabOperation(db, "other-owner", runId, fingerprint), null);
-  } finally { sqlite.close(); }
+  } finally { close(); }
 });
 
 test("Colab operation transitions are compare-and-set, identity-bound, and size bounded", async () => {
-  const { db, sqlite, owner, runId, fingerprint } = database();
+  const { db, close, owner, runId, fingerprint } = database();
   try {
     await createGoogleColabOperation(db, { owner, runId, fingerprint,
       runtimeRequestId: "12345678-1234-4234-8234-123456789abc", now: 200 });
@@ -67,5 +60,5 @@ test("Colab operation transitions are compare-and-set, identity-bound, and size 
     assert.equal(await transitionGoogleColabOperation(db, { owner, runId, fingerprint,
       fromState: "execution_pending", toState: "execution_complete", now: 208,
       patch: { runtime_name: "runtimes/user-notebook" } }), false);
-  } finally { sqlite.close(); }
+  } finally { close(); }
 });

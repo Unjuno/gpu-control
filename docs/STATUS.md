@@ -94,6 +94,12 @@
   Exact-head CI run 1164 and Project bridge run 960 passed. PR #72 remains open
   and unmerged. No runtime or external state changed; live service readiness
   was not rechecked.
+- A follow-up fixture batch moves the Colab operation-store and provider-adapter
+  store tests to the shared migrated D1 adapter, removing their remaining
+  local binding implementations. Five focused tests and all 253 Sites tests
+  pass; migration replay, Worker build, artifact validation, and `git diff
+  --check` pass. The candidate is not yet committed or remotely validated.
+  No runtime or external state changed.
 
 ## Earlier source/release checkpoint — 2026-11-29
 

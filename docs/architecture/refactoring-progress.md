@@ -4488,3 +4488,16 @@ integration cases pass on the complete current schema; full Sites passes
 **Remote validation:** committed as `64cb12079c94803adede7f24389118bd7fb43134`
 and pushed to PR #72. Exact-head CI run 1164 and Project bridge run 960 both
 passed. Live service readiness was not rechecked.
+
+## 2026-11-29 — A8: share the migrated D1 adapter in Colab/provider stores
+
+**Finding:** Colab operation-store and provider-adapter store tests already
+applied all migrations, but each maintained its own simplified D1 binding.
+
+**Change:** both now use `createMigratedSitesDatabase()` for prepared
+statements and result projection as well as schema setup. Their domain-specific
+seed rows and ownership assertions remain local.
+
+**Validation:** five focused tests pass; full Sites passes 253/253; migration
+replay, Worker build, artifact validation, and `git diff --check` pass. No
+runtime or external state changed.

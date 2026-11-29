@@ -1,43 +1,31 @@
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { applySitesMigrations } from "../test-support/apply_sites_migrations.js";
+import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
 
 import { readDelegatedPlan, persistProviderAdapterObservation, publicProviderAdapterResponse } from "./provider_adapter_run_store.js";
 import { WORKLOADS } from "./workload_registry.js";
 
 function database() {
-  const sqlite = new DatabaseSync(":memory:");
-  applySitesMigrations(sqlite);
-  const db = { prepare(sql) {
-    return { bind(...values) {
-      const statement = sqlite.prepare(sql);
-      return {
-        first: async () => statement.get(...values) || null,
-        all: async () => ({ results: statement.all(...values) }),
-        run: async () => statement.run(...values),
-      };
-    } };
-  } };
+  const { sqlite, DB, close } = createMigratedSitesDatabase();
   const insert = sqlite.prepare(`INSERT INTO gateway_delegated_plans
     (id, owner_id, idempotency_key, fingerprint, workload, approved_plan_json, state, created_at, expires_at)
     VALUES (?, ?, ?, ?, ?, ?, 'submitted', 1, 9999999999)`);
   insert.run("1".repeat(32), "owner-a", "test-idempotency-key", "a".repeat(64),
     WORKLOADS.kaggle_training.id, "{}");
-  return { db, sqlite };
+  return { db: DB, sqlite, close };
 }
 
 test("delegated plan lookup stays owner-scoped and returns only supported workloads", async () => {
-  const { db, sqlite } = database();
+  const { db, close } = database();
   try {
     assert.equal((await readDelegatedPlan({ DB: db }, "owner-a", "1".repeat(32))).id, "1".repeat(32));
     assert.equal(await readDelegatedPlan({ DB: db }, "owner-b", "1".repeat(32)), null);
     assert.equal(await readDelegatedPlan({ DB: db }, "owner-a", "2".repeat(32)), null);
-  } finally { sqlite.close(); }
+  } finally { close(); }
 });
 
 test("provider observations are bounded, persisted owner-scoped, and handles are redacted publicly", async () => {
-  const { db, sqlite } = database();
+  const { db, close } = database();
   try {
     const response = { status: "pending", machine_state: { state: "running",
       provider_handle: { provider: "kaggle", job_id: "job-123" }, result: { step: 3 } } };
@@ -49,11 +37,11 @@ test("provider observations are bounded, persisted owner-scoped, and handles are
     const publicResponse = publicProviderAdapterResponse(response);
     assert.equal(publicResponse.machine_state.provider_handle, undefined);
     assert.equal(response.machine_state.provider_handle.job_id, "job-123");
-  } finally { sqlite.close(); }
+  } finally { close(); }
 });
 
 test("malformed handles and oversized observations are rejected before persistence", async () => {
-  const { db, sqlite } = database();
+  const { db, close } = database();
   try {
     await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
       { machine_state: { provider_handle: [] } }), { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" });
@@ -62,5 +50,5 @@ test("malformed handles and oversized observations are rejected before persisten
     const stored = await readDelegatedPlan({ DB: db }, "owner-a", "1".repeat(32));
     assert.equal(stored.provider_state, null);
     assert.equal(stored.provider_response_json, null);
-  } finally { sqlite.close(); }
+  } finally { close(); }
 });
