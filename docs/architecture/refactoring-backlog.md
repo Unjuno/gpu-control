@@ -315,9 +315,10 @@ acceptance.
   `provider_adapter_client.js`, preserving the existing missing-versus-invalid
   error contract. A static architecture rule rejects raw adapter binding reads
   outside that module. The full Sites suite passes 256/256 and the 89-module
-  Worker graph remains acyclic. PR head `7b963536559d11a00697813f6f212481c9bfd22f`
-  includes the source and passes all seven required jobs: CI run `46253086537`,
-  Project bridge `46253086579`, and Sites provider runtime `46253086535`.
+  Worker graph remains acyclic. Exact source commit
+  `64183011c14203808a0346437ce1252e04185ed3` passes all seven required jobs:
+  CI run `46253032189`, Project bridge `46253032085`, and Sites provider
+  runtime `46253032072`.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations
