@@ -22,6 +22,107 @@ def _imported_modules(path: Path) -> set[str]:
     return modules
 
 
+def _python_module_graph(package_root: Path, package_name: str) -> dict[str, set[str]]:
+    """Return explicit runtime imports between implementation modules.
+
+    Package ``__init__.py`` files are omitted because they are public API
+    aggregation points, not implementation modules. Imports guarded by
+    ``TYPE_CHECKING`` describe annotations only and do not create runtime
+    dependencies.
+    """
+    modules = {}
+    for path in sorted(package_root.rglob("*.py")):
+        if path.name == "__init__.py":
+            continue
+        relative = path.relative_to(package_root).with_suffix("")
+        module_name = package_name + "." + ".".join(relative.parts)
+        modules[module_name] = path
+
+    graph = {module_name: set() for module_name in modules}
+    for module_name, path in modules.items():
+        parent_package = module_name.rpartition(".")[0]
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                graph[module_name].update(
+                    alias.name for alias in node.names if alias.name in modules
+                )
+                continue
+            if not isinstance(node, ast.ImportFrom) or _inside_type_checking_block(node, tree):
+                continue
+            if node.level:
+                package_parts = parent_package.split(".")
+                base_parts = package_parts[: len(package_parts) - node.level + 1]
+                base = ".".join(base_parts)
+                target = f"{base}.{node.module}" if node.module else base
+                if target in modules:
+                    graph[module_name].add(target)
+                if node.module is None:
+                    graph[module_name].update(
+                        f"{target}.{alias.name}"
+                        for alias in node.names
+                        if f"{target}.{alias.name}" in modules
+                    )
+                elif target in modules:
+                    graph[module_name].update(
+                        f"{target}.{alias.name}"
+                        for alias in node.names
+                        if f"{target}.{alias.name}" in modules
+                    )
+            elif node.module:
+                if node.module in modules:
+                    graph[module_name].add(node.module)
+                graph[module_name].update(
+                    f"{node.module}.{alias.name}"
+                    for alias in node.names
+                    if f"{node.module}.{alias.name}" in modules
+                )
+    return graph
+
+
+def _inside_type_checking_block(target: ast.AST, tree: ast.AST) -> bool:
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.If):
+            continue
+        test = node.test
+        is_type_checking = (
+            isinstance(test, ast.Name) and test.id == "TYPE_CHECKING"
+        ) or (
+            isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
+        )
+        if is_type_checking and any(
+            child is target for statement in node.body for child in ast.walk(statement)
+        ):
+            return True
+    return False
+
+
+def _find_import_cycle(graph: dict[str, set[str]]) -> list[str] | None:
+    state: dict[str, int] = {}
+    active: list[str] = []
+
+    def visit(module: str) -> list[str] | None:
+        state[module] = 1
+        active.append(module)
+        for dependency in sorted(graph[module]):
+            if state.get(dependency) == 1:
+                return [*active[active.index(dependency):], dependency]
+            if not state.get(dependency):
+                cycle = visit(dependency)
+                if cycle:
+                    return cycle
+        active.pop()
+        state[module] = 2
+        return None
+
+    for module in sorted(graph):
+        if not state.get(module):
+            cycle = visit(module)
+            if cycle:
+                return cycle
+    return None
+
+
 def test_reusable_core_does_not_depend_on_gateway_or_site_hosts() -> None:
     forbidden_prefixes = ("gpu_gateway", "provider_runtime")
     violations = []
@@ -32,6 +133,23 @@ def test_reusable_core_does_not_depend_on_gateway_or_site_hosts() -> None:
                 violations.append(f"{path.relative_to(REPOSITORY_ROOT)} imports {module}")
 
     assert violations == [], "Reusable gpu_control package must not depend on host apps:\n" + "\n".join(violations)
+
+
+def test_reusable_core_implementation_imports_are_acyclic() -> None:
+    graph = _python_module_graph(CORE_PACKAGE, "gpu_control")
+    assert _find_import_cycle(graph) is None
+
+
+def test_import_cycle_detector_reports_a_concrete_path() -> None:
+    graph = {"a": {"b"}, "b": {"c"}, "c": {"a"}}
+    assert _find_import_cycle(graph) == ["a", "b", "c", "a"]
+
+
+def test_provider_controller_keeps_the_contract_error_import_compatible() -> None:
+    from gpu_control.providers.base import ProviderContractError as ContractError
+    from gpu_control.providers.controller import ProviderContractError as ControllerError
+
+    assert ControllerError is ContractError
 
 
 def test_control_plane_hex_syntax_has_one_python_owner() -> None:

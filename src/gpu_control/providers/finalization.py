@@ -27,8 +27,7 @@ from ..results import (
     load_result_policy,
     validate_manifest_against_lifecycle,
 )
-from .base import ProviderAdapter, ProviderResultSnapshot
-from .controller import ProviderContractError
+from .base import ProviderAdapter, ProviderContractError, ProviderResultSnapshot
 from ..hex import (
     LOWERCASE_SHA256_PATTERN,
 )

@@ -20,6 +20,7 @@ from ..results import ResultManifest, ResultPolicy, build_result_manifest
 from .base import (
     ProviderAdapter,
     ProviderCleanupSnapshot,
+    ProviderContractError,
     ProviderResultSnapshot,
     ProviderStatusSnapshot,
     ProviderSubmission,
@@ -27,10 +28,6 @@ from .base import (
 
 
 _PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
-
-
-class ProviderContractError(ValueError):
-    """Raised when a provider adapter violates the control-plane contract."""
 
 
 @dataclass(frozen=True)

@@ -8,6 +8,10 @@ from ..lifecycle import CleanupState, JobObservation, JobState, SubmissionReceip
 from ..results import OutputArtifact
 
 
+class ProviderContractError(ValueError):
+    """Raised when a provider adapter violates the control-plane contract."""
+
+
 @dataclass(frozen=True)
 class ProviderSubmission:
     """Minimal untrusted response returned when a provider accepts a job."""
