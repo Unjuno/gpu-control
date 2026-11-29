@@ -4,9 +4,9 @@
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
   open, unmerged, and targets `main`. The latest source commit is
-  `b4de05ae26e61b447e1569861bab8fe0582bdc6f` on
+  `bf06be0f5641870b0a819873f7bce8ce875d896b` on
   `codex/training-cleanup-reconcile`. The local root Python suite
-  passes 648 with one skipped and five subtests; Gateway tests pass 576 with
+  passes 649 with one skipped and five subtests; Gateway tests pass 576 with
   26 skipped; Sites tests pass 264/264. A68 exact-head checks pass: CI run
   `46260340394`, Project bridge run `46260340401`, and Sites provider runtime
   run `46260340478`. PR documentation head `f2fcc51a64e50886418b3eb0363ce8625d4b09a6`
@@ -23,12 +23,15 @@
   A73 source commit `b4de05ae26e61b447e1569861bab8fe0582bdc6f` passes
   exact-head CI run `46263332844`, Project bridge run `46263332679`, and Sites
   provider runtime run `46263332686`.
+  A74 source and architecture-test head `bf06be0f5641870b0a819873f7bce8ce875d896b`
+  passes exact-head CI run `46264033244`, Project bridge run `46264033269`,
+  and Sites provider runtime run `46264033295`.
   Previous source commit
   `64183011c14203808a0346437ce1252e04185ed3` also passed all seven checks:
   CI run `46253032189` (five jobs), Project bridge run `46253032085`, and
   Sites provider runtime run `46253032072`.
   GitHub MCP access is authenticated for this source-repository work.
-- **Source validation:** the current source includes 648 passing root Python
+- **Source validation:** the current source includes 649 passing root Python
   tests (one skipped, five subtests), 576 passing Gateway tests (26 skipped),
   and 264 passing Sites tests. The 90-module Worker graph is acyclic and
   reachable; D1 migration replay, Worker build, and artifact validation pass.
@@ -56,7 +59,11 @@
   among explicit runtime imports in the reusable core (39 modules/136 edges,
   excluding package initializers and type-only imports). A73 exact-head checks
   pass: CI `46263332844`, Project bridge `46263332679`, Sites provider runtime
-  `46263332686`. A70 exact-head checks pass: CI `46261842535`, Project bridge
+  `46263332686`. A74 separates provider protocols, adapter implementations,
+  and worker composition; its Gateway graph has 39 modules/100 edges with the
+  adapter/registry cycle removed and the OAuth/store cycle still open. A74
+  exact-head checks pass: CI `46264033244`, Project bridge `46264033269`, Sites
+  provider runtime `46264033295`. A70 exact-head checks pass: CI `46261842535`, Project bridge
   `46261842520`, and Sites provider runtime `46261842545`.
   Read-only independent reviews of A65 through A69 found no concrete
   regressions in those batches. A68's Codex Security diff-scan setup could not

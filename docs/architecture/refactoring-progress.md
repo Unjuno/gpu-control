@@ -5,6 +5,33 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A74: isolate provider contracts and worker composition
+
+**Finding:** `local_backend.py` imported result/data contracts through
+`backends.py`, while `backends.py` lazily imported the provider registry to
+construct worker adapters. The registry also imports adapter implementations,
+forming an implementation/registry cycle. `worker.py` directly combined
+contracts with composition.
+
+**Change:** moved shared provider payloads and protocols to
+`backend_contracts.py`; adapter implementations re-export the same contract
+objects for existing type imports. Moved `build_backends` into
+`backend_factory.py` and updated all repository call sites. Worker and local
+container adapter now depend on the contracts/factory boundaries. Added
+package-boundary assertions for those directions. The separate OAuth/store
+cycle remains for A75; Gateway is not yet globally acyclic.
+
+**Validation:** root Python suite passes 649 tests, with one skipped and five
+subtests passing. Full Gateway suite passes 576, with 26 skipped. The explicit
+Gateway implementation graph has 39 modules and 100 runtime import edges; the
+provider adapter/registry cycle is removed, while the OAuth/store SCC remains.
+Source commit `9a4c1e4f52468fed7b9e1369c538847c32068753` and follow-up
+architecture-test commit `bf06be0f5641870b0a819873f7bce8ce875d896b` are pushed
+to PR #72. The latest exact-head checks pass: CI `46264033244`, Project bridge
+`46264033269`, and Sites provider runtime `46264033295`.
+ADR 0027 records the boundary and explicitly leaves the OAuth/store SCC for a
+separate batch.
+
 ## 2026-11-29 — A73: move provider contract error to its owner
 
 **Finding:** `ProviderContractError` described the provider adapter contract

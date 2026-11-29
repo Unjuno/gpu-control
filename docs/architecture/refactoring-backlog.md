@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A74 — Separate provider contracts, adapters, and worker composition:**
+  completed in the current source batch. Shared provider data/protocols now
+  live in `backend_contracts.py`; `backend_factory.py` composes registry
+  implementations. Local container execution no longer imports through the
+  adapter implementation module, and the Gateway worker depends on the narrow
+  contracts plus factory. Static package-boundary assertions protect these
+  dependency directions. ADR 0027 records the boundary.
 - **A73 — Put provider contract errors in the contract owner and guard core
   import cycles:** completed in the current source batch. `providers/base.py`
   owns `ProviderContractError`; `controller.py` re-exports the same object for
