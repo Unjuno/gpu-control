@@ -5,23 +5,37 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-30 — A86: complete the backlog/history separation
+
+**Finding:** an audit after A85 showed its initial extraction had moved 37
+standalone progress paragraphs but left 30 list-form progress notes embedded in
+task descriptions. The task pool and evidence log were still split across two
+locations, so A85 had not met its stated acceptance condition.
+
+**Change:** moved the remaining 30 list notes and rebuilt the progress-log
+appendix from the source backlog in original order. All 67 original progress
+notes are now preserved verbatim in one location. The backlog has no inline
+progress notes and is 582 lines shorter than the pre-A85 version.
+
+**Validation:** extracted all 67 notes from the pre-A85 commit and verified
+each exact block is present in the progress appendix. A source scan confirms
+no `Progress` entries remain in the task pool; `git diff --check` passes. This
+documentation-only correction does not require runtime tests.
+
 ## 2026-11-30 — A85: separate the task pool from completed-batch evidence
 
-**Finding:** `refactoring-backlog.md` mixed its active task pool with 37 detailed
+**Finding:** `refactoring-backlog.md` mixed its active task pool with 67 detailed
 implementation notes. A84 had established `refactoring-progress.md` as the
 authority for batch findings, changes, and validation, but the backlog still
 duplicated that history and made remaining work harder to scan.
 
-**Change:** moved all 37 notes verbatim into a dated historical appendix in
-this progress log and removed them from the backlog. The backlog now retains
-task evidence, acceptance criteria, open decisions, and a link to the progress
-log. No implementation facts were discarded or rewritten.
+**Change:** the initial migration moved 37 standalone progress paragraphs into
+this log. It did not move the 30 progress notes formatted as list items; that
+gap is corrected in A86. Original wording remains available in source history.
 
-**Validation:** a migration script asserted that all 37 source paragraphs
-were present before moving them and then removed each exact paragraph. A
-follow-up check confirmed zero `Progress` paragraphs remain in the backlog;
-the historical notes are preserved verbatim. `git diff --check` passes. This
-documentation-only batch does not require runtime tests.
+**Validation:** the initial script checked its extracted standalone paragraphs
+and `git diff --check`, but did not detect list-form progress notes. The
+post-commit audit found the omission; see A86 for complete validation.
 
 ## 2026-11-30 — A84: separate current release state from architecture history
 
@@ -5351,6 +5365,85 @@ mutation, or deployment occurred.
 
 The following implementation notes were moved verbatim from `refactoring-backlog.md` so the task pool contains current work and acceptance criteria only. Dates and claims remain historical evidence for their recorded batches.
 
+- **Progress:** the separate Project Checks workflow remains owned by
+  `project_control/runner.py`; the retired legacy bridge has been deleted from
+  active source while its decision/history note remains in `gateway/COMMENT_BRIDGE.md`.
+  The Python control library, Sites-owned provider runtime, and Project Checks
+  no longer import the bridge package.
+- **Work:** continue inventorying exact service/deployment callers. Remove or
+  archive the legacy API/OAuth/store/queue/deploy stack only after its required
+  contracts and historical evidence are preserved and the now-unused tests
+  and build dependencies are migrated or retired.
+- **Done when:** no current doc suggests deploying Gateway for ChatGPT GPU
+  Control; CI names the behavior it truly checks;
+
+- **Progress (2026-11-28):** the Sites projection now groups Modal CPU and GPU
+  compute under one D1 reservation ceiling of $30 per UTC month and $1 per run.
+  Migration `0032_modal_compute_budget.sql` carries forward prior CPU, fixed
+  GPU and claimed training reservations, then removes the superseded Modal
+  route-specific ledgers. Owner-selected and MAP training reserve their exact
+  plan ceilings in the same D1 batch as dispatch claim and authorization
+  consumption; a failed claim removes the reservation. Existing lane-specific
+  limits remain additional ceilings. RunPod remains separate at $1 per run
+  with no product monthly cap; Kaggle and Hugging Face remain zero-cost with
+  paid fallback disabled. The total is a conservative Sites reservation sum,
+  not Modal billing usage or a provider-side charge stop. Modal control-function
+  fees, adapter hosting for Kaggle/Hugging Face, external provider costs, and
+  usage outside this Sites D1 are excluded. Unit and migration tests pass
+  locally; live migration, deployment, and provider acceptance are not done.
+  See ADR 0005. Broader provider capability generation, quote freshness and
+  workload compatibility remain open.
+- **Capability inventory (2026-11-28):** Sites workload capability rows now
+  derive common identity, resource, cost, and cleanup fields from the generated
+  workload registry. Only the five existing workload IDs are eligible for
+  route-specific enablement; additional entries remain visible but disabled
+  until explicitly supported. Response order is preserved. This removes a
+  duplicate inventory without treating provider configuration as execution
+  support. The generated provider catalog now owns route/provider IDs, billing
+  class, credit eligibility, adapter hosting and fixed route metadata;
+  capability readiness remains dynamic and does not imply execution support.
+  **Colab artifact boundary (2026-11-29):** download, D1 index persistence,
+  and owner-scoped chunk retrieval now live in
+  `worker/google_colab_artifacts.js`. Raw R2 reads/writes stay in the existing
+  artifact storage owner. One `artifact_transfer_policy.js` value now owns the
+  24 KiB MCP response chunk limit across schemas, validation, and storage, with
+  an architecture guard against reintroducing copies. Run-state and provider
+  recovery remain in the Colab lifecycle owner.
+  **Capability ordering (2026-11-29):** the public capability response order
+  is now owned by `workloads/registry.json` as unique `capability_order`
+  metadata. Sites no longer repeats the five workload IDs in a presentation
+  array; new registry entries are automatically included in their declared
+  order. The generator validates that every entry has a unique non-negative
+  order. The existing response order is preserved.
+- **RunPod admission contract (2026-11-28):** transport verification and
+  workload admission now share one `runpodAdmissionBlocker` decision across
+  capability projection, plan creation, and submission. The dispatcher no
+  longer owns provider admission rules, and the plan boundary blocks before
+  D1/provider access when called directly. This does not change current
+  admission values or enable the provider.
+- **MAP account gate:** ADR 0013 adds a separate L4 Workspace evidence contract
+  to prevent the Sites reservation from being mistaken for the actual Modal
+  account cap. The candidate rejects a MAP monthly configuration above $1 and
+  binds/rechecks the exact account evidence at submit. This evidence remains
+  operator-supplied and does not replace verification of the provider-side
+  usage limit.
+- **Work:** extend the canonical contract only for concrete cross-runtime
+  needs: quote/quota freshness, task compatibility, cancellation and cleanup
+  evidence. Avoid static catalog fields that no consumer enforces. Generate
+  client/server constants where runtime parity is required.
+- **Done when:** adding/removing a provider or workload requires one canonical
+  definition plus its adapter implementation and acceptance evidence
+
+- **Progress (2026-11-28):** added a Worker HTTP integration test for protected
+  resource and authorization-server discovery, DCR, consent-page creation,
+  and rejection of a bearer header at the token endpoint. OAuth module tests
+  cover the full local PKCE/owner-binding/token lifecycle. A current-schema
+  HTTP integration case now mints real OAuth access tokens for two independent
+  clients through the linked GitHub-owner flow, calls the same MCP Worker as
+  the ChatGPT identity, and verifies identical tools and owner-filtered run
+  history. Revoking one client grant leaves the other usable. This is local
+  end-to-end protocol evidence, not a deployed external-client
+
 **Progress:** owner-selected source inspection/error projection now lives in
 `worker/training_inspection.js`; registration, plan, submit, status/cancel and
 bounded result routing live in `worker/training_tools.js`. The MAP repository
@@ -5487,6 +5580,217 @@ reader owns declared/streamed size enforcement, body cancellation and optional
 abort handling. The Worker architecture check rejects raw response-stream
 readers outside this module. Sites passes 186 tests across 67 acyclic runtime
 modules; the exact pushed head and CI are recorded in the progress log.
+
+- **Progress (2026-11-28):** moved the 631-line owner-selected training
+  registration integration test out of `index.test.js` into
+  `training_registration.integration.test.js`. The test keeps the SQLite/D1
+  behavior and assertions; it now owns only the minimal worker environment it
+  needs. It is 680 lines at current head. The full suite has grown to 163 tests
+  and the Worker graph to 52 modules. Further lifecycle groups and repeated
+  fixture shapes still need inventory before introducing shared builders.
+
+- **Progress (2026-11-28):** moved the public anonymous-request challenge and
+  OAuth bearer audience/scope HTTP route tests into
+  `worker/mcp_request_auth.integration.test.js`. Its local D1 fixture is
+  purpose-built for token lookup and empty run listing, so it no longer depends
+  on the broad `index.test.js` environment builder. Focused tests pass (2/2),
+  the full suite remains 163/163, and `index.test.js` shrank by 48 lines.
+
+- **Progress (2026-11-28):** moved seven owner-scoped run-list and status/result
+  HTTP integration cases to `worker/experiment_read_models.integration.test.js`.
+  The new file uses a minimal per-case D1 fixture rather than the provider-heavy
+  general environment. All seven focused cases and the complete 163-test Sites
+  suite pass. `index.test.js` shrank by 201 lines to 2,435 lines; the extracted
+  file is 222 lines. Filtering, pagination, provider provenance, terminal
+  cleanup state, and cross-owner privacy assertions remain intact.
+
+- **Progress (2026-11-29):** the ChatGPT identity-allowlist denial test now
+  lives in `worker/mcp_request_auth.integration.test.js`, beside anonymous,
+  OAuth scope/audience, and shared-owner transport cases. It proves rejection
+  happens before D1 access. Assertions and request contract are unchanged; the
+  general `index.test.js` no longer owns this authentication concern.
+
+- **Progress (2026-11-29):** five Worker integration suites now use the shared
+  `test-support/mcp_tools_call.js` helper for the same authenticated JSON-RPC
+  `tools/call` envelope. The helper centralizes only request construction;
+  each suite retains its own owner identity, tool arguments and assertions.
+  It is outside the Worker runtime inventory and does not affect packaging.
+
+- **Progress (2026-11-29):** extracted the embedded SQLite/D1 and authenticated
+  MCP setup from the 707-line training registration integration test into
+  `test-support/training_registration_fixture.js`. Split the scenario into
+  three tests for basic owner-scoped registration, owner-selected GitHub
+  source inspection, and MAP plan authorization/budget/cleanup. Every test
+  receives a fresh database. The focused file passes 3/3, all 249 Sites tests
+  pass, the 86-module Worker graph is acyclic, D1 migration replay/build/artifact
+  validation pass, and the fixture stays outside Worker packaging.
+
+- **Progress (2026-11-29):** refreshed `repository-map.md` after A47 so its
+  source reference and measured test file sizes match the measured source
+  snapshot. The map continues to distinguish source structure from release
+  and hosted behavior.
+
+- **Progress (2026-11-29):** the helper now also owns the exact Site-owner
+  `tools/call` construction for capabilities, malformed-input and artifact
+  integration cases. Six Worker test files share the contract. OAuth bearer
+  and protocol-negotiation requests remain locally explicit because their
+  transport/authentication contracts differ.
+
+- **Progress (2026-11-29):** `google_colab_operation_store.test.js` no longer
+  recreates abbreviated `gateway_delegated_plans` and Colab journal schemas.
+  It applies the repository's ordered D1 migrations before inserting its plan,
+  so schema constraints and forward changes are part of the test contract. The
+  focused tests pass 2/2 and the complete Sites suite passes 253/253; no generic
+  SQLite adapter was introduced because adjacent fixtures have different D1
+  operations and transaction needs.
+
+- **Progress (2026-11-29):** Colab recovery/cleanup integration cases now also
+  use the migrated D1 schema instead of hand-written plan/account tables. The
+  lifecycle suite uses `test-support/migrated_sites_database.js`; the focused
+  operation-store suite keeps `apply_sites_migrations.js` because its own
+  fixture exposes a narrower D1 surface. Focused tests pass 3/3 and the
+  complete Sites suite passes 253/253.
+
+- **Progress (2026-11-29):** delegated run-state projection and provider
+  adapter store tests also use the same migration-backed SQLite setup. Their
+  shortened `gateway_delegated_plans` schemas were removed. Focused read-model
+  and adapter-store tests pass 11/11; the full Sites suite remains 253/253.
+
+- **Progress (2026-11-29):** terminal training-state and training-tool tests
+  now share `test-support/training_plan_fixture.js` for a migrated
+  `training_registrations`/`training_plans` schema, seeded owner plan, and D1
+  binding. The two test modules no longer duplicate the terminal-result schema
+  or binding adapter. Focused training-state tests pass 7/7; full Sites suite
+  passes 253/253.
+
+- **Progress (2026-11-29):** prepared-plan cancellation integration cases now
+  use the ordered migration fixture instead of partial handwritten `plans` and
+  `runs` tables. Owner cancellation/idempotence and cross-owner denial remain
+  covered. Focused cancellation tests pass 7/7 and the full Sites suite passes
+  253/253.
+
+- **Progress (2026-11-29):** `test-support/migrated_sites_database.js` now
+  owns ordered migration loading and the transactional SQLite D1 test adapter.
+  Training-plan and cancellation fixtures share it. Provider-budget reservation
+  cases were moved from partial handwritten tables to current migrations,
+  exercising production foreign keys and monthly/per-run policy constraints.
+  Full Sites tests pass 253/253, migration replay, Worker build, and artifact
+  validation pass; the helper remains outside Worker packaging.
+
+- **Progress (2026-11-29):** the training-registration integration fixture now
+  uses the complete ordered migration set and shared D1 adapter, removing its
+  copied migration list, hand-built provider-budget tables, and duplicate
+  adapter. The three registration/source/plan cases pass against current schema
+  constraints; the complete Sites suite remains 253/253.
+
+- **Progress (2026-11-29):** Colab operation-store and provider-adapter store
+  tests now share the migrated Sites D1 adapter, keeping only their domain
+  seeding and assertions local. Five focused tests and the full 253-test Sites
+  suite pass; migration replay, build, and artifact validation pass.
+
+- **Progress (2026-11-29):** RunPod lifecycle integration tests now use the
+  shared migration-backed D1 adapter. Only their lease-transition fault
+  injection remains local. All 13 lifecycle cases and the complete 253-test
+  Sites suite pass; migration replay, build, and artifact validation pass.
+
+- **Progress (2026-11-29):** RunPod account-lease tests now use the same
+  migrated D1 adapter rather than a duplicated migration loader and binding.
+  The three lease tests and all Sites tests pass.
+
+- **Progress (2026-11-29):** Colab lifecycle recovery tests now use the shared
+  migration-backed D1 adapter as well. The focused lifecycle case passes; all
+  253 Sites tests, D1 forward migration replay, Worker build, artifact
+  validation and the 88-module acyclic/reachable architecture check pass.
+  Exact-head CI and Project bridge both pass for the source commit. The test
+  helper remains outside Worker packaging.
+
+- **Progress (2026-11-29):** GitHub App connection and external MCP OAuth tests
+  no longer keep their own selected migration lists or transactional D1
+  adapters. The 23 focused OAuth tests and full 253-test Sites suite pass;
+  exact-head CI 1174/Project bridge 970 and CI 1175/Project bridge 971 pass.
+
+- **Progress (2026-11-29):** Colab account connection and training submit
+  authorization tests now use the same complete migrated DB adapter. Their six
+  focused tests and the full Sites suite pass; exact-head CI 1176 and Project
+  bridge 972 pass.
+
+- **Progress (2026-11-29):** the Colab hosted-MCP client tests now share that
+  D1 fixture, removing the final duplicate one-migration adapter in this
+  group. Focused tests pass 5/5; the full Sites suite passes 253/253, migration
+  replay, Worker build and artifact validation pass. Exact-head CI 1176 and
+  Project bridge 972 pass.
+
+- **Progress (2026-11-29):** migrated the remaining SQLite-backed read-model
+  and Worker route tests onto the shared current-schema adapter. All 253 Sites
+  tests, migration replay, Worker build, artifact validation, and the 88-module
+  reachability/cycle check pass. Source head `c4d534a` passes exact-head CI
+  1178 and Project bridge 974.
+
+- **Progress (2026-11-29):** the Worker architecture check now enforces one
+  owner for SQLite-backed Sites test databases. No Worker test or other
+  test-support module may import `node:sqlite` directly; the current fixture
+  remains outside the runtime package. Architectur
+
+- **Progress (2026-11-28):** the loader resolves either the repository
+  checkout's Sites-owned runtime or the copy packaged in the Gateway image;
+  both Gateway Dockerfiles copy that canonical directory. The five Gateway
+  facades replace their `sys.modules` entry with the canonical implementation.
+  Added an identity contract test for all five paths to the provider-runtime
+  CI workflow, and the full workflow test selection passes locally. This
+  confirms no second implementation is being maintained; Gateway callers still
+  justify the import facades, so removing them now would spread migration work
+  or break callers. T
+
+- **Progress (2026-11-28):** Python core plan, workload, capability,
+  lifecycle, and result fingerprints now delegate canonical JSON bytes and
+  SHA-256 formatting to `src/gpu_control/canonical_json.py`. A focused
+  architecture test prevents those model modules from reintroducing direct
+  `json.dumps`/`hashlib.sha256` implementations. The Worker keeps its own
+  runtime-local serializer; matching persisted contracts still need
+  cross-runtime fixtures before claiming end-to-end normalization.
+  Worker signing/fingerprint test fixtures now import the runtime-owned
+  `worker/canonical_json.js`; four local serializer copies were removed. The
+  Worker architecture check prevents those fixture-local copies from
+  returning. A shared byte-vector corpus now exercises the actual Worker and
+  Modal adapter encoders for their signed HTTP request contract; the Modal
+  runtime's duplicate canonical encoders were consolidated behind
+  `modal/canonical_json.py`. Other persisted cross-runtime contracts still
+  require their own conformance fixtures. Completion v2/v3 HMAC payloads now
+  use the Python core canonical JSON authority; fixed MAC vectors preserve both
+  existing wire contracts, and the source guard covers the signing functions.
+  RunPod pricing, occupancy, and reconciliation timestamps now share
+  `providers/runpod_time.py`; a package-boundary AST test keeps direct parsing
+  and duplicate UTC `Z` formatting in that owner. Provider-specific input
+  messages remain at their existing call boundaries. Other provider families
+  and cross-runtime lifecycle schemas remain open. Persisted execution,
+  lifecycle, result, and provider-capture objects now share `json_object.py`
+  for duplicate-key rejection and JSON object decoding; their distinct size
+  limits and error classes remain owned by each d
+
+- **Progress (2026-11-28):** owner-selected runtime image, hourly/staging
+  rates, quote expiry, runtime, and cost/monthly ceilings are parsed only by
+  `worker/training_runtime_profile.js`. The training plan consumes that
+  normalized object, and the architecture check forbids raw reads elsewhere.
+  Focused validation covers configured and missing values. MAP-specific
+  source, image, quote, runtime, and monthly settings now have the same
+  normalization boundary and guard. The MAP admission flag is parsed at that
+  boundary but remains a separate live gate from profile validity. RunPod
+  relay readiness now delegates to the provider adapter's full URL, HMAC-key,
+  and proxy-token validator, so configuration reporting cannot accept relay
+  strings that dispatch will reject. Modal provider-health cooldown policy is
+  now owned by `provider_health_policy.js`, and its lifecycle test derives the
+  elapsed time from that owner. In the Modal adapter, owner-selected
+  admission is also parsed through one literal-true configuration function
+  shared by capability status and dispatch. MAP's Modal function entrypoint
+  and submit backend now share one parser for the pinned source, image, runtime,
+  price, and quote-expiry profile. Other provider configuration still needs
+  the wider inventory. Modal packaging tests now enforce those two established
+  configuration ownership boundaries with an AST check over runtime modules.
+  The Worker Modal CPU Admission flag is also interpreted once by
+  `modal_cpu_policy.js`; capability, health, and submit paths consume the same
+  fail-closed predicate, and the Worker architecture check rejects direct
+  reads elsewhere. Google Colab OAuth callback validation and request matching
+  now share `google_colab_connection.js`; the a
 
 **Progress:** `npm test` runs `scripts/check-worker-architecture.mjs`, which
 uses the same static Worker import graph as packaging. It checks static in-tree
