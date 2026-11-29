@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
-import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
+import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
 import worker from "./index.js";
 import { authenticateMcpAccessToken, beginMcpOAuthGitHubLogin, completeMcpOAuthGitHubLogin,
   createMcpOAuthConsent, exchangeMcpOAuthToken, mcpAuthorizationServerMetadata,
@@ -33,42 +32,9 @@ async function createConsent(db, clientId, state, remoteAddress, at = now) {
     code_challenge_method: "S256", resource }, origin, remoteAddress, at);
 }
 
-function database({ currentSchema = false } = {}) {
-  const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec("PRAGMA foreign_keys=ON");
-  if (currentSchema) {
-    for (const migration of readdirSync(new URL("../drizzle/", import.meta.url)).filter((name) => name.endsWith(".sql")).sort()) {
-      sqlite.exec(readFileSync(new URL(`../drizzle/${migration}`, import.meta.url), "utf8"));
-    }
-  } else {
-    sqlite.exec(readFileSync(new URL("../drizzle/0035_github_owner_identity.sql", import.meta.url), "utf8"));
-    sqlite.exec(readFileSync(new URL("../drizzle/0036_mcp_oauth_clients.sql", import.meta.url), "utf8"));
-    sqlite.exec(readFileSync(new URL("../drizzle/0043_mcp_oauth_authorization_limits.sql", import.meta.url), "utf8"));
-    sqlite.exec(readFileSync(new URL("../drizzle/0044_mcp_oauth_authorization_reservations.sql", import.meta.url), "utf8"));
-    sqlite.exec(readFileSync(new URL("../drizzle/0045_mcp_oauth_pending_authorization_caps.sql", import.meta.url), "utf8"));
-  }
-  return {
-    sqlite,
-    prepare(sql) {
-      return { bind(...values) {
-        const statement = sqlite.prepare(sql);
-        return { sql, values, first: async () => statement.get(...values), all: async () => ({ results: statement.all(...values) }),
-          run: async () => statement.run(...values) };
-      } };
-    },
-    async batch(statements) {
-      sqlite.exec("BEGIN");
-      try {
-        const result = statements.map(({ sql, values }) => {
-          const statement = sqlite.prepare(sql);
-          if (sql.includes("RETURNING")) return { results: statement.all(...values) };
-          return { meta: { changes: Number(statement.run(...values).changes) } };
-        });
-        sqlite.exec("COMMIT");
-        return result;
-      } catch (error) { sqlite.exec("ROLLBACK"); throw error; }
-    },
-  };
+function database() {
+  const migrated = createMigratedSitesDatabase();
+  return { ...migrated, ...migrated.DB };
 }
 
 async function authorizeClientForLinkedOwner(db, client, at) {
@@ -154,7 +120,7 @@ test("Sites HTTP exposes OAuth discovery, public-client registration and owner c
       body: "grant_type=authorization_code",
     }), env);
     assert.equal(tokenWithBearerHeader.status, 400);
-  } finally { db.sqlite.close(); }
+  } finally { db.close(); }
 });
 
 test("OAuth authorization creation bounds outstanding requests per client and globally", async () => {
@@ -182,8 +148,8 @@ test("OAuth authorization creation bounds outstanding requests per client and gl
         /MCP_OAUTH_AUTHORIZATION_RATE_LIMITED/);
       assert.equal(globalDb.sqlite.prepare("SELECT COUNT(*) AS count FROM mcp_oauth_authorization_requests")
         .get().count, 200);
-    } finally { globalDb.sqlite.close(); }
-  } finally { db.sqlite.close(); }
+    } finally { globalDb.close(); }
+  } finally { db.close(); }
 });
 
 test("OAuth capacity is released as soon as consent is consumed or expires", async () => {
@@ -208,11 +174,11 @@ test("OAuth capacity is released as soon as consent is consumed or expires", asy
     assert.ok(expiredCapacity.csrf);
     assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS count FROM mcp_oauth_authorization_requests")
       .get().count, 1, "expired records are pruned and do not consume capacity");
-  } finally { db.sqlite.close(); }
+  } finally { db.close(); }
 });
 
 test("independent OAuth MCP clients and ChatGPT share one owner ledger with separate revocable grants", async () => {
-  const db = database({ currentSchema: true });
+  const db = database();
   try {
     db.sqlite.prepare("INSERT INTO github_owner_identities VALUES (?, ?, ?)").run("owner-1", "1234567", now);
     db.sqlite.prepare(`INSERT INTO plans (id, owner_id, idempotency_key, fingerprint, workload, repository,
@@ -274,7 +240,7 @@ test("independent OAuth MCP clients and ChatGPT share one owner ledger with sepa
       "revoking one client's grant removes that access token");
     assert.equal((await rpc(toolList, { authorization: `Bearer ${secondAccessToken}` })).status, 200,
       "revoking one client does not revoke another client's grant for the same owner");
-  } finally { db.sqlite.close(); }
+  } finally { db.close(); }
 });
 
 test("invalid MCP OAuth consent clears its one-time CSRF cookie", async () => {
@@ -288,7 +254,7 @@ test("invalid MCP OAuth consent clears its one-time CSRF cookie", async () => {
     assert.equal(response.status, 400);
     assert.match(response.headers.get("set-cookie") || "", /__Host-gpu-control-mcp-consent=; Max-Age=0/);
     assert.equal(response.headers.get("cache-control"), "no-store");
-  } finally { db.sqlite.close(); }
+  } finally { db.close(); }
 });
 
 test("MCP OAuth authorizes one linked owner, binds audience, rotates refresh tokens, and revokes replayed families", async () => {
@@ -348,7 +314,7 @@ test("MCP OAuth authorizes one linked owner, binds audience, rotates refresh tok
     const replayRefresh = await exchangeMcpOAuthToken(db, refreshParams, origin, now + 7);
     assert.equal(replayRefresh.status, 400);
     assert.equal(await authenticateMcpAccessToken(db, rotated.access_token, resource, now + 8), null);
-  } finally { db.sqlite.close(); }
+  } finally { db.close(); }
 });
 
 test("MCP OAuth rejects unregistered redirects, insecure remote redirects, duplicate parameters, and unlinked GitHub identities", async () => {
@@ -375,11 +341,11 @@ test("MCP OAuth rejects unregistered redirects, insecure remote redirects, dupli
       refresh_token: "gpc_rt_" + "a".repeat(43), resource });
     duplicate.append("resource", resource);
     assert.equal((await exchangeMcpOAuthToken(db, duplicate, origin, now)).status, 400);
-  } finally { db.sqlite.close(); }
+  } finally { db.close(); }
 });
 
 test("per-IP rejected DCR attempts do not consume the shared registration allowance", async () => {
-  const db = database({ currentSchema: true });
+  const db = database();
   try {
     const metadata = { client_name: "Example", redirect_uris: [callback] };
     for (let attempt = 0; attempt < 10; attempt++) {
@@ -395,7 +361,7 @@ test("per-IP rejected DCR attempts do not consume the shared registration allowa
       WHERE ip_hash=? AND period_day=?`).get(globalHash, new Date(now * 1000).toISOString().slice(0, 10));
     assert.equal(count.registration_count, 11,
       "only successfully registered clients consume the global allowance");
-  } finally { db.sqlite.close(); }
+  } finally { db.close(); }
 });
 
 test("MCP OAuth revocation is client-bound and idempotent", async () => {
@@ -410,5 +376,5 @@ test("MCP OAuth revocation is client-bound and idempotent", async () => {
     assert.ok(await authenticateMcpAccessToken(db, token, resource, now + 2));
     await revokeMcpOAuthToken(db, new URLSearchParams({ token, client_id: client.client_id }), now + 3);
     assert.equal(await authenticateMcpAccessToken(db, token, resource, now + 4), null);
-  } finally { db.sqlite.close(); }
+  } finally { db.close(); }
 });

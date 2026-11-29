@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
 import { generateKeyPairSync, createVerify, createHash } from "node:crypto";
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
 import test from "node:test";
+import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
 import {
   beginGithubInstallationOAuth,
   completeGithubInstallationOAuth,
@@ -32,39 +31,8 @@ const testTokens = { access_token: "ghu_aaaaaaaaaaaaaaaaaaaa", refresh_token: "g
   access_expires_in: 28_800, refresh_expires_in: 15_897_600 };
 
 function database() {
-  const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(readFileSync(new URL("../drizzle/0030_github_app_connections.sql", import.meta.url), "utf8"));
-  sqlite.exec(readFileSync(new URL("../drizzle/0033_github_installation_user_authorization.sql", import.meta.url), "utf8"));
-  sqlite.exec(readFileSync(new URL("../drizzle/0035_github_owner_identity.sql", import.meta.url), "utf8"));
-  sqlite.exec(readFileSync(new URL("../drizzle/0041_github_user_repository_scope.sql", import.meta.url), "utf8"));
-  sqlite.exec(readFileSync(new URL("../drizzle/0042_github_live_user_authorization.sql", import.meta.url), "utf8"));
-  const db = {
-    prepare(sql) {
-      return { bind(...values) {
-        const statement = sqlite.prepare(sql);
-        return {
-          sql, values,
-          run: async () => statement.run(...values),
-          first: async () => statement.get(...values),
-          all: async () => ({ results: statement.all(...values) }),
-        };
-      } };
-    },
-    async batch(statements) {
-      sqlite.exec("BEGIN");
-      try {
-        const results = statements.map(({ sql, values }) => {
-          const statement = sqlite.prepare(sql);
-          if (sql.includes("RETURNING")) return { results: statement.all(...values) };
-          return { meta: { changes: Number(statement.run(...values).changes) } };
-        });
-        sqlite.exec("COMMIT");
-        return results;
-      } catch (error) { sqlite.exec("ROLLBACK"); throw error; }
-    },
-    close: () => sqlite.close(),
-  };
-  return db;
+  const migrated = createMigratedSitesDatabase();
+  return { ...migrated, ...migrated.DB };
 }
 
 function mockResponse(value, status = 200) {
