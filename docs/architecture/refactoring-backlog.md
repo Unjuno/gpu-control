@@ -915,6 +915,13 @@ modules; the exact pushed head and CI are recorded in the progress log.
   `runs` tables. Owner cancellation/idempotence and cross-owner denial remain
   covered. Focused cancellation tests pass 7/7 and the full Sites suite passes
   253/253.
+- **Progress (2026-11-29):** `test-support/migrated_sites_database.js` now
+  owns ordered migration loading and the transactional SQLite D1 test adapter.
+  Training-plan and cancellation fixtures share it. Provider-budget reservation
+  cases were moved from partial handwritten tables to current migrations,
+  exercising production foreign keys and monthly/per-run policy constraints.
+  Full Sites tests pass 253/253, migration replay, Worker build, and artifact
+  validation pass; the helper remains outside Worker packaging.
 
 ### A9. Consolidate Python/Gateway provider runtime duplication by consumer
 

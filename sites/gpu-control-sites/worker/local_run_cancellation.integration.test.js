@@ -1,17 +1,15 @@
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import worker from "./index.js";
 import { cancelLocalRun } from "./local_run_cancellation.js";
 import { callMcpTool } from "../test-support/mcp_tools_call.js";
-import { applySitesMigrations } from "../test-support/apply_sites_migrations.js";
+import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
 
 const sourceSha = "b".repeat(40);
 const imageDigest = `sha256:${"a".repeat(64)}`;
 
 function preparedPlanDatabase(owner, runId) {
-  const sqlite = new DatabaseSync(":memory:");
-  applySitesMigrations(sqlite);
+  const { sqlite, DB, close } = createMigratedSitesDatabase();
   const now = Math.floor(Date.now() / 1000);
   sqlite.prepare(`INSERT INTO plans
     (id,owner_id,idempotency_key,fingerprint,workload,repository,source_sha,image_digest,parameters_json,
@@ -19,24 +17,7 @@ function preparedPlanDatabase(owner, runId) {
     VALUES (?,?,?,?,?,?,?,?,?,1,'0.00','prepared',?,?,?)`)
     .run(runId, owner, `fixture-${runId}`, "a".repeat(64), "orbitune-runpod-training-canary-v1",
       "Unjuno/orbitune", "b".repeat(40), imageDigest, "{}", now, now + 60, "runpod_gpu");
-  const DB = { prepare(sql) {
-    const statement = sqlite.prepare(sql);
-    return { bind(...values) { return {
-      async first() { return statement.get(...values) ?? null; },
-      run() { return statement.run(...values); },
-    }; } };
-  }, async batch(statements) {
-    sqlite.exec("BEGIN IMMEDIATE");
-    try {
-      const results = statements.map((statement) => statement.run());
-      sqlite.exec("COMMIT");
-      return results;
-    } catch (error) {
-      sqlite.exec("ROLLBACK");
-      throw error;
-    }
-  } };
-  return { sqlite, env: { GPU_CONTROL_ALLOWED_USER_IDS: owner, DB } };
+  return { sqlite, close, env: { GPU_CONTROL_ALLOWED_USER_IDS: owner, DB } };
 }
 
 function cancellationEnvironment(initialState) {
@@ -136,7 +117,7 @@ test("does not let another Site user cancel an owned run", async () => {
 
 test("cancels an owned prepared plan before provider submission and is idempotent", async () => {
   const runId = "f".repeat(32);
-  const { sqlite, env } = preparedPlanDatabase("test-owner", runId);
+  const { sqlite, close, env } = preparedPlanDatabase("test-owner", runId);
 
   const response = await callMcpTool(worker, env, "test-owner", "experiment_cancel", { run_id: runId });
   const rpc = await response.json();
@@ -153,17 +134,17 @@ test("cancels an owned prepared plan before provider submission and is idempoten
   assert.equal(repeated.machine_state.state, "cancelled");
   assert.equal(repeated.machine_state.cleanup_state, "confirmed");
   assert.equal(sqlite.prepare("SELECT count(*) AS n FROM runs WHERE id=?").get(runId).n, 1);
-  sqlite.close();
+  close();
 });
 
 test("cannot cancel a prepared plan owned by a different Site user", async () => {
   const runId = "9".repeat(32);
-  const { sqlite, env } = preparedPlanDatabase("test-owner", runId);
+  const { sqlite, close, env } = preparedPlanDatabase("test-owner", runId);
   await assert.rejects(cancelLocalRun(env, "other-owner", runId, { synchronizeRunpod: async () => null }),
     { message: "RUN_NOT_FOUND" });
   assert.equal(sqlite.prepare("SELECT state FROM plans WHERE id=?").get(runId).state, "prepared");
   assert.equal(sqlite.prepare("SELECT count(*) AS n FROM runs").get().n, 0);
-  sqlite.close();
+  close();
 });
 
 test("does not advertise cancellation for a terminal run", async () => {

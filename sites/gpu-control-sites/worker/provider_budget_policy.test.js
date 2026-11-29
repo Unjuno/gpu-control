@@ -1,9 +1,27 @@
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
 import { assessModalTrainingBudget, prepareModalComputeBudgetReservation,
   readProviderBudgetPolicy, releaseCancelledRunpodReservation, reserveProviderBudget } from "./provider_budget_policy.js";
+import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
+
+const imageDigest = `sha256:${"a".repeat(64)}`;
+
+function insertPlan(sqlite, id, owner = "owner") {
+  sqlite.prepare(`INSERT INTO plans
+    (id,owner_id,idempotency_key,fingerprint,workload,repository,source_sha,image_digest,parameters_json,
+     runtime_seconds,max_cost_usd,state,created_at,expires_at,provider)
+    VALUES (?,?,?,?,?,?,?,?,?,1,'0.00','prepared',1,61,'runpod_gpu')`)
+    .run(id, owner, `fixture-${id}`, "b".repeat(64), "orbitune-runpod-training-canary-v1",
+      "Unjuno/orbitune", "c".repeat(40), imageDigest, "{}");
+}
+
+function insertRun(sqlite, { id, owner, state, cleanupState = "pending", failureCode = null }) {
+  insertPlan(sqlite, id, owner);
+  sqlite.prepare(`INSERT INTO runs
+    (id,owner_id,plan_id,state,cleanup_state,failure_code,created_at,updated_at)
+    VALUES (?,?,?,?,?,?,1,1)`).run(id, owner, id, state, cleanupState, failureCode);
+}
 
 function database({ modalMonthly = 30_000_000, modalReserved = 0, freePolicies } = {}) {
   const result = (value) => ({ first: async () => value, all: async () => ({ results: value }), bind() { return this; } });
@@ -54,71 +72,50 @@ test("missing or contradictory policy fails closed without guessed dollar amount
     policy.blocker === "PROVIDER_BUDGET_POLICY_UNAVAILABLE"));
 });
 
-test("provider budget reservation enforces its per-run policy and exact retry binding", async () => {
-  const sqlite = new DatabaseSync(":memory:");
-  try {
-    sqlite.exec(`CREATE TABLE provider_budget_policies (
-        provider TEXT PRIMARY KEY, monthly_limit_microusd INTEGER, per_run_limit_microusd INTEGER);
-      INSERT INTO provider_budget_policies VALUES ('runpod_gpu', NULL, 1000000);
-      CREATE TABLE provider_budget_reservations (
-        run_id TEXT PRIMARY KEY, provider TEXT, period_key TEXT, reserved_microusd INTEGER, created_at INTEGER);`);
-    const db = { prepare(sql) {
-      const statement = sqlite.prepare(sql);
-      return { bind(...values) { return {
-        run: async () => {
-          const result = statement.run(...values);
-          return { meta: { changes: Number(result.changes) } };
-        },
-        first: async () => statement.get(...values) || null,
-      }; } };
-    } };
-    const reservation = { runId: "a".repeat(32), provider: "runpod_gpu",
-      requestedMicrousd: 1_000_000, now: 1_798_000_000 };
-    assert.equal(await reserveProviderBudget({ DB: db }, reservation), true);
-    assert.equal(await reserveProviderBudget({ DB: db }, reservation), true,
-      "an exact retry observes the existing reservation");
-    assert.equal(await reserveProviderBudget({ DB: db }, { ...reservation, requestedMicrousd: 900_000 }), false,
-      "the same run cannot silently change its reserved amount");
-    assert.equal(await reserveProviderBudget({ DB: db }, { ...reservation,
-      runId: "b".repeat(32), requestedMicrousd: 1_000_001 }), false,
-      "a new run cannot exceed the provider per-run policy");
-    assert.equal(await reserveProviderBudget({ DB: db }, { ...reservation,
-      runId: "c".repeat(32), provider: "unknown" }), false,
-      "a provider without a policy cannot reserve budget");
-  } finally {
-    sqlite.close();
-  }
+test("provider budget reservation enforces its per-run policy and exact retry binding", async (t) => {
+  const { sqlite, DB, close } = createMigratedSitesDatabase();
+  t.after(close);
+  for (const id of ["a", "b", "c"].map((char) => char.repeat(32))) insertPlan(sqlite, id);
+  const reservation = { runId: "a".repeat(32), provider: "runpod_gpu",
+    requestedMicrousd: 1_000_000, now: 1_798_000_000 };
+  assert.equal(await reserveProviderBudget({ DB }, reservation), true);
+  assert.equal(await reserveProviderBudget({ DB }, reservation), true,
+    "an exact retry observes the existing reservation");
+  assert.equal(await reserveProviderBudget({ DB }, { ...reservation, requestedMicrousd: 900_000 }), false,
+    "the same run cannot silently change its reserved amount");
+  assert.equal(await reserveProviderBudget({ DB }, { ...reservation,
+    runId: "b".repeat(32), requestedMicrousd: 1_000_001 }), false,
+    "a new run cannot exceed the provider per-run policy");
+  assert.equal(await reserveProviderBudget({ DB }, { ...reservation,
+    runId: "c".repeat(32), provider: "unknown" }), false,
+    "a provider without a policy cannot reserve budget");
 });
 
-test("only an owner-bound terminal pre-submit cancellation releases its RunPod reservation", async () => {
-  const sqlite = new DatabaseSync(":memory:");
-  try {
-    sqlite.exec(`CREATE TABLE runs (
-      id TEXT PRIMARY KEY, owner_id TEXT, state TEXT, cleanup_state TEXT, failure_code TEXT
-    );
-    CREATE TABLE provider_budget_reservations (
-      run_id TEXT PRIMARY KEY, provider TEXT, period_key TEXT, reserved_microusd INTEGER, created_at INTEGER
-    );
-    INSERT INTO runs VALUES ('cancelled-owner-run', 'owner-a', 'cancelled', 'confirmed', 'caller_cancelled_before_start');
-    INSERT INTO runs VALUES ('cancelled-other-run', 'owner-b', 'cancelled', 'confirmed', 'caller_cancelled_before_start');
-    INSERT INTO runs VALUES ('active-owner-run', 'owner-a', 'running', 'pending', NULL);
-    INSERT INTO provider_budget_reservations VALUES ('cancelled-owner-run', 'runpod_gpu', '2026-11', 1000000, 1);
-    INSERT INTO provider_budget_reservations VALUES ('cancelled-other-run', 'runpod_gpu', '2026-11', 1000000, 1);
-    INSERT INTO provider_budget_reservations VALUES ('active-owner-run', 'runpod_gpu', '2026-11', 1000000, 1);`);
-    const db = { prepare(sql) {
-      const statement = sqlite.prepare(sql);
-      return { bind(...values) { return { async run() {
-        const result = statement.run(...values);
-        return { meta: { changes: Number(result.changes) } };
-      } }; } };
-    } };
+test("only an owner-bound terminal pre-submit cancellation releases its RunPod reservation", async (t) => {
+  const { sqlite, DB, close } = createMigratedSitesDatabase();
+  t.after(close);
+  const runRows = [
+    { id: "1".repeat(32), owner: "owner-a", state: "cancelled", cleanupState: "confirmed",
+      failureCode: "caller_cancelled_before_start" },
+    { id: "2".repeat(32), owner: "owner-b", state: "cancelled", cleanupState: "confirmed",
+      failureCode: "caller_cancelled_before_start" },
+    { id: "3".repeat(32), owner: "owner-a", state: "running" },
+  ];
+  for (const run of runRows) {
+    insertRun(sqlite, run);
+    sqlite.prepare(`INSERT INTO provider_budget_reservations
+      (run_id,provider,period_key,reserved_microusd,created_at)
+      VALUES (?,'runpod_gpu','2026-11',1000000,1)`).run(run.id);
+  }
 
-    const result = await releaseCancelledRunpodReservation(db, { runId: "cancelled-owner-run", ownerId: "owner-a" });
-    assert.equal(result.meta.changes, 1);
-    assert.equal(sqlite.prepare("SELECT count(*) AS n FROM provider_budget_reservations WHERE run_id='cancelled-owner-run'").get().n, 0);
-    assert.equal(sqlite.prepare("SELECT count(*) AS n FROM provider_budget_reservations WHERE run_id='cancelled-other-run'").get().n, 1);
-    assert.equal(sqlite.prepare("SELECT count(*) AS n FROM provider_budget_reservations WHERE run_id='active-owner-run'").get().n, 1);
-  } finally { sqlite.close(); }
+  const ownerRunId = runRows[0].id;
+  const otherRunId = runRows[1].id;
+  const activeRunId = runRows[2].id;
+  const result = await releaseCancelledRunpodReservation(DB, { runId: ownerRunId, ownerId: "owner-a" });
+  assert.equal(result.meta.changes, 1);
+  assert.equal(sqlite.prepare("SELECT count(*) AS n FROM provider_budget_reservations WHERE run_id=?").get(ownerRunId).n, 0);
+  assert.equal(sqlite.prepare("SELECT count(*) AS n FROM provider_budget_reservations WHERE run_id=?").get(otherRunId).n, 1);
+  assert.equal(sqlite.prepare("SELECT count(*) AS n FROM provider_budget_reservations WHERE run_id=?").get(activeRunId).n, 1);
 });
 
 test("Modal compute policy must match the bounded monthly and per-run limits", async () => {
@@ -161,53 +158,38 @@ test("Modal training budget assessment is shared across capability, prepare, and
     "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED");
 });
 
-test("Modal CPU, fixed GPU, and training share one atomic monthly reservation ledger", async () => {
-  const sqlite = new DatabaseSync(":memory:");
-  try {
-    sqlite.exec(`CREATE TABLE modal_compute_budget_policy (
-        scope TEXT PRIMARY KEY, monthly_limit_microusd INTEGER, per_run_limit_microusd INTEGER);
-      INSERT INTO modal_compute_budget_policy VALUES ('workspace', 1000000, 1000000);
-      CREATE TABLE modal_gpu_admission_policy (
-        scope TEXT PRIMARY KEY, admission_enabled INTEGER);
-      INSERT INTO modal_gpu_admission_policy VALUES ('workspace', 1);
-      CREATE TABLE modal_compute_budget_reservations (
-        run_id TEXT PRIMARY KEY, source TEXT, plan_fingerprint TEXT, period_key TEXT,
-        reserved_microusd INTEGER, created_at INTEGER);`);
-    const db = { prepare(sql) {
-      const statement = sqlite.prepare(sql);
-      return { bind(...values) { return {
-        run: async () => {
-          const result = statement.run(...values);
-          return { meta: { changes: Number(result.changes) } };
-        },
-        first: async () => statement.get(...values) || null,
-      }; } };
-    } };
-    const reserve = async (id, source, amount, month = "2026-11") => {
-      const reservation = { runId: id.toString(16).padStart(32, "0"), source,
-        fingerprint: id.toString(16).padStart(64, "0"), periodKey: month,
-        requestedMicrousd: amount, now: 1_798_000_000 };
-      const inserted = await prepareModalComputeBudgetReservation(db, reservation).run();
-      const existing = await db.prepare(`SELECT source, plan_fingerprint, period_key, reserved_microusd
-        FROM modal_compute_budget_reservations WHERE run_id=?`).bind(reservation.runId).first();
-      return inserted.meta.changes === 1 || (existing?.source === source &&
-        existing.plan_fingerprint === reservation.fingerprint && existing.period_key === month &&
-        existing.reserved_microusd === amount);
-    };
-    assert.equal(await reserve(1, "modal_cpu", 750_000), true);
-    assert.equal(await reserve(2, "map_training", 250_000), true);
-    assert.equal(await reserve(1, "modal_cpu", 750_000), true, "exact retries are idempotent");
-    assert.equal(await reserve(1, "modal_gpu_canary", 750_000), false,
-      "a run ID cannot be reused for a different Modal workload");
-    assert.equal(await reserve(3, "modal_gpu_canary", 10_000), false,
-      "the fixed GPU route cannot bypass CPU and training reservations");
-    assert.equal(await reserve(4, "owner_selected_training", 10_000), false,
-      "a route cannot exceed the remaining account reservation budget");
-    assert.equal(await reserve(5, "owner_selected_training", 1_000_001), false,
-      "a single run cannot exceed its provider ceiling");
-    assert.equal(sqlite.prepare("SELECT SUM(reserved_microusd) AS total FROM modal_compute_budget_reservations")
-      .get().total, 1_000_000);
-  } finally {
-    sqlite.close();
+test("Modal CPU, fixed GPU, and training share one atomic monthly reservation ledger", async (t) => {
+  const { sqlite, DB, close } = createMigratedSitesDatabase();
+  t.after(close);
+  const seedReservation = sqlite.prepare(`INSERT INTO modal_compute_budget_reservations
+    (run_id,source,plan_fingerprint,period_key,reserved_microusd,created_at)
+    VALUES (?,'modal_cpu',?,'2026-11',1000000,1)`);
+  for (let index = 0; index < 29; index++) {
+    const seedId = (0xa0 + index).toString(16);
+    seedReservation.run(seedId.padStart(32, "0"), seedId.padStart(64, "0"));
   }
+  const reserve = async (id, source, amount, month = "2026-11") => {
+    const reservation = { runId: id.toString(16).padStart(32, "0"), source,
+      fingerprint: id.toString(16).padStart(64, "0"), periodKey: month,
+      requestedMicrousd: amount, now: 1_798_000_000 };
+    const inserted = await prepareModalComputeBudgetReservation(DB, reservation).run();
+    const existing = await DB.prepare(`SELECT source, plan_fingerprint, period_key, reserved_microusd
+        FROM modal_compute_budget_reservations WHERE run_id=?`).bind(reservation.runId).first();
+    return inserted.meta.changes === 1 || (existing?.source === source &&
+      existing.plan_fingerprint === reservation.fingerprint && existing.period_key === month &&
+      existing.reserved_microusd === amount);
+  };
+  assert.equal(await reserve(1, "modal_cpu", 750_000), true);
+  assert.equal(await reserve(2, "map_training", 250_000), true);
+  assert.equal(await reserve(1, "modal_cpu", 750_000), true, "exact retries are idempotent");
+  assert.equal(await reserve(1, "modal_gpu_canary", 750_000), false,
+    "a run ID cannot be reused for a different Modal workload");
+  assert.equal(await reserve(3, "modal_gpu_canary", 10_000), false,
+    "the fixed GPU route cannot bypass CPU and training reservations");
+  assert.equal(await reserve(4, "owner_selected_training", 10_000), false,
+    "a route cannot exceed the remaining account reservation budget");
+  assert.equal(await reserve(5, "owner_selected_training", 1_000_001), false,
+    "a single run cannot exceed its provider ceiling");
+  assert.equal(sqlite.prepare("SELECT SUM(reserved_microusd) AS total FROM modal_compute_budget_reservations")
+    .get().total, 30_000_000);
 });

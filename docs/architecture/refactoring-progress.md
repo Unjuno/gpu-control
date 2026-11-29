@@ -4443,3 +4443,24 @@ cross-owner denial against the real schema.
 **Remote validation:** committed as `6d1e9fef4137b23ef00e3951ba9d0eb771ed1134`
 and pushed to PR #72. Exact-head CI run 1160 and Project bridge run 956 both
 passed. Live service readiness was not rechecked.
+
+## 2026-11-29 — A8: share the migrated Sites D1 test adapter
+
+**Finding:** migration loading had one helper, but SQLite D1 bindings were
+still reimplemented in training and cancellation fixtures. Provider budget
+integration tests also used partial handwritten policy, run, and reservation
+tables, allowing them to bypass production constraints.
+
+**Change:** `test-support/migrated_sites_database.js` now owns ordered migration
+application, bound D1 statements, and transactional batches for tests. Training
+plan and prepared-plan cancellation fixtures use it. Provider budget
+reservation and cancellation-release cases now use migrated schema rows,
+including real foreign keys and the production $30 monthly/$1 per-run Modal
+constraints; the monthly-ledger case seeds 29 valid $1 reservations before
+checking the remaining dollar.
+
+**Validation:** focused provider-budget, cancellation and training tests pass
+20/20; full Sites passes 253/253; the 88-module Worker graph is acyclic and
+reachable; migration replay, Worker build, artifact validation, and
+`git diff --check` pass. The helper remains outside the packaged Worker graph.
+No runtime or external state changed.
