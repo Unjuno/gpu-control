@@ -4734,3 +4734,45 @@ is pushed to PR #72. Exact-head CI run 1191, Project bridge 987, and Sites
 provider runtime 730 pass. Independent security review was not performed for
 this batch; the previous A57 scan attempt did not create a review, so it
 remains outstanding and is not reported as a clean scan.
+
+## 2026-11-29 — A60: centralize GitHub App configuration access
+
+**Finding:** `mcp_oauth.js` and `github_oauth_routes.js` read the GitHub App
+client ID and callback binding directly even though `github_app_connection.js`
+already owns app/OAuth validation and exchange. `github_tools.js` also read the
+app slug directly. This left connection policy sensitive to changes in three
+separate modules.
+
+**Change:** the connection owner now provides a validated OAuth client
+projection containing only the public client ID and callback URL, plus a
+validated public app slug. The client secret, app private key, and token
+encryption key remain inside `github_app_connection.js`. The Worker
+architecture check rejects raw GitHub App binding reads outside that owner.
+An explicit test confirms the public projection contains no secret material.
+
+**Validation:** the full Sites suite passes 256/256, including the new
+configuration projection test, the 89-module acyclic/reachable graph, build,
+artifact validation, and `git diff --check`. No provider call or external
+configuration changed.
+
+**Remote validation:** source commit `250451a5ee20353b8215b2bdddfaab5a615acfd9`
+is pushed to PR #72. Exact-head CI run 1193, Project bridge run 989, and
+Sites provider runtime run 732 all pass.
+
+## 2026-11-29 — A61: centralize provider-adapter configuration status
+
+**Finding:** the RunPod transport read adapter URL and proxy token bindings to
+distinguish missing setup from invalid setup, then separately delegated full
+configuration validation to the adapter client. This split the adapter
+configuration contract across two modules.
+
+**Change:** `provider_adapter_client.js` now returns a safe status projection
+(`not_configured`, `configured`, or `invalid`). The RunPod transport maps that
+projection to its existing public error codes, preserving the established
+missing-versus-invalid distinction. The architecture guard rejects direct
+provider-adapter binding reads outside the adapter client. A focused test
+covers the missing-proxy-secret error path.
+
+**Validation:** full Sites suite passes 256/256, including the configuration
+boundary guard and RunPod provider tests; the Worker graph remains acyclic
+across 89 runtime modules. No provider calls or external configuration changes.

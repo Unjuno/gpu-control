@@ -302,6 +302,20 @@ acceptance.
   ordering while retaining its existing ASCII-escaped fingerprint bytes.
   Local Worker, Modal, Python-core, and full Sites checks pass. Exact-head CI
   1191, Project bridge 987, and Sites provider runtime 730 pass.
+- **A60 — Keep GitHub App bindings behind one configuration owner:** completed
+  in source. MCP OAuth and the shared GitHub callback now consume a checked,
+  secret-free OAuth client projection; GitHub tools consume a checked public
+  app slug. A Worker architecture rule rejects direct GitHub App binding reads
+  outside `github_app_connection.js`. The full Sites suite passes 256/256; the
+  89-module Worker graph, build, artifact validation, and `git diff --check`
+  pass. Exact-head CI 1193, Project bridge 989, and Sites provider runtime 732
+  pass.
+- **A61 — Keep provider-adapter bindings behind one configuration owner:**
+  completed locally. RunPod consumes a safe adapter status projection from
+  `provider_adapter_client.js`, preserving the existing missing-versus-invalid
+  error contract. A static architecture rule rejects raw adapter binding reads
+  outside that module. The full Sites suite passes 256/256 and the 89-module
+  Worker graph remains acyclic. Exact-head CI is pending.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations

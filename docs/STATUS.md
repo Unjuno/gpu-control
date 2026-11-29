@@ -4,12 +4,13 @@
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
   open, unmerged, and targets `main`. The latest source commit is
-  `58f900c27135ce1f876d67f24dbf20d56cfc183b` on
-  `codex/training-cleanup-reconcile`. Its exact-head CI run 1191, Project
-  bridge run 987, and Sites provider runtime run 730 all pass. The separate
-  documentation record commit does not change source code or runtime behavior.
+  `6418301` on `codex/training-cleanup-reconcile`. Its exact-head checks are
+  pending. The immediately preceding source commit `250451a5ee20353b8215b2bdddfaab5a615acfd9`
+  passed CI run 1193, Project bridge run 989, and Sites provider runtime run
+  732. The current source batch has 256/256 local Sites tests passing; its
+  Worker build and artifact validation also pass.
   GitHub MCP access is authenticated for this source-repository work.
-- **Source validation:** the current candidate reports 255/255 Sites tests,
+- **Source validation:** the current candidate reports 256/256 Sites tests,
   an 89-module acyclic/reachable Worker graph, D1 migration replay, Worker
   build, and artifact validation passing. A56 centralizes Modal CPU source and
   image identity. A55 splits the former 1,873-line Worker integration file
