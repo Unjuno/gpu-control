@@ -881,6 +881,10 @@ modules; the exact pushed head and CI are recorded in the progress log.
   receives a fresh database. The focused file passes 3/3, all 249 Sites tests
   pass, the 86-module Worker graph is acyclic, D1 migration replay/build/artifact
   validation pass, and the fixture stays outside Worker packaging.
+- **Progress (2026-11-29):** refreshed `repository-map.md` after A47 so its
+  candidate reference and measured test file sizes match the current PR #72
+  source snapshot. The map continues to distinguish source structure from
+  release and hosted behavior.
 - **Progress (2026-11-29):** the helper now also owns the exact Site-owner
   `tools/call` construction for capabilities, malformed-input and artifact
   integration cases. Six Worker test files share the contract. OAuth bearer

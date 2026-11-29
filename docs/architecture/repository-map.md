@@ -1,22 +1,24 @@
 # Repository architecture map
 
 **Snapshot:** 2026-11-29 (Asia/Tokyo)
-**Source and release checkpoint:** PR #70 source and release evidence are
-maintained in [Project status](../STATUS.md); that file is authoritative for
-the changing PR head, CI, review, deployment, and provider acceptance. This map
-describes module ownership and architecture, not release readiness.
+**Source and release checkpoint:** PR #72 is the current candidate. Its
+changing head, CI, review, deployment, and provider acceptance are maintained
+in [Project status](../STATUS.md), which is authoritative for release state.
+This map describes module ownership and architecture, not release readiness.
 
 The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Measured in the 2026-11-29 A36 source batch:** the Sites Worker graph is
-acyclic across 86 runtime modules. `worker/index.js` is 147 lines and
-`worker/mcp_tool_dispatch.js` is 113 lines; owner-selected training
+**Measured in the 2026-11-29 A47 source batch at `ca96386`:** the Sites Worker
+graph is acyclic across 86 runtime modules. `worker/index.js` is 147 lines and
+`worker/mcp_tool_dispatch.js` is 113 lines. Owner-selected training
 registration coverage is isolated in
-`worker/training_registration.integration.test.js` (713 lines).
-`worker/index.test.js` is 1,897 lines. This map measures source structure only;
-it does not establish release or hosted-client behavior.
+`worker/training_registration.integration.test.js` (639 lines); its reusable
+SQLite/D1 and MCP fixture is outside the Worker runtime at
+`test-support/training_registration_fixture.js` (107 lines). The broad
+`worker/index.test.js` remains 1,903 lines. This map measures source structure
+only; it does not establish release or hosted-client behavior.
 
 The A44 architecture guard and package builder share one check requiring every
 runtime module to be reachable from `worker/index.js`; the current 86-module

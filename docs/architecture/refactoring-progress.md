@@ -69,6 +69,21 @@ migration replay, Worker build, artifact validation, and `git diff --check`
 pass. No runtime behavior, provider state, credentials, admission, budgets or
 deployment changed. This is a local candidate until committed and pushed.
 
+## 2026-11-29 — A48: refresh measured architecture snapshot after A47
+
+**Finding:** `repository-map.md` still reported A36 line counts for the
+training registration and broad Worker integration test, and still pointed at
+PR #70 as the current source/release checkpoint. Those measurements no longer
+described the A47 source candidate or current PR #72.
+
+**Change:** refreshed the map's candidate reference and measured test/module
+structure from the A47 source batch. Kept the map's scope explicit: line counts
+describe source shape and do not prove deployment or runtime acceptance.
+
+**Validation:** compared each recorded line count with `wc -l` on the same
+checkout and confirmed the Worker runtime count remains 86. Documentation-only;
+no application code or runtime state changed.
+
 ## 2026-11-29 — A44: give Worker reachability one contract owner
 
 **Finding:** packaging and the graph fixture separately compared the runtime
