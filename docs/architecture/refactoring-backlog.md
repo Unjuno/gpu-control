@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A71 — Remove the unused RunPod readiness facade:** completed in the
+  current source batch. After capability projection and provider construction
+  moved to `inspectRunpodConfiguration`, no production caller used
+  `runpodConfigured`; its tests now assert the owning configuration result
+  directly.
 - **A70 — Configuration ownership checks cover common access syntax:**
   completed in the current source batch. The Worker architecture guard now
   rejects protected bindings read through dot access, optional chaining,

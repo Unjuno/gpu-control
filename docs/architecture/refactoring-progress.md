@@ -53,6 +53,26 @@ Source commit `6369d343c80213ed0ce981910cec5b23be5cb18e` is pushed to PR #72;
 its exact-head CI run `46261732897`, Project bridge run `46261732869`, and
 Sites provider runtime run `46261732992` all pass.
 
+## 2026-11-29 — A71: remove the unused RunPod readiness facade
+
+**Finding:** after A69 made `inspectRunpodConfiguration` the shared readiness
+and transport authority, the exported `runpodConfigured` boolean wrapper had
+no production caller. Keeping it created a second internal projection that
+could drift from the structured configuration result.
+
+**Change:** removed the unused wrapper and migrated its tests to assert the
+configuration owner's `configuration`/`blocker` result directly. The public
+MCP response and provider errors remain unchanged. ADR 0023 now records this
+cleanup.
+
+**Validation:** focused RunPod tests pass 12/12; all 264 Sites tests pass; the
+Worker architecture guard and 90-module graph pass; D1 migration replay,
+Worker build, artifact validation, and `git diff --check` pass. Repository-wide
+search confirms no production caller remains, and independent read-only review
+found no concrete regression. Source commit
+`b2f0908a745e76ded5f26c928bed10ce8e2cb73c` is pushed to PR #72; its
+exact-head checks are pending. No provider or account action occurred.
+
 ## 2026-11-29 — A57: share canonical bytes for signed Gateway authorizations
 
 **Finding:** the paid-execution and provider-credit authorization bridges

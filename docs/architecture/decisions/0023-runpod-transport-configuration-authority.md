@@ -24,8 +24,9 @@ selected transport could not be constructed.
 3. Capability projection and `RunpodV2Client` consume the parsed outcome.
    The client preserves existing `RUNPOD_RELAY_NOT_CONFIGURED` and
    `RUNPOD_RELAY_INVALID` errors. `readRunpodConfiguration` remains as a
-   compatibility projection for plan and lifecycle code that needs only the
-   validated profile.
+   focused projection for plan and lifecycle code that needs only the
+   validated profile. The former `runpodConfigured` boolean wrapper was
+   removed after its production callers migrated to the parsed result.
 4. The Worker architecture guard confines the relay selector to this module.
 
 ## Consequences
@@ -34,6 +35,8 @@ selected transport could not be constructed.
 - Operators can keep a direct key present without it silently overriding an
   explicit relay choice.
 - Existing plan/lifecycle imports and public error codes remain stable.
+- There is one readiness representation for capability and client decisions;
+  callers needing the full outcome do not re-wrap it as a boolean.
 
 ## Revisit when
 

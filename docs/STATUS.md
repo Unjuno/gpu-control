@@ -4,7 +4,7 @@
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
   open, unmerged, and targets `main`. The latest source commit is
-  `6369d343c80213ed0ce981910cec5b23be5cb18e` on
+  `b2f0908a745e76ded5f26c928bed10ce8e2cb73c` on
   `codex/training-cleanup-reconcile`. The local root Python suite
   passes 645 with one skipped and five subtests; Gateway tests pass 576 with
   26 skipped; Sites tests pass 264/264. A68 exact-head checks pass: CI run
@@ -14,7 +14,7 @@
   Sites provider runtime run `46261212454`; A70 source commit
   `6369d343c80213ed0ce981910cec5b23be5cb18e` passes exact-head CI run
   `46261732897`, Project bridge run `46261732869`, and Sites provider runtime
-  run `46261732992`.
+  run `46261732992`; A71 exact-head checks are pending.
   Previous source commit
   `64183011c14203808a0346437ce1252e04185ed3` also passed all seven checks:
   CI run `46253032189` (five jobs), Project bridge run `46253032085`, and
@@ -41,7 +41,9 @@
   puts Google Colab token-encryption readiness behind its connection owner;
   A69 makes RunPod's selected transport and readiness one configuration result;
   A70 extends configuration-boundary checks to dot, optional-chain, bracket,
-  and direct-destructuring access.
+  and direct-destructuring access; A71 removes the now-unused RunPod readiness
+  wrapper. A70 exact-head checks pass: CI `46261842535`, Project bridge
+  `46261842520`, and Sites provider runtime `46261842545`.
   Read-only independent reviews of A65 through A69 found no concrete
   regressions in those batches. A68's Codex Security diff-scan setup could not
   resolve the linked worktree, so no scan was created. The Codex Security diff
