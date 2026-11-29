@@ -278,8 +278,8 @@ acceptance.
   fingerprint. Planning, capability projection, provider health, submission,
   and result verification consume that profile; a static architecture check
   prevents direct environment reads from returning. Existing external plan and
-  result contracts are unchanged. Local validation passed; exact-head CI is
-  pending.
+  result contracts are unchanged. Exact-head CI, Project bridge, and Sites
+  provider runtime workflows pass on the current PR head.
 - **A57 — Share canonical bytes for signed Gateway authorizations:** completed
   in source. Paid-execution and provider-credit envelopes now use
   `gpu_control.canonical_json` after retaining each domain's strict scalar and
@@ -294,6 +294,14 @@ acceptance.
   Gateway plan fingerprints and service request hashes consume the raw-hex
   form, preserving persisted formats. A static guard prevents duplicate JSON
   or SHA-256 logic from returning.
+- **A59 — Make canonical object-key ordering consistent across runtimes:**
+  completed in source. JavaScript's default UTF-16 key sort disagreed with
+  Python's Unicode code-point order for supplementary-plane property names.
+  The Worker now uses code-point ordering, and the shared Worker/Modal byte
+  vectors cover the U+E000/U+10000 boundary. Python core verifies the same
+  ordering while retaining its existing ASCII-escaped fingerprint bytes.
+  Local Worker, Modal, Python-core, and full Sites checks pass. Exact-head CI
+  1191, Project bridge 987, and Sites provider runtime 730 pass.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations

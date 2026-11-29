@@ -144,10 +144,15 @@ plan fingerprints and service request hashes; the namespaced core form remains
 `sha256:<hex>`. Gateway's paid-execution and provider-credit signed envelopes
 also use the core JSON encoder after enforcing their own domain-specific
 flat-scalar and size constraints. Their signature formats and errors remain
-in the Gateway authorization boundary. The Sites Worker has a separate
-`canonical_json.js` because it runs in a different runtime; cross-runtime byte
-compatibility fixtures are still needed at persisted-contract boundaries
-rather than importing Python code into the Worker.
+in the Gateway authorization boundary. The Sites Worker and Modal adapter keep
+runtime-local canonical encoders but share byte-for-byte vectors for their
+signed HTTP contract. Object keys use Unicode code-point order in both
+runtimes; the Worker comparator and shared fixture cover the case where
+JavaScript's default UTF-16 order differed from Python. Python core uses the
+same key order but retains ASCII escaping for persisted fingerprint
+compatibility. Other persisted cross-runtime contracts need their own fixtures
+before claiming byte compatibility; Python core fingerprints are not
+implicitly shared with Sites.
 
 The intended product flow is Sites-first. The Gateway links above represent a
 separately maintained local-compatibility source tree, not proof it is deployed

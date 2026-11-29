@@ -4708,3 +4708,29 @@ pass; migration replay, Worker build, artifact validation, and
 **Remote validation:** committed as `a261b2534b6f756f85f15061c97ce31f37ade90c`
 and pushed to PR #72. Exact-head CI run 1170 and Project bridge run 966 both
 passed. Live service readiness was not rechecked.
+
+## 2026-11-29 — A59: align canonical JSON key ordering across runtimes
+
+**Finding:** Worker `Object.keys(...).sort()` compares UTF-16 code units while
+the Python Modal and core encoders sort Unicode code points. Existing shared
+vectors used ASCII object keys, so they did not expose divergent signed bytes
+for a supplementary-plane property name.
+
+**Change:** the Worker canonical encoder now compares Unicode code points. The
+shared Worker/Modal byte-vector corpus includes U+E000 and U+10000 in the same
+object and fixes the expected code-point order. Python core tests consume the
+same vector's `canonical_keys` while retaining its compatibility-preserving
+ASCII-escaped fingerprint bytes. ADR 0016 records the distinct byte and key
+ordering contracts; no runtime implementations were merged across packages.
+
+**Validation:** the full Sites suite passes 255/255, including the 89-module
+acyclic/reachable Worker graph and exact Worker/Modal vector comparison. Python
+core canonical tests pass 6/6, Modal provider-adapter core tests pass 15/15,
+and `git diff --check` passes. No provider call or external configuration
+changed.
+
+**Remote validation:** source commit `58f900c27135ce1f876d67f24dbf20d56cfc183b`
+is pushed to PR #72. Exact-head CI run 1191, Project bridge 987, and Sites
+provider runtime 730 pass. Independent security review was not performed for
+this batch; the previous A57 scan attempt did not create a review, so it
+remains outstanding and is not reported as a clean scan.

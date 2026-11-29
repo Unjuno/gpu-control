@@ -3,13 +3,12 @@
 ## Current source and live status — 2026-11-29
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
-  open, unmerged, and targets `main`. The latest observed PR head is
-  `8bdb550b44f4f652bebf1cf744fc85f3f453b638` on
-  `codex/training-cleanup-reconcile`. Exact-head CI run 1189, Project bridge
-  run 985, and Sites provider runtime run 728 all pass. The previous documented
-  source head `c519927ca7cab010732dc6faeb3627171c35ca82` passed the same three
-  workflows (CI run 1187, Project bridge run 983, and provider runtime run
-  726). GitHub MCP access is authenticated for this source-repository work.
+  open, unmerged, and targets `main`. The latest source commit is
+  `58f900c27135ce1f876d67f24dbf20d56cfc183b` on
+  `codex/training-cleanup-reconcile`. Its exact-head CI run 1191, Project
+  bridge run 987, and Sites provider runtime run 730 all pass. The separate
+  documentation record commit does not change source code or runtime behavior.
+  GitHub MCP access is authenticated for this source-repository work.
 - **Source validation:** the current candidate reports 255/255 Sites tests,
   an 89-module acyclic/reachable Worker graph, D1 migration replay, Worker
   build, and artifact validation passing. A56 centralizes Modal CPU source and
@@ -17,9 +16,11 @@
   into five contract suites without changing runtime behavior. Recent batches
   normalize SQLite/D1 test setup around the shared migration-backed fixture
   and enforce a single owner for direct SQLite setup.
-- **Architecture review:** A57 consolidates signed Gateway envelope encoding
-  and A58 consolidates Gateway digests on the same Python core canonical JSON
-  implementation. Their 126 focused tests and all three exact-head GitHub
+- **Architecture review:** A57 consolidates signed Gateway envelope encoding,
+  A58 centralizes Gateway digests, and A59 aligns Unicode object-key ordering
+  for Worker/Modal signed bytes. A59 adds code-point ordering vectors and
+  preserves Python core's existing fingerprint escaping. The source commit's
+  255 Sites tests, focused Python/Modal tests, and all three exact-head GitHub
   workflows pass. The Codex Security diff scanner could not resolve the linked
   worktree and did not create a scan; independent review remains outstanding.
   Do not treat this as a no-findings security review.
