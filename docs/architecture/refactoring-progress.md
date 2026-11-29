@@ -4923,6 +4923,34 @@ graph is acyclic and reachable across 90 runtime modules; D1 migration replay,
 Worker build, artifact validation, and `git diff --check` pass. A validation
 attempt run concurrently with build briefly observed the build's directory
 replacement; rerunning validation after build completed passed. Source commit
-`85a0f67e7b0047ba9417d3d7035caf4037eaf987` is pushed to PR #72. Independent
-review and exact-head remote checks are pending. No experiments, credential or
-provider changes, migrations against hosted data, or deployment occurred.
+`85a0f67e7b0047ba9417d3d7035caf4037eaf987` is pushed to PR #72. Read-only
+independent review found no concrete regression. The containing PR head
+`ca4f5cc72f5f5384b69e7ff22716e2344be91b15` passed exact-head CI run
+`46259617755`, Project bridge run `46259617753`, and Sites provider runtime run
+`46259617737`. No experiments, credential or provider changes, migrations
+against hosted data, or deployment occurred.
+
+## 2026-11-29 — A68: centralize Colab token-encryption readiness
+
+**Finding:** Colab OAuth setup checked only that the token-encryption binding
+was nonempty, and the callback checked only OAuth client settings. The
+connection owner already had the exact 256-bit key validator, so route-local
+checks duplicated and weakened configuration readiness.
+
+**Change:** setup and callback both use
+`googleColabConnectionConfigured(env)`. Misconfigured OAuth or encryption
+settings now fail before D1 access. A focused test covers both routes; the
+Worker architecture guard confines direct reads of
+`GOOGLE_COLAB_TOKEN_ENCRYPTION_KEY` to `google_colab_connection.js`. ADR 0022
+records the owner and route semantics.
+
+**Validation:** the full Sites suite passes 263/263; the Worker dependency
+graph is acyclic and reachable across 90 runtime modules; D1 migration replay,
+Worker build, artifact validation, and `git diff --check` pass. Independent
+read-only review found no concrete regression. The Codex Security diff scan
+could not start because the tool did not resolve this linked worktree; no
+security scan result is claimed. Source commit
+`56bdbc6a37aaf5fbedb0f9c2c7430c9303965f5` is pushed to PR #72 and exact-head
+checks pass: CI run `46260340394`, Project bridge run `46260340401`, and Sites
+provider runtime run `46260340478`. No provider call, credential operation, hosted data
+mutation, or deployment occurred.

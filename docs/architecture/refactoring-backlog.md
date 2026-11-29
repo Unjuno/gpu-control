@@ -383,7 +383,22 @@ acceptance.
   Root tests pass 645 with one skipped and five subtests; Gateway tests pass
   576 with 26 skipped; Sites tests pass 262/262. The Worker graph is acyclic
   and reachable across 90 modules; migration replay, build, and artifact
-  validation pass. Independent review and exact-head CI are pending.
+  validation pass. Read-only independent review found no concrete regression.
+  PR head `ca4f5cc72f5f5384b69e7ff22716e2344be91b15` passed exact-head CI run
+  `46259617755`, Project bridge run `46259617753`, and Sites provider runtime
+  run `46259617737`.
+- **A68 — Give Google Colab encryption readiness one owner:** completed in
+  source commit `56bdbc6`. Both OAuth setup and callback routes now use
+  `googleColabConnectionConfigured`, which validates the OAuth callback and
+  exact 256-bit token-encryption key. Neither route reads the key directly.
+  The Worker architecture guard prevents future raw reads outside
+  `google_colab_connection.js`; a route test verifies malformed key settings
+  fail before D1 access. The full Sites suite passes 263/263; its 90-module
+  graph, D1 migration replay, build, artifact validation, and diff check pass.
+  Independent read-only review found no concrete regression. Exact-head checks
+  pass: CI run `46260340394`, Project bridge run `46260340401`, and Sites
+  provider runtime run `46260340478`. The Codex Security scanner could not start
+  because the linked worktree was unresolved.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations

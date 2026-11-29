@@ -4,18 +4,19 @@
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
   open, unmerged, and targets `main`. The latest source commit is
-  `85a0f67e7b0047ba9417d3d7035caf4037eaf987` on
+  `56bdbc6a37aaf5fbedb0f9c2c7430c9303965f5f` on
   `codex/training-cleanup-reconcile`. The local root Python suite
   passes 645 with one skipped and five subtests; Gateway tests pass 576 with
-  26 skipped; Sites tests pass 262/262. This latest push is awaiting exact-head
-  CI. Previous source commit
+  26 skipped; Sites tests pass 263/263. A68 exact-head checks pass: CI run
+  `46260340394`, Project bridge run `46260340401`, and Sites provider runtime
+  run `46260340478`. Previous source commit
   `64183011c14203808a0346437ce1252e04185ed3` also passed all seven checks:
   CI run `46253032189` (five jobs), Project bridge run `46253032085`, and
   Sites provider runtime run `46253032072`.
   GitHub MCP access is authenticated for this source-repository work.
 - **Source validation:** the current source includes 645 passing root Python
   tests (one skipped, five subtests), 576 passing Gateway tests (26 skipped),
-  and 262 passing Sites tests. The 90-module Worker graph is acyclic and
+  and 263 passing Sites tests. The 90-module Worker graph is acyclic and
   reachable; D1 migration replay, Worker build, and artifact validation pass.
   A56 centralizes Modal CPU source and
   image identity. A55 splits the former 1,873-line Worker integration file
@@ -30,10 +31,12 @@
   centralizes lowercase-hex syntax; A64 aligns schema and runtime end-of-input
   checks; A65 centralizes R2 binding capability checks in the artifact owner;
   A66 centralizes Python control-plane lowercase-hex syntax; A67 shares
-  cross-runtime vectors against production Worker and Gateway contracts.
-  Read-only independent reviews of A65 and A66 found no concrete regressions
-  in those batches. A67 has not had an independent review. The Codex Security
-  diff scanner could not resolve the linked
+  cross-runtime vectors against production Worker and Gateway contracts; A68
+  puts Google Colab token-encryption readiness behind its connection owner.
+  Read-only independent reviews of A65 through A68 found no concrete
+  regressions in those batches. A68's Codex Security diff-scan setup could not
+  resolve the linked worktree, so no scan was created. The Codex Security diff
+  scanner could not resolve the linked
   worktree and did not create a scan; a full-PR security review remains
   outstanding. Do not treat batch reviews as a full-PR no-findings security
   review.
