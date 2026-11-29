@@ -234,6 +234,17 @@ const rawResponseReaders = workerFiles.filter((file) =>
 assert.deepEqual(rawResponseReaders, [],
   "External HTTP response streams must use http_response_body.js for bounded byte collection");
 
+const boundedJsonObjectReaders = new Set([
+  join(workerRoot, "provider_adapter_client.js"),
+  join(workerRoot, "runpod_provider.js"),
+  join(workerRoot, "modal_http_client.js"),
+]);
+const duplicateBoundedJsonObjectDecoders = workerFiles.filter((file) =>
+  boundedJsonObjectReaders.has(file) && /new TextDecoder\(["']utf-8["'],\s*\{\s*fatal:\s*true\s*\}\)\.decode\(bytes\)/
+    .test(readFileSync(file, "utf8")));
+assert.deepEqual(duplicateBoundedJsonObjectDecoders, [],
+  "Provider adapter, RunPod, and Modal JSON object responses must use readBoundedJsonObject");
+
 const trainingUseCases = new Set(["training_preview.js", "training_prepare.js", "training_submit.js"]);
 const forbiddenTrainingDependencies = new Map([
   ["training_preview.js", new Set(["training_prepare.js", "training_submit.js"])],

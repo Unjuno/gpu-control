@@ -1,6 +1,6 @@
 import { callProviderAdapterTool } from "./provider_adapter_client.js";
 import { inspectRunpodConfiguration, readRunpodApiKey } from "./runpod_configuration.js";
-import { readBoundedResponseBytes } from "./http_response_body.js";
+import { readBoundedJsonObject } from "./http_response_body.js";
 import { isValidOwnerId } from "./owner_identity.js";
 import { isLowercaseHex } from "./hex.js";
 
@@ -36,12 +36,12 @@ function boundedRetryAfter(response) {
   return Number.isSafeInteger(value) && value >= 1 && value <= 300 ? value : null;
 }
 async function readBoundedJson(response, signal = null) {
-  let bytes;
   try {
-    bytes = await readBoundedResponseBytes(response, {
+    return await readBoundedJsonObject(response, {
       maxBytes: MAX_JSON_BYTES,
       tooLargeCode: "RUNPOD_RESPONSE_TOO_LARGE",
       missingBodyCode: "RUNPOD_INVALID_RESPONSE",
+      invalidJsonCode: "RUNPOD_INVALID_RESPONSE",
       signal,
     });
   } catch (error) {
@@ -51,9 +51,6 @@ async function readBoundedJson(response, signal = null) {
     }
     throw error;
   }
-  try { const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("shape"); return value;
-  } catch { throw new RunpodProviderError("RUNPOD_INVALID_RESPONSE", response.status); }
 }
 function mapHttpError(status) {
   if (status === 400 || status === 422) return "RUNPOD_REQUEST_REJECTED";

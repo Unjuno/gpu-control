@@ -1,6 +1,6 @@
 import { WORKLOADS } from "./workload_registry.js";
 import { MODAL_MAX_RUNTIME_SECONDS } from "./modal_cpu_policy.js";
-import { readBoundedResponseBytes } from "./http_response_body.js";
+import { readBoundedJsonObject } from "./http_response_body.js";
 import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
 import { runArtifactStorageAvailable } from "./run_artifacts.js";
 
@@ -47,15 +47,13 @@ export async function modalRequest(env, path, payload, { method = "POST", body =
       if (response.status >= 500 && response.status <= 599) throw new Error("MODAL_PROVIDER_HTTP_5XX");
       throw new Error("MODAL_PROVIDER_REQUEST_FAILED");
     }
-    const bytes = await readBoundedResponseBytes(response, {
+    return await readBoundedJsonObject(response, {
       maxBytes: MODAL_MAX_RESPONSE_BYTES,
       tooLargeCode: "MODAL_PROVIDER_RESPONSE_TOO_LARGE",
       missingBodyCode: "MODAL_PROVIDER_INVALID_RESPONSE",
+      invalidJsonCode: "MODAL_PROVIDER_INVALID_RESPONSE",
       cancelDeclaredOversize: true,
     });
-    const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("MODAL_PROVIDER_INVALID_RESPONSE");
-    return value;
   } catch (error) {
     if (error?.name === "AbortError") throw new Error("MODAL_PROVIDER_TIMEOUT");
     throw error;

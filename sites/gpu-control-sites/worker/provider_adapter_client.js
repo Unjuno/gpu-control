@@ -1,5 +1,5 @@
 import { canonicalJson } from "./canonical_json.js";
-import { readBoundedResponseBytes } from "./http_response_body.js";
+import { readBoundedJsonObject } from "./http_response_body.js";
 import { secureRandomHex } from "./secure_random.js";
 import { encodeHex } from "./hex.js";
 import { isValidOwnerId } from "./owner_identity.js";
@@ -56,16 +56,12 @@ async function signature(payload, encodedKey) {
 }
 
 async function boundedJson(response) {
-  const bytes = await readBoundedResponseBytes(response, {
+  return readBoundedJsonObject(response, {
     maxBytes: MAX_RESPONSE_BYTES,
     tooLargeCode: "GATEWAY_DELEGATION_RESPONSE_TOO_LARGE",
     missingBodyCode: "GATEWAY_DELEGATION_INVALID_RESPONSE",
+    invalidJsonCode: "GATEWAY_DELEGATION_INVALID_RESPONSE",
   });
-  let result;
-  try { result = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
-  catch { throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE"); }
-  if (!result || typeof result !== "object" || Array.isArray(result)) throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
-  return result;
 }
 
 export function providerAdapterConfigured(env) {

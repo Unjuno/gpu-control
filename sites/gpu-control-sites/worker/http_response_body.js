@@ -59,3 +59,18 @@ export async function readBoundedResponseBytes(response, {
   }
   return bytes;
 }
+
+/** Read a bounded HTTP response as a UTF-8 JSON object. */
+export async function readBoundedJsonObject(response, {
+  invalidJsonCode,
+  ...bodyOptions
+}) {
+  const bytes = await readBoundedResponseBytes(response, bodyOptions);
+  try {
+    const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("shape");
+    return value;
+  } catch {
+    throw new Error(invalidJsonCode);
+  }
+}
