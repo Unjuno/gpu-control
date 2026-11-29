@@ -68,6 +68,16 @@ const platformIdentitySources = workerFiles.filter((file) =>
 assert.deepEqual(platformIdentitySources, [],
   "ChatGPT platform identity and owner allowlist may only be interpreted by mcp_request_auth.js");
 
+// The GitHub App connection module owns its provider, OAuth, and token-storage
+// settings. Other routes consume checked projections instead of re-reading
+// raw bindings, so app credentials stay inside the connection boundary.
+const githubAppConfigurationBoundary = join(workerRoot, "github_app_connection.js");
+const githubAppConfigurationSources = modulesReadingBindingsOutside(githubAppConfigurationBoundary,
+  ["GITHUB_APP_ID", "GITHUB_APP_SLUG", "GITHUB_APP_PRIVATE_KEY", "GITHUB_APP_CLIENT_ID",
+    "GITHUB_APP_CLIENT_SECRET", "GITHUB_APP_OAUTH_CALLBACK_URL", "GITHUB_APP_TOKEN_ENCRYPTION_KEY"]);
+assert.deepEqual(githubAppConfigurationSources, [],
+  "GitHub App configuration bindings may only be read by github_app_connection.js");
+
 // The browser's exact-plan confirmation is one HTTP/security boundary. Keep
 // challenge issuance and consumption out of the transport composition root.
 const trainingAuthorizationBoundary = join(workerRoot, "training_authorization_routes.js");

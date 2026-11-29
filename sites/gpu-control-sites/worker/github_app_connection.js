@@ -84,6 +84,17 @@ export function githubAppOAuthConfigured(env) {
   } catch { return false; }
 }
 
+/** Return only the public values needed to start or verify the OAuth redirect. */
+export function githubAppOAuthClientSettings(env) {
+  if (!githubAppOAuthConfigured(env)) return null;
+  return { clientId: env.GITHUB_APP_CLIENT_ID, callbackUrl: env.GITHUB_APP_OAUTH_CALLBACK_URL };
+}
+
+/** Return the public app slug only after the full app identity is valid. */
+export function githubAppSlug(env) {
+  return githubAppConfigured(env) ? env.GITHUB_APP_SLUG : null;
+}
+
 export function githubAppTokenStorageConfigured(env) {
   try { return fromBase64Url(env?.GITHUB_APP_TOKEN_ENCRYPTION_KEY, "invalid").length === 32; }
   catch { return false; }

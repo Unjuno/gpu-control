@@ -1,4 +1,4 @@
-import { githubAppOAuthConfigured, readGithubOAuthIdentity } from "./github_app_connection.js";
+import { githubAppOAuthClientSettings, readGithubOAuthIdentity } from "./github_app_connection.js";
 import { sha256Bytes, sha256Hex as sha256 } from "./sha256.js";
 import { encodeBase64Url } from "./base64url.js";
 import { secureRandomBase64Url, secureRandomHex } from "./secure_random.js";
@@ -183,7 +183,8 @@ export async function createMcpOAuthConsent(db, params, origin, remoteAddress,
 }
 
 export async function beginMcpOAuthGitHubLogin(db, csrf, env, now = Math.floor(Date.now() / 1000)) {
-  if (!db || !githubAppOAuthConfigured(env) || typeof csrf !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(csrf) ||
+  const githubOAuth = githubAppOAuthClientSettings(env);
+  if (!db || !githubOAuth || typeof csrf !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(csrf) ||
       !Number.isSafeInteger(now)) throw new Error("MCP_OAUTH_LOGIN_NOT_CONFIGURED");
   const consentHash = await sha256(csrf);
   const request = await db.prepare(`SELECT client_id, redirect_uri, client_state, code_challenge, scope, resource
@@ -199,8 +200,8 @@ export async function beginMcpOAuthGitHubLogin(db, csrf, env, now = Math.floor(D
     .bind(githubStateHash, consentHash, now).first();
   if (!claimed) throw new Error("MCP_OAUTH_AUTHORIZATION_REQUEST_REPLAYED");
   const authorizationUrl = new URL("https://github.com/login/oauth/authorize");
-  authorizationUrl.searchParams.set("client_id", env.GITHUB_APP_CLIENT_ID);
-  authorizationUrl.searchParams.set("redirect_uri", env.GITHUB_APP_OAUTH_CALLBACK_URL);
+  authorizationUrl.searchParams.set("client_id", githubOAuth.clientId);
+  authorizationUrl.searchParams.set("redirect_uri", githubOAuth.callbackUrl);
   authorizationUrl.searchParams.set("state", githubState);
   authorizationUrl.searchParams.set("code_challenge", challenge);
   authorizationUrl.searchParams.set("code_challenge_method", "S256");

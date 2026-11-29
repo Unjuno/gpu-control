@@ -2,7 +2,7 @@ import {
   beginGithubInstallationOAuth,
   completeGithubInstallationOAuth,
   exchangeGithubOAuthCode,
-  githubAppOAuthConfigured,
+  githubAppOAuthClientSettings,
   githubAppTokenStorageConfigured,
   verifyGithubInstallation,
 } from "./github_app_connection.js";
@@ -30,7 +30,7 @@ function cookieValue(request, name) {
 export function createGithubOAuthRoutes({ htmlPage, escapeHtml }) {
   async function setup(request, env) {
     if (request.method !== "GET") return htmlPage("GitHub接続", "<p>このcallbackはGETのみ受け付けます。</p>", 405);
-    if (!env.DB || !githubAppOAuthConfigured(env) || !githubAppTokenStorageConfigured(env)) return htmlPage("GitHub接続を確認できません",
+    if (!env.DB || !githubAppOAuthClientSettings(env) || !githubAppTokenStorageConfigured(env)) return htmlPage("GitHub接続を確認できません",
       "<p>GPU Control側のGitHub App設定がまだ完了していません。</p>", 503);
     const url = new URL(request.url);
     const state = url.searchParams.get("state") || "";
@@ -51,10 +51,11 @@ export function createGithubOAuthRoutes({ htmlPage, escapeHtml }) {
 
   async function callback(request, env) {
     if (request.method !== "GET") return htmlPage("GitHub接続", "<p>このcallbackはGETのみ受け付けます。</p>", 405);
-    if (!env.DB || !githubAppOAuthConfigured(env) || !githubAppTokenStorageConfigured(env)) return htmlPage("GitHub接続を確認できません",
+    const githubOAuth = githubAppOAuthClientSettings(env);
+    if (!env.DB || !githubOAuth || !githubAppTokenStorageConfigured(env)) return htmlPage("GitHub接続を確認できません",
       "<p>GPU Control側のGitHub App設定がまだ完了していません。</p>", 503);
     const url = new URL(request.url);
-    const callbackUrl = new URL(env.GITHUB_APP_OAUTH_CALLBACK_URL);
+    const callbackUrl = new URL(githubOAuth.callbackUrl);
     if (`${url.origin}${url.pathname}` !== `${callbackUrl.origin}${callbackUrl.pathname}`) {
       return finish(htmlPage("GitHub接続を完了できません", "<p>接続先URLが設定と一致しません。</p>", 400));
     }
