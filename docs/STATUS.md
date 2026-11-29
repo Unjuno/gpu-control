@@ -4,9 +4,9 @@
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
   open, unmerged, and targets `main`. The latest source commit is
-  `431a731534612a8f31f9795262b1e6ad2ae082d4` on
+  `b4de05ae26e61b447e1569861bab8fe0582bdc6f` on
   `codex/training-cleanup-reconcile`. The local root Python suite
-  passes 645 with one skipped and five subtests; Gateway tests pass 576 with
+  passes 648 with one skipped and five subtests; Gateway tests pass 576 with
   26 skipped; Sites tests pass 264/264. A68 exact-head checks pass: CI run
   `46260340394`, Project bridge run `46260340401`, and Sites provider runtime
   run `46260340478`. PR documentation head `f2fcc51a64e50886418b3eb0363ce8625d4b09a6`
@@ -20,12 +20,15 @@
   `431a731534612a8f31f9795262b1e6ad2ae082d4` passes exact-head CI
   `46262459718`, Project bridge `46262459724`, and Sites provider runtime
   `46262459744`.
+  A73 source commit `b4de05ae26e61b447e1569861bab8fe0582bdc6f` passes
+  exact-head CI run `46263332844`, Project bridge run `46263332679`, and Sites
+  provider runtime run `46263332686`.
   Previous source commit
   `64183011c14203808a0346437ce1252e04185ed3` also passed all seven checks:
   CI run `46253032189` (five jobs), Project bridge run `46253032085`, and
   Sites provider runtime run `46253032072`.
   GitHub MCP access is authenticated for this source-repository work.
-- **Source validation:** the current source includes 645 passing root Python
+- **Source validation:** the current source includes 648 passing root Python
   tests (one skipped, five subtests), 576 passing Gateway tests (26 skipped),
   and 264 passing Sites tests. The 90-module Worker graph is acyclic and
   reachable; D1 migration replay, Worker build, and artifact validation pass.
@@ -48,7 +51,12 @@
   A70 extends configuration-boundary checks to dot, optional-chain, bracket,
   and direct-destructuring access; A71 removes the now-unused RunPod readiness
   wrapper; A72 reuses Modal CPU and RunPod configuration snapshots within a
-  Capabilities response. A70 exact-head checks pass: CI `46261842535`, Project bridge
+  Capabilities response; A73 moves `ProviderContractError` to its provider
+  contract owner, keeps the controller import compatible, and guards cycles
+  among explicit runtime imports in the reusable core (39 modules/136 edges,
+  excluding package initializers and type-only imports). A73 exact-head checks
+  pass: CI `46263332844`, Project bridge `46263332679`, Sites provider runtime
+  `46263332686`. A70 exact-head checks pass: CI `46261842535`, Project bridge
   `46261842520`, and Sites provider runtime `46261842545`.
   Read-only independent reviews of A65 through A69 found no concrete
   regressions in those batches. A68's Codex Security diff-scan setup could not

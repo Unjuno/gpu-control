@@ -5,6 +5,31 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A73: move provider contract error to its owner
+
+**Finding:** `ProviderContractError` described the provider adapter contract
+but lived in `providers/controller.py`. The lower-level finalization module
+imported this shared contract through orchestration, reversing the intended
+dependency direction.
+
+**Change:** moved the class definition to `providers/base.py`; the controller
+imports and re-exports the identical class object, preserving existing import
+paths and exception identity. Finalization now depends directly on the base
+contract. Added an AST-based package-boundary check that reports a concrete
+cycle among explicit runtime imports of reusable core implementation modules.
+The guard intentionally excludes `__init__.py` API aggregators and
+`TYPE_CHECKING` imports, and does not cover Gateway or dynamic imports. ADR
+0026 documents the owner and these limits.
+
+**Validation:** the full root Python suite passes 648 tests, with one skipped
+and five subtests passing; `PYTHONPATH=src` is required in this isolated
+worktree because the package is not installed into its virtual environment.
+The core implementation graph is acyclic under the guard's documented scope.
+Independent read-only review found no concrete regression; it did not run
+tests. Source commit `b4de05ae26e61b447e1569861bab8fe0582bdc6f` is pushed to
+PR #72; exact-head CI run `46263332844`, Project bridge run `46263332679`, and
+Sites provider runtime run `46263332686` all pass.
+
 ## 2026-11-29 — A69: make RunPod transport selection authoritative
 
 **Finding:** the configuration reader selected relay only when adapter

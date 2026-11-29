@@ -10,6 +10,16 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
+The reusable Python core now has a package-boundary check for cycles among
+explicit runtime imports of implementation modules. The check omits
+`__init__.py` API aggregators and `TYPE_CHECKING` imports, and does not cover
+Gateway or dynamic imports; see [ADR 0026](decisions/0026-python-provider-contract-error-owner.md).
+**Measured at source commit `b4de05a` (2026-11-29):** the reusable Python
+implementation graph contains 39 modules and 136 explicit runtime import
+edges, with no cycles under the guard's stated scope. `ProviderContractError`
+is owned by `gpu_control.providers.base`; the controller import remains a
+same-object compatibility path. This does not measure Gateway or package
+initializer import behavior.
 **Measured at source commit `56bdbc6` (2026-11-29):** the Sites Worker graph
 is acyclic across 90 runtime modules. `worker/index.js` is 143 lines and
 `worker/mcp_tool_dispatch.js` is 113 lines. The former 1,873-line

@@ -52,6 +52,14 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A73 — Put provider contract errors in the contract owner and guard core
+  import cycles:** completed in the current source batch. `providers/base.py`
+  owns `ProviderContractError`; `controller.py` re-exports the same object for
+  compatibility, and `finalization.py` imports from the contract owner. A
+  package-boundary test guards explicit runtime imports among reusable core
+  implementation modules. Its scope excludes `__init__.py` aggregators and
+  `TYPE_CHECKING` imports; Gateway is not yet covered by this Python graph
+  check.
 - **A72 — Reuse provider configuration snapshots in Capabilities:** completed
   in the current source batch. Modal CPU and RunPod configuration are parsed
   once per response and shared between route readiness and workload details.
