@@ -100,12 +100,13 @@
   --check` pass. Exact-head CI run 1166 and Project bridge run 962 passed.
   PR #72 remains open and unmerged. No runtime or external state changed;
   live service readiness was not rechecked.
-- The current RunPod fixture batch now uses the shared migration-backed D1
+- The latest RunPod fixture batch, `fbf79eb5e7aec07298c9a9ae723eb7d7262d603b`, uses the shared migration-backed D1
   adapter and keeps only lease-transition fault injection in a local
   decorator. All 13 RunPod lifecycle tests and all 253 Sites tests pass, along
   with migration replay, Worker build, artifact validation, and
-  `git diff --check`. It is not yet committed or remotely validated. No
-  runtime or external state changed.
+  `git diff --check`. Exact-head CI run 1168 and Project bridge run 964 passed.
+  PR #72 remains open and unmerged. No runtime or external state changed;
+  live service readiness was not rechecked.
 
 ## Earlier source/release checkpoint — 2026-11-29
 

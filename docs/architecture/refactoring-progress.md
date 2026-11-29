@@ -4518,3 +4518,7 @@ decorator around the shared transactional adapter.
 **Validation:** all 13 RunPod lifecycle tests and all 253 Sites tests pass;
 migration replay, Worker build, artifact validation, and `git diff --check`
 pass. No runtime or external state changed.
+
+**Remote validation:** committed as `fbf79eb5e7aec07298c9a9ae723eb7d7262d603b`
+and pushed to PR #72. Exact-head CI run 1168 and Project bridge run 964 both
+passed. Live service readiness was not rechecked.
