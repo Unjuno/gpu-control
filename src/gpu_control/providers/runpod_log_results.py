@@ -3,13 +3,13 @@ from __future__ import annotations
 import base64
 from dataclasses import dataclass
 import hashlib
-import json
 import math
 import re
 from types import MappingProxyType
 from typing import Any, Iterable, Mapping
 
 from ..completion import CompletionChallenge, CompletionEvidence, CompletionEvidenceError, verify_completion
+from ..json_object import JsonObjectError, load_json_object
 from ..lifecycle import JobState
 from .runpod_v2 import RunPodV2Error
 from ..hex import (
@@ -154,23 +154,16 @@ def _decode_marker(line: str, marker: str) -> bytes:
 
 
 def _json_object(raw: bytes, label: str) -> dict[str, Any]:
-    def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        value: dict[str, Any] = {}
-        for key, item in pairs:
-            if key in value:
-                raise RunPodV2Error(f"{label} marker contains duplicate field: {key}")
-            value[key] = item
-        return value
-
     try:
-        payload = json.loads(raw.decode("utf-8"), object_pairs_hook=reject_duplicate_keys)
-    except RunPodV2Error:
-        raise
-    except (UnicodeDecodeError, json.JSONDecodeError, ValueError, RecursionError) as exc:
-        raise RunPodV2Error(f"{label} marker is not valid bounded UTF-8 JSON") from exc
-    if not isinstance(payload, dict):
-        raise RunPodV2Error(f"{label} marker must contain a JSON object")
-    return payload
+        return load_json_object(raw, label)
+    except JsonObjectError as exc:
+        if exc.reason == "duplicate_field":
+            message = f"{label} marker contains duplicate field: {exc.field}"
+        elif exc.reason == "not_object":
+            message = f"{label} marker must contain a JSON object"
+        else:
+            message = f"{label} marker is not valid bounded UTF-8 JSON"
+        raise RunPodV2Error(message) from exc
 
 
 def _validated_process_exit_code(value: object) -> int:

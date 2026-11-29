@@ -16,6 +16,8 @@ JSON_OBJECT_CONTRACT_MODULES = {
     CORE_PACKAGE / "lifecycle.py",
     CORE_PACKAGE / "results.py",
     CORE_PACKAGE / "providers" / "finalization.py",
+    CORE_PACKAGE / "providers" / "runpod_log_results.py",
+    CORE_PACKAGE / "workload_contracts" / "orbitune_canary.py",
 }
 
 
@@ -215,7 +217,7 @@ def test_utc_timestamp_parsing_and_formatting_have_one_owner() -> None:
     )
 
 
-def test_persisted_control_json_object_loader_has_one_owner() -> None:
+def test_control_plane_json_object_loader_has_one_owner() -> None:
     direct_loads = []
     for path in sorted({JSON_OBJECT_OWNER, *JSON_OBJECT_CONTRACT_MODULES}):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
@@ -230,7 +232,7 @@ def test_persisted_control_json_object_loader_has_one_owner() -> None:
                 direct_loads.append(path.relative_to(REPOSITORY_ROOT))
 
     assert direct_loads == [JSON_OBJECT_OWNER.relative_to(REPOSITORY_ROOT)], (
-        "Persisted execution, lifecycle, result, and provider-capture JSON must "
+        "Persisted and authenticated provider-result JSON must "
         "use gpu_control.json_object; duplicate decoders found in:\n"
         + "\n".join(map(str, direct_loads))
     )

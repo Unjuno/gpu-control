@@ -8,6 +8,7 @@ import sys
 import pytest
 
 from gpu_control.completion import CompletionChallenge, execution_name_for, sign_completion
+from gpu_control import json_object
 from gpu_control.providers import runpod_log_results
 from gpu_control.providers.runpod_log_results import (
     COMPLETION_MARKER,
@@ -81,7 +82,7 @@ def test_json_recursion_error_is_normalized_on_every_supported_runtime(monkeypat
     def raise_recursion(*args, **kwargs):  # type: ignore[no-untyped-def]
         raise RecursionError("synthetic decoder recursion")
 
-    monkeypatch.setattr(runpod_log_results.json, "loads", raise_recursion)
+    monkeypatch.setattr(json_object.json, "loads", raise_recursion)
     with pytest.raises(RunPodV2Error, match="bounded UTF-8 JSON"):
         authenticate(RESULT_MARKER + "e30=", COMPLETION_MARKER + "e30=")
 

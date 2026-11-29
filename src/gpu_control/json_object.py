@@ -1,4 +1,4 @@
-"""Bounded JSON object decoding for persisted control-plane contracts."""
+"""Bounded JSON object decoding for control-plane and provider contracts."""
 
 from __future__ import annotations
 
@@ -8,6 +8,11 @@ from typing import Any
 
 class JsonObjectError(ValueError):
     """Raised when JSON cannot be decoded as an unambiguous object."""
+
+    def __init__(self, message: str, *, reason: str, field: str | None = None) -> None:
+        self.reason = reason
+        self.field = field
+        super().__init__(message)
 
 
 def load_json_object(
@@ -25,44 +30,69 @@ def load_json_object(
     error messages by translating ``JsonObjectError`` at their boundary.
     """
 
-    if not isinstance(value, str) or not value.strip():
-        raise JsonObjectError(f"{label} JSON is required")
-
-    if max_bytes is not None:
-        if len(value) > max_bytes:
+    if isinstance(value, bytes):
+        if max_bytes is not None and len(value) > max_bytes:
             raise JsonObjectError(
                 too_large_message
-                or f"{label} JSON exceeds maximum size {max_bytes} bytes"
+                or f"{label} JSON exceeds maximum size {max_bytes} bytes",
+                reason="too_large",
             )
         try:
-            encoded = value.encode("utf-8")
+            text = value.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise JsonObjectError(
+                invalid_utf8_message or f"{label} JSON must be valid UTF-8 text",
+                reason="invalid_utf8",
+            ) from exc
+    elif isinstance(value, str):
+        if not value.strip():
+            raise JsonObjectError(f"{label} JSON is required", reason="required")
+        text = value
+    else:
+        raise JsonObjectError(f"{label} JSON is required", reason="required")
+
+    if max_bytes is not None and isinstance(value, str):
+        if len(text) > max_bytes:
+            raise JsonObjectError(
+                too_large_message
+                or f"{label} JSON exceeds maximum size {max_bytes} bytes",
+                reason="too_large",
+            )
+        try:
+            encoded = text.encode("utf-8")
         except UnicodeEncodeError as exc:
             if invalid_utf8_message is None:
                 raise
-            raise JsonObjectError(invalid_utf8_message) from exc
+            raise JsonObjectError(invalid_utf8_message, reason="invalid_utf8") from exc
         if len(encoded) > max_bytes:
             raise JsonObjectError(
                 too_large_message
-                or f"{label} JSON exceeds maximum size {max_bytes} bytes"
+                or f"{label} JSON exceeds maximum size {max_bytes} bytes",
+                reason="too_large",
             )
 
     def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         result: dict[str, Any] = {}
         for key, item in pairs:
             if key in result:
-                raise JsonObjectError(f"{label} contains duplicate field: {key}")
+                raise JsonObjectError(
+                    f"{label} contains duplicate field: {key}",
+                    reason="duplicate_field",
+                    field=key,
+                )
             result[key] = item
         return result
 
     try:
-        payload = json.loads(value, object_pairs_hook=reject_duplicate_keys)
+        payload = json.loads(text, object_pairs_hook=reject_duplicate_keys)
     except JsonObjectError:
         raise
     except (TypeError, ValueError, RecursionError) as exc:
         raise JsonObjectError(
-            invalid_json_message or f"{label} must be valid JSON"
+            invalid_json_message or f"{label} must be valid JSON",
+            reason="invalid_json",
         ) from exc
 
     if not isinstance(payload, dict):
-        raise JsonObjectError(f"{label} must be a JSON object")
+        raise JsonObjectError(f"{label} must be a JSON object", reason="not_object")
     return payload
