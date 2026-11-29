@@ -33,6 +33,13 @@
   validation. Read-only Security Review found no actionable issue. At the
   refresh, PR #72 remained open and unmerged. No provider job, credential,
   budget, admission, hosted database, or deployment was changed.
+- The next A7 batch, `6e403c261ce1baf42c62bf53a0c93f71d8e9e721`, centralizes
+  byte-to-hex encoding in `worker/hex.js` and adds an ownership guard. Exact-head
+  CI run 1148 and Project bridge run 944 passed; local validation passed 253/253
+  Sites tests and the 88-module architecture check. Independent Security Review
+  found no remaining actionable issue. PR #72 remains open and unmerged. No
+  provider job, credential, budget, admission, hosted database, or deployment
+  was changed. Live service readiness was not rechecked.
 
 ## Earlier source/release checkpoint — 2026-11-29
 

@@ -4317,3 +4317,8 @@ acyclic across 88 runtime modules and has no unreachable module; random/hex
 ownership guards, registry freshness, Worker build, artifact validation, and
 `git diff --check` pass. No provider, account, credential, budget, admission,
 deployment or experiment state was changed.
+
+**Remote validation:** committed as `6e403c261ce1baf42c62bf53a0c93f71d8e9e721`
+and pushed to PR #72. Exact-head CI run 1148 and Project bridge run 944 both
+passed; PR #72 remained open and unmerged at the refresh. Live service readiness
+was not rechecked.
