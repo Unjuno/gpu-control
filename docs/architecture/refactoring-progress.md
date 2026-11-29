@@ -5,6 +5,29 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A57: share canonical bytes for signed Gateway authorizations
+
+**Finding:** the paid-execution and provider-credit authorization bridges
+contained separate copies of the same canonical JSON encoding. Because these
+bytes are signed, a serialization difference could make valid signatures
+incompatible or create a second interpretation of the signed payload.
+
+**Change:** both bridges now use `gpu_control.canonical_json` after their
+existing exact-dict, scalar-type, per-field, and total-byte validation. The
+bridge-specific exceptions and size ceilings remain local. Gateway CI now
+runs both signed-envelope contract suites, and the root canonical JSON test
+guards that each bridge calls the shared implementation.
+
+**Validation:** the focused Python suite passes 58 tests, including both
+signature verification suites and the architecture guard. Exact-head GitHub
+CI run 1187, Project bridge run 983, and Sites provider runtime run 726 all
+pass at source commit
+`c519927ca7cab010732dc6faeb3627171c35ca82`. A Codex Security diff scan was
+attempted but could not resolve the current linked worktree as a non-bare Git
+worktree with a resolvable HEAD; no scan was created and independent security
+review remains outstanding. No provider or external service was contacted by
+the code change.
+
 ## 2026-11-29 — A56: centralize Modal CPU source and image identity
 
 **Finding:** the same fixed Modal CPU repository, source SHA, registered image

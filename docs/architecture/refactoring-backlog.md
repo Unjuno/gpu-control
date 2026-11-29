@@ -280,6 +280,14 @@ acceptance.
   prevents direct environment reads from returning. Existing external plan and
   result contracts are unchanged. Local validation passed; exact-head CI is
   pending.
+- **A57 — Share canonical bytes for signed Gateway authorizations:** completed
+  in source. Paid-execution and provider-credit envelopes now use
+  `gpu_control.canonical_json` after retaining each domain's strict scalar and
+  size checks. The Gateway CI suite now executes both signed-envelope test
+  modules, and the root architecture test guards the shared implementation.
+  Existing signature bytes passed their contract tests. Codex Security's diff
+  scanner could not resolve this linked worktree, so independent security
+  review remains outstanding; see the progress log.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations

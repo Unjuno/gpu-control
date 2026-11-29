@@ -139,10 +139,13 @@ paths; the architecture check prevents local encoding copies.
 
 Python core plan, workload, capability, lifecycle, and result fingerprints use
 `src/gpu_control/canonical_json.py` as their single serialization/digest
-implementation. The Sites Worker has a separate `canonical_json.js` because it
-runs in a different runtime; cross-runtime byte compatibility fixtures are
-still needed at persisted-contract boundaries rather than importing Python
-code into the Worker.
+implementation. Gateway's paid-execution and provider-credit signed envelopes
+also use this authority after enforcing their own domain-specific flat-scalar
+and size constraints. Their signature formats and errors remain in the Gateway
+authorization boundary. The Sites Worker has a separate `canonical_json.js`
+because it runs in a different runtime; cross-runtime byte compatibility
+fixtures are still needed at persisted-contract boundaries rather than
+importing Python code into the Worker.
 
 The intended product flow is Sites-first. The Gateway links above represent a
 separately maintained local-compatibility source tree, not proof it is deployed

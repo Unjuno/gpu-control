@@ -4,12 +4,12 @@
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
   open, unmerged, and targets `main`. The latest observed PR head is
-  `1e37018623fbd6e5c50fa94a1f60463b20dc927d` on
-  `codex/training-cleanup-reconcile`. GitHub currently returns no exact-head
-  workflow runs or status checks for this head. The previous observed head
-  `5a22597073773e68cc366f68cfd2922cb416ebdc` passed all six checks (CI run
-  1183 and Project bridge run 979). GitHub MCP access is authenticated for
-  this source-repository work.
+  `c519927ca7cab010732dc6faeb3627171c35ca82` on
+  `codex/training-cleanup-reconcile`. Exact-head CI run 1187, Project bridge
+  run 983, and Sites provider runtime run 726 all pass. The previous documented
+  source head `5a22597073773e68cc366f68cfd2922cb416ebdc` also passed its six
+  checks (CI run 1183 and Project bridge run 979). GitHub MCP access is
+  authenticated for this source-repository work.
 - **Source validation:** the current candidate reports 255/255 Sites tests,
   an 89-module acyclic/reachable Worker graph, D1 migration replay, Worker
   build, and artifact validation passing. A56 centralizes Modal CPU source and
@@ -17,6 +17,12 @@
   into five contract suites without changing runtime behavior. Recent batches
   normalize SQLite/D1 test setup around the shared migration-backed fixture
   and enforce a single owner for direct SQLite setup.
+- **Architecture review:** A57 consolidates signed Gateway envelope encoding
+  on the Python core canonical JSON implementation. Its 58 focused local
+  tests and all three exact-head GitHub workflows pass. The Codex Security
+  diff scanner could not resolve the linked worktree and did not create a
+  scan; independent review of A57 remains outstanding. Do not treat this as a
+  no-findings security review.
 - **Product GitHub connection:** the authenticated read-only
   `github_connection_status` tool reports `GITHUB_APP_NOT_CONFIGURED`,
   `configured=false`, and `connected=false`; the repository list is empty
