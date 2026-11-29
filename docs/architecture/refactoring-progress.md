@@ -4894,6 +4894,9 @@ or Gateway. ADR 0020 records the owner and scope.
 Gateway tests pass 575 with 26 skipped. The package-boundary guard passes,
 including its no-duplicate-hex rule; `git diff --check` and Python compilation
 pass. No provider, credential, budget, admission, database, or deployment
-operation occurred. Source commit `26051b4` is pushed to PR #72; exact-head
-remote checks are pending. Independent read-only review found no concrete
-regex or dependency regression; it did not run tests or a security scan.
+operation occurred. Source commit
+`26051b4643a26b494ecf224a38561e884fef1c1c` is pushed to PR #72; exact-head
+CI run `46258415719`, Project bridge run `46258415731`, and Sites provider
+runtime run `46258415725` all pass. Independent read-only review found no
+concrete regex or dependency regression; it did not run tests or a security
+scan.

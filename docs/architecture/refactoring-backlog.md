@@ -370,7 +370,9 @@ acceptance.
   accepts uppercase commit SHAs remains separate. A static architecture test
   rejects duplicate lowercase-hex character syntax across both runtime
   packages. Root tests pass 644 with one skipped and five subtests; Gateway
-  tests pass 575 with 26 skipped. Exact-head remote checks are pending.
+  tests pass 575 with 26 skipped. Exact-head CI run `46258415719`, Project
+  bridge run `46258415731`, and Sites provider runtime run `46258415725` all
+  pass.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations

@@ -7,8 +7,8 @@
   `26051b4643a26b494ecf224a38561e884fef1c1c` on
   `codex/training-cleanup-reconcile`. The local root Python suite
   passes 644 with one skipped and five subtests; Gateway tests pass 575 with
-  26 skipped. Exact-head remote checks for this commit are pending. Previous
-  source commit
+  26 skipped. Exact-head checks pass: CI run `46258415719`, Project bridge
+  run `46258415731`, and Sites provider runtime run `46258415725`. Previous source commit
   `64183011c14203808a0346437ce1252e04185ed3` also passed all seven checks:
   CI run `46253032189` (five jobs), Project bridge run `46253032085`, and
   Sites provider runtime run `46253032072`.
