@@ -48,6 +48,27 @@ Commit `4147ee5891285edaf64616b5166d1aa756ab33ad` is pushed to PR #72;
 exact-head CI run 46235132007 and Project bridge run 46235132009 both pass.
 No provider, credential, budget, admission or deployment action was performed.
 
+## 2026-11-29 — A47: split training registration integration contracts
+
+**Finding:** one 707-line integration test combined basic owner-scoped
+registration, GitHub App repository selection and source inspection, and MAP
+plan authorization/budget/cleanup behavior. Its shared in-memory D1 schema,
+environment and MCP transport fixture were embedded in the same test body, so
+each scenario inherited unrelated setup and state.
+
+**Change:** extracted the focused D1/MCP fixture to
+`sites/gpu-control-sites/test-support/training_registration_fixture.js` and
+split the test into three independently understandable contracts: registration
+and owner scope, selected GitHub source, and MAP plan lifecycle. Each contract
+gets a fresh database and closes it after the case. The fixture remains outside
+the Worker runtime package.
+
+**Validation:** the focused file passes 3/3 cases; the complete Sites suite
+passes 249/249 tests and its 86-module Worker graph remains acyclic. D1 forward
+migration replay, Worker build, artifact validation, and `git diff --check`
+pass. No runtime behavior, provider state, credentials, admission, budgets or
+deployment changed. This is a local candidate until committed and pushed.
+
 ## 2026-11-29 — A44: give Worker reachability one contract owner
 
 **Finding:** packaging and the graph fixture separately compared the runtime

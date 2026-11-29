@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import worker from "./index.js";
 import { submitTrainingPlan } from "./training_submit.js";
@@ -12,21 +10,10 @@ import { getOwnedTrainingSource } from "./training_source.js";
 import { trainingRuntimeProfileFingerprint } from "./training_contract.js";
 import { canonicalJson } from "./canonical_json.js";
 import { beginGithubInstallationOAuth, completeGithubInstallationOAuth, createGithubInstallationUrl } from "./github_app_connection.js";
+import { createTrainingRegistrationFixture } from "../test-support/training_registration_fixture.js";
 import { callMcpTool } from "../test-support/mcp_tools_call.js";
 
-const imageDigest = `sha256:${"a".repeat(64)}`;
-const sourceSha = "b".repeat(40);
 const siteOrigin = "https://gpu-control-sites.unjuno.chatgpt.site";
-
-function environment() {
-  return {
-    CPU_WORKLOAD_ADMISSION_ENABLED: "false",
-    GPU_CONTROL_ALLOWED_USER_IDS: "test-owner",
-    CPU_WORKLOAD_REPOSITORY: "Unjuno/gpu-control",
-    CPU_WORKLOAD_SOURCE_SHA: sourceSha,
-    CPU_WORKLOAD_IMAGE_DIGEST: imageDigest,
-  };
-}
 
 function modalAccountEvidence({ gpu, usageLimitUsd, hourlyPriceUsd, creditsUsedUsd = "0.15",
   chargesUsd = "0.00", verifiedAt = Math.floor(Date.now() / 1000), expiresAt = verifiedAt + 1800 }) {
@@ -38,75 +25,8 @@ function modalAccountEvidence({ gpu, usageLimitUsd, hourlyPriceUsd, creditsUsedU
 }
 
 test("training registration is authenticated, owner-scoped, and repeatable", async () => {
-  const db = new DatabaseSync(":memory:");
+  const { db, env, call, close, sourceSha } = createTrainingRegistrationFixture();
   try {
-    db.exec(readFileSync(new URL("../drizzle/0022_training_registrations.sql", import.meta.url), "utf8"));
-    db.exec(readFileSync(new URL("../drizzle/0023_training_plans.sql", import.meta.url), "utf8"));
-    db.exec(readFileSync(new URL("../drizzle/0024_training_plan_cancellation.sql", import.meta.url), "utf8"));
-    db.exec(readFileSync(new URL("../drizzle/0025_training_submission_claim.sql", import.meta.url), "utf8"));
-    db.exec(readFileSync(new URL("../drizzle/0026_training_authorizations.sql", import.meta.url), "utf8"));
-    db.exec(readFileSync(new URL("../drizzle/0027_training_dispatch_rejection.sql", import.meta.url), "utf8"));
-    db.exec(readFileSync(new URL("../drizzle/0028_training_execution_specs.sql", import.meta.url), "utf8"));
-    db.exec(readFileSync(new URL("../drizzle/0029_training_authorization_evidence.sql", import.meta.url), "utf8"));
-    db.exec(readFileSync(new URL("../drizzle/0030_github_app_connections.sql", import.meta.url), "utf8"));
-    db.exec(readFileSync(new URL("../drizzle/0033_github_installation_user_authorization.sql", import.meta.url), "utf8"));
-    db.exec(readFileSync(new URL("../drizzle/0035_github_owner_identity.sql", import.meta.url), "utf8"));
-    db.exec(readFileSync(new URL("../drizzle/0041_github_user_repository_scope.sql", import.meta.url), "utf8"));
-    db.exec(readFileSync(new URL("../drizzle/0042_github_live_user_authorization.sql", import.meta.url), "utf8"));
-    db.exec(readFileSync(new URL("../drizzle/0031_training_cleanup_confirmation.sql", import.meta.url), "utf8"));
-    db.exec(readFileSync(new URL("../drizzle/0040_training_terminal_result.sql", import.meta.url), "utf8"));
-    db.exec(`CREATE TABLE provider_budget_policies (
-      provider TEXT PRIMARY KEY, monthly_limit_microusd INTEGER, per_run_limit_microusd INTEGER NOT NULL);
-      INSERT INTO provider_budget_policies VALUES ('runpod_gpu', NULL, 1000000);
-      CREATE TABLE provider_free_policies (
-        provider TEXT PRIMARY KEY, max_cost_microusd INTEGER NOT NULL, paid_fallback_allowed INTEGER NOT NULL);
-      INSERT INTO provider_free_policies VALUES ('kaggle', 0, 0), ('huggingface_space', 0, 0);
-      CREATE TABLE modal_compute_budget_policy (
-        scope TEXT PRIMARY KEY, monthly_limit_microusd INTEGER NOT NULL,
-        per_run_limit_microusd INTEGER NOT NULL, updated_at INTEGER NOT NULL);
-      INSERT INTO modal_compute_budget_policy VALUES ('workspace', 30000000, 1000000, 0);
-      CREATE TABLE modal_compute_budget_reservations (
-        run_id TEXT PRIMARY KEY, source TEXT NOT NULL, plan_fingerprint TEXT NOT NULL,
-        period_key TEXT NOT NULL, reserved_microusd INTEGER NOT NULL, created_at INTEGER NOT NULL);
-      CREATE TABLE modal_gpu_admission_policy (
-        scope TEXT PRIMARY KEY, admission_enabled INTEGER NOT NULL, updated_at INTEGER NOT NULL);
-      INSERT INTO modal_gpu_admission_policy VALUES ('workspace', 1, 0);`);
-    const env = { ...environment(), GPU_CONTROL_ALLOWED_USER_IDS: "test-owner",
-      MAP_TRAINING_CONTROL_PLANE_SHA: "e".repeat(40), MAP_TRAINING_MONTHLY_MICROUSD: "1000000", DB: {
-      prepare(sql) {
-        const statement = db.prepare(sql);
-        return { sql, first: async () => statement.get(), all: async () => ({ results: statement.all() }),
-          bind: (...args) => ({ sql, values: args,
-          run: async () => statement.run(...args),
-          first: async () => statement.get(...args),
-          all: async () => ({ results: statement.all(...args) }),
-        }) };
-      },
-      async batch(statements) {
-        db.exec("BEGIN");
-        try {
-          const results = statements.map(({ sql, values }) => {
-            const statement = db.prepare(sql);
-            if (sql.includes("RETURNING")) {
-              const rows = statement.all(...values);
-              return { results: rows, meta: { changes: rows.length } };
-            }
-            const result = statement.run(...values);
-            return { results: [], meta: { changes: Number(result.changes) } };
-          });
-          db.exec("COMMIT");
-          return results;
-        } catch (error) {
-          db.exec("ROLLBACK");
-          throw error;
-        }
-      },
-    } };
-    const call = async (owner, name, args) => {
-      const response = await callMcpTool(worker, env, owner, name, args);
-      if (response.status === 403) return { error: "SITE_USER_NOT_AUTHORIZED" };
-      return JSON.parse((await response.json()).result.content[0].text);
-    };
     const args = { repository: "Unjuno/model-as-a-paper", commit: sourceSha };
     assert.equal((await callMcpTool(worker, env, "", "training_register", args)).status, 401);
     assert.equal((await callMcpTool(worker, env, "unauthorized", "training_register", args)).status, 403);
@@ -135,6 +55,12 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
     assert.equal(unsupportedConfig.blocking_reason, "TRAINING_PROFILE_UNAVAILABLE");
     const retry = await call("test-owner", "training_register", { ...args, repository: "https://github.com/unjuno/model-as-a-paper" });
     assert.equal(retry.machine_state.registration_id, first.machine_state.registration_id);
+  } finally { close(); }
+});
+
+test("owner-selected training uses the selected GitHub repository and immutable source", async () => {
+  const { db, env, call, close, sourceSha } = createTrainingRegistrationFixture();
+  try {
     env.GPU_CONTROL_ALLOWED_USER_IDS = "selected-owner";
     const appKeys = generateKeyPairSync("rsa", { modulusLength: 2048 });
     env.GITHUB_APP_ID = "12345";
@@ -365,6 +291,16 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
     } finally { globalThis.fetch = originalFetch; }
     assert.equal((await call("selected-owner", "training_register",
       { repository: "sample-owner/sample-model", command: ["python", "train.py"] })).error, "INVALID_ARGUMENTS");
+  } finally { close(); }
+});
+
+test("MAP training plans preserve owner, budget, authorization, and cleanup invariants", async () => {
+  const { db, env, call, close, sourceSha, imageDigest } = createTrainingRegistrationFixture();
+  try {
+    const args = { repository: "Unjuno/model-as-a-paper", commit: sourceSha };
+    const first = await call("test-owner", "training_register", args);
+    const configured = { ...args, dataset: "papers", run_name: "map44m-first", steps: 100 };
+    const spec = await call("test-owner", "training_register", configured);
     env.GPU_CONTROL_ALLOWED_USER_IDS = "test-owner";
     assert.equal((await call("other-owner", "training_list", {})).error, "SITE_USER_NOT_AUTHORIZED");
     const own = (await call("test-owner", "training_list", {})).machine_state.registrations;
@@ -699,9 +635,5 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
       { ...preview, runtime_seconds: 3001 })).error, "INVALID_ARGUMENTS");
     assert.equal((await call("test-owner", "training_preview",
       { ...preview, runtime_seconds: 121 })).error, "INVALID_ARGUMENTS");
-
-  } finally {
-    db.close();
-  }
+  } finally { close(); }
 });
-

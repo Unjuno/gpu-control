@@ -873,6 +873,14 @@ modules; the exact pushed head and CI are recorded in the progress log.
   `tools/call` envelope. The helper centralizes only request construction;
   each suite retains its own owner identity, tool arguments and assertions.
   It is outside the Worker runtime inventory and does not affect packaging.
+- **Progress (2026-11-29):** extracted the embedded SQLite/D1 and authenticated
+  MCP setup from the 707-line training registration integration test into
+  `test-support/training_registration_fixture.js`. Split the scenario into
+  three tests for basic owner-scoped registration, owner-selected GitHub
+  source inspection, and MAP plan authorization/budget/cleanup. Every test
+  receives a fresh database. The focused file passes 3/3, all 249 Sites tests
+  pass, the 86-module Worker graph is acyclic, D1 migration replay/build/artifact
+  validation pass, and the fixture stays outside Worker packaging.
 - **Progress (2026-11-29):** the helper now also owns the exact Site-owner
   `tools/call` construction for capabilities, malformed-input and artifact
   integration cases. Six Worker test files share the contract. OAuth bearer
