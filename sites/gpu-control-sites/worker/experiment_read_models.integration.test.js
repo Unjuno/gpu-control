@@ -1,24 +1,16 @@
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import worker from "./index.js";
 import { listExperiments } from "./experiment_list.js";
 import { callMcpTool } from "../test-support/mcp_tools_call.js";
-import { applySitesMigrations } from "../test-support/apply_sites_migrations.js";
+import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
 
 const sourceSha = "b".repeat(40);
 const imageDigest = `sha256:${"a".repeat(64)}`;
 
 function sqliteListEnvironment() {
-  const sqlite = new DatabaseSync(":memory:");
-  applySitesMigrations(sqlite);
-  return {
-    sqlite,
-    env: { DB: { prepare(sql) {
-      const statement = sqlite.prepare(sql);
-      return { bind(...values) { return { async all() { return { results: statement.all(...values) }; } }; } };
-    } } },
-  };
+  const migrated = createMigratedSitesDatabase();
+  return { sqlite: migrated.sqlite, close: migrated.close, env: { DB: migrated.DB } };
 }
 
 function readModelEnvironment() {

@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { trainingControlPlaneConfigured, trainingRuntimeProfileConfigured,
   trainingRuntimeProfileFingerprint } from "./training_contract.js";
 import assert from "node:assert/strict";
@@ -9,6 +8,7 @@ import worker, { modalGpuProviderEvidence } from "./index.js";
 import { maybeDelegateRunTool, reserveModalGpuLease } from "./delegated_experiment_lifecycle.js";
 import { canonicalJson } from "./canonical_json.js";
 import { callMcpTool } from "../test-support/mcp_tools_call.js";
+import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
 
 const imageDigest = `sha256:${"a".repeat(64)}`;
 const sourceSha = "b".repeat(40);
@@ -114,30 +114,9 @@ async function capabilities(env) {
 }
 
 test("GitHub App connection tools are owner-scoped and fail closed until configured", async () => {
-  const db = new DatabaseSync(":memory:");
+  const { close, DB } = createMigratedSitesDatabase();
   try {
-    db.exec(readFileSync(new URL("../drizzle/0030_github_app_connections.sql", import.meta.url), "utf8"));
-    const env = { ...environment(), GPU_CONTROL_ALLOWED_USER_IDS: "test-owner", DB: {
-      prepare(sql) {
-        return { bind(...values) {
-          const statement = db.prepare(sql);
-          return { run: async () => statement.run(...values), first: async () => statement.get(...values),
-            all: async () => ({ results: statement.all(...values) }) };
-        } };
-      },
-      async batch(statements) {
-        db.exec("BEGIN");
-        try {
-          const result = statements.map(({ sql, values }) => {
-            const statement = db.prepare(sql);
-            if (sql.includes("RETURNING")) return { results: statement.all(...values) };
-            return { meta: { changes: Number(statement.run(...values).changes) } };
-          });
-          db.exec("COMMIT");
-          return result;
-        } catch (error) { db.exec("ROLLBACK"); throw error; }
-      },
-    } };
+    const env = { ...environment(), GPU_CONTROL_ALLOWED_USER_IDS: "test-owner", DB };
     const call = async (user, name) => {
       const response = await callMcpTool(worker, env, user, name, {});
       return JSON.parse((await response.json()).result.content[0].text);
@@ -180,22 +159,13 @@ test("GitHub App connection tools are owner-scoped and fail closed until configu
     assert.equal(byName.get("github_connection_disconnect").annotations.destructiveHint, true);
     assert.match(byName.get("experiment_capabilities").description, /colab_capabilities/);
     assert.match(byName.get("experiment_capabilities").description, /Google Colab readiness reports owner OAuth connection/);
-  } finally { db.close(); }
+  } finally { close(); }
 });
 
 test("Google Colab connection tools are reachable through authenticated MCP and fail closed until configured", async () => {
-  const db = new DatabaseSync(":memory:");
+  const { close, DB } = createMigratedSitesDatabase();
   try {
-    db.exec(readFileSync(new URL("../drizzle/0034_google_colab_account_connection.sql", import.meta.url), "utf8"));
-    const env = { ...environment(), GPU_CONTROL_ALLOWED_USER_IDS: "test-owner", DB: {
-      prepare(sql) {
-        return { bind(...values) {
-          const statement = db.prepare(sql);
-          return { run: async () => statement.run(...values), first: async () => statement.get(...values),
-            all: async () => ({ results: statement.all(...values) }) };
-        } };
-      },
-    } };
+    const env = { ...environment(), GPU_CONTROL_ALLOWED_USER_IDS: "test-owner", DB };
     const call = async (user, name, args = {}) => {
       const response = await callMcpTool(worker, env, user, name, args);
       if (response.status !== 200) return { httpStatus: response.status };
@@ -220,7 +190,7 @@ test("Google Colab connection tools are reachable through authenticated MCP and 
     const tools = new Map((await listed.json()).result.tools.map((tool) => [tool.name, tool]));
     for (const name of ["colab_connection_start", "colab_connection_status", "colab_connection_disconnect", "colab_capabilities"])
       assert.ok(tools.has(name), `${name} is advertised`);
-  } finally { db.close(); }
+  } finally { close(); }
 });
 
 test("root page is a public status surface without granting execution authority", async () => {
