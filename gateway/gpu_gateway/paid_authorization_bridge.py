@@ -10,7 +10,6 @@ from __future__ import annotations
 import base64
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
-import json
 import re
 from collections.abc import Callable, Mapping
 
@@ -18,6 +17,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+from gpu_control.canonical_json import canonical_json
 from gpu_control.execution import ApprovedExecutionPlan, ExecutionGateError
 
 from .contracts import PlanV2, plan_fingerprint
@@ -85,8 +85,7 @@ def _canonical(value: object) -> bytes:
                     raise PaidAuthorizationBridgeError("authorization integer exceeds the limit")
             elif item is not None and type(item) is not bool:
                 raise PaidAuthorizationBridgeError("authorization fields must be scalar JSON values")
-        encoded = json.dumps(value, ensure_ascii=True, sort_keys=True,
-                             separators=(",", ":"), allow_nan=False).encode("ascii")
+        encoded = canonical_json(value).encode("ascii")
     except PaidAuthorizationBridgeError:
         raise
     except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:

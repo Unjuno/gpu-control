@@ -10,7 +10,6 @@ import base64
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
-import json
 import re
 from collections.abc import Callable, Mapping
 
@@ -21,6 +20,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from gpu_control.capabilities import (
     CapabilityEvidence, CostBreakdown, CostClassification, OverageBehavior,
 )
+from gpu_control.canonical_json import canonical_json
 
 from .contracts import PlanV2, plan_fingerprint
 
@@ -77,8 +77,7 @@ def _canonical(value: object) -> bytes:
         if type(item) is int and item.bit_length() > 64:
             raise CreditAuthorizationError("authorization integer exceeds the limit")
     try:
-        encoded = json.dumps(value, ensure_ascii=True, sort_keys=True,
-                             separators=(",", ":"), allow_nan=False).encode("ascii")
+        encoded = canonical_json(value).encode("ascii")
     except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
         raise CreditAuthorizationError("authorization is not canonical finite JSON") from exc
     if len(encoded) > MAX_CREDIT_AUTHORIZATION_BYTES:
