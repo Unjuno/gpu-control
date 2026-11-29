@@ -229,9 +229,10 @@ acceptance.
 - **Evidence:** PR #70 was merged into `main` at `7c4ea0b`; its owner-selected
   training and Colab source are therefore part of GitHub `main`, but source
   merge did not configure or enable those production routes. PR #72 is the
-  current follow-up candidate at `f69ed8a`; its exact-head CI and Project bridge
-  checks pass, while GitHub has no review and protected `main` rejected the
-  merge for lack of approval from someone other than the latest pusher. The
+  current follow-up candidate; its runtime code is at `f69ed8a`, followed by
+  documentation-only release-status updates. Exact runtime-code CI and Project
+  bridge checks pass, while GitHub has no review and protected `main` rejected
+  the merge for lack of approval from someone other than the latest pusher. The
   live Sites deployment is Version 95 at environment revision 69, from the
   separate Sites source history, not PR #72. Live capabilities currently block
   owner-selected training with `GITHUB_APP_NOT_CONFIGURED`, disable Modal GPU,

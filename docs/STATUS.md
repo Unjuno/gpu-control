@@ -8,11 +8,13 @@
   visibility must not grant MCP execution authority.
 - **GitHub source:** PR #70 is merged into `main` at
   `7c4ea0b0649c8b87ab0b92b6dc5eb528f84726cb`. PR #73 was squash-merged into
-  the PR #72 branch. PR #72 is open against `main` at
-  `f69ed8a183820d8758989ce32b83be0104d35464`; exact-head CI run 1120 and
-  Project bridge run 916 both succeeded. Local validation on that tree passed
-  247 tests, build, artifact validation, D1 forward migration replay, and
-  `git diff --check`. GitHub has no submitted reviews for PR #72. A squash
+  the PR #72 branch. PR #72 is open against `main`; its runtime-code revision
+  is `f69ed8a183820d8758989ce32b83be0104d35464`, followed by documentation-only
+  release-status updates. CI run 1120 / Project bridge run 916 passed on the
+  runtime-code revision; run 1121 / Project bridge run 917 passed on the first
+  documentation update. Local validation on the runtime tree passed 247 tests,
+  build, artifact validation, D1 forward migration replay, and `git diff
+  --check`. GitHub has no submitted reviews for PR #72. A squash
   merge attempt was rejected because protected `main` requires approval from
   someone other than the latest pusher. The final RunPod race-fix commits were
   added after the prior independent Security Review; they have CI and local

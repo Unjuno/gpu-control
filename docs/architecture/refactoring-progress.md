@@ -4031,13 +4031,16 @@ the Site has a separate source history. Therefore it is not evidence that PR
 
 **GitHub reconciliation:** PR #70 is already merged into `main` at
 `7c4ea0b`. PR #73 was squash-merged into PR #72's branch. PR #72 is open against
-`main` at `f69ed8a`; exact-head CI run 1120 and Project bridge run 916 passed.
-The full local Sites suite reports 247 passing tests, and build, artifact,
-migration-replay, and diff checks pass. GitHub has no submitted review for PR
-#72; an attempted squash merge was rejected by protected-branch policy because
-approval from someone other than the latest pusher is required. The final
-RunPod race changes followed the prior independent Security Review, so those
-changes have test/CI coverage but no fresh independent review.
+`main`; its runtime code is at `f69ed8a`, with later documentation-only
+release-status updates on the same branch. Exact runtime-code CI run 1120 and
+Project bridge run 916 passed; the first docs-only update also passed run 1121
+and Project bridge run 917. The full local Sites suite reports 247 passing
+tests, and build, artifact, migration-replay, and diff checks pass. GitHub has
+no submitted review for PR #72; an attempted squash merge was rejected by
+protected-branch policy because approval from someone other than the latest
+pusher is required. The final RunPod race changes followed the prior
+independent Security Review, so those changes have test/CI coverage but no
+fresh independent review.
 
 **Current boundary:** implementation, live authentication and actual user
 readiness are different states. Existing fixed free GPU workloads remain
