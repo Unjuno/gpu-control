@@ -23,7 +23,9 @@
   predicate in `c93d4fd1a02241b2c799351d43fc667f236fe679`; exact-head CI run
   1133 and Project bridge run 929 passed. Docs-only head
   `8f381a0541546eb001d75dee6e2c5601da26454c` also passes exact-head CI run 1134
-  and Project bridge run 930. Local validation passes 247 Worker tests,
+  and Project bridge run 930. Live evidence refresh
+  `bd2b4e1f0a4e9c2d80d2b53aa7a5dae5baf459e9` passes exact-head CI run 1135 and
+  Project bridge run 931. Local validation passes 247 Worker tests,
   42 focused owner-registration/MCP contract tests, the 86-module acyclic
   architecture check, Worker build, artifact validation, D1 forward migration
   replay, five operator-Skill tests, and `git diff --check`. GitHub has no submitted
