@@ -1,3 +1,5 @@
+import { secureRandomBytes } from "./secure_random.js";
+
 const HEX_32_RE = /^[0-9a-f]{32}$/;
 const HEX_64_RE = /^[0-9a-f]{64}$/;
 
@@ -46,7 +48,7 @@ export async function sealCompletionKey({ stateEncryptionKeyB64, completionKeyBy
   if (!(completionKeyBytes instanceof Uint8Array) || completionKeyBytes.length !== 32) {
     throw new RunpodSecretError("RUNPOD_COMPLETION_KEY_INVALID");
   }
-  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const iv = secureRandomBytes(12);
   const key = await encryptionKey(stateEncryptionKeyB64, "encrypt");
   const ciphertext = new Uint8Array(await crypto.subtle.encrypt(
     { name: "AES-GCM", iv, additionalData: aad(binding), tagLength: 128 }, key, completionKeyBytes,

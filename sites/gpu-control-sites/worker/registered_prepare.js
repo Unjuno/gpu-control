@@ -1,6 +1,7 @@
 import { safeJson, validRegisteredPrepare, validRegisteredZeroGpuPrepare } from "./experiment_input_contract.js";
 import { RUNPOD_WORKLOAD, RUNPOD_REPOSITORY, RUNPOD_RUNTIME_SECONDS } from "./runpod_plan.js";
 import { WORKLOADS } from "./workload_registry.js";
+import { secureRandomHex } from "./secure_random.js";
 
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
@@ -11,11 +12,6 @@ const ORBITUNE_SOURCE_SHA = WORKLOADS.kaggle_training.source_sha;
 const GPU_CONTROL_REPOSITORY = WORKLOADS.modal_gpu_canary.repository;
 const MODAL_GPU_SOURCE_SHA = WORKLOADS.modal_gpu_canary.source_sha;
 const RUNPOD_PER_RUN_BUDGET_USD = WORKLOADS.runpod_canary.cost_ceiling_usd;
-
-function randomHex(byteLength) {
-  const bytes = crypto.getRandomValues(new Uint8Array(byteLength));
-  return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
 
 export async function resolveZeroGpuPrepare(env, owner, input) {
   if (!validRegisteredZeroGpuPrepare(input)) return null;
@@ -72,12 +68,12 @@ export async function resolveZeroGpuPrepare(env, owner, input) {
     parameters: { artifact_repo_id: reference.repo_id, artifact_revision: reference.revision,
       artifact_path: reference.path_in_repo, artifact_sha256: reference.sha256 },
     runtime_seconds: 60, max_cost_usd: "0", source_run_id: selected.source_run_id,
-    idempotency_key: input.idempotency_key || `registered-${randomHex(16)}` };
+    idempotency_key: input.idempotency_key || `registered-${secureRandomHex(16)}` };
 }
 
 export function registeredPrepareArguments(input, env) {
   if (!validRegisteredPrepare(input)) return null;
-  const idempotencyKey = input.idempotency_key || `registered-${randomHex(16)}`;
+  const idempotencyKey = input.idempotency_key || `registered-${secureRandomHex(16)}`;
   const defaults = {
     repository: ORBITUNE_REPOSITORY,
     commit: ORBITUNE_SOURCE_SHA,

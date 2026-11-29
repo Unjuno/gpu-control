@@ -2,11 +2,7 @@ import { MAP_TRAINING_MAX_COST_MICROUSD, MAP_TRAINING_MAX_RUNTIME_SECONDS } from
 import { MAP_TRAINING_REPOSITORY } from "./training_source.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.js";
-
-function randomHex(byteLength) {
-  const bytes = crypto.getRandomValues(new Uint8Array(byteLength));
-  return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
+import { secureRandomHex } from "./secure_random.js";
 
 /** Apply defaults that belong to a named training operation before validation. */
 export function normalizeTrainingArguments(name, input, env) {
@@ -18,7 +14,7 @@ export function normalizeTrainingArguments(name, input, env) {
     args.commit = mapTrainingConfiguration(env).source_sha;
   }
   if (name === "training_prepare" && args.idempotency_key === undefined) {
-    args.idempotency_key = `map-${randomHex(16)}`;
+    args.idempotency_key = `map-${secureRandomHex(16)}`;
   }
   return args;
 }

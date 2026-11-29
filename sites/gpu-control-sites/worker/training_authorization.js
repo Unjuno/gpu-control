@@ -1,4 +1,5 @@
 import { sha256Hex } from "./sha256.js";
+import { secureRandomHex } from "./secure_random.js";
 
 const CHALLENGE_TTL_SECONDS = 600;
 const MCP_CONFIRMABLE_EXECUTION_KINDS = new Set(["owner_selected_python", "map_training"]);
@@ -7,15 +8,10 @@ export function supportsMcpTrainingSubmit(plan) {
   return MCP_CONFIRMABLE_EXECUTION_KINDS.has(plan?.execution_kind);
 }
 
-function randomHex(bytes = 16) {
-  return [...crypto.getRandomValues(new Uint8Array(bytes))]
-    .map(byte => byte.toString(16).padStart(2, "0")).join("");
-}
-
 async function challengeHash(token) { return sha256Hex(token); }
 
 export async function issueTrainingChallenge(db, owner, runId, fingerprint, controlPlaneSha, now) {
-  const token = randomHex(32);
+  const token = secureRandomHex(32);
   const row = await db.prepare(`INSERT INTO training_authorizations
       (plan_id, owner_id, fingerprint, control_plane_sha, challenge_hash, expires_at)
     SELECT id, owner_id, fingerprint, ?, ?, MIN(expires_at, ?)
@@ -44,8 +40,8 @@ export async function confirmTrainingChallenge(db, owner, runId, fingerprint, co
   if (!plan || typeof controlPlaneSha !== "string" || !/^[0-9a-f]{40}$/.test(controlPlaneSha)) return false;
   let execution;
   try { execution = JSON.parse(plan.plan_json); } catch { return false; }
-  const authorizationId = randomHex(16);
-  const authorizationReference = randomHex(32);
+  const authorizationId = secureRandomHex(16);
+  const authorizationReference = secureRandomHex(32);
   const row = await db.prepare(`UPDATE training_authorizations SET authorized_at=?,
       authorization_id=?, authorization_source='site_owner_plan_confirmation',
       authorization_reference=?, decision_record_id=?, authorized_by=?,
@@ -76,9 +72,9 @@ export async function authorizeTrainingMcpSubmit(db, owner, runId, fingerprint, 
   if (!/^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$/.test(owner || "") ||
       !/^[0-9a-f]{32}$/.test(runId || "") || !/^[0-9a-f]{64}$/.test(fingerprint || "") ||
       !/^[0-9a-f]{40}$/.test(controlPlaneSha || "") || !Number.isSafeInteger(now)) return false;
-  const challenge = randomHex(32);
-  const authorizationId = randomHex(16);
-  const authorizationReference = randomHex(32);
+  const challenge = secureRandomHex(32);
+  const authorizationId = secureRandomHex(16);
+  const authorizationReference = secureRandomHex(32);
   const row = await db.prepare(`INSERT INTO training_authorizations
       (plan_id, owner_id, fingerprint, control_plane_sha, challenge_hash, expires_at,
        authorized_at, authorization_id, authorization_source, authorization_reference,

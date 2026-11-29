@@ -1,6 +1,7 @@
 import { githubAppOAuthConfigured, readGithubOAuthIdentity } from "./github_app_connection.js";
 import { sha256Bytes, sha256Hex as sha256 } from "./sha256.js";
 import { encodeBase64Url } from "./base64url.js";
+import { secureRandomBase64Url, secureRandomHex } from "./secure_random.js";
 
 const READ_SCOPE = "experiments:read";
 const EXECUTE_SCOPE = "experiments:execute";
@@ -8,15 +9,6 @@ const AUTHORIZATION_TTL_SECONDS = 600;
 const CODE_TTL_SECONDS = 120;
 const ACCESS_TTL_SECONDS = 900;
 const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
-
-function randomBase64Url(length = 32) {
-  return encodeBase64Url(crypto.getRandomValues(new Uint8Array(length)));
-}
-
-function randomHex(length = 16) {
-  return [...crypto.getRandomValues(new Uint8Array(length))]
-    .map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
 
 async function pkceChallenge(verifier) {
   return encodeBase64Url(await sha256Bytes(verifier));
@@ -132,7 +124,7 @@ export async function registerMcpOAuthClient(db, body, remoteAddress, now = Math
       WHERE ip_hash=? AND period_day=? AND registration_count>1`).bind(ipHash, day).run();
     throw new Error("MCP_OAUTH_REGISTRATION_RATE_LIMITED");
   }
-  const clientId = `gpc_client_${randomBase64Url(24)}`;
+  const clientId = `gpc_client_${secureRandomBase64Url(24)}`;
   try {
     await db.prepare(`INSERT INTO mcp_oauth_clients (client_id, client_name, redirect_uris_json, created_at, revoked_at)
       VALUES (?, ?, ?, ?, NULL)`).bind(clientId, name, JSON.stringify(redirects), now).run();
@@ -167,7 +159,7 @@ export async function createMcpOAuthConsent(db, params, origin, remoteAddress,
   if (!Array.isArray(registeredRedirects) || !registeredRedirects.includes(params.redirect_uri)) {
     throw new Error("MCP_OAUTH_REDIRECT_URI_INVALID");
   }
-  const csrf = randomBase64Url(32);
+  const csrf = secureRandomBase64Url(32);
   const consentHash = await sha256(csrf);
   const ipHash = await requesterIpHash(remoteAddress);
   try {
@@ -198,9 +190,9 @@ export async function beginMcpOAuthGitHubLogin(db, csrf, env, now = Math.floor(D
     FROM mcp_oauth_authorization_requests WHERE consent_hash=? AND consumed_at IS NULL AND expires_at>? AND github_state_hash IS NULL`)
     .bind(consentHash, now).first();
   if (!request) throw new Error("MCP_OAUTH_AUTHORIZATION_REQUEST_EXPIRED");
-  const githubState = randomBase64Url(32);
+  const githubState = secureRandomBase64Url(32);
   const githubStateHash = await sha256(githubState);
-  const verifier = randomBase64Url(32);
+  const verifier = secureRandomBase64Url(32);
   const challenge = await pkceChallenge(verifier);
   const claimed = await db.prepare(`UPDATE mcp_oauth_authorization_requests SET github_state_hash=?
     WHERE consent_hash=? AND consumed_at IS NULL AND expires_at>? AND github_state_hash IS NULL RETURNING consent_hash`)
@@ -243,7 +235,7 @@ export async function completeMcpOAuthGitHubLogin(db, state, userToken, fetchImp
   if (isOwnerAllowed !== null && (typeof isOwnerAllowed !== "function" || !isOwnerAllowed(owner.owner_id))) {
     throw new Error("MCP_OAUTH_OWNER_NOT_ALLOWED");
   }
-  const code = `gpc_code_${randomBase64Url(32)}`;
+  const code = `gpc_code_${secureRandomBase64Url(32)}`;
   const codeHash = await sha256(code);
   const consumedAt = now;
   const results = await db.batch([
@@ -270,8 +262,8 @@ export async function completeMcpOAuthGitHubLogin(db, state, userToken, fetchImp
 }
 
 function createTokenPair() {
-  return { accessToken: `gpc_at_${randomBase64Url(32)}`, refreshToken: `gpc_rt_${randomBase64Url(32)}`,
-    familyId: randomHex(16), rotationId: randomHex(16) };
+  return { accessToken: `gpc_at_${secureRandomBase64Url(32)}`, refreshToken: `gpc_rt_${secureRandomBase64Url(32)}`,
+    familyId: secureRandomHex(16), rotationId: secureRandomHex(16) };
 }
 
 function tokenResponse(pair, scope) {

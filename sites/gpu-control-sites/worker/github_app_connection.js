@@ -1,6 +1,7 @@
 import { sha256Bytes, sha256Hex as sha256 } from "./sha256.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
 import { decodeBase64Url, encodeBase64Url } from "./base64url.js";
+import { secureRandomBase64Url, secureRandomBytes, secureRandomHex } from "./secure_random.js";
 
 const API_ORIGIN = "https://api.github.com";
 const API_VERSION = "2022-11-28";
@@ -108,15 +109,6 @@ export async function createGithubAppJwt(env, now = Math.floor(Date.now() / 1000
   return `${unsigned}.${encodeBase64Url(new Uint8Array(signature))}`;
 }
 
-function randomHex(bytes = 32) {
-  return [...crypto.getRandomValues(new Uint8Array(bytes))]
-    .map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-function randomBase64Url(bytes = 32) {
-  return encodeBase64Url(crypto.getRandomValues(new Uint8Array(bytes)));
-}
-
 function fromBase64Url(value, errorCode) {
   try { return decodeBase64Url(value); }
   catch { throw new Error(errorCode); }
@@ -139,7 +131,7 @@ async function sealGithubUserToken(env, owner, githubUserId, tokenType, token) {
     throw new Error("GITHUB_USER_AUTHORIZATION_INVALID");
   }
   const key = await githubTokenKey(env);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const iv = secureRandomBytes(12);
   const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv,
     additionalData: githubTokenAad(owner, githubUserId, tokenType), tagLength: 128 }, key, utf8(token));
   return { iv: encodeBase64Url(iv), ciphertext: encodeBase64Url(new Uint8Array(ciphertext)) };
@@ -167,7 +159,7 @@ export async function createGithubInstallationUrl(db, owner, appSlug, now = Math
   if (!validOwner(owner) || !validSlug(appSlug) || !Number.isSafeInteger(now)) {
     throw new Error("GITHUB_CONNECTION_INVALID");
   }
-  const state = randomHex();
+  const state = secureRandomHex(32);
   await db.prepare(`INSERT INTO github_installation_states
     (state_hash, owner_id, created_at, expires_at, consumed_at)
     VALUES (?, ?, ?, ?, NULL)`)
@@ -198,8 +190,8 @@ export async function beginGithubInstallationOAuth(db, state, installationId, in
   }
   if (!validInstallation(installation, installationId)) throw new Error("GITHUB_INSTALLATION_SCOPE_INVALID");
   const stateHash = await sha256(state);
-  const oauthState = randomHex();
-  const verifier = randomBase64Url();
+  const oauthState = secureRandomHex(32);
+  const verifier = secureRandomBase64Url(32);
   const claimed = await db.prepare(`UPDATE github_installation_states
     SET oauth_state_hash=?, pending_installation_id=?, pending_account_login=?
     WHERE state_hash=? AND consumed_at IS NULL AND expires_at>? AND oauth_state_hash IS NULL
@@ -373,7 +365,7 @@ export async function completeGithubInstallationOAuth(env, db, oauthState, token
   const accessToken = await sealGithubUserToken(env, owner, identity.id, "access", tokens.access_token);
   const refreshToken = await sealGithubUserToken(env, owner, identity.id, "refresh", tokens.refresh_token);
   const consumedAt = now;
-  const completionNonce = randomHex();
+  const completionNonce = secureRandomHex(32);
   const results = await db.batch([
     db.prepare(`UPDATE github_installation_states SET consumed_at=?, completion_nonce=?
       WHERE oauth_state_hash=? AND pending_installation_id=? AND owner_id=?

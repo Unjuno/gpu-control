@@ -1,6 +1,7 @@
 import { sha256Bytes, sha256Hex as sha256 } from "./sha256.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
 import { decodeBase64Url, encodeBase64Url } from "./base64url.js";
+import { secureRandomBase64Url, secureRandomBytes, secureRandomHex } from "./secure_random.js";
 
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -16,10 +17,6 @@ function fromBase64Url(value) {
   try { return decodeBase64Url(value); }
   catch { throw new Error("GOOGLE_COLAB_CRYPTO_NOT_CONFIGURED"); }
 }
-function randomHex(bytes = 32) {
-  return [...crypto.getRandomValues(new Uint8Array(bytes))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-function randomBase64Url(bytes = 32) { return encodeBase64Url(crypto.getRandomValues(new Uint8Array(bytes))); }
 async function pkceChallenge(verifier) { return encodeBase64Url(await sha256Bytes(utf8(verifier))); }
 function validOwner(owner) { return typeof owner === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$/.test(owner); }
 function validText(value, min = 1, max = 512) { return typeof value === "string" && value.length >= min && value.length <= max; }
@@ -62,7 +59,7 @@ async function encryptionKey(env) {
 async function encryptRefreshToken(env, token) {
   if (!validText(token, 8, 4096) || /\s/.test(token)) throw new Error("GOOGLE_COLAB_OAUTH_FAILED");
   const key = await encryptionKey(env);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const iv = secureRandomBytes(12);
   const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv, tagLength: 128 }, key, utf8(token));
   return { ciphertext: encodeBase64Url(new Uint8Array(encrypted)), iv: encodeBase64Url(iv) };
 }
@@ -91,7 +88,7 @@ export async function encryptGoogleColabOperationData(env, owner, runId, fingerp
   if (!value || typeof value !== "object" || Array.isArray(value) || typeof serialized !== "string" ||
       new TextEncoder().encode(serialized).byteLength > 8192) throw new Error("GOOGLE_COLAB_OPERATION_INVALID");
   const key = await encryptionKey(env);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const iv = secureRandomBytes(12);
   const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: colabOperationAad(owner, runId, fingerprint), tagLength: 128 },
     key, utf8(serialized));
   return { ciphertext: encodeBase64Url(new Uint8Array(ciphertext)), iv: encodeBase64Url(iv) };
@@ -146,7 +143,7 @@ export async function createGoogleColabConnectionUrl(db, owner, now = Math.floor
   // retention so repeated connection requests cannot grow this table forever.
   await db.prepare("DELETE FROM google_colab_oauth_states WHERE expires_at<=? OR (consumed_at IS NOT NULL AND consumed_at<?)")
     .bind(now, now - CONNECTION_TTL_SECONDS).run();
-  const setupState = randomHex();
+  const setupState = secureRandomHex(32);
   const expiresAt = now + CONNECTION_TTL_SECONDS;
   await db.prepare("INSERT INTO google_colab_oauth_states (setup_state_hash, owner_id, oauth_state_hash, created_at, expires_at, consumed_at) VALUES (?, ?, NULL, ?, ?, NULL)")
     .bind(await sha256(setupState), owner, now, expiresAt).run();
@@ -158,8 +155,8 @@ export async function createGoogleColabConnectionUrl(db, owner, now = Math.floor
 export async function beginGoogleColabOAuth(db, setupState, env, now = Math.floor(Date.now() / 1000)) {
   if (!db || typeof setupState !== "string" || !/^[a-f0-9]{64}$/.test(setupState) ||
       !googleColabOAuthConfigured(env) || !Number.isSafeInteger(now)) throw new Error("GOOGLE_COLAB_CONNECTION_INVALID");
-  const oauthState = randomHex();
-  const verifier = randomBase64Url(32);
+  const oauthState = secureRandomHex(32);
+  const verifier = secureRandomBase64Url(32);
   const claimed = await db.prepare("UPDATE google_colab_oauth_states SET oauth_state_hash=? WHERE setup_state_hash=? AND consumed_at IS NULL AND expires_at>? AND oauth_state_hash IS NULL RETURNING owner_id")
     .bind(await sha256(oauthState), await sha256(setupState), now).first();
   if (!claimed) throw new Error("GOOGLE_COLAB_CONNECTION_STATE_EXPIRED");

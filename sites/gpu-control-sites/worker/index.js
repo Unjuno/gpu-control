@@ -12,6 +12,7 @@ import { CURRENT_MCP_VERSION, LEGACY_MCP_VERSIONS, SUPPORTED_MCP_VERSIONS,
 import { mcpToolErrorResponse, mcpToolSuccessResponse } from "./mcp_tool_result.js";
 import { readJsonRequest } from "./http_request_body.js";
 import { createTrainingAuthorizationRoutes } from "./training_authorization_routes.js";
+import { secureRandomHex } from "./secure_random.js";
 
 const SITE_PUBLIC_ORIGIN = "https://gpu-control-sites.unjuno.chatgpt.site";
 
@@ -35,11 +36,6 @@ function submitSummary(state) {
     cancelled: "この実験はキャンセル済みです。",
   };
   return summaries[state] || "この実験の保存済み状態を取得しました。";
-}
-
-function randomHex(byteLength) {
-  const bytes = crypto.getRandomValues(new Uint8Array(byteLength));
-  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 function escapeHtml(value) {
@@ -88,7 +84,7 @@ async function handleMcp(request, env, context = null, principal = null) {
       const args = normalizeTrainingArguments(name, message.params?.arguments ?? {}, env);
       if (!schemas[name] || !args || typeof args !== "object" || Array.isArray(args) || !validToolArguments(name, args, env)) throw new Error("INVALID_ARGUMENTS");
       const value = await dispatchMcpTool(name, args, request, env, context, principal, {
-        modalGpuProviderEvidence, randomHex, authorizationUrl, submitSummary,
+        modalGpuProviderEvidence, randomHex: secureRandomHex, authorizationUrl, submitSummary,
       });
       return mcpToolSuccessResponse(id, name, value, requestedVersion);
     } catch (error) {

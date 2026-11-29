@@ -122,6 +122,12 @@ and `github_tools.js` owns owner-scoped GitHub MCP operations.
 The GitHub App, external MCP OAuth and Google Colab connection share
 `worker/base64url.js` for byte encoding and decoding; protocol modules retain
 their own input bounds and domain error mapping.
+Worker cryptographic random bytes and their hex/base64url encodings have one
+implementation in `worker/secure_random.js`. OAuth state, authorization
+challenges, provider nonces, idempotency keys, and AES-GCM IV generation use
+this module; callers choose the required entropy length explicitly. The
+architecture check rejects direct `crypto.getRandomValues` calls elsewhere in
+the Worker runtime.
 
 Python core plan, workload, capability, lifecycle, and result fingerprints use
 `src/gpu_control/canonical_json.py` as their single serialization/digest

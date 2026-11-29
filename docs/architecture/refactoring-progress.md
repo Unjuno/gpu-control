@@ -4272,3 +4272,26 @@ exact-head workflows completed successfully. The source head since A47 changed
 only architecture documentation. `git diff --check` and targeted searches for
 stale current-source claims pass. No runtime code, provider configuration,
 credentials, deployment, or experiment was changed.
+
+## 2026-11-29 — A7: give Worker secure randomness one implementation
+
+**Finding:** Worker modules independently implemented the same `crypto.getRandomValues`
+to lowercase-hex conversion. GitHub, Colab and MCP OAuth separately combined
+secure bytes with base64url encoding. AES-GCM IV generation was repeated at
+three credential-sealing boundaries.
+
+**Change:** `worker/secure_random.js` now owns bounded Web Crypto byte
+generation, canonical lowercase hex, and unpadded base64url generation. All
+Worker runtime call sites for OAuth state/verifiers, authorization challenges,
+provider nonces, idempotency keys, RunPod completion keys, and AES-GCM IVs use
+it. Callers specify their original byte lengths; old local helpers were
+removed. The existing `worker/base64url.js` remains the single encoder/decoder
+for non-random payloads. The Worker architecture check rejects direct
+`crypto.getRandomValues` calls outside the random-generation owner.
+
+**Validation:** Sites test suite passes 251/251; the static Worker graph is
+acyclic across 87 runtime modules and has no unreachable module; the architecture
+guard rejects local random generators; registry freshness, Worker build,
+artifact validation, and `git diff --check` pass. Security Review found no
+actionable issue in the changed random-generation paths. No provider, account,
+credential, budget, admission, deployment or experiment state was changed.

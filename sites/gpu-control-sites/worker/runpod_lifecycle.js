@@ -8,13 +8,12 @@ import { sha256Hex } from "./sha256.js";
 import { runpodAdmissionBlocker } from "./runpod_admission.js";
 import { readRunpodConfiguration } from "./runpod_configuration.js";
 import { releaseCancelledRunpodReservation } from "./provider_budget_policy.js";
+import { secureRandomHex, secureRandomBytes } from "./secure_random.js";
 
 const JOB_ID = /^[A-Za-z0-9_-]{4,128}$/;
 
 function canonical(value) { return canonicalJson(value, "RUNPOD_PLAN_INVALID"); }
 
-function hex(bytes) { return [...bytes].map((value) => value.toString(16).padStart(2, "0")).join(""); }
-function randomHex(bytes) { return hex(crypto.getRandomValues(new Uint8Array(bytes))); }
 function toBase64(bytes) { let text = ""; for (const byte of bytes) text += String.fromCharCode(byte); return btoa(text); }
 function parsePlan(row) { try { return JSON.parse(row.provider_plan_json); } catch { return null; } }
 function executionName(runId) { return `gpu-control-${runId.slice(0, 12)}`; }
@@ -164,7 +163,7 @@ export async function submitRunpodExperiment(env, owner, args, { reserveBudget, 
     return { schema_version: 2, status: "blocked", human_summary: "Runpod per-run budget unavailable; no Pod was created.",
       machine_state: { run_id: row.id, pod_started: false }, next_allowed_actions: [], blocking_reason: "PROVIDER_BUDGET_EXHAUSTED" };
   }
-  const authorizationId = randomHex(16);
+  const authorizationId = secureRandomHex(16);
   const challenge = await sha256Hex(canonical({ run_id: row.id, fingerprint: row.fingerprint, owner, plan }));
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO human_authorizations
@@ -220,8 +219,8 @@ export async function submitRunpodExperiment(env, owner, args, { reserveBudget, 
   const provider = client ?? new RunpodV2Client(env, { owner });
   let completionKey; let keyId; let nonce; let currentOffer;
   try {
-    completionKey = crypto.getRandomValues(new Uint8Array(32));
-    keyId = randomHex(16); nonce = randomHex(32);
+    completionKey = secureRandomBytes(32);
+    keyId = secureRandomHex(16); nonce = secureRandomHex(32);
     const sealed = await sealCompletionKey({ stateEncryptionKeyB64: env.RUNPOD_STATE_KEY_B64,
       completionKeyBytes: completionKey, binding: { runId: row.id, ownerId: owner, planFingerprint: row.fingerprint, keyId } });
     const persisted = await env.DB.prepare(`UPDATE runs SET state='running', provider_phase='creating', provider_nonce=?, provider_started_at=?,

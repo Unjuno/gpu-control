@@ -1,5 +1,6 @@
 import { canonicalJson } from "./canonical_json.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
+import { secureRandomHex } from "./secure_random.js";
 
 const DELEGATION_TTL_SECONDS = 60;
 // The authenticated Modal adapter can cold-start in roughly the same window as
@@ -42,11 +43,6 @@ function endpoint(env, tool) {
     throw new Error("GATEWAY_DELEGATION_NOT_CONFIGURED");
   }
   return new URL(`/internal/sites/v1/tools/${tool}`, base.origin).toString();
-}
-
-function randomHex(byteLength) {
-  const bytes = crypto.getRandomValues(new Uint8Array(byteLength));
-  return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 async function signature(payload, encodedKey) {
@@ -95,7 +91,7 @@ export async function callProviderAdapterTool(env, owner, tool, argumentsValue, 
   if (!Number.isSafeInteger(issuedAt) || issuedAt < 0) throw new Error("GATEWAY_DELEGATION_INVALID_ARGUMENTS");
   const payload = {
     version: 1, key_id: env.PROVIDER_ADAPTER_KEY_ID, owner, tool,
-    arguments: argumentsValue, nonce: randomHex(16), issued_at: issuedAt,
+    arguments: argumentsValue, nonce: secureRandomHex(16), issued_at: issuedAt,
     expires_at: issuedAt + DELEGATION_TTL_SECONDS,
   };
   const controller = new AbortController();

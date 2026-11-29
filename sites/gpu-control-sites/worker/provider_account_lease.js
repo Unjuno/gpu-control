@@ -1,3 +1,5 @@
+import { secureRandomHex } from "./secure_random.js";
+
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const PROVIDER_JOB_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const LEASE_STATES = new Set(["reserved", "submitting", "uncertain", "active", "cleanup_pending", "released"]);
@@ -32,12 +34,6 @@ function requireDigest(value, name) {
 
 function requireTimestamp(value) {
   if (!Number.isSafeInteger(value) || value < 0) throw new ProviderAccountLeaseError("INVALID_TIMESTAMP");
-}
-
-function randomHex(bytes = 32) {
-  const raw = new Uint8Array(bytes);
-  crypto.getRandomValues(raw);
-  return Array.from(raw, (value) => value.toString(16).padStart(2, "0")).join("");
 }
 
 function fromBase64(value) {
@@ -77,8 +73,8 @@ function rowFromBatch(result) {
 
 export async function reserveProviderAccountLease(db, input) {
   leaseInput(input);
-  const leaseToken = randomHex();
-  const eventId = randomHex();
+  const leaseToken = secureRandomHex(32);
+  const eventId = secureRandomHex(32);
   const now = input.now;
   await db.batch([
     db.prepare(`INSERT INTO provider_account_leases (
@@ -183,7 +179,7 @@ export async function transitionProviderAccountLease(db, input) {
   }
   validateTransition(current.state, input.toState, input);
   const nextRevision = current.revision + 1;
-  const eventId = randomHex();
+  const eventId = secureRandomHex(32);
   const jobId = input.toState === "active" || input.toState === "cleanup_pending"
     ? input.providerJobId : current.provider_job_id;
   const released = input.toState === "released";

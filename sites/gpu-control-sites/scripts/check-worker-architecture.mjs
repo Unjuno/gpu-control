@@ -28,6 +28,14 @@ const duplicateBase64UrlCodecs = workerFiles.filter((file) => file !== base64Url
 assert.deepEqual(duplicateBase64UrlCodecs, [],
   "Worker modules must use base64url.js instead of duplicating base64url alphabet conversion");
 
+// Random bytes, token encodings, and AES-GCM IVs share one bounded Web Crypto
+// boundary so a future call site cannot quietly add a weaker local generator.
+const secureRandomBoundary = join(workerRoot, "secure_random.js");
+const directRandomSources = workerFiles.filter((file) => file !== secureRandomBoundary &&
+  /\bcrypto\.getRandomValues\s*\(/.test(readFileSync(file, "utf8")));
+assert.deepEqual(directRandomSources, [],
+  "Worker cryptographic random generation must use secure_random.js");
+
 // ChatGPT's identity header and allowlist are interpreted only in the request
 // authentication boundary. Other modules may ask its exported helpers, but
 // must not read the raw identity header or allowlist.

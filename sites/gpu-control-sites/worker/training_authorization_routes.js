@@ -5,13 +5,9 @@ import { HUMAN_AUTHORIZATION_TTL_SECONDS } from "./human_authorization_policy.js
 import { sitesOwnerFromRequest, sitesPlatformIdentityPresent } from "./mcp_request_auth.js";
 import { trainingControlPlaneSha } from "./training_security_configuration.js";
 import { readUrlEncodedFormRequest } from "./http_request_body.js";
+import { secureRandomHex } from "./secure_random.js";
 
 export function createTrainingAuthorizationRoutes({ htmlPage, escapeHtml, sitePublicOrigin, authorizationUrl }) {
-  function randomHex(byteLength) {
-    const bytes = crypto.getRandomValues(new Uint8Array(byteLength));
-    return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
-  }
-
   function chatGPTSignInPath(returnTo) {
     let safeReturnTo = "/";
     if (typeof returnTo === "string" && returnTo.startsWith("/") && !returnTo.startsWith("//")) {
@@ -61,8 +57,8 @@ export function createTrainingAuthorizationRoutes({ htmlPage, escapeHtml, sitePu
           : "<p>このplanは承認済みです。期限内にチャットへ戻り、実験を送信してください。</p>";
       return htmlPage("承認状態", message);
     }
-    const token = randomHex(32);
-    const challengeId = randomHex(16);
+    const token = secureRandomHex(32);
+    const challengeId = secureRandomHex(16);
     const challengeExpiry = Math.min(now + HUMAN_AUTHORIZATION_TTL_SECONDS, plan.expires_at);
     if (challengeExpiry <= now) return htmlPage("実験planの期限切れ", "<p>チャットで新しいplanを準備してください。</p>", 410);
     await env.DB.prepare(`INSERT OR REPLACE INTO authorization_challenges
@@ -181,7 +177,7 @@ export function createTrainingAuthorizationRoutes({ htmlPage, escapeHtml, sitePu
         : htmlPage("承認できませんでした", "<p>チャットで学習計画の状態を確認してください。</p>", 409);
     }
     const challengeHash = await sha256(token);
-    const authorizationId = randomHex(16);
+    const authorizationId = secureRandomHex(16);
     let results;
     try {
       results = await env.DB.batch([

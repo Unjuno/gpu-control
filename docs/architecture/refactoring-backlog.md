@@ -721,7 +721,11 @@ bounds before owner-selected runs consume authorization or monthly budget. See
   moved to `worker/experiment_input_contract.js`, reducing the entrypoint by
   211 lines while keeping the existing MCP schemas and runtime behavior.
   Owner-scoped repository token issuance also moved behind the GitHub
-  connection module.
+  connection module. Runtime cryptographic random generation is now owned by
+  `worker/secure_random.js`; OAuth states, authorization challenges, provider
+  nonces, idempotency keys, and AES-GCM IVs use that shared bounded contract.
+  The Worker architecture check rejects direct `crypto.getRandomValues`
+  calls outside that owner module.
 
 **Progress (2026-11-28):** immutable training lane limits and MAP defaults now
 have one authority in `worker/training_policy.js`; owner-selected Modal runtime

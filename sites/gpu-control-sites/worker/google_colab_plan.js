@@ -7,15 +7,11 @@ import { validateTrainingManifest } from "./training_contract.js";
 import { sha256Hex } from "./sha256.js";
 import { googleColabAdmissionEnabled } from "./google_colab_policy.js";
 import { GOOGLE_COLAB_MAX_RUNTIME_SECONDS } from "./google_colab_execution_limits.js";
+import { secureRandomHex } from "./secure_random.js";
 
 export const GOOGLE_COLAB_WORKLOAD = "owner-selected-colab-training-v1";
 const PLAN_TTL_SECONDS = 600;
 const MAX_IDEMPOTENCY_KEY_LENGTH = 128;
-
-function randomHex(byteLength = 16) {
-  return [...crypto.getRandomValues(new Uint8Array(byteLength))]
-    .map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
 
 export function validGoogleColabPrepare(input) {
   if (!input || typeof input !== "object" || Array.isArray(input) || input.provider !== "google_colab" ||
@@ -44,7 +40,7 @@ function chooseRuntimeSpec(capability, requestedAccelerator, manifest) {
 /** Prepare a public, immutable, owner-selected source on an eligible Colab GPU. */
 export async function prepareGoogleColabExperiment(env, owner, args, {
   getSourceToken, fetchImpl = fetch, readCapabilities = readGoogleColabCapabilities,
-  now = Math.floor(Date.now() / 1000), makeId = () => randomHex(16),
+  now = Math.floor(Date.now() / 1000), makeId = () => secureRandomHex(16),
 } = {}) {
   if (!validGoogleColabPrepare(args) || !env?.DB || typeof getSourceToken !== "function" || !Number.isSafeInteger(now)) {
     throw new Error("GOOGLE_COLAB_PLAN_INVALID");
@@ -99,7 +95,7 @@ export async function prepareGoogleColabExperiment(env, owner, args, {
       eligible_gpu_specs: capability.eligible_gpu_specs, runtime_allocated: false },
     next_allowed_actions: ["colab_capabilities"], blocking_reason: "GOOGLE_COLAB_GPU_PROFILE_UNAVAILABLE" };
 
-  const idempotencyKey = args.idempotency_key || `colab-${randomHex(16)}`;
+  const idempotencyKey = args.idempotency_key || `colab-${secureRandomHex(16)}`;
   const plan = { schema_version: 2, workload: GOOGLE_COLAB_WORKLOAD, provider: "google_colab",
     repository: source.repository, source_sha: source.commit, manifest_path: ".gpu-control/experiment.json",
     manifest_sha256: contract.manifest_sha256, manifest: contract.manifest,
