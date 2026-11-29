@@ -71,7 +71,9 @@ Worker build, artifact validation, and `git diff --check` pass. Repository-wide
 search confirms no production caller remains, and independent read-only review
 found no concrete regression. Source commit
 `b2f0908a745e76ded5f26c928bed10ce8e2cb73c` is pushed to PR #72; its
-exact-head checks are pending. No provider or account action occurred.
+exact-head CI run `46262030574`, Project bridge run `46262030553`, and Sites
+provider runtime run `46262030558` all pass. No provider or account action
+occurred.
 
 ## 2026-11-29 — A57: share canonical bytes for signed Gateway authorizations
 
