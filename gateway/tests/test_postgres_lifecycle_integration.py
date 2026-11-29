@@ -15,7 +15,7 @@ from sqlalchemy import select, update
 
 from gpu_gateway.admission import evaluate_admission, plan_for_workload
 from gpu_gateway.artifacts import ArtifactStore
-from gpu_gateway.backends import build_backends
+from gpu_gateway.backend_factory import build_backends
 from gpu_gateway.config import Settings, Workload
 from gpu_gateway.service import ExperimentService, Principal
 from gpu_gateway.store import Store, control, runs
@@ -230,7 +230,7 @@ def test_postgres_worker_crash_after_docker_start_recovers_same_run(tmp_path, mo
 import os, sys
 from pathlib import Path
 from types import SimpleNamespace
-from gpu_gateway.backends import build_backends
+from gpu_gateway.backend_factory import build_backends
 from gpu_gateway.config import Settings
 from gpu_gateway.store import Store
 from gpu_gateway.worker import Worker

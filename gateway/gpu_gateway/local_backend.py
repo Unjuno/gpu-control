@@ -13,7 +13,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from .artifacts import MAX_ARTIFACT_BYTES
-from .backends import ArtifactPayload, Observation
+from .backend_contracts import ArtifactPayload, Observation
 from .contracts import ResultV2, plan_fingerprint
 from .container_runtime import container_hardening_args
 from gpu_control.hex import (

@@ -16,7 +16,8 @@ from sqlalchemy import String, and_, cast, or_, select, update
 
 from .artifacts import (ArtifactStore, MAX_ARTIFACTS_PER_RUN,
                         MAX_RUN_ARTIFACT_BYTES, inspect_artifact_storage)
-from .backends import Backend, Observation, ProviderAccountLeaseRequest, build_backends
+from .backend_contracts import Backend, Observation, ProviderAccountLeaseRequest
+from .backend_factory import build_backends
 from .config import Settings, load_workloads
 from .registry import (candidate_plan_authorization_kind, default_registry,
                        supports_candidate_execution)
