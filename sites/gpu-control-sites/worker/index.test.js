@@ -107,17 +107,7 @@ function environment({ heartbeatAt, admission = "false", heartbeatDigest = image
 }
 
 async function capabilities(env) {
-  const request = new Request("https://site.invalid/mcp", {
-    method: "POST",
-    headers: { "content-type": "application/json", "oai-authenticated-user-id": "test-owner" },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: { name: "experiment_capabilities", arguments: {} },
-    }),
-  });
-  const response = await worker.fetch(request, env);
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_capabilities", {}, { id: 1 });
   assert.equal(response.status, 200);
   const envelope = JSON.parse((await response.json()).result.content[0].text);
   return envelope;
@@ -1110,19 +1100,11 @@ test("retries Modal result persistence after an R2 or D1 write failure", async (
 });
 
 test("rejects legacy checksum parameters from the inference tool", async () => {
-  const request = new Request("https://site.invalid/mcp", {
-    method: "POST",
-    headers: { "content-type": "application/json", "oai-authenticated-user-id": "test-owner" },
-    body: JSON.stringify({
-      jsonrpc: "2.0", id: 9, method: "tools/call",
-      params: { name: "experiment_prepare", arguments: {
-        repository: "Unjuno/gpu-control", commit: sourceSha, workload: "cpu-smoke-v1",
-        parameters: { iterations: 1000, seed: 61112 }, runtime_seconds: 30,
-        max_cost_usd: "0.01", idempotency_key: "legacy-smoke-key",
-      } },
-    }),
-  });
-  const response = await worker.fetch(request, environment());
+  const response = await callMcpTool(worker, environment(), "test-owner", "experiment_prepare", {
+    repository: "Unjuno/gpu-control", commit: sourceSha, workload: "cpu-smoke-v1",
+    parameters: { iterations: 1000, seed: 61112 }, runtime_seconds: 30,
+    max_cost_usd: "0.01", idempotency_key: "legacy-smoke-key",
+  }, { id: 9 });
   const rpc = await response.json();
   assert.equal(rpc.result.isError, true);
   assert.deepEqual(JSON.parse(rpc.result.content[0].text), { error: "INVALID_ARGUMENTS" });
@@ -1281,19 +1263,11 @@ test("Runpod prepare fails closed before provider access when completion transpo
 });
 
 test("rejects a malformed UTF-16 prompt before writing a plan", async () => {
-  const request = new Request("https://site.invalid/mcp", {
-    method: "POST",
-    headers: { "content-type": "application/json", "oai-authenticated-user-id": "test-owner" },
-    body: JSON.stringify({
-      jsonrpc: "2.0", id: 10, method: "tools/call",
-      params: { name: "experiment_prepare", arguments: {
-        repository: "Unjuno/gpu-control", commit: sourceSha, workload: "tiny-stories-inference-v1",
-        parameters: { prompt: "\ud800", max_new_tokens: 8, seed: 1 }, runtime_seconds: 30,
-        max_cost_usd: "0.01", idempotency_key: "invalid-unicode-key",
-      } },
-    }),
-  });
-  const response = await worker.fetch(request, environment());
+  const response = await callMcpTool(worker, environment(), "test-owner", "experiment_prepare", {
+    repository: "Unjuno/gpu-control", commit: sourceSha, workload: "tiny-stories-inference-v1",
+    parameters: { prompt: "\ud800", max_new_tokens: 8, seed: 1 }, runtime_seconds: 30,
+    max_cost_usd: "0.01", idempotency_key: "invalid-unicode-key",
+  }, { id: 10 });
   const rpc = await response.json();
   assert.deepEqual(JSON.parse(rpc.result.content[0].text), { error: "INVALID_ARGUMENTS" });
 });

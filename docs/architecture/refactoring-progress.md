@@ -28,6 +28,25 @@ is pushed to PR #72; exact-head CI run 46234665637 and Project bridge run
 46234665634 both pass. No provider, credential, budget, admission or deployment
 action was performed.
 
+## 2026-11-29 — A46: finish centralizing Site-owner tools/call test requests
+
+**Finding:** `index.test.js` still built the capabilities and malformed-input
+requests directly, and the artifact integration test had a second custom
+request builder. Those requests used the same Site-owner MCP transport shape
+as A45.
+
+**Change:** routed those remaining requests through
+`test-support/mcp_tools_call.js`, preserving explicit JSON-RPC IDs for each
+case. OAuth bearer and protocol-negotiation tests retain their own request
+construction because their authentication/transport contracts differ. No
+production code or runtime behavior changed.
+
+**Validation:** all 247 Sites Worker tests pass; D1 migration replay, the
+86-module acyclic architecture check, Worker build, artifact validation and
+`git diff --check` pass. Read-only Security Review found no actionable issue.
+Exact-head CI and push are pending. No provider, credential, budget, admission
+or deployment action was performed.
+
 ## 2026-11-29 — A44: give Worker reachability one contract owner
 
 **Finding:** packaging and the graph fixture separately compared the runtime

@@ -873,6 +873,11 @@ modules; the exact pushed head and CI are recorded in the progress log.
   `tools/call` envelope. The helper centralizes only request construction;
   each suite retains its own owner identity, tool arguments and assertions.
   It is outside the Worker runtime inventory and does not affect packaging.
+- **Progress (2026-11-29):** the helper now also owns the exact Site-owner
+  `tools/call` construction for capabilities, malformed-input and artifact
+  integration cases. Six Worker test files share the contract. OAuth bearer
+  and protocol-negotiation requests remain locally explicit because their
+  transport/authentication contracts differ.
 
 ### A9. Consolidate Python/Gateway provider runtime duplication by consumer
 

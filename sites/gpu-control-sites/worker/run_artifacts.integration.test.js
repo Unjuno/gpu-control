@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import worker from "./index.js";
+import { callMcpTool } from "../test-support/mcp_tools_call.js";
 
 const sourceSha = "b".repeat(40);
 
@@ -33,12 +34,7 @@ test("artifact chunks require the authenticated owner and verify stored content"
   } };
 
   async function artifactCall(user, args) {
-    return worker.fetch(new Request("https://site.invalid/mcp", {
-      method: "POST",
-      headers: { "content-type": "application/json", "oai-authenticated-user-id": user },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 42, method: "tools/call",
-        params: { name: "experiment_artifact", arguments: args } }),
-    }), env);
+    return callMcpTool(worker, env, user, "experiment_artifact", args, { id: 42 });
   }
 
   const args = { run_id: runId, artifact_id: "result.json", offset: 0, max_bytes: 12 };
