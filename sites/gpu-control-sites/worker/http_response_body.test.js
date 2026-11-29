@@ -19,7 +19,7 @@ test("bounded response reader returns bytes across chunks", async () => {
   }), new Uint8Array([1, 2, 3]));
 });
 
-test("bounded JSON response reader owns UTF-8, syntax, and object-shape checks", async () => {
+test("bounded JSON response reader composes shared decoding and object-shape checks", async () => {
   const jsonResponse = (bytes) => response(new ReadableStream({
     start(controller) { controller.enqueue(bytes); controller.close(); },
   }));

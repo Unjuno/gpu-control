@@ -245,6 +245,15 @@ const duplicateBoundedJsonObjectDecoders = workerFiles.filter((file) =>
 assert.deepEqual(duplicateBoundedJsonObjectDecoders, [],
   "Provider adapter, RunPod, and Modal JSON object responses must use readBoundedJsonObject");
 
+const sharedJsonCodec = join(workerRoot, "json_codec.js");
+const duplicateHttpJsonDecoders = [
+  join(workerRoot, "http_request_body.js"),
+  join(workerRoot, "http_response_body.js"),
+].filter((file) => file !== sharedJsonCodec &&
+  /JSON\.parse\s*\(|new TextDecoder\(["']utf-8["']/.test(readFileSync(file, "utf8")));
+assert.deepEqual(duplicateHttpJsonDecoders, [],
+  "HTTP request and response JSON decoding must use json_codec.js");
+
 const trainingUseCases = new Set(["training_preview.js", "training_prepare.js", "training_submit.js"]);
 const forbiddenTrainingDependencies = new Map([
   ["training_preview.js", new Set(["training_prepare.js", "training_submit.js"])],
