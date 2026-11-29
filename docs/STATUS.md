@@ -46,6 +46,12 @@
   946 passed; local Sites tests passed 253/253. PR #72 remains open and
   unmerged. No runtime or external state changed. Live service readiness was
   not rechecked.
+- The latest test-fixture batch, `3f8e983ccb5a2fda65c9e6c40bc53988bff52d5c`,
+  puts Colab operation-store and lifecycle recovery tests on the same migrated
+  D1 schema helper, removing partial handwritten tables. Exact-head CI run 1152
+  and Project bridge run 948 passed; local Sites tests passed 253/253. PR #72
+  remains open and unmerged. No runtime or external state changed. Live service
+  readiness was not rechecked.
 
 ## Earlier source/release checkpoint — 2026-11-29
 

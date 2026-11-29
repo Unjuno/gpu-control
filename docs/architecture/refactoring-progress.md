@@ -4344,3 +4344,24 @@ passes. This test-only batch does not change runtime behavior or external state.
 **Remote validation:** committed as `516600133429d3616d6580d703bc25e88bfb1f39`
 and pushed to PR #72. Exact-head CI run 1150 and Project bridge run 946 both
 passed. Live service readiness was not rechecked.
+
+## 2026-11-29 — A8: use migrated D1 schema in Colab lifecycle recovery tests
+
+**Finding:** the Colab lifecycle recovery integration test also recreated
+partial `gateway_delegated_plans` and `google_colab_accounts` tables. Its
+cleanup, retry, and cancellation assertions could therefore bypass production
+foreign keys and column constraints.
+
+**Change:** both Colab lifecycle test suites now call
+`test-support/apply_sites_migrations.js`, which enables SQLite foreign keys
+and applies the repository's ordered migration set. The lifecycle test seeds
+plans through the migrated contract, and repeated plan insertion uses one
+domain-specific helper. Runtime/Provider behavior is untouched.
+
+**Validation:** three focused Colab tests pass; the complete Sites suite passes
+253/253 with an acyclic/reachable 88-module Worker graph and current registry.
+`git diff --check` passes.
+
+**Remote validation:** committed as `3f8e983ccb5a2fda65c9e6c40bc53988bff52d5c`
+and pushed to PR #72. Exact-head CI run 1152 and Project bridge run 948 both
+passed. Live service readiness was not rechecked.

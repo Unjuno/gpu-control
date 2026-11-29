@@ -895,6 +895,11 @@ modules; the exact pushed head and CI are recorded in the progress log.
   focused tests pass 2/2 and the complete Sites suite passes 253/253; no generic
   SQLite adapter was introduced because adjacent fixtures have different D1
   operations and transaction needs.
+- **Progress (2026-11-29):** Colab recovery/cleanup integration cases now also
+  use the migrated D1 schema instead of hand-written plan/account tables. Both
+  Colab suites share `test-support/apply_sites_migrations.js`, which enables
+  SQLite foreign keys and applies migrations in repository order. Focused
+  tests pass 3/3 and the complete Sites suite passes 253/253.
 
 ### A9. Consolidate Python/Gateway provider runtime duplication by consumer
 
