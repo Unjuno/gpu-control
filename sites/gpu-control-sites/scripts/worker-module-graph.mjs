@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 /** Discover the complete static import closure packaged from the Worker entrypoint. */
 export function discoverWorkerModules(workerRoot) {
@@ -51,4 +51,12 @@ export function discoverWorkerModules(workerRoot) {
   }
   visit(entry);
   return { entrypoint: entry, graph, runtimeFiles, reachableFiles: [...reachable].sort() };
+}
+
+/** Enforce the packaging invariant for every discovered production module. */
+export function assertWorkerRuntimeReachable({ entrypoint, runtimeFiles, reachableFiles }) {
+  const reachable = new Set(reachableFiles);
+  const unreachable = runtimeFiles.filter((file) => !reachable.has(file));
+  assert.deepEqual(unreachable, [],
+    `Unreachable Worker modules from ${basename(entrypoint)}: ${unreachable.map((file) => basename(file)).join(", ")}`);
 }

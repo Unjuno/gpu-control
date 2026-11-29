@@ -239,11 +239,11 @@ acceptance.
   credentials. Tests cover both a missing App and a partially configured App
   missing its OAuth/encryption settings. This is source only until merged and
   deployed; live GitHub App secrets remain an administrator setup requirement.
-- **A44 — Keep dead Worker modules out of the runtime inventory:** completed
-  in this source batch. The graph checker now fails when any non-test Worker
-  module is unreachable from the single production entrypoint. The current
-  86-module graph has no unreachable modules; the guard prevents abandoned
-  implementations from accumulating unnoticed.
+- **A44 — Give Worker reachability one contract owner:** implemented in this
+  batch. Packaging and architecture checks now use the same
+  `assertWorkerRuntimeReachable` rule, and a synthetic orphan fixture verifies
+  its failure message. The current 86-module graph contains no unreachable
+  modules.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations

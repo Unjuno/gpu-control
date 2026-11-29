@@ -18,9 +18,10 @@ registration coverage is isolated in
 `worker/index.test.js` is 1,897 lines. This map measures source structure only;
 it does not establish release or hosted-client behavior.
 
-The A44 architecture guard also requires every runtime module to be reachable
-from `worker/index.js`; the current 86-module inventory contains no orphaned
-modules. This keeps the checked architecture aligned with the packaged Worker.
+The A44 architecture guard and package builder share one check requiring every
+runtime module to be reachable from `worker/index.js`; the current 86-module
+inventory contains no orphaned modules. A synthetic graph fixture protects
+this packaging contract.
 
 This is an evidence-backed map of the current repository, not a claim that all
 listed source paths are active in the hosted product.

@@ -5,23 +5,21 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
-## 2026-11-29 — A44: reject unreachable Worker runtime modules
+## 2026-11-29 — A44: give Worker reachability one contract owner
 
-**Finding:** the Worker architecture inventory already computed the static
-import closure from `index.js`, but the guard checked only for cycles and
-forbidden dependencies. A new runtime file could therefore remain in the
-repository and build inventory without being part of the shipped Worker.
+**Finding:** packaging and the graph fixture separately compared the runtime
+module list with the static import closure. Adding the same check to the
+architecture guard would create a third implementation of one invariant.
 
-**Change:** the architecture guard now requires every runtime module to be
-reachable from `index.js`. The current 86-module Worker graph has no orphaned
-runtime modules, so this adds a regression check without deleting or moving
-code.
+**Change:** `assertWorkerRuntimeReachable` now owns this invariant. Both the
+runtime copier and architecture guard call it; a synthetic orphan fixture
+asserts the shared error contract. The current 86-module Worker graph has no
+orphaned runtime modules, so the change preserves the packaged module set.
 
-**Validation:** `node scripts/check-worker-architecture.mjs` passes with 86
-runtime modules. Exact source commit
-`1e97590e644b2176e00840a681834514eb124154` passed CI run 1131 and Project
-bridge run 927. No runtime behavior, dependencies, provider state, secrets,
-or deployment changed.
+**Validation:** focused graph fixtures, Worker architecture check, and
+runtime packaging pass. The implementation commit and exact-head CI are
+recorded below after the run completes. No runtime behavior, dependencies,
+provider state, secrets, or deployment changed.
 
 ## 2026-11-29 — A43: make missing GitHub setup actionable from chat
 

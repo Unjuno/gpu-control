@@ -2,15 +2,12 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { discoverWorkerModules } from "./worker-module-graph.mjs";
+import { assertWorkerRuntimeReachable, discoverWorkerModules } from "./worker-module-graph.mjs";
 
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 const workerRoot = join(projectRoot, "worker");
 const { graph, runtimeFiles: workerFiles, reachableFiles, entrypoint } = discoverWorkerModules(workerRoot);
-const reachableWorkerFiles = new Set(reachableFiles);
-const unreachableWorkerFiles = workerFiles.filter((file) => !reachableWorkerFiles.has(file));
-assert.deepEqual(unreachableWorkerFiles, [],
-  "Worker runtime modules must be reachable from index.js; remove dead modules instead of leaving them in the build");
+assertWorkerRuntimeReachable({ entrypoint, runtimeFiles: workerFiles, reachableFiles });
 
 // Hash/signature fixtures must exercise the production serializer so their
 // evidence cannot drift from the runtime's canonical JSON contract.
