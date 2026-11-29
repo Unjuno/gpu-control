@@ -4873,3 +4873,27 @@ deployments occurred. Source commit
 `9c7e01eb8b2a451fb8dd4971d0d78cfe6d19dd1a` is ready for exact-head remote
 checks. An independent read-only review found no concrete regression in the
 changed boundary; it did not run tests or a Codex Security scan.
+
+## 2026-11-29 — A66: centralize Python control-plane lowercase-hex syntax
+
+**Finding:** the reusable Python core and Gateway independently defined fixed
+hex widths, ranged identifiers, `sha256:` digests, and embedded hex fragments
+for run identities, fingerprints, artifact metadata, provider evidence, and
+completion receipts. This duplicated the same lexical contract in runtime
+validators and Pydantic schemas.
+
+**Change:** `src/gpu_control/hex.py` now owns fixed-width and ranged lowercase
+hex fragments/patterns plus SHA-256-prefixed forms. The core and Gateway use
+these shared patterns in runtime checks, Pydantic schemas, and compound
+container/image identifiers. Public repository SHA normalization continues to
+accept uppercase input and lowercases it, since that is a distinct boundary.
+A package architecture test rejects copied lowercase-hex syntax in the core
+or Gateway. ADR 0020 records the owner and scope.
+
+**Validation:** root Python tests pass 644 with one skipped and five subtests;
+Gateway tests pass 575 with 26 skipped. The package-boundary guard passes,
+including its no-duplicate-hex rule; `git diff --check` and Python compilation
+pass. No provider, credential, budget, admission, database, or deployment
+operation occurred. Source commit `26051b4` is pushed to PR #72; exact-head
+remote checks are pending. Independent read-only review found no concrete
+regex or dependency regression; it did not run tests or a security scan.

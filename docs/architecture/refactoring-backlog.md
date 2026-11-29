@@ -358,8 +358,19 @@ acceptance.
   other runtime modules. The full Sites suite passes 261/261, the Worker graph
   remains acyclic and reachable across 90 modules, migration replay, build,
   artifact validation, and `git diff --check` pass. The batch's read-only
-  independent review found no concrete regression; exact-head remote checks
-  are pending.
+  independent review found no concrete regression. The next PR head containing
+  this source and its documentation passes exact-head CI run `46257381087`,
+  Project bridge run `46257381113`, and Sites provider runtime run `46257381094`.
+- **A66 — Give Python control-plane lowercase-hex syntax one authority:**
+  completed in source commit `26051b4`. `src/gpu_control/hex.py` owns fixed
+  12/32/40/64-digit fragments and patterns, inclusive 12–64 and 32–64 ranges,
+  and prefixed SHA-256 patterns used by the reusable core and Gateway.
+  Existing validation, Pydantic schemas, and composite image/container formats
+  consume those definitions. Public request normalization that intentionally
+  accepts uppercase commit SHAs remains separate. A static architecture test
+  rejects duplicate lowercase-hex character syntax across both runtime
+  packages. Root tests pass 644 with one skipped and five subtests; Gateway
+  tests pass 575 with 26 skipped. Exact-head remote checks are pending.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations
