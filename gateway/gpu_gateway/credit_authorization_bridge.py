@@ -23,6 +23,13 @@ from gpu_control.capabilities import (
 from gpu_control.canonical_json import canonical_json
 
 from .contracts import PlanV2, plan_fingerprint
+from gpu_control.hex import (
+    LOWERCASE_HEX_32_PATTERN,
+    LOWERCASE_HEX_40_PATTERN,
+    LOWERCASE_HEX_64_PATTERN,
+    LOWERCASE_SHA256_FRAGMENT,
+)
+
 
 MAX_CREDIT_AUTHORIZATION_BYTES = 16_384
 MAX_CREDIT_AUTHORIZATION_TTL_SECONDS = 900
@@ -35,9 +42,9 @@ _FIELDS = frozenset({
     "max_out_of_pocket_usd", "quota_evidence_fingerprint", "authorization_reference",
     "policy_version", "issued_at", "expires_at", "signature",
 })
-_RUN_ID = re.compile(r"^[0-9a-f]{32}$")
-_SHA40 = re.compile(r"^[0-9a-f]{40}$")
-_SHA64 = re.compile(r"^[0-9a-f]{64}$")
+_RUN_ID = re.compile(LOWERCASE_HEX_32_PATTERN)
+_SHA40 = re.compile(LOWERCASE_HEX_40_PATTERN)
+_SHA64 = re.compile(LOWERCASE_HEX_64_PATTERN)
 _ISSUER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 _KEY_ID = re.compile(r"^credit:([A-Za-z0-9][A-Za-z0-9_.-]{0,63}):([A-Za-z0-9][A-Za-z0-9_.-]{0,63})$")
 _TEXT = re.compile(r"^[^\x00-\x1f\x7f]{1,256}$")
@@ -212,8 +219,8 @@ def verify_credit_authorization(
             values["image_digest"] != gateway_plan.image_digest or
             values["quota_evidence_fingerprint"] != capability_evidence.fingerprint() or
             not _SHA64.fullmatch(values["gateway_plan_fingerprint"]) or
-            not re.fullmatch(r"sha256:[0-9a-f]{64}", values["quota_evidence_fingerprint"]) or
-            not re.fullmatch(r"sha256:[0-9a-f]{64}", values["image_digest"])):
+            not re.fullmatch(LOWERCASE_SHA256_FRAGMENT, values["quota_evidence_fingerprint"]) or
+            not re.fullmatch(LOWERCASE_SHA256_FRAGMENT, values["image_digest"])):
         raise CreditAuthorizationError("authorization does not match the exact plan or quota evidence")
     runtime = envelope.get("runtime_seconds")
     debit = _money(envelope, "max_gross_credit_debit_usd")

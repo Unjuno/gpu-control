@@ -45,6 +45,10 @@ from .free_provider_inventory import (
 )
 from .kaggle_backend import KaggleBackend
 from .huggingface_space_backend import HuggingFaceSpaceBackend
+from gpu_control.hex import (
+    LOWERCASE_HEX_64_FRAGMENT,
+)
+
 
 logger = logging.getLogger(__name__)
 # Keep the historical module constant for callers while sharing its source.
@@ -440,7 +444,7 @@ class Worker:
         if (not credential or not account_scope_id or hmac_key is None or
                 not isinstance(request, ProviderAccountLeaseRequest) or
                 not isinstance(request.core_plan_fingerprint, str) or
-                re.fullmatch(r"[0-9a-f]{64}", request.core_plan_fingerprint) is None or
+                re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, request.core_plan_fingerprint) is None or
                 not isinstance(request.authorization_id, str) or
                 re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", request.authorization_id) is None or
                 not isinstance(request.request_challenge, dict)):

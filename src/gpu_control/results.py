@@ -14,9 +14,12 @@ import yaml
 from .canonical_json import canonical_json as encode_canonical_json
 from .canonical_json import sha256_fingerprint
 from .lifecycle import JobObservation, JobState, SubmissionReceipt, validate_observation
+from .hex import (
+    LOWERCASE_SHA256_PATTERN,
+)
 
 
-_SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+_SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
 _MAX_RESULT_MANIFEST_JSON_BYTES = 256 * 1024
 _ARTIFACT_KEYS = {
     "name",

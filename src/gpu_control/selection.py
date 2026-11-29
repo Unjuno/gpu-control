@@ -14,6 +14,9 @@ from .capabilities import (
 )
 from .pricing import PricingVerificationError, parse_utc_timestamp
 from .workloads import AcceleratorKind, NetworkRequirement, WorkloadRequirements
+from .hex import (
+    LOWERCASE_SHA256_FRAGMENT,
+)
 
 
 class SelectionBlocker(str, Enum):
@@ -285,7 +288,7 @@ def revalidate_approved_candidate(
     if not isinstance(requirements, WorkloadRequirements):
         raise TypeError("requirements must be WorkloadRequirements")
     if (not isinstance(approved_workload_fingerprint, str) or
-            not re.fullmatch(r"sha256:[0-9a-f]{64}", approved_workload_fingerprint)):
+            not re.fullmatch(LOWERCASE_SHA256_FRAGMENT, approved_workload_fingerprint)):
         raise ValueError("approved_workload_fingerprint must be a sha256 fingerprint")
     if (not isinstance(approved_provider, str) or not approved_provider or
             approved_provider != approved_provider.strip()):
@@ -294,7 +297,7 @@ def revalidate_approved_candidate(
             approved_resource_id != approved_resource_id.strip()):
         raise ValueError("approved_resource_id must be canonical text")
     if (not isinstance(approved_evidence_fingerprint, str) or
-            not re.fullmatch(r"sha256:[0-9a-f]{64}", approved_evidence_fingerprint)):
+            not re.fullmatch(LOWERCASE_SHA256_FRAGMENT, approved_evidence_fingerprint)):
         raise ValueError("approved_evidence_fingerprint must be a sha256 fingerprint")
     if (not isinstance(max_cost_usd, Decimal) or not max_cost_usd.is_finite() or
             max_cost_usd < 0):

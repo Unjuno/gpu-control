@@ -11,9 +11,12 @@ from typing import Any, Mapping
 from .canonical_json import canonical_json as encode_canonical_json
 from .canonical_json import sha256_fingerprint
 from .execution import ApprovedExecutionPlan
+from .hex import (
+    LOWERCASE_SHA256_PATTERN,
+)
 
 
-_FINGERPRINT_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+_FINGERPRINT_RE = re.compile(LOWERCASE_SHA256_PATTERN)
 _MAX_LIFECYCLE_JSON_BYTES = 64 * 1024
 _SUBMISSION_RECEIPT_KEYS = {
     "provider",

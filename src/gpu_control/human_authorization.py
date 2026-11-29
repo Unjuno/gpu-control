@@ -10,10 +10,14 @@ import weakref
 
 from .execution import ApprovedExecutionPlan, ExecutionGateError
 from .paid_authorization import PaidAuthorizationEvidence
+from .hex import (
+    LOWERCASE_HEX_40_PATTERN,
+    LOWERCASE_SHA256_PATTERN,
+)
 
 
-_SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
-_SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+_SHA40_RE = re.compile(LOWERCASE_HEX_40_PATTERN)
+_SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
 _PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 _REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _MAX_AUTHORIZATION_TTL_SECONDS = 900

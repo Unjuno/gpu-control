@@ -11,6 +11,10 @@ from ..completion import CompletionEvidenceError
 from ..lifecycle import JobState
 from ..providers.runpod_log_results import AuthenticatedRunPodLogResult, MAX_MARKER_BYTES, RESULT_MARKER
 from ..providers.runpod_network_volume import AuthenticatedRunPodVolumeResult
+from ..hex import (
+    LOWERCASE_HEX_40_PATTERN,
+    LOWERCASE_SHA256_PATTERN,
+)
 
 
 WORKLOAD_ID = "orbitune-runpod-training-canary-v1"
@@ -24,8 +28,8 @@ SEQUENCE_LENGTH = 256
 TOKENS_PROCESSED = 512_000
 VALIDATION_STEPS = (50, 100, 150, 200, 250)
 MAX_CHECKPOINT_BYTES = 64 * 1024 * 1024
-_SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
-_SOURCE_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+_SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
+_SOURCE_SHA_RE = re.compile(LOWERCASE_HEX_40_PATTERN)
 
 
 class WorkloadAcceptanceError(ValueError):

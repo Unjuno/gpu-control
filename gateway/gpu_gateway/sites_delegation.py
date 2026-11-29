@@ -15,15 +15,22 @@ from .config import Settings
 from .migrations import sites_delegation_authorizations, sites_delegation_nonces
 from .service import GatewayError, Principal, digest
 from .store import runs
+from gpu_control.hex import (
+    LOWERCASE_HEX_32_64_PATTERN,
+    LOWERCASE_HEX_32_PATTERN,
+    LOWERCASE_HEX_64_FRAGMENT,
+    LOWERCASE_HEX_64_PATTERN,
+)
+
 
 MAX_CLOCK_SKEW_SECONDS = 60
 MAX_DELEGATION_LIFETIME_SECONDS = 120
-_NONCE = re.compile(r"^[0-9a-f]{32,64}$")
+_NONCE = re.compile(LOWERCASE_HEX_32_64_PATTERN)
 _OWNER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$")
 _TOOL = re.compile(r"^experiment_(?:capabilities|prepare|submit|status|result|artifact|cancel|list)$")
-_AUTHORIZATION_ID = re.compile(r"^[0-9a-f]{32}$")
-_FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
-_RUN_ID = re.compile(r"^[0-9a-f]{32}$")
+_AUTHORIZATION_ID = re.compile(LOWERCASE_HEX_32_PATTERN)
+_FINGERPRINT = re.compile(LOWERCASE_HEX_64_PATTERN)
+_RUN_ID = re.compile(LOWERCASE_HEX_32_PATTERN)
 AUTHORIZATION_SOURCE = "chatgpt_mcp_write_confirmation"
 MAX_AUTHORIZATION_LIFETIME_SECONDS = 600
 
@@ -66,7 +73,7 @@ def verify_and_claim(*, payload: object, signed_body: bytes, signature: str | No
     if payload["version"] != 1 or payload["key_id"] != settings.sites_delegation_key_id:
         raise GatewayError("invalid_delegation", "Delegation key identity is invalid", 401)
     if (not isinstance(signed_body, bytes) or not signed_body or len(signed_body) > settings.max_request_bytes or
-            not isinstance(signature, str) or not re.fullmatch(r"[0-9a-f]{64}", signature) or
+            not isinstance(signature, str) or not re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, signature) or
             not hmac.compare_digest(hmac.new(key, signed_body, hashlib.sha256).hexdigest(), signature)):
         raise GatewayError("invalid_delegation", "Delegation signature is invalid", 401)
     owner, tool, arguments = payload["owner"], payload["tool"], payload["arguments"]

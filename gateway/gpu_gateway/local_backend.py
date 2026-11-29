@@ -16,17 +16,25 @@ from .artifacts import MAX_ARTIFACT_BYTES
 from .backends import ArtifactPayload, Observation
 from .contracts import ResultV2, plan_fingerprint
 from .container_runtime import container_hardening_args
+from gpu_control.hex import (
+    LOWERCASE_HEX_12_64_FRAGMENT,
+    LOWERCASE_HEX_32_PATTERN,
+    LOWERCASE_HEX_40_PATTERN,
+    LOWERCASE_HEX_64_PATTERN,
+    LOWERCASE_SHA256_FRAGMENT,
+)
+
 
 MAX_OUTPUT = 65536
-HEX32 = re.compile(r"^[0-9a-f]{32}$")
-HEX40 = re.compile(r"^[0-9a-f]{40}$")
-HEX64 = re.compile(r"^[0-9a-f]{64}$")
+HEX32 = re.compile(LOWERCASE_HEX_32_PATTERN)
+HEX40 = re.compile(LOWERCASE_HEX_40_PATTERN)
+HEX64 = re.compile(LOWERCASE_HEX_64_PATTERN)
 
 
 def _labels(run_id: str, owner: str, fingerprint: str, image_digest: str, source_sha: str) -> dict[str, str]:
     if not HEX32.fullmatch(run_id) or not HEX64.fullmatch(fingerprint):
         raise ValueError("invalid run identity")
-    if not re.fullmatch(r"sha256:[0-9a-f]{64}", image_digest):
+    if not re.fullmatch(LOWERCASE_SHA256_FRAGMENT, image_digest):
         raise ValueError("immutable image digest required")
     if not HEX40.fullmatch(source_sha):
         raise ValueError("immutable source SHA required")
@@ -63,7 +71,7 @@ def validate_image_architecture(image: dict | None, host: dict, *, expected_dige
 
 def container_create_args(plan: dict, *, run_id: str, owner: str, fingerprint: str) -> list[str]:
     image = plan.get("image_digest")
-    if not isinstance(image, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
+    if not isinstance(image, str) or not re.fullmatch(LOWERCASE_SHA256_FRAGMENT, image):
         raise ValueError("immutable image digest required")
     if plan.get("provider") != "local_cpu" or plan.get("device_requirement", {}).get("requires_gpu") is not False:
         raise ValueError("local CPU backend refuses non-CPU plans")
@@ -210,7 +218,7 @@ class LocalContainerBackend:
         created = self._run(container_create_args(plan, run_id=run["id"], owner=run["owner"],
                                                  fingerprint=run["fingerprint"]), timeout=20)
         container_id = created.stdout.decode().strip()
-        if not re.fullmatch(r"[0-9a-f]{12,64}", container_id):
+        if not re.fullmatch(LOWERCASE_HEX_12_64_FRAGMENT, container_id):
             raise RuntimeError("docker returned an invalid container id")
         self._run(["start", container_id], timeout=20)
         return {"container_id": container_id, "container_name": name, "run_id": run["id"],
@@ -342,12 +350,12 @@ class LocalContainerBackend:
     @staticmethod
     def _valid_handle(handle: dict) -> bool:
         return (isinstance(handle, dict) and HEX32.fullmatch(handle.get("run_id", "")) is not None and
-                re.fullmatch(r"[0-9a-f]{12,64}", handle.get("container_id", "")) is not None and
+                re.fullmatch(LOWERCASE_HEX_12_64_FRAGMENT, handle.get("container_id", "")) is not None and
                 handle.get("container_name") == "gpu-control-" + handle.get("run_id", "") and
                 HEX64.fullmatch(handle.get("owner_digest", "")) is not None and
                 HEX40.fullmatch(handle.get("source_sha", "")) is not None and
                 HEX64.fullmatch(handle.get("plan_fingerprint", "")) is not None and
-                re.fullmatch(r"sha256:[0-9a-f]{64}", handle.get("image_digest", "")) is not None)
+                re.fullmatch(LOWERCASE_SHA256_FRAGMENT, handle.get("image_digest", "")) is not None)
 
 
 def plan_fingerprint_from_run(run: dict) -> str:

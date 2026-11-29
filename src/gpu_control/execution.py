@@ -21,9 +21,12 @@ from .validation import (
     validate_repo,
     validate_sha,
 )
+from .hex import (
+    LOWERCASE_SHA256_PATTERN,
+)
 
 
-_FINGERPRINT_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+_FINGERPRINT_RE = re.compile(LOWERCASE_SHA256_PATTERN)
 _PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 _PLAN_KEYS = {
     "provider",

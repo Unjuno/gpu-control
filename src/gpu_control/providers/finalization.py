@@ -29,9 +29,12 @@ from ..results import (
 )
 from .base import ProviderAdapter, ProviderResultSnapshot
 from .controller import ProviderContractError
+from ..hex import (
+    LOWERCASE_SHA256_PATTERN,
+)
 
 
-_SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+_SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
 _PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 _MAX_CAPTURE_JSON_BYTES = 2 * 1024 * 1024
 _CAPTURE_KEYS = {

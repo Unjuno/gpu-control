@@ -16,15 +16,20 @@ from ..human_authorization import LiveExecutionPermit
 from ..http_security import open_no_redirect, read_bounded
 from ..lifecycle import JobState
 from .runpod_live_gate import require_runpod_live_allocation_enabled, validate_runpod_create_authorization
+from ..hex import (
+    LOWERCASE_SHA256_FRAGMENT,
+    LOWERCASE_SHA256_PATTERN,
+)
+
 
 if TYPE_CHECKING:
     from .runpod_network_volume import RunPodNetworkVolumeEvidence
 
 
 RUNPOD_V2_BASE_URL = "https://api.runpod.io/v2"
-_SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+_SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
 _IMAGE_REFERENCE_RE = re.compile(
-    r"^[a-z0-9.-]+(?::[0-9]+)?(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)+@sha256:[0-9a-f]{64}$"
+    rf"^[a-z0-9.-]+(?::[0-9]+)?(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)+@{LOWERCASE_SHA256_FRAGMENT}$"
 )
 _ALLOWED_CLOUDS = {"SECURE", "COMMUNITY"}
 _MAX_API_RESPONSE_BYTES = 2 * 1024 * 1024

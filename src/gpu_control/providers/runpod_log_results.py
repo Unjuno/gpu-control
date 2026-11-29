@@ -12,6 +12,9 @@ from typing import Any, Iterable, Mapping
 from ..completion import CompletionChallenge, CompletionEvidence, CompletionEvidenceError, verify_completion
 from ..lifecycle import JobState
 from .runpod_v2 import RunPodV2Error
+from ..hex import (
+    LOWERCASE_SHA256_PATTERN,
+)
 
 
 RESULT_MARKER = "GPU_CONTROL_RESULT_JSON_V1:"
@@ -60,7 +63,7 @@ _WRAPPER_FAILURE_KEYS = frozenset(
 )
 _VALIDATION_POINT_KEYS = frozenset({"step", "loss"})
 _ARTIFACT_KEYS = frozenset({"name", "bytes", "sha256", "media_type", "transport"})
-_SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+_SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
 _WORKLOAD_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
 _BASE64URL_RE = re.compile(r"^[A-Za-z0-9_-]+={0,2}$")
 

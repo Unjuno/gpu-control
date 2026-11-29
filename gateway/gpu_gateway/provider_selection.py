@@ -20,6 +20,9 @@ from gpu_control.workloads import (
     WorkloadRequirements,
 )
 from gpu_control.pricing import PricingVerificationError, parse_utc_timestamp
+from gpu_control.hex import (
+    LOWERCASE_SHA256_FRAGMENT,
+)
 
 
 def gpu_requirements(name: str, workload: Workload) -> tuple[WorkloadRequirements | None, list[str]]:
@@ -120,7 +123,7 @@ def plan_for_selected_gpu(*, name: str, workload: Workload,
                           source_sha: str, parameters: dict, runtime_seconds: int,
                           max_cost_usd: str) -> PlanV2:
     """Create an immutable browser-approved plan bound to one selected offer."""
-    if not re.fullmatch(r"sha256:[0-9a-f]{64}", workload.image_digest):
+    if not re.fullmatch(LOWERCASE_SHA256_FRAGMENT, workload.image_digest):
         raise ValueError("GPU workload must pin an immutable image digest")
     observed = int(parse_utc_timestamp(evidence.observed_at_utc, "observed_at_utc").timestamp())
     expires = int(parse_utc_timestamp(evidence.valid_until_utc, "valid_until_utc").timestamp())

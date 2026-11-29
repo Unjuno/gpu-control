@@ -8,12 +8,18 @@ import secrets
 from typing import Any, Mapping
 
 from .canonical_json import canonical_json
+from .hex import (
+    LOWERCASE_HEX_12_FRAGMENT,
+    LOWERCASE_HEX_40_FRAGMENT,
+    LOWERCASE_HEX_64_PATTERN,
+    LOWERCASE_SHA256_PATTERN,
+)
 
 
-_SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
-_HEX_64_RE = re.compile(r"^[0-9a-f]{64}$")
+_SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
+_HEX_64_RE = re.compile(LOWERCASE_HEX_64_PATTERN)
 _KEY_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
-_EXECUTION_NAME_RE = re.compile(r"^gpu-control-[0-9a-f]{12}-[0-9a-f]{12}$")
+_EXECUTION_NAME_RE = re.compile(rf"^gpu-control-{LOWERCASE_HEX_12_FRAGMENT}-{LOWERCASE_HEX_12_FRAGMENT}$")
 
 
 class CompletionEvidenceError(ValueError):
@@ -131,7 +137,7 @@ class CompletionChallenge:
         expected_name = execution_name_for(self.plan_fingerprint, self.nonce)
         if self.execution_name != expected_name:
             raise CompletionEvidenceError("execution_name does not match plan_fingerprint and nonce")
-        if not isinstance(self.source_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", self.source_sha):
+        if not isinstance(self.source_sha, str) or not re.fullmatch(LOWERCASE_HEX_40_FRAGMENT, self.source_sha):
             raise CompletionEvidenceError("source_sha must be a lowercase 40-character commit SHA")
         _require_sha256(self.image_digest, "image_digest")
 
@@ -194,7 +200,7 @@ class CompletionEvidence:
             raise CompletionEvidenceError("execution_name is invalid")
         if self.execution_name != execution_name_for(self.plan_fingerprint, self.nonce):
             raise CompletionEvidenceError("execution_name does not match plan_fingerprint and nonce")
-        if not isinstance(self.source_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", self.source_sha):
+        if not isinstance(self.source_sha, str) or not re.fullmatch(LOWERCASE_HEX_40_FRAGMENT, self.source_sha):
             raise CompletionEvidenceError("source_sha must be a lowercase 40-character commit SHA")
         _require_sha256(self.image_digest, "image_digest")
         _require_sha256(self.result_sha256, "result_sha256")
@@ -265,7 +271,7 @@ class CompletionEvidenceV3:
             raise CompletionEvidenceError("execution_name is invalid")
         if self.execution_name != execution_name_for(self.plan_fingerprint, self.nonce):
             raise CompletionEvidenceError("execution_name does not match plan_fingerprint and nonce")
-        if not isinstance(self.source_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", self.source_sha):
+        if not isinstance(self.source_sha, str) or not re.fullmatch(LOWERCASE_HEX_40_FRAGMENT, self.source_sha):
             raise CompletionEvidenceError("source_sha must be a lowercase 40-character commit SHA")
         _require_sha256(self.image_digest, "image_digest")
         _require_sha256(self.result_sha256, "result_sha256")

@@ -22,6 +22,13 @@ from .provider_selection import (
     plan_for_selected_gpu,
     select_registered_candidate,
 )
+from gpu_control.hex import (
+    LOWERCASE_HEX_32_PATTERN,
+    LOWERCASE_HEX_40_PATTERN,
+    LOWERCASE_HEX_64_PATTERN,
+    LOWERCASE_SHA256_FRAGMENT,
+)
+
 
 TERMINAL = {"succeeded", "failed", "cancelled", "expired"}
 STATUS_LOG_LIMIT = 4096
@@ -50,7 +57,7 @@ class EmptyInput(StrictInput):
 
 class PrepareInput(StrictInput):
     repository: str = Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
-    commit: str = Field(pattern=r"^[0-9a-f]{40}$")
+    commit: str = Field(pattern=LOWERCASE_HEX_40_PATTERN)
     workload: str = Field(min_length=1, max_length=100)
     parameters: dict = Field(default_factory=dict)
     runtime_seconds: int = Field(default=300, ge=1, le=3600)
@@ -61,7 +68,7 @@ class PrepareInput(StrictInput):
 
 
 class RunInput(StrictInput):
-    run_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    run_id: str = Field(pattern=LOWERCASE_HEX_32_PATTERN)
 
 
 class ArtifactInput(RunInput):
@@ -71,7 +78,7 @@ class ArtifactInput(RunInput):
 
 
 class SubmitInput(RunInput):
-    plan_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    plan_fingerprint: str = Field(pattern=LOWERCASE_HEX_64_PATTERN)
 
 
 class ListInput(StrictInput):
@@ -471,7 +478,7 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
                                        "selector_result": None if decision is None else decision.to_dict()},
                         next_actions=["experiment_capabilities"], blocker=blocker,
                     )
-                if not re.fullmatch(r"sha256:[0-9a-f]{64}", workload.image_digest):
+                if not re.fullmatch(LOWERCASE_SHA256_FRAGMENT, workload.image_digest):
                     return _envelope(
                         status="blocked",
                         summary="GPU workloadは固定image digestなしでは承認planを作成できません。",

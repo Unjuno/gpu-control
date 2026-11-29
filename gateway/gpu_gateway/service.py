@@ -22,6 +22,10 @@ from .candidate_receipts import verify_candidate_receipt
 from .admission import (evaluate_admission, load_local_cpu_policy,
                         matches_registered_local_workload)
 from .provider_selection import current_bound_candidate
+from gpu_control.hex import (
+    LOWERCASE_HEX_32_PATTERN,
+)
+
 
 TERMINAL = {"succeeded", "failed", "cancelled", "expired"}
 
@@ -55,7 +59,7 @@ class Prepare(BaseModel):
 
 class RunID(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    run_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    run_id: str = Field(pattern=LOWERCASE_HEX_32_PATTERN)
 
 
 def digest(value: Any) -> str:

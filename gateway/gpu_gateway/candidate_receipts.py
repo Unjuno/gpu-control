@@ -17,6 +17,10 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 from .contracts import PlanV2, plan_fingerprint
+from gpu_control.hex import (
+    LOWERCASE_HEX_64_FRAGMENT,
+)
+
 
 MAX_RECEIPT_BYTES = 16_384
 MAX_RECEIPT_TTL_SECONDS = 300
@@ -210,7 +214,7 @@ def verify_candidate_receipt(receipt: Mapping, trusted_keys: Mapping[str, bytes]
     snapshot_digest = payload["provider_object_sha256"]
     if (not isinstance(source, str) or not source.startswith(provider + ".") or
             len(source) > 128 or any(ord(char) < 33 or ord(char) == 127 for char in source) or
-            not isinstance(snapshot_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", snapshot_digest)):
+            not isinstance(snapshot_digest, str) or not re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, snapshot_digest)):
         raise CandidateReceiptError("receipt provider evidence source is invalid")
     if type(payload["gpu_used"]) is not bool or type(payload["exit_code"]) is not int:
         raise CandidateReceiptError("receipt result claim types are invalid")
