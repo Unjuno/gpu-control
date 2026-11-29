@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { RunpodProviderError, RunpodV2Client, runpodConfigured, validateJobStatus, validateSubmittedJob } from "./runpod_provider.js";
-import { readRunpodConfiguration } from "./runpod_configuration.js";
+import { inspectRunpodConfiguration, readRunpodConfiguration } from "./runpod_configuration.js";
 
 const env = { RUNPOD_API_KEY: "secret-api-key-with-enough-bytes",
   RUNPOD_WORKLOAD_IMAGE: `ghcr.io/unjuno/gpu-control-runpod@sha256:${"a".repeat(64)}`,
@@ -79,6 +79,26 @@ test("job relay is pinned to the authenticated provider adapter origin", async (
   assert.equal(runpodConfigured({ ...relayed, RUNPOD_API_KEY: undefined, PROVIDER_ADAPTER_URL: "https://evil.invalid" }), false);
   assert.throws(() => new RunpodV2Client(relayed),
     (error) => error.code === "RUNPOD_RELAY_OWNER_REQUIRED");
+});
+
+test("explicit relay selection is authoritative for readiness and transport errors", () => {
+  const relay = { ...env, RUNPOD_USE_PROVIDER_ADAPTER: "true" };
+  assert.deepEqual(inspectRunpodConfiguration(relay), {
+    configuration: null, blocker: "RUNPOD_RELAY_NOT_CONFIGURED",
+  });
+  assert.equal(runpodConfigured(relay), false);
+  assert.throws(() => new RunpodV2Client(relay),
+    (error) => error.code === "RUNPOD_RELAY_NOT_CONFIGURED");
+
+  const malformed = { ...relay, PROVIDER_ADAPTER_URL: "https://evil.invalid",
+    PROVIDER_ADAPTER_PROXY_TOKEN_ID: "wk-proxy-id", PROVIDER_ADAPTER_PROXY_TOKEN_SECRET: "ws-proxy-secret" };
+  assert.deepEqual(inspectRunpodConfiguration(malformed), {
+    configuration: null, blocker: "RUNPOD_RELAY_INVALID",
+  });
+  assert.equal(runpodConfigured(malformed), false);
+  assert.throws(() => new RunpodV2Client(malformed),
+    (error) => error.code === "RUNPOD_RELAY_INVALID");
+  assert.equal(readRunpodConfiguration(malformed), null);
 });
 
 test("relay receipt recovers only the exact signed run and plan binding", async () => {

@@ -1,4 +1,4 @@
-import { providerAdapterConfigured } from "./provider_adapter_client.js";
+import { providerAdapterConfigurationStatus } from "./provider_adapter_client.js";
 import { lowercaseHexFragment, lowercaseHexPattern } from "./hex.js";
 
 const ENDPOINT_ID_RE = /^[A-Za-z0-9_-]{4,128}$/;
@@ -13,11 +13,17 @@ function validApiKey(value) {
     !/[\s\x00-\x1f\x7f]/.test(value);
 }
 
-/** Parse and validate the operator-pinned RunPod profile without returning secrets. */
-export function readRunpodConfiguration(env) {
-  if (!env || typeof env !== "object") return null;
+/** Parse RunPod's selected transport and pinned profile without returning secrets. */
+export function inspectRunpodConfiguration(env) {
+  if (!env || typeof env !== "object") return Object.freeze({ configuration: null, blocker: null });
+  const relayRequested = env.RUNPOD_USE_PROVIDER_ADAPTER === "true";
+  const relayStatus = relayRequested ? providerAdapterConfigurationStatus(env) : null;
+  if (relayRequested && relayStatus !== "configured") {
+    return Object.freeze({ configuration: null,
+      blocker: relayStatus === "not_configured" ? "RUNPOD_RELAY_NOT_CONFIGURED" : "RUNPOD_RELAY_INVALID" });
+  }
   const directKey = validApiKey(env.RUNPOD_API_KEY);
-  const relay = env.RUNPOD_USE_PROVIDER_ADAPTER === "true" && providerAdapterConfigured(env);
+  const relay = relayRequested;
   const image = env.RUNPOD_WORKLOAD_IMAGE;
   const endpointId = env.RUNPOD_SERVERLESS_ENDPOINT_ID;
   const gpuId = env.RUNPOD_GPU_ID;
@@ -30,10 +36,16 @@ export function readRunpodConfiguration(env) {
       typeof gpuId !== "string" || !GPU_ID_RE.test(gpuId) ||
       typeof hourlyPriceUsd !== "string" || !PRICE_RE.test(hourlyPriceUsd) || Number(hourlyPriceUsd) <= 0 ||
       typeof gpuPoolId !== "string" || !GPU_POOL_RE.test(gpuPoolId) ||
-      typeof sourceSha !== "string" || !SOURCE_SHA_RE.test(sourceSha)) return null;
+      typeof sourceSha !== "string" || !SOURCE_SHA_RE.test(sourceSha))
+    return Object.freeze({ configuration: null, blocker: null });
 
-  return Object.freeze({ image, endpointId, gpuId, maximumHourlyPriceUsd: Number(hourlyPriceUsd),
-    hourlyPriceUsd, gpuPoolId, sourceSha, relay });
+  return Object.freeze({ configuration: Object.freeze({ image, endpointId, gpuId,
+    maximumHourlyPriceUsd: Number(hourlyPriceUsd), hourlyPriceUsd, gpuPoolId, sourceSha, relay }), blocker: null });
+}
+
+/** Compatibility projection for consumers that only need a valid profile. */
+export function readRunpodConfiguration(env) {
+  return inspectRunpodConfiguration(env).configuration;
 }
 
 /** Return the direct credential only to the provider transport owner. */

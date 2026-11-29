@@ -1,5 +1,4 @@
 import { readProviderBudgetPolicy } from "./provider_budget_policy.js";
-import { runpodConfigured } from "./runpod_provider.js";
 import { RUNPOD_WORKLOAD } from "./runpod_plan.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { PROVIDERS, PROVIDER_ROUTES } from "./provider_catalog.js";
@@ -10,7 +9,7 @@ import { googleColabConnectionConfigured, googleColabConnectionStatus } from "./
 import { googleColabLifecycleConfigured } from "./google_colab_tools.js";
 import { googleColabAdmissionEnabled } from "./google_colab_policy.js";
 import { runpodAdmissionBlocker } from "./runpod_admission.js";
-import { readRunpodConfiguration } from "./runpod_configuration.js";
+import { inspectRunpodConfiguration } from "./runpod_configuration.js";
 import { modalCpuAdmissionEnabled } from "./modal_cpu_policy.js";
 import { modalGpuWorkloadAdmissionEnabled } from "./modal_gpu_policy.js";
 import { isMcpOwnerAllowed, mcpOwnerAllowlistStatus } from "./mcp_request_auth.js";
@@ -75,7 +74,7 @@ function workloadCapabilityEntries(env, enabledByWorkloadId) {
       capability.estimated_max_sandbox_cost_usd = estimateModalSandboxCostUsd(workload.runtime_seconds);
       capability.image_digest = modalCpuConfiguration(env).image_digest;
     } else if (workload.id === RUNPOD_WORKLOAD) {
-      capability.image = readRunpodConfiguration(env)?.image ?? null;
+      capability.image = inspectRunpodConfiguration(env).configuration?.image ?? null;
     } else if (workload.id === MODAL_GPU_WORKLOAD) {
       capability.gpu = workload.adapter_manifest.gpu;
     } else if ([KAGGLE_WORKLOAD, ZERO_GPU_WORKLOAD].includes(workload.id)) {
@@ -98,7 +97,8 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
   const colabConnected = colabOAuthConfigured && (await googleColabConnectionStatus(env.DB, owner)).connected;
   const colabLifecycleReady = colabConnected && await googleColabLifecycleConfigured(env);
   const colabAdmissionEnabled = googleColabAdmissionEnabled(env);
-  const runpodProviderConfigured = runpodConfigured(env);
+  const runpodConfiguration = inspectRunpodConfiguration(env);
+  const runpodProviderConfigured = runpodConfiguration.configuration !== null;
   const runpodBlocker = runpodAdmissionBlocker(env);
   const runpodCompletionTransportVerified = runpodBlocker !== "RUNPOD_LIVE_COMPLETION_TRANSPORT_UNVERIFIED";
   const runpodEnabled = runpodBlocker === null && runpodProviderConfigured && authorizationStoreReady && providerBudgetPolicyReady;
@@ -122,7 +122,7 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
     configured: runpodProviderConfigured,
     completion_transport_verified: runpodCompletionTransportVerified,
     blocker: runpodEnabled ? null : (!providerBudgetPolicyReady ? "PROVIDER_BUDGET_POLICY_UNAVAILABLE" :
-      !runpodProviderConfigured ? "RUNPOD_PROVIDER_NOT_CONFIGURED" :
+      !runpodProviderConfigured ? (runpodConfiguration.blocker ?? "RUNPOD_PROVIDER_NOT_CONFIGURED") :
       runpodBlocker ?? "RUNPOD_WORKLOAD_ADMISSION_DISABLED"),
   });
   Object.assign(providerByRoute.get(PROVIDER_ROUTES.google_colab.id), {

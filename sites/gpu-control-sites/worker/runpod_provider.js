@@ -1,5 +1,5 @@
-import { callProviderAdapterTool, providerAdapterConfigurationStatus } from "./provider_adapter_client.js";
-import { readRunpodApiKey, readRunpodConfiguration } from "./runpod_configuration.js";
+import { callProviderAdapterTool } from "./provider_adapter_client.js";
+import { inspectRunpodConfiguration, readRunpodApiKey } from "./runpod_configuration.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
 import { isValidOwnerId } from "./owner_identity.js";
 import { isLowercaseHex } from "./hex.js";
@@ -28,16 +28,11 @@ export class RunpodProviderError extends Error {
 }
 
 export function runpodConfigured(env) {
-  return readRunpodConfiguration(env) !== null;
+  return inspectRunpodConfiguration(env).configuration !== null;
 }
 
-function jobTransport(env) {
-  if (env?.RUNPOD_USE_PROVIDER_ADAPTER !== "true") return { origin: RUNPOD_JOB_ORIGIN, headers: {}, relay: false };
-  const adapterStatus = providerAdapterConfigurationStatus(env);
-  if (adapterStatus === "not_configured")
-    throw new RunpodProviderError("RUNPOD_RELAY_NOT_CONFIGURED");
-  if (adapterStatus === "invalid") throw new RunpodProviderError("RUNPOD_RELAY_INVALID");
-  return { origin: RUNPOD_JOB_ORIGIN, relay: true, headers: {} };
+function jobTransport(configuration) {
+  return { origin: RUNPOD_JOB_ORIGIN, headers: {}, relay: configuration.relay };
 }
 
 function boundedRetryAfter(response) {
@@ -78,16 +73,17 @@ function mapHttpError(status) {
 
 export class RunpodV2Client {
   constructor(env, { fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS, owner = null } = {}) {
-    if (!runpodConfigured(env)) throw new RunpodProviderError("RUNPOD_PROVIDER_NOT_CONFIGURED");
+    const inspected = inspectRunpodConfiguration(env);
+    if (!inspected.configuration) throw new RunpodProviderError(inspected.blocker ?? "RUNPOD_PROVIDER_NOT_CONFIGURED");
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 30_000) throw new RunpodProviderError("RUNPOD_INVALID_TIMEOUT");
-    const configuration = readRunpodConfiguration(env);
+    const configuration = inspected.configuration;
     this.apiKey = readRunpodApiKey(env); this.image = configuration.image; this.gpuId = configuration.gpuId;
     this.endpointId = configuration.endpointId;
     // This configuration value is a fail-closed maximum, not current price
     // evidence. Current Serverless list price comes from REST v2 Catalog.
     this.maximumHourlyPriceUsd = configuration.maximumHourlyPriceUsd;
     this.gpuPoolId = configuration.gpuPoolId; this.sourceSha = configuration.sourceSha;
-    const transport = jobTransport(env); this.jobOrigin = transport.origin; this.jobHeaders = transport.headers; this.jobRelay = transport.relay;
+    const transport = jobTransport(configuration); this.jobOrigin = transport.origin; this.jobHeaders = transport.headers; this.jobRelay = transport.relay;
     if (this.jobRelay && !isValidOwnerId(owner))
       throw new RunpodProviderError("RUNPOD_RELAY_OWNER_REQUIRED");
     this.env = env; this.owner = owner; this.fetchImpl = fetchImpl; this.timeoutMs = timeoutMs;

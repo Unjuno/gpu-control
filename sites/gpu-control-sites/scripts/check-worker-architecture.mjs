@@ -117,9 +117,10 @@ assert.deepEqual(runpodAdmissionSources, [],
 const runpodConfigurationBoundary = join(workerRoot, "runpod_configuration.js");
 const runpodConfigurationSources = modulesReadingBindingsOutside(runpodConfigurationBoundary,
   ["RUNPOD_API_KEY", "RUNPOD_WORKLOAD_IMAGE", "RUNPOD_SERVERLESS_ENDPOINT_ID", "RUNPOD_GPU_ID",
-    "RUNPOD_SERVERLESS_HOURLY_PRICE_USD", "RUNPOD_SERVERLESS_GPU_POOL_ID", "RUNPOD_WORKLOAD_SOURCE_SHA"]);
+    "RUNPOD_SERVERLESS_HOURLY_PRICE_USD", "RUNPOD_SERVERLESS_GPU_POOL_ID", "RUNPOD_WORKLOAD_SOURCE_SHA",
+    "RUNPOD_USE_PROVIDER_ADAPTER"]);
 assert.deepEqual(runpodConfigurationSources, [],
-  "RunPod provider profile settings may only be parsed by runpod_configuration.js");
+  "RunPod provider profile and selected transport settings may only be parsed by runpod_configuration.js");
 
 const sharedInputBoundary = join(workerRoot, "experiment_input_contract.js");
 assert.doesNotMatch(readFileSync(sharedInputBoundary, "utf8"),
