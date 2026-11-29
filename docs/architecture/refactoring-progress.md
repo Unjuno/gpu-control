@@ -45,6 +45,25 @@ artifact validation, generated registry freshness, and `git diff --check` pass.
 No provider calls, budget/admission or credential changes, hosted data changes,
 or deployments occurred. Exact-head CI follows the source/docs commit.
 
+## 2026-11-30 — A89: refresh the release snapshot after source/test batches
+
+**Finding:** `docs/STATUS.md` still identified A83 as the latest runtime source
+after A87 changed the prepare-routing composition and A88 reorganized the
+training integration tests. Its exact-head CI note was also behind the live
+PR.
+
+**Change:** refreshed the top status snapshot from GitHub's PR metadata,
+workflow runs, submitted reviews and review threads. It now distinguishes A87
+runtime code from A88 test-only changes, records A88's observed check state,
+and retains the 2026-11-29 Site/provider observation as dated historical live
+state.
+
+**Validation:** cross-checked the PR head, open/unmerged state, review count,
+inline thread count and each A88 workflow against GitHub. `git diff --check`
+passes. No source code, provider configuration, credential, budget, hosted
+database, or deployment changed; GitHub checks for this documentation commit
+are pending.
+
 ## 2026-11-30 — A88: split owner-selected training tests by contract
 
 **Finding:** `training_registration.integration.test.js` held three distinct

@@ -3,23 +3,22 @@
 ## Current source and live status — 2026-11-30
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
-  unmerged, and targets `main`. The latest runtime source batch is
-  `c7dbfb5c330795356c9a09f9c080d6bec2b00821` (A83); GitHub is authoritative
-  for the PR's live head, which advances with this documentation batch. The
-  complete sequence of architecture batches and exact validation evidence
-  lives in [`refactoring-progress.md`](architecture/refactoring-progress.md).
-- **Local validation at A83:** root tests 675 passed (one skipped, five
-  subtests); Gateway tests 578 passed (26 skipped); Sites tests 267/267. The
-  91-module Worker graph is acyclic and reachable; Worker build and artifact
-  validation pass. Source commit A83 and documentation head 61fbceae have
-  successful exact-head CI, Project bridge, and Sites provider runtime checks
-  on their respective recorded commits. Checks for this documentation batch
-  are pending.
-- **Review:** GitHub currently shows no submitted PR reviews and no inline
-  review threads. A83's read-only independent Security Review found no
-  concrete issue in that batch. A full-PR Security Review and required review
-  for PR #72 remain outstanding; batch review is not a release-wide security
-  approval.
+  unmerged, and targets `main`. GitHub reported head
+  `87c668bff4826586cd9617c4f1ff239b64fe215e` at this refresh. The latest
+  runtime source batch is A87 `f525e7d8e68d61167dc21a46698cb9993214102a`;
+  A88 is a test-organization change. GitHub remains authoritative for later
+  head/check updates. Detailed architecture evidence lives in
+  [`refactoring-progress.md`](architecture/refactoring-progress.md).
+- **Validation:** A87 passes the Sites suite (267/267), the acyclic/reachable
+  92-module Worker graph, Worker build, artifact validation, and all three
+  exact-head checks. A88's three focused integration cases and full Sites
+  suite pass (267/267); build and artifact validation pass. At A88's exact
+  head, Project bridge and Sites provider runtime pass; CI is in progress as
+  of this refresh. Check GitHub for the latest state.
+- **Review:** GitHub reported zero submitted PR reviews and zero inline review
+  threads at this refresh. A83's read-only independent Security Review found
+  no concrete issue in that batch; it is not a full-PR review. Full-PR Security
+  Review and repository-required approval remain outstanding.
 - **Live product state:** the last recorded Sites/provider refresh is
   2026-11-29. It found the production Site active with MCP enabled, but the
   GitHub App was not configured, so owner-selected GitHub repositories were

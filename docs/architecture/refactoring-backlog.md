@@ -52,6 +52,10 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A89 — Refresh the release snapshot after source/test batches:** implemented
+  in the current documentation batch. `docs/STATUS.md` now identifies A87 as
+  the latest runtime source, A88 as test-only, and records PR review/check
+  state from GitHub separately from the last observed live Sites state.
 - **A88 — Give owner-selected training integration tests contract owners:**
   implemented in the current test batch. Registration, GitHub source selection,
   and MAP plan authorization now live in separate integration files; their
