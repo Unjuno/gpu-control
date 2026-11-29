@@ -5,6 +5,22 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A44: reject unreachable Worker runtime modules
+
+**Finding:** the Worker architecture inventory already computed the static
+import closure from `index.js`, but the guard checked only for cycles and
+forbidden dependencies. A new runtime file could therefore remain in the
+repository and build inventory without being part of the shipped Worker.
+
+**Change:** the architecture guard now requires every runtime module to be
+reachable from `index.js`. The current 86-module Worker graph has no orphaned
+runtime modules, so this adds a regression check without deleting or moving
+code.
+
+**Validation:** `node scripts/check-worker-architecture.mjs` passes with 86
+runtime modules. No runtime behavior, dependencies, provider state, secrets,
+or deployment changed. Exact-head CI is pending for this guard change.
+
 ## 2026-11-29 — A43: make missing GitHub setup actionable from chat
 
 **Finding:** live `experiment_capabilities` knew the GitHub App was not
