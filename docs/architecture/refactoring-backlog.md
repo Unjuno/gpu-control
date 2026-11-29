@@ -1224,7 +1224,11 @@ modules; the exact pushed head and CI are recorded in the progress log.
   `providers/runpod_time.py`; a package-boundary AST test keeps direct parsing
   and duplicate UTC `Z` formatting in that owner. Provider-specific input
   messages remain at their existing call boundaries. Other provider families
-  and cross-runtime lifecycle schemas remain open.
+  and cross-runtime lifecycle schemas remain open. Persisted execution,
+  lifecycle, result, and provider-capture objects now share `json_object.py`
+  for duplicate-key rejection and JSON object decoding; their distinct size
+  limits and error classes remain owned by each domain module, with a guard
+  against reintroducing direct decoders.
 
 ### A11. Inventory and normalize configuration
 
@@ -1299,6 +1303,11 @@ RunPod evidence timestamp parsing and UTC `Z` formatting have one implementation
 in `providers/runpod_time.py`. A regression fails with the offending source
 path if a RunPod module reintroduces direct `datetime.fromisoformat` parsing or
 UTC formatting.
+
+**Progress (2026-11-29):** execution, lifecycle, result-manifest, and provider
+capture decoders now share `gpu_control.json_object`; the AST guard rejects
+direct `json.loads` in those four domain modules. Their size limits remain
+different because the persisted contracts have different bounded payloads.
 
 **Progress (2026-11-28):** Gateway's legacy Kaggle/Hugging Face deployment
 fixture and the Sites registry repeat provider identity, immutable source,

@@ -4,9 +4,9 @@
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
   open, unmerged, and targets `main`. The latest source commit is
-  `2b31faf6939bae8a3980ceab4ab706d2b87e727c` on
+  `b9d2a91da898564f1de67224d343dedeb7fae9b6` on
   `codex/training-cleanup-reconcile`. The local root Python suite
-  passes 654 with one skipped and five subtests; Gateway tests pass 577 with
+  passes 658 with one skipped and five subtests; Gateway tests pass 577 with
   26 skipped; Sites tests pass 264/264. A68 exact-head checks pass: CI run
   `46260340394`, Project bridge run `46260340401`, and Sites provider runtime
   run `46260340478`. PR documentation head `f2fcc51a64e50886418b3eb0363ce8625d4b09a6`
@@ -32,12 +32,16 @@
   A76 source commit `2b31faf6939bae8a3980ceab4ab706d2b87e727c` passes
   exact-head CI run `46266140700`, Project bridge run `46266140683`, and Sites
   provider runtime run `46266140703`.
+  A77 source commit `b9d2a91da898564f1de67224d343dedeb7fae9b6` has 658 passing
+  root tests (one skipped, five subtests) and passes exact-head CI
+  `46267027030`, Project bridge `46267027008`, and Sites provider runtime
+  `46267027058`.
   Previous source commit
   `64183011c14203808a0346437ce1252e04185ed3` also passed all seven checks:
   CI run `46253032189` (five jobs), Project bridge run `46253032085`, and
   Sites provider runtime run `46253032072`.
   GitHub MCP access is authenticated for this source-repository work.
-- **Source validation:** the current source includes 654 passing root Python
+- **Source validation:** the current source includes 658 passing root Python
   tests (one skipped, five subtests), 577 passing Gateway tests (26 skipped),
   and 264 passing Sites tests. The 90-module Worker graph is acyclic and
   reachable; D1 migration replay, Worker build, and artifact validation pass.
@@ -79,6 +83,11 @@
   contracts; its AST regression guard and exact-head checks pass. The A75/A76
   independent batch review selection and the full-PR Security Review remain
   outstanding.
+  A77 centralizes JSON object decoding for persisted plans, lifecycle records,
+  result manifests and provider captures in `gpu_control.json_object`; domain
+  size limits/errors remain separate and an AST guard enforces decoder
+  ownership. Exact-head CI, Project bridge and Sites provider runtime checks
+  pass; its independent batch review remains pending.
   A70 exact-head checks pass: CI `46261842535`, Project bridge
   `46261842520`, and Sites provider runtime `46261842545`.
   Read-only independent reviews of A65 through A69 found no concrete

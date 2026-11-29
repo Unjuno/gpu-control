@@ -5,6 +5,27 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A77: centralize persisted contract JSON decoding
+
+**Finding:** execution plans, lifecycle receipts/observations, result manifests,
+and provider result captures each implemented JSON object decoding with
+duplicate-key rejection. Their size ceilings and public errors differ, but the
+core parser had been copied four times.
+
+**Change:** `gpu_control.json_object` now owns JSON decoding, duplicate-key
+rejection, object-shape validation, and optional UTF-8 byte bounds. The four
+domain modules retain their own size policy and translate the shared error into
+their existing public error classes. An AST architecture test prevents direct
+`json.loads` calls in those contract modules. ADR 0030 records the boundary.
+
+**Validation:** focused JSON, package-boundary, execution, lifecycle, result,
+and provider-capture tests pass 97/97. The full root suite passes locally with
+`PYTHONPATH=src`; 659 tests are collected (one skipped). The reusable core graph
+contains 41 modules and 144 explicit runtime edges and is acyclic under the
+guard's scope. Source commit `b9d2a91` is pushed to PR #72; exact-head CI
+`46267027030`, Project bridge `46267027008`, and Sites provider runtime
+`46267027058` all pass.
+
 ## 2026-11-29 — A76: give RunPod evidence timestamps one owner
 
 **Finding:** catalog pricing, current pricing, account occupancy, and Pod
