@@ -5,6 +5,26 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-30 — A84: separate current release state from architecture history
+
+**Finding:** the opening section of `docs/STATUS.md` repeated exact-head CI and
+per-batch architecture details already owned by this progress log. It also
+mixed current release facts with that historical sequence.
+
+**Change:** condensed the opening status section to the current PR/source,
+latest local validation, GitHub review state, dated live-state observation and
+release gates. Kept detailed A65–A83 batch evidence here and retained the
+dated product snapshots later in `STATUS.md` as explicitly historical. ADR
+0034 records the documentation ownership rule; the architecture index points
+to the current-state and evidence authorities.
+
+**Validation:** manually checked that the current PR head/source SHAs, A83
+test counts, review counts, last live-state date and open release gates remain
+represented. Historical checkpoint sections were not edited. `git diff
+--check` passes; exact-head CI follows the documentation commit. No runtime,
+provider, credential, budget, database, admission, or deployment operation
+occurred.
+
 ## 2026-11-30 — A83: give HTTP JSON decoding one owner
 
 **Finding:** bounded request and response readers separately implemented

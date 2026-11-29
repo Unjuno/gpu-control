@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A84 — Keep current release status separate from architecture history:**
+  implemented in the current documentation batch. The opening `STATUS.md`
+  section now contains only the current PR/source, validated architecture
+  evidence, review gates, last checked live-state date, and release work. Per-
+  batch architecture evidence remains in `refactoring-progress.md`; dated
+  product snapshots remain explicitly historical.
 - **A83 — Give HTTP JSON syntax and UTF-8 decoding one owner:** implementation
   is in the current source batch. Request and response body readers share
   `json_codec.js` for strict UTF-8 decoding and JSON syntax parsing. Their

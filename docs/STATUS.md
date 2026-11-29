@@ -1,174 +1,43 @@
 # Project status
 
-## Current source and live status — 2026-11-29
+## Current source and live status — 2026-11-30
 
-- **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
-  open, unmerged, and targets `main`. The latest source commit is
-  `c7dbfb5c330795356c9a09f9c080d6bec2b00821` on
-  `codex/training-cleanup-reconcile`. The local root Python suite
-  passes 675 with one skipped and five subtests; Gateway tests pass 578 with
-  26 skipped; Sites tests pass 265/265. A68 exact-head checks pass: CI run
-  `46260340394`, Project bridge run `46260340401`, and Sites provider runtime
-  run `46260340478`. PR documentation head `f2fcc51a64e50886418b3eb0363ce8625d4b09a6`
-  passed exact-head CI run `46261212447`, Project bridge run `46261212438`, and
-  Sites provider runtime run `46261212454`; A70 source commit
-  `6369d343c80213ed0ce981910cec5b23be5cb18e` passes exact-head CI run
-  `46261732897`, Project bridge run `46261732869`, and Sites provider runtime
-  run `46261732992`; A71 source commit `b2f0908a745e76ded5f26c928bed10ce8e2cb73c`
-  passes exact-head CI run `46262030574`, Project bridge run `46262030553`, and
-  Sites provider runtime run `46262030558`; A72 source commit
-  `431a731534612a8f31f9795262b1e6ad2ae082d4` passes exact-head CI
-  `46262459718`, Project bridge `46262459724`, and Sites provider runtime
-  `46262459744`.
-  A73 source commit `b4de05ae26e61b447e1569861bab8fe0582bdc6f` passes
-  exact-head CI run `46263332844`, Project bridge run `46263332679`, and Sites
-  provider runtime run `46263332686`.
-  A74 source and architecture-test head `bf06be0f5641870b0a819873f7bce8ce875d896b`
-  passes exact-head CI run `46264033244`, Project bridge run `46264033269`,
-  and Sites provider runtime run `46264033295`.
-  A75 source commit `70ff6895fba4304658f72c5b004beb59add5ad6d` passes
-  exact-head CI run `46264648671`, Project bridge run `46264648661`, and Sites
-  provider runtime run `46264648674`.
-  A76 source commit `2b31faf6939bae8a3980ceab4ab706d2b87e727c` passes
-  exact-head CI run `46266140700`, Project bridge run `46266140683`, and Sites
-  provider runtime run `46266140703`.
-  A77 source commit `b9d2a91da898564f1de67224d343dedeb7fae9b6` has 658 passing
-  root tests (one skipped, five subtests) and passes exact-head CI
-  `46267027030`, Project bridge `46267027008`, and Sites provider runtime
-  `46267027058`.
-  A78 source commit `79248cc3694e7e256603b30acf1c49191b7fa2dc` has 659 passing
-  root tests (one skipped, five subtests) and passes exact-head CI
-  `46267356809`, Project bridge `46267356771`, and Sites provider runtime
-  `46267356750`.
-  A79 source commit `bf88e5dfadc57c9b88b2444735407e12844ab401` has 667 passing
-  root tests (one skipped, five subtests) and 578 passing Gateway tests (26
-  skipped). Exact-head CI `46269019731`, Project bridge `46269019751`, and
-  Sites provider runtime `46269019716` all pass.
-  A80 source commit `d2fd4feb19e485c8a218cfe431d4166ddd9d82e4` has 671 passing
-  root tests (one skipped, five subtests) and 578 passing Gateway tests (26
-  skipped). The focused decoder/result/boundary group passes 85 tests with one
-  skipped. Exact-head CI `46270030173`, Project bridge `46270030076`, and
-  Sites provider runtime `46270030105` all pass.
-  A81 source commit `1f9c923925668f4d5c33e24e8d9f5acf3c8285c5` has 675 passing
-  root tests (one skipped, five subtests). Exact-head CI `46270704261`, Project
-  bridge `46270704258`, and Sites provider runtime `46270704329` all pass.
-  A82 source commit `56a196352268fad207428046d5c4a7d5076e0515` passes the full
-  Sites suite (265/265). Exact-head CI `46271176697`, Project bridge
-  `46271176761`, and Sites provider runtime `46271176786` all pass.
-  A83 source commit `c7dbfb5c330795356c9a09f9c080d6bec2b00821` passes the
-  full Sites suite (267/267), Worker build, and artifact validation. Exact-head
-  checks pass: CI `46321750080`, Project bridge `46321750165`, and Sites
-  provider runtime `46321750091`.
-  Previous source commit
-  `64183011c14203808a0346437ce1252e04185ed3` also passed all seven checks:
-  CI run `46253032189` (five jobs), Project bridge run `46253032085`, and
-  Sites provider runtime run `46253032072`.
-  GitHub MCP access is authenticated for this source-repository work.
-- **Source validation:** the current source includes 675 passing root Python
-  tests (one skipped, five subtests), 578 passing Gateway tests (26 skipped),
-  and 267 passing Sites tests. The 91-module Worker graph is acyclic and
-  reachable; D1 migration replay, Worker build, and artifact validation pass.
-  A56 centralizes Modal CPU source and
-  image identity. A55 splits the former 1,873-line Worker integration file
-  into five contract suites without changing runtime behavior. Recent batches
-  normalize SQLite/D1 test setup around the shared migration-backed fixture
-  and enforce a single owner for direct SQLite setup.
-- **Architecture review:** A57 consolidates signed Gateway envelope encoding,
-  A58 centralizes Gateway digests, and A59 aligns Unicode object-key ordering
-  for Worker/Modal signed bytes. A60 centralizes GitHub App configuration
-  access; A61 centralizes provider adapter configuration status; A62 puts
-  authenticated Sites owner-ID syntax in one helper used by six callers; A63
-  centralizes lowercase-hex syntax; A64 aligns schema and runtime end-of-input
-  checks; A65 centralizes R2 binding capability checks in the artifact owner;
-  A66 centralizes Python control-plane lowercase-hex syntax; A67 shares
-  cross-runtime vectors against production Worker and Gateway contracts; A68
-  puts Google Colab token-encryption readiness behind its connection owner;
-  A69 makes RunPod's selected transport and readiness one configuration result;
-  A70 extends configuration-boundary checks to dot, optional-chain, bracket,
-  and direct-destructuring access; A71 removes the now-unused RunPod readiness
-  wrapper; A72 reuses Modal CPU and RunPod configuration snapshots within a
-  Capabilities response; A73 moves `ProviderContractError` to its provider
-  contract owner, keeps the controller import compatible, and guards cycles
-  among explicit runtime imports in the reusable core (39 modules/136 edges,
-  excluding package initializers and type-only imports). A73 exact-head checks
-  pass: CI `46263332844`, Project bridge `46263332679`, Sites provider runtime
-  `46263332686`. A74 separates provider protocols, adapter implementations,
-  and worker composition; its Gateway graph has 39 modules/100 edges with the
-  adapter/registry cycle removed and the OAuth/store cycle still open. A74
-  exact-head checks pass: CI `46264033244`, Project bridge `46264033269`, Sites
-  provider runtime `46264033295`. A75 gives Gateway errors and OAuth schema
-  single owners and makes its 41-module/105-edge explicit implementation graph
-  acyclic. A75 exact-head checks pass: CI `46264648671`, Project bridge
-  `46264648661`, Sites provider runtime `46264648674`. A75's selected batch
-  review is pending; this remains distinct from the full-PR Security Review.
-  A76 initially centralized RunPod timestamp parsing and formatting. A79
-  generalized the codec to `gpu_control.utc_timestamp` across Python core and
-  Gateway while preserving domain-specific whitespace and error behavior; an
-  AST guard now prevents duplicate ISO parsing, UTC validation and `Z`
-  formatting. A79 exact-head CI `46269019731`, Project bridge `46269019751`,
-  and Sites provider runtime `46269019716` pass. Its batch review and the
-  full-PR Security Review remain outstanding.
-  A77 centralizes JSON object decoding for persisted plans, lifecycle records,
-  result manifests and provider captures in `gpu_control.json_object`; domain
-  size limits/errors remain separate and an AST guard enforces decoder
-  ownership. Exact-head CI, Project bridge and Sites provider runtime checks
-  pass; its independent batch review remains pending.
-  A78 adds a 64 KiB ceiling to approved execution-plan JSON, with an explicit
-  oversized-input regression test; exact-head hosted checks pass. Its
-  independent batch review remains pending.
-  A80 extends `gpu_control.json_object` to bounded UTF-8 byte decoding and uses
-  it for authenticated RunPod and Orbitune results while preserving domain
-  authentication, size, schema, and error boundaries. Exact-head CI
-  `46270030173`, Project bridge `46270030076`, and Sites provider runtime
-  `46270030105` pass; its independent batch review remains pending.
-  A81 gives bounded JSON value/object parsing one implementation for RunPod
-  REST v1 and v2 while preserving their array/object response contracts and
-  public errors. Exact-head CI `46270704261`, Project bridge `46270704258`, and
-  Sites provider runtime `46270704329` pass; its independent batch review is
-  pending.
-  A82 extends `http_response_body.js` to parse bounded UTF-8 JSON objects for
-  Modal, RunPod and authenticated provider-adapter clients while preserving
-  caller-specific byte limits and error codes. Exact-head CI `46271176697`,
-  Project bridge `46271176761`, and Sites provider runtime `46271176786` pass;
-  its batch review remains pending.
-  A83 gives `json_codec.js` sole ownership of strict UTF-8 and JSON syntax
-  parsing across HTTP request/response readers while preserving each boundary's
-  size, cancellation, shape and public error contract. The architecture guard
-  covers both call sites; duplicate-key rejection is not claimed. Local Sites
-  validation passes 267/267 with a 91-module reachable acyclic Worker graph;
-  exact-head CI `46321750080`, Project bridge `46321750165`, and Sites provider
-  runtime `46321750091` pass. A read-only independent Security Review found no
-  concrete issue in this batch; full-PR review remains outstanding.
-  A70 exact-head checks pass: CI `46261842535`, Project bridge
-  `46261842520`, and Sites provider runtime `46261842545`.
-  Read-only independent reviews of A65 through A69 found no concrete
-  regressions in those batches. A68's Codex Security diff-scan setup could not
-  resolve the linked worktree, so no scan was created. The Codex Security diff
-  scanner could not resolve the linked
-  worktree and did not create a scan; a full-PR security review remains
-  outstanding. Do not treat batch reviews as a full-PR no-findings security
-  review.
-- **Product GitHub connection:** the authenticated read-only
-  `github_connection_status` tool reports `GITHUB_APP_NOT_CONFIGURED`,
-  `configured=false`, and `connected=false`; the repository list is empty
-  because the product's GitHub App configuration is missing. This is separate
-  from the GitHub MCP authentication used to read and update PR #72. Sites
-  confirms its production Site is active and MCP-ready, but all seven required
-  GitHub App server-side variables are absent (checked by presence only; secret
-  values were not read into the report).
-- **Recorded experiments:** the latest five records returned by the
-  authenticated read-only `experiment_list` are all `cancelled`, with
-  `cleanup_state=confirmed` and no result available. This is history evidence,
-  not a current provider-health check or proof that a new run can be started.
-- **Release limits:** no provider health/prepare/submit, credential operation,
-  budget/admission change, hosted database mutation, or deployment was made in
-  this refresh. Provider readiness, current billing state, and the end-to-end
-  owner-selected repository route remain unverified. Do not infer those from
-  the PR checks or recorded run history.
+- **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
+  unmerged, and targets `main`. The latest runtime source batch is
+  `c7dbfb5c330795356c9a09f9c080d6bec2b00821` (A83); GitHub is authoritative
+  for the PR's live head, which advances with this documentation batch. The
+  complete sequence of architecture batches and exact validation evidence
+  lives in [`refactoring-progress.md`](architecture/refactoring-progress.md).
+- **Local validation at A83:** root tests 675 passed (one skipped, five
+  subtests); Gateway tests 578 passed (26 skipped); Sites tests 267/267. The
+  91-module Worker graph is acyclic and reachable; Worker build and artifact
+  validation pass. Source commit A83 and documentation head 61fbceae have
+  successful exact-head CI, Project bridge, and Sites provider runtime checks
+  on their respective recorded commits. Checks for this documentation batch
+  are pending.
+- **Review:** GitHub currently shows no submitted PR reviews and no inline
+  review threads. A83's read-only independent Security Review found no
+  concrete issue in that batch. A full-PR Security Review and required review
+  for PR #72 remain outstanding; batch review is not a release-wide security
+  approval.
+- **Live product state:** the last recorded Sites/provider refresh is
+  2026-11-29. It found the production Site active with MCP enabled, but the
+  GitHub App was not configured, so owner-selected GitHub repositories were
+  unavailable. Recorded runs were cancelled with cleanup confirmed; that is
+  history, not current provider readiness. These live settings have not been
+  rechecked on 2026-11-30 and must be refreshed before release decisions.
+- **Release work still required:** complete exact-head security review and
+  repository-required approval, merge the reviewed candidate, deploy matching
+  migrations/source, then verify the authenticated ordinary-chat path through
+  a genuinely separate-account denial check and an owner-selected run through
+  confirmed cleanup. PR source, passing CI, and prior canaries do not prove
+  these release conditions.
+- **Scope of this refresh:** no provider health/prepare/submit, credential or
+  budget/admission change, hosted database mutation, or deployment occurred.
 
-The historical checkpoints below remain for traceability; their changing PR,
-deployment, account, and provider observations are snapshots, not current-state
-claims.
+The dated checkpoints below are retained as historical evidence. Their PR,
+deployment, account, provider and billing observations are snapshots, not
+current-state claims.
 
 ## Earlier source/release checkpoint — 2026-11-29
 
