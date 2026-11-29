@@ -2,6 +2,7 @@ import { sha256Bytes, sha256Hex as sha256 } from "./sha256.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
 import { decodeBase64Url, encodeBase64Url } from "./base64url.js";
 import { secureRandomBase64Url, secureRandomBytes, secureRandomHex } from "./secure_random.js";
+import { isValidOwnerId } from "./owner_identity.js";
 
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -18,7 +19,6 @@ function fromBase64Url(value) {
   catch { throw new Error("GOOGLE_COLAB_CRYPTO_NOT_CONFIGURED"); }
 }
 async function pkceChallenge(verifier) { return encodeBase64Url(await sha256Bytes(utf8(verifier))); }
-function validOwner(owner) { return typeof owner === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$/.test(owner); }
 function validText(value, min = 1, max = 512) { return typeof value === "string" && value.length >= min && value.length <= max; }
 
 export function googleColabOAuthConfigured(env) {
@@ -76,7 +76,7 @@ async function decryptRefreshToken(env, row) {
 }
 
 function colabOperationAad(owner, runId, fingerprint) {
-  if (!validOwner(owner) || !/^[0-9a-f]{32}$/.test(runId || "") || !/^[0-9a-f]{64}$/.test(fingerprint || "")) {
+  if (!isValidOwnerId(owner) || !/^[0-9a-f]{32}$/.test(runId || "") || !/^[0-9a-f]{64}$/.test(fingerprint || "")) {
     throw new Error("GOOGLE_COLAB_OPERATION_INVALID");
   }
   return utf8(`gpu-control:colab-operation:v1:${owner}:${runId}:${fingerprint}`);
@@ -138,7 +138,7 @@ async function googleFetch(fetchImpl, url, init) {
 }
 
 export async function createGoogleColabConnectionUrl(db, owner, now = Math.floor(Date.now() / 1000)) {
-  if (!db || !validOwner(owner) || !Number.isSafeInteger(now)) throw new Error("GOOGLE_COLAB_CONNECTION_INVALID");
+  if (!db || !isValidOwnerId(owner) || !Number.isSafeInteger(now)) throw new Error("GOOGLE_COLAB_CONNECTION_INVALID");
   // Expired/consumed setup attempts have no remaining authority. Bound their
   // retention so repeated connection requests cannot grow this table forever.
   await db.prepare("DELETE FROM google_colab_oauth_states WHERE expires_at<=? OR (consumed_at IS NOT NULL AND consumed_at<?)")
@@ -230,7 +230,7 @@ export async function completeGoogleColabOAuth(db, env, oauthState, verifier, co
 }
 
 export async function googleColabConnectionStatus(db, owner) {
-  if (!validOwner(owner)) throw new Error("GOOGLE_COLAB_CONNECTION_INVALID");
+  if (!isValidOwnerId(owner)) throw new Error("GOOGLE_COLAB_CONNECTION_INVALID");
   const row = await db.prepare("SELECT account_email, connected_at FROM google_colab_accounts WHERE owner_id=?").bind(owner).first();
   if (!row) return { connected: false };
   const [local, domain] = row.account_email.split("@");
@@ -239,7 +239,7 @@ export async function googleColabConnectionStatus(db, owner) {
 }
 
 export async function googleColabAccessToken(db, env, owner, options = {}) {
-  if (!validOwner(owner)) throw new Error("GOOGLE_COLAB_CONNECTION_INVALID");
+  if (!isValidOwnerId(owner)) throw new Error("GOOGLE_COLAB_CONNECTION_INVALID");
   const row = await db.prepare("SELECT refresh_token_ciphertext, refresh_token_iv, google_subject_id FROM google_colab_accounts WHERE owner_id=?").bind(owner).first();
   if (!row) throw new Error("GOOGLE_COLAB_CONNECTION_REQUIRED");
   if (!googleColabOAuthConfigured(env)) throw new Error("GOOGLE_COLAB_OAUTH_NOT_CONFIGURED");
@@ -266,7 +266,7 @@ export async function googleColabAccessToken(db, env, owner, options = {}) {
 }
 
 export async function disconnectGoogleColab(db, env, owner, options = {}) {
-  if (!validOwner(owner)) throw new Error("GOOGLE_COLAB_CONNECTION_INVALID");
+  if (!isValidOwnerId(owner)) throw new Error("GOOGLE_COLAB_CONNECTION_INVALID");
   const row = await db.prepare("SELECT refresh_token_ciphertext, refresh_token_iv FROM google_colab_accounts WHERE owner_id=?").bind(owner).first();
   if (!row) return { disconnected: false, remote_revoked: false };
   let remoteRevoked = false;

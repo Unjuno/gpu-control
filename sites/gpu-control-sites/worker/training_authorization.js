@@ -1,4 +1,5 @@
 import { sha256Hex } from "./sha256.js";
+import { isValidOwnerId } from "./owner_identity.js";
 import { secureRandomHex } from "./secure_random.js";
 
 const CHALLENGE_TTL_SECONDS = 600;
@@ -69,7 +70,7 @@ export async function confirmTrainingChallenge(db, owner, runId, fingerprint, co
 // The persisted authorization_source value keeps its historical name because
 // it is part of the append-only migration contract; it applies to all MCP clients.
 export async function authorizeTrainingMcpSubmit(db, owner, runId, fingerprint, controlPlaneSha, now) {
-  if (!/^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$/.test(owner || "") ||
+  if (!isValidOwnerId(owner) ||
       !/^[0-9a-f]{32}$/.test(runId || "") || !/^[0-9a-f]{64}$/.test(fingerprint || "") ||
       !/^[0-9a-f]{40}$/.test(controlPlaneSha || "") || !Number.isSafeInteger(now)) return false;
   const challenge = secureRandomHex(32);

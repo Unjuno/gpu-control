@@ -158,6 +158,12 @@ const providerAdapterConfigurationSources = modulesReadingBindingsOutside(provid
 assert.deepEqual(providerAdapterConfigurationSources, [],
   "Provider adapter bindings may only be interpreted by provider_adapter_client.js");
 
+const ownerIdentityBoundary = join(workerRoot, "owner_identity.js");
+const ownerIdentityRuleCopies = workerFiles.filter((file) => file !== ownerIdentityBoundary &&
+  readFileSync(file, "utf8").includes("[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}"));
+assert.deepEqual(ownerIdentityRuleCopies, [],
+  "Sites owner ID syntax may only be defined by owner_identity.js");
+
 // Colab runtime and artifact bounds cross the plan, generated-code, retrieval,
 // and receipt-validation boundaries. Keep the numeric source in one module so
 // the remote runner and the control plane cannot silently drift apart.

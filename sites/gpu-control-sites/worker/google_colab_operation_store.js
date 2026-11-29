@@ -1,4 +1,5 @@
 import { canonicalJson } from "./canonical_json.js";
+import { isValidOwnerId } from "./owner_identity.js";
 
 const STATES = new Set(["runtime_create_pending", "runtime_ready", "session_create_pending",
   "execution_pending", "execution_complete", "cleanup_pending", "terminal"]);
@@ -13,7 +14,7 @@ const TRANSITIONS = {
 };
 
 function validIdentity(owner, runId, fingerprint) {
-  return typeof owner === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$/.test(owner) &&
+  return isValidOwnerId(owner) &&
     /^[0-9a-f]{32}$/.test(runId || "") && /^[0-9a-f]{64}$/.test(fingerprint || "");
 }
 

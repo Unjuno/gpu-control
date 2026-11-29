@@ -2,6 +2,7 @@ import { sha256Bytes, sha256Hex as sha256 } from "./sha256.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
 import { decodeBase64Url, encodeBase64Url } from "./base64url.js";
 import { secureRandomBase64Url, secureRandomBytes, secureRandomHex } from "./secure_random.js";
+import { isValidOwnerId } from "./owner_identity.js";
 
 const API_ORIGIN = "https://api.github.com";
 const API_VERSION = "2022-11-28";
@@ -11,10 +12,6 @@ export const GITHUB_APP_SETUP_GUIDE_URL =
 
 function utf8(value) {
   return new TextEncoder().encode(value);
-}
-
-function validOwner(owner) {
-  return typeof owner === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$/.test(owner);
 }
 
 function validSlug(slug) {
@@ -126,7 +123,7 @@ function fromBase64Url(value, errorCode) {
 }
 
 function githubTokenAad(owner, githubUserId, tokenType) {
-  if (!validOwner(owner) || !/^[1-9][0-9]{0,19}$/.test(githubUserId || "") ||
+  if (!isValidOwnerId(owner) || !/^[1-9][0-9]{0,19}$/.test(githubUserId || "") ||
       !["access", "refresh"].includes(tokenType)) throw new Error("GITHUB_CREDENTIAL_UNAVAILABLE");
   return utf8(`gpu-control:github-user-token:v1:${owner}:${githubUserId}:${tokenType}`);
 }
@@ -167,7 +164,7 @@ async function pkceChallenge(verifier) {
 }
 
 export async function createGithubInstallationUrl(db, owner, appSlug, now = Math.floor(Date.now() / 1000)) {
-  if (!validOwner(owner) || !validSlug(appSlug) || !Number.isSafeInteger(now)) {
+  if (!isValidOwnerId(owner) || !validSlug(appSlug) || !Number.isSafeInteger(now)) {
     throw new Error("GITHUB_CONNECTION_INVALID");
   }
   const state = secureRandomHex(32);
@@ -430,7 +427,7 @@ export async function completeGithubInstallationOAuth(env, db, oauthState, token
 }
 
 export async function githubConnectionStatus(db, owner) {
-  if (!validOwner(owner)) throw new Error("GITHUB_CONNECTION_INVALID");
+  if (!isValidOwnerId(owner)) throw new Error("GITHUB_CONNECTION_INVALID");
   const row = await db.prepare(`SELECT account_login, repository_selection, connected_at
     FROM github_app_installations WHERE owner_id=?`).bind(owner).first();
   return row ? { connected: true, account_login: row.account_login,
@@ -439,7 +436,7 @@ export async function githubConnectionStatus(db, owner) {
 }
 
 export async function disconnectGithubApp(db, owner) {
-  if (!validOwner(owner)) throw new Error("GITHUB_CONNECTION_INVALID");
+  if (!isValidOwnerId(owner)) throw new Error("GITHUB_CONNECTION_INVALID");
   await db.prepare(`DELETE FROM github_app_installations WHERE owner_id=?`).bind(owner).run();
   return { connected: false, disconnected: true };
 }
@@ -593,7 +590,7 @@ export async function listOwnedGithubRepositories(env, db, owner, options = {}) 
 }
 
 export async function getOwnedGithubInstallation(db, owner) {
-  if (!validOwner(owner)) throw new Error("GITHUB_CONNECTION_INVALID");
+  if (!isValidOwnerId(owner)) throw new Error("GITHUB_CONNECTION_INVALID");
   return db.prepare(`SELECT installation_id, account_login, repository_selection, user_authorized_repositories_json,
       access_token_ciphertext, access_token_iv, refresh_token_ciphertext, refresh_token_iv,
       access_token_expires_at, refresh_token_expires_at

@@ -2,6 +2,7 @@ import { canonicalJson } from "./canonical_json.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
 import { secureRandomHex } from "./secure_random.js";
 import { encodeHex } from "./hex.js";
+import { isValidOwnerId } from "./owner_identity.js";
 
 const DELEGATION_TTL_SECONDS = 60;
 // The authenticated Modal adapter can cold-start in roughly the same window as
@@ -95,7 +96,7 @@ export function providerAdapterConfigurationStatus(env) {
 
 export async function callProviderAdapterTool(env, owner, tool, argumentsValue, fetchImpl = fetch, now = null) {
   if (!providerAdapterConfigured(env)) throw new Error("GATEWAY_DELEGATION_NOT_CONFIGURED");
-  if (typeof owner !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$/.test(owner) ||
+  if (!isValidOwnerId(owner) ||
       !argumentsValue || typeof argumentsValue !== "object" || Array.isArray(argumentsValue)) {
     throw new Error("GATEWAY_DELEGATION_INVALID_ARGUMENTS");
   }

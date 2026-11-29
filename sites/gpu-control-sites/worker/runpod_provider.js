@@ -1,6 +1,7 @@
 import { callProviderAdapterTool, providerAdapterConfigurationStatus } from "./provider_adapter_client.js";
 import { readRunpodApiKey, readRunpodConfiguration } from "./runpod_configuration.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
+import { isValidOwnerId } from "./owner_identity.js";
 import {
   RUNPOD_EXECUTION_TIMEOUT_SECONDS,
   RUNPOD_JOB_TTL_SECONDS,
@@ -85,7 +86,7 @@ export class RunpodV2Client {
     this.maximumHourlyPriceUsd = configuration.maximumHourlyPriceUsd;
     this.gpuPoolId = configuration.gpuPoolId; this.sourceSha = configuration.sourceSha;
     const transport = jobTransport(env); this.jobOrigin = transport.origin; this.jobHeaders = transport.headers; this.jobRelay = transport.relay;
-    if (this.jobRelay && (typeof owner !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$/.test(owner)))
+    if (this.jobRelay && !isValidOwnerId(owner))
       throw new RunpodProviderError("RUNPOD_RELAY_OWNER_REQUIRED");
     this.env = env; this.owner = owner; this.fetchImpl = fetchImpl; this.timeoutMs = timeoutMs;
   }
