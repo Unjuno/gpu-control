@@ -87,12 +87,28 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       local.machine_state.plan_fingerprint, persistedResult, Math.floor(Date.now() / 1000))) {
       throw new Error("TRAINING_RESULT_PERSIST_FAILED");
     }
+    // Provider responses are untrusted and may contain checkpoint URLs,
+    // artifact references, metrics, or logs before resource cleanup is known.
+    // Do not expose any provider payload until cleanup has been confirmed and
+    // the bounded result has been durably persisted.
+    const publicProviderState = cleanupConfirmed ? persistedResult
+      : cleanupUnconfirmed ? {
+        state: "cleanup_pending",
+        execution_state: providerState,
+        cleanup_state: remote?.cleanup_state || remote?.cleanup || "unknown",
+      }
+      : adapterOutcomeUnknown ? {
+        state: "uncertain",
+        provider_resource_created: "unknown",
+        cleanup_state: "unknown",
+      }
+      : remote;
     return { ...local, human_summary: adapterOutcomeUnknown
         ? "Modalの実行結果を確定できないため、provider resource・cleanup状態は不明です。二重実行を避けて同じrunの照合を続けます。"
         : cleanupUnconfirmed
         ? "実行処理は終了していますが、provider resourceのcleanupは未確認です。同じrunの状態照合を続けます。"
         : "Modalの学習実行状態です。",
-      machine_state: { ...local.machine_state, ...remote, state,
+      machine_state: { ...local.machine_state, ...publicProviderState, state,
         ...(cleanupUnconfirmed ? { execution_state: providerState,
           cleanup_state: remote?.cleanup_state || remote?.cleanup || "unknown" } : {}),
         ...(adapterOutcomeUnknown ? { provider_resource_created: "unknown", cleanup_state: "unknown" } : {}),

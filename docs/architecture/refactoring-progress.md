@@ -4050,3 +4050,22 @@ provider configuration gaps are resolved, exact current review/protected
 merge gates pass, Sites runs the intended source, a normal ChatGPT conversation
 completes an owner-selected experiment through cleanup, and a genuinely
 separate signed-in account is denied.
+
+## 2026-11-29 — A41: suppress provider details before cleanup
+
+**Finding:** live read-only status checks for four existing MAP-44M runs
+reported two succeeded with GPU evidence and two failed, all with cleanup
+unknown. The deployed response for a succeeded run still exposed checkpoint
+metadata and a provider download locator before cleanup confirmation.
+
+**Change:** the PR #72 candidate now returns only run execution state and
+cleanup state while cleanup is pending or uncertain. Provider checkpoint,
+artifact, output, metric, and download-reference fields are returned only
+after cleanup is confirmed and the bounded terminal result is persisted.
+Added a regression covering checkpoint, artifact, and output suppression.
+
+**Validation:** focused training lifecycle tests pass 5/5; the full Sites
+Worker suite passes 247/247; the Worker graph is acyclic across 86 modules;
+build, artifact validation, forward D1 migration replay, and `git diff
+--check` pass. No new provider job was started. The candidate fix is not
+deployed, and the four existing runs' cleanup remains unknown.

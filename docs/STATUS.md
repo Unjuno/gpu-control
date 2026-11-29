@@ -32,14 +32,27 @@
   proves rejection of a direct header forgery at the live Site; denial from a
   genuinely separate signed-in ChatGPT account and post-revocation behavior
   remain unverified.
+- **Latest authenticated chat check:** the current ChatGPT MCP reports one
+  configured owner and authorizes the connected owner. The GitHub App remains
+  unconfigured, so owner-selected repositories are not yet a usable general
+  training path. A read-only `training_list` found four older MAP-44M runs;
+  status reads reported two succeeded with GPU evidence and two failed, but
+  cleanup was `unknown` for all four. No new run was started. The live status
+  response exposed checkpoint metadata and a provider download locator while
+  cleanup was unknown. The current PR candidate now suppresses all provider
+  result fields until cleanup is confirmed; this fix is not deployed.
 - **Live capability boundary:** registered Kaggle and Hugging Face workloads
   are enabled with no paid fallback. RunPod is paid and limited to its fixed
   registered workload; its `$1/run` Sites reservation is not a provider billing
   hard cap. Modal CPU is enabled with a `$0.01` Sandbox ceiling (control
   function fees are separate). Modal GPU is disabled. Owner-selected GitHub
   training is blocked by `GITHUB_APP_NOT_CONFIGURED`; Colab is not configured
-  or connected. No experiment, provider health probe, credential change,
+  or connected. No new experiment, provider health probe, credential change,
   budget change, admission change, or deployment occurred during this refresh.
+  The capability response's top-level Modal GPU gate and nested adapter budget
+  gate disagree; use the owner-selected readiness blocker as the effective
+  decision and reconcile that projection before enabling owner-selected paid
+  training.
 - **Hosted data:** the live D1 overview includes OAuth, owner identity,
   authorization, training, provider budget and lease tables, including tables
   introduced by the current migration series. This checked table presence only;

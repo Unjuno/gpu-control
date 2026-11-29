@@ -212,6 +212,15 @@ acceptance.
   `not_submitted` receipt lets status release an account lease after interruption
   between queue cancellation and submit recovery. SQLite-backed races cover cancellation after budget reservation,
   after queued-run creation, and during pre-submit checks.
+- **A41 — Hide provider result references until cleanup is confirmed:** fixed
+  in this candidate. Live `training_status` reads for four existing MAP runs
+  showed cleanup `unknown`; the older deployed response still included
+  checkpoint metadata/provider download location and suggested checkpoint
+  retrieval for successful runs. The candidate returns only execution and
+  cleanup state while cleanup is uncertain, and returns the bounded persisted
+  result only after cleanup confirmation. A regression asserts checkpoint,
+  artifact, and output fields are absent in this state. This is not a new run
+  and does not resolve provider cleanup for the four existing records.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations

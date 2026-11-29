@@ -122,6 +122,10 @@ test("terminal provider execution with unconfirmed cleanup stays pending and can
     assert.equal(response.blocking_reason, "CLEANUP_UNCONFIRMED");
     assert.match(response.human_summary, /cleanupは未確認/);
     assert.deepEqual(response.next_allowed_actions, ["training_status"]);
+    assert.equal(Object.hasOwn(response.machine_state, "checkpoint"), false);
+    assert.equal(Object.hasOwn(response.machine_state, "checkpoint_download"), false);
+    assert.equal(Object.hasOwn(response.machine_state, "artifacts"), false);
+    assert.equal(Object.hasOwn(response.machine_state, "output"), false);
     const stored = db.prepare("SELECT provider_result_json,cleanup_confirmed_at FROM training_plans WHERE id=?")
       .get(runId);
     assert.equal(stored.provider_result_json, null);
