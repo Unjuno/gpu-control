@@ -4,25 +4,14 @@ import test from "node:test";
 import worker from "./index.js";
 import { listExperiments } from "./experiment_list.js";
 import { callMcpTool } from "../test-support/mcp_tools_call.js";
+import { applySitesMigrations } from "../test-support/apply_sites_migrations.js";
 
 const sourceSha = "b".repeat(40);
 const imageDigest = `sha256:${"a".repeat(64)}`;
 
 function sqliteListEnvironment() {
   const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(`CREATE TABLE runs (
-    id TEXT, owner_id TEXT, plan_id TEXT, state TEXT, created_at INTEGER, updated_at INTEGER,
-    completed_at INTEGER, cleanup_state TEXT, result_json TEXT, result_artifact_id TEXT,
-    lease_id TEXT, cleanup_receipt_json TEXT
-  );
-  CREATE TABLE plans (
-    id TEXT, workload TEXT, repository TEXT, source_sha TEXT, image_digest TEXT, provider TEXT
-  );
-  CREATE TABLE gateway_delegated_plans (
-    id TEXT, owner_id TEXT, state TEXT, cancelled_at INTEGER, submit_attempted_at INTEGER,
-    provider_state TEXT, provider_response_json TEXT, terminal_at INTEGER, created_at INTEGER,
-    updated_at INTEGER, workload TEXT, source_run_id TEXT, approved_plan_json TEXT, expires_at INTEGER
-  );`);
+  applySitesMigrations(sqlite);
   return {
     sqlite,
     env: { DB: { prepare(sql) {
@@ -233,9 +222,10 @@ test("delegated run state is projected once before filtering and pagination", as
     cost_classification: "FREE_QUOTA", paid_fallback_allowed: false,
     image_digest: "sha256:09742cdf89ec6646e0a227bfd88252aed7b7a44a854899d8bd3eea8da6a9f8bd" };
   const insert = sqlite.prepare(`INSERT INTO gateway_delegated_plans
-    (id, owner_id, state, cancelled_at, submit_attempted_at, provider_state, provider_response_json,
-      terminal_at, created_at, updated_at, workload, source_run_id, approved_plan_json, expires_at)
-    VALUES (?, 'test-owner', ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`);
+    (id, owner_id, idempotency_key, fingerprint, workload, approved_plan_json, state,
+      created_at, expires_at, cancelled_at, submit_attempted_at, provider_state,
+      provider_response_json, terminal_at, updated_at, source_run_id)
+    VALUES (?, 'test-owner', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`);
   const rows = [
     ["1", "prepared", now, null, null, null, null, 1, 1, 0],
     ["2", "prepared", null, null, null, null, null, 2, 2, 0],
@@ -246,8 +236,9 @@ test("delegated run state is projected once before filtering and pagination", as
     ["7", "submitted", null, now, "succeeded", JSON.stringify({ result: { loss: 1 } }), now, 7, 7, now + 100],
   ];
   for (const [suffix, state, cancelled, attempted, providerState, response, terminal, created, updated, expires] of rows) {
-    insert.run(suffix.padStart(32, "0"), state, cancelled, attempted, providerState, response,
-      terminal, created, updated, plan.workload, JSON.stringify(plan), expires);
+    insert.run(suffix.padStart(32, "0"), `idempotency-${suffix}`, "a".repeat(64), plan.workload,
+      JSON.stringify(plan), state, created, expires, cancelled, attempted, providerState, response,
+      terminal, updated);
   }
   try {
     const all = await listExperiments(env, "test-owner", {});

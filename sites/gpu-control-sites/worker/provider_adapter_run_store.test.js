@@ -1,19 +1,14 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { applySitesMigrations } from "../test-support/apply_sites_migrations.js";
 
 import { readDelegatedPlan, persistProviderAdapterObservation, publicProviderAdapterResponse } from "./provider_adapter_run_store.js";
 import { WORKLOADS } from "./workload_registry.js";
 
 function database() {
   const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(`CREATE TABLE gateway_delegated_plans (
-    id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, fingerprint TEXT NOT NULL,
-    workload TEXT NOT NULL, approved_plan_json TEXT NOT NULL, state TEXT NOT NULL,
-    created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, provider_handle_json TEXT,
-    provider_state TEXT, provider_response_json TEXT, updated_at INTEGER,
-    cancelled_at INTEGER, terminal_at INTEGER, source_run_id TEXT, submit_attempted_at INTEGER
-  )`);
+  applySitesMigrations(sqlite);
   const db = { prepare(sql) {
     return { bind(...values) {
       const statement = sqlite.prepare(sql);
@@ -25,9 +20,10 @@ function database() {
     } };
   } };
   const insert = sqlite.prepare(`INSERT INTO gateway_delegated_plans
-    (id, owner_id, fingerprint, workload, approved_plan_json, state, created_at, expires_at)
-    VALUES (?, ?, ?, ?, ?, 'submitted', 1, 9999999999)`);
-  insert.run("1".repeat(32), "owner-a", "a".repeat(64), WORKLOADS.kaggle_training.id, "{}");
+    (id, owner_id, idempotency_key, fingerprint, workload, approved_plan_json, state, created_at, expires_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'submitted', 1, 9999999999)`);
+  insert.run("1".repeat(32), "owner-a", "test-idempotency-key", "a".repeat(64),
+    WORKLOADS.kaggle_training.id, "{}");
   return { db, sqlite };
 }
 
