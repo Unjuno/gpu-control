@@ -107,12 +107,13 @@
   `git diff --check`. Exact-head CI run 1168 and Project bridge run 964 passed.
   PR #72 remains open and unmerged. No runtime or external state changed;
   live service readiness was not rechecked.
-- The current RunPod account-lease test batch replaces its duplicate migration
+- The latest RunPod account-lease test batch, `a261b2534b6f756f85f15061c97ce31f37ade90c`, replaces its duplicate migration
   loader and SQLite D1 implementation with the shared migrated database
   helper. All three account-lease tests and all 253 Sites tests pass, with
   migration replay, Worker build, artifact validation, and `git diff --check`.
-  It is not yet committed or remotely validated. No runtime or external state
-  changed.
+  Exact-head CI run 1170 and Project bridge run 966 passed. PR #72 remains open
+  and unmerged. No runtime or external state changed; live service readiness
+  was not rechecked.
 
 ## Earlier source/release checkpoint — 2026-11-29
 

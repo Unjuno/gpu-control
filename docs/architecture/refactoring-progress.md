@@ -4535,3 +4535,7 @@ RunPod account intent seeding local.
 **Validation:** all three account-lease tests and the full 253-test Sites suite
 pass; migration replay, Worker build, artifact validation, and
 `git diff --check` pass. No runtime or external state changed.
+
+**Remote validation:** committed as `a261b2534b6f756f85f15061c97ce31f37ade90c`
+and pushed to PR #72. Exact-head CI run 1170 and Project bridge run 966 both
+passed. Live service readiness was not rechecked.
