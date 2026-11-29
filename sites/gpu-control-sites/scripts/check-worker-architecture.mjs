@@ -14,6 +14,15 @@ assertWorkerRuntimeReachable({ entrypoint, runtimeFiles: workerFiles, reachableF
 const workerTestFiles = readdirSync(workerRoot)
   .filter((name) => name.endsWith(".test.js"))
   .map((name) => join(workerRoot, name));
+const testSupportRoot = join(projectRoot, "test-support");
+const testSupportFiles = readdirSync(testSupportRoot)
+  .filter((name) => name.endsWith(".js"))
+  .map((name) => join(testSupportRoot, name));
+const migratedDatabaseFixture = join(testSupportRoot, "migrated_sites_database.js");
+const duplicateSqliteSetups = [...workerTestFiles, ...testSupportFiles]
+  .filter((file) => file !== migratedDatabaseFixture && /from\s+["']node:sqlite["']/.test(readFileSync(file, "utf8")));
+assert.deepEqual(duplicateSqliteSetups, [],
+  "Sites tests must use migrated_sites_database.js instead of creating local SQLite/D1 fixtures");
 const duplicateCanonicalJsonFixtures = workerTestFiles.filter((file) =>
   /function\s+(?:canonicalJson|canonical)\s*\(/.test(readFileSync(file, "utf8")));
 assert.deepEqual(duplicateCanonicalJsonFixtures, [],
