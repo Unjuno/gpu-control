@@ -122,6 +122,13 @@ const modalCpuAdmissionSources = modulesReadingBindingsOutside(modalCpuPolicyBou
 assert.deepEqual(modalCpuAdmissionSources, [],
   "Modal CPU admission may only be interpreted by modal_cpu_policy.js");
 
+const modalCpuConfigurationBoundary = join(workerRoot, "modal_cpu_configuration.js");
+const modalCpuConfigurationSources = modulesReadingBindingsOutside(modalCpuConfigurationBoundary,
+  ["CPU_WORKLOAD_REPOSITORY", "CPU_WORKLOAD_SOURCE_SHA", "CPU_WORKLOAD_IMAGE_DIGEST",
+    "MODAL_WORKLOAD_IMAGE_FINGERPRINT"]);
+assert.deepEqual(modalCpuConfigurationSources, [],
+  "Modal CPU source and image identity may only be read by modal_cpu_configuration.js");
+
 const modalGpuPolicyBoundary = join(workerRoot, "modal_gpu_policy.js");
 const modalGpuAdmissionSources = modulesReadingBindingsOutside(modalGpuPolicyBoundary,
   ["MODAL_GPU_WORKLOAD_ADMISSION_ENABLED"]);

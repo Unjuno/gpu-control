@@ -5,6 +5,7 @@ import { RUNPOD_WORKLOAD, validRunpodApprovedPlan, validRunpodPrepare } from "./
 import { canonicalJson } from "./canonical_json.js";
 import { validGoogleColabApprovedPlan, validGoogleColabPrepare } from "./google_colab_plan.js";
 import { validTrainingToolArguments } from "./training_input_contract.js";
+import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
 
 // Keep the established import contract while training argument defaults live
 // beside the training tool validators.
@@ -27,13 +28,13 @@ const MODAL_SANDBOX_MEMORY_LIMIT_MIB = 512;
 function canonical(value) { return canonicalJson(value, "INVALID_ARGUMENTS"); }
 
 export function validPlan(input, env) {
+  const modalCpu = modalCpuConfiguration(env);
   return input && typeof input === "object" && !Array.isArray(input) &&
     Object.keys(input).sort().join(",") === "commit,idempotency_key,max_cost_usd,parameters,repository,runtime_seconds,workload" &&
     input.workload === WORKLOAD &&
-    typeof env.CPU_WORKLOAD_IMAGE_DIGEST === "string" && /^sha256:[0-9a-f]{64}$/.test(env.CPU_WORKLOAD_IMAGE_DIGEST) &&
     typeof input.repository === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(input.repository) &&
     typeof input.commit === "string" && /^[0-9a-f]{40}$/.test(input.commit) &&
-    input.repository === env.CPU_WORKLOAD_REPOSITORY && input.commit === env.CPU_WORKLOAD_SOURCE_SHA &&
+    modalCpu.image_digest !== null && input.repository === modalCpu.repository && input.commit === modalCpu.source_sha &&
     input.max_cost_usd === MODAL_SANDBOX_COST_CEILING_USD && Number.isInteger(input.runtime_seconds) && input.runtime_seconds >= 1 && input.runtime_seconds <= 30 &&
     input.parameters && !Array.isArray(input.parameters) && Object.keys(input.parameters).sort().join(",") === "max_new_tokens,prompt,seed" &&
     typeof input.parameters.prompt === "string" && input.parameters.prompt.length >= 1 &&

@@ -4,14 +4,16 @@ import { canonicalJson } from "./canonical_json.js";
 import { MODAL_PRICING_CHECKED_AT, MODAL_PRICING_SOURCE, MODAL_SANDBOX_CPU_LIMIT_CORES,
   MODAL_SANDBOX_MEMORY_LIMIT_MIB, MODAL_SANDBOX_RESOURCES, estimateModalSandboxCostUsd } from "./modal_cpu_policy.js";
 import { HUMAN_AUTHORIZATION_TTL_SECONDS } from "./human_authorization_policy.js";
+import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
 
 export async function prepareModalCpuPlan(env, owner, prepareArgs) {
   if (!validPlan(prepareArgs, env)) throw new Error("REGISTERED_WORKLOAD_OR_ARGUMENTS_INVALID");
+  const modalCpu = modalCpuConfiguration(env);
   const fingerprint = await sha256(canonicalJson({
     workload: prepareArgs.workload, repository: prepareArgs.repository, source_sha: prepareArgs.commit,
     parameters: prepareArgs.parameters, runtime_seconds: prepareArgs.runtime_seconds, max_cost_usd: prepareArgs.max_cost_usd,
-    image_digest: env.CPU_WORKLOAD_IMAGE_DIGEST,
-    image_fingerprint: env.MODAL_WORKLOAD_IMAGE_FINGERPRINT || null,
+    image_digest: modalCpu.image_digest,
+    image_fingerprint: modalCpu.image_fingerprint,
   }, "INVALID_ARGUMENTS"));
   const planId = crypto.randomUUID().replaceAll("-", "");
   const now = Math.floor(Date.now() / 1000);
@@ -19,11 +21,11 @@ export async function prepareModalCpuPlan(env, owner, prepareArgs) {
   await env.DB.prepare(`INSERT OR IGNORE INTO plans
       (id, owner_id, idempotency_key, fingerprint, workload, repository, source_sha, image_digest, parameters_json, runtime_seconds, max_cost_usd, state, created_at, expires_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'prepared', ?, ?)`).bind(planId, owner, prepareArgs.idempotency_key,
-    fingerprint, prepareArgs.workload, prepareArgs.repository, prepareArgs.commit, env.CPU_WORKLOAD_IMAGE_DIGEST,
+    fingerprint, prepareArgs.workload, prepareArgs.repository, prepareArgs.commit, modalCpu.image_digest,
     JSON.stringify(prepareArgs.parameters), prepareArgs.runtime_seconds, prepareArgs.max_cost_usd, now, expires).run();
   const persisted = await env.DB.prepare("SELECT id, fingerprint, image_digest, state, expires_at FROM plans WHERE owner_id = ? AND idempotency_key = ?")
     .bind(owner, prepareArgs.idempotency_key).first();
-  if (!persisted || persisted.fingerprint !== fingerprint || persisted.image_digest !== env.CPU_WORKLOAD_IMAGE_DIGEST) {
+  if (!persisted || persisted.fingerprint !== fingerprint || persisted.image_digest !== modalCpu.image_digest) {
     throw new Error("IDEMPOTENCY_KEY_CONFLICT");
   }
   const estimatedCost = estimateModalSandboxCostUsd(prepareArgs.runtime_seconds);

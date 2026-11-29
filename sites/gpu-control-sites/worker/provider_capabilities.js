@@ -14,6 +14,7 @@ import { readRunpodConfiguration } from "./runpod_configuration.js";
 import { modalCpuAdmissionEnabled } from "./modal_cpu_policy.js";
 import { modalGpuWorkloadAdmissionEnabled } from "./modal_gpu_policy.js";
 import { isMcpOwnerAllowed, mcpOwnerAllowlistStatus } from "./mcp_request_auth.js";
+import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
 
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
@@ -72,7 +73,7 @@ function workloadCapabilityEntries(env, enabledByWorkloadId) {
     if (workload.id === WORKLOAD) {
       capability.sandbox_resources = { ...MODAL_SANDBOX_RESOURCES };
       capability.estimated_max_sandbox_cost_usd = estimateModalSandboxCostUsd(workload.runtime_seconds);
-      capability.image_digest = env.CPU_WORKLOAD_IMAGE_DIGEST || null;
+      capability.image_digest = modalCpuConfiguration(env).image_digest;
     } else if (workload.id === RUNPOD_WORKLOAD) {
       capability.image = readRunpodConfiguration(env)?.image ?? null;
     } else if (workload.id === MODAL_GPU_WORKLOAD) {
@@ -85,6 +86,7 @@ function workloadCapabilityEntries(env, enabledByWorkloadId) {
 }
 
 export async function getExperimentCapabilities(env, owner, { modalConfigured }) {
+  const modalCpu = modalCpuConfiguration(env);
   if (!env.DB) return { available: false, blocker: "D1_NOT_CONFIGURED", providers: [], workloads: [] };
   const budgetPolicy = await readProviderBudgetPolicy(env.DB);
   const providerBudgets = budgetPolicy.provider_budgets;
@@ -148,7 +150,7 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
     human_summary: available
       ? "Capabilitiesを確認しました。Modal CPUは1 core / 512 MiB、最大30秒です。実際の接続確認はplan確認後に行います。Sandbox使用料は利用可能なクレジットがあれば充当されます。"
       : "Capabilitiesを確認しました。Modal CPU routeは停止中です。他provider/workloadの可否は各enabledとblockerを参照してください。",
-    machine_state: { available, provider_configured: providerConfigured, provider_ready: null, provider_health_checks: { configured: providerConfigured, deferred_until_authorized_submit: true }, human_authorization_store_ready: authorizationStoreReady, explicit_plan_confirmation_required: true, owner_access: { ...mcpOwnerAllowlistStatus(env), current_owner_authorized: isMcpOwnerAllowed(owner, env) }, admission_enabled: modalCpuAdmissionEnabled(env), provider: PROVIDER_ROUTES.modal_cpu.id, workload: WORKLOAD, free: false, paid: true, credit_eligible: true, max_runtime_seconds: MODAL_MAX_RUNTIME_SECONDS, max_inflight: 1, sandbox_resources: { ...MODAL_SANDBOX_RESOURCES }, estimated_max_sandbox_cost_usd: estimateModalSandboxCostUsd(MODAL_MAX_RUNTIME_SECONDS), max_sandbox_cost_ceiling_usd: MODAL_SANDBOX_COST_CEILING_USD, control_function_cost_included: false, price_source: MODAL_PRICING_SOURCE, price_checked_at: MODAL_PRICING_CHECKED_AT, image_fingerprint: env.MODAL_WORKLOAD_IMAGE_FINGERPRINT || null },
+    machine_state: { available, provider_configured: providerConfigured, provider_ready: null, provider_health_checks: { configured: providerConfigured, deferred_until_authorized_submit: true }, human_authorization_store_ready: authorizationStoreReady, explicit_plan_confirmation_required: true, owner_access: { ...mcpOwnerAllowlistStatus(env), current_owner_authorized: isMcpOwnerAllowed(owner, env) }, admission_enabled: modalCpuAdmissionEnabled(env), provider: PROVIDER_ROUTES.modal_cpu.id, workload: WORKLOAD, free: false, paid: true, credit_eligible: true, max_runtime_seconds: MODAL_MAX_RUNTIME_SECONDS, max_inflight: 1, sandbox_resources: { ...MODAL_SANDBOX_RESOURCES }, estimated_max_sandbox_cost_usd: estimateModalSandboxCostUsd(MODAL_MAX_RUNTIME_SECONDS), max_sandbox_cost_ceiling_usd: MODAL_SANDBOX_COST_CEILING_USD, control_function_cost_included: false, price_source: MODAL_PRICING_SOURCE, price_checked_at: MODAL_PRICING_CHECKED_AT, image_fingerprint: modalCpu.image_fingerprint },
     blocking_reason: available ? null : (!providerBudgetPolicyReady ? "PROVIDER_BUDGET_POLICY_UNAVAILABLE" :
       !modalCpuBudgetAvailable ? "PROVIDER_BUDGET_EXHAUSTED" :
       !authorizationStoreReady ? "HUMAN_AUTHORIZATION_STORAGE_NOT_CONFIGURED" :

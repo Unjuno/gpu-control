@@ -2,6 +2,7 @@ import { safeJson, validRegisteredPrepare, validRegisteredZeroGpuPrepare } from 
 import { RUNPOD_WORKLOAD, RUNPOD_REPOSITORY, RUNPOD_RUNTIME_SECONDS } from "./runpod_plan.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { secureRandomHex } from "./secure_random.js";
+import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
 
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
@@ -86,10 +87,9 @@ export function registeredPrepareArguments(input, env) {
   };
   if (input.workload_id === WORKLOAD) {
     const definition = WORKLOADS.tiny_stories;
-    const sourceSha = env[definition.source_sha_env];
-    if (typeof env.CPU_WORKLOAD_REPOSITORY !== "string" ||
-        typeof sourceSha !== "string" || !/^[0-9a-f]{40}$/.test(sourceSha)) return null;
-    return { repository: env.CPU_WORKLOAD_REPOSITORY, commit: sourceSha,
+    const modalCpu = modalCpuConfiguration(env);
+    if (!modalCpu.repository || !modalCpu.source_sha) return null;
+    return { repository: modalCpu.repository, commit: modalCpu.source_sha,
       workload: WORKLOAD, parameters: { prompt: "Once", max_new_tokens: 1, seed: 61112 },
       runtime_seconds: definition.runtime_seconds, max_cost_usd: definition.cost_ceiling_usd,
       idempotency_key: idempotencyKey };

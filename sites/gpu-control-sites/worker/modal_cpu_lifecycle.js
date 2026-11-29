@@ -3,6 +3,7 @@ import { canonicalJson as canonical } from "./canonical_json.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { modalPayload, modalRequest } from "./modal_http_client.js";
 import { persistRunResultArtifact, runArtifactBytes, RUN_ARTIFACT_MAX_BYTES } from "./run_artifacts.js";
+import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
 
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 const STATUS_CHECK_WINDOW_SECONDS = 86400;
@@ -73,6 +74,7 @@ export async function synchronizeModalRun(env, runId, ownerId,
       p.image_digest, p.fingerprint, p.parameters_json, p.runtime_seconds
     FROM runs r JOIN plans p ON p.id=r.plan_id WHERE r.id=? AND r.owner_id=?`).bind(runId, ownerId).first();
   if (!row || !["queued", "running"].includes(row.state)) return;
+  const modalCpu = modalCpuConfiguration(env);
   if (submit && (!Number.isSafeInteger(authorizationExpiresAt) || authorizationExpiresAt < Math.floor(Date.now() / 1000))) {
     const now = Math.floor(Date.now() / 1000);
     await env.DB.prepare(`UPDATE runs SET state='failed', failure_code='HUMAN_AUTHORIZATION_EXPIRED', cleanup_state='confirmed', updated_at=?
@@ -115,7 +117,7 @@ export async function synchronizeModalRun(env, runId, ownerId,
   }
   if (providerResult.cleanup_state !== "confirmed") return;
   if (providerResult.state === "succeeded" &&
-      providerResult.image_fingerprint !== env.MODAL_WORKLOAD_IMAGE_FINGERPRINT) {
+      (modalCpu.image_fingerprint === null || providerResult.image_fingerprint !== modalCpu.image_fingerprint)) {
     await env.DB.prepare(`UPDATE runs SET state='failed', failure_code='MODAL_IMAGE_FINGERPRINT_MISMATCH', cleanup_state='confirmed', updated_at=?
       WHERE id=? AND owner_id=? AND state IN ('queued','running')`).bind(now, runId, ownerId).run();
     return;
