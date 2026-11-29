@@ -27,10 +27,6 @@ export class RunpodProviderError extends Error {
   }
 }
 
-export function runpodConfigured(env) {
-  return inspectRunpodConfiguration(env).configuration !== null;
-}
-
 function jobTransport(configuration) {
   return { origin: RUNPOD_JOB_ORIGIN, headers: {}, relay: configuration.relay };
 }

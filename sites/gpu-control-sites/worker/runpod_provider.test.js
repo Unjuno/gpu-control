@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { RunpodProviderError, RunpodV2Client, runpodConfigured, validateJobStatus, validateSubmittedJob } from "./runpod_provider.js";
+import { RunpodProviderError, RunpodV2Client, validateJobStatus, validateSubmittedJob } from "./runpod_provider.js";
 import { inspectRunpodConfiguration, readRunpodConfiguration } from "./runpod_configuration.js";
 
 const env = { RUNPOD_API_KEY: "secret-api-key-with-enough-bytes",
@@ -20,16 +20,16 @@ function catalog(price = 0.24, pool = env.RUNPOD_SERVERLESS_GPU_POOL_ID) {
 }
 
 test("configuration requires an immutable image, endpoint, price, and bounded secret", () => {
-  assert.equal(runpodConfigured(env), true);
   const configuration = readRunpodConfiguration(env);
+  assert.ok(configuration);
   assert.deepEqual(configuration, { image: env.RUNPOD_WORKLOAD_IMAGE, endpointId: env.RUNPOD_SERVERLESS_ENDPOINT_ID,
     gpuId: env.RUNPOD_GPU_ID, maximumHourlyPriceUsd: 0.24, hourlyPriceUsd: "0.240000",
     gpuPoolId: "ADA_24", sourceSha: "b".repeat(40), relay: false });
   assert.equal(Object.hasOwn(configuration, "apiKey"), false);
   assert.equal(JSON.stringify(configuration).includes(env.RUNPOD_API_KEY), false);
-  assert.equal(runpodConfigured({ ...env, RUNPOD_WORKLOAD_IMAGE: "image:latest" }), false);
-  assert.equal(runpodConfigured({ ...env, RUNPOD_SERVERLESS_ENDPOINT_ID: ".." }), false);
-  assert.equal(runpodConfigured({ ...env, RUNPOD_SERVERLESS_HOURLY_PRICE_USD: "free" }), false);
+  assert.equal(inspectRunpodConfiguration({ ...env, RUNPOD_WORKLOAD_IMAGE: "image:latest" }).configuration, null);
+  assert.equal(inspectRunpodConfiguration({ ...env, RUNPOD_SERVERLESS_ENDPOINT_ID: ".." }).configuration, null);
+  assert.equal(inspectRunpodConfiguration({ ...env, RUNPOD_SERVERLESS_HOURLY_PRICE_USD: "free" }).configuration, null);
 });
 
 test("submit sends an asynchronous bounded serverless job", async () => {
@@ -69,14 +69,14 @@ test("job relay is pinned to the authenticated provider adapter origin", async (
   assert.equal(request.envelope.arguments.plan_fingerprint, "b".repeat(64));
   assert.match(request.init.headers["x-gpu-control-sites-signature"], /^[0-9a-f]{64}$/);
   assert.equal(request.init.body.includes(env.RUNPOD_API_KEY), false);
-  assert.equal(runpodConfigured({ ...relayed, RUNPOD_API_KEY: undefined }), true);
-  assert.equal(runpodConfigured({ ...relayed, RUNPOD_API_KEY: undefined, PROVIDER_ADAPTER_HMAC_KEY_B64: "short" }), false);
-  assert.equal(runpodConfigured({ ...relayed, RUNPOD_API_KEY: undefined, PROVIDER_ADAPTER_PROXY_TOKEN_SECRET: "invalid" }), false);
+  assert.ok(inspectRunpodConfiguration({ ...relayed, RUNPOD_API_KEY: undefined }).configuration);
+  assert.equal(inspectRunpodConfiguration({ ...relayed, RUNPOD_API_KEY: undefined, PROVIDER_ADAPTER_HMAC_KEY_B64: "short" }).configuration, null);
+  assert.equal(inspectRunpodConfiguration({ ...relayed, RUNPOD_API_KEY: undefined, PROVIDER_ADAPTER_PROXY_TOKEN_SECRET: "invalid" }).configuration, null);
   assert.throws(() => new RunpodV2Client({ ...relayed, PROVIDER_ADAPTER_PROXY_TOKEN_SECRET: undefined }, { owner: "owner-1" }),
     (error) => error.code === "RUNPOD_RELAY_NOT_CONFIGURED");
   assert.throws(() => new RunpodV2Client({ ...relayed, PROVIDER_ADAPTER_URL: "https://evil.invalid" }, { owner: "owner-1" }),
     (error) => error.code === "RUNPOD_RELAY_INVALID");
-  assert.equal(runpodConfigured({ ...relayed, RUNPOD_API_KEY: undefined, PROVIDER_ADAPTER_URL: "https://evil.invalid" }), false);
+  assert.equal(inspectRunpodConfiguration({ ...relayed, RUNPOD_API_KEY: undefined, PROVIDER_ADAPTER_URL: "https://evil.invalid" }).configuration, null);
   assert.throws(() => new RunpodV2Client(relayed),
     (error) => error.code === "RUNPOD_RELAY_OWNER_REQUIRED");
 });
@@ -86,7 +86,7 @@ test("explicit relay selection is authoritative for readiness and transport erro
   assert.deepEqual(inspectRunpodConfiguration(relay), {
     configuration: null, blocker: "RUNPOD_RELAY_NOT_CONFIGURED",
   });
-  assert.equal(runpodConfigured(relay), false);
+  assert.equal(inspectRunpodConfiguration(relay).configuration, null);
   assert.throws(() => new RunpodV2Client(relay),
     (error) => error.code === "RUNPOD_RELAY_NOT_CONFIGURED");
 
@@ -95,7 +95,7 @@ test("explicit relay selection is authoritative for readiness and transport erro
   assert.deepEqual(inspectRunpodConfiguration(malformed), {
     configuration: null, blocker: "RUNPOD_RELAY_INVALID",
   });
-  assert.equal(runpodConfigured(malformed), false);
+  assert.equal(inspectRunpodConfiguration(malformed).configuration, null);
   assert.throws(() => new RunpodV2Client(malformed),
     (error) => error.code === "RUNPOD_RELAY_INVALID");
   assert.equal(readRunpodConfiguration(malformed), null);
