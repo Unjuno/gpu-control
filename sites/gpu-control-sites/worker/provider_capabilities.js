@@ -50,7 +50,7 @@ async function humanAuthorizationStoreReady(env) {
   }
 }
 
-function workloadCapabilityEntries(env, enabledByWorkloadId) {
+function workloadCapabilityEntries(enabledByWorkloadId, { modalCpu, runpod }) {
   const byId = new Map(Object.values(WORKLOADS).map((workload) => [workload.id, workload]));
   // Keep the established response order stable; newly registered workloads
   // remain visible, but are appended and disabled until explicitly supported.
@@ -72,9 +72,9 @@ function workloadCapabilityEntries(env, enabledByWorkloadId) {
     if (workload.id === WORKLOAD) {
       capability.sandbox_resources = { ...MODAL_SANDBOX_RESOURCES };
       capability.estimated_max_sandbox_cost_usd = estimateModalSandboxCostUsd(workload.runtime_seconds);
-      capability.image_digest = modalCpuConfiguration(env).image_digest;
+      capability.image_digest = modalCpu.image_digest;
     } else if (workload.id === RUNPOD_WORKLOAD) {
-      capability.image = inspectRunpodConfiguration(env).configuration?.image ?? null;
+      capability.image = runpod?.image ?? null;
     } else if (workload.id === MODAL_GPU_WORKLOAD) {
       capability.gpu = workload.adapter_manifest.gpu;
     } else if ([KAGGLE_WORKLOAD, ZERO_GPU_WORKLOAD].includes(workload.id)) {
@@ -156,7 +156,9 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
       !authorizationStoreReady ? "HUMAN_AUTHORIZATION_STORAGE_NOT_CONFIGURED" :
       !providerConfigured ? "MODAL_PROVIDER_NOT_CONFIGURED" : "CPU_WORKLOAD_ADMISSION_DISABLED"),
     providers,
-    workloads: workloadCapabilityEntries(env, enabledByWorkloadId),
+    workloads: workloadCapabilityEntries(enabledByWorkloadId, {
+      modalCpu, runpod: runpodConfiguration.configuration,
+    }),
     provider_budget_policy_state: budgetPolicy.state,
     provider_budgets: providerBudgets,
     paid_execution: "parked",
