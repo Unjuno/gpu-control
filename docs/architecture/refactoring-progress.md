@@ -17,9 +17,10 @@ asserts the shared error contract. The current 86-module Worker graph has no
 orphaned runtime modules, so the change preserves the packaged module set.
 
 **Validation:** focused graph fixtures, Worker architecture check, and
-runtime packaging pass. The implementation commit and exact-head CI are
-recorded below after the run completes. No runtime behavior, dependencies,
-provider state, secrets, or deployment changed.
+runtime packaging pass. Exact-head CI run 1133 and Project bridge run 929 pass
+on implementation commit `c93d4fd1a02241b2c799351d43fc667f236fe679`. No
+runtime behavior, dependencies, provider state, secrets, or deployment
+changed.
 
 ## 2026-11-29 — A43: make missing GitHub setup actionable from chat
 

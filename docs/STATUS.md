@@ -19,7 +19,9 @@
   `0c377b5f5a374bbdb0aea498235d94d7fa6108be` (CI 1130, Project bridge 926).
   The new unreachable-module guard is source commit
   `1e97590e644b2176e00840a681834514eb124154`; its exact-commit CI run 1131 and
-  Project bridge run 927 passed. Local validation passes 247 Worker tests,
+  Project bridge run 927 passed. A44 then centralized the runtime reachability
+  predicate in `c93d4fd1a02241b2c799351d43fc667f236fe679`; exact-head CI run
+  1133 and Project bridge run 929 passed. Local validation passes 247 Worker tests,
   42 focused owner-registration/MCP contract tests, the 86-module acyclic
   architecture check, Worker build, artifact validation, D1 forward migration
   replay, five operator-Skill tests, and `git diff --check`. GitHub has no submitted
