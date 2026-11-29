@@ -52,6 +52,11 @@
   and Project bridge run 948 passed; local Sites tests passed 253/253. PR #72
   remains open and unmerged. No runtime or external state changed. Live service
   readiness was not rechecked.
+- The latest source batch, `89feb8acfdab039a5c1bd8150742407b389110f1`, routes
+  completion v2/v3 HMAC payloads through the Python canonical JSON authority.
+  Fixed signature vectors and the full Python suite pass. Exact-head CI run 1154
+  and Project bridge run 950 passed. PR #72 remains open and unmerged. No
+  provider or deployment state changed. Live service readiness was not rechecked.
 
 ## Earlier source/release checkpoint — 2026-11-29
 

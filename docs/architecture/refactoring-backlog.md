@@ -957,7 +957,9 @@ modules; the exact pushed head and CI are recorded in the progress log.
   Modal adapter encoders for their signed HTTP request contract; the Modal
   runtime's duplicate canonical encoders were consolidated behind
   `modal/canonical_json.py`. Other persisted cross-runtime contracts still
-  require their own conformance fixtures.
+  require their own conformance fixtures. Completion v2/v3 HMAC payloads now
+  use the Python core canonical JSON authority; fixed MAC vectors preserve both
+  existing wire contracts, and the source guard covers the signing functions.
 
 ### A11. Inventory and normalize configuration
 

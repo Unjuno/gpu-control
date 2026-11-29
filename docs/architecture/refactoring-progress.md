@@ -4365,3 +4365,23 @@ domain-specific helper. Runtime/Provider behavior is untouched.
 **Remote validation:** committed as `3f8e983ccb5a2fda65c9e6c40bc53988bff52d5c`
 and pushed to PR #72. Exact-head CI run 1152 and Project bridge run 948 both
 passed. Live service readiness was not rechecked.
+
+## 2026-11-29 — A10: use the canonical encoder for completion HMAC payloads
+
+**Finding:** `completion.py` repeated the canonical JSON option set in both
+completion v2 and v3 HMAC payload builders. This duplicated the byte contract
+owned by `gpu_control.canonical_json` and could drift independently.
+
+**Change:** both versioned payload builders now call the shared canonical JSON
+implementation. The version-specific field sets remain distinct. Fixed v2 and
+v3 MAC vectors verify that the signed bytes and external signatures are
+unchanged. The canonical-serialization architecture guard now covers these
+signing functions.
+
+**Validation:** focused completion/canonical JSON tests pass 26/26; the full
+Python suite passes. `git diff --check` passes. The change does not alter the
+completion schema or provider execution behavior.
+
+**Remote validation:** committed as `89feb8acfdab039a5c1bd8150742407b389110f1`
+and pushed to PR #72. Exact-head CI run 1154 and Project bridge run 950 both
+passed. Live service readiness was not rechecked.
