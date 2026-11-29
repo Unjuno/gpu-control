@@ -904,6 +904,12 @@ modules; the exact pushed head and CI are recorded in the progress log.
   adapter store tests also use the same migration-backed SQLite setup. Their
   shortened `gateway_delegated_plans` schemas were removed. Focused read-model
   and adapter-store tests pass 11/11; the full Sites suite remains 253/253.
+- **Progress (2026-11-29):** terminal training-state and training-tool tests
+  now share `test-support/training_plan_fixture.js` for a migrated
+  `training_registrations`/`training_plans` schema, seeded owner plan, and D1
+  binding. The two test modules no longer duplicate the terminal-result schema
+  or binding adapter. Focused training-state tests pass 7/7; full Sites suite
+  passes 253/253.
 
 ### A9. Consolidate Python/Gateway provider runtime duplication by consumer
 

@@ -4404,3 +4404,24 @@ registry. No production code or external state changed.
 **Remote validation:** committed as `c8c61a80517c8e4821e1bb0dbfabb0f2c489e7c2`
 and pushed to PR #72. Exact-head CI run 1156 and Project bridge run 952 both
 passed. Live service readiness was not rechecked.
+
+## 2026-11-29 — A8: share migration-backed training plan fixtures
+
+**Finding:** the terminal training-state and training-tool test modules each
+recreated partial `training_plans` tables and nearly identical SQLite D1
+bindings. Their local schemas omitted migration-owned registration and
+authorization relationships and did not exercise the real JSON check.
+
+**Change:** `test-support/training_plan_fixture.js` now creates the fully
+migrated Sites schema, seeds one owner registration/plan, and provides the
+minimal D1 binding used by both modules. Removed duplicate DDL and binding
+wrappers. The fixture stays outside Worker packaging and preserves the
+domain-specific scenario assertions.
+
+**Validation:** seven focused training plan/tool tests pass; the full Sites
+suite passes 253/253, including the 88-module acyclic/reachable graph and
+registry freshness. `git diff --check` passes.
+
+**Remote validation:** committed as `b6b1195f2e35448f142dc3c3ec20c9a17ac637b0`
+and pushed to PR #72. Exact-head CI run 1158 and Project bridge run 954 both
+passed. Live service readiness was not rechecked.

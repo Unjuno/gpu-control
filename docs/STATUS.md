@@ -63,6 +63,12 @@
   CI run 1156 and Project bridge run 952 passed; local Sites tests passed
   253/253. PR #72 remains open and unmerged. Runtime and external state were
   unchanged; live service readiness was not rechecked.
+- The latest training test batch, `b6b1195f2e35448f142dc3c3ec20c9a17ac637b0`,
+  uses one migrated training-plan fixture across terminal-state and tool tests,
+  removing duplicate table definitions and D1 adapters. Exact-head CI run 1158
+  and Project bridge run 954 passed; local Sites tests passed 253/253. PR #72
+  remains open and unmerged. Runtime and external state were unchanged; live
+  service readiness was not rechecked.
 
 ## Earlier source/release checkpoint — 2026-11-29
 
