@@ -1,5 +1,5 @@
 import { completeGoogleColabOAuth, beginGoogleColabOAuth,
-  googleColabOAuthCallbackMatches, googleColabOAuthConfigured } from "./google_colab_connection.js";
+  googleColabConnectionConfigured, googleColabOAuthCallbackMatches } from "./google_colab_connection.js";
 
 function googleColabOAuthCookie(request) {
   const cookie = request.headers.get("cookie") || "";
@@ -19,7 +19,7 @@ function clearGoogleColabOAuthCookie(response) {
 export function createGoogleColabOAuthRoutes({ htmlPage, escapeHtml }) {
   async function setup(request, env) {
     if (request.method !== "GET") return htmlPage("Google Colab接続", "<p>この接続はGETのみ受け付けます。</p>", 405);
-    if (!env.DB || !googleColabOAuthConfigured(env) || !env.GOOGLE_COLAB_TOKEN_ENCRYPTION_KEY) {
+    if (!env.DB || !googleColabConnectionConfigured(env)) {
       return htmlPage("Google Colab接続を確認できません", "<p>GPU Control側のGoogle OAuth設定がまだ完了していません。</p>", 503);
     }
     const state = new URL(request.url).searchParams.get("state") || "";
@@ -38,7 +38,7 @@ export function createGoogleColabOAuthRoutes({ htmlPage, escapeHtml }) {
   async function callback(request, env) {
     if (request.method !== "GET") return clearGoogleColabOAuthCookie(
       htmlPage("Google Colab接続", "<p>このcallbackはGETのみ受け付けます。</p>", 405));
-    if (!env.DB || !googleColabOAuthConfigured(env)) return clearGoogleColabOAuthCookie(
+    if (!env.DB || !googleColabConnectionConfigured(env)) return clearGoogleColabOAuthCookie(
       htmlPage("Google Colab接続を確認できません", "<p>GPU Control側のGoogle OAuth設定がまだ完了していません。</p>", 503));
     const url = new URL(request.url);
     if (!googleColabOAuthCallbackMatches(env, url)) {

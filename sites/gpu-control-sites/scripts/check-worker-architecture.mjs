@@ -147,9 +147,9 @@ assert.deepEqual(modalGpuAdmissionSources, [],
 
 const googleColabOAuthBoundary = join(workerRoot, "google_colab_connection.js");
 const googleColabOAuthSources = modulesReadingBindingsOutside(googleColabOAuthBoundary,
-  ["GOOGLE_COLAB_OAUTH_CALLBACK_URL"]);
+  ["GOOGLE_COLAB_OAUTH_CALLBACK_URL", "GOOGLE_COLAB_TOKEN_ENCRYPTION_KEY"]);
 assert.deepEqual(googleColabOAuthSources, [],
-  "Google Colab OAuth callback configuration may only be interpreted by google_colab_connection.js");
+  "Google Colab OAuth callback and token-encryption configuration may only be interpreted by google_colab_connection.js");
 
 const providerAdapterConfigurationBoundary = join(workerRoot, "provider_adapter_client.js");
 const providerAdapterConfigurationSources = modulesReadingBindingsOutside(providerAdapterConfigurationBoundary,
