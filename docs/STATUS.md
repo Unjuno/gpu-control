@@ -8,17 +8,17 @@
   visibility must not grant MCP execution authority.
 - **GitHub source:** PR #70 is merged into `main` at
   `7c4ea0b0649c8b87ab0b92b6dc5eb528f84726cb`. PR #73 was squash-merged into
-  the PR #72 branch. PR #72 is open against `main`; its runtime-code revision
-  is `f69ed8a183820d8758989ce32b83be0104d35464`, followed by documentation-only
-  release-status updates. CI run 1120 / Project bridge run 916 passed on the
-  runtime-code revision; run 1121 / Project bridge run 917 passed on the first
-  documentation update. Local validation on the runtime tree passed 247 tests,
-  build, artifact validation, D1 forward migration replay, and `git diff
-  --check`. GitHub has no submitted reviews for PR #72. A squash
-  merge attempt was rejected because protected `main` requires approval from
-  someone other than the latest pusher. The final RunPod race-fix commits were
-  added after the prior independent Security Review; they have CI and local
-  test coverage but no fresh independent review.
+  the PR #72 branch. PR #72 is open against `main` at exact head
+  `a91d4ff84473e2dfeaeda393bee6c36eef1f285f`, containing the RunPod
+  cancellation/cleanup correction and the authoritative provider-budget
+  capability projection. Exact-head CI run 1124 and Project bridge run 920
+  passed. Local validation passes 247 Worker tests, the 86-module acyclic
+  architecture check, build, artifact validation, D1 forward migration replay,
+  five operator-Skill tests, and `git diff --check`. GitHub has no submitted
+  reviews for PR #72. Protected `main` requires approval from someone other
+  than the latest pusher; the previous merge attempt was rejected. The latest
+  RunPod and capability changes have not received an exact-head independent
+  review.
 - **Live Sites release:** Sites reports active Version 95, deployed
   successfully with MCP enabled, at environment revision 69. Its source
   provenance SHA is `1910c7cf70c337386791eba0fbd5ebcf384c7b06`; Sites uses a
@@ -58,13 +58,15 @@
   authorization, training, provider budget and lease tables, including tables
   introduced by the current migration series. This checked table presence only;
   no rows or migration ledger were read.
-- **Completion gaps:** configure and verify the owner-selected GitHub source
-  path and intended provider admission under the repository's parked-mode
-  gates; independently review the exact PR #72 head; satisfy protected-branch
-  review; then publish the matching source to Sites and test ordinary-chat
-  prepare/submit/status/result/artifact/cleanup. Verify denial from another
-  signed-in ChatGPT account before claiming cross-account isolation. Keep the
-  current release evidence separate from the older dated snapshots below.
+- **Completion gaps:** the live GitHub App is unconfigured and the owner's
+  GitHub connection is therefore unavailable; configure and verify the
+  owner-selected source path and intended provider admission under the
+  repository's parked-mode gates. Independently review the exact PR #72 head,
+  satisfy protected-branch review, then publish matching source to Sites and
+  test ordinary-chat prepare/submit/status/result/artifact/cleanup. Verify
+  denial from another signed-in ChatGPT account before claiming cross-account
+  isolation. Keep the current release evidence separate from the older dated
+  snapshots below.
 - For module ownership, duplicated contracts, state authority and remaining
   refactoring work, see [the repository architecture map](architecture/repository-map.md)
   and [the prioritized backlog](architecture/refactoring-backlog.md).

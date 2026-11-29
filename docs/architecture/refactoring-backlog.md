@@ -247,17 +247,17 @@ acceptance.
 - **Evidence:** PR #70 was merged into `main` at `7c4ea0b`; its owner-selected
   training and Colab source are therefore part of GitHub `main`, but source
   merge did not configure or enable those production routes. PR #72 is the
-  current follow-up candidate; its runtime code is at `f69ed8a`, followed by
-  documentation-only release-status updates. Exact runtime-code CI and Project
-  bridge checks pass, while GitHub has no review and protected `main` rejected
-  the merge for lack of approval from someone other than the latest pusher. The
-  live Sites deployment is Version 95 at environment revision 69, from the
-  separate Sites source history, not PR #72. Live capabilities currently block
-  owner-selected training with `GITHUB_APP_NOT_CONFIGURED`, disable Modal GPU,
-  and show Colab disconnected. Repository mode remains `parked`. Refresh GitHub,
-  Sites and provider state before release claims; this backlog is not the
-  authority for transient state. Keep source, CI, review, configuration,
-  migration, deployment and provider acceptance as separate facts.
+  current follow-up candidate. Its exact head, CI, and local validation are
+  recorded in `docs/STATUS.md`; GitHub has no review and protected `main`
+  rejected the merge for lack of approval from someone other than the latest
+  pusher. The live Sites deployment is Version 95 at environment revision 69,
+  from the separate Sites source history, not PR #72. Live capabilities
+  currently block owner-selected training with `GITHUB_APP_NOT_CONFIGURED`,
+  disable Modal GPU, and show Colab disconnected. Repository mode remains
+  `parked`. Refresh GitHub, Sites and provider state before release claims; this
+  backlog is not the authority for transient state. Keep source, CI, review,
+  configuration, migration, deployment and provider acceptance as separate
+  facts.
 - **Work:** maintain a compact release record that separately names source
   head, merge SHA, Sites deployment/version, applied D1 migration, live tool
   schema, provider configuration, and exact end-to-end acceptance run.
