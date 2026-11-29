@@ -75,6 +75,27 @@ exact-head CI run `46262030574`, Project bridge run `46262030553`, and Sites
 provider runtime run `46262030558` all pass. No provider or account action
 occurred.
 
+## 2026-11-29 — A72: share provider configuration per Capabilities response
+
+**Finding:** `getExperimentCapabilities` validated Modal CPU and RunPod
+configuration to decide route readiness, then parsed both profiles again to
+populate workload details. One response therefore repeated the same
+environment interpretation.
+
+**Change:** pass the validated Modal CPU and RunPod snapshots into the
+workload-entry projection. It now only combines normalized values and does not
+re-read those provider profiles. ADR 0025 records this request-local snapshot
+boundary.
+
+**Validation:** capability integration and RunPod provider suites pass 19/19;
+all 264 Sites tests pass; the Worker architecture guard and 90-module graph
+pass; D1 migration replay, Worker build, artifact validation, and
+`git diff --check` pass. Independent read-only review found no concrete
+regression; its suggestion to remove the now-unused environment parameter was
+applied before commit. No provider or account action occurred.
+Source commit `431a731534612a8f31f9795262b1e6ad2ae082d4` is pushed to PR #72;
+its exact-head checks are pending.
+
 ## 2026-11-29 — A57: share canonical bytes for signed Gateway authorizations
 
 **Finding:** the paid-execution and provider-credit authorization bridges

@@ -4,7 +4,7 @@
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
   open, unmerged, and targets `main`. The latest source commit is
-  `b2f0908a745e76ded5f26c928bed10ce8e2cb73c` on
+  `431a731534612a8f31f9795262b1e6ad2ae082d4` on
   `codex/training-cleanup-reconcile`. The local root Python suite
   passes 645 with one skipped and five subtests; Gateway tests pass 576 with
   26 skipped; Sites tests pass 264/264. A68 exact-head checks pass: CI run
@@ -16,7 +16,7 @@
   `46261732897`, Project bridge run `46261732869`, and Sites provider runtime
   run `46261732992`; A71 source commit `b2f0908a745e76ded5f26c928bed10ce8e2cb73c`
   passes exact-head CI run `46262030574`, Project bridge run `46262030553`, and
-  Sites provider runtime run `46262030558`.
+  Sites provider runtime run `46262030558`; A72 exact-head checks are pending.
   Previous source commit
   `64183011c14203808a0346437ce1252e04185ed3` also passed all seven checks:
   CI run `46253032189` (five jobs), Project bridge run `46253032085`, and
@@ -44,7 +44,8 @@
   A69 makes RunPod's selected transport and readiness one configuration result;
   A70 extends configuration-boundary checks to dot, optional-chain, bracket,
   and direct-destructuring access; A71 removes the now-unused RunPod readiness
-  wrapper. A70 exact-head checks pass: CI `46261842535`, Project bridge
+  wrapper; A72 reuses Modal CPU and RunPod configuration snapshots within a
+  Capabilities response. A70 exact-head checks pass: CI `46261842535`, Project bridge
   `46261842520`, and Sites provider runtime `46261842545`.
   Read-only independent reviews of A65 through A69 found no concrete
   regressions in those batches. A68's Codex Security diff-scan setup could not

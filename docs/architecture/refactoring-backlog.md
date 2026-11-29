@@ -52,6 +52,9 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A72 — Reuse provider configuration snapshots in Capabilities:** completed
+  in the current source batch. Modal CPU and RunPod configuration are parsed
+  once per response and shared between route readiness and workload details.
 - **A71 — Remove the unused RunPod readiness facade:** completed in the
   current source batch. After capability projection and provider construction
   moved to `inspectRunpodConfiguration`, no production caller used
