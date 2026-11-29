@@ -22,6 +22,29 @@ each exact block is present in the progress appendix. A source scan confirms
 no `Progress` entries remain in the task pool; `git diff --check` passes. This
 documentation-only correction does not require runtime tests.
 
+## 2026-11-30 — A87: give experiment preparation routing a domain owner
+
+**Finding:** the authenticated MCP dispatcher mixed transport dispatch with
+provider-specific preparation policy: Colab selection, registered workload
+default resolution, cleanup-bound Kaggle artifact selection, and routing to
+RunPod, the delegated provider adapter, or Modal CPU. This made the public
+prepare path's ownership less clear than the neighboring submit and lifecycle
+domains.
+
+**Change:** introduced `worker/experiment_prepare_dispatch.js` with one
+owner-bound `prepareExperiment` interface. It owns the existing preparation
+branches and passes only the source-token and Modal account-evidence ports it
+needs. The MCP dispatcher now hands off preparation while retaining auth,
+argument validation, response/error projection, and the other tool routes.
+Public MCP inputs, plan behavior, provider boundaries and authorization rules
+are unchanged.
+
+**Validation:** the full Sites suite passes 267/267. The Worker dependency
+graph remains acyclic and reachable across 92 runtime modules. Worker build,
+artifact validation, generated registry freshness, and `git diff --check` pass.
+No provider calls, budget/admission or credential changes, hosted data changes,
+or deployments occurred. Exact-head CI follows the source/docs commit.
+
 ## 2026-11-30 — A85: separate the task pool from completed-batch evidence
 
 **Finding:** `refactoring-backlog.md` mixed its active task pool with 67 detailed

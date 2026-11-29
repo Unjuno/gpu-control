@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A87 — Give experiment preparation routing a domain owner:** implemented
+  in the current source batch. `experiment_prepare_dispatch.js` owns source
+  resolution, registered defaults and provider-specific prepare routing behind
+  an owner-bound interface. The MCP transport dispatcher now composes this
+  operation; validation and exact-head evidence are in `refactoring-progress.md`.
 - **A86 — Complete the backlog/history separation:** completed in the current
   documentation follow-up. All 67 historical progress notes from the source
   backlog are preserved verbatim in the progress log, and no inline progress
