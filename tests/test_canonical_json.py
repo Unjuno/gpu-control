@@ -45,6 +45,22 @@ def test_canonical_json_rejects_non_finite_numbers():
         canonical_json({"nested": [float("nan")]})
 
 
+def test_python_encoders_order_unicode_keys_by_code_point_in_shared_vectors():
+    vectors_path = (
+        Path(__file__).parents[1]
+        / "sites"
+        / "gpu-control-sites"
+        / "contracts"
+        / "canonical-json-vectors.json"
+    )
+    vectors = json.loads(vectors_path.read_text(encoding="utf-8"))
+    for vector in vectors:
+        if "canonical_keys" not in vector:
+            continue
+        encoded = canonical_json(vector["value"])
+        assert list(json.loads(encoded)) == vector["canonical_keys"], vector["name"]
+
+
 def test_core_contracts_do_not_reimplement_canonical_serialization():
     package = Path(__file__).parents[1] / "src" / "gpu_control"
     duplicate_calls = []

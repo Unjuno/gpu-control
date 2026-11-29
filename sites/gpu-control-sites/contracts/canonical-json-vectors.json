@@ -20,6 +20,15 @@
     "canonical": "{\"text\":\"Colab 日本語 🧪\"}"
   },
   {
+    "name": "unicode-code-point-key-order",
+    "value": {
+      "𐀀": "supplementary",
+      "": "bmp"
+    },
+    "canonical": "{\"\":\"bmp\",\"𐀀\":\"supplementary\"}",
+    "canonical_keys": ["", "𐀀"]
+  },
+  {
     "name": "json-string-escaping",
     "value": {
       "text": "quote: \" slash: / backslash: \\\\ line\nbreak"
