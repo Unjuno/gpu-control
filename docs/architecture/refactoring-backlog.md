@@ -52,6 +52,19 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A78 — Bound approved execution-plan JSON input:** completed in the current
+  source follow-up. The shared JSON object decoder now enforces a 64 KiB ceiling
+  for approved plans; exact keys and field-length limits keep valid plans well
+  below the cap. A regression test rejects oversized input before parsing.
+- **A77 — Give persisted control-plane JSON decoding one owner:** completed in
+  the current source batch. `gpu_control.json_object` owns duplicate-key
+  rejection and bounded object decoding for plans, lifecycle records, result
+  manifests, and provider captures. Each domain retains its error type and
+  payload ceiling. ADR 0030 records the boundary and AST guard.
+- **A76 — Give RunPod evidence timestamps one owner:** completed in the current
+  source batch. `providers/runpod_time.py` owns UTC validation, ISO parsing and
+  `Z` formatting for RunPod evidence while each contract retains its error
+  wording. ADR 0029 records the owner and guard scope.
 - **A75 — Give Gateway errors and OAuth schema explicit owners; enforce a
   complete implementation graph:** source completed in the current batch.
   `errors.py` owns `GatewayError`, `oauth_schema.py` owns OAuth tables, and

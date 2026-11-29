@@ -5,6 +5,22 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A78: bound approved execution-plan JSON
+
+**Finding:** approved-plan strings had field-level validation, but their
+persisted JSON decoder had no whole-input ceiling. The exact schema and
+per-field limits keep every valid plan comfortably below 64 KiB.
+
+**Change:** the shared `gpu_control.json_object` decoder now enforces a 64 KiB
+limit at the execution-plan boundary. An oversized but otherwise valid JSON
+input is rejected before parsing. ADR 0030 records the bound.
+
+**Validation:** focused JSON and execution-contract tests pass, and the full
+root suite passes locally with `PYTHONPATH=src` (659 passing, one skipped, five
+subtests). Source commit `79248cc` is pushed to PR #72; exact-head CI
+`46267356809`, Project bridge `46267356771`, and Sites provider runtime
+`46267356750` all pass.
+
 ## 2026-11-29 — A77: centralize persisted contract JSON decoding
 
 **Finding:** execution plans, lifecycle receipts/observations, result manifests,

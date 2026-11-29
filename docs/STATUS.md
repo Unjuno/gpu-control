@@ -4,9 +4,9 @@
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
   open, unmerged, and targets `main`. The latest source commit is
-  `b9d2a91da898564f1de67224d343dedeb7fae9b6` on
+  `79248cc3694e7e256603b30acf1c49191b7fa2dc` on
   `codex/training-cleanup-reconcile`. The local root Python suite
-  passes 658 with one skipped and five subtests; Gateway tests pass 577 with
+  passes 659 with one skipped and five subtests; Gateway tests pass 577 with
   26 skipped; Sites tests pass 264/264. A68 exact-head checks pass: CI run
   `46260340394`, Project bridge run `46260340401`, and Sites provider runtime
   run `46260340478`. PR documentation head `f2fcc51a64e50886418b3eb0363ce8625d4b09a6`
@@ -36,12 +36,16 @@
   root tests (one skipped, five subtests) and passes exact-head CI
   `46267027030`, Project bridge `46267027008`, and Sites provider runtime
   `46267027058`.
+  A78 source commit `79248cc3694e7e256603b30acf1c49191b7fa2dc` has 659 passing
+  root tests (one skipped, five subtests) and passes exact-head CI
+  `46267356809`, Project bridge `46267356771`, and Sites provider runtime
+  `46267356750`.
   Previous source commit
   `64183011c14203808a0346437ce1252e04185ed3` also passed all seven checks:
   CI run `46253032189` (five jobs), Project bridge run `46253032085`, and
   Sites provider runtime run `46253032072`.
   GitHub MCP access is authenticated for this source-repository work.
-- **Source validation:** the current source includes 658 passing root Python
+- **Source validation:** the current source includes 659 passing root Python
   tests (one skipped, five subtests), 577 passing Gateway tests (26 skipped),
   and 264 passing Sites tests. The 90-module Worker graph is acyclic and
   reachable; D1 migration replay, Worker build, and artifact validation pass.
@@ -88,6 +92,9 @@
   size limits/errors remain separate and an AST guard enforces decoder
   ownership. Exact-head CI, Project bridge and Sites provider runtime checks
   pass; its independent batch review remains pending.
+  A78 adds a 64 KiB ceiling to approved execution-plan JSON, with an explicit
+  oversized-input regression test; exact-head hosted checks pass. Its
+  independent batch review remains pending.
   A70 exact-head checks pass: CI `46261842535`, Project bridge
   `46261842520`, and Sites provider runtime `46261842545`.
   Read-only independent reviews of A65 through A69 found no concrete
