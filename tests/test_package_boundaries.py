@@ -148,6 +148,11 @@ def test_gateway_backend_contracts_and_factory_keep_dependency_direction() -> No
     assert "gpu_gateway.backends" not in graph["gpu_gateway.backend_factory"]
 
 
+def test_gateway_implementation_imports_are_acyclic() -> None:
+    graph = _python_module_graph(GATEWAY_PACKAGE, "gpu_gateway")
+    assert _find_import_cycle(graph) is None
+
+
 def test_import_cycle_detector_reports_a_concrete_path() -> None:
     graph = {"a": {"b"}, "b": {"c"}, "c": {"a"}}
     assert _find_import_cycle(graph) == ["a", "b", "c", "a"]

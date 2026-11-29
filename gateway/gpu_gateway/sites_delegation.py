@@ -12,8 +12,9 @@ from sqlalchemy import delete, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
 from .config import Settings
+from .errors import GatewayError
 from .migrations import sites_delegation_authorizations, sites_delegation_nonces
-from .service import GatewayError, Principal, digest
+from .service import Principal, digest
 from .store import runs
 from gpu_control.hex import (
     LOWERCASE_HEX_32_64_PATTERN,

@@ -103,11 +103,11 @@ class Store:
 
     def initialize(self) -> None:
         """Explicit schema bootstrap; never performed by an HTTP request."""
-        # Register optional gateway schemas before create_all. Import is local to
-        # avoid making the core store depend on auth during ordinary module import.
-        from . import local_oauth  # noqa: F401
+        # Keep OAuth schema construction separate from run-state metadata.
+        from .oauth_schema import oauth_metadata
         migrate(self.engine)
         metadata.create_all(self.engine)
+        oauth_metadata.create_all(self.engine)
         with self.engine.begin() as connection:
             if connection.execute(select(control.c.id).where(control.c.id == 1)).first() is None:
                 connection.execute(insert(control).values(id=1, active_count=0, worker_seen_at=0,

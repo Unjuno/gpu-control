@@ -18,7 +18,7 @@ from sqlalchemy import delete, select, update
 
 from .artifacts import ArtifactStore
 from .config import Settings
-from .local_oauth import oauth_clients, oauth_codes, oauth_sessions, oauth_tokens
+from .oauth_schema import oauth_clients, oauth_codes, oauth_sessions, oauth_tokens
 from .service import TERMINAL
 from .store import Store, control, runs
 

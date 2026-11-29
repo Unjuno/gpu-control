@@ -13,6 +13,7 @@ from sqlalchemy import func, insert, select, update
 from gpu_control.canonical_json import sha256_digest
 
 from .config import Settings, Workload
+from .errors import GatewayError
 from .store import Store, control, runs
 from .registry import (candidate_plan_authorization_kind,
                        default_artifact_registry, default_registry)
@@ -28,13 +29,6 @@ from gpu_control.hex import (
 
 
 TERMINAL = {"succeeded", "failed", "cancelled", "expired"}
-
-
-class GatewayError(Exception):
-    def __init__(self, code: str, message: str, status: int = 400, *, headers=None):
-        self.code, self.message, self.status = code, message, status
-        self.headers = dict(headers or {})
-        super().__init__(message)
 
 
 @dataclass(frozen=True)

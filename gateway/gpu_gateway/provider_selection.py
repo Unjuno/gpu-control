@@ -6,11 +6,13 @@ from decimal import Decimal
 import hashlib
 import json
 import re
+from typing import TYPE_CHECKING
 
 from .config import Settings, Workload
 from .contracts import CandidateBinding, CostEvidence, PlanV2
 from .provider_evidence import ProviderEvidenceError
-from .store import Store
+if TYPE_CHECKING:
+    from .store import Store
 from gpu_control.capabilities import CapabilityEvidence
 from gpu_control.selection import SelectionBlocker, SelectionResult, revalidate_approved_candidate, select_candidate
 from gpu_control.workloads import (

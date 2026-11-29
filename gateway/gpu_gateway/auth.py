@@ -15,8 +15,9 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from jwt.exceptions import PyJWKClientConnectionError
 
 from .config import Settings
+from .errors import GatewayError
 from .local_oauth import LocalOAuth
-from .service import GatewayError, Principal
+from .service import Principal
 
 SCOPES = ("experiments:read", "experiments:run", "experiments:cancel")
 SESSION = "gpu_gateway_session"

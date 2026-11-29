@@ -12,7 +12,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import and_, or_, select
 
-from .service import ExperimentService, GatewayError, Principal, digest
+from .errors import GatewayError
+from .service import ExperimentService, Principal, digest
 from .store import control, runs
 from .admission import evaluate_admission, load_local_cpu_policy, plan_for_workload
 from .artifacts import ArtifactStore, inspect_artifact_storage
