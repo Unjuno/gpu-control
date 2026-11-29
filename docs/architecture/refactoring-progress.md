@@ -4468,3 +4468,19 @@ No runtime or external state changed.
 **Remote validation:** committed as `b8e0d8ec2317c7be80ee08bc008fdfc6137102a8`
 and pushed to PR #72. Exact-head CI run 1162 and Project bridge run 958 both
 passed. Live service readiness was not rechecked.
+
+## 2026-11-29 — A8: run registration fixtures on the complete schema
+
+**Finding:** the split training-registration integration fixture kept its own
+allowlist of selected migration filenames, hand-built budget tables, and D1
+binding implementation. Those schemas could silently omit later constraints.
+
+**Change:** the fixture now uses `createMigratedSitesDatabase()` for every
+ordered migration and the shared transactional D1 adapter. The test explicitly
+seeds the admission setting it needs; provider budget policy and foreign-key
+constraints come from migrations.
+
+**Validation:** all three registration, selected-source, and MAP plan
+integration cases pass on the complete current schema; full Sites passes
+253/253; migration replay, Worker build, artifact validation, and
+`git diff --check` pass. No runtime or external state changed.

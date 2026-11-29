@@ -85,6 +85,13 @@
   `git diff --check` pass. Exact-head CI run 1162 and Project bridge run 958
   passed. PR #72 remains open and unmerged. No runtime or external state
   changed; live service readiness was not rechecked.
+- A follow-up training-registration fixture batch now applies the complete
+  ordered migration set through that helper and removes its copied migration
+  filename allowlist, hand-built provider-budget tables, and duplicate D1
+  adapter. All three registration/source/plan integration cases pass against
+  the current schema. Full Sites remains 253/253; migration replay, Worker
+  build, artifact validation, and `git diff --check` pass. This candidate is
+  not committed or remotely validated. No runtime or external state changed.
 
 ## Earlier source/release checkpoint — 2026-11-29
 

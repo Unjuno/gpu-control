@@ -922,6 +922,11 @@ modules; the exact pushed head and CI are recorded in the progress log.
   exercising production foreign keys and monthly/per-run policy constraints.
   Full Sites tests pass 253/253, migration replay, Worker build, and artifact
   validation pass; the helper remains outside Worker packaging.
+- **Progress (2026-11-29):** the training-registration integration fixture now
+  uses the complete ordered migration set and shared D1 adapter, removing its
+  copied migration list, hand-built provider-budget tables, and duplicate
+  adapter. The three registration/source/plan cases pass against current schema
+  constraints; the complete Sites suite remains 253/253.
 
 ### A9. Consolidate Python/Gateway provider runtime duplication by consumer
 
