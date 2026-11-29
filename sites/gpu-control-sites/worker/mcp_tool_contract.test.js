@@ -96,6 +96,8 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
   }
   assert.deepEqual(byName.experiment_cancel.annotations,
     { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
+  assert.match(byName.experiment_cancel.description, /Cancel an owned prepared plan before provider submission/);
+  assert.match(byName.experiment_cancel.description, /allocates no compute/);
   assert.deepEqual(health.annotations,
     { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
 });

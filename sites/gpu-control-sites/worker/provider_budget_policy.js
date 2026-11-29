@@ -38,6 +38,15 @@ export async function reserveProviderBudget(env, { runId, provider, requestedMic
       reservation?.reserved_microusd === requestedMicrousd);
 }
 
+export async function releaseCancelledRunpodReservation(db, { runId, ownerId }) {
+  return db.prepare(`DELETE FROM provider_budget_reservations
+    WHERE run_id=? AND provider='runpod_gpu'
+      AND EXISTS (SELECT 1 FROM runs r WHERE r.id=? AND r.owner_id=? AND r.state='cancelled'
+        AND r.cleanup_state='confirmed'
+        AND r.failure_code IN ('caller_cancelled_before_submit','caller_cancelled_before_start','CALLER_CANCELLED'))`)
+    .bind(runId, runId, ownerId).run();
+}
+
 function unavailable() {
   return { schema_version: 1, state: "unavailable", provider_budgets: BUDGET_PROVIDERS.map((provider) => ({
     provider, policy_available: false, blocker: "PROVIDER_BUDGET_POLICY_UNAVAILABLE",

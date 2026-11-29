@@ -109,6 +109,81 @@ test("does not let another Site user cancel an owned run", async () => {
   assert.equal(updates(), 0);
 });
 
+test("cancels an owned prepared plan before provider submission and is idempotent", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec(`CREATE TABLE plans (
+    id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, state TEXT NOT NULL, expires_at INTEGER NOT NULL, provider TEXT NOT NULL
+  );
+  CREATE TABLE runs (
+    id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, plan_id TEXT NOT NULL UNIQUE REFERENCES plans(id),
+    state TEXT NOT NULL, provider_phase TEXT, cancel_requested INTEGER NOT NULL DEFAULT 0, cleanup_state TEXT NOT NULL,
+    failure_code TEXT, cleanup_receipt_json TEXT, created_at INTEGER, updated_at INTEGER
+  );`);
+  const runId = "f".repeat(32);
+  sqlite.prepare("INSERT INTO plans VALUES (?, ?, 'prepared', ?, 'runpod_gpu')")
+    .run(runId, "test-owner", Math.floor(Date.now() / 1000) + 60);
+  const env = { GPU_CONTROL_ALLOWED_USER_IDS: "test-owner", DB: {
+    prepare(sql) {
+      const statement = sqlite.prepare(sql);
+      return { bind(...values) { return {
+        async first() { return statement.get(...values) ?? null; },
+        run() { return statement.run(...values); },
+      }; } };
+    },
+    async batch(statements) {
+      sqlite.exec("BEGIN IMMEDIATE");
+      try {
+        const results = statements.map((statement) => statement.run());
+        sqlite.exec("COMMIT");
+        return results;
+      } catch (error) { sqlite.exec("ROLLBACK"); throw error; }
+    },
+  } };
+
+  const response = await toolCall(env, "test-owner", "experiment_cancel", { run_id: runId });
+  const rpc = await response.json();
+  const result = JSON.parse(rpc.result.content[0].text);
+  assert.equal(result.status, "ok");
+  assert.equal(result.machine_state.state, "cancelled");
+  assert.equal(result.machine_state.cleanup_state, "confirmed");
+  assert.match(result.human_summary, /no compute was allocated/);
+  assert.equal(sqlite.prepare("SELECT state FROM plans WHERE id=?").get(runId).state, "expired");
+  assert.equal(sqlite.prepare("SELECT count(*) AS n FROM runs WHERE id=?").get(runId).n, 1);
+
+  const repeated = await cancelLocalRun(env, "test-owner", runId, { synchronizeRunpod: async () => null });
+  assert.equal(repeated.status, "ok");
+  assert.equal(repeated.machine_state.state, "cancelled");
+  assert.equal(repeated.machine_state.cleanup_state, "confirmed");
+  assert.equal(sqlite.prepare("SELECT count(*) AS n FROM runs WHERE id=?").get(runId).n, 1);
+  sqlite.close();
+});
+
+test("cannot cancel a prepared plan owned by a different Site user", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec(`CREATE TABLE plans (id TEXT PRIMARY KEY, owner_id TEXT, state TEXT, expires_at INTEGER, provider TEXT);
+    CREATE TABLE runs (id TEXT PRIMARY KEY, owner_id TEXT, plan_id TEXT UNIQUE, state TEXT,
+      provider_phase TEXT, cancel_requested INTEGER DEFAULT 0, cleanup_state TEXT, failure_code TEXT,
+      cleanup_receipt_json TEXT, created_at INTEGER, updated_at INTEGER);`);
+  const runId = "9".repeat(32);
+  sqlite.prepare("INSERT INTO plans VALUES (?, ?, 'prepared', ?, 'runpod_gpu')")
+    .run(runId, "test-owner", Math.floor(Date.now() / 1000) + 60);
+  const env = { DB: {
+    prepare(sql) {
+      const statement = sqlite.prepare(sql);
+      return { bind(...values) { return { async first() { return statement.get(...values) ?? null; },
+        run() { return statement.run(...values); } }; } };
+    },
+    async batch(statements) { for (const statement of statements) statement.run(); },
+  } };
+  await assert.rejects(cancelLocalRun(env, "other-owner", runId, { synchronizeRunpod: async () => null }),
+    { message: "RUN_NOT_FOUND" });
+  assert.equal(sqlite.prepare("SELECT state FROM plans WHERE id=?").get(runId).state, "prepared");
+  assert.equal(sqlite.prepare("SELECT count(*) AS n FROM runs").get().n, 0);
+  sqlite.close();
+});
+
 test("does not advertise cancellation for a terminal run", async () => {
   const runId = "d".repeat(32);
   const env = { GPU_CONTROL_ALLOWED_USER_IDS: "test-owner", DB: {} };

@@ -184,12 +184,31 @@ acceptance.
   Provider execution terminality no longer projects as a completed training run
   before cleanup is confirmed. The same run remains `cleanup_pending`, only
   status reconciliation is offered, and result metadata is not persisted.
-- **A38 — Verify the owner-only live identity boundary:** open. The Worker
-  allows exactly one configured Site identity and rejects anonymous and other
-  IDs in local/observed requests. The Site's hosted identity headers and a real
-  second signed-in ChatGPT account have not been independently verified. Keep
-  public visibility separate from authenticated MCP use; do not claim
-  unauthorized callers are excluded until this evidence is complete.
+- **A38 — Verify the owner-only live identity boundary:** partially verified.
+  The authenticated ChatGPT GPU Control tool reports one configured owner and
+  the current owner authorized. A direct unauthenticated POST to the public
+  Site with a forged `oai-authenticated-user-id` returned HTTP 401. This does
+  not prove the behavior for a genuinely separate signed-in ChatGPT account;
+  that test remains open. Keep public visibility separate from authenticated
+  MCP use and do not claim cross-account denial until that evidence exists.
+- **A39 — Cancel owner-held prepared plans:** completed in this batch.
+  `experiment_cancel` now atomically reserves a terminal cancellation row and
+  expires only a still-prepared plan. It re-reads the owner-bound run after the
+  D1 batch so a submit that won the race follows the existing provider
+  cancellation path. Prepared-plan cancellation does not call a provider or
+  allocate compute. SQLite-backed tests verify same-owner idempotency and
+  cross-owner denial; full validation passes on top of PR #72.
+- **A40 — Linearize RunPod cancel against provider creation:** completed in
+  this batch. A RunPod run cancelled while queued becomes terminal before
+  account-lease reservation. Submission rechecks that tombstone after its D1
+  batch, and uses a compare-and-set cancellation checkpoint after pre-submit
+  checks. Cancellation observed before the submit claim releases the unused
+  per-run reservation and never calls RunPod. If the submit claim wins first,
+  cancellation is reported as in-flight and same-run reconciliation must
+  confirm whether a provider resource was created and cleaned up. A terminal
+  `not_submitted` receipt lets status release an account lease after interruption
+  between queue cancellation and submit recovery. SQLite-backed races cover cancellation after budget reservation,
+  after queued-run creation, and during pre-submit checks.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations

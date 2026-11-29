@@ -7,6 +7,7 @@ import { canonicalJson } from "./canonical_json.js";
 import { sha256Hex } from "./sha256.js";
 import { runpodAdmissionBlocker } from "./runpod_admission.js";
 import { readRunpodConfiguration } from "./runpod_configuration.js";
+import { releaseCancelledRunpodReservation } from "./provider_budget_policy.js";
 
 const JOB_ID = /^[A-Za-z0-9_-]{4,128}$/;
 
@@ -83,6 +84,21 @@ function cleanupReceipt(row) {
     const receipt = JSON.parse(row.cleanup_receipt_json);
     return receipt?.provider === "runpod_gpu" ? receipt : null;
   } catch { return null; }
+}
+
+async function cancellationBeforeProviderStart(env, owner, runId) {
+  const row = await env.DB.prepare(`SELECT id, state, failure_code, cleanup_state FROM runs WHERE id=? AND owner_id=?`)
+    .bind(runId, owner).first();
+  return row && row.state === "cancelled" && row.cleanup_state === "confirmed" &&
+    ["caller_cancelled_before_submit", "caller_cancelled_before_start", "CALLER_CANCELLED"].includes(row.failure_code) ? row : null;
+}
+
+function cancelledBeforeProviderStartResult(row) {
+  return { schema_version: 2, status: "blocked",
+    human_summary: "RunPod plan was cancelled before provider submission; no Pod was created.",
+    machine_state: { run_id: row.id, state: row.state, job_submitted: false,
+      provider_resource_created: false, cleanup_state: row.cleanup_state },
+    next_allowed_actions: ["experiment_status"], blocking_reason: "RUN_CANCELLED_BEFORE_PROVIDER_SUBMISSION" };
 }
 
 async function resumeTerminalAccountLease(env, row, lease, accountScopeSha256, now) {
@@ -165,12 +181,42 @@ export async function submitRunpodExperiment(env, owner, args, { reserveBudget, 
   ]);
   const authorization = await env.DB.prepare(`SELECT id FROM human_authorizations WHERE plan_id=? AND owner_id=? AND fingerprint=? AND consumed_at=?`)
     .bind(row.id, owner, row.fingerprint, timestamp).first();
-  if (!authorization) throw new Error("RUNPOD_AUTHORIZATION_TRANSACTION_FAILED");
+  if (!authorization) {
+    const cancelled = await cancellationBeforeProviderStart(env, owner, row.id);
+    if (cancelled) {
+      await releaseCancelledRunpodReservation(env.DB, { runId: row.id, ownerId: owner });
+      return cancelledBeforeProviderStartResult(cancelled);
+    }
+    throw new Error("RUNPOD_AUTHORIZATION_TRANSACTION_FAILED");
+  }
+  const queuedRun = await env.DB.prepare(`SELECT id, state, created_at FROM runs WHERE id=? AND owner_id=?`)
+    .bind(row.id, owner).first();
+  const cancelledQueueRun = await cancellationBeforeProviderStart(env, owner, row.id);
+  if (cancelledQueueRun) {
+    await releaseCancelledRunpodReservation(env.DB, { runId: row.id, ownerId: owner });
+    return cancelledBeforeProviderStartResult(cancelledQueueRun);
+  }
+  if (!queuedRun || queuedRun.state !== "queued") {
+    if (queuedRun) return { schema_version: 2, status: ["queued", "running"].includes(queuedRun.state) ? "pending" : "ok",
+      human_summary: "Existing idempotent RunPod run returned.", machine_state: queuedRun,
+      next_allowed_actions: ["experiment_status"], blocking_reason: null };
+    throw new Error("RUNPOD_AUTHORIZATION_TRANSACTION_FAILED");
+  }
   const accountScopeSha256 = await deriveProviderAccountScopeHash({ scopeId: env.RUNPOD_ACCOUNT_SCOPE_ID,
     hmacKeyB64: env.RUNPOD_ACCOUNT_SCOPE_HMAC_KEY_B64 });
-  let lease = await reserveProviderAccountLease(env.DB, { accountScopeSha256, runId: row.id, ownerId: owner,
-    planId: row.id, planFingerprint: row.fingerprint, authorizationId: authorization.id,
-    challengeSha256: challenge, now: timestamp });
+  let lease;
+  try {
+    lease = await reserveProviderAccountLease(env.DB, { accountScopeSha256, runId: row.id, ownerId: owner,
+      planId: row.id, planFingerprint: row.fingerprint, authorizationId: authorization.id,
+      challengeSha256: challenge, now: timestamp });
+  } catch (error) {
+    const cancelled = await cancellationBeforeProviderStart(env, owner, row.id);
+    if (cancelled) {
+      await releaseCancelledRunpodReservation(env.DB, { runId: row.id, ownerId: owner });
+      return cancelledBeforeProviderStartResult(cancelled);
+    }
+    throw error;
+  }
   const provider = client ?? new RunpodV2Client(env, { owner });
   let completionKey; let keyId; let nonce; let currentOffer;
   try {
@@ -180,9 +226,20 @@ export async function submitRunpodExperiment(env, owner, args, { reserveBudget, 
       completionKeyBytes: completionKey, binding: { runId: row.id, ownerId: owner, planFingerprint: row.fingerprint, keyId } });
     const persisted = await env.DB.prepare(`UPDATE runs SET state='running', provider_phase='creating', provider_nonce=?, provider_started_at=?,
         completion_key_id=?, completion_key_iv_b64=?, completion_key_ciphertext_b64=?, lease_expires_at=?, updated_at=?
-      WHERE id=? AND owner_id=? AND state='queued' RETURNING id`).bind(nonce, timestamp, keyId, sealed.ivB64,
+      WHERE id=? AND owner_id=? AND state='queued' AND cancel_requested=0 RETURNING id`).bind(nonce, timestamp, keyId, sealed.ivB64,
         sealed.ciphertextB64, timestamp + row.runtime_seconds + 300, timestamp, row.id, owner).first();
-    if (!persisted) throw new Error("RUNPOD_RUNTIME_STATE_PERSISTENCE_FAILED");
+    if (!persisted) {
+      const cancelled = await cancellationBeforeProviderStart(env, owner, row.id);
+      if (cancelled) {
+        completionKey.fill(0);
+        await transitionProviderAccountLease(env.DB, { accountScopeSha256, leaseToken: lease.lease_token,
+          generation: lease.generation, revision: lease.revision, toState: "released",
+          evidenceType: "provider_create_not_started", evidenceSha256: await sha256Hex("caller_cancelled_before_start"), now: timestamp });
+        await releaseCancelledRunpodReservation(env.DB, { runId: row.id, ownerId: owner });
+        return cancelledBeforeProviderStartResult(cancelled);
+      }
+      throw new Error("RUNPOD_RUNTIME_STATE_PERSISTENCE_FAILED");
+    }
     const configuration = readRunpodConfiguration(env);
     currentOffer = client === null ? {
       gpuId: configuration.gpuId,
@@ -215,6 +272,28 @@ export async function submitRunpodExperiment(env, owner, args, { reserveBudget, 
     return { schema_version: 2, status: "blocked", human_summary: "Runpod endpoint or price changed; no Serverless job was submitted.",
       machine_state: { run_id: row.id, state: "failed", job_submitted: false }, next_allowed_actions: ["experiment_status"],
       blocking_reason: "RUNPOD_PRICE_OR_CAPACITY_CHANGED" };
+  }
+  const submitClaim = await env.DB.prepare(`UPDATE runs SET provider_phase='creating', updated_at=?
+    WHERE id=? AND owner_id=? AND state='running' AND provider_phase='creating'
+      AND cancel_requested=0 AND provider_job_id IS NULL RETURNING id`)
+    .bind(timestamp, row.id, owner).first();
+  if (!submitClaim) {
+    const current = await env.DB.prepare(`SELECT id, state, cancel_requested FROM runs WHERE id=? AND owner_id=?`)
+      .bind(row.id, owner).first();
+    if (current?.state === "running" && current.cancel_requested === 1) {
+      completionKey.fill(0);
+      const receipt = { provider: "runpod_gpu", serverless_job_id: null, provider_managed: true,
+        termination: "not_submitted", observed_at: timestamp };
+      await recordTerminal(env, { runId: row.id, owner, state: "cancelled", failureCode: "CALLER_CANCELLED",
+        receipt, now: timestamp });
+      await transitionProviderAccountLease(env.DB, { accountScopeSha256, leaseToken: lease.lease_token,
+        generation: lease.generation, revision: lease.revision, toState: "released",
+        evidenceType: "provider_create_not_started", evidenceSha256: await sha256Hex(canonical(receipt)), now: timestamp });
+      await releaseCancelledRunpodReservation(env.DB, { runId: row.id, ownerId: owner });
+      const cancelled = await cancellationBeforeProviderStart(env, owner, row.id);
+      return cancelledBeforeProviderStartResult(cancelled);
+    }
+    throw new Error("RUNPOD_SUBMISSION_CLAIM_FAILED");
   }
   lease = await transitionProviderAccountLease(env.DB, { accountScopeSha256, leaseToken: lease.lease_token,
     generation: lease.generation, revision: lease.revision, toState: "submitting", evidenceType: "provider_create_intent",

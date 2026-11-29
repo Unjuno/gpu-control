@@ -3946,3 +3946,54 @@ installation. Migration 0042 clears stale bindings so the owner reconnects.
 coverage; D1 migration replay passes; the Worker dependency graph remains
 acyclic across 85 modules. Hosted migration, deployment, and live source reads
 were not performed. PR #70 remains the source candidate and is not deployed.
+
+## 2026-11-29 — A39: cancel unsubmitted owner plans
+
+**Problem:** `experiment_cancel` required an existing `runs` row. An agent that
+prepared a plan but chose not to submit it had no ordinary lifecycle action to
+clear that plan; it remained prepared until expiry.
+
+**Change:** `worker/local_run_cancellation.js` now arbitrates cancellation
+against submit with an owner-scoped D1 batch. A still-prepared plan receives one
+terminal cancelled tombstone and transitions to expired. Repeated cancellation
+returns that same terminal state. If submit has already created a run, the
+existing provider-aware cancellation path continues. The MCP description now
+distinguishes pre-submit cancellation from provider termination and cleanup.
+
+**Validation:** prepared-plan cancel/idempotency and cross-owner denial pass
+with SQLite-backed integration coverage. The complete Sites suite passes 242
+tests; the Worker import graph is acyclic across 86 modules. No provider, GPU,
+credential, budget, admission, deployment or live account state was changed.
+
+**A38 live boundary update:** the authenticated ChatGPT plugin's read-only
+capabilities call reported `allowed_owner_count=1` and the current owner
+authorized. A direct unauthenticated POST to the public Site with an arbitrary
+forged `oai-authenticated-user-id` returned HTTP 401 with a bearer challenge.
+This verifies the owner's current path and anonymous spoof rejection only; a
+second genuinely signed-in ChatGPT account still must be tested before claiming
+cross-account denial.
+
+## 2026-11-29 — A40: linearize RunPod cancellation before provider creation
+
+**Finding:** prepared-plan cancellation could race with RunPod submission after
+budget reservation or after the D1 run entered `queued`. The submit path could
+then fail with an authorization error, retain an unused reservation, or move
+past a cancellation recorded while pre-submit checks were still running.
+
+**Change:** queued RunPod cancellation now atomically marks the run terminal
+and expires its plan before account-lease allocation. Submit rechecks that
+owner-bound tombstone after its D1 batch, safely releases an unused per-run
+reservation, and uses a conditional cancellation checkpoint after provider
+preflight. Cancellation recorded before the submit claim stops the request;
+if the submit claim wins first, cancellation is in-flight and existing same-run
+status/cancel/cleanup recovery must confirm whether a provider resource was
+created and cleaned up. Queued-run cancellation records a terminal
+`not_submitted` receipt so status can release a reserved account lease after an
+interruption between cancellation and submit recovery.
+
+**Validation:** SQLite-backed tests cover cancellation after budget
+reservation, after queued-run creation, and during pre-submit checks; each
+asserts that no provider job is created and that unused reservations and
+leases are cleared. The full Sites suite passes 247 tests; Worker graph, build,
+artifact validation, D1 replay, and diff checks are verified separately in
+this batch. No RunPod or other provider was contacted.
