@@ -221,6 +221,15 @@ acceptance.
   result only after cleanup confirmation. A regression asserts checkpoint,
   artifact, and output fields are absent in this state. This is not a new run
   and does not resolve provider cleanup for the four existing records.
+- **A42 — Keep provider budget truth in one capability projection:** fixed in
+  this candidate. Live capabilities nested adapter-owned budget fields beside
+  the authoritative Sites budget, allowing contradictory limits and admission
+  values to appear together. The Sites response now exposes its own provider
+  budget once, labels adapter readiness separately, reports provider budget
+  availability independently from a missing/incompatible owner runtime
+  profile, and adds `plan_budget_admissible`. Regression coverage injects
+  conflicting adapter budget values and verifies they are not surfaced. The
+  live Site remains unchanged until publication.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations

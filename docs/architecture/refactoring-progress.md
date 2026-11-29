@@ -4069,3 +4069,23 @@ Worker suite passes 247/247; the Worker graph is acyclic across 86 modules;
 build, artifact validation, forward D1 migration replay, and `git diff
 --check` pass. No new provider job was started. The candidate fix is not
 deployed, and the four existing runs' cleanup remains unknown.
+
+## 2026-11-29 — A42: publish one authoritative budget projection
+
+**Finding:** live `experiment_capabilities` included the Site's provider
+budget and a second adapter-provided budget projection. Those could disagree.
+It also labeled the Modal budget policy `unavailable` when the provider policy
+was readable but the owner-selected runtime profile was missing.
+
+**Change:** the response now exposes provider budgets only at the Site-level
+source of truth. Nested adapter capability data retains adapter readiness only.
+The owner-selected projection reports the actual provider budget state and
+limits separately from `plan_budget_admissible`, so a missing runtime profile
+does not make an available provider budget appear unavailable. A regression
+injects contradictory adapter values and verifies the public capability
+projection excludes them.
+
+**Validation:** focused capability and training lifecycle tests pass 44/44.
+The full Sites suite passes 247/247; the Worker graph is acyclic across 86
+modules; build, artifact validation, forward D1 migration replay, and
+`git diff --check` pass. No provider or production state was changed.

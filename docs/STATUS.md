@@ -51,8 +51,9 @@
   budget change, admission change, or deployment occurred during this refresh.
   The capability response's top-level Modal GPU gate and nested adapter budget
   gate disagree; use the owner-selected readiness blocker as the effective
-  decision and reconcile that projection before enabling owner-selected paid
-  training.
+  decision. The current PR candidate removes duplicate adapter budget fields
+  and separates the readable provider budget policy from whether the missing
+  training profile fits it; this projection fix is not deployed.
 - **Hosted data:** the live D1 overview includes OAuth, owner identity,
   authorization, training, provider budget and lease tables, including tables
   introduced by the current migration series. This checked table presence only;

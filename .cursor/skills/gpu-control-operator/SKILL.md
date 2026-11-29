@@ -55,6 +55,10 @@ an experiment, require `ready_to_prepare=true`; if it remains false, report its
 `blocker` and stop before prepare/submit. A true value confirms the current
 Sites and adapter profile/admission gates only; `training_prepare` still
 validates the chosen repository and exact plan before a run.
+Read `budget_policy` as the Sites provider-level budget configuration and
+`plan_budget_admissible` as whether the configured owner-training profile fits
+that policy. A ready provider budget does not mean a profile is configured or
+that training is ready.
 
 Use `experiment_list` to recover the owner's existing run when the user refers
 to an earlier run or when a previous response was lost. Do not create a

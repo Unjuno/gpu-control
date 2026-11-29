@@ -98,6 +98,8 @@ quotaの見える範囲、利用可能な登録済みworkloadを表にしてく�
 Google Colabについてはcolab_capabilitiesも呼び出して、接続状態、subscription
 tier、eligible GPU、実行lifecycleのready状態を区別してください。さらに
 owner_selected_trainingのready_to_prepareとblockerを報告してください。
+budget_policyの利用可能性とplan_budget_admissible（現在の実行profileが
+その予算に収まるか）を分けて報告してください。
 ソース実装の有無と現在のMCP release/admission状態を混同しないでください。
 
 まだ実験は開始しないでください。秘密値を表示せず、各ルートの最新応答だけを
@@ -114,6 +116,9 @@ source with `executable=false`, `pending_review`, closed admission, or a missing
 execution profile cannot be run. Do not substitute a fixed demo workload or a
 different provider. A user request can authorize one exact plan's submit, but
 cannot override authentication, budget, admission, or release gates.
+`budget_policy.state=ready` alone does not mean owner-selected training is
+ready; require `plan_budget_admissible=true` and the overall
+`ready_to_prepare=true` value.
 
 ### Quick start from an ordinary ChatGPT conversation
 

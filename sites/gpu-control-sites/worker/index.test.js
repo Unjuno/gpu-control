@@ -300,7 +300,9 @@ test("read-only capabilities do not call Modal", async () => {
       admission_enabled: false,
       provider_budget_policy_ready: true,
       provider_budget_admission_enabled: false,
-      budget_policy: { state: "unavailable", provider: "modal", scope: "modal_compute_shared_across_routes" },
+      budget_policy: { state: "ready", provider: "modal", scope: "modal_compute_shared_across_routes",
+        monthly_limit_usd: "30.00", per_run_limit_usd: "1.00" },
+      plan_budget_admissible: false,
       adapter_readiness_available: false,
       adapter_profile_configured: false,
       adapter_control_plane_configured: false,
@@ -360,8 +362,14 @@ test("capabilities exposes all provider routes and enables only configured route
     globalThis.fetch = async () => new Response(JSON.stringify({
       schema_version: 2, status: "ok", human_summary: "Configured.",
       next_allowed_actions: ["experiment_prepare"], blocking_reason: null,
+      provider_budget_policy_state: "unavailable",
+      provider_budgets: [{ provider: "modal", modal_gpu_admission_enabled: true,
+        monthly_limit_usd: "999.00", per_run_limit_usd: "99.00" }],
       machine_state: { owner_selected_training: { profile_configured: true, control_plane_configured: true,
-        admission_enabled: false,
+        admission_enabled: false, provider_budget_policy_state: "unavailable",
+        provider_budget_admission_enabled: true,
+        budget_policy: { state: "unavailable" },
+        provider_budgets: [{ provider: "modal", monthly_limit_usd: "999.00" }],
         profile_fingerprint: "9".repeat(64),
         ready: false, blocker: "OWNER_TRAINING_ADMISSION_DISABLED" }, providers: [
         { id: "kaggle", configured: true, paid_fallback: false },
@@ -388,6 +396,17 @@ test("capabilities exposes all provider routes and enables only configured route
     assert.equal(result.machine_state.owner_selected_training.admission_enabled, false);
     assert.equal(result.machine_state.owner_selected_training.ready_to_prepare, false);
     assert.equal(result.machine_state.owner_selected_training.blocker, "GITHUB_APP_NOT_CONFIGURED");
+    assert.equal(result.machine_state.owner_selected_training.budget_policy.state, "ready");
+    assert.equal(result.machine_state.owner_selected_training.plan_budget_admissible, false);
+    assert.equal(result.provider_budgets[0].monthly_limit_usd, "30.00");
+    assert.equal(Object.hasOwn(result.provider_adapter.capabilities, "provider_budgets"), false);
+    assert.equal(Object.hasOwn(result.provider_adapter.capabilities, "provider_budget_policy_state"), false);
+    assert.equal(Object.hasOwn(result.provider_adapter.capabilities.machine_state.owner_selected_training,
+      "provider_budgets"), false);
+    assert.equal(Object.hasOwn(result.provider_adapter.capabilities.machine_state.owner_selected_training,
+      "budget_policy"), false);
+    assert.equal(Object.hasOwn(result.provider_adapter.capabilities.machine_state.owner_selected_training,
+      "provider_budget_admission_enabled"), false);
     assert.equal(JSON.stringify(result).includes("9".repeat(64)), false);
     assert.equal(result.workloads.find((item) => item.id === "orbitune-kaggle-100-step-v1").enabled, true);
     assert.equal(result.workloads.find((item) => item.id === "orbitune-zero-gpu-eval-v1").enabled, false);

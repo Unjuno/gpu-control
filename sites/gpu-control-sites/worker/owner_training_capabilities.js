@@ -8,7 +8,6 @@ import { OWNER_TRAINING_MAX_COST_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD }
 import { assessModalTrainingBudget } from "./provider_budget_policy.js";
 
 export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
-  const providerBudgets = budgetPolicy.provider_budgets;
   const runtimeConfig = ownerTrainingExecutionConfig(env);
   const modalBudgetAssessment = assessModalTrainingBudget(budgetPolicy, {
     maxCostMicrousd: runtimeConfig.max_cost_microusd,
@@ -47,11 +46,15 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
     admission_enabled: admissionEnabled,
     provider_budget_policy_ready: providerBudgetPolicyReady,
     provider_budget_admission_enabled: modalProviderBudget?.modal_gpu_admission_enabled === true,
-    budget_policy: budgetAvailable ? {
-      state: "ready", provider: "modal", scope: "modal_compute_shared_across_routes",
+    budget_policy: !modalBudgetAssessment.policyAvailable ? {
+      state: "unavailable", provider: "modal", scope: "modal_compute_shared_across_routes",
+    } : {
+      state: modalBudgetAssessment.monthlyRemainingPositive ? "ready" : "exhausted",
+      provider: "modal", scope: "modal_compute_shared_across_routes",
       monthly_limit_usd: modalProviderBudget.monthly_limit_usd,
       per_run_limit_usd: modalProviderBudget.per_run_limit_usd,
-    } : { state: "unavailable", provider: "modal", scope: "modal_compute_shared_across_routes" },
+    },
+    plan_budget_admissible: budgetAvailable,
     adapter_readiness_available: false,
     adapter_profile_configured: false,
     adapter_control_plane_configured: false,
@@ -97,14 +100,20 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
         ? "OWNER_TRAINING_ADMISSION_DISABLED"
       : !providerBudgetPolicyReady ? "PROVIDER_BUDGET_POLICY_UNAVAILABLE"
       : modalProviderBudget?.modal_gpu_admission_enabled !== true ? "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED"
-      : !budgetAvailable ? "OWNER_TRAINING_BUDGET_POLICY_UNAVAILABLE"
+      : !modalBudgetAssessment.monthlyRemainingPositive ? "PROVIDER_BUDGET_EXHAUSTED"
+      : !budgetAvailable ? "OWNER_TRAINING_BUDGET_EXCEEDS_PROVIDER_POLICY"
       : !capability.adapter_profile_matches ? "OWNER_TRAINING_ADAPTER_PROFILE_MISMATCH" : null;
-    const { profile_fingerprint: _profileFingerprint, ...safeAdapterCapability } = adapterCapability || {};
-    const safeDelegated = { ...delegated,
-      provider_budget_policy_state: budgetPolicy.state,
-      provider_budgets: providerBudgets,
-      machine_state: { ...delegated.machine_state,
-        owner_selected_training: adapterCapability ? safeAdapterCapability : adapterCapability } };
+    const safeAdapterCapability = { ...(adapterCapability || {}) };
+    delete safeAdapterCapability.profile_fingerprint;
+    delete safeAdapterCapability.provider_budget_policy_state;
+    delete safeAdapterCapability.provider_budget_admission_enabled;
+    delete safeAdapterCapability.budget_policy;
+    delete safeAdapterCapability.provider_budgets;
+    const safeDelegated = { ...delegated };
+    delete safeDelegated.provider_budget_policy_state;
+    delete safeDelegated.provider_budgets;
+    safeDelegated.machine_state = { ...delegated.machine_state,
+      owner_selected_training: adapterCapability ? safeAdapterCapability : adapterCapability };
     if (capability.ready_to_prepare) {
       capability.next_actions = ["github_repositories", "training_register", "training_preview", "training_prepare", "training_list"];
     }
