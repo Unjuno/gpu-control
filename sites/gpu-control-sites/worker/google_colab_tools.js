@@ -3,6 +3,7 @@ import { createGoogleColabConnectionUrl, disconnectGoogleColab, googleColabConne
 import { callGoogleColabMcpTool, googleColabStructuredResult } from "./google_colab_mcp_client.js";
 import { projectGoogleColabCapabilities } from "./google_colab_capabilities.js";
 import { googleColabAdmissionEnabled } from "./google_colab_policy.js";
+import { runArtifactStorageAvailable } from "./run_artifacts.js";
 
 const COLAB_TOOLS = new Set([
   "colab_connection_start", "colab_connection_status", "colab_connection_disconnect", "colab_capabilities",
@@ -10,7 +11,7 @@ const COLAB_TOOLS = new Set([
 export function isGoogleColabTool(name) { return COLAB_TOOLS.has(name); }
 
 export async function googleColabLifecycleConfigured(env) {
-  if (!env?.DB || !env?.BUCKET || typeof env.BUCKET.put !== "function" || typeof env.BUCKET.get !== "function") return false;
+  if (!env?.DB || !runArtifactStorageAvailable(env, { read: true, write: true })) return false;
   try {
     const rows = await env.DB.prepare(`SELECT name FROM sqlite_master WHERE type='table'
       AND name IN ('google_colab_run_operations','google_colab_run_artifacts')`).all();

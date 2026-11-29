@@ -2,6 +2,7 @@ import { WORKLOADS } from "./workload_registry.js";
 import { MODAL_MAX_RUNTIME_SECONDS } from "./modal_cpu_policy.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
 import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
+import { runArtifactStorageAvailable } from "./run_artifacts.js";
 
 // Modal control functions cold-started for ~6.3s in production; retain room
 // for that startup plus normal request latency while keeping calls bounded.
@@ -19,7 +20,7 @@ export function modalConfigured(env) {
     typeof env.MODAL_PROXY_TOKEN_ID === "string" && /^wk-[A-Za-z0-9_-]{8,}$/.test(env.MODAL_PROXY_TOKEN_ID) &&
     typeof env.MODAL_PROXY_TOKEN_SECRET === "string" && /^ws-[A-Za-z0-9_-]{8,}$/.test(env.MODAL_PROXY_TOKEN_SECRET) &&
     modalCpu.image_fingerprint !== null &&
-    !!env.DB && !!env.BUCKET && typeof env.BUCKET.put === "function";
+    !!env.DB && runArtifactStorageAvailable(env, { write: true });
 }
 
 export async function modalRequest(env, path, payload, { method = "POST", body = true } = {}) {

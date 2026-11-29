@@ -170,6 +170,12 @@ const lowercaseHexPatternCopies = workerFiles.filter((file) => file !== lowercas
 assert.deepEqual(lowercaseHexPatternCopies, [],
   "Lowercase-hex character syntax and byte-length patterns must come from hex.js");
 
+const runArtifactStorageOwner = join(workerRoot, "run_artifacts.js");
+const rawArtifactBucketAccess = workerFiles.filter((file) => file !== runArtifactStorageOwner &&
+  readFileSync(file, "utf8").includes(".BUCKET"));
+assert.deepEqual(rawArtifactBucketAccess, [],
+  "R2 binding capability checks and access must stay behind run_artifacts.js");
+
 // Colab runtime and artifact bounds cross the plan, generated-code, retrieval,
 // and receipt-validation boundaries. Keep the numeric source in one module so
 // the remote runner and the control plane cannot silently drift apart.

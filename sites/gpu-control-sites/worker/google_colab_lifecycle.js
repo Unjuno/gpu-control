@@ -10,6 +10,7 @@ import { persistGoogleColabArtifacts } from "./google_colab_artifacts.js";
 import { validGoogleColabExecution, validGoogleColabRuntime, validGoogleColabRuntimeDeletion,
   validGoogleColabSession } from "./google_colab_mcp_contract.js";
 import { sha256Hex } from "./sha256.js";
+import { runArtifactStorageAvailable } from "./run_artifacts.js";
 
 const MAX_RESULT_BYTES = 64 * 1024;
 
@@ -91,7 +92,7 @@ export async function submitGoogleColabExperiment(env, owner, args, options = {}
     "Google Colabの正のCompute Unit残高と、上限を確認できない実消費へのowner確認がありません。runtimeは作成していません。",
     args.run_id, "prepared", "not_required", [], "GOOGLE_COLAB_POSITIVE_COMPUTE_UNITS_ATTESTATION_REQUIRED",
     { provider_resource_created: false });
-  if (!env.BUCKET || typeof env.BUCKET.put !== "function" || typeof env.BUCKET.get !== "function") return result("blocked",
+  if (!runArtifactStorageAvailable(env, { read: true, write: true })) return result("blocked",
     "Colab成果物を安全に保存するR2がありません。runtimeは作成していません。", args.run_id,
     "prepared", "not_required", [], "ARTIFACT_STORAGE_NOT_CONFIGURED");
   let operation = await readGoogleColabOperation(env.DB, owner, args.run_id, args.plan_fingerprint);

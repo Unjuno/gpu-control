@@ -1,12 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { persistRunResultArtifact, readRunResultArtifact, RUN_ARTIFACT_MAX_BYTES } from "./run_artifacts.js";
+import { persistRunResultArtifact, readRunResultArtifact, runArtifactStorageAvailable, RUN_ARTIFACT_MAX_BYTES } from "./run_artifacts.js";
 
 const runId = "a".repeat(32);
 const ownerId = "owner";
 const sourceSha = "b".repeat(40);
 const fingerprint = "c".repeat(64);
 const resultJson = JSON.stringify({ run_id: runId, status: "passed" });
+
+test("run artifact storage readiness has one read/write capability owner", () => {
+  assert.equal(runArtifactStorageAvailable({ BUCKET: { get() {} } }, { read: true }), true);
+  assert.equal(runArtifactStorageAvailable({ BUCKET: { put() {} } }, { write: true }), true);
+  assert.equal(runArtifactStorageAvailable({ BUCKET: { get() {} } }, { read: true, write: true }), false);
+  assert.equal(runArtifactStorageAvailable({ BUCKET: { put() {} } }, { read: true, write: true }), false);
+  assert.equal(runArtifactStorageAvailable({ BUCKET: { get() {}, put() {} } }, { read: true, write: true }), true);
+  assert.equal(runArtifactStorageAvailable({ BUCKET: {} }, {}), false);
+  assert.equal(runArtifactStorageAvailable({ BUCKET: { put() {} } }, { read: "yes", write: true }), false);
+});
 
 function storage({ updateChanges = 1, currentRun = null } = {}) {
   const objects = new Map();
