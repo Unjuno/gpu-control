@@ -4,16 +4,20 @@ export async function cancelLocalRun(env, owner, runId, { synchronizeRunpod }) {
   let row = await selectRun();
   if (!row) {
     const now = Math.floor(Date.now() / 1000);
+    const plan = await env.DB.prepare("SELECT provider FROM plans WHERE id=? AND owner_id=? AND state='prepared'")
+      .bind(runId, owner).first();
+    const cleanupReceipt = plan?.provider === "runpod_gpu" ? JSON.stringify({ provider: "runpod_gpu",
+      serverless_job_id: null, provider_managed: true, termination: "not_submitted", observed_at: now }) : null;
     // Reserve the plan ID as a terminal run before expiring the plan. Submit
     // paths only transition prepared plans to queued, so this conditional
     // insert arbitrates cancel-vs-submit without claiming an active run was
     // stopped. D1 batch keeps the tombstone and plan transition together.
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO runs
-        (id, owner_id, plan_id, state, cleanup_state, failure_code, created_at, updated_at)
-        SELECT id, owner_id, id, 'cancelled', 'confirmed', 'caller_cancelled_before_submit', ?, ?
+        (id, owner_id, plan_id, state, cleanup_state, failure_code, cleanup_receipt_json, created_at, updated_at)
+        SELECT id, owner_id, id, 'cancelled', 'confirmed', 'caller_cancelled_before_submit', ?, ?, ?
         FROM plans WHERE id=? AND owner_id=? AND state='prepared'
-        ON CONFLICT(id) DO NOTHING`).bind(now, now, runId, owner),
+        ON CONFLICT(id) DO NOTHING`).bind(cleanupReceipt, now, now, runId, owner),
       env.DB.prepare(`UPDATE plans SET state='expired'
         WHERE id=? AND owner_id=? AND state='prepared'
           AND EXISTS (SELECT 1 FROM runs r WHERE r.id=plans.id AND r.owner_id=plans.owner_id
@@ -31,6 +35,14 @@ export async function cancelLocalRun(env, owner, runId, { synchronizeRunpod }) {
       };
     } else throw new Error("RUN_NOT_FOUND");
   }
+  if (row.state === "cancelled" && row.cleanup_state === "confirmed" &&
+      row.failure_code === "caller_cancelled_before_submit") return {
+    schema_version: 2, status: "ok",
+    human_summary: "Prepared experiment was already cancelled before provider submission; no compute was allocated.",
+    machine_state: { run_id: row.id, state: row.state, cancellation_requested: false,
+      provider_resource_created: false, cleanup_state: row.cleanup_state },
+    next_allowed_actions: [], blocking_reason: null,
+  };
   let cancelProvider = null;
   try {
     cancelProvider = await env.DB.prepare(`SELECT p.provider FROM plans p JOIN runs r ON r.plan_id=p.id
@@ -39,11 +51,14 @@ export async function cancelLocalRun(env, owner, runId, { synchronizeRunpod }) {
   if (cancelProvider?.provider === "runpod_gpu") {
     if (row.state === "queued") {
       const now = Math.floor(Date.now() / 1000);
+      const receipt = JSON.stringify({ provider: "runpod_gpu", serverless_job_id: null,
+        provider_managed: true, termination: "not_submitted", observed_at: now });
       await env.DB.batch([
         env.DB.prepare(`UPDATE runs SET state='cancelled', provider_phase='terminal',
-            failure_code='caller_cancelled_before_start', cleanup_state='confirmed', updated_at=?
+            failure_code='caller_cancelled_before_start', cleanup_state='confirmed',
+            cleanup_receipt_json=?, updated_at=?
           WHERE id=? AND owner_id=? AND state='queued'
-          RETURNING id`).bind(now, runId, owner),
+          RETURNING id`).bind(receipt, now, runId, owner),
         env.DB.prepare(`UPDATE plans SET state='expired'
           WHERE id=? AND owner_id=? AND state='queued'
             AND EXISTS (SELECT 1 FROM runs r WHERE r.id=plans.id AND r.owner_id=plans.owner_id

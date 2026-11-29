@@ -3987,11 +3987,13 @@ reservation, and uses a conditional cancellation checkpoint after provider
 preflight. Cancellation recorded before the submit claim stops the request;
 if the submit claim wins first, cancellation is in-flight and existing same-run
 status/cancel/cleanup recovery must confirm whether a provider resource was
-created and cleaned up.
+created and cleaned up. Queued-run cancellation records a terminal
+`not_submitted` receipt so status can release a reserved account lease after an
+interruption between cancellation and submit recovery.
 
 **Validation:** SQLite-backed tests cover cancellation after budget
 reservation, after queued-run creation, and during pre-submit checks; each
 asserts that no provider job is created and that unused reservations and
-leases are cleared. The full Sites suite passes 246 tests; Worker graph, build,
+leases are cleared. The full Sites suite passes 247 tests; Worker graph, build,
 artifact validation, D1 replay, and diff checks are verified separately in
 this batch. No RunPod or other provider was contacted.

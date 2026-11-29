@@ -93,6 +93,8 @@ test("RunPod cancellation winning after budget reservation stops submit and rele
     assert.equal(client.creates, 0);
     assert.equal(raw.prepare("SELECT state FROM runs WHERE id=?").get(prepared.run_id).state, "cancelled");
     assert.equal(raw.prepare("SELECT state FROM plans WHERE id=?").get(prepared.run_id).state, "expired");
+    const receipt = JSON.parse(raw.prepare("SELECT cleanup_receipt_json FROM runs WHERE id=?").get(prepared.run_id).cleanup_receipt_json);
+    assert.equal(receipt.termination, "not_submitted");
     assert.equal(raw.prepare("SELECT COUNT(*) AS count FROM provider_budget_reservations WHERE run_id=?")
       .get(prepared.run_id).count, 0);
     assert.equal(raw.prepare("SELECT COUNT(*) AS count FROM provider_account_leases WHERE run_id=?")
@@ -166,6 +168,40 @@ test("RunPod cancellation recorded during pre-submit checks prevents the provide
     assert.equal(raw.prepare("SELECT state FROM provider_account_leases WHERE run_id=?").get(prepared.run_id).state, "released");
     assert.equal(raw.prepare("SELECT COUNT(*) AS count FROM provider_budget_reservations WHERE run_id=?")
       .get(prepared.run_id).count, 0);
+  } finally { raw.close(); }
+});
+
+test("status releases a reserved RunPod account lease after interruption following queued cancellation", async () => {
+  const { raw, env } = environment(); const client = new FakeRunpod();
+  try {
+    const prepared = await prepareRunpodExperiment(env, "site-owner", { repository: RUNPOD_REPOSITORY,
+      commit: SOURCE, workload: RUNPOD_WORKLOAD, parameters: {}, runtime_seconds: 30,
+      max_cost_usd: "1.00", idempotency_key: "runpod-cancel-lease-recovery" }, { client, now: 100 });
+    const originalBatch = env.DB.batch.bind(env.DB);
+    let cancelled = false;
+    env.DB.batch = async (statements) => {
+      const result = await originalBatch(statements);
+      if (!cancelled && statements.some((statement) => statement.sql.includes("INSERT INTO provider_account_leases"))) {
+        cancelled = true;
+        const response = await cancelLocalRun(env, "site-owner", prepared.run_id,
+          { synchronizeRunpod: synchronizeRunpodExperiment });
+        assert.equal(response.status, "ok");
+        throw new Error("injected interruption after queued cancellation");
+      }
+      return result;
+    };
+    const submitted = await submitRunpodExperiment(env, "site-owner", {
+      run_id: prepared.run_id, plan_fingerprint: prepared.plan_fingerprint,
+      provider_approved_plan: prepared.provider_approved_plan,
+    }, { client, now: 101, reserveBudget: async (reservation) => reserveProviderBudget(env, reservation) });
+    assert.equal(submitted.status, "blocked");
+    assert.equal(raw.prepare("SELECT state FROM provider_account_leases WHERE run_id=?").get(prepared.run_id).state, "reserved");
+
+    const recovered = await synchronizeRunpodExperiment(env, "site-owner", prepared.run_id, { client, now: 102 });
+    assert.equal(recovered.state, "cancelled");
+    assert.equal(recovered.cleanup_state, "confirmed");
+    assert.equal(raw.prepare("SELECT state FROM provider_account_leases WHERE run_id=?").get(prepared.run_id).state, "released");
+    assert.equal(client.creates, 0);
   } finally { raw.close(); }
 });
 

@@ -113,15 +113,16 @@ test("cancels an owned prepared plan before provider submission and is idempoten
   const { DatabaseSync } = await import("node:sqlite");
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(`CREATE TABLE plans (
-    id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, state TEXT NOT NULL, expires_at INTEGER NOT NULL
+    id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, state TEXT NOT NULL, expires_at INTEGER NOT NULL, provider TEXT NOT NULL
   );
   CREATE TABLE runs (
     id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, plan_id TEXT NOT NULL UNIQUE REFERENCES plans(id),
     state TEXT NOT NULL, provider_phase TEXT, cancel_requested INTEGER NOT NULL DEFAULT 0, cleanup_state TEXT NOT NULL,
-    failure_code TEXT, created_at INTEGER, updated_at INTEGER
+    failure_code TEXT, cleanup_receipt_json TEXT, created_at INTEGER, updated_at INTEGER
   );`);
   const runId = "f".repeat(32);
-  sqlite.prepare("INSERT INTO plans VALUES (?, ?, 'prepared', ?)").run(runId, "test-owner", Math.floor(Date.now() / 1000) + 60);
+  sqlite.prepare("INSERT INTO plans VALUES (?, ?, 'prepared', ?, 'runpod_gpu')")
+    .run(runId, "test-owner", Math.floor(Date.now() / 1000) + 60);
   const env = { GPU_CONTROL_ALLOWED_USER_IDS: "test-owner", DB: {
     prepare(sql) {
       const statement = sqlite.prepare(sql);
@@ -161,12 +162,13 @@ test("cancels an owned prepared plan before provider submission and is idempoten
 test("cannot cancel a prepared plan owned by a different Site user", async () => {
   const { DatabaseSync } = await import("node:sqlite");
   const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(`CREATE TABLE plans (id TEXT PRIMARY KEY, owner_id TEXT, state TEXT, expires_at INTEGER);
+  sqlite.exec(`CREATE TABLE plans (id TEXT PRIMARY KEY, owner_id TEXT, state TEXT, expires_at INTEGER, provider TEXT);
     CREATE TABLE runs (id TEXT PRIMARY KEY, owner_id TEXT, plan_id TEXT UNIQUE, state TEXT,
       provider_phase TEXT, cancel_requested INTEGER DEFAULT 0, cleanup_state TEXT, failure_code TEXT,
-      created_at INTEGER, updated_at INTEGER);`);
+      cleanup_receipt_json TEXT, created_at INTEGER, updated_at INTEGER);`);
   const runId = "9".repeat(32);
-  sqlite.prepare("INSERT INTO plans VALUES (?, ?, 'prepared', ?)").run(runId, "test-owner", Math.floor(Date.now() / 1000) + 60);
+  sqlite.prepare("INSERT INTO plans VALUES (?, ?, 'prepared', ?, 'runpod_gpu')")
+    .run(runId, "test-owner", Math.floor(Date.now() / 1000) + 60);
   const env = { DB: {
     prepare(sql) {
       const statement = sqlite.prepare(sql);

@@ -205,7 +205,9 @@ acceptance.
   checks. Cancellation observed before the submit claim releases the unused
   per-run reservation and never calls RunPod. If the submit claim wins first,
   cancellation is reported as in-flight and same-run reconciliation must
-  confirm whether a provider resource was created and cleaned up. SQLite-backed races cover cancellation after budget reservation,
+  confirm whether a provider resource was created and cleaned up. A terminal
+  `not_submitted` receipt lets status release an account lease after interruption
+  between queue cancellation and submit recovery. SQLite-backed races cover cancellation after budget reservation,
   after queued-run creation, and during pre-submit checks.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
