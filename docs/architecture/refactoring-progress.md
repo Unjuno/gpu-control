@@ -5,6 +5,29 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A81: share JSON byte decoding across RunPod API versions
+
+**Finding:** RunPod v1 and v2 independently decoded bounded HTTP response
+bytes, accepted duplicate keys, and translated malformed JSON to provider
+errors. Their outer contracts differ: v1 List Pods returns an array, while v2
+responses require objects; v2 also has a secret-bearing error-detail rule.
+
+**Change:** `gpu_control.json_object.load_json_value` now owns bounded UTF-8
+and JSON decoding with duplicate-key rejection, while `load_json_object`
+applies the object-shape contract on top. Both RunPod clients use the shared
+decoder for success and error payloads. Version-specific shape validation,
+error wording, status policy and secret redaction remain at their boundaries.
+The package-boundary guard now prevents direct `json.loads` in both API
+clients.
+
+**Validation:** root suite passes 675 tests, with one skipped and five
+subtests; focused decoder/RunPod/package-boundary tests pass. The core graph is
+acyclic at 42 modules/158 explicit runtime edges; Gateway remains 41/105.
+Exact-head CI `46270704261`, Project bridge `46270704258`, and Sites provider
+runtime `46270704329` pass. No provider, credential, budget, admission,
+deployment, or live experiment operation occurred. Independent batch review
+remains pending.
+
 ## 2026-11-29 — A80: share the JSON object decoder for authenticated bytes
 
 **Finding:** persisted contracts used `gpu_control.json_object`, but RunPod

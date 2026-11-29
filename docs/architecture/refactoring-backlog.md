@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A81 — Share bounded JSON decoding across RunPod API versions:** implemented
+  in the current source batch. The v1 array-response and v2 object-response
+  contracts use the common byte decoder for UTF-8, JSON syntax, and duplicate
+  keys; version-specific response shapes, error detail handling, and secret
+  redaction remain local.
 - **A80 — Share bounded JSON object decoding for authenticated result bytes:**
   implemented in the current source batch. RunPod log results and Orbitune
   acceptance now use `gpu_control.json_object` for UTF-8 decoding, duplicate

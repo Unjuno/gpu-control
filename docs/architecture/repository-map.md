@@ -49,6 +49,11 @@ epoch conversion. Domain callers retain their error and whitespace contracts.
 modules/156 edges. `gpu_control.json_object` also owns bounded UTF-8/JSON object
 decoding for authenticated RunPod log results and Orbitune acceptance bytes;
 domain bounds, authentication, schemas, and public errors remain local.
+**Measured at A81 source commit `1f9c923` (2026-11-29):** the reusable Python
+core remains acyclic at 42 modules/158 explicit runtime edges. The shared
+`gpu_control.json_object` decoder also handles RunPod REST v1/v2 bounded
+responses while retaining each API version's distinct top-level shape and
+error policy.
 **Measured at source commit `56bdbc6` (2026-11-29):** the Sites Worker graph
 is acyclic across 90 runtime modules. `worker/index.js` is 143 lines and
 `worker/mcp_tool_dispatch.js` is 113 lines. The former 1,873-line
