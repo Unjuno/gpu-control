@@ -21,7 +21,9 @@
   `1e97590e644b2176e00840a681834514eb124154`; its exact-commit CI run 1131 and
   Project bridge run 927 passed. A44 then centralized the runtime reachability
   predicate in `c93d4fd1a02241b2c799351d43fc667f236fe679`; exact-head CI run
-  1133 and Project bridge run 929 passed. Local validation passes 247 Worker tests,
+  1133 and Project bridge run 929 passed. Docs-only head
+  `8f381a0541546eb001d75dee6e2c5601da26454c` also passes exact-head CI run 1134
+  and Project bridge run 930. Local validation passes 247 Worker tests,
   42 focused owner-registration/MCP contract tests, the 86-module acyclic
   architecture check, Worker build, artifact validation, D1 forward migration
   replay, five operator-Skill tests, and `git diff --check`. GitHub has no submitted
@@ -48,8 +50,14 @@
   allowed owner, and `current_owner_authorized=true`. A separate
   `github_connection_status` call returns `GITHUB_APP_NOT_CONFIGURED` and
   `connected=false`, so owner-selected repositories are not yet a usable
-  general training path. Registered Kaggle and Hugging Face fixed workloads
-  remain the available GPU routes; this check did not prepare or start a run.
+  general training path. Sites production environment revision 69 has none of
+  the seven required GitHub App/OAuth/encryption settings. A fresh read-only
+  `experiment_list` shows the latest five runs as cancelled, with cleanup
+  confirmed and no result available; this check did not prepare or start a run.
+  Version 95's tool response did not include the setup URL now returned by the
+  source candidate, so the improved setup guidance is not deployed. Registered
+  Kaggle and Hugging Face fixed workloads remain available; this check did not
+  prepare or start a run.
   The same capability response reports Modal GPU as disabled at the provider
   level while the nested Modal budget row says GPU admission is enabled; the
   owner-selected Modal budget projection says `unavailable` while the top-level
