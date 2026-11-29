@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import worker from "./index.js";
 import { listExperiments } from "./experiment_list.js";
+import { callMcpTool } from "../test-support/mcp_tools_call.js";
 
 const sourceSha = "b".repeat(40);
 const imageDigest = `sha256:${"a".repeat(64)}`;
@@ -38,14 +39,6 @@ function readModelEnvironment() {
   };
 }
 
-async function toolCall(env, user, name, args) {
-  return worker.fetch(new Request("https://site.invalid/mcp", {
-    method: "POST",
-    headers: { "content-type": "application/json", "oai-authenticated-user-id": user },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 99, method: "tools/call", params: { name, arguments: args } }),
-  }), env);
-}
-
 test("a non-owner Site identity cannot read an owned run status or result", async () => {
   const runId = "8".repeat(32);
   const privateMarker = "owner-private-result-marker";
@@ -71,7 +64,7 @@ test("a non-owner Site identity cannot read an owned run status or result", asyn
   };
 
   for (const name of ["experiment_status", "experiment_result"]) {
-    const response = await toolCall(env, "different-owner", name, { run_id: runId });
+    const response = await callMcpTool(worker, env, "different-owner", name, { run_id: runId });
     assert.equal(response.status, 403);
     assert.equal(await response.text(), "");
   }
@@ -88,7 +81,7 @@ test("experiment_list queries only the configured owner's run metadata", async (
     return { results: [] };
   } }; } });
 
-  const response = await toolCall(env, "test-owner", "experiment_list", {});
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_list", {});
   const rpc = await response.json();
   assert.equal(rpc.result.isError, false);
   assert.deepEqual(JSON.parse(rpc.result.content[0].text).machine_state.experiments, []);
@@ -117,7 +110,7 @@ test("experiment_list labels historical Runner records separately from Modal and
       result_artifact_id: null, cleanup_state: row.run_id === modalRunId ? "confirmed" : "unknown" })) : [] };
   } }; } });
 
-  const response = await toolCall(env, "test-owner", "experiment_list", {});
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_list", {});
   const rpc = await response.json();
   const runs = JSON.parse(rpc.result.content[0].text).machine_state.experiments;
   assert.deepEqual(runs.map((run) => [run.run_id, run.execution_origin]), [
@@ -154,7 +147,7 @@ test("experiment_list includes owner-bound delegated provider runs from D1", asy
     throw new Error(`unexpected list query: ${sql}`);
   } }; } });
 
-  const response = await toolCall(env, "test-owner", "experiment_list", {});
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_list", {});
   const value = JSON.parse((await response.json()).result.content[0].text);
   assert.equal(value.machine_state.experiments.length, 1);
   assert.deepEqual(value.machine_state.experiments[0], {
@@ -188,7 +181,7 @@ test("experiment_list reports pre-submit cancellation cleanup and terminal time"
     throw new Error(`unexpected list query: ${sql}`);
   } }; } });
 
-  const response = await toolCall(env, "test-owner", "experiment_list", {});
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_list", {});
   const value = JSON.parse((await response.json()).result.content[0].text);
   assert.deepEqual(value.machine_state.experiments[0], {
     run_id: "9".repeat(32), state: "cancelled", created_at: 100, updated_at: 120,
@@ -219,7 +212,7 @@ test("experiment_list filters before returning a bounded cursor page", async () 
     assert.ok(values.includes("succeeded"));
     return { results: sql.includes("FROM runs r") ? rows : [] };
   } }; } });
-  const response = await toolCall(env, "test-owner", "experiment_list", {
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_list", {
     workload: "orbitune-kaggle-100-step-v1", provider: "kaggle", state: "succeeded", limit: 1,
   });
   const value = JSON.parse((await response.json()).result.content[0].text).machine_state;
@@ -286,7 +279,7 @@ test("experiment_status identifies a historical local Runner result from its cle
     assert.match(sql, /r\.cleanup_receipt_json/);
     return row;
   } }; } });
-  const response = await toolCall(env, "test-owner", "experiment_status", { run_id: runId });
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
   const rpc = await response.json();
   assert.equal(JSON.parse(rpc.result.content[0].text).machine_state.execution_origin, "retired_local_runner");
 });

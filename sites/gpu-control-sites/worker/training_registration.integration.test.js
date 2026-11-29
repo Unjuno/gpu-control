@@ -12,6 +12,7 @@ import { getOwnedTrainingSource } from "./training_source.js";
 import { trainingRuntimeProfileFingerprint } from "./training_contract.js";
 import { canonicalJson } from "./canonical_json.js";
 import { beginGithubInstallationOAuth, completeGithubInstallationOAuth, createGithubInstallationUrl } from "./github_app_connection.js";
+import { callMcpTool } from "../test-support/mcp_tools_call.js";
 
 const imageDigest = `sha256:${"a".repeat(64)}`;
 const sourceSha = "b".repeat(40);
@@ -34,14 +35,6 @@ function modalAccountEvidence({ gpu, usageLimitUsd, hourlyPriceUsd, creditsUsedU
     gpu, hourly_price_usd: hourlyPriceUsd, price_source: "https://modal.com/pricing",
     verified_at: verifiedAt, expires_at: expiresAt };
   return { ...body, evidence_id: createHash("sha256").update(canonicalJson(body)).digest("hex") };
-}
-
-async function toolCall(env, user, name, args) {
-  return worker.fetch(new Request("https://site.invalid/mcp", {
-    method: "POST",
-    headers: { "content-type": "application/json", "oai-authenticated-user-id": user },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 99, method: "tools/call", params: { name, arguments: args } }),
-  }), env);
 }
 
 test("training registration is authenticated, owner-scoped, and repeatable", async () => {
@@ -110,13 +103,13 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
       },
     } };
     const call = async (owner, name, args) => {
-      const response = await toolCall(env, owner, name, args);
+      const response = await callMcpTool(worker, env, owner, name, args);
       if (response.status === 403) return { error: "SITE_USER_NOT_AUTHORIZED" };
       return JSON.parse((await response.json()).result.content[0].text);
     };
     const args = { repository: "Unjuno/model-as-a-paper", commit: sourceSha };
-    assert.equal((await toolCall(env, "", "training_register", args)).status, 401);
-    assert.equal((await toolCall(env, "unauthorized", "training_register", args)).status, 403);
+    assert.equal((await callMcpTool(worker, env, "", "training_register", args)).status, 401);
+    assert.equal((await callMcpTool(worker, env, "unauthorized", "training_register", args)).status, 403);
     assert.equal((await call("test-owner", "training_register", { ...args, repository: "https://example.com/a/b" })).error, "TRAINING_SOURCE_INVALID");
     const first = await call("test-owner", "training_register", args);
     assert.equal(first.machine_state.state, "registered");

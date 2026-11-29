@@ -868,6 +868,11 @@ modules; the exact pushed head and CI are recorded in the progress log.
   OAuth scope/audience, and shared-owner transport cases. It proves rejection
   happens before D1 access. Assertions and request contract are unchanged; the
   general `index.test.js` no longer owns this authentication concern.
+- **Progress (2026-11-29):** five Worker integration suites now use the shared
+  `test-support/mcp_tools_call.js` helper for the same authenticated JSON-RPC
+  `tools/call` envelope. The helper centralizes only request construction;
+  each suite retains its own owner identity, tool arguments and assertions.
+  It is outside the Worker runtime inventory and does not affect packaging.
 
 ### A9. Consolidate Python/Gateway provider runtime duplication by consumer
 

@@ -5,6 +5,26 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A45: give MCP integration tests one request contract
+
+**Finding:** five Worker integration-test files each constructed the same
+authenticated `tools/call` request envelope, including the Sites identity
+header and JSON-RPC shape. A change to that test transport could drift across
+the run list, cancellation, provider health, registration and general Worker
+contract suites.
+
+**Change:** added `sites/gpu-control-sites/test-support/mcp_tools_call.js`
+and migrated those five suites to its shared helper. This is test-only support;
+it is outside the packaged Worker runtime graph. Each test still chooses the
+identity, tool, arguments and assertions locally. No product protocol or
+runtime behavior changed.
+
+**Validation:** 63 focused Worker integration tests pass; the 86-module Worker
+runtime graph remains acyclic; the Worker build copies the same 86 modules and
+the Site artifact validates. Exact-head CI, independent review and push are
+pending. No provider, credential, budget, admission or deployment action was
+performed.
+
 ## 2026-11-29 — A44: give Worker reachability one contract owner
 
 **Finding:** packaging and the graph fixture separately compared the runtime

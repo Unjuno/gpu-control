@@ -2,17 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import worker from "./index.js";
 import { cancelLocalRun } from "./local_run_cancellation.js";
+import { callMcpTool } from "../test-support/mcp_tools_call.js";
 
 const sourceSha = "b".repeat(40);
 const imageDigest = `sha256:${"a".repeat(64)}`;
-
-async function toolCall(env, user, name, args) {
-  return worker.fetch(new Request("https://site.invalid/mcp", {
-    method: "POST",
-    headers: { "content-type": "application/json", "oai-authenticated-user-id": user },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 99, method: "tools/call", params: { name, arguments: args } }),
-  }), env);
-}
 
 function cancellationEnvironment(initialState) {
   const run = { id: "c".repeat(32), owner_id: "test-owner", state: initialState,
@@ -48,7 +41,7 @@ function cancellationEnvironment(initialState) {
 
 test("cancels a queued owned run without asking Runner to clean up a container", async () => {
   const { env, run, updates } = cancellationEnvironment("queued");
-  const response = await toolCall(env, "test-owner", "experiment_cancel", { run_id: run.id });
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_cancel", { run_id: run.id });
   const rpc = await response.json();
   const result = JSON.parse(rpc.result.content[0].text);
 
@@ -60,7 +53,7 @@ test("cancels a queued owned run without asking Runner to clean up a container",
 
 test("requests cooperative cancellation for an owned running run", async () => {
   const { env, run, updates } = cancellationEnvironment("running");
-  const response = await toolCall(env, "test-owner", "experiment_cancel", { run_id: run.id });
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_cancel", { run_id: run.id });
   const rpc = await response.json();
   const result = JSON.parse(rpc.result.content[0].text);
 
@@ -104,7 +97,7 @@ test("ambiguous RunPod cancellation stays pending and is retried after receipt r
 
 test("does not let another Site user cancel an owned run", async () => {
   const { env, run, updates } = cancellationEnvironment("queued");
-  const response = await toolCall(env, "other-owner", "experiment_cancel", { run_id: run.id });
+  const response = await callMcpTool(worker, env, "other-owner", "experiment_cancel", { run_id: run.id });
   assert.equal(response.status, 403);
   assert.equal(updates(), 0);
 });
@@ -141,7 +134,7 @@ test("cancels an owned prepared plan before provider submission and is idempoten
     },
   } };
 
-  const response = await toolCall(env, "test-owner", "experiment_cancel", { run_id: runId });
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_cancel", { run_id: runId });
   const rpc = await response.json();
   const result = JSON.parse(rpc.result.content[0].text);
   assert.equal(result.status, "ok");
@@ -195,7 +188,7 @@ test("does not advertise cancellation for a terminal run", async () => {
       workload: "tiny-stories-inference-v1", repository: "Unjuno/gpu-control", source_sha: sourceSha,
       image_digest: imageDigest, parameters_json: JSON.stringify({ prompt: "A", max_new_tokens: 1, seed: 1 }) };
   } }; } });
-  const response = await toolCall(env, "test-owner", "experiment_status", { run_id: runId });
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
   const result = JSON.parse((await response.json()).result.content[0].text);
   assert.deepEqual(result.next_allowed_actions, ["experiment_status"]);
 });

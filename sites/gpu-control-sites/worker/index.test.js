@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import worker, { modalGpuProviderEvidence } from "./index.js";
 import { maybeDelegateRunTool, reserveModalGpuLease } from "./delegated_experiment_lifecycle.js";
 import { canonicalJson } from "./canonical_json.js";
+import { callMcpTool } from "../test-support/mcp_tools_call.js";
 
 const imageDigest = `sha256:${"a".repeat(64)}`;
 const sourceSha = "b".repeat(40);
@@ -122,14 +123,6 @@ async function capabilities(env) {
   return envelope;
 }
 
-async function toolCall(env, user, name, args) {
-  return worker.fetch(new Request("https://site.invalid/mcp", {
-    method: "POST",
-    headers: { "content-type": "application/json", "oai-authenticated-user-id": user },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 99, method: "tools/call", params: { name, arguments: args } }),
-  }), env);
-}
-
 test("GitHub App connection tools are owner-scoped and fail closed until configured", async () => {
   const db = new DatabaseSync(":memory:");
   try {
@@ -156,10 +149,10 @@ test("GitHub App connection tools are owner-scoped and fail closed until configu
       },
     } };
     const call = async (user, name) => {
-      const response = await toolCall(env, user, name, {});
+      const response = await callMcpTool(worker, env, user, name, {});
       return JSON.parse((await response.json()).result.content[0].text);
     };
-    assert.equal((await toolCall(env, "unauthorized", "github_connection_status", {})).status, 403);
+    assert.equal((await callMcpTool(worker, env, "unauthorized", "github_connection_status", {})).status, 403);
     const startBlocked = await call("test-owner", "github_connection_start");
     assert.equal(startBlocked.blocking_reason, "GITHUB_APP_NOT_CONFIGURED");
     assert.equal(startBlocked.machine_state.setup_required, true);
@@ -214,7 +207,7 @@ test("Google Colab connection tools are reachable through authenticated MCP and 
       },
     } };
     const call = async (user, name, args = {}) => {
-      const response = await toolCall(env, user, name, args);
+      const response = await callMcpTool(worker, env, user, name, args);
       if (response.status !== 200) return { httpStatus: response.status };
       const body = await response.json();
       if (!body.result) return { isError: true, code: body.error?.code };
@@ -272,7 +265,7 @@ test("Modal status polling fails closed when the shared provider-call budget is 
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => { providerCalls++; throw new Error("budgeted status call must not reach Modal"); };
   try {
-    const response = await toolCall(env, "test-owner", "experiment_status", { run_id: runId });
+    const response = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
     const result = JSON.parse((await response.json()).result.content[0].text);
     assert.equal(result.machine_state.state, "running");
     assert.equal(result.machine_state.provider_sync_skipped, "MODAL_STATUS_CHECK_RATE_LIMITED");
@@ -521,7 +514,7 @@ test("authorized submission still bounds and cancels oversized Modal health resp
       },
       cancel() { cancelCalls++; },
     })); };
-    const response = await toolCall(env, "test-owner", "experiment_submit", submitArgs(runId, fingerprint));
+    const response = await callMcpTool(worker, env, "test-owner", "experiment_submit", submitArgs(runId, fingerprint));
     const rpc = await response.json();
     const result = JSON.parse(rpc.result.content[0].text);
     assert.equal(rpc.result.isError, false);
@@ -529,7 +522,7 @@ test("authorized submission still bounds and cancels oversized Modal health resp
     assert.equal(cancelCalls, 1);
     assert.equal(healthCalls, 1);
     assert.equal(batchCalls, 0);
-    const retryResponse = await toolCall(env, "test-owner", "experiment_submit", submitArgs(runId, fingerprint));
+    const retryResponse = await callMcpTool(worker, env, "test-owner", "experiment_submit", submitArgs(runId, fingerprint));
     const retry = JSON.parse((await retryResponse.json()).result.content[0].text);
     assert.equal(retry.blocking_reason, "MODAL_HEALTH_CHECK_RATE_LIMITED");
     assert.equal(healthCalls, 1, "a failed health response cannot be retried within the workspace budget");
@@ -594,8 +587,8 @@ test("parallel submits for one confirmed plan reserve at most one billable healt
       return new Response("unavailable", { status: 503 });
     };
     const responses = await Promise.all([
-      toolCall(env, "test-owner", "experiment_submit", submitArgs(runId, fingerprint)),
-      toolCall(env, "test-owner", "experiment_submit", submitArgs(runId, fingerprint)),
+      callMcpTool(worker, env, "test-owner", "experiment_submit", submitArgs(runId, fingerprint)),
+      callMcpTool(worker, env, "test-owner", "experiment_submit", submitArgs(runId, fingerprint)),
     ]);
     const outcomes = await Promise.all(responses.map(async (response) => {
       const rpc = await response.json();
@@ -715,7 +708,7 @@ test("stores a bounded Modal exit-code diagnostic without exposing provider stde
       diagnostic_code: diagnosticCode,
       stderr: "private-provider-diagnostic-must-not-leak", sandbox_id: "sb-failed",
       cleanup_state: "confirmed" });
-    const response = await toolCall(env, "test-owner", "experiment_status", { run_id: runId });
+    const response = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
     const rpc = await response.json();
     const result = JSON.parse(rpc.result.content[0].text);
     assert.equal(result.machine_state.state, "failed");
@@ -726,7 +719,7 @@ test("stores a bounded Modal exit-code diagnostic without exposing provider stde
     current.state = "running";
     current.failure_code = null;
     diagnosticCode = "PREFLIGHT_SYSTEM_EXIT_2";
-    const fallbackResponse = await toolCall(env, "test-owner", "experiment_status", { run_id: runId });
+    const fallbackResponse = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
     const fallbackRpc = await fallbackResponse.json();
     const fallbackResult = JSON.parse(fallbackRpc.result.content[0].text);
     assert.equal(fallbackResult.machine_state.failure_code, "MODAL_WORKLOAD_EXIT_2_PREFLIGHT_SYSTEM_EXIT_2");
@@ -774,7 +767,7 @@ test("does not persist a successful result from a different Modal image fingerpr
   try {
     globalThis.fetch = async () => Response.json({ state: "succeeded", cleanup_state: "confirmed",
       sandbox_id: "sb-mismatched-image", image_fingerprint: "e".repeat(64), result: { status: "passed" } });
-    const response = await toolCall(env, "test-owner", "experiment_status", { run_id: runId });
+    const response = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
     const result = JSON.parse((await response.json()).result.content[0].text);
     assert.equal(result.machine_state.state, "failed");
     assert.equal(result.machine_state.failure_code, "MODAL_IMAGE_FINGERPRINT_MISMATCH");
@@ -879,7 +872,7 @@ test("lost Modal submit response is reconciled without creating a duplicate Sand
       throw new Error(`unexpected provider request: ${requestUrl}`);
     };
 
-    const submitResponse = await toolCall(env, "test-owner", "experiment_submit", {
+    const submitResponse = await callMcpTool(worker, env, "test-owner", "experiment_submit", {
       ...submitArgs(runId, plan.fingerprint, approvedPlan({ prompt: "Once" })),
     });
     const submitRpc = await submitResponse.json();
@@ -889,7 +882,7 @@ test("lost Modal submit response is reconciled without creating a duplicate Sand
     const originalNow = Date.now;
     for (let attempt = 0; attempt < 2; attempt++) {
       Date.now = attempt === 0 ? originalNow : () => originalNow() + 4000;
-      const response = await toolCall(env, "test-owner", "experiment_status", { run_id: runId });
+      const response = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
       const rpc = await response.json();
       const result = JSON.parse(rpc.result.content[0].text);
       assert.equal(rpc.result.isError, false, rpc.result.content[0].text);
@@ -937,7 +930,7 @@ test("Modal status timeout preserves the recoverable running state without claim
   const originalFetch = globalThis.fetch;
   try {
     globalThis.fetch = async () => { throw new DOMException("request timed out", "AbortError"); };
-    const response = await toolCall(env, "test-owner", "experiment_status", { run_id: runId });
+    const response = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
     const rpc = await response.json();
     assert.equal(rpc.result.isError, true);
     assert.deepEqual(JSON.parse(rpc.result.content[0].text), { error: "INTERNAL_ERROR" },
@@ -993,13 +986,13 @@ test("persistent Modal not-found releases a stale run slot only after the recove
   try {
     globalThis.fetch = async () => Response.json({ state: "not_found", cleanup_state: "unknown" }, { status: 404 });
     Date.now = () => (leaseExpiresAt + 300 - 1) * 1000;
-    const earlyResponse = await toolCall(env, "test-owner", "experiment_status", { run_id: runId });
+    const earlyResponse = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
     const early = JSON.parse((await earlyResponse.json()).result.content[0].text);
     assert.equal(early.machine_state.state, "running");
     assert.equal(early.machine_state.cleanup_state, "pending");
 
     Date.now = () => (leaseExpiresAt + 300) * 1000;
-    const recoveredResponse = await toolCall(env, "test-owner", "experiment_status", { run_id: runId });
+    const recoveredResponse = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
     const recovered = JSON.parse((await recoveredResponse.json()).result.content[0].text);
     assert.equal(recovered.machine_state.state, "failed");
     assert.equal(recovered.machine_state.failure_code, "MODAL_SANDBOX_ABSENT_AFTER_RECOVERY_GRACE");
@@ -1087,7 +1080,7 @@ test("retries Modal result persistence after an R2 or D1 write failure", async (
         return Response.json({ state: "succeeded", cleanup_state: "confirmed", sandbox_id: "sb-terminal",
           image_fingerprint: env.MODAL_WORKLOAD_IMAGE_FINGERPRINT, result });
       };
-      const firstResponse = await toolCall(env, "test-owner", "experiment_status", { run_id: runId });
+      const firstResponse = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
       const firstRpc = await firstResponse.json();
       if (fault === "cancel-race") {
         assert.equal(firstRpc.result.isError, false);
@@ -1103,7 +1096,7 @@ test("retries Modal result persistence after an R2 or D1 write failure", async (
       assert.equal(firstRpc.result.isError, true, `${fault} failure must remain visible: ${JSON.stringify(firstRpc.result)}`);
       assert.equal(current.state, "running", `${fault} failure must not mark an unpersisted result successful`);
 
-      const retryResponse = await toolCall(env, "test-owner", "experiment_status", { run_id: runId });
+      const retryResponse = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
       const retryRpc = await retryResponse.json();
       assert.equal(retryRpc.result.isError, false);
       assert.equal(JSON.parse(retryRpc.result.content[0].text).machine_state.state, "succeeded");
@@ -1138,7 +1131,7 @@ test("rejects legacy checksum parameters from the inference tool", async () => {
 test("rejects a zero-dollar cost ceiling for usage-billed Modal Sandbox compute", async () => {
   const env = environment();
   env.DB.prepare = () => { throw new Error("invalid cost ceiling must fail before D1"); };
-  const response = await toolCall(env, "test-owner", "experiment_prepare", {
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_prepare", {
     repository: "Unjuno/gpu-control", commit: sourceSha, workload: "tiny-stories-inference-v1",
     parameters: { prompt: "Once", max_new_tokens: 1, seed: 1 }, runtime_seconds: 30,
     max_cost_usd: "0.00", idempotency_key: "zero-cost-denied",
@@ -1158,7 +1151,7 @@ test("registered workload ID resolves fixed CPU defaults without provider calls"
       state: "prepared", expires_at: Math.floor(Date.now() / 1000) + 600 }; },
   }; } });
 
-  const response = await toolCall(env, "test-owner", "experiment_prepare", {
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_prepare", {
     workload_id: "tiny-stories-inference-v1",
   });
   const result = JSON.parse((await response.json()).result.content[0].text);
@@ -1191,7 +1184,7 @@ test("registered RunPod workload ID resolves its fixed plan without allocating a
   }; } });
   env.fetch = async () => { throw new Error("prepare must not call RunPod"); };
 
-  const response = await toolCall(env, "test-owner", "experiment_prepare", { workload_id: "runpod-gpu-canary-v1" });
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_prepare", { workload_id: "runpod-gpu-canary-v1" });
   const result = JSON.parse((await response.json()).result.content[0].text);
   assert.equal(result.status, "ok");
   assert.equal(result.provider_approved_plan.source_sha, sourceSha);
@@ -1249,7 +1242,7 @@ test("registered ZeroGPU workload resolves only an owned completed Kaggle artifa
   };
 
   try {
-    const response = await toolCall(env, "test-owner", "experiment_prepare", {
+    const response = await callMcpTool(worker, env, "test-owner", "experiment_prepare", {
       workload_id: "orbitune-zero-gpu-eval-v1", source_run_id: sourceRun,
     });
     const result = JSON.parse((await response.json()).result.content[0].text);
@@ -1277,7 +1270,7 @@ test("Runpod prepare fails closed before provider access when completion transpo
     RUNPOD_LIVE_COMPLETION_TRANSPORT_VERIFIED: "false",
   });
   env.DB.prepare = () => { throw new Error("unverified transport must fail before D1 or provider access"); };
-  const response = await toolCall(env, "test-owner", "experiment_prepare", {
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_prepare", {
     repository: "Unjuno/gpu-control", commit: sourceSha, workload: "runpod-gpu-canary-v1",
     parameters: {}, runtime_seconds: 30, max_cost_usd: "1.00", idempotency_key: "runpod-unverified",
   });
@@ -1326,9 +1319,9 @@ test("prepare idempotency keys are isolated by Site owner", async () => {
     workload: "tiny-stories-inference-v1",
     parameters: { prompt: "A", max_new_tokens: 1, seed: 1 },
     runtime_seconds: 10, max_cost_usd: "0.01", idempotency_key: "same-key-0001" };
-  const firstResult = JSON.parse((await (await toolCall(env, "test-owner", "experiment_prepare", args)).json()).result.content[0].text);
+  const firstResult = JSON.parse((await (await callMcpTool(worker, env, "test-owner", "experiment_prepare", args)).json()).result.content[0].text);
   env.GPU_CONTROL_ALLOWED_USER_IDS = "different-owner";
-  const secondResult = JSON.parse((await (await toolCall(env, "different-owner", "experiment_prepare", args)).json()).result.content[0].text);
+  const secondResult = JSON.parse((await (await callMcpTool(worker, env, "different-owner", "experiment_prepare", args)).json()).result.content[0].text);
   const first = firstResult.machine_state;
   const second = secondResult.machine_state;
 
@@ -1368,7 +1361,7 @@ test("keeps Modal submission blocked until the provider is configured", async ()
   } }; } });
   let writes = 0;
   env.DB.batch = async () => { writes++; throw new Error("blocked submission must not write"); };
-  const response = await toolCall(env, "test-owner", "experiment_submit", {
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_submit", {
     ...submitArgs("f".repeat(32), "a".repeat(64)),
   });
   const rpc = await response.json();
@@ -1405,7 +1398,7 @@ test("confirmed ChatGPT submit records an exact one-use authorization without a 
   }; } });
   env.DB.batch = async () => { batches++; throw new Error("provider-disabled submit must not reserve a run"); };
 
-  const response = await toolCall(env, "test-owner", "experiment_submit", submitArgs(runId, fingerprint));
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_submit", submitArgs(runId, fingerprint));
   const rpc = await response.json();
   const result = JSON.parse(rpc.result.content[0].text);
   assert.equal(rpc.result.isError, false);
@@ -1439,7 +1432,7 @@ test("ChatGPT submit rejects plan review values that do not match the exact owne
   const originalFetch = globalThis.fetch;
   try {
     globalThis.fetch = async () => { providerRequests++; throw new Error("unconfirmed plan reached Modal"); };
-    const response = await toolCall(env, "test-owner", "experiment_submit",
+    const response = await callMcpTool(worker, env, "test-owner", "experiment_submit",
       submitArgs("c".repeat(32), "e".repeat(64), approvedPlan({ prompt: "changed" })));
     const rpc = await response.json();
     const result = JSON.parse(rpc.result.content[0].text);
@@ -1450,7 +1443,7 @@ test("ChatGPT submit rejects plan review values that do not match the exact owne
     assert.equal(dbWrites, 0);
 
     plan.expires_at = Math.floor(Date.now() / 1000) - 1;
-    const expiredResponse = await toolCall(env, "test-owner", "experiment_submit",
+    const expiredResponse = await callMcpTool(worker, env, "test-owner", "experiment_submit",
       submitArgs("c".repeat(32), "e".repeat(64)));
     const expiredRpc = await expiredResponse.json();
     const expired = JSON.parse(expiredRpc.result.content[0].text);
@@ -1508,14 +1501,14 @@ test("prepared delegated plans answer lifecycle reads locally without contacting
   let providerCalls = 0;
   globalThis.fetch = async () => { providerCalls += 1; throw new Error("provider must not be called"); };
   try {
-    const status = await toolCall(env, "test-owner", "experiment_status", { run_id: runId });
+    const status = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
     const statusValue = JSON.parse((await status.json()).result.content[0].text);
     assert.equal(statusValue.status, "ok");
     assert.equal(statusValue.machine_state.state, "prepared");
     assert.equal(statusValue.machine_state.provider_resource_created, false);
     assert.deepEqual(statusValue.next_allowed_actions, ["experiment_submit", "experiment_cancel"]);
 
-    const result = await toolCall(env, "test-owner", "experiment_result", { run_id: runId });
+    const result = await callMcpTool(worker, env, "test-owner", "experiment_result", { run_id: runId });
     const resultValue = JSON.parse((await result.json()).result.content[0].text);
     assert.equal(resultValue.status, "blocked");
     assert.equal(resultValue.blocking_reason, "RESULT_NOT_READY");
@@ -1544,12 +1537,12 @@ test("prepared delegated cancellation uses a durable marker compatible with the 
       throw new Error(`unexpected first query: ${sql}`);
     },
   }; } });
-  const first = await toolCall(env, "test-owner", "experiment_cancel", { run_id: runId });
+  const first = await callMcpTool(worker, env, "test-owner", "experiment_cancel", { run_id: runId });
   const cancelled = JSON.parse((await first.json()).result.content[0].text);
   assert.equal(cancelled.machine_state.state, "cancelled");
   assert.equal(plan.state, "prepared", "the persisted state stays within the deployed CHECK constraint");
   assert.equal(plan.cancelled_at, now);
-  const status = await toolCall(env, "test-owner", "experiment_status", { run_id: runId });
+  const status = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
   const observed = JSON.parse((await status.json()).result.content[0].text);
   assert.equal(observed.machine_state.state, "cancelled");
   assert.equal(observed.machine_state.provider_resource_created, false);
@@ -1750,7 +1743,7 @@ test("explicit reconciliation advances one active delegated provider run", async
     { status: 200, headers: { "content-type": "application/json" } });
   };
   try {
-    const response = await toolCall(env, "test-owner", "experiment_reconcile", {});
+    const response = await callMcpTool(worker, env, "test-owner", "experiment_reconcile", {});
     assert.equal(response.status, 200, await response.clone().text());
     const body = await response.json();
     assert.ok(body.result, JSON.stringify(body));
@@ -1889,7 +1882,7 @@ test("provider adapter submit retries reuse one owner-bound ChatGPT authorizatio
     const prepareArgs = { workload: "orbitune-kaggle-100-step-v1", repository: "Unjuno/orbitune",
       commit: "44a1b806160ab5bc721a370d034a6dfcb28f27a8", parameters: {}, runtime_seconds: 300,
       max_cost_usd: "0.00", idempotency_key: "kaggle-retry-001" };
-    const prepared = await toolCall(env, "test-owner", "experiment_prepare", prepareArgs);
+    const prepared = await callMcpTool(worker, env, "test-owner", "experiment_prepare", prepareArgs);
     const preparedValue = JSON.parse((await prepared.json()).result.content[0].text);
     assert.equal(preparedValue.provider_approved_plan.workload, "orbitune-kaggle-100-step-v1");
     assert.equal(preparedValue.authorization_validity_seconds, 600);
@@ -1898,16 +1891,16 @@ test("provider adapter submit retries reuse one owner-bound ChatGPT authorizatio
     const delegatedPrepare = delegatedBodies.find((body) => body.tool === "experiment_prepare");
     assert.equal(delegatedPrepare.arguments.max_cost_usd, "0");
     const submit = { run_id: runId, plan_fingerprint: fingerprint, provider_approved_plan: gatewayPlan };
-    const lost = await toolCall(env, "test-owner", "experiment_submit", submit);
+    const lost = await callMcpTool(worker, env, "test-owner", "experiment_submit", submit);
     assert.equal(JSON.parse((await lost.json()).result.content[0].text).error, "GATEWAY_DELEGATION_FAILED");
     assert.equal(plans.get(`test-owner:${runId}`).state, "submitted",
       "the durable local submit claim is written before the adapter call");
-    const recoveredStatus = await toolCall(env, "test-owner", "experiment_status", { run_id: runId });
+    const recoveredStatus = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
     const recoveredStatusValue = JSON.parse((await recoveredStatus.json()).result.content[0].text);
     assert.equal(recoveredStatusValue.machine_state.state, "running");
     assert.equal(delegatedBodies.at(-1).tool, "experiment_status");
     assert.equal(delegatedBodies.at(-1).arguments.provider_handle.transport, "modal_spawn_v1");
-    const retried = await toolCall(env, "test-owner", "experiment_submit", submit);
+    const retried = await callMcpTool(worker, env, "test-owner", "experiment_submit", submit);
     const retriedValue = JSON.parse((await retried.json()).result.content[0].text);
     assert.equal(retriedValue.machine_state.state, "queued");
     assert.equal(retriedValue.machine_state.provider_handle, undefined);
@@ -1920,12 +1913,12 @@ test("provider adapter submit retries reuse one owner-bound ChatGPT authorizatio
     assert.equal(authorizations.size, 1);
     assert.equal(freePolicyAuthorizations.size, 1);
     assert.equal(freePolicyAuthorizations.get(runId).authorized_microusd, 0);
-    const status = await toolCall(env, "test-owner", "experiment_status", { run_id: runId });
+    const status = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
     const statusValue = JSON.parse((await status.json()).result.content[0].text);
     assert.equal(statusValue.blocking_reason, "PROVIDER_DEADLINE_EXCEEDED_CLEANUP_UNCONFIRMED");
     const delegatedStatus = delegatedBodies.find((body) => body.tool === "experiment_status");
     assert.equal(delegatedStatus.arguments.runtime_seconds, 300);
-    const listed = await toolCall(env, "test-owner", "experiment_list", {});
+    const listed = await callMcpTool(worker, env, "test-owner", "experiment_list", {});
     const listedValue = JSON.parse((await listed.json()).result.content[0].text);
     assert.equal(listedValue.error, undefined, JSON.stringify(listedValue));
     assert.equal(listedValue.machine_state.provider_adapter.configured, true);
