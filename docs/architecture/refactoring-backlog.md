@@ -888,6 +888,13 @@ modules; the exact pushed head and CI are recorded in the progress log.
   integration cases. Six Worker test files share the contract. OAuth bearer
   and protocol-negotiation requests remain locally explicit because their
   transport/authentication contracts differ.
+- **Progress (2026-11-29):** `google_colab_operation_store.test.js` no longer
+  recreates abbreviated `gateway_delegated_plans` and Colab journal schemas.
+  It applies the repository's ordered D1 migrations before inserting its plan,
+  so schema constraints and forward changes are part of the test contract. The
+  focused tests pass 2/2 and the complete Sites suite passes 253/253; no generic
+  SQLite adapter was introduced because adjacent fixtures have different D1
+  operations and transaction needs.
 
 ### A9. Consolidate Python/Gateway provider runtime duplication by consumer
 

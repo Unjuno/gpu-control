@@ -40,6 +40,12 @@
   found no remaining actionable issue. PR #72 remains open and unmerged. No
   provider job, credential, budget, admission, hosted database, or deployment
   was changed. Live service readiness was not rechecked.
+- The latest source batch, `516600133429d3616d6580d703bc25e88bfb1f39`, removes
+  a handwritten Colab operation-store test schema and applies the repository's
+  ordered migrations instead. Exact-head CI run 1150 and Project bridge run
+  946 passed; local Sites tests passed 253/253. PR #72 remains open and
+  unmerged. No runtime or external state changed. Live service readiness was
+  not rechecked.
 
 ## Earlier source/release checkpoint — 2026-11-29
 

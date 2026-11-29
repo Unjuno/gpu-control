@@ -4322,3 +4322,25 @@ deployment or experiment state was changed.
 and pushed to PR #72. Exact-head CI run 1148 and Project bridge run 944 both
 passed; PR #72 remained open and unmerged at the refresh. Live service readiness
 was not rechecked.
+
+## 2026-11-29 — A8: use D1 migrations in the Colab operation-store test
+
+**Finding:** `google_colab_operation_store.test.js` recreated abbreviated
+versions of both `gateway_delegated_plans` and `google_colab_run_operations`.
+The operation journal migration's state, size, identity, and foreign-key
+constraints were therefore absent from the store's direct tests.
+
+**Change:** the fixture now applies the ordered repository migrations in a
+fresh SQLite database, then seeds a plan using the actual delegated-plan
+columns. Removed the parallel handwritten table definitions. Did not add a
+generic D1 adapter; neighboring tests expose different operations and do not
+share one stable test contract.
+
+**Validation:** focused operation-store tests pass 2/2; the full Sites suite
+passes 253/253, including the 88-module acyclic/reachable Worker check,
+registry freshness, and test-support packaging boundaries. `git diff --check`
+passes. This test-only batch does not change runtime behavior or external state.
+
+**Remote validation:** committed as `516600133429d3616d6580d703bc25e88bfb1f39`
+and pushed to PR #72. Exact-head CI run 1150 and Project bridge run 946 both
+passed. Live service readiness was not rechecked.
