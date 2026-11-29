@@ -52,6 +52,10 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A88 — Give owner-selected training integration tests contract owners:**
+  implemented in the current test batch. Registration, GitHub source selection,
+  and MAP plan authorization now live in separate integration files; their
+  shared D1 fixture and assertions are preserved.
 - **A87 — Give experiment preparation routing a domain owner:** implemented
   in the current source batch. `experiment_prepare_dispatch.js` owns source
   resolution, registered defaults and provider-specific prepare routing behind

@@ -45,6 +45,25 @@ artifact validation, generated registry freshness, and `git diff --check` pass.
 No provider calls, budget/admission or credential changes, hosted data changes,
 or deployments occurred. Exact-head CI follows the source/docs commit.
 
+## 2026-11-30 — A88: split owner-selected training tests by contract
+
+**Finding:** `training_registration.integration.test.js` held three distinct
+end-to-end contracts in one 639-line file: registration ownership and
+repeatability, GitHub-selected immutable source inspection, and MAP plan
+authorization/budget/cleanup. They share a domain fixture but have separate
+failure modes and dependencies.
+
+**Change:** kept the registration case in its existing file and moved GitHub
+source selection and MAP plan authorization to dedicated integration test
+files. Each file now imports only the operations and fixture it exercises; the
+shared migration-backed D1 fixture remains the common setup owner. Assertions
+and MCP contracts were moved without rewriting behavior.
+
+**Validation:** all three focused integration cases pass, and the complete
+Sites suite passes 267/267. Worker build and artifact validation pass; the
+92-module graph is acyclic/reachable and `git diff --check` passes. Exact-head
+CI follows the commit. No provider calls or hosted changes occurred.
+
 ## 2026-11-30 — A85: separate the task pool from completed-batch evidence
 
 **Finding:** `refactoring-backlog.md` mixed its active task pool with 67 detailed
