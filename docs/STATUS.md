@@ -11,7 +11,10 @@
   `46260340394`, Project bridge run `46260340401`, and Sites provider runtime
   run `46260340478`. PR documentation head `f2fcc51a64e50886418b3eb0363ce8625d4b09a6`
   passed exact-head CI run `46261212447`, Project bridge run `46261212438`, and
-  Sites provider runtime run `46261212454`; A70 exact-head checks are pending.
+  Sites provider runtime run `46261212454`; A70 source commit
+  `6369d343c80213ed0ce981910cec5b23be5cb18e` passes exact-head CI run
+  `46261732897`, Project bridge run `46261732869`, and Sites provider runtime
+  run `46261732992`.
   Previous source commit
   `64183011c14203808a0346437ce1252e04185ed3` also passed all seven checks:
   CI run `46253032189` (five jobs), Project bridge run `46253032085`, and

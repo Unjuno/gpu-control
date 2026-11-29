@@ -50,7 +50,8 @@ validation pass; `git diff --check` passes. Independent read-only review found
 no concrete regression. No provider, credential, budget, admission, hosted
 database, or deployment operation is part of this batch.
 Source commit `6369d343c80213ed0ce981910cec5b23be5cb18e` is pushed to PR #72;
-its exact-head checks are pending.
+its exact-head CI run `46261732897`, Project bridge run `46261732869`, and
+Sites provider runtime run `46261732992` all pass.
 
 ## 2026-11-29 — A57: share canonical bytes for signed Gateway authorizations
 
