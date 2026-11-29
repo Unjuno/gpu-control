@@ -1,119 +1,36 @@
 # Project status
 
-## Latest validated PR source snapshot — 2026-11-29
+## Current source and live status — 2026-11-29
 
-- At this refresh, PR #72 was open and unmerged. Its head was
-  `5407fd708f6a7c7acf3153c884c7ec1b383ac0e3`. Exact-head CI run 1143 and
-  Project bridge run 939 both completed successfully. That head added only the
-  architecture source-structure snapshot after the A47 test refactor; it did
-  not change Worker behavior. PR #72 also includes the A47 test-refactor source
-  changes described below.
-- A47 splits the former 707-line training registration integration case into
-  owner-scoped registration, selected GitHub source, and MAP plan lifecycle
-  tests. The SQLite/D1 and authenticated MCP fixture is now shared from
-  `sites/gpu-control-sites/test-support/training_registration_fixture.js`,
-  outside the packaged Worker runtime.
-- Validation on this candidate: 249/249 Sites tests, 3/3 focused registration
-  cases, 86-module acyclic/reachable Worker graph, D1 forward migration replay,
-  Worker build, artifact validation, and `git diff --check` all pass.
-  Read-only Security Review of the A47 test-only change found no actionable
-  issue. No provider job, credential, budget, admission, hosted database, or
-  deployment was changed.
-- Live Sites, GitHub App configuration, and account-isolation facts below are
-  the last recorded live refresh, not rechecked during this source-only batch.
-  The A47 change does not resolve those release blockers.
-- A later documentation-only commit, `160a792aa5e53cffcbf6e3114c1f5f748fcd085e`,
-  corrected architecture status wording. Exact-head CI run 1144 and Project
-  bridge run 940 passed on that commit. Check the linked PR for any newer head.
-- A status-record follow-up, `2ea328083c5724027a528c07282a263defebb4b5`, passed
-  exact-head CI run 1145 and Project bridge run 941. The A7 secure-randomness
-  source batch is `e27fc7067334afeeebd117e42074a3854fef3316`; exact-head CI
-  run 1146 and Project bridge run 942 passed. Local Sites validation passed
-  251/251 tests, the 87-module architecture check, Worker build and artifact
-  validation. Read-only Security Review found no actionable issue. At the
-  refresh, PR #72 remained open and unmerged. No provider job, credential,
-  budget, admission, hosted database, or deployment was changed.
-- The next A7 batch, `6e403c261ce1baf42c62bf53a0c93f71d8e9e721`, centralizes
-  byte-to-hex encoding in `worker/hex.js` and adds an ownership guard. Exact-head
-  CI run 1148 and Project bridge run 944 passed; local validation passed 253/253
-  Sites tests and the 88-module architecture check. Independent Security Review
-  found no remaining actionable issue. PR #72 remains open and unmerged. No
-  provider job, credential, budget, admission, hosted database, or deployment
-  was changed. Live service readiness was not rechecked.
-- The latest source batch, `516600133429d3616d6580d703bc25e88bfb1f39`, removes
-  a handwritten Colab operation-store test schema and applies the repository's
-  ordered migrations instead. Exact-head CI run 1150 and Project bridge run
-  946 passed; local Sites tests passed 253/253. PR #72 remains open and
-  unmerged. No runtime or external state changed. Live service readiness was
-  not rechecked.
-- The latest test-fixture batch, `3f8e983ccb5a2fda65c9e6c40bc53988bff52d5c`,
-  puts Colab operation-store and lifecycle recovery tests on the same migrated
-  D1 schema helper, removing partial handwritten tables. Exact-head CI run 1152
-  and Project bridge run 948 passed; local Sites tests passed 253/253. PR #72
-  remains open and unmerged. No runtime or external state changed. Live service
-  readiness was not rechecked.
-- The latest source batch, `89feb8acfdab039a5c1bd8150742407b389110f1`, routes
-  completion v2/v3 HMAC payloads through the Python canonical JSON authority.
-  Fixed signature vectors and the full Python suite pass. Exact-head CI run 1154
-  and Project bridge run 950 passed. PR #72 remains open and unmerged. No
-  provider or deployment state changed. Live service readiness was not rechecked.
-- The latest Sites test batch, `c8c61a80517c8e4821e1bb0dbfabb0f2c489e7c2`,
-  removes handwritten partial delegated-plan schemas from run-state and
-  provider-adapter tests and uses the shared migration-backed fixture. Exact-head
-  CI run 1156 and Project bridge run 952 passed; local Sites tests passed
-  253/253. PR #72 remains open and unmerged. Runtime and external state were
-  unchanged; live service readiness was not rechecked.
-- The latest training test batch, `b6b1195f2e35448f142dc3c3ec20c9a17ac637b0`,
-  uses one migrated training-plan fixture across terminal-state and tool tests,
-  removing duplicate table definitions and D1 adapters. Exact-head CI run 1158
-  and Project bridge run 954 passed; local Sites tests passed 253/253. PR #72
-  remains open and unmerged. Runtime and external state were unchanged; live
-  service readiness was not rechecked.
-- The latest cancellation-fixture batch, `6d1e9fef4137b23ef00e3951ba9d0eb771ed1134`,
-  replaces the remaining handwritten partial `plans`/`runs` schema in
-  prepared-plan cancellation integration tests with the ordered migration
-  fixture. Focused cancellation tests pass 7/7 and local Sites tests pass
-  253/253, including the 88-module architecture check and registry freshness.
-  Exact-head CI run 1160 and Project bridge run 956 passed. PR #72 remains open
-  and unmerged. Runtime and external state were unchanged; live service
-  readiness was not rechecked.
-- The latest fixture batch, `b8e0d8ec2317c7be80ee08bc008fdfc6137102a8`, introduces one migration-backed SQLite
-  D1 test database helper shared by cancellation and training-plan tests. The
-  provider budget integration cases now enforce actual foreign keys and
-  production Modal ceilings rather than permissive hand-built tables. Sites
-  tests pass 253/253; migration replay, Worker build, artifact validation, and
-  `git diff --check` pass. Exact-head CI run 1162 and Project bridge run 958
-  passed. PR #72 remains open and unmerged. No runtime or external state
-  changed; live service readiness was not rechecked.
-- The training-registration fixture batch, `64cb12079c94803adede7f24389118bd7fb43134`, applies the complete
-  ordered migration set through that helper and removes its copied migration
-  filename allowlist, hand-built provider-budget tables, and duplicate D1
-  adapter. All three registration/source/plan integration cases pass against
-  the current schema. Full Sites remains 253/253; migration replay, Worker
-  build, artifact validation, and `git diff --check` pass. Exact-head CI run
-  1164 and Project bridge run 960 passed. PR #72 remains open and unmerged. No
-  runtime or external state changed; live service readiness was not rechecked.
-- The latest fixture batch, `b25429f86156138e7e0137fa7b97799b7484fd96`, moves the Colab operation-store and provider-adapter
-  store tests to the shared migrated D1 adapter, removing their remaining
-  local binding implementations. Five focused tests and all 253 Sites tests
-  pass; migration replay, Worker build, artifact validation, and `git diff
-  --check` pass. Exact-head CI run 1166 and Project bridge run 962 passed.
-  PR #72 remains open and unmerged. No runtime or external state changed;
-  live service readiness was not rechecked.
-- The latest RunPod fixture batch, `fbf79eb5e7aec07298c9a9ae723eb7d7262d603b`, uses the shared migration-backed D1
-  adapter and keeps only lease-transition fault injection in a local
-  decorator. All 13 RunPod lifecycle tests and all 253 Sites tests pass, along
-  with migration replay, Worker build, artifact validation, and
-  `git diff --check`. Exact-head CI run 1168 and Project bridge run 964 passed.
-  PR #72 remains open and unmerged. No runtime or external state changed;
-  live service readiness was not rechecked.
-- The latest RunPod account-lease test batch, `a261b2534b6f756f85f15061c97ce31f37ade90c`, replaces its duplicate migration
-  loader and SQLite D1 implementation with the shared migrated database
-  helper. All three account-lease tests and all 253 Sites tests pass, with
-  migration replay, Worker build, artifact validation, and `git diff --check`.
-  Exact-head CI run 1170 and Project bridge run 966 passed. PR #72 remains open
-  and unmerged. No runtime or external state changed; live service readiness
-  was not rechecked.
+- **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
+  open, unmerged, and targets `main`. Its current head is
+  `20176a8ed66edbdf273c5b2fa04ca55c346d3f4a` on
+  `codex/training-cleanup-reconcile`. All six exact-head checks report success.
+  GitHub MCP access is authenticated for this source-repository work.
+- **Source validation:** the current candidate reports 253/253 Sites tests,
+  an 88-module acyclic/reachable Worker graph, D1 migration replay, Worker
+  build, and artifact validation passing. Recent batches normalize SQLite/D1
+  test setup around the shared migration-backed fixture and enforce a single
+  owner for direct SQLite setup. These changes do not alter provider runtime
+  behavior.
+- **Product GitHub connection:** the authenticated read-only
+  `github_connection_status` tool reports `GITHUB_APP_NOT_CONFIGURED`,
+  `configured=false`, and `connected=false`; the repository list is empty
+  because the product's GitHub App configuration is missing. This is separate
+  from the GitHub MCP authentication used to read and update PR #72.
+- **Recorded experiments:** the latest five records returned by the
+  read-only `experiment_list` were all `cancelled`, with
+  `cleanup_state=confirmed` and no result available. This is history evidence,
+  not a current provider-health check or proof that a new run can be started.
+- **Release limits:** no provider health/prepare/submit, credential operation,
+  budget/admission change, hosted database mutation, or deployment was made in
+  this refresh. Provider readiness, current billing state, and the end-to-end
+  owner-selected repository route remain unverified. Do not infer those from
+  the PR checks or recorded run history.
+
+The historical checkpoints below remain for traceability; their changing PR,
+deployment, account, and provider observations are snapshots, not current-state
+claims.
 
 ## Earlier source/release checkpoint — 2026-11-29
 
