@@ -931,6 +931,10 @@ modules; the exact pushed head and CI are recorded in the progress log.
   tests now share the migrated Sites D1 adapter, keeping only their domain
   seeding and assertions local. Five focused tests and the full 253-test Sites
   suite pass; migration replay, build, and artifact validation pass.
+- **Progress (2026-11-29):** RunPod lifecycle integration tests now use the
+  shared migration-backed D1 adapter. Only their lease-transition fault
+  injection remains local. All 13 lifecycle cases and the complete 253-test
+  Sites suite pass; migration replay, build, and artifact validation pass.
 
 ### A9. Consolidate Python/Gateway provider runtime duplication by consumer
 

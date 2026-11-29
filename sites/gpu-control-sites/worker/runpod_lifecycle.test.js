@@ -1,48 +1,29 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync, readdirSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { submitRunpodExperiment, synchronizeRunpodExperiment, validRunpodApprovedPlan } from "./runpod_lifecycle.js";
 import { prepareRunpodExperiment, RUNPOD_REPOSITORY, RUNPOD_WORKLOAD } from "./runpod_plan.js";
 import { cancelLocalRun } from "./local_run_cancellation.js";
 import { reserveProviderBudget } from "./provider_budget_policy.js";
+import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
 
-const MIGRATIONS = new URL("../drizzle/", import.meta.url);
 const SOURCE = "1".repeat(40);
 const IMAGE = `ghcr.io/unjuno/gpu-control-runpod-canary@sha256:${"a".repeat(64)}`;
 const KEY = Buffer.from(Array.from({ length: 32 }, (_, i) => i)).toString("base64");
 
-class D1 {
-  constructor(raw) { this.raw = raw; this.failNextLeaseTransition = false; }
-  prepare(sql) {
-    let parameters = []; const raw = this.raw;
-    const statement = { sql, get parameters() { return parameters; },
-      bind(...values) { parameters = values; return statement; },
-      first() { return raw.prepare(sql).get(...parameters) ?? null; },
-      all() { return { results: raw.prepare(sql).all(...parameters) }; },
-      run() { return { meta: raw.prepare(sql).run(...parameters) }; } };
-    return statement;
-  }
-  batch(statements) {
+function lifecycleDatabase(DB) {
+  return { ...DB, failNextLeaseTransition: false, async batch(statements) {
     if (this.failNextLeaseTransition && statements.some((statement) =>
       statement.sql.includes("UPDATE provider_account_leases SET state=?"))) {
       this.failNextLeaseTransition = false;
       throw new Error("injected account lease transition failure");
     }
-    this.raw.exec("BEGIN IMMEDIATE");
-    try {
-      const result = statements.map((statement) => ({ results: this.raw.prepare(statement.sql).all(...statement.parameters) }));
-      this.raw.exec("COMMIT"); return result;
-    } catch (error) { this.raw.exec("ROLLBACK"); throw error; }
-  }
+    return DB.batch(statements);
+  } };
 }
 
 function environment() {
-  const raw = new DatabaseSync(":memory:"); raw.exec("PRAGMA foreign_keys=ON");
-  for (const file of readdirSync(MIGRATIONS).filter((name) => name.endsWith(".sql")).sort()) {
-    raw.exec(readFileSync(new URL(file, MIGRATIONS), "utf8"));
-  }
-  return { raw, env: { DB: new D1(raw), RUNPOD_API_KEY: "rpa_test_abcdefghijklmnopqrstuvwxyz",
+  const { sqlite: raw, DB } = createMigratedSitesDatabase();
+  return { raw, env: { DB: lifecycleDatabase(DB), RUNPOD_API_KEY: "rpa_test_abcdefghijklmnopqrstuvwxyz",
     RUNPOD_WORKLOAD_IMAGE: IMAGE, RUNPOD_GPU_ID: "NVIDIA RTX 2000 Ada Generation",
     RUNPOD_SERVERLESS_ENDPOINT_ID: "endpoint_test_123", RUNPOD_SERVERLESS_HOURLY_PRICE_USD: "0.240000",
     RUNPOD_SERVERLESS_GPU_POOL_ID: "ADA_24",

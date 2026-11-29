@@ -4505,3 +4505,16 @@ runtime or external state changed.
 **Remote validation:** committed as `b25429f86156138e7e0137fa7b97799b7484fd96`
 and pushed to PR #72. Exact-head CI run 1166 and Project bridge run 962 both
 passed. Live service readiness was not rechecked.
+
+## 2026-11-29 — A8: reuse the D1 test adapter in RunPod lifecycle tests
+
+**Finding:** `runpod_lifecycle.test.js` loaded every migration and maintained a
+second D1 adapter with its own SQL result behavior and transaction code.
+
+**Change:** the suite now uses `createMigratedSitesDatabase()`. Its one special
+case—injecting a failure before an account-lease batch—is retained as a small
+decorator around the shared transactional adapter.
+
+**Validation:** all 13 RunPod lifecycle tests and all 253 Sites tests pass;
+migration replay, Worker build, artifact validation, and `git diff --check`
+pass. No runtime or external state changed.
