@@ -5,6 +5,29 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A69: make RunPod transport selection authoritative
+
+**Finding:** the configuration reader selected relay only when adapter
+settings were valid, while the provider client re-read the raw relay flag and
+selected relay even when those settings were missing or malformed. A valid
+direct API key could therefore make capabilities report RunPod configured
+although construction of the explicitly selected relay client failed.
+
+**Change:** `inspectRunpodConfiguration` now owns transport selection, adapter
+readiness, and the pinned profile in one immutable outcome. Capabilities and
+the RunPod client consume that outcome. Explicit relay selection fails closed
+instead of falling back to a direct key, while the existing relay-specific
+errors and `readRunpodConfiguration` projection remain compatible. The Worker
+architecture check now confines `RUNPOD_USE_PROVIDER_ADAPTER` to the
+configuration owner. ADR 0023 records the contract.
+
+**Validation:** all 264 Sites tests pass; the Worker architecture guard passes
+with an acyclic, reachable 90-module graph; D1 forward migration preserves
+legacy rows and verifies cancellation/terminal history; Worker build and
+artifact validation pass; `git diff --check` passes. Independent read-only
+review found no concrete regression. No provider, credential, budget,
+admission, hosted database, or deployment operation occurred.
+
 ## 2026-11-29 — A57: share canonical bytes for signed Gateway authorizations
 
 **Finding:** the paid-execution and provider-credit authorization bridges

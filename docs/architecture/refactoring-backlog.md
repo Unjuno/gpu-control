@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A69 — RunPod selected transport is authoritative:** completed in the
+  current source batch. One configuration inspection now determines the
+  selected direct/relay path, adapter readiness, and provider profile. An
+  explicitly selected but unavailable relay no longer appears configured
+  merely because a direct API key is also present.
 - **A13 — RunPod profile has one parser:** completed in the current PR batch.
   `runpod_configuration.js` validates and normalizes the immutable image,
   endpoint, GPU, maximum price, pool, source SHA and transport availability.
