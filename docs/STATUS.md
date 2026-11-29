@@ -1,13 +1,13 @@
 # Project status
 
-## Current source and PR refresh — 2026-11-29
+## Latest validated PR source snapshot — 2026-11-29
 
-- PR #72 remains open and unmerged. Its current source head is
+- At this refresh, PR #72 was open and unmerged. Its head was
   `5407fd708f6a7c7acf3153c884c7ec1b383ac0e3`. Exact-head CI run 1143 and
-  Project bridge run 939 both completed successfully. The latest commit adds
-  only the architecture source-structure snapshot after the A47 test refactor;
-  it does not change Worker behavior. PR #72 also includes the A47
-  test-refactor source changes described below.
+  Project bridge run 939 both completed successfully. That head added only the
+  architecture source-structure snapshot after the A47 test refactor; it did
+  not change Worker behavior. PR #72 also includes the A47 test-refactor source
+  changes described below.
 - A47 splits the former 707-line training registration integration case into
   owner-scoped registration, selected GitHub source, and MAP plan lifecycle
   tests. The SQLite/D1 and authenticated MCP fixture is now shared from
@@ -22,6 +22,9 @@
 - Live Sites, GitHub App configuration, and account-isolation facts below are
   the last recorded live refresh, not rechecked during this source-only batch.
   The A47 change does not resolve those release blockers.
+- A later documentation-only commit, `160a792aa5e53cffcbf6e3114c1f5f748fcd085e`,
+  corrected architecture status wording. Exact-head CI run 1144 and Project
+  bridge run 940 passed on that commit. Check the linked PR for any newer head.
 
 ## Earlier source/release checkpoint — 2026-11-29
 
