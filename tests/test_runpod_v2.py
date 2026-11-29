@@ -284,6 +284,12 @@ class FakeResponse:
         return self._raw if size < 0 else self._raw[:size]
 
 
+class FakeRawResponse(FakeResponse):
+    def __init__(self, status: int, raw: bytes) -> None:
+        self.status = status
+        self._raw = raw
+
+
 def test_http_client_uses_fixed_origin_bearer_auth_and_v2_paths() -> None:
     calls = []
     responses = iter(
@@ -325,6 +331,24 @@ def test_http_client_uses_fixed_origin_bearer_auth_and_v2_paths() -> None:
     assert all(request.get_header("Authorization") == "Bearer secret-token" for request, _ in calls)
     stop_body = json.loads(calls[3][0].data.decode("utf-8"))
     assert stop_body == {"action": "stop"}
+
+
+def test_v2_http_client_rejects_duplicate_response_fields() -> None:
+    client = RunPodV2HttpClient(
+        "secret-token",
+        opener=lambda *args, **kwargs: FakeRawResponse(200, b'{"gpus":[],"gpus":[]}'),
+    )
+    with pytest.raises(RunPodV2Error, match="invalid JSON"):
+        client.list_gpu_types()
+
+
+def test_v2_http_client_preserves_non_object_response_error() -> None:
+    client = RunPodV2HttpClient(
+        "secret-token",
+        opener=lambda *args, **kwargs: FakeResponse(200, []),
+    )
+    with pytest.raises(RunPodV2Error, match="non-object JSON response"):
+        client.list_gpu_types()
 
 
 def test_parked_http_client_rejects_raw_create_without_network_call(monkeypatch: pytest.MonkeyPatch) -> None:

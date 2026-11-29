@@ -14,6 +14,7 @@ from ..completion import CompletionChallenge, CompletionEvidenceError
 from ..execution import ApprovedExecutionPlan, ExecutionGateError
 from ..human_authorization import LiveExecutionPermit
 from ..http_security import open_no_redirect, read_bounded
+from ..json_object import JsonObjectError, load_json_object
 from ..lifecycle import JobState
 from .runpod_live_gate import require_runpod_live_allocation_enabled, validate_runpod_create_authorization
 from ..hex import (
@@ -332,14 +333,18 @@ class RunPodV2HttpClient:
         except HTTPError as exc:
             detail = ""
             try:
-                payload = json.loads(read_bounded(exc, max_bytes=_MAX_API_RESPONSE_BYTES).decode("utf-8"))
+                payload = load_json_object(
+                    read_bounded(exc, max_bytes=_MAX_API_RESPONSE_BYTES),
+                    "RunPod API error response",
+                    max_bytes=_MAX_API_RESPONSE_BYTES,
+                )
                 if (
                     not secret_bearing_create
                     and isinstance(payload, dict)
                     and isinstance(payload.get("detail"), str)
                 ):
                     detail = f": {payload['detail']}"
-            except Exception:
+            except (JsonObjectError, OSError, ValueError):
                 pass
             raise RunPodV2Error(f"RunPod API returned HTTP {exc.code}{detail}") from exc
         except URLError as exc:
@@ -354,11 +359,15 @@ class RunPodV2HttpClient:
                 raise RunPodV2Error("RunPod 204 response unexpectedly contained a body")
             return None
         try:
-            payload = json.loads(raw.decode("utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            payload = load_json_object(
+                raw,
+                "RunPod API response",
+                max_bytes=_MAX_API_RESPONSE_BYTES,
+            )
+        except JsonObjectError as exc:
+            if exc.reason == "not_object":
+                raise RunPodV2Error("RunPod API returned a non-object JSON response") from exc
             raise RunPodV2Error("RunPod API returned invalid JSON") from exc
-        if not isinstance(payload, dict):
-            raise RunPodV2Error("RunPod API returned a non-object JSON response")
         return payload
 
     def list_gpu_types(self, *, cloud: str = "SECURE", count: int = 1) -> dict[str, Any]:

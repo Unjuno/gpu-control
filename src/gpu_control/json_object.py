@@ -30,6 +30,35 @@ def load_json_object(
     error messages by translating ``JsonObjectError`` at their boundary.
     """
 
+    payload = load_json_value(
+        value,
+        label,
+        max_bytes=max_bytes,
+        too_large_message=too_large_message,
+        invalid_json_message=invalid_json_message,
+        invalid_utf8_message=invalid_utf8_message,
+    )
+    if not isinstance(payload, dict):
+        raise JsonObjectError(f"{label} must be a JSON object", reason="not_object")
+    return payload
+
+
+def load_json_value(
+    value: object,
+    label: str,
+    *,
+    max_bytes: int | None = None,
+    too_large_message: str | None = None,
+    invalid_json_message: str | None = None,
+    invalid_utf8_message: str | None = None,
+) -> Any:
+    """Decode one bounded JSON value, rejecting duplicate object keys.
+
+    This is the syntax/encoding owner for JSON byte contracts whose top-level
+    shape is defined by their domain. Use ``load_json_object`` when that shape
+    is specifically an object.
+    """
+
     if isinstance(value, bytes):
         if max_bytes is not None and len(value) > max_bytes:
             raise JsonObjectError(
@@ -93,6 +122,4 @@ def load_json_object(
             reason="invalid_json",
         ) from exc
 
-    if not isinstance(payload, dict):
-        raise JsonObjectError(f"{label} must be a JSON object", reason="not_object")
     return payload

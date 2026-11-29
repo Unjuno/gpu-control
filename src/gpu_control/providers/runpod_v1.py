@@ -10,6 +10,7 @@ from urllib.request import Request
 from ..execution import ApprovedExecutionPlan, ExecutionGateError
 from ..human_authorization import LiveExecutionPermit
 from ..http_security import open_no_redirect, read_bounded
+from ..json_object import JsonObjectError, load_json_value
 from .runpod_network_volume import RunPodNetworkVolumeEvidence
 from .runpod_live_gate import require_runpod_live_allocation_enabled, validate_runpod_create_authorization
 from .runpod_v2 import PublishedImageEvidence, RunPodCompletionLaunch, RunPodV2Error
@@ -284,14 +285,18 @@ class RunPodV1HttpClient:
         except HTTPError as exc:
             detail = ""
             try:
-                error_payload = json.loads(read_bounded(exc, max_bytes=_MAX_API_RESPONSE_BYTES).decode("utf-8"))
+                error_payload = load_json_value(
+                    read_bounded(exc, max_bytes=_MAX_API_RESPONSE_BYTES),
+                    "RunPod API error response",
+                    max_bytes=_MAX_API_RESPONSE_BYTES,
+                )
                 if isinstance(error_payload, Mapping):
                     for field in ("message", "detail", "error"):
                         value = error_payload.get(field)
                         if isinstance(value, str) and value.strip():
                             detail = f": {value.strip()}"
                             break
-            except Exception:
+            except (JsonObjectError, OSError, ValueError):
                 pass
             raise RunPodV2Error(f"RunPod API returned HTTP {exc.code}{detail}") from exc
         except URLError as exc:
@@ -306,8 +311,12 @@ class RunPodV1HttpClient:
                 raise RunPodV2Error("RunPod 204 response unexpectedly contained a body")
             return None
         try:
-            return json.loads(raw.decode("utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            return load_json_value(
+                raw,
+                "RunPod API response",
+                max_bytes=_MAX_API_RESPONSE_BYTES,
+            )
+        except JsonObjectError as exc:
             raise RunPodV2Error("RunPod API returned invalid JSON") from exc
 
     def list_pods(self) -> dict[str, list[dict[str, str]]]:
