@@ -5,6 +5,32 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A75: remove Gateway OAuth and Store import cycle
+
+**Finding:** `local_oauth.py` imported `GatewayError` from the service layer
+and table metadata from `store.py`; migrations imported OAuth table objects
+from `local_oauth.py`; provider selection imported `Store` only for type
+annotations. These edges formed the remaining Gateway implementation cycle.
+
+**Change:** moved `GatewayError` to the leaf `errors.py`; `service.py` imports
+the same class, preserving its historical import path, while route and auth
+modules import the contract owner. Moved OAuth table definitions into
+`oauth_schema.py` with an independent `MetaData`; local OAuth imports the same
+table objects, while migrations and the owner-migration utility depend on the
+schema owner. `Store.initialize` creates this metadata explicitly. The
+provider-selection `Store` import is type-only. Root package-boundary tests
+now enforce acyclic explicit runtime imports across Gateway implementation
+modules.
+
+**Validation:** root Python suite passes 650 tests (one skipped, five
+subtests); Gateway suite passes 577 tests (26 skipped). The Gateway graph has
+41 implementation modules and 105 explicit runtime edges, acyclic under the
+guard's stated scope. Exact-head checks for source commit
+`70ff6895fba4304658f72c5b004beb59add5ad6d` pass: CI `46264648671`, Project
+bridge `46264648661`, and Sites provider runtime `46264648674`. The `review`
+skill requires selecting Bugbot or Security Review before running one; that
+selection is pending. This is not a full-PR security review.
+
 ## 2026-11-29 — A74: isolate provider contracts and worker composition
 
 **Finding:** `local_backend.py` imported result/data contracts through

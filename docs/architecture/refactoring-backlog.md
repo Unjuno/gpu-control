@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A75 — Give Gateway errors and OAuth schema explicit owners; enforce a
+  complete implementation graph:** source completed in the current batch.
+  `errors.py` owns `GatewayError`, `oauth_schema.py` owns OAuth tables, and
+  Gateway modules are acyclic under the package-boundary graph. A75 validation
+  and review state are in `refactoring-progress.md`; ADR 0028 records the
+  compatibility and migration constraints.
 - **A74 — Separate provider contracts, adapters, and worker composition:**
   completed in the current source batch. Shared provider data/protocols now
   live in `backend_contracts.py`; `backend_factory.py` composes registry
