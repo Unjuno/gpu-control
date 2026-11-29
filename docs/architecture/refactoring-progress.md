@@ -4256,3 +4256,19 @@ projection excludes them.
 The full Sites suite passes 247/247; the Worker graph is acyclic across 86
 modules; build, artifact validation, forward D1 migration replay, and
 `git diff --check` pass. No provider or production state was changed.
+
+## 2026-11-29 — A0: make Project status the release-state authority
+
+Architecture index, backlog, repository map, and provider topology pages no
+longer name an active PR or repeat changing CI, deployment, account, or provider
+state. Those facts now point to `docs/STATUS.md`; `policies/repository-state.yaml`
+remains authoritative for the parked activation gate. The current status
+checkpoint was refreshed to PR #72 head `5407fd7`, with exact-head CI run 1143
+and Project bridge run 939 successful. An earlier same-day snapshot is now
+explicitly labeled historical.
+
+Validation: live GitHub MCP reports PR #72 open/unmerged at `5407fd7`; both
+exact-head workflows completed successfully. The source head since A47 changed
+only architecture documentation. `git diff --check` and targeted searches for
+stale current-source claims pass. No runtime code, provider configuration,
+credentials, deployment, or experiment was changed.

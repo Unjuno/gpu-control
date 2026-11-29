@@ -3,9 +3,11 @@
 ## Current source and PR refresh — 2026-11-29
 
 - PR #72 remains open and unmerged. Its current source head is
-  `ca963865fb64a83b1a20a490bba0ca3f3ff1b8ab`. Exact-head CI run 1141 and
-  Project bridge run 937 passed. The PR description now records this head's
-  validation and release boundaries.
+  `5407fd708f6a7c7acf3153c884c7ec1b383ac0e3`. Exact-head CI run 1143 and
+  Project bridge run 939 both completed successfully. The latest commit adds
+  only the architecture source-structure snapshot after the A47 test refactor;
+  it does not change Worker behavior. PR #72 also includes the A47
+  test-refactor source changes described below.
 - A47 splits the former 707-line training registration integration case into
   owner-scoped registration, selected GitHub source, and MAP plan lifecycle
   tests. The SQLite/D1 and authenticated MCP fixture is now shared from
@@ -21,7 +23,12 @@
   the last recorded live refresh, not rechecked during this source-only batch.
   The A47 change does not resolve those release blockers.
 
-## Source/release checkpoint — 2026-11-29 (live refresh)
+## Earlier source/release checkpoint — 2026-11-29
+
+This is a dated snapshot from an earlier refresh on the same day. Its changing
+PR, deployment, account and provider observations are not the current-state
+authority; use this document's top section and refresh live systems before
+making a release decision.
 
 - **Product requirement:** the owner wants to use experiments from ordinary
   ChatGPT conversation while ensuring nobody else can spend the owner's

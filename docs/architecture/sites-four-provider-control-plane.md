@@ -9,12 +9,13 @@ budget, or run-history system. Historical live acceptances below were made
 through ChatGPT/Sites and do not prove the external OAuth client handshake.
 
 This document describes the fixed-workload provider design as previously
-verified; its provider rows are not a fresh live check. The current PR #70
-source candidate additionally implements owner-selected repository lanes for
-Modal GPU and Google Colab. The Colab route uses Google's hosted API MCP behind
-Sites and the shared owner-bound run lifecycle; it is a fifth compute provider
-in source, not a direct parallel MCP or CLI control plane. Both lanes remain
-unmerged and undispatched under parked policy. See [the selected-repository
+verified; its provider rows are not a fresh live check. The repository also
+implements owner-selected repository lanes for Modal GPU and Google Colab.
+The Colab route uses Google's hosted API MCP behind Sites and the shared
+owner-bound run lifecycle; it is a fifth compute provider in source, not a
+direct parallel MCP or CLI control plane. Deployment and admission status are
+maintained in [Project status](../STATUS.md), while the activation policy is
+owned by `policies/repository-state.yaml`. See [the selected-repository
 architecture](chatgpt-selected-repository-experiments.md) and [Colab provider
 design](google-colab-provider.md).
 
@@ -25,12 +26,12 @@ The last verified production ChatGPT/Sites path had four compute providers:
 3. Kaggle
 4. Hugging Face
 
-Google Colab is a fifth provider implemented in the current source candidate,
-not a separate control plane or a deployed capability. Google
+Google Colab is a fifth provider in source, not a separate control plane.
+Whether it is available in the deployed product is a release-state question;
+see [Project status](../STATUS.md). Google
 offers a hosted MCP endpoint at `https://colaboratory.googleapis.com/mcp`.
-Sites uses a separate owner-scoped Google OAuth grant. PR #70 source implements
-that connection and the shared lifecycle; the route remains unavailable on the
-deployed Site until deployment/configuration and live acceptance. The hosted API
+Sites uses a separate owner-scoped Google OAuth grant. The source implements
+that connection and the shared lifecycle. The hosted API
 exposes neither remaining Compute Units nor an exact per-run quote. Submit
 therefore requires a fresh owner attestation of positive CU, discloses unknown
 actual consumption, forbids top-up/fallback, and keeps admission disabled by
@@ -76,7 +77,7 @@ Gateway API, OAuth, worker, PostgreSQL store, migrations, or service modules.
   before deleting only the run-owned runtime.
 - Modal endpoints require Modal proxy authentication plus a separate
   Sites-to-adapter HMAC with a short expiry and nonce.
-- The PR #70 owner-selected Modal path additionally keeps an atomic dispatch
+- The owner-selected Modal path additionally keeps an atomic dispatch
   claim and execution journal in Modal Dict, with source/checkpoint data in
   Volumes. That journal is required for adapter-side idempotency/recovery but
   is a second durable state store. D1 remains the owner-facing plan, budget and
@@ -96,7 +97,7 @@ Gateway API, OAuth, worker, PostgreSQL store, migrations, or service modules.
 | RunPod | Sites -> RunPod REST v2 | Sites secret | independent $1/run reservation; no Sites monthly cap; exact Pod termination required |
 | Kaggle | Sites -> Modal adapter -> Kaggle | Modal secret | free-first; no paid fallback |
 | Hugging Face | Sites -> Modal adapter -> private ZeroGPU Space | Modal secrets and Space secret | free ZeroGPU only; no paid fallback |
-| Google Colab owner-selected source (implemented in PR #70; not deployed) | Authenticated MCP client -> Sites D1 plan/operation journal -> owner-scoped Google OAuth -> hosted Colab API MCP | GPU Control Google connection, server-side only | bounded runtime/resource; exact dollar/CU cap unavailable; admission closed by default |
+| Google Colab owner-selected source | Authenticated MCP client -> Sites D1 plan/operation journal -> owner-scoped Google OAuth -> hosted Colab API MCP | GPU Control Google connection, server-side only | bounded runtime/resource; exact dollar/CU cap unavailable; admission closed by default |
 
 The Modal reservation sum covers only Modal CPU/GPU workload compute. It does
 not count Modal control-function hosting charges for the Kaggle/Hugging Face

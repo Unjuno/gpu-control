@@ -78,9 +78,10 @@ reads, silent paid fallback, and false success without result/cleanup evidence.
 
 ## Current implementation gap
 
-PR #70 implements a Modal-only owner-selected source lane in source. It is not
-merged or verified live in this checkpoint. RunPod/Kaggle/Hugging Face custom
-repository routes and Colab integration are not implied. `parked` policy and
+PR #70 merged the Modal and hosted-Colab owner-selected source lanes to `main`.
+That merge does not establish current deployment or provider acceptance;
+release state is tracked in [Project status](../../STATUS.md). RunPod, Kaggle
+and Hugging Face custom-repository routes are not implied. `parked` policy and
 closed admission remain authoritative. See the
 [repository map](../repository-map.md) and
 [refactoring backlog](../refactoring-backlog.md).

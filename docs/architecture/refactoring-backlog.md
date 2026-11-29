@@ -12,8 +12,8 @@ Current mode is `parked` in `policies/repository-state.yaml`.
 
 The agent-facing MCP surface is intended to work from ordinary ChatGPT/Work
 and compatible external MCP clients. This is a product requirement, not proof
-that every client has been connected or that the current source candidate is
-deployed. Keep client compatibility, owner authentication, run discovery,
+that every client has been connected or that the source candidate is deployed.
+Keep client compatibility, owner authentication, run discovery,
 budget/admission boundaries, and lifecycle evidence explicit in release
 acceptance.
 
@@ -200,7 +200,8 @@ acceptance.
   D1 batch so a submit that won the race follows the existing provider
   cancellation path. Prepared-plan cancellation does not call a provider or
   allocate compute. SQLite-backed tests verify same-owner idempotency and
-  cross-owner denial; full validation passes on top of PR #72.
+  cross-owner denial. Validation evidence is recorded in the dated progress
+  log and the current source/release checkpoint.
 - **A40 — Linearize RunPod cancel against provider creation:** completed in
   this batch. A RunPod run cancelled while queued becomes terminal before
   account-lease reservation. Submission rechecks that tombstone after its D1
@@ -213,32 +214,32 @@ acceptance.
   between queue cancellation and submit recovery. SQLite-backed races cover cancellation after budget reservation,
   after queued-run creation, and during pre-submit checks.
 - **A41 — Hide provider result references until cleanup is confirmed:** fixed
-  in this candidate. Live `training_status` reads for four existing MAP runs
+  in source. A recorded 2026-11-29 live `training_status` read for four MAP runs
   showed cleanup `unknown`; the older deployed response still included
   checkpoint metadata/provider download location and suggested checkpoint
-  retrieval for successful runs. The candidate returns only execution and
+  retrieval for successful runs. The source now returns only execution and
   cleanup state while cleanup is uncertain, and returns the bounded persisted
   result only after cleanup confirmation. A regression asserts checkpoint,
   artifact, and output fields are absent in this state. This is not a new run
   and does not resolve provider cleanup for the four existing records.
 - **A42 — Keep provider budget truth in one capability projection:** fixed in
-  this candidate. Live capabilities nested adapter-owned budget fields beside
-  the authoritative Sites budget, allowing contradictory limits and admission
+  source. A recorded 2026-11-29 live capability response nested adapter-owned
+  budget fields beside the authoritative Sites budget, allowing contradictory limits and admission
   values to appear together. The Sites response now exposes its own provider
   budget once, labels adapter readiness separately, reports provider budget
   availability independently from a missing/incompatible owner runtime
   profile, and adds `plan_budget_admissible`. Regression coverage injects
-  conflicting adapter budget values and verifies they are not surfaced. The
-  live Site remains unchanged until publication.
+  conflicting adapter budget values and verifies they are not surfaced.
 - **A43 — Stop repeating GitHub setup checks when Site configuration is absent:**
-  implemented in the current source candidate. `GITHUB_APP_NOT_CONFIGURED` now
-  returns an empty next-action list and one setup-guide URL; connection status,
+  implemented in source. `GITHUB_APP_NOT_CONFIGURED`
+  returns an empty next-action list and one setup-guide URL; connection
+  status,
   start, and repository-list tools report the same actionable setup blocker.
   MCP descriptions, the operator Skill, and the setup guide tell agents not to
   repeat read-only status/start calls that cannot configure server-side
   credentials. Tests cover both a missing App and a partially configured App
-  missing its OAuth/encryption settings. This is source only until merged and
-  deployed; live GitHub App secrets remain an administrator setup requirement.
+  missing its OAuth/encryption settings. Deployment and GitHub App configuration
+  remain separate release checks in [Project status](../STATUS.md).
 - **A44 — Give Worker reachability one contract owner:** implemented in this
   batch. Packaging and architecture checks now use the same
   `assertWorkerRuntimeReachable` rule, and a synthetic orphan fixture verifies
@@ -258,32 +259,24 @@ acceptance.
 
 ### A0. Reconcile branch, review, deployment and provider acceptance
 
-- **Evidence:** PR #70 was merged into `main` at `7c4ea0b`; its owner-selected
-  training and Colab source are therefore part of GitHub `main`, but source
-  merge did not configure or enable those production routes. PR #72 is the
-  current follow-up candidate. Its exact head, CI, and local validation are
-  recorded in `docs/STATUS.md`; GitHub has no review and protected `main`
-  rejected the merge for lack of approval from someone other than the latest
-  pusher. The live Sites deployment is Version 95 at environment revision 69,
-  from the separate Sites source history, not PR #72. Live capabilities
-  currently block owner-selected training with `GITHUB_APP_NOT_CONFIGURED`,
-  disable Modal GPU, and show Colab disconnected. Repository mode remains
-  `parked`. Refresh GitHub, Sites and provider state before release claims; this
-  backlog is not the authority for transient state. Keep source, CI, review,
-  configuration, migration, deployment and provider acceptance as separate
-  facts.
-- **Work:** maintain a compact release record that separately names source
-  head, merge SHA, Sites deployment/version, applied D1 migration, live tool
-  schema, provider configuration, and exact end-to-end acceptance run.
+- **Evidence:** owner-selected Modal and hosted Colab source paths are present
+  in the repository. Source, merge, review, CI, migration, deployment,
+  configuration and end-to-end acceptance are separate facts. Their changing
+  current values belong only in [Project status](../STATUS.md); the activation
+  gate belongs to `policies/repository-state.yaml`.
+- **Work:** keep one compact release record in Project status and refresh its
+  external facts from GitHub, Sites and provider accounts before release
+  decisions. Do not copy transient PR heads, check results or live settings
+  into architecture task descriptions.
 - **Current agent-first invariant:** a user describes the experiment in a
   compatible MCP client; the agent resolves authorized source and compatible
   external GPU, carries IDs/provider details internally, and returns verified
   result and cleanup. ChatGPT chat/Work is an important client, not a product
-  boundary. Modal and Google Colab have owner-selected source paths in the
-  PR #70 candidate; Colab's source now connects prepare/submit/status/cancel/
-  artifact/reconcile through the shared MCP ledger. Neither source status nor
-  local tests prove deployed readiness or a live run. RunPod arbitrary-source
-  follows after Colab; Kaggle/Hugging Face remain fixed-workload routes.
+  boundary. Modal and Google Colab have owner-selected source paths; Colab
+  connects prepare/submit/status/cancel/artifact/reconcile through the shared
+  MCP ledger. Neither source status nor local tests prove deployed readiness
+  or a live run. RunPod arbitrary-source follows after Colab; Kaggle/Hugging
+  Face remain fixed-workload routes.
 - **Done when:** no current-state document promotes PR source or old canaries
   into present-day deployed capability; the first-run ChatGPT prompt names
   actual available actions and blockers.
@@ -301,22 +294,20 @@ acceptance.
   migration 0033 invalidates older, unverified bindings. Modal CPU/memory hard
   limits, workload-readable staged wheels, manifest-Python wheel resolution,
   and the delegated artifact route are also enforced in source.
-- **Account-budget correction in progress:** MAP L4 plans now require a
+- **Account-budget boundary:** MAP L4 plans require a
   short-lived operator-observed Modal Workspace usage/price record for the
   `$1.00` account limit. The record is bound into the approved plan, displayed
   on its confirmation page, checked before dispatch, and constrained by a
   hard `$1.00` Sites monthly maximum. It is not a signed live billing API
-  attestation; release remains blocked until account-side limit and evidence
-  are verified.
-- **Remaining:** the live GitHub App is not configured, Modal GPU admission is
-  disabled, and Colab is not connected. The ordinary ChatGPT owner-selected
-  path therefore remains unavailable despite its implementation on `main`.
-  Cross-account denial, protected merge of PR #72, matching Sites source
-  publication, and a real owner-selected end-to-end lifecycle remain
-  unverified. Current PR head, implementation commit, and exact-head CI are
-  maintained in [Project status](../STATUS.md); do not copy transient SHA or
-  check state into this task pool. Source/tests do not close product
-  acceptance.
+  attestation. Account-side limit evidence and current release readiness are
+  tracked in [Project status](../STATUS.md).
+- **Remaining:** verify current release blockers in
+  [Project status](../STATUS.md) before acting; this task pool does not assert
+  that account settings, provider admission, deployment, or cross-account
+  isolation are currently ready. Product acceptance still requires an actual
+  compatible-client lifecycle through result retrieval and cleanup. Current PR
+  heads, CI, deployment and live account state remain only in Project status.
+  Source/tests do not close product acceptance.
 - **Work:** from a request such as “try training this repository,” discover
   repositories selected in the owner's GitHub App, pin the current default
   commit, inspect the contract, and select only a currently compatible and
@@ -647,9 +638,9 @@ acceptance.
   confirm cleanup. A separate documented client acceptance and a live bounded
   GPU run are required before advertising this capability as released.
 
-### A13. Add owner-bound OAuth for non-ChatGPT MCP clients
+### A13. Release and verify owner-bound OAuth for non-ChatGPT MCP clients
 
-- **Evidence:** source implementation is in PR #70: DCR, protected resource
+- **Evidence:** source implementation merged via PR #70: DCR, protected resource
   and authorization-server metadata, consent, GitHub subject linking, PKCE,
   audience-bound access tokens, refresh rotation/replay revocation, scopes,
   migration `0036_mcp_oauth_clients.sql`, and a common MCP dispatcher. See
@@ -737,9 +728,10 @@ have one authority in `worker/training_policy.js`; owner-selected Modal runtime
 configuration is normalized by `worker/training_runtime_profile.js`. The MCP
 and input-contract modules no longer import the training plan orchestrator to
 read policy constants. The Worker architecture check now rejects direct
-contract-to-plan dependencies. This improves the provider boundary; PR #70 now
-contains both Modal and Colab owner-selected source lanes and remains
-undeployed.
+contract-to-plan dependencies. This improves the provider boundary. Owner-
+selected Modal and Colab source lanes were merged via PR #70; current
+deployment and admission remain release-state questions in
+[Project status](../STATUS.md).
 
 **Progress (2026-11-28):** the ordinary custom-repository route is now
 The default source-run path is now `experiment_capabilities` →
@@ -882,9 +874,9 @@ modules; the exact pushed head and CI are recorded in the progress log.
   pass, the 86-module Worker graph is acyclic, D1 migration replay/build/artifact
   validation pass, and the fixture stays outside Worker packaging.
 - **Progress (2026-11-29):** refreshed `repository-map.md` after A47 so its
-  candidate reference and measured test file sizes match the current PR #72
-  source snapshot. The map continues to distinguish source structure from
-  release and hosted behavior.
+  source reference and measured test file sizes match the measured source
+  snapshot. The map continues to distinguish source structure from release
+  and hosted behavior.
 - **Progress (2026-11-29):** the helper now also owns the exact Site-owner
   `tools/call` construction for capabilities, malformed-input and artifact
   integration cases. Six Worker test files share the contract. OAuth bearer
@@ -1054,11 +1046,12 @@ The validator also compares the packaged hosting manifest byte-for-byte with
    session/quota/cancel mechanism is acceptable?
 3. What strict execution profile, cancellation guarantee and cost evidence are
    required before RunPod can execute arbitrary owner-selected repository
-   code? PR #70 only proposes Modal; fixed Kaggle/HF/RunPod workloads do not
-   imply this capability.
+   code? The implemented owner-selected route currently covers Modal; fixed
+   Kaggle/HF/RunPod workloads do not imply this capability.
 
 **Resolved:** Modal CPU, fixed GPU, and training reservations share the Sites
-compute budget in ADR 0005 and PR #70. Its source is not deployed. While the
+compute budget in ADR 0005; the implementation merged via PR #70. Deployment
+availability is recorded in [Project status](../STATUS.md). While the
 remaining decisions are open, continue
 documentation truth repair, module inventory, source-only tests and
 non-production refactoring. Do not enable provider admission or remove a

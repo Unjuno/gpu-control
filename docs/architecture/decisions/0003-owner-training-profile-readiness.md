@@ -1,6 +1,7 @@
 # ADR 0003: Owner-selected runtime readiness and profile parity
 
-- **Status:** proposed in PR #70; not deployed or runtime-accepted.
+- **Status:** proposed; implemented in source via PR #70, not deployed or
+  runtime-accepted.
 - **Date:** 2026-11-28
 - **Scope:** ChatGPT Sites and the Modal adapter readiness contract for the
   owner-selected GitHub training path.

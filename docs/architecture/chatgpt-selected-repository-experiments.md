@@ -1,19 +1,20 @@
 # ChatGPT-Selected Repository Experiments
 
-Status: target architecture with a partial source implementation in PR #70.
-That PR is open and blocked on required review; owner-selected admission remains
-disabled by repository policy. Do not describe this candidate as deployed or
-available in ordinary ChatGPT yet.
+Status: owner-selected Modal and Colab implementations were merged to `main`
+via PR #70. The current follow-up source candidate, deployment, and account
+observations are maintained in [Project status](../STATUS.md). The source is
+not the deployed Site: owner-selected admission remains disabled by repository
+policy. Do not describe source presence as an available ordinary-ChatGPT
+capability.
 
-Live MCP capability observation on 2026-11-28 confirms the currently connected
-Site still advertises only fixed workloads. It reports RunPod as
+The live MCP observation recorded on 2026-11-28 found the connected Site
+advertised only fixed workloads. It reported RunPod as
 `registered_workload_only` and has no
 `machine_state.owner_selected_training` projection. The presence of
-`training_*` tools in the plugin does not prove that the PR #70 source path is
-published or usable; the deployed `training_register` tool description still
-asks for an exact commit, while PR #70 resolves it server-side when omitted.
-No provider health, prepare, submit or GPU work was requested during that
-read-only check.
+`training_*` tools in the plugin does not prove that the source path is
+published or usable. This is a dated observation; refresh the current live
+state from [Project status](../STATUS.md). No provider health, prepare, submit
+or GPU work was requested during that read-only check.
 
 ## Product outcome
 
@@ -25,7 +26,7 @@ results. The owner should not need to pre-register every repository as a
 control-plane workload or visit a separate browser authorization page for
 every run. A user-configured provider budget lease bounds repeated runs.
 
-## Verified boundary in the current source candidate
+## Source-level implementation contract
 
 - GPU Control uses its own read-only GitHub App installation selection. The
   ChatGPT GitHub connector's OAuth token is not passed to the Sites Worker.
@@ -45,8 +46,8 @@ every run. A user-configured provider budget lease bounds repeated runs.
   isolated Modal GPU Sandbox. The workload receives no GitHub/provider token,
   uses the manifest-declared Python entrypoint, and returns bounded metrics,
   checkpoints/artifacts and cleanup evidence.
-- The PR #70 candidate has two owner-selected implementations: the Modal
-  `training_*` route and a Google Colab hosted-MCP provider routed through the
+- The source has two owner-selected implementations: the Modal `training_*`
+  route and a Google Colab hosted-MCP provider routed through the
   shared `experiment_*` lifecycle. They keep provider-specific plans and
   execution policies behind one authenticated owner/run ledger. Colab admission
   defaults closed, requires an exact-submit positive-CU attestation, has
@@ -54,11 +55,12 @@ every run. A user-configured provider budget lease bounds repeated runs.
   fixed RunPod, Kaggle and Hugging Face paths remain workload-specific and do
   not mean those providers can execute arbitrary owner-selected repositories.
 - `policies/repository-state.yaml` keeps owner-selected admission disabled and
-  repository mode parked. PR #70 has not been merged or deployed as of this
-  snapshot; hosted tool schema, migrations, credentials, account limits and an
-  end-to-end ChatGPT GPU run still need separate release verification.
+  repository mode parked. PR #70 is merged, but its source implementation is
+  not evidence of a current deployment. Hosted tool schema, migrations,
+  credentials, account limits and an end-to-end ChatGPT GPU run need separate
+  release verification; see [Project status](../STATUS.md).
 
-## Implementation evidence in PR #70 source
+## Implementation origin and source contract
 
 - The implementation surface is `worker/github_app_connection.js`,
   `training_source.js`, `training_contract.js`, `training_preview.js`,

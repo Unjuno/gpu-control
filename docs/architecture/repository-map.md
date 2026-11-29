@@ -1,10 +1,10 @@
 # Repository architecture map
 
 **Snapshot:** 2026-11-29 (Asia/Tokyo)
-**Source and release checkpoint:** PR #72 is the current candidate. Its
-changing head, CI, review, deployment, and provider acceptance are maintained
-in [Project status](../STATUS.md), which is authoritative for release state.
-This map describes module ownership and architecture, not release readiness.
+**Source and release checkpoint:** changing head, CI, review, deployment, and
+provider acceptance are maintained in [Project status](../STATUS.md), which
+is authoritative for release state. This map describes module ownership and
+architecture, not release readiness.
 
 The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
@@ -51,7 +51,7 @@ flowchart LR
   CR --> D
   CR --> O[Owner-scoped R2 artifacts]
   G -->|fixed RunPod lane| R[RunPod REST]
-  G -->|fixed Modal or owner-selected candidate| MA[Modal adapter]
+  G -->|fixed Modal or owner-selected source| MA[Modal adapter]
   MA --> K[Kaggle]
   MA --> H[Hugging Face Space and artifact store]
   MA --> S[Isolated Modal Sandbox]
@@ -65,9 +65,10 @@ flowchart LR
 ```
 
 This diagram combines the previously accepted fixed-workload routes and the
-PR #70 owner-selected Modal and Colab source candidates. Do not infer these
-source paths are deployed. The intended agent workflow discovers authorized
-sources and compatible external routes from current capabilities, keeps
+owner-selected Modal and Colab source implementations merged via PR #70. Do
+not infer these source paths are deployed. The intended agent workflow
+discovers authorized sources and compatible external routes from current
+capabilities, keeps
 provider IDs internal, and returns verified results and cleanup. Colab now
 uses the shared MCP dispatcher and D1/R2 lifecycle in source. Direct external
 Colab MCP or CLI calls still bypass the Sites owner, run-history and cleanup
@@ -172,8 +173,8 @@ Sites Worker.
   per-owner connection state is read-only, and preview remains authoritative
   for each source's current runtime, manifest, quote and budget.
 - **External-compute acceptance:** a configured GPU provider is not necessarily
-  able to run an owner-selected repository. PR #70 contains Modal and hosted
-  Colab owner-selected lanes in source; existing RunPod, Kaggle and Hugging Face
+  able to run an owner-selected repository. Source contains Modal and hosted
+  Colab owner-selected lanes; existing RunPod, Kaggle and Hugging Face
   fixed workloads do not imply arbitrary-source support. See
   [ADR 0006](decisions/0006-chat-first-external-compute.md).
 - **Sites web surface:** public status/connection pages and the legacy MAP
@@ -210,8 +211,8 @@ Sites Worker.
 | RunPod fixed workload | Sites -> RunPod REST v2 or adapter relay, depending on lifecycle | Fixed canary has historical acceptance. Queue endpoints document automatic retry-on-failure; no owner-selected route is supported. Ambiguous-submit cancellation is durably remembered and completed when the same receipt is recovered; until then the tool reports pending. See [ADR 0008](decisions/0008-runpod-owner-selected-execution.md) for the isolation, retry-accounting and artifact durability gates. |
 | Kaggle GPU | Sites -> authenticated Modal adapter -> fixed registered Kaggle workload | Fixed workload route has historical live acceptance; free quota and exact current account state must be refreshed. |
 | Hugging Face ZeroGPU/artifacts | Sites -> Modal adapter -> fixed Space/private artifact path | Fixed workload and immutable artifact round trip have historical evidence; not general arbitrary-code execution. |
-| Owner-selected repository on Modal | Sites GitHub App selection -> immutable SHA -> strict manifest/lock -> trusted Modal stager -> isolated Modal GPU Sandbox | PR #70 source has a separate `training_*` capability; owner admission is separate and repository policy remains parked. Not released/accepted by this map. |
-| Google Colab owner-selected repository | Sites owner-scoped Google OAuth -> hosted Colab API MCP -> D1 operation journal -> private R2 verified artifacts -> run-owned runtime deletion | Implemented in PR #70 source behind shared `experiment_*` lifecycle. Admission is closed by default. Lifecycle and release evidence, including source checkpoints, are maintained in [Project status](../STATUS.md) and the dated progress log. Production OAuth/configuration, migration, independent security review and live GPU acceptance remain open. |
+| Owner-selected repository on Modal | Sites GitHub App selection -> immutable SHA -> strict manifest/lock -> trusted Modal stager -> isolated Modal GPU Sandbox | Source has a separate `training_*` capability; owner admission is separate and repository policy remains parked. See [Project status](../STATUS.md) for release evidence. |
+| Google Colab owner-selected repository | Sites owner-scoped Google OAuth -> hosted Colab API MCP -> D1 operation journal -> private R2 verified artifacts -> run-owned runtime deletion | Implemented in source behind the shared `experiment_*` lifecycle. Admission and deployment availability are separate from source presence; current release evidence is maintained in [Project status](../STATUS.md) and the dated progress log. |
 | Google Colab CLI/local MCP | Direct terminal CLI or browser-session local MCP | Optional for authenticated terminal clients and CI. These sessions are outside the GPU Control owner/run ledger and are not a second Sites provider route. |
 
 ## Technology and contract inventory

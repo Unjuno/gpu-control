@@ -62,10 +62,12 @@ conversations a reliable front end for external compute.
 - [Sites provider control plane](sites-four-provider-control-plane.md):
   fixed-workload provider topology and Colab's shared-lifecycle integration.
 
-The current source candidate is PR #70, branch `codex/owner-training-workloads`.
-That is not the deployed Site revision. `policies/repository-state.yaml` is
-authoritative for activation and remains `parked`; a source implementation,
-green CI, or a historical live canary does not change that policy.
+The active source candidate, review/CI state, deployment provenance, and latest
+provider observations are maintained in [Project status](../STATUS.md). Do not
+duplicate those changing facts in architecture pages. The repository's
+activation state is owned by `policies/repository-state.yaml`; a source
+implementation, green CI, or historical live canary does not change that
+policy.
 
 ## Evidence convention
 
