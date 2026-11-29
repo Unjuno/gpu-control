@@ -32,7 +32,9 @@ settings, provider state, deployment, or experiment changed.
 `32955b4c4ab9e0eacd49fc9c0c43596e365bb570`; exact-head CI run 1127 and Project
 bridge run 923 pass. The subsequent docs-only status refresh is commit
 `ba8dccc1643775eebe77ba251fc6fe074e72c570`; exact-head CI run 1128 and Project
-bridge run 924 pass. No exact-head independent security review is submitted,
+bridge run 924 pass. A second docs-only clarification is commit
+`f86ae728c3264fb00b5930de464bba161f409511`; exact-head CI run 1129 and Project
+bridge run 925 pass. No exact-head independent security review is submitted,
 and the source is not deployed. The live Site still reports
 `GITHUB_APP_NOT_CONFIGURED`; this contract fix does not configure the GitHub
 App or create GitHub credentials.
@@ -57,10 +59,12 @@ compatible with the product only while execution is bound to the authenticated
 owner; the current check confirms this owner's authorization, not denial from a
 separate signed-in account.
 
-**Validation:** exact PR #72 head `c006542b827b871b6854547be463e217d700a139`
-is open and unmerged. GitHub reports exact-head CI run 1125 and Project bridge
-run 921 successful, with no submitted PR reviews. An earlier Codex review
-summary names `a8681b1`, not this head. No provider health, prepare, submit,
+**Validation:** PR #72 head `f86ae728c3264fb00b5930de464bba161f409511` is open
+and unmerged. Exact-head CI run 1129 and Project bridge run 925 succeeded;
+GitHub has no submitted PR reviews. The Codex Security diff-scan setup accepted
+the exact range, but the scanner failed to start with
+`Review changes requires a non-bare Git worktree with a resolvable HEAD`; this
+is not a completed security review. No provider health, prepare, submit,
 credential, budget, admission, migration, or deployment action was taken.
 
 **Next:** finish the owner-bound GitHub App configuration, obtain the exact-head
