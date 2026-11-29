@@ -1,4 +1,5 @@
 import { secureRandomHex } from "./secure_random.js";
+import { encodeHex } from "./hex.js";
 
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const PROVIDER_JOB_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -53,7 +54,7 @@ export async function deriveProviderAccountScopeHash({ scopeId, hmacKeyB64 }) {
   const message = new TextEncoder().encode(`gpu-control/provider-account-scope/v1/runpod\0${scopeId}`);
   const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, message));
   keyBytes.fill(0);
-  return Array.from(digest, (value) => value.toString(16).padStart(2, "0")).join("");
+  return encodeHex(digest);
 }
 
 function leaseInput(input) {

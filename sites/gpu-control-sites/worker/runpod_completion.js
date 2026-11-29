@@ -1,4 +1,5 @@
 import { canonicalJson } from "./canonical_json.js";
+import { encodeHex } from "./hex.js";
 import { sha256Hex } from "./sha256.js";
 
 const RESULT_MARKER = "GPU_CONTROL_RESULT_JSON_V1:";
@@ -34,10 +35,6 @@ function decodeMarker(lines, marker) {
     throw new RunpodCompletionError("RUNPOD_COMPLETION_JSON_INVALID");
   }
   return { value, bytes };
-}
-
-function hex(bytes) {
-  return [...bytes].map((value) => value.toString(16).padStart(2, "0")).join("");
 }
 
 function validateResult(result, expected) {
@@ -80,7 +77,8 @@ export async function verifyRunpodCompletion(lines, completionKeyBytes, expected
   }
   const { mac_sha256: suppliedMac, ...unsigned } = completion;
   const key = await crypto.subtle.importKey("raw", completionKeyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const actualMac = hex(new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical(unsigned)))));
+  const actualMac = encodeHex(new Uint8Array(
+    await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical(unsigned)))));
   if (actualMac !== suppliedMac) throw new RunpodCompletionError("RUNPOD_COMPLETION_AUTHENTICATION_FAILED");
   validateResult(resultMarker.value, expected);
   return { result: resultMarker.value, completion, resultSha256: completion.result_sha256 };

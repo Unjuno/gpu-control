@@ -36,6 +36,19 @@ const directRandomSources = workerFiles.filter((file) => file !== secureRandomBo
 assert.deepEqual(directRandomSources, [],
   "Worker cryptographic random generation must use secure_random.js");
 
+// Digests, HMACs, artifact IDs, and random tokens use one canonical byte-to-hex
+// implementation so encoding details cannot drift between domains.
+const hexCodec = join(workerRoot, "hex.js");
+const byteToHexPattern = /\.toString\(\s*16\s*\)\.padStart\(\s*2\s*,\s*(?:0|["']0["'])\s*\)/;
+assert.match('byte.toString(16).padStart(2, 0)', byteToHexPattern,
+  "Hex ownership guard must recognize a numeric zero padding literal");
+assert.match('byte.toString(16).padStart(2, "0")', byteToHexPattern,
+  "Hex ownership guard must recognize a string zero padding literal");
+const duplicateHexCodecs = workerFiles.filter((file) => file !== hexCodec &&
+  byteToHexPattern.test(readFileSync(file, "utf8")));
+assert.deepEqual(duplicateHexCodecs, [],
+  "Worker modules must use hex.js instead of duplicating byte-to-hex conversion");
+
 // ChatGPT's identity header and allowlist are interpreted only in the request
 // authentication boundary. Other modules may ask its exported helpers, but
 // must not read the raw identity header or allowlist.

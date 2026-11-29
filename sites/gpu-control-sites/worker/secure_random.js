@@ -1,4 +1,5 @@
 import { encodeBase64Url } from "./base64url.js";
+import { encodeHex } from "./hex.js";
 
 const MAX_RANDOM_BYTES = 65_536;
 
@@ -12,8 +13,7 @@ export function secureRandomBytes(byteLength) {
 
 /** Return cryptographically secure bytes in canonical lowercase hexadecimal. */
 export function secureRandomHex(byteLength) {
-  return [...secureRandomBytes(byteLength)]
-    .map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return encodeHex(secureRandomBytes(byteLength));
 }
 
 /** Return cryptographically secure bytes in unpadded RFC 4648 base64url. */

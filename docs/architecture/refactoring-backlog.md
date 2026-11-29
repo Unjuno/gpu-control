@@ -725,7 +725,9 @@ bounds before owner-selected runs consume authorization or monthly budget. See
   `worker/secure_random.js`; OAuth states, authorization challenges, provider
   nonces, idempotency keys, and AES-GCM IVs use that shared bounded contract.
   The Worker architecture check rejects direct `crypto.getRandomValues`
-  calls outside that owner module.
+  calls outside that owner module. Canonical byte-to-hex encoding is owned by
+  `worker/hex.js` and used for digests, HMACs, artifact IDs and random tokens;
+  the same architecture check rejects local byte-to-hex loops.
 
 **Progress (2026-11-28):** immutable training lane limits and MAP defaults now
 have one authority in `worker/training_policy.js`; owner-selected Modal runtime

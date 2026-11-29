@@ -1,6 +1,7 @@
 import { canonicalJson } from "./canonical_json.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
 import { secureRandomHex } from "./secure_random.js";
+import { encodeHex } from "./hex.js";
 
 const DELEGATION_TTL_SECONDS = 60;
 // The authenticated Modal adapter can cold-start in roughly the same window as
@@ -50,7 +51,7 @@ async function signature(payload, encodedKey) {
     "raw", decodeBase64(encodedKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const value = await crypto.subtle.sign(
     "HMAC", key, new TextEncoder().encode(canonical(payload)));
-  return [...new Uint8Array(value)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return encodeHex(new Uint8Array(value));
 }
 
 async function boundedJson(response) {

@@ -4299,3 +4299,21 @@ credential, budget, admission, deployment or experiment state was changed.
 **Remote validation:** committed as `e27fc7067334afeeebd117e42074a3854fef3316`
 and pushed to PR #72. Exact-head CI run 1146 and Project bridge run 942 both
 passed; PR #72 remained open and unmerged at the refresh.
+
+## 2026-11-29 — A7: normalize Worker byte-to-hex encoding
+
+**Finding:** lowercase byte-to-hex conversion was independently repeated by
+SHA-256 output, provider account HMAC, adapter request signatures, RunPod
+completion verification, training artifact IDs, and secure random token
+generation.
+
+**Change:** `worker/hex.js` now owns canonical byte-to-hex encoding and rejects
+non-byte inputs. All listed runtime callers use it, removing local conversion
+loops. The Worker architecture check fails if another runtime module embeds a
+byte-to-hex conversion, including numeric or quoted zero-padding forms.
+
+**Validation:** Sites test suite passes 253/253; the static Worker graph is
+acyclic across 88 runtime modules and has no unreachable module; random/hex
+ownership guards, registry freshness, Worker build, artifact validation, and
+`git diff --check` pass. No provider, account, credential, budget, admission,
+deployment or experiment state was changed.

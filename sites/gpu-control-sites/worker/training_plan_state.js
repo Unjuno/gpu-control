@@ -2,6 +2,7 @@ import { getTrainingAuthorization, supportsMcpTrainingSubmit, trainingAuthorizat
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
 import { ownerTrainingAdmissionEnabled } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
+import { encodeHex } from "./hex.js";
 
 export async function trainingPlanState(env, owner, runId, cancel = false, isConfigured = () => true) {
   const db = env.DB;
@@ -140,7 +141,7 @@ async function validArtifacts(value) {
         !Number.isInteger(item.size_bytes) || item.size_bytes < 1 || item.size_bytes > 256 * 1024 * 1024 ||
         !validDigest(item.sha256)) return false;
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(item.path));
-    const artifactId = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    const artifactId = encodeHex(new Uint8Array(digest));
     if (item.artifact_id !== artifactId) return false;
   }
   return true;

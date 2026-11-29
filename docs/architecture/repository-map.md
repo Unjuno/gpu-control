@@ -127,7 +127,9 @@ implementation in `worker/secure_random.js`. OAuth state, authorization
 challenges, provider nonces, idempotency keys, and AES-GCM IV generation use
 this module; callers choose the required entropy length explicitly. The
 architecture check rejects direct `crypto.getRandomValues` calls elsewhere in
-the Worker runtime.
+the Worker runtime. Canonical lowercase hex conversion is implemented once in
+`worker/hex.js` and used by the hash, signature, artifact, and random-token
+paths; the architecture check prevents local encoding copies.
 
 Python core plan, workload, capability, lifecycle, and result fingerprints use
 `src/gpu_control/canonical_json.py` as their single serialization/digest
