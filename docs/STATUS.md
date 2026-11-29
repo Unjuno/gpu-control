@@ -56,8 +56,9 @@
   Sites suite (265/265). Exact-head CI `46271176697`, Project bridge
   `46271176761`, and Sites provider runtime `46271176786` all pass.
   A83 source commit `c7dbfb5c330795356c9a09f9c080d6bec2b00821` passes the
-  full Sites suite (267/267), Worker build, and artifact validation. Its exact-
-  head CI, Project bridge, and Sites provider runtime checks are pending.
+  full Sites suite (267/267), Worker build, and artifact validation. Exact-head
+  checks pass: CI `46321750080`, Project bridge `46321750165`, and Sites
+  provider runtime `46321750091`.
   Previous source commit
   `64183011c14203808a0346437ce1252e04185ed3` also passed all seven checks:
   CI run `46253032189` (five jobs), Project bridge run `46253032085`, and
@@ -135,7 +136,9 @@
   size, cancellation, shape and public error contract. The architecture guard
   covers both call sites; duplicate-key rejection is not claimed. Local Sites
   validation passes 267/267 with a 91-module reachable acyclic Worker graph;
-  exact-head checks and batch review are pending.
+  exact-head CI `46321750080`, Project bridge `46321750165`, and Sites provider
+  runtime `46321750091` pass. A read-only independent Security Review found no
+  concrete issue in this batch; full-PR review remains outstanding.
   A70 exact-head checks pass: CI `46261842535`, Project bridge
   `46261842520`, and Sites provider runtime `46261842545`.
   Read-only independent reviews of A65 through A69 found no concrete
