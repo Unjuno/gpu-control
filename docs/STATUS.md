@@ -4,12 +4,12 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. At this status snapshot, GitHub reports head
-  `1e58f48dd5a39cd363d1a9ad284b7ba92fc389df`, mergeable, with review decision
+  `e3a6cdd379de96206c1d49263c0880b05efbac63`, mergeable, with review decision
   `REVIEW_REQUIRED`. The latest runtime source batch is A87
-  `f525e7d8e68d61167dc21a46698cb9993214102a`; A88 is a test-organization
-  change and A89 is a documentation-only status refresh. All seven required
-  exact-head checks passed at `1e58f48`. The following A90 batch changes
-  documentation only; its new exact-head checks must be read from GitHub.
+  `f525e7d8e68d61167dc21a46698cb9993214102a`; A88 and A91 are test-organization
+  changes, while A89/A90 are documentation-only. All seven required exact-head
+  checks passed at `e3a6cdd`; A91's pushed exact-head state must be read from
+  GitHub.
   GitHub remains authoritative for later head/check updates. Detailed
   architecture evidence lives in
   [`refactoring-progress.md`](architecture/refactoring-progress.md).
@@ -18,7 +18,9 @@
   exact-head checks. A88's three focused integration cases and full Sites
   suite pass (267/267); build and artifact validation pass. At A88's exact
   head, Project bridge and Sites provider runtime pass; CI is in progress as
-  of this refresh. Check GitHub for the latest state.
+  of the A88 refresh. A90's exact-head checks subsequently passed. A91's full
+  Sites suite passes locally (267/267) after test extraction; check GitHub for
+  the pushed head's exact status.
 - **Review:** GitHub reported zero submitted PR reviews and zero inline review
   threads at this refresh. A83's read-only independent Security Review found
   no concrete issue in that batch; it is not a full-PR review. Full-PR Security

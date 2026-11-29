@@ -52,6 +52,10 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A91 — Give prepare and execution MCP integration scenarios separate test
+  owners:** implemented in this test-only batch. The 12 scenarios formerly in
+  `experiment_tools.integration.test.js` now live in a prepare suite (8) and
+  an execution/authorization suite (4); all assertion blocks were preserved.
 - **A90 — Refresh the structural map from the current candidate:** implemented
   in this documentation batch. The map now distinguishes current graph
   measurements from dated historical evidence, lists the live source/test
@@ -893,12 +897,12 @@ acceptance.
 
 ### A8. Split test fixtures by contract and reuse domain builders
 
-- **Evidence:** Sites `index.test.js` measured 3,444 lines at source candidate
-  `615e039`; at head `ae2f1fc` it is 2,435 lines after contract, source,
-  authentication, and read-model route tests were extracted. It still combines
-  route, capability, provider,
-  cancellation, artifact and run-list integration concerns. Gateway
-  store/worker tests are also large. The suite has valuable runtime contracts.
+- **Evidence:** the former monolithic Sites `index.test.js` has been retired;
+  A88 separated owner-selected source selection and training authorization,
+  and A91 separated registered-plan preparation from submit/authorization
+  integration coverage. Remaining focused suites still group several related
+  lifecycle cases; Gateway store/worker tests are also large. Preserve the
+  valuable runtime contracts while splitting only along a useful test owner.
 - **Work:** partition tests by domain and lifecycle; extract only stable test
   builders. Preserve explicit failure cases and avoid generic fixture engines.
 - **Done when:** a contributor can run one domain's tests and understand its

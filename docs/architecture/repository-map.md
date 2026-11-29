@@ -10,7 +10,7 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Current structural snapshot at candidate `1e58f48` (2026-11-30):** the
+**Current structural snapshot at runtime candidate `1e58f48` (2026-11-30):** the
 reusable Python core graph contains 42 implementation modules and 158 explicit
 runtime import edges; the Gateway graph contains 41 modules and 105 edges; and
 the Sites Worker graph contains 92 modules and 355 edges, all acyclic under
@@ -302,8 +302,9 @@ These are investigation targets, not automatic deletion instructions.
    `worker/google_colab_lifecycle.js` (390 lines). Split only when a cohesive
    operation or policy can move behind an interface, not to satisfy a size
    threshold. Worker integration coverage has dedicated owner-selected source
-   (244 lines) and plan-authorization (366 lines) suites; the registration
-   entry file is now 39 lines. Other substantial modules are
+   (244 lines), plan-authorization (366 lines), prepare (233 lines), and
+   execution/authorization (130 lines) suites; the registration entry file is
+   39 lines. Other substantial modules are
    `gateway/gpu_gateway/store.py` (1,161 lines), Gateway `worker.py` (1,099),
    `modal/provider_adapter.py` (719), and `src/gpu_control/execution.py` (504).
    These are investigation targets, not automatic extraction instructions.
@@ -364,7 +365,9 @@ wc -l sites/gpu-control-sites/worker/index.js \
   sites/gpu-control-sites/worker/training_prepare.js sites/gpu-control-sites/worker/training_submit.js \
   sites/gpu-control-sites/worker/training_registration.integration.test.js \
   sites/gpu-control-sites/worker/owner_selected_training_source.integration.test.js \
-  sites/gpu-control-sites/worker/training_plan_authorization.integration.test.js
+  sites/gpu-control-sites/worker/training_plan_authorization.integration.test.js \
+  sites/gpu-control-sites/worker/experiment_prepare.integration.test.js \
+  sites/gpu-control-sites/worker/experiment_execution_tools.integration.test.js
 rg --files src/gpu_control gateway/gpu_gateway sites/gpu-control-sites/worker \
   sites/gpu-control-sites/modal
 ```

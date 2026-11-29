@@ -5,6 +5,28 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-30 — A91: split prepare and execution tool contract suites
+
+**Finding:** `experiment_tools.integration.test.js` mixed eight
+`experiment_prepare` cases with three `experiment_submit` authorization cases
+and one retired-Runner-route case. A contributor tracing fixed-plan defaults,
+source-artifact binding, validation and idempotency had to scan the same suite
+as the exact-plan authorization path.
+
+**Change:** moved the existing assertions into
+`experiment_prepare.integration.test.js` (8 cases) and
+`experiment_execution_tools.integration.test.js` (4 cases). Kept the shared
+Worker fixture and MCP call helper as the single test-support owners. Removed
+the mixed suite after migrating every test block without changing assertion
+content.
+
+**Validation:** compared all 12 extracted test blocks byte-for-byte with the
+blocks in the parent source and ran both new files (12/12 pass). The complete
+Sites command `npm test` passes 267/267 tests, the Worker graph guard passes
+for 92 acyclic/reachable modules, and registry freshness passes. No runtime,
+database migration, public MCP schema or provider behavior changed. Exact-head
+CI for the pushed test-only candidate is tracked separately in Project status.
+
 ## 2026-11-30 — A90: refresh the architecture map and close the dispatch audit
 
 **Finding:** the repository map's lead stated that the Python package-boundary
