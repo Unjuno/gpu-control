@@ -28,8 +28,10 @@
   Project bridge run 931. The A45 test-contract refactor is pushed in commit
   `3ca5111bacbaf1c6d0539687a8f58bf56a14373b`; its exact-head CI run
   46234665637 and Project bridge run 46234665634 pass. Read-only Security
-  Review found no actionable issue in that test-only batch. Local validation
-  passes 247 Worker tests,
+  Review found no actionable issue in that test-only batch. The follow-up
+  helper adoption is commit `4147ee5891285edaf64616b5166d1aa756ab33ad`, with
+  exact-head CI run 46235132007 and Project bridge run 46235132009 passed.
+  Local validation passes 247 Worker tests,
   42 focused owner-registration/MCP contract tests, the 86-module acyclic
   architecture check, Worker build, artifact validation, D1 forward migration
   replay, five operator-Skill tests, and `git diff --check`. GitHub has no submitted

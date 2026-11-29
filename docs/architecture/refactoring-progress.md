@@ -44,8 +44,9 @@ production code or runtime behavior changed.
 **Validation:** all 247 Sites Worker tests pass; D1 migration replay, the
 86-module acyclic architecture check, Worker build, artifact validation and
 `git diff --check` pass. Read-only Security Review found no actionable issue.
-Exact-head CI and push are pending. No provider, credential, budget, admission
-or deployment action was performed.
+Commit `4147ee5891285edaf64616b5166d1aa756ab33ad` is pushed to PR #72;
+exact-head CI run 46235132007 and Project bridge run 46235132009 both pass.
+No provider, credential, budget, admission or deployment action was performed.
 
 ## 2026-11-29 — A44: give Worker reachability one contract owner
 
