@@ -4806,3 +4806,25 @@ run `46253745341`, Project bridge run `46253745338`, and Sites provider runtime
 run `46253745339` all pass. ADR 0017 records that syntax validation is separate
 from authentication and other identifier domains. No provider, credential,
 budget, admission, or deployment state changed.
+
+## 2026-11-29 — A63: centralize lowercase hexadecimal syntax
+
+**Finding:** fixed-width lowercase-hex checks and regex fragments were repeated
+across Worker input validators, provider plans, artifact paths, signed
+identifiers, and MCP JSON Schemas. This duplicated encoding syntax even though
+the values represent different domain concepts.
+
+**Change:** `hex.js` now owns canonical lowercase-hex validation by byte length,
+regex fragments for byte/digit lengths, and anchored schema patterns. Runtime
+callers and schema definitions consume the shared syntax, while domain
+semantics and compound formats remain local. The architecture guard rejects
+copies of the lowercase-hex character class outside `hex.js`. ADR 0018 states
+the scope and limits of the shared rule.
+
+**Validation:** full Sites tests pass 260/260; the Worker graph is acyclic and
+reachable across 90 modules. D1 forward migration replay, Worker build,
+artifact validation, and `git diff --check` pass. Source commit
+`a73d8ce0a9e8373996de01569272d0e6635a16e0` is pushed to PR #72. Exact-head CI
+run `46255736318`, Project bridge run `46255736470`, and Sites provider runtime
+run `46255736324` all pass. No provider calls or external configuration
+changes occurred.

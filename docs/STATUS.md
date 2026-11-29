@@ -4,17 +4,17 @@
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
   open, unmerged, and targets `main`. The latest source commit is
-  `4785030e0fcbfeb906160cad932b21e478af3f70` on
-  `codex/training-cleanup-reconcile`. Its local Sites suite passes 258/258;
-  the Worker graph is acyclic and reachable across 90 modules, and build,
-  artifact validation, and `git diff --check` pass. Exact-source CI run
-  `46253745341`, Project bridge run `46253745338`, and Sites provider runtime
-  run `46253745339` all pass. Previous source commit
+  `a73d8ce0a9e8373996de01569272d0e6635a16e0` on
+  `codex/training-cleanup-reconcile`. Its local Sites suite passes 260/260;
+  the Worker graph is acyclic and reachable across 90 modules, and migration
+  replay, build, artifact validation, and `git diff --check` pass. Exact-head
+  CI run `46255736318`, Project bridge run `46255736470`, and Sites provider
+  runtime run `46255736324` all pass. Previous source commit
   `64183011c14203808a0346437ce1252e04185ed3` also passed all seven checks:
   CI run `46253032189` (five jobs), Project bridge run `46253032085`, and
   Sites provider runtime run `46253032072`.
   GitHub MCP access is authenticated for this source-repository work.
-- **Source validation:** the current candidate reports 258/258 Sites tests,
+- **Source validation:** the current candidate reports 260/260 Sites tests,
   a 90-module acyclic/reachable Worker graph, D1 migration replay, Worker
   build, and artifact validation passing. A56 centralizes Modal CPU source and
   image identity. A55 splits the former 1,873-line Worker integration file
@@ -25,8 +25,9 @@
   A58 centralizes Gateway digests, and A59 aligns Unicode object-key ordering
   for Worker/Modal signed bytes. A60 centralizes GitHub App configuration
   access; A61 centralizes provider adapter configuration status; A62 puts
-  authenticated Sites owner-ID syntax in one helper used by six callers. The
-  Codex Security diff scanner could not resolve the linked worktree and did not
+  authenticated Sites owner-ID syntax in one helper used by six callers; A63
+  centralizes lowercase-hex syntax and schema patterns. The Codex Security diff
+  scanner could not resolve the linked worktree and did not
   create a scan; independent review remains outstanding. Do not treat this as
   a no-findings security review.
 - **Product GitHub connection:** the authenticated read-only

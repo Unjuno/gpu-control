@@ -10,7 +10,7 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Measured at source commit `4785030` (2026-11-29):** the Sites Worker graph
+**Measured at source commit `a73d8ce` (2026-11-29):** the Sites Worker graph
 is acyclic across 90 runtime modules. `worker/index.js` is 143 lines and
 `worker/mcp_tool_dispatch.js` is 113 lines. The former 1,873-line
 `worker/index.test.js` integration suite is split by contract into
@@ -134,8 +134,12 @@ challenges, provider nonces, idempotency keys, and AES-GCM IV generation use
 this module; callers choose the required entropy length explicitly. The
 architecture check rejects direct `crypto.getRandomValues` calls elsewhere in
 the Worker runtime. Canonical lowercase hex conversion is implemented once in
-`worker/hex.js` and used by the hash, signature, artifact, and random-token
-paths; the architecture check prevents local encoding copies.
+`worker/hex.js` and used by hash, signature, artifact, random-token, validation,
+and MCP schema paths. It owns the lowercase hexadecimal alphabet, canonical
+byte-length validation, and reusable regex fragments/patterns. Domain modules
+retain the meaning and any compound structure of run IDs, commits, fingerprints,
+nonces, digests, cursors, and artifact keys. The architecture check prevents
+local copies of the lowercase-hex character syntax.
 
 Python core plan, workload, capability, lifecycle, and result fingerprints use
 `src/gpu_control/canonical_json.py` as their single serialization/digest

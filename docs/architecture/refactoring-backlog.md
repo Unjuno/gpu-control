@@ -330,6 +330,16 @@ acceptance.
   Project bridge `46253745338`, and Sites provider runtime `46253745339`. ADR
   0017 distinguishes syntax checking from authentication and other identifier
   domains.
+- **A63 — Give lowercase hexadecimal syntax one authority:** completed in
+  source commit `a73d8ce0a9e8373996de01569272d0e6635a16e0`. `hex.js` now owns
+  lowercase-hex validation, fixed byte-length fragments, and anchored schema
+  patterns. Runtime validators, composite-format regexes, and MCP schemas use
+  those helpers while retaining distinct meanings for run IDs, commits,
+  fingerprints, nonces, and digests. The architecture guard rejects copied
+  hex character classes. Full Sites tests pass 260/260, the reachable Worker
+  graph remains acyclic at 90 modules, and migration, build, artifact, and diff
+  checks pass. ADR 0018 records the boundary; exact-head remote checks are
+  pending.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations
