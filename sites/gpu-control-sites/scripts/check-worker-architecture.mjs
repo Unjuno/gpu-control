@@ -164,6 +164,12 @@ const ownerIdentityRuleCopies = workerFiles.filter((file) => file !== ownerIdent
 assert.deepEqual(ownerIdentityRuleCopies, [],
   "Sites owner ID syntax may only be defined by owner_identity.js");
 
+const lowercaseHexBoundary = join(workerRoot, "hex.js");
+const lowercaseHexPatternCopies = workerFiles.filter((file) => file !== lowercaseHexBoundary &&
+  readFileSync(file, "utf8").includes("[0-9a-f]"));
+assert.deepEqual(lowercaseHexPatternCopies, [],
+  "Lowercase-hex character syntax and byte-length patterns must come from hex.js");
+
 // Colab runtime and artifact bounds cross the plan, generated-code, retrieval,
 // and receipt-validation boundaries. Keep the numeric source in one module so
 // the remote runner and the control plane cannot silently drift apart.

@@ -6,6 +6,7 @@ import { canonicalJson } from "./canonical_json.js";
 import { validGoogleColabApprovedPlan, validGoogleColabPrepare } from "./google_colab_plan.js";
 import { validTrainingToolArguments } from "./training_input_contract.js";
 import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
+import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 
 // Keep the established import contract while training argument defaults live
 // beside the training tool validators.
@@ -33,7 +34,7 @@ export function validPlan(input, env) {
     Object.keys(input).sort().join(",") === "commit,idempotency_key,max_cost_usd,parameters,repository,runtime_seconds,workload" &&
     input.workload === WORKLOAD &&
     typeof input.repository === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(input.repository) &&
-    typeof input.commit === "string" && /^[0-9a-f]{40}$/.test(input.commit) &&
+    typeof input.commit === "string" && isLowercaseHex(input.commit, 20) &&
     modalCpu.image_digest !== null && input.repository === modalCpu.repository && input.commit === modalCpu.source_sha &&
     input.max_cost_usd === MODAL_SANDBOX_COST_CEILING_USD && Number.isInteger(input.runtime_seconds) && input.runtime_seconds >= 1 && input.runtime_seconds <= 30 &&
     input.parameters && !Array.isArray(input.parameters) && Object.keys(input.parameters).sort().join(",") === "max_new_tokens,prompt,seed" &&
@@ -58,7 +59,7 @@ export function validRegisteredZeroGpuPrepare(input) {
     ["workload_id", "idempotency_key,workload_id", "idempotency_key,source_run_id,workload_id", "source_run_id,workload_id"].includes(Object.keys(input).sort().join(",")) &&
     (input.idempotency_key === undefined || (typeof input.idempotency_key === "string" && /^[A-Za-z0-9_.:-]{8,128}$/.test(input.idempotency_key))) &&
     input.workload_id === ZERO_GPU_WORKLOAD &&
-    (input.source_run_id === undefined || (typeof input.source_run_id === "string" && /^[0-9a-f]{32}$/.test(input.source_run_id)));
+    (input.source_run_id === undefined || (typeof input.source_run_id === "string" && isLowercaseHex(input.source_run_id, 16)));
 }
 
 
@@ -90,13 +91,14 @@ export function validGatewayPrepare(input) {
   }
   if (input.workload !== ZERO_GPU_WORKLOAD || input.runtime_seconds < 1 || input.runtime_seconds > WORKLOADS.huggingface_evaluation.runtime_seconds ||
       Object.keys(input.parameters).sort().join(",") !== "artifact_path,artifact_repo_id,artifact_revision,artifact_sha256") return false;
-  if (input.source_run_id !== undefined && (typeof input.source_run_id !== "string" || !/^[0-9a-f]{32}$/.test(input.source_run_id))) return false;
+  if (input.source_run_id !== undefined && (typeof input.source_run_id !== "string" || !isLowercaseHex(input.source_run_id, 16))) return false;
   const parameters = input.parameters;
   return parameters.artifact_repo_id === WORKLOADS.huggingface_evaluation.artifact_repository &&
     /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(parameters.artifact_repo_id) &&
-    typeof parameters.artifact_revision === "string" && /^[0-9a-f]{40}$/.test(parameters.artifact_revision) &&
-    typeof parameters.artifact_path === "string" && /^runs\/[0-9a-f]{32}\/orbitune-output\.zip$/.test(parameters.artifact_path) &&
-    typeof parameters.artifact_sha256 === "string" && /^[0-9a-f]{64}$/.test(parameters.artifact_sha256);
+    typeof parameters.artifact_revision === "string" && isLowercaseHex(parameters.artifact_revision, 20) &&
+    typeof parameters.artifact_path === "string" &&
+      new RegExp(`^runs/${lowercaseHexFragment(16)}/orbitune-output\\.zip$`).test(parameters.artifact_path) &&
+    typeof parameters.artifact_sha256 === "string" && isLowercaseHex(parameters.artifact_sha256, 32);
 }
 
 export function validGatewayApprovedPlan(value) {
@@ -131,17 +133,17 @@ export function validToolArguments(name, args, env) {
   if (name === "experiment_prepare") return validGoogleColabPrepare(args) || validPlan(args, env) || validRunpodPrepare(args, env) ||
     validGatewayPrepare(args) || validRegisteredPrepare(args) || validRegisteredZeroGpuPrepare(args);
   if (name === "experiment_submit" && args.provider_approved_plan !== undefined) return Object.keys(args).sort().join(",") === "plan_fingerprint,provider_approved_plan,run_id" &&
-    typeof args.run_id === "string" && /^[0-9a-f]{32}$/.test(args.run_id) &&
-    typeof args.plan_fingerprint === "string" && /^[0-9a-f]{64}$/.test(args.plan_fingerprint) &&
+    typeof args.run_id === "string" && isLowercaseHex(args.run_id, 16) &&
+    typeof args.plan_fingerprint === "string" && isLowercaseHex(args.plan_fingerprint, 32) &&
     validProviderApprovedPlan(args.provider_approved_plan);
   if (name === "experiment_submit") return Object.keys(args).sort().join(",") === "approved_plan,plan_fingerprint,run_id" &&
-    typeof args.run_id === "string" && /^[0-9a-f]{32}$/.test(args.run_id) &&
-    typeof args.plan_fingerprint === "string" && /^[0-9a-f]{64}$/.test(args.plan_fingerprint) &&
+    typeof args.run_id === "string" && isLowercaseHex(args.run_id, 16) &&
+    typeof args.plan_fingerprint === "string" && isLowercaseHex(args.plan_fingerprint, 32) &&
     !!args.approved_plan && Object.keys(args.approved_plan).sort().join(",") ===
       "commit,control_function_cost_included,cpu_limit_physical_cores,estimated_sandbox_cost_usd,gpu_allowed,max_cost_usd,max_new_tokens,memory_limit_mib,prompt,repository,runtime_seconds,seed,workload" &&
     args.approved_plan.workload === WORKLOAD &&
     typeof args.approved_plan.repository === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(args.approved_plan.repository) &&
-    typeof args.approved_plan.commit === "string" && /^[0-9a-f]{40}$/.test(args.approved_plan.commit) &&
+    typeof args.approved_plan.commit === "string" && isLowercaseHex(args.approved_plan.commit, 20) &&
     typeof args.approved_plan.prompt === "string" && args.approved_plan.prompt.length >= 1 && args.approved_plan.prompt.length <= 128 &&
     Number.isSafeInteger(args.approved_plan.max_new_tokens) && args.approved_plan.max_new_tokens >= 1 && args.approved_plan.max_new_tokens <= 32 &&
     Number.isSafeInteger(args.approved_plan.seed) && args.approved_plan.seed >= 1 && args.approved_plan.seed <= 1000000 &&
@@ -152,8 +154,8 @@ export function validToolArguments(name, args, env) {
     args.approved_plan.memory_limit_mib === MODAL_SANDBOX_MEMORY_LIMIT_MIB &&
     args.approved_plan.gpu_allowed === false && args.approved_plan.control_function_cost_included === false;
   if (name === "experiment_provider_health") return Object.keys(args).sort().join(",") === "plan_fingerprint,run_id" &&
-    typeof args.run_id === "string" && /^[0-9a-f]{32}$/.test(args.run_id) &&
-    typeof args.plan_fingerprint === "string" && /^[0-9a-f]{64}$/.test(args.plan_fingerprint);
+    typeof args.run_id === "string" && isLowercaseHex(args.run_id, 16) &&
+    typeof args.plan_fingerprint === "string" && isLowercaseHex(args.plan_fingerprint, 32);
   if (["experiment_capabilities", "experiment_reconcile"].includes(name)) return Object.keys(args).length === 0;
   if (name === "experiment_list") return Object.keys(args).every((key) =>
       ["workload", "provider", "state", "limit", "cursor"].includes(key)) &&
@@ -161,11 +163,12 @@ export function validToolArguments(name, args, env) {
     (args.provider === undefined || [...PROVIDER_ROUTE_IDS, "retired_local_runner", "unknown"].includes(args.provider)) &&
     (args.state === undefined || ["prepared", "queued", "running", "succeeded", "failed", "cancelled", "expired", "uncertain"].includes(args.state)) &&
     (args.limit === undefined || (Number.isSafeInteger(args.limit) && args.limit >= 1 && args.limit <= 50)) &&
-    (args.cursor === undefined || (typeof args.cursor === "string" && /^[0-9]{1,12}:[0-9a-f]{32}$/.test(args.cursor)));
+    (args.cursor === undefined || (typeof args.cursor === "string" &&
+      new RegExp(`^[0-9]{1,12}:${lowercaseHexFragment(16)}$`).test(args.cursor)));
   if (["experiment_status", "experiment_result", "experiment_cancel"].includes(name)) return Object.keys(args).join(",") === "run_id" &&
-    typeof args.run_id === "string" && /^[0-9a-f]{32}$/.test(args.run_id);
+    typeof args.run_id === "string" && isLowercaseHex(args.run_id, 16);
   if (name === "experiment_artifact") return Object.keys(args).sort().join(",") === "artifact_id,max_bytes,offset,run_id" &&
-    typeof args.run_id === "string" && /^[0-9a-f]{32}$/.test(args.run_id) && typeof args.artifact_id === "string" &&
+    typeof args.run_id === "string" && isLowercaseHex(args.run_id, 16) && typeof args.artifact_id === "string" &&
     /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(args.artifact_id) && Number.isSafeInteger(args.offset) && args.offset >= 0 &&
     Number.isSafeInteger(args.max_bytes) && args.max_bytes >= 1 &&
     args.max_bytes <= MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES;

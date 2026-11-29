@@ -10,6 +10,7 @@ import { GOOGLE_COLAB_WORKLOAD } from "./google_colab_plan.js";
 import { googleColabRunTool } from "./google_colab_lifecycle.js";
 import { readGoogleColabArtifact } from "./google_colab_artifacts.js";
 import { modalGpuWorkloadAdmissionEnabled } from "./modal_gpu_policy.js";
+import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
 const ZERO_GPU_WORKLOAD = WORKLOADS.huggingface_evaluation.id;
@@ -44,7 +45,8 @@ export async function reserveModalGpuLease(env, { runId, fingerprint, now }) {
 
 export async function prepareDelegatedExperiment(env, owner, args, services) {
   const sourceRunId = args.workload === ZERO_GPU_WORKLOAD
-    ? (args.source_run_id || /^runs\/([0-9a-f]{32})\/orbitune-output\.zip$/.exec(args.parameters?.artifact_path || "")?.[1] || null)
+    ? (args.source_run_id || new RegExp(`^runs/(${lowercaseHexFragment(16)})/orbitune-output\\.zip$`)
+      .exec(args.parameters?.artifact_path || "")?.[1] || null)
     : null;
   const adapterArguments = { ...args };
   delete adapterArguments.source_run_id;
@@ -69,7 +71,7 @@ export async function prepareDelegatedExperiment(env, owner, args, services) {
   const plan = response?.approved_plan;
   const runId = state?.run_id;
   const fingerprint = state?.plan_fingerprint;
-  if (!/^[0-9a-f]{32}$/.test(runId || "") || !/^[0-9a-f]{64}$/.test(fingerprint || "") ||
+  if (!isLowercaseHex(runId || "", 16) || !isLowercaseHex(fingerprint || "", 32) ||
       !validGatewayApprovedPlan(plan) || plan.workload !== args.workload ||
       plan.repository !== args.repository || plan.source_sha !== args.commit) {
     throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");

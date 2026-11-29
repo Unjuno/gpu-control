@@ -1,7 +1,8 @@
+import { lowercaseHexFragment, lowercaseHexPattern } from "./hex.js";
 const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const SOURCE_SHA = /^[0-9a-f]{40}$/;
-const IMAGE_DIGEST = /^sha256:[0-9a-f]{64}$/;
-const IMAGE_FINGERPRINT = /^[0-9a-f]{64}$/;
+const SOURCE_SHA = new RegExp(lowercaseHexPattern(20));
+const IMAGE_DIGEST = new RegExp(`^sha256:${lowercaseHexFragment(32)}$`);
+const IMAGE_FINGERPRINT = new RegExp(lowercaseHexPattern(32));
 
 function normalizedString(value, pattern) {
   return typeof value === "string" && pattern.test(value) ? value : null;

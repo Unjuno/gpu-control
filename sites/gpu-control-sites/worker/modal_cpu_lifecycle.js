@@ -4,6 +4,7 @@ import { WORKLOADS } from "./workload_registry.js";
 import { modalPayload, modalRequest } from "./modal_http_client.js";
 import { persistRunResultArtifact, runArtifactBytes, RUN_ARTIFACT_MAX_BYTES } from "./run_artifacts.js";
 import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
+import { isLowercaseHex } from "./hex.js";
 
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 const STATUS_CHECK_WINDOW_SECONDS = 86400;
@@ -148,8 +149,8 @@ export async function synchronizeModalRun(env, runId, ownerId,
       metrics.max_new_tokens !== parameters.max_new_tokens || metrics.seed !== parameters.seed ||
       typeof metrics.generated_text !== "string" || new TextEncoder().encode(metrics.generated_text).byteLength > 1536 ||
       !Number.isInteger(metrics.generated_tokens) || metrics.generated_tokens < 1 || metrics.generated_tokens > metrics.max_new_tokens ||
-      !/^[0-9a-f]{64}$/.test(metrics.prompt_sha256 || "") ||
-      typeof result.checksum !== "string" || !/^[0-9a-f]{64}$/.test(result.checksum) ||
+      !isLowercaseHex(metrics.prompt_sha256 || "", 32) ||
+      typeof result.checksum !== "string" || !isLowercaseHex(result.checksum, 32) ||
       await sha256(canonical({ run_id: result.run_id, source_sha: result.source_sha, plan_fingerprint: result.plan_fingerprint, metrics })) !== result.checksum) {
     await env.DB.prepare(`UPDATE runs SET state='failed', failure_code='MODAL_RESULT_VALIDATION_FAILED', cleanup_state='confirmed', updated_at=?
       WHERE id=? AND owner_id=? AND state IN ('queued','running')`).bind(now, runId, ownerId).run();

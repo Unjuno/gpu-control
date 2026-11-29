@@ -2,6 +2,8 @@ import { callProviderAdapterTool, providerAdapterConfigurationStatus } from "./p
 import { readRunpodApiKey, readRunpodConfiguration } from "./runpod_configuration.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
 import { isValidOwnerId } from "./owner_identity.js";
+import { isLowercaseHex } from "./hex.js";
+
 import {
   RUNPOD_EXECUTION_TIMEOUT_SECONDS,
   RUNPOD_JOB_TTL_SECONDS,
@@ -115,7 +117,7 @@ export class RunpodV2Client {
     const operation = path.split("/")[3];
     const jobId = path.split("/")[4];
     if (this.jobRelay) {
-      if (!binding || !/^[0-9a-f]{32}$/.test(binding.runId || "") || !/^[0-9a-f]{64}$/.test(binding.planFingerprint || ""))
+      if (!binding || !isLowercaseHex(binding.runId || "", 16) || !isLowercaseHex(binding.planFingerprint || "", 32))
         throw new RunpodProviderError("RUNPOD_INVALID_EXECUTION_BINDING");
       return this.relayRequest({ operation, run_id: binding.runId, plan_fingerprint: binding.planFingerprint,
         ...(operation === "run" ? { body } : { job_id: jobId }) }, expectedStatus);
@@ -178,8 +180,8 @@ export class RunpodV2Client {
       validForSeconds: 300, source: "runpod-rest-v2-catalog" };
   }
   submitJob({ runId, planFingerprint, nonce, completionKeyB64, completionKeyId, sourceSha }) {
-    if (!/^[0-9a-f]{32}$/.test(runId) || !/^[0-9a-f]{64}$/.test(planFingerprint) || !/^[0-9a-f]{64}$/.test(nonce) ||
-        !/^(?:[A-Za-z0-9+/]{43}=)$/.test(completionKeyB64) || !/^[0-9a-f]{32}$/.test(completionKeyId) || !/^[0-9a-f]{40}$/.test(sourceSha))
+    if (!isLowercaseHex(runId, 16) || !isLowercaseHex(planFingerprint, 32) || !isLowercaseHex(nonce, 32) ||
+        !/^(?:[A-Za-z0-9+/]{43}=)$/.test(completionKeyB64) || !isLowercaseHex(completionKeyId, 16) || !isLowercaseHex(sourceSha, 20))
       throw new RunpodProviderError("RUNPOD_INVALID_EXECUTION_BINDING");
     return this.request(`/v2/${this.endpointId}/run`, { method: "POST", binding: { runId, planFingerprint }, body: { input: { schema_version: 1, run_id: runId,
       plan_fingerprint: planFingerprint, nonce, completion_key_b64: completionKeyB64, completion_key_id: completionKeyId,
@@ -189,7 +191,7 @@ export class RunpodV2Client {
   }
   async getSubmissionReceipt({ runId, planFingerprint }) {
     if (!this.jobRelay) return null;
-    if (!/^[0-9a-f]{32}$/.test(runId) || !/^[0-9a-f]{64}$/.test(planFingerprint))
+    if (!isLowercaseHex(runId, 16) || !isLowercaseHex(planFingerprint, 32))
       throw new RunpodProviderError("RUNPOD_INVALID_EXECUTION_BINDING");
     const value = await this.relayRequest({ operation: "receipt", run_id: runId, plan_fingerprint: planFingerprint });
     if (value.state === "pending" || value.state === "uncertain") return null;

@@ -1,6 +1,7 @@
 import { readPublicTrainingContract } from "./training_contract.js";
 import { ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { sha256Hex } from "./sha256.js";
+import { isLowercaseHex } from "./hex.js";
 
 /** Build the reviewed owner-selected Python plan for the Modal adapter. */
 export async function previewModalOwnerTrainingPlan(env, args, source, getSourceToken) {
@@ -24,7 +25,7 @@ export async function previewModalOwnerTrainingPlan(env, args, source, getSource
     human_summary: "このcommitは確認できましたが、GPU実行条件が揃っていません。",
     machine_state: inspected, next_allowed_actions: [],
     blocking_reason: contract.execution_blocking_reason };
-  if (typeof controlPlaneSha !== "string" || !/^[0-9a-f]{40}$/.test(controlPlaneSha)) {
+  if (typeof controlPlaneSha !== "string" || !isLowercaseHex(controlPlaneSha, 20)) {
     return { schema_version: 2, status: "blocked",
       human_summary: "現在のGPU Control commitをplanへ固定できません。",
       machine_state: inspected, next_allowed_actions: [],

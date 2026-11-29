@@ -8,6 +8,7 @@ import { sha256Hex } from "./sha256.js";
 import { googleColabAdmissionEnabled } from "./google_colab_policy.js";
 import { GOOGLE_COLAB_MAX_RUNTIME_SECONDS } from "./google_colab_execution_limits.js";
 import { secureRandomHex } from "./secure_random.js";
+import { isLowercaseHex } from "./hex.js";
 
 export const GOOGLE_COLAB_WORKLOAD = "owner-selected-colab-training-v1";
 const PLAN_TTL_SECONDS = 600;
@@ -19,7 +20,7 @@ export function validGoogleColabPrepare(input) {
       typeof input.repository !== "string") return false;
   try { parseTrainingSource(input.repository, input.commit ?? "0".repeat(40)); }
   catch { return false; }
-  if (input.commit !== undefined && !/^[0-9a-f]{40}$/.test(input.commit)) return false;
+  if (input.commit !== undefined && !isLowercaseHex(input.commit, 20)) return false;
   if (input.accelerator !== undefined && !["T4", "L4"].includes(input.accelerator)) return false;
   if (input.runtime_seconds !== undefined && (!Number.isSafeInteger(input.runtime_seconds) ||
       input.runtime_seconds < 1 || input.runtime_seconds > GOOGLE_COLAB_MAX_RUNTIME_SECONDS)) return false;
@@ -113,7 +114,7 @@ export async function prepareGoogleColabExperiment(env, owner, args, {
     .bind(owner, idempotencyKey).first();
   if (!existing) {
     const runId = makeId();
-    if (!/^[0-9a-f]{32}$/.test(runId || "")) throw new Error("GOOGLE_COLAB_PLAN_INVALID");
+    if (!isLowercaseHex(runId || "", 16)) throw new Error("GOOGLE_COLAB_PLAN_INVALID");
     await env.DB.prepare(`INSERT OR IGNORE INTO gateway_delegated_plans
       (id, owner_id, idempotency_key, fingerprint, workload, approved_plan_json, state, created_at, expires_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, 'prepared', ?, ?, ?)`)
@@ -149,9 +150,9 @@ export function validGoogleColabApprovedPlan(value) {
   if (!value || typeof value !== "object" || Array.isArray(value) || value.schema_version !== 2 ||
       value.workload !== GOOGLE_COLAB_WORKLOAD || value.provider !== "google_colab" ||
       typeof value.repository !== "string" || !/^[a-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(value.repository) ||
-      !/^[0-9a-f]{40}$/.test(value.source_sha || "") || value.manifest_path !== ".gpu-control/experiment.json" ||
-      !/^[0-9a-f]{64}$/.test(value.manifest_sha256 || "") ||
-      !/^[0-9a-f]{64}$/.test(value.dependencies_lock_sha256 || "") ||
+      !isLowercaseHex(value.source_sha || "", 20) || value.manifest_path !== ".gpu-control/experiment.json" ||
+      !isLowercaseHex(value.manifest_sha256 || "", 32) ||
+      !isLowercaseHex(value.dependencies_lock_sha256 || "", 32) ||
       !validateTrainingManifest(value.manifest) || !value.manifest.outputs.includes("metrics.json") ||
       !value.manifest.outputs.some((path) => /(^|\/)(checkpoint|checkpoints)(\/|$)/i.test(path)) ||
       !value.manifest.gpu_profiles.includes(value.runtime_spec?.accelerator) ||

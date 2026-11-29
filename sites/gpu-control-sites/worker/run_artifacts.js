@@ -1,9 +1,11 @@
 import { sha256Hex } from "./sha256.js";
 import { GOOGLE_COLAB_MAX_ARTIFACT_BYTES } from "./google_colab_execution_limits.js";
 import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.js";
+import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 
 const RUN_ARTIFACT_ID = "result-json-v1";
 const RUN_ARTIFACT_MAX_BYTES = 8 * 1024;
+const COLAB_ARTIFACT_KEY = new RegExp(`^colab/runs/${lowercaseHexFragment(16)}/${lowercaseHexFragment(32)}/artifact-[0-9]{2}$`);
 
 function base64(bytes) {
   let binary = "";
@@ -26,12 +28,12 @@ export function runArtifactBytes(resultJson) {
 export async function putVerifiedRunArtifactObject(env, { key, bytes, metadata }) {
   if (!env?.BUCKET || typeof env.BUCKET.put !== "function" || !(bytes instanceof Uint8Array) ||
       bytes.byteLength < 1 || bytes.byteLength > GOOGLE_COLAB_MAX_ARTIFACT_BYTES ||
-      typeof key !== "string" || !/^colab\/runs\/[0-9a-f]{32}\/[0-9a-f]{64}\/artifact-[0-9]{2}$/.test(key) ||
+      typeof key !== "string" || !COLAB_ARTIFACT_KEY.test(key) ||
       !metadata || typeof metadata !== "object" || Array.isArray(metadata) ||
-      !/^[0-9a-f]{32}$/.test(metadata.run_id || "") || typeof metadata.owner_id !== "string" ||
-      !/^[0-9a-f]{64}$/.test(metadata.plan_fingerprint || "") ||
+      !isLowercaseHex(metadata.run_id || "", 16) || typeof metadata.owner_id !== "string" ||
+      !isLowercaseHex(metadata.plan_fingerprint || "", 32) ||
       !/^artifact-[0-9]{2}$/.test(metadata.artifact_id || "") ||
-      !/^[0-9a-f]{64}$/.test(metadata.sha256 || "") || await sha256Hex(bytes) !== metadata.sha256) {
+      !isLowercaseHex(metadata.sha256 || "", 32) || await sha256Hex(bytes) !== metadata.sha256) {
     throw new Error("RUN_ARTIFACT_OBJECT_INVALID");
   }
   await env.BUCKET.put(key, bytes, { customMetadata: { run_id: metadata.run_id, owner_id: metadata.owner_id,
@@ -41,12 +43,12 @@ export async function putVerifiedRunArtifactObject(env, { key, bytes, metadata }
 /** Bounded chunk read with owner/plan metadata binding and a full-object checksum check. */
 export async function readVerifiedRunArtifactObjectChunk(env, { key, expected, offset, maxBytes }) {
   if (!env?.BUCKET || typeof env.BUCKET.get !== "function" ||
-      typeof key !== "string" || !/^colab\/runs\/[0-9a-f]{32}\/[0-9a-f]{64}\/artifact-[0-9]{2}$/.test(key) ||
+      typeof key !== "string" || !COLAB_ARTIFACT_KEY.test(key) ||
       !expected || typeof expected !== "object" || Array.isArray(expected) ||
       !Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(maxBytes) || maxBytes < 1 ||
       maxBytes > MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES ||
       !Number.isSafeInteger(expected.size_bytes) || expected.size_bytes < 1 ||
-      expected.size_bytes > GOOGLE_COLAB_MAX_ARTIFACT_BYTES || !/^[0-9a-f]{64}$/.test(expected.sha256 || "")) {
+      expected.size_bytes > GOOGLE_COLAB_MAX_ARTIFACT_BYTES || !isLowercaseHex(expected.sha256 || "", 32)) {
     throw new Error("RUN_ARTIFACT_OBJECT_INVALID");
   }
   const object = await env.BUCKET.get(key);
@@ -68,8 +70,8 @@ export async function readVerifiedRunArtifactObjectChunk(env, { key, expected, o
 
 export async function persistRunResultArtifact(env, { runId, ownerId, sourceSha, planFingerprint, resultJson, now }) {
   if (!env?.DB || !env?.BUCKET || typeof env.BUCKET.put !== "function" ||
-      !/^[0-9a-f]{32}$/.test(runId || "") || typeof ownerId !== "string" || ownerId.length < 1 || ownerId.length > 256 ||
-      !/^[0-9a-f]{40}$/.test(sourceSha || "") || !/^[0-9a-f]{64}$/.test(planFingerprint || "") ||
+      !isLowercaseHex(runId || "", 16) || typeof ownerId !== "string" || ownerId.length < 1 || ownerId.length > 256 ||
+      !isLowercaseHex(sourceSha || "", 20) || !isLowercaseHex(planFingerprint || "", 32) ||
       !Number.isSafeInteger(now)) throw new Error("RUN_ARTIFACT_STORAGE_UNAVAILABLE");
   const bytes = runArtifactBytes(resultJson);
   if (bytes.byteLength < 1 || bytes.byteLength > RUN_ARTIFACT_MAX_BYTES) throw new Error("RUN_ARTIFACT_TOO_LARGE");
@@ -108,7 +110,7 @@ export async function readRunResultArtifact(env, ownerId, args) {
     .bind(args.run_id, ownerId).first();
   if (!row) throw new Error("RUN_NOT_FOUND");
   if (row.state !== "succeeded" || typeof row.result_artifact_id !== "string" ||
-      typeof row.result_artifact_sha256 !== "string" || !/^[0-9a-f]{64}$/.test(row.result_artifact_sha256) ||
+      typeof row.result_artifact_sha256 !== "string" || !isLowercaseHex(row.result_artifact_sha256, 32) ||
       !Number.isSafeInteger(row.result_artifact_size) || row.result_artifact_size < 1 ||
       row.result_artifact_size > RUN_ARTIFACT_MAX_BYTES) {
     return { schema_version: 2, status: "blocked", human_summary: "Artifact is not ready for this run.",

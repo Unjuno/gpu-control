@@ -1,11 +1,12 @@
 import { providerAdapterConfigured } from "./provider_adapter_client.js";
+import { lowercaseHexFragment, lowercaseHexPattern } from "./hex.js";
 
 const ENDPOINT_ID_RE = /^[A-Za-z0-9_-]{4,128}$/;
-const IMAGE_DIGEST_RE = /^[a-z0-9][a-z0-9._/-]{0,199}@sha256:[0-9a-f]{64}$/;
+const IMAGE_DIGEST_RE = new RegExp(`^[a-z0-9][a-z0-9._/-]{0,199}@sha256:${lowercaseHexFragment(32)}$`);
 const GPU_ID_RE = /^[A-Za-z0-9 ._()+-]{3,128}$/;
 const PRICE_RE = /^(?:0|[1-9][0-9]?)\.[0-9]{6}$/;
 const GPU_POOL_RE = /^[A-Z0-9_]{3,64}$/;
-const SOURCE_SHA_RE = /^[0-9a-f]{40}$/;
+const SOURCE_SHA_RE = new RegExp(lowercaseHexPattern(20));
 
 function validApiKey(value) {
   return typeof value === "string" && value.length >= 20 && value.length <= 512 &&

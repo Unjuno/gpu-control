@@ -1,7 +1,8 @@
 import { secureRandomBytes } from "./secure_random.js";
+import { isLowercaseHex, lowercaseHexPattern } from "./hex.js";
 
-const HEX_32_RE = /^[0-9a-f]{32}$/;
-const HEX_64_RE = /^[0-9a-f]{64}$/;
+const HEX_32_RE = new RegExp(lowercaseHexPattern(16));
+const HEX_64_RE = new RegExp(lowercaseHexPattern(32));
 
 export class RunpodSecretError extends Error {
   constructor(code) {
@@ -37,7 +38,7 @@ async function encryptionKey(keyB64, usage) {
 }
 
 function aad({ runId, ownerId, planFingerprint, keyId }) {
-  if (!/^[0-9a-f]{32}$/.test(runId) || typeof ownerId !== "string" || ownerId.length < 1 || ownerId.length > 256 ||
+  if (!isLowercaseHex(runId, 16) || typeof ownerId !== "string" || ownerId.length < 1 || ownerId.length > 256 ||
       !HEX_64_RE.test(planFingerprint) || !HEX_32_RE.test(keyId)) {
     throw new RunpodSecretError("RUNPOD_SECRET_BINDING_INVALID");
   }

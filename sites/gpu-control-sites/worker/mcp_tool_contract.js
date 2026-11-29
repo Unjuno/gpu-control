@@ -3,6 +3,7 @@ import { RUNPOD_WORKLOAD } from "./runpod_plan.js";
 import { WORKLOADS, WORKLOAD_IDS } from "./workload_registry.js";
 import { PROVIDER_ROUTE_IDS } from "./provider_catalog.js";
 import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.js";
+import { lowercaseHexFragment, lowercaseHexPattern } from "./hex.js";
 
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
@@ -21,22 +22,22 @@ export const schemas = {
   github_repositories: { type: "object", properties: {}, additionalProperties: false },
   training_preview: {
     type: "object", properties: {
-      registration_id: { type: "string", pattern: "^[0-9a-f]{32}$" },
-      execution_spec_id: { type: "string", pattern: "^[0-9a-f]{32}$" },
+      registration_id: { type: "string", pattern: lowercaseHexPattern(16) },
+      execution_spec_id: { type: "string", pattern: lowercaseHexPattern(16) },
       repository: { type: "string", maxLength: 159 },
-      commit: { type: "string", pattern: "^[0-9a-f]{40}$" },
+      commit: { type: "string", pattern: lowercaseHexPattern(20) },
       runtime_seconds: { type: "integer", minimum: 120, maximum: 3000 },
       max_cost_microusd: { type: "integer", minimum: 1, maximum: OWNER_TRAINING_MAX_COST_MICROUSD },
     }, required: [], additionalProperties: false,
   },
   training_list: { type: "object", properties: {}, additionalProperties: false },
   training_inspect: { type: "object", properties: {
-    registration_id: { type: "string", pattern: "^[0-9a-f]{32}$" },
+    registration_id: { type: "string", pattern: lowercaseHexPattern(16) },
   }, required: ["registration_id"], additionalProperties: false },
   training_register: {
     type: "object", properties: {
       repository: { type: "string", maxLength: 159 },
-      commit: { type: "string", pattern: "^[0-9a-f]{40}$" },
+      commit: { type: "string", pattern: lowercaseHexPattern(20) },
       dataset: { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
       run_name: { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
       steps: { type: "integer", minimum: 1, maximum: 100000 },
@@ -44,18 +45,18 @@ export const schemas = {
   },
   experiment_capabilities: { type: "object", properties: {}, additionalProperties: false },
   experiment_provider_health: { type: "object", properties: {
-    run_id: { type: "string", pattern: "^[0-9a-f]{32}$" },
-    plan_fingerprint: { type: "string", pattern: "^[0-9a-f]{64}$" },
+    run_id: { type: "string", pattern: lowercaseHexPattern(16) },
+    plan_fingerprint: { type: "string", pattern: lowercaseHexPattern(32) },
   }, required: ["run_id", "plan_fingerprint"], additionalProperties: false },
   experiment_prepare: {
     type: "object",
     properties: {
       workload_id: { type: "string", enum: WORKLOAD_IDS, description: "Registered workload identifier. When provided alone, the server fills its pinned inputs. For a new prepare intent, the agent should also generate an idempotency_key and retain it for any retry after a lost response; never ask the user to create or remember this key." },
       provider: { type: "string", const: "google_colab", description: "Select Google Colab for an owner-selected public GitHub training repository. Provide repository; commit defaults to its current default branch and is pinned before execution. Optional accelerator is T4 or L4; runtime_seconds is capped at 360. The returned plan states that USD cost and Compute Unit balance cannot be verified by this API, no paid fallback or top-up is allowed, network egress is unrestricted, and the run-owned runtime will be deleted after result collection. This route is available through the same MCP tools to any compatible client." },
-      source_run_id: { type: "string", pattern: "^[0-9a-f]{32}$", description: "Optional owned, completed Kaggle run for ZeroGPU evaluation. Omit to select the latest eligible run." },
+      source_run_id: { type: "string", pattern: lowercaseHexPattern(16), description: "Optional owned, completed Kaggle run for ZeroGPU evaluation. Omit to select the latest eligible run." },
       accelerator: { type: "string", enum: ["T4", "L4"] },
       repository: { type: "string", pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
-      commit: { type: "string", pattern: "^[0-9a-f]{40}$" },
+      commit: { type: "string", pattern: lowercaseHexPattern(20) },
       workload: { type: "string", enum: WORKLOAD_IDS },
       parameters: {
         oneOf: [
@@ -67,9 +68,9 @@ export const schemas = {
           { type: "object", additionalProperties: false, properties: {}, maxProperties: 0 },
           { type: "object", additionalProperties: false, properties: {
             artifact_repo_id: { type: "string", pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
-            artifact_revision: { type: "string", pattern: "^[0-9a-f]{40}$" },
-            artifact_path: { type: "string", pattern: "^runs/[0-9a-f]{32}/orbitune-output\\.zip$" },
-            artifact_sha256: { type: "string", pattern: "^[0-9a-f]{64}$" },
+            artifact_revision: { type: "string", pattern: lowercaseHexPattern(20) },
+            artifact_path: { type: "string", pattern: `^runs/${lowercaseHexFragment(16)}/orbitune-output\\.zip$` },
+            artifact_sha256: { type: "string", pattern: lowercaseHexPattern(32) },
           }, required: ["artifact_repo_id", "artifact_revision", "artifact_path", "artifact_sha256"] },
         ],
       },
@@ -82,15 +83,15 @@ export const schemas = {
   },
   experiment_submit: {
     type: "object", properties: {
-      run_id: { type: "string", pattern: "^[0-9a-f]{32}$" },
-      plan_fingerprint: { type: "string", pattern: "^[0-9a-f]{64}$" },
+      run_id: { type: "string", pattern: lowercaseHexPattern(16) },
+      plan_fingerprint: { type: "string", pattern: lowercaseHexPattern(32) },
       positive_compute_units_attested: { type: "boolean", description: "For Google Colab only: set true only when the owner has explicitly confirmed that their Colab account currently has positive Compute Units and accepts that actual quota consumption is not visible or capped by GPU Control. This attestation is bound to this exact submit call; never infer it from subscription tier alone." },
       approved_plan: {
         type: "object", additionalProperties: false,
         properties: {
           workload: { type: "string", const: WORKLOAD },
           repository: { type: "string", pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
-          commit: { type: "string", pattern: "^[0-9a-f]{40}$" },
+          commit: { type: "string", pattern: lowercaseHexPattern(20) },
           prompt: { type: "string", minLength: 1, maxLength: 128 },
           max_new_tokens: { type: "integer", minimum: 1, maximum: 32 },
           seed: { type: "integer", minimum: 1, maximum: 1000000 },
@@ -118,23 +119,23 @@ export const schemas = {
     additionalProperties: false,
   },
   experiment_status: {
-    type: "object", properties: { run_id: { type: "string", pattern: "^[0-9a-f]{32}$" } },
+    type: "object", properties: { run_id: { type: "string", pattern: lowercaseHexPattern(16) } },
     required: ["run_id"], additionalProperties: false,
   },
   experiment_result: {
-    type: "object", properties: { run_id: { type: "string", pattern: "^[0-9a-f]{32}$" } },
+    type: "object", properties: { run_id: { type: "string", pattern: lowercaseHexPattern(16) } },
     required: ["run_id"], additionalProperties: false,
   },
   experiment_artifact: {
     type: "object", properties: {
-      run_id: { type: "string", pattern: "^[0-9a-f]{32}$" },
+      run_id: { type: "string", pattern: lowercaseHexPattern(16) },
       artifact_id: { type: "string", minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$" },
       offset: { type: "integer", minimum: 0 },
       max_bytes: { type: "integer", minimum: 1, maximum: MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES },
     }, required: ["run_id", "artifact_id", "offset", "max_bytes"], additionalProperties: false,
   },
   experiment_cancel: {
-    type: "object", properties: { run_id: { type: "string", pattern: "^[0-9a-f]{32}$" } },
+    type: "object", properties: { run_id: { type: "string", pattern: lowercaseHexPattern(16) } },
     required: ["run_id"], additionalProperties: false,
   },
   experiment_reconcile: { type: "object", properties: {}, additionalProperties: false },
@@ -143,7 +144,7 @@ export const schemas = {
     provider: { type: "string", enum: [...PROVIDER_ROUTE_IDS, "retired_local_runner", "unknown"] },
     state: { type: "string", enum: ["prepared", "queued", "running", "succeeded", "failed", "cancelled", "expired", "uncertain"] },
     limit: { type: "integer", minimum: 1, maximum: 50 },
-    cursor: { type: "string", pattern: "^[0-9]{1,12}:[0-9a-f]{32}$" },
+    cursor: { type: "string", pattern: `^[0-9]{1,12}:${lowercaseHexFragment(16)}$` },
   }, additionalProperties: false },
 };
 
@@ -166,8 +167,8 @@ schemas.training_prepare = {
 
 schemas.training_submit = {
   type: "object", properties: {
-    run_id: { type: "string", pattern: "^[0-9a-f]{32}$" },
-    plan_fingerprint: { type: "string", pattern: "^[0-9a-f]{64}$" },
+    run_id: { type: "string", pattern: lowercaseHexPattern(16) },
+    plan_fingerprint: { type: "string", pattern: lowercaseHexPattern(32) },
     approved_plan: { type: "object", additionalProperties: true, maxProperties: 32 },
   }, required: ["run_id", "plan_fingerprint", "approved_plan"], additionalProperties: false,
 };
@@ -181,7 +182,7 @@ schemas.training_checkpoint = {
 schemas.training_artifact = {
   type: "object", properties: {
     run_id: schemas.experiment_status.properties.run_id,
-    artifact_id: { type: "string", pattern: "^[0-9a-f]{64}$" },
+    artifact_id: { type: "string", pattern: lowercaseHexPattern(32) },
     offset: schemas.experiment_artifact.properties.offset,
     max_bytes: schemas.experiment_artifact.properties.max_bytes,
   }, required: ["run_id", "artifact_id", "offset", "max_bytes"], additionalProperties: false,

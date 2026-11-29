@@ -4,6 +4,7 @@ import { DEFAULT_MAP_EXECUTION, MAP_TRAINING_MAX_COST_MICROUSD, MAP_TRAINING_MAX
   MAP_TRAINING_WORKSPACE_USAGE_LIMIT_USD } from "./training_policy.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { trainingControlPlaneSha } from "./training_security_configuration.js";
+import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 
 const MAX_PRICING_AGE_SECONDS = 30 * 24 * 60 * 60;
 
@@ -57,7 +58,7 @@ export async function previewMapTrainingPlan(env, owner, args, source) {
     next_allowed_actions: [], blocking_reason: "TRAINING_BUDGET_TOO_HIGH" };
   const imageId = mapConfig.image_id;
   const imageIdentity = imageId || mapConfig.image_digest;
-  const imagePattern = imageId ? /^im-[A-Za-z0-9]{8,128}$/ : /^sha256:[0-9a-f]{64}$/;
+  const imagePattern = imageId ? /^im-[A-Za-z0-9]{8,128}$/ : new RegExp(`^sha256:${lowercaseHexFragment(32)}$`);
   // These values are set by the operator after reviewing the commit and building
   // the image. A registration alone never gives a commit execution authority.
   if (source.repository !== MAP_TRAINING_REPOSITORY ||
@@ -103,7 +104,7 @@ export async function previewMapTrainingPlan(env, owner, args, source) {
     machine_state: { ...machine, ...execution, account_evidence_valid: false, gpu_started: false },
     next_allowed_actions: [], blocking_reason: "MAP_TRAINING_ACCOUNT_EVIDENCE_REQUIRED" };
   const controlPlaneSha = trainingControlPlaneSha(env);
-  if (!/^[0-9a-f]{40}$/.test(controlPlaneSha || "")) return { schema_version: 2, status: "blocked",
+  if (!isLowercaseHex(controlPlaneSha || "", 20)) return { schema_version: 2, status: "blocked",
     human_summary: "学習planを現在のGPU Control commitへ固定できません。",
     machine_state: { ...machine, ...execution, ...(executionSpecId ? { execution_spec_id: executionSpecId } : {}) },
     next_allowed_actions: [], blocking_reason: "TRAINING_AUTHORIZATION_NOT_CONFIGURED" };

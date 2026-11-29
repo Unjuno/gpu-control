@@ -3,6 +3,7 @@ import { RUNPOD_WORKLOAD, RUNPOD_REPOSITORY, RUNPOD_RUNTIME_SECONDS } from "./ru
 import { WORKLOADS } from "./workload_registry.js";
 import { secureRandomHex } from "./secure_random.js";
 import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
+import { isLowercaseHex } from "./hex.js";
 
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
@@ -58,8 +59,8 @@ export async function resolveZeroGpuPrepare(env, owner, input) {
         item?.source_sha === source.source_sha &&
         item?.path_in_repo === `runs/${source.source_run_id}/orbitune-output.zip` &&
         typeof item?.repo_id === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(item.repo_id) &&
-        typeof item?.revision === "string" && /^[0-9a-f]{40}$/.test(item.revision) &&
-        typeof item?.sha256 === "string" && /^[0-9a-f]{64}$/.test(item.sha256));
+        typeof item?.revision === "string" && isLowercaseHex(item.revision, 20) &&
+        typeof item?.sha256 === "string" && isLowercaseHex(item.sha256, 32));
     if (reference) { selected = { source_run_id: source.source_run_id, reference }; break; }
   }
   if (!selected) return null;
@@ -96,7 +97,7 @@ export function registeredPrepareArguments(input, env) {
   }
   if (input.workload_id === RUNPOD_WORKLOAD) {
     const sourceSha = env[WORKLOADS.runpod_canary.source_sha_env];
-    if (typeof sourceSha !== "string" || !/^[0-9a-f]{40}$/.test(sourceSha)) return null;
+    if (typeof sourceSha !== "string" || !isLowercaseHex(sourceSha, 20)) return null;
     return { repository: RUNPOD_REPOSITORY, commit: sourceSha,
       workload: RUNPOD_WORKLOAD, parameters: {}, runtime_seconds: RUNPOD_RUNTIME_SECONDS,
       max_cost_usd: RUNPOD_PER_RUN_BUDGET_USD, idempotency_key: idempotencyKey };

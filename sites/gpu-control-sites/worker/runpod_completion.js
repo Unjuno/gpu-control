@@ -1,13 +1,13 @@
 import { canonicalJson } from "./canonical_json.js";
-import { encodeHex } from "./hex.js";
+import { encodeHex, lowercaseHexFragment, lowercaseHexPattern } from "./hex.js";
 import { sha256Hex } from "./sha256.js";
 
 const RESULT_MARKER = "GPU_CONTROL_RESULT_JSON_V1:";
 const COMPLETION_MARKER = "GPU_CONTROL_COMPLETION_JSON_V3:";
-const HEX_32 = /^[0-9a-f]{32}$/;
-const HEX_64 = /^[0-9a-f]{64}$/;
-const SOURCE_SHA = /^[0-9a-f]{40}$/;
-const IMAGE_DIGEST = /^sha256:[0-9a-f]{64}$/;
+const HEX_32 = new RegExp(lowercaseHexPattern(16));
+const HEX_64 = new RegExp(lowercaseHexPattern(32));
+const SOURCE_SHA = new RegExp(lowercaseHexPattern(20));
+const IMAGE_DIGEST = new RegExp(`^sha256:${lowercaseHexFragment(32)}$`);
 
 export class RunpodCompletionError extends Error {
   constructor(code) { super(code); this.name = "RunpodCompletionError"; this.code = code; }
@@ -59,7 +59,7 @@ export async function verifyRunpodCompletion(lines, completionKeyBytes, expected
       completionKeyBytes.length !== 32 || !expected || !HEX_32.test(expected.keyId) ||
       !HEX_64.test(expected.nonce) || !HEX_64.test(expected.planFingerprint) ||
       !SOURCE_SHA.test(expected.sourceSha) || !IMAGE_DIGEST.test(expected.imageDigest) ||
-      typeof expected.executionName !== "string" || !/^gpu-control-[0-9a-f]{12}$/.test(expected.executionName)) {
+      typeof expected.executionName !== "string" || !new RegExp(`^gpu-control-${lowercaseHexFragment(6)}$`).test(expected.executionName)) {
     throw new RunpodCompletionError("RUNPOD_COMPLETION_EXPECTATION_INVALID");
   }
   const resultMarker = decodeMarker(lines, RESULT_MARKER);

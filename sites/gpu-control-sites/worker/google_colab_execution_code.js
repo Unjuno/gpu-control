@@ -1,9 +1,11 @@
 import { parseTrainingSource } from "./training_source.js";
 import { validateTrainingManifest } from "./training_contract.js";
+import { isLowercaseHex } from "./hex.js";
+
 import { GOOGLE_COLAB_MAX_ARTIFACT_BYTES, GOOGLE_COLAB_MAX_RUNTIME_SECONDS,
   GOOGLE_COLAB_MAX_TOTAL_ARTIFACT_BYTES } from "./google_colab_execution_limits.js";
 
-function validRunId(value) { return typeof value === "string" && /^[0-9a-f]{32}$/.test(value); }
+function validRunId(value) { return typeof value === "string" && isLowercaseHex(value, 16); }
 
 /** Build deterministic, credential-free code for one immutable public source run. */
 export function buildGoogleColabExecutionCode({ runId, repository, commit, visibility, manifest, runtimeSeconds, accelerator }) {

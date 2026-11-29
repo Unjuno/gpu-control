@@ -6,6 +6,7 @@ import { sitesOwnerFromRequest, sitesPlatformIdentityPresent } from "./mcp_reque
 import { trainingControlPlaneSha } from "./training_security_configuration.js";
 import { readUrlEncodedFormRequest } from "./http_request_body.js";
 import { secureRandomHex } from "./secure_random.js";
+import { isLowercaseHex } from "./hex.js";
 
 export function createTrainingAuthorizationRoutes({ htmlPage, escapeHtml, sitePublicOrigin, authorizationUrl }) {
   function chatGPTSignInPath(returnTo) {
@@ -26,7 +27,7 @@ export function createTrainingAuthorizationRoutes({ htmlPage, escapeHtml, sitePu
     const url = new URL(request.url);
     const runId = url.searchParams.get("run_id") || "";
     const fingerprint = url.searchParams.get("plan_fingerprint") || "";
-    if (!/^[0-9a-f]{32}$/.test(runId) || !/^[0-9a-f]{64}$/.test(fingerprint)) return "/";
+    if (!isLowercaseHex(runId, 16) || !isLowercaseHex(fingerprint, 32)) return "/";
     const returnTo = new URL(url.pathname, sitePublicOrigin);
     returnTo.searchParams.set("run_id", runId);
     returnTo.searchParams.set("plan_fingerprint", fingerprint);
@@ -37,7 +38,7 @@ export function createTrainingAuthorizationRoutes({ htmlPage, escapeHtml, sitePu
     const url = new URL(request.url);
     const runId = url.searchParams.get("run_id") || "";
     const fingerprint = url.searchParams.get("plan_fingerprint") || "";
-    if (!/^[0-9a-f]{32}$/.test(runId) || !/^[0-9a-f]{64}$/.test(fingerprint)) {
+    if (!isLowercaseHex(runId, 16) || !isLowercaseHex(fingerprint, 32)) {
       return htmlPage("承認リンクが無効です", "<p>チャットで実験planをもう一度準備してください。</p>", 400);
     }
     const now = Math.floor(Date.now() / 1000);
@@ -94,7 +95,7 @@ export function createTrainingAuthorizationRoutes({ htmlPage, escapeHtml, sitePu
     const url = new URL(request.url);
     const runId = url.searchParams.get("run_id") || "";
     const fingerprint = url.searchParams.get("plan_fingerprint") || "";
-    if (!/^[0-9a-f]{32}$/.test(runId) || !/^[0-9a-f]{64}$/.test(fingerprint)) {
+    if (!isLowercaseHex(runId, 16) || !isLowercaseHex(fingerprint, 32)) {
       return htmlPage("承認リンクが無効です", "<p>チャットで学習計画を確認してください。</p>", 400);
     }
     const now = Math.floor(Date.now() / 1000);
@@ -138,7 +139,7 @@ export function createTrainingAuthorizationRoutes({ htmlPage, escapeHtml, sitePu
     if (!owner) return htmlPage("このアカウントは許可されていません", "<p>GPU Controlを許可したChatGPTアカウントで開いてください。</p>", 403);
     if (!env.DB) return htmlPage("データベースを利用できません", "<p>このSiteでは承認を記録できません。</p>", 503);
     const training = new URL(request.url).pathname === "/authorize-training";
-    if (training && !/^[0-9a-f]{40}$/.test(trainingControlPlaneSha(env) || "")) {
+    if (training && !isLowercaseHex(trainingControlPlaneSha(env) || "", 20)) {
       return htmlPage("学習の承認を受け付けていません", "<p>チャットで学習計画の状態を確認してください。</p>", 503);
     }
     if (request.method === "GET") {
@@ -164,8 +165,8 @@ export function createTrainingAuthorizationRoutes({ htmlPage, escapeHtml, sitePu
     const token = String(form.get("challenge") || "");
     if ([...form.keys()].sort().join(",") !== "challenge,confirm,plan_fingerprint,run_id" ||
         ["challenge", "confirm", "plan_fingerprint", "run_id"].some((key) => form.getAll(key).length !== 1) ||
-        form.get("confirm") !== "yes" || !/^[0-9a-f]{32}$/.test(runId) ||
-        !/^[0-9a-f]{64}$/.test(fingerprint) || !/^[0-9a-f]{64}$/.test(token)) {
+        form.get("confirm") !== "yes" || !isLowercaseHex(runId, 16) ||
+        !isLowercaseHex(fingerprint, 32) || !isLowercaseHex(token, 32)) {
       return htmlPage("承認内容が不完全です", "<p>チャットから承認リンクを開き直してください。</p>", 400);
     }
     const now = Math.floor(Date.now() / 1000);

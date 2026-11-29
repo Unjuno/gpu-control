@@ -3,6 +3,7 @@ import { readBoundedResponseBytes } from "./http_response_body.js";
 import { decodeBase64Url, encodeBase64Url } from "./base64url.js";
 import { secureRandomBase64Url, secureRandomBytes, secureRandomHex } from "./secure_random.js";
 import { isValidOwnerId } from "./owner_identity.js";
+import { isLowercaseHex } from "./hex.js";
 
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -76,7 +77,7 @@ async function decryptRefreshToken(env, row) {
 }
 
 function colabOperationAad(owner, runId, fingerprint) {
-  if (!isValidOwnerId(owner) || !/^[0-9a-f]{32}$/.test(runId || "") || !/^[0-9a-f]{64}$/.test(fingerprint || "")) {
+  if (!isValidOwnerId(owner) || !isLowercaseHex(runId || "", 16) || !isLowercaseHex(fingerprint || "", 32)) {
     throw new Error("GOOGLE_COLAB_OPERATION_INVALID");
   }
   return utf8(`gpu-control:colab-operation:v1:${owner}:${runId}:${fingerprint}`);

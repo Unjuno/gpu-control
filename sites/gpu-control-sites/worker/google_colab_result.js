@@ -1,4 +1,6 @@
 import { GOOGLE_COLAB_MAX_FILE_BYTES } from "./google_colab_runtime_files.js";
+import { isLowercaseHex } from "./hex.js";
+
 import { GOOGLE_COLAB_MAX_ARTIFACT_COUNT, GOOGLE_COLAB_MAX_RECEIPT_BYTES,
   GOOGLE_COLAB_MAX_TOTAL_ARTIFACT_BYTES } from "./google_colab_execution_limits.js";
 
@@ -33,7 +35,7 @@ export function parseGoogleColabExecutionReceipt(stdout, expected) {
         typeof artifact.path !== "string" || !expected.outputs?.includes(artifact.path) || seen.has(artifact.path) ||
         !Number.isSafeInteger(artifact.size_bytes) || artifact.size_bytes < 1 ||
         artifact.size_bytes > GOOGLE_COLAB_MAX_FILE_BYTES ||
-        typeof artifact.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(artifact.sha256)) {
+        typeof artifact.sha256 !== "string" || !isLowercaseHex(artifact.sha256, 32)) {
       throw new Error("GOOGLE_COLAB_EXECUTION_RESULT_INVALID");
     }
     seen.add(artifact.path);

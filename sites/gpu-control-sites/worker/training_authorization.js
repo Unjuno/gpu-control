@@ -1,6 +1,7 @@
 import { sha256Hex } from "./sha256.js";
 import { isValidOwnerId } from "./owner_identity.js";
 import { secureRandomHex } from "./secure_random.js";
+import { isLowercaseHex } from "./hex.js";
 
 const CHALLENGE_TTL_SECONDS = 600;
 const MCP_CONFIRMABLE_EXECUTION_KINDS = new Set(["owner_selected_python", "map_training"]);
@@ -38,7 +39,7 @@ export async function confirmTrainingChallenge(db, owner, runId, fingerprint, co
     WHERE p.id=? AND p.owner_id=? AND p.fingerprint=? AND p.expires_at>?
       AND p.cancelled_at IS NULL AND p.dispatch_claimed_at IS NULL`)
     .bind(runId, owner, fingerprint, now).first();
-  if (!plan || typeof controlPlaneSha !== "string" || !/^[0-9a-f]{40}$/.test(controlPlaneSha)) return false;
+  if (!plan || typeof controlPlaneSha !== "string" || !isLowercaseHex(controlPlaneSha, 20)) return false;
   let execution;
   try { execution = JSON.parse(plan.plan_json); } catch { return false; }
   const authorizationId = secureRandomHex(16);
@@ -71,8 +72,8 @@ export async function confirmTrainingChallenge(db, owner, runId, fingerprint, co
 // it is part of the append-only migration contract; it applies to all MCP clients.
 export async function authorizeTrainingMcpSubmit(db, owner, runId, fingerprint, controlPlaneSha, now) {
   if (!isValidOwnerId(owner) ||
-      !/^[0-9a-f]{32}$/.test(runId || "") || !/^[0-9a-f]{64}$/.test(fingerprint || "") ||
-      !/^[0-9a-f]{40}$/.test(controlPlaneSha || "") || !Number.isSafeInteger(now)) return false;
+      !isLowercaseHex(runId || "", 16) || !isLowercaseHex(fingerprint || "", 32) ||
+      !isLowercaseHex(controlPlaneSha || "", 20) || !Number.isSafeInteger(now)) return false;
   const challenge = secureRandomHex(32);
   const authorizationId = secureRandomHex(16);
   const authorizationReference = secureRandomHex(32);

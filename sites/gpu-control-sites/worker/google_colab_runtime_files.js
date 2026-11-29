@@ -2,6 +2,7 @@ import { readBoundedResponseBytes } from "./http_response_body.js";
 import { validGoogleColabRuntime } from "./google_colab_mcp_contract.js";
 import { sha256Hex } from "./sha256.js";
 import { GOOGLE_COLAB_MAX_ARTIFACT_BYTES } from "./google_colab_execution_limits.js";
+import { isLowercaseHex } from "./hex.js";
 
 export const GOOGLE_COLAB_MAX_FILE_BYTES = GOOGLE_COLAB_MAX_ARTIFACT_BYTES;
 const FILE_TIMEOUT_MS = 30_000;
@@ -28,7 +29,7 @@ export async function readGoogleColabRuntimeFile(runtime, artifact, options = {}
   if (!artifact || typeof artifact !== "object" || Array.isArray(artifact) ||
       !validRelativePath(artifact.path) || !Number.isSafeInteger(artifact.size_bytes) ||
       artifact.size_bytes < 1 || artifact.size_bytes > GOOGLE_COLAB_MAX_FILE_BYTES ||
-      typeof artifact.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(artifact.sha256)) {
+      typeof artifact.sha256 !== "string" || !isLowercaseHex(artifact.sha256, 32)) {
     throw new Error("GOOGLE_COLAB_ARTIFACT_INVALID");
   }
   const url = runtimeFileUrl(runtime, artifact.path);

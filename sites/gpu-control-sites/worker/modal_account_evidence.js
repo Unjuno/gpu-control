@@ -1,5 +1,6 @@
 import { canonicalJson as canonical } from "./canonical_json.js";
 import { sha256Hex as sha256 } from "./sha256.js";
+import { isLowercaseHex } from "./hex.js";
 
 const PRICE_SOURCE = "https://modal.com/pricing";
 const EVIDENCE_KEYS = ["charges_usd", "credits_used_usd", "environment", "evidence_id", "expires_at",
@@ -31,7 +32,7 @@ export async function readModalGpuAccountEvidence(env, {
       Object.keys(evidence).sort().join(",") !== EVIDENCE_KEYS.join(",") || evidence.schema_version !== 1 ||
       evidence.workspace !== "unjuno" || evidence.environment !== "main" ||
       evidence.usage_limit_usd !== usageLimitUsd || evidence.gpu !== gpu || evidence.price_source !== PRICE_SOURCE ||
-      typeof evidence.evidence_id !== "string" || !/^[0-9a-f]{64}$/.test(evidence.evidence_id) ||
+      typeof evidence.evidence_id !== "string" || !isLowercaseHex(evidence.evidence_id, 32) ||
       typeof evidence.credits_used_usd !== "string" || typeof evidence.charges_usd !== "string" ||
       typeof evidence.hourly_price_usd !== "string" ||
       !/^0\.[0-9]{6}$/.test(evidence.hourly_price_usd) ||

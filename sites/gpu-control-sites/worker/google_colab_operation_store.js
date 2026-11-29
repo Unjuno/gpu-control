@@ -1,5 +1,7 @@
 import { canonicalJson } from "./canonical_json.js";
 import { isValidOwnerId } from "./owner_identity.js";
+import { lowercaseHexDigitsFragment } from "./hex.js";
+import { isLowercaseHex } from "./hex.js";
 
 const STATES = new Set(["runtime_create_pending", "runtime_ready", "session_create_pending",
   "execution_pending", "execution_complete", "cleanup_pending", "terminal"]);
@@ -12,14 +14,15 @@ const TRANSITIONS = {
   cleanup_pending: new Set(["cleanup_pending", "terminal"]),
   terminal: new Set(),
 };
+const UUID_V4_RE = new RegExp(`^${lowercaseHexDigitsFragment(8)}-${lowercaseHexDigitsFragment(4)}-4${lowercaseHexDigitsFragment(3)}-[89ab]${lowercaseHexDigitsFragment(3)}-${lowercaseHexDigitsFragment(12)}$`, "i");
 
 function validIdentity(owner, runId, fingerprint) {
   return isValidOwnerId(owner) &&
-    /^[0-9a-f]{32}$/.test(runId || "") && /^[0-9a-f]{64}$/.test(fingerprint || "");
+    isLowercaseHex(runId || "", 16) && isLowercaseHex(fingerprint || "", 32);
 }
 
 function validUuid(value) {
-  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+  return typeof value === "string" && UUID_V4_RE.test(value);
 }
 
 /** Create the durable operation before the idempotent Google create_runtime call. */
@@ -64,14 +67,14 @@ export async function transitionGoogleColabOperation(db, input) {
   if (patch.execution_id !== undefined && !validUuid(patch.execution_id)) throw new Error("GOOGLE_COLAB_OPERATION_INVALID");
   if (patch.runtime_name !== undefined && !/^runtimes\/[a-z][a-z0-9-]{0,62}$/.test(patch.runtime_name)) throw new Error("GOOGLE_COLAB_OPERATION_INVALID");
   if (patch.session_name !== undefined && !/^runtimes\/[a-z][a-z0-9-]{0,62}\/sessions\/[a-z][a-z0-9-]{0,62}$/.test(patch.session_name)) throw new Error("GOOGLE_COLAB_OPERATION_INVALID");
-  if (patch.execution_code_sha256 !== undefined && !/^[0-9a-f]{64}$/.test(patch.execution_code_sha256)) throw new Error("GOOGLE_COLAB_OPERATION_INVALID");
+  if (patch.execution_code_sha256 !== undefined && !isLowercaseHex(patch.execution_code_sha256, 32)) throw new Error("GOOGLE_COLAB_OPERATION_INVALID");
   if (patch.execution_result_json !== undefined) {
     const encoded = canonicalJson(patch.execution_result_json);
     if (new TextEncoder().encode(encoded).byteLength > 64 * 1024) throw new Error("GOOGLE_COLAB_OPERATION_RESULT_TOO_LARGE");
     patch.execution_result_json = encoded;
   }
   if (toState === "execution_pending" &&
-      (!validUuid(patch.execution_id) || !/^[0-9a-f]{64}$/.test(patch.execution_code_sha256 || ""))) {
+      (!validUuid(patch.execution_id) || !isLowercaseHex(patch.execution_code_sha256 || "", 32))) {
     throw new Error("GOOGLE_COLAB_OPERATION_INVALID");
   }
   if (fromState === "execution_pending" && toState === "execution_pending") {

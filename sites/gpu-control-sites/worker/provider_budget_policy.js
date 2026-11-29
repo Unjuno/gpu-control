@@ -1,4 +1,5 @@
 import { FREE_PROVIDER_BUDGET_IDS, PROVIDER_BUDGET_IDS, PROVIDERS, PROVIDER_ROUTES } from "./provider_catalog.js";
+import { isLowercaseHex } from "./hex.js";
 
 const BUDGET_PROVIDERS = PROVIDER_BUDGET_IDS;
 const MODAL_COMPUTE_RESERVATION_SOURCES = new Set([
@@ -169,8 +170,8 @@ export function assessModalTrainingBudget(policy, {
 export function prepareModalComputeBudgetReservation(db, {
   runId, source, fingerprint, periodKey, requestedMicrousd, now, requireGpuAdmission = false,
 }) {
-  if (!db || typeof db.prepare !== "function" || !/^[0-9a-f]{32}$/.test(runId || "") ||
-      !MODAL_COMPUTE_RESERVATION_SOURCES.has(source) || !/^[0-9a-f]{64}$/.test(fingerprint || "") ||
+  if (!db || typeof db.prepare !== "function" || !isLowercaseHex(runId || "", 16) ||
+      !MODAL_COMPUTE_RESERVATION_SOURCES.has(source) || !isLowercaseHex(fingerprint || "", 32) ||
       !/^\d{4}-\d{2}$/.test(periodKey || "") || !Number.isSafeInteger(requestedMicrousd) ||
       requestedMicrousd < 1 || !Number.isSafeInteger(now) || now < 0) {
     throw new TypeError("invalid_modal_compute_budget_reservation");

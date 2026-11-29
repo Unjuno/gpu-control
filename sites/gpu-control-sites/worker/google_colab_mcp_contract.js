@@ -1,4 +1,6 @@
-const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+import { lowercaseHexDigitsFragment } from "./hex.js";
+
+const UUID_V4 = new RegExp(`^${lowercaseHexDigitsFragment(8)}-${lowercaseHexDigitsFragment(4)}-4${lowercaseHexDigitsFragment(3)}-[89ab]${lowercaseHexDigitsFragment(3)}-${lowercaseHexDigitsFragment(12)}$`, "i");
 const RESOURCE_ID = "[a-z][a-z0-9-]{0,62}";
 const RUNTIME_NAME = new RegExp(`^runtimes/${RESOURCE_ID}$`);
 const SESSION_NAME = new RegExp(`^runtimes/${RESOURCE_ID}/sessions/${RESOURCE_ID}$`);
