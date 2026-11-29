@@ -8,14 +8,15 @@
   visibility must not grant MCP execution authority.
 - **GitHub source:** PR #70 is merged into `main` at
   `7c4ea0b0649c8b87ab0b92b6dc5eb528f84726cb`. PR #73 was squash-merged into
-  the PR #72 branch. PR #72 is open against `main` at exact head
-  `32955b4c4ab9e0eacd49fc9c0c43596e365bb570`, containing the RunPod
-  cancellation/cleanup correction, authoritative provider-budget capability
-  projection, and the GitHub setup blocker guidance. Exact-head CI run 1127 and
-  Project bridge run 923 passed. Local validation passes 247 Worker tests,
+  the PR #72 branch. PR #72 is open against `main`. Its RunPod cancellation,
+  budget-projection, and GitHub setup guidance source batch is commit
+  `32955b4c4ab9e0eacd49fc9c0c43596e365bb570`; exact-head CI run 1127 and
+  Project bridge run 923 passed. A subsequent docs-only status refresh is
+  commit `ba8dccc1643775eebe77ba251fc6fe074e72c570`; its exact-head CI run 1128
+  and Project bridge run 924 passed. Local validation passes 247 Worker tests,
   42 focused owner-registration/MCP contract tests, the 86-module acyclic
-  architecture check, Worker build, artifact validation, D1 forward migration replay,
-  five operator-Skill tests, and `git diff --check`. GitHub has no submitted
+  architecture check, Worker build, artifact validation, D1 forward migration
+  replay, five operator-Skill tests, and `git diff --check`. GitHub has no submitted
   reviews for PR #72. Protected `main` requires approval from someone other
   than the latest pusher; the previous merge attempt was rejected. The latest
   RunPod, capability, and GitHub setup changes have not received an exact-head

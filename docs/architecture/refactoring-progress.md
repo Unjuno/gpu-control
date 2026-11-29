@@ -28,9 +28,11 @@ artifact validation pass, and `git diff --check` passes. Tests cover absent App
 configuration and partial App-only configuration. No credentials, hosted
 settings, provider state, deployment, or experiment changed.
 
-**Release boundary:** pushed in PR #72 at
+**Release boundary:** pushed in PR #72 as source commit
 `32955b4c4ab9e0eacd49fc9c0c43596e365bb570`; exact-head CI run 1127 and Project
-bridge run 923 pass. No exact-head independent security review is submitted,
+bridge run 923 pass. The subsequent docs-only status refresh is commit
+`ba8dccc1643775eebe77ba251fc6fe074e72c570`; exact-head CI run 1128 and Project
+bridge run 924 pass. No exact-head independent security review is submitted,
 and the source is not deployed. The live Site still reports
 `GITHUB_APP_NOT_CONFIGURED`; this contract fix does not configure the GitHub
 App or create GitHub credentials.
