@@ -319,6 +319,14 @@ acceptance.
   `64183011c14203808a0346437ce1252e04185ed3` passes all seven required jobs:
   CI run `46253032189`, Project bridge `46253032085`, and Sites provider
   runtime `46253032072`.
+- **A62 — Give authenticated Sites owner IDs one syntax rule:** completed in
+  source. GitHub connection, Colab connection and operation storage, training
+  authorization, RunPod relay and the adapter client now consume
+  `owner_identity.js`; the previous identical predicate existed in six
+  implementations. Two focused tests lock accepted and rejected boundaries,
+  and the architecture guard prevents copies. The full Sites suite passes
+  258/258 and the acyclic/reachable Worker graph has 90 modules. Exact-head CI
+  is pending.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations

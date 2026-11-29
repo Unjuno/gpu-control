@@ -4782,3 +4782,24 @@ across 89 runtime modules. No provider calls or external configuration changes.
 CI run `46253032189` (Python 3.11/3.12/3.13, Sites Worker and D1 contract,
 Trusted reference container), Project bridge run `46253032085`, and Sites
 provider runtime run `46253032072`.
+
+## 2026-11-29 — A62: give authenticated Sites owner IDs one syntax rule
+
+**Finding:** the exact same owner-ID syntax predicate was implemented in six
+places: GitHub App connection, Google Colab connection and operation storage,
+training authorization, RunPod owner validation, and provider-adapter signing.
+Any format change could make a valid authenticated subject work in one route
+but fail in another.
+
+**Change:** added `owner_identity.js` as the canonical syntax check and changed
+all six consumers to call it. Existing caller-specific errors and return
+behavior are preserved. Focused tests cover valid alphabet/bounds and invalid
+or unsafe identities; the architecture check rejects duplicate regex copies.
+The repository map now distinguishes syntax validation from caller
+authentication.
+
+**Validation:** full Sites suite passes 258/258; the Worker graph is acyclic
+and reachable across 90 runtime modules; build, artifact validation, and
+`git diff --check` pass. Source commit `4785030` is pushed to PR #72; exact-head
+CI is pending. No provider, credential, budget, admission, or deployment state
+changed.

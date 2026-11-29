@@ -4,15 +4,15 @@
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
   open, unmerged, and targets `main`. The latest source commit is
-  `64183011c14203808a0346437ce1252e04185ed3` on
-  `codex/training-cleanup-reconcile`. All seven exact-source checks pass: CI
-  run `46253032189` (five jobs), Project bridge run `46253032085`, and Sites
-  provider runtime run `46253032072`. The current source batch has 256/256
-  local Sites tests passing; its Worker build and artifact validation also
-  pass. A later documentation-only head is being checked separately.
+  `4785030` on `codex/training-cleanup-reconcile`. Its local Sites suite passes
+  258/258; the Worker graph is acyclic and reachable across 90 modules, and
+  build, artifact validation, and `git diff --check` pass. Exact-head GitHub
+  checks are pending. Previous source commit `64183011c14203808a0346437ce1252e04185ed3`
+  passed all seven checks: CI run `46253032189` (five jobs), Project bridge
+  run `46253032085`, and Sites provider runtime run `46253032072`.
   GitHub MCP access is authenticated for this source-repository work.
-- **Source validation:** the current candidate reports 256/256 Sites tests,
-  an 89-module acyclic/reachable Worker graph, D1 migration replay, Worker
+- **Source validation:** the current candidate reports 258/258 Sites tests,
+  a 90-module acyclic/reachable Worker graph, D1 migration replay, Worker
   build, and artifact validation passing. A56 centralizes Modal CPU source and
   image identity. A55 splits the former 1,873-line Worker integration file
   into five contract suites without changing runtime behavior. Recent batches
@@ -20,12 +20,12 @@
   and enforce a single owner for direct SQLite setup.
 - **Architecture review:** A57 consolidates signed Gateway envelope encoding,
   A58 centralizes Gateway digests, and A59 aligns Unicode object-key ordering
-  for Worker/Modal signed bytes. A59 adds code-point ordering vectors and
-  preserves Python core's existing fingerprint escaping. The source commit's
-  255 Sites tests, focused Python/Modal tests, and all three exact-head GitHub
-  workflows pass. The Codex Security diff scanner could not resolve the linked
-  worktree and did not create a scan; independent review remains outstanding.
-  Do not treat this as a no-findings security review.
+  for Worker/Modal signed bytes. A60 centralizes GitHub App configuration
+  access; A61 centralizes provider adapter configuration status; A62 puts
+  authenticated Sites owner-ID syntax in one helper used by six callers. The
+  Codex Security diff scanner could not resolve the linked worktree and did not
+  create a scan; independent review remains outstanding. Do not treat this as
+  a no-findings security review.
 - **Product GitHub connection:** the authenticated read-only
   `github_connection_status` tool reports `GITHUB_APP_NOT_CONFIGURED`,
   `configured=false`, and `connected=false`; the repository list is empty
