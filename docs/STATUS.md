@@ -1,5 +1,26 @@
 # Project status
 
+## Current source and PR refresh — 2026-11-29
+
+- PR #72 remains open and unmerged. Its current source head is
+  `ca963865fb64a83b1a20a490bba0ca3f3ff1b8ab`. Exact-head CI run 1141 and
+  Project bridge run 937 passed. The PR description now records this head's
+  validation and release boundaries.
+- A47 splits the former 707-line training registration integration case into
+  owner-scoped registration, selected GitHub source, and MAP plan lifecycle
+  tests. The SQLite/D1 and authenticated MCP fixture is now shared from
+  `sites/gpu-control-sites/test-support/training_registration_fixture.js`,
+  outside the packaged Worker runtime.
+- Validation on this candidate: 249/249 Sites tests, 3/3 focused registration
+  cases, 86-module acyclic/reachable Worker graph, D1 forward migration replay,
+  Worker build, artifact validation, and `git diff --check` all pass.
+  Read-only Security Review of the A47 test-only change found no actionable
+  issue. No provider job, credential, budget, admission, hosted database, or
+  deployment was changed.
+- Live Sites, GitHub App configuration, and account-isolation facts below are
+  the last recorded live refresh, not rechecked during this source-only batch.
+  The A47 change does not resolve those release blockers.
+
 ## Source/release checkpoint — 2026-11-29 (live refresh)
 
 - **Product requirement:** the owner wants to use experiments from ordinary
