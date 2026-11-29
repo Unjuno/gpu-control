@@ -25,7 +25,11 @@
   `8f381a0541546eb001d75dee6e2c5601da26454c` also passes exact-head CI run 1134
   and Project bridge run 930. Live evidence refresh
   `bd2b4e1f0a4e9c2d80d2b53aa7a5dae5baf459e9` passes exact-head CI run 1135 and
-  Project bridge run 931. Local validation passes 247 Worker tests,
+  Project bridge run 931. The A45 test-contract refactor is pushed in commit
+  `3ca5111bacbaf1c6d0539687a8f58bf56a14373b`; its exact-head CI run
+  46234665637 and Project bridge run 46234665634 pass. Read-only Security
+  Review found no actionable issue in that test-only batch. Local validation
+  passes 247 Worker tests,
   42 focused owner-registration/MCP contract tests, the 86-module acyclic
   architecture check, Worker build, artifact validation, D1 forward migration
   replay, five operator-Skill tests, and `git diff --check`. GitHub has no submitted

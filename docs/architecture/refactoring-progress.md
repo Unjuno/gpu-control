@@ -21,9 +21,12 @@ runtime behavior changed.
 
 **Validation:** 63 focused Worker integration tests pass; the 86-module Worker
 runtime graph remains acyclic; the Worker build copies the same 86 modules and
-the Site artifact validates. Exact-head CI, independent review and push are
-pending. No provider, credential, budget, admission or deployment action was
-performed.
+the Site artifact validates. The full Sites suite passes 247/247, migration
+replay passes, and `git diff --check` is clean. Read-only Security Review found
+no actionable issue in the change. Commit `3ca5111bacbaf1c6d0539687a8f58bf56a14373b`
+is pushed to PR #72; exact-head CI run 46234665637 and Project bridge run
+46234665634 both pass. No provider, credential, budget, admission or deployment
+action was performed.
 
 ## 2026-11-29 — A44: give Worker reachability one contract owner
 
