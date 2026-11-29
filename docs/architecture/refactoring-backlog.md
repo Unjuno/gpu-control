@@ -900,6 +900,10 @@ modules; the exact pushed head and CI are recorded in the progress log.
   Colab suites share `test-support/apply_sites_migrations.js`, which enables
   SQLite foreign keys and applies migrations in repository order. Focused
   tests pass 3/3 and the complete Sites suite passes 253/253.
+- **Progress (2026-11-29):** delegated run-state projection and provider
+  adapter store tests also use the same migration-backed SQLite setup. Their
+  shortened `gateway_delegated_plans` schemas were removed. Focused read-model
+  and adapter-store tests pass 11/11; the full Sites suite remains 253/253.
 
 ### A9. Consolidate Python/Gateway provider runtime duplication by consumer
 

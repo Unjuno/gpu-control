@@ -4385,3 +4385,22 @@ completion schema or provider execution behavior.
 **Remote validation:** committed as `89feb8acfdab039a5c1bd8150742407b389110f1`
 and pushed to PR #72. Exact-head CI run 1154 and Project bridge run 950 both
 passed. Live service readiness was not rechecked.
+
+## 2026-11-29 — A8: migrate provider projection fixtures through D1 schema
+
+**Finding:** the delegated run-state projection and provider adapter store tests
+also carried abbreviated handwritten `gateway_delegated_plans` tables.
+
+**Change:** both now use the shared `applySitesMigrations` test helper and seed
+rows that satisfy the real delegated-plan schema. The fixture sources now have
+one migration-loading implementation, while purpose-built read-only DB stubs
+remain for tests that specifically isolate owner authorization or query
+parameters.
+
+**Validation:** 11 focused projection/store tests pass; the full Sites suite
+passes 253/253, with an acyclic/reachable 88-module Worker graph and fresh
+registry. No production code or external state changed.
+
+**Remote validation:** committed as `c8c61a80517c8e4821e1bb0dbfabb0f2c489e7c2`
+and pushed to PR #72. Exact-head CI run 1156 and Project bridge run 952 both
+passed. Live service readiness was not rechecked.

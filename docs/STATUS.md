@@ -57,6 +57,12 @@
   Fixed signature vectors and the full Python suite pass. Exact-head CI run 1154
   and Project bridge run 950 passed. PR #72 remains open and unmerged. No
   provider or deployment state changed. Live service readiness was not rechecked.
+- The latest Sites test batch, `c8c61a80517c8e4821e1bb0dbfabb0f2c489e7c2`,
+  removes handwritten partial delegated-plan schemas from run-state and
+  provider-adapter tests and uses the shared migration-backed fixture. Exact-head
+  CI run 1156 and Project bridge run 952 passed; local Sites tests passed
+  253/253. PR #72 remains open and unmerged. Runtime and external state were
+  unchanged; live service readiness was not rechecked.
 
 ## Earlier source/release checkpoint — 2026-11-29
 
