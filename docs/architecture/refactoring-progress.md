@@ -28,9 +28,12 @@ artifact validation pass, and `git diff --check` passes. Tests cover absent App
 configuration and partial App-only configuration. No credentials, hosted
 settings, provider state, deployment, or experiment changed.
 
-**Release boundary:** the change is local source until pushed and verified on
-the PR head. The live Site still reports `GITHUB_APP_NOT_CONFIGURED`; this
-contract fix does not configure the GitHub App or create GitHub credentials.
+**Release boundary:** pushed in PR #72 at
+`32955b4c4ab9e0eacd49fc9c0c43596e365bb570`; exact-head CI run 1127 and Project
+bridge run 923 pass. No exact-head independent security review is submitted,
+and the source is not deployed. The live Site still reports
+`GITHUB_APP_NOT_CONFIGURED`; this contract fix does not configure the GitHub
+App or create GitHub credentials.
 
 ## 2026-11-29 — A0/A1: refresh the authenticated ChatGPT use boundary
 

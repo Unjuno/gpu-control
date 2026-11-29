@@ -9,18 +9,18 @@
 - **GitHub source:** PR #70 is merged into `main` at
   `7c4ea0b0649c8b87ab0b92b6dc5eb528f84726cb`. PR #73 was squash-merged into
   the PR #72 branch. PR #72 is open against `main` at exact head
-  `c006542b827b871b6854547be463e217d700a139`, containing the RunPod
-  cancellation/cleanup correction and the authoritative provider-budget
-  capability projection. Exact-head CI run 1125 and Project bridge run 921
-  passed. Local validation passes 247 Worker tests, the 86-module acyclic
-  architecture check, build, artifact validation, D1 forward migration replay,
+  `32955b4c4ab9e0eacd49fc9c0c43596e365bb570`, containing the RunPod
+  cancellation/cleanup correction, authoritative provider-budget capability
+  projection, and the GitHub setup blocker guidance. Exact-head CI run 1127 and
+  Project bridge run 923 passed. Local validation passes 247 Worker tests,
+  42 focused owner-registration/MCP contract tests, the 86-module acyclic
+  architecture check, Worker build, artifact validation, D1 forward migration replay,
   five operator-Skill tests, and `git diff --check`. GitHub has no submitted
   reviews for PR #72. Protected `main` requires approval from someone other
   than the latest pusher; the previous merge attempt was rejected. The latest
-  RunPod and capability changes have not received an exact-head independent
-  security review. An earlier Codex review-summary comment names commit
-  `a8681b1`, not this exact head; GitHub currently returns no submitted PR
-  reviews.
+  RunPod, capability, and GitHub setup changes have not received an exact-head
+  independent security review. An earlier Codex review-summary comment names
+  commit `a8681b1`, not this exact head.
 - **Live Sites release:** Sites reports active Version 95, deployed
   successfully with MCP enabled, at environment revision 69. Its source
   provenance SHA is `1910c7cf70c337386791eba0fbd5ebcf384c7b06`; Sites uses a
