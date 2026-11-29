@@ -1,16 +1,12 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
+import { applySitesMigrations } from "../test-support/apply_sites_migrations.js";
 import { createGoogleColabOperation, readGoogleColabOperation, transitionGoogleColabOperation } from "./google_colab_operation_store.js";
 
 function database() {
   const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec("PRAGMA foreign_keys=ON");
-  const migrationDirectory = new URL("../drizzle/", import.meta.url);
-  for (const migration of readdirSync(migrationDirectory).filter((name) => name.endsWith(".sql")).sort()) {
-    sqlite.exec(readFileSync(new URL(`../drizzle/${migration}`, import.meta.url), "utf8"));
-  }
+  applySitesMigrations(sqlite);
   const db = { prepare(sql) { return { bind(...values) {
     const statement = sqlite.prepare(sql);
     return { first: async () => statement.get(...values) || null,

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { applySitesMigrations } from "../test-support/apply_sites_migrations.js";
 import { canonicalJson } from "./canonical_json.js";
 import { createGoogleColabOperation, readGoogleColabOperation } from "./google_colab_operation_store.js";
 import { googleColabRunTool, submitGoogleColabExperiment } from "./google_colab_lifecycle.js";
@@ -45,22 +46,7 @@ async function encryptedRefreshToken(keyBytes) {
 
 function database() {
   const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(`PRAGMA foreign_keys=ON;
-    CREATE TABLE gateway_delegated_plans (
-      id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, fingerprint TEXT NOT NULL,
-      workload TEXT NOT NULL, approved_plan_json TEXT NOT NULL, state TEXT NOT NULL,
-      expires_at INTEGER NOT NULL, cancelled_at INTEGER, submit_attempted_at INTEGER,
-      provider_state TEXT, provider_response_json TEXT, terminal_at INTEGER, updated_at INTEGER,
-      UNIQUE(owner_id,id,fingerprint)
-    );
-    CREATE TABLE google_colab_accounts (
-      owner_id TEXT PRIMARY KEY, google_subject_id TEXT NOT NULL, account_email TEXT NOT NULL,
-      refresh_token_ciphertext TEXT NOT NULL, refresh_token_iv TEXT NOT NULL,
-      connected_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
-    );`);
-  for (const migration of ["0037_colab_run_operations.sql", "0038_colab_run_artifacts.sql"]) {
-    sqlite.exec(readFileSync(new URL(`../drizzle/${migration}`, import.meta.url), "utf8"));
-  }
+  applySitesMigrations(sqlite);
   const db = {
     prepare(sql) {
       return { bind(...values) {
@@ -76,6 +62,17 @@ function database() {
   return { db, sqlite };
 }
 
+function insertPlan(sqlite, id, ownerId, fingerprint, approvedPlan, {
+  state = "prepared", expiresAt = 5000, submitAttemptedAt = null, providerState = "running",
+} = {}) {
+  sqlite.prepare(`INSERT INTO gateway_delegated_plans
+    (id,owner_id,idempotency_key,fingerprint,workload,approved_plan_json,state,created_at,
+     expires_at,submit_attempted_at,provider_state)
+    VALUES (?,?,?,?,?,?,?,1,?,?,?)`)
+    .run(id, ownerId, id, fingerprint, approvedPlan.workload, canonicalJson(approvedPlan),
+      state, expiresAt, submitAttemptedAt, providerState);
+}
+
 function mcpResponse(id, structuredContent) {
   return Response.json({ jsonrpc: "2.0", id, result: { structuredContent } });
 }
@@ -83,10 +80,7 @@ function mcpResponse(id, structuredContent) {
 test("Colab recovers create and cleanup response loss without rerunning or confirming early", async () => {
   const { db, sqlite } = database();
   try {
-    await sqlite.prepare(`INSERT INTO gateway_delegated_plans
-      (id,owner_id,fingerprint,workload,approved_plan_json,state,expires_at,provider_state)
-      VALUES (?,?,?,?,?,'prepared',5000,'running')`)
-      .run(runId, owner, fingerprint, plan.workload, canonicalJson(plan));
+    insertPlan(sqlite, runId, owner, fingerprint, plan);
     const encryptionKey = crypto.getRandomValues(new Uint8Array(32));
     const sealedToken = await encryptedRefreshToken(encryptionKey);
     await sqlite.prepare(`INSERT INTO google_colab_accounts
@@ -183,10 +177,7 @@ test("Colab recovers create and cleanup response loss without rerunning or confi
     assert.equal(deleteCalls, 2, "cleanup retries until Google's empty success response is observed");
     assert.equal((await readGoogleColabOperation(db, owner, runId, fingerprint)).state, "terminal");
 
-    await sqlite.prepare(`INSERT INTO gateway_delegated_plans
-      (id,owner_id,fingerprint,workload,approved_plan_json,state,expires_at,provider_state)
-      VALUES (?,?,?,?,?,'prepared',5000,'running')`)
-      .run(cancelRunId, owner, cancelFingerprint, plan.workload, canonicalJson(plan));
+    insertPlan(sqlite, cancelRunId, owner, cancelFingerprint, plan);
     await createGoogleColabOperation(db, { owner, runId: cancelRunId, fingerprint: cancelFingerprint,
       runtimeRequestId: "22345678-1234-4234-8234-123456789abc", now: 104 });
     await sqlite.prepare("UPDATE gateway_delegated_plans SET state='submitted' WHERE owner_id=? AND id=?")
@@ -210,10 +201,7 @@ test("Colab recovers create and cleanup response loss without rerunning or confi
     assert.equal((await readGoogleColabOperation(db, owner, cancelRunId, cancelFingerprint)).state, "terminal");
     assert.equal(executionCalls, 1, "status after cancellation retries cleanup and never resumes code execution");
 
-    await sqlite.prepare(`INSERT INTO gateway_delegated_plans
-      (id,owner_id,fingerprint,workload,approved_plan_json,state,expires_at,submit_attempted_at,provider_state)
-      VALUES (?,?,?,?,?,'prepared',5000,NULL,'running')`)
-      .run(lateCancelRunId, owner, lateCancelFingerprint, plan.workload, canonicalJson(plan));
+    insertPlan(sqlite, lateCancelRunId, owner, lateCancelFingerprint, plan);
     await createGoogleColabOperation(db, { owner, runId: lateCancelRunId, fingerprint: lateCancelFingerprint,
       runtimeRequestId: "32345678-1234-4234-8234-123456789abc", now: 107 });
     await sqlite.prepare("UPDATE gateway_delegated_plans SET state='submitted', submit_attempted_at=107 WHERE owner_id=? AND id=?")
@@ -233,10 +221,8 @@ test("Colab recovers create and cleanup response loss without rerunning or confi
     assert.equal(lateCancelled.machine_state.state, "cancelled");
     assert.equal(executionCalls, 1, "execution_pending cancellation retry only deletes the runtime");
 
-    await sqlite.prepare(`INSERT INTO gateway_delegated_plans
-      (id,owner_id,fingerprint,workload,approved_plan_json,state,expires_at,submit_attempted_at,provider_state)
-      VALUES (?,?,?,?,?,'submitted',5000,107,'running')`)
-      .run(missingRunId, owner, missingFingerprint, plan.workload, canonicalJson(plan));
+    insertPlan(sqlite, missingRunId, owner, missingFingerprint, plan,
+      { state: "submitted", submitAttemptedAt: 107 });
     let providerToolCalls = 0;
     const originalFetch = fetchImpl;
     const countedFetch = async (...args) => {
