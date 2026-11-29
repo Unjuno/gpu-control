@@ -5,6 +5,8 @@ import { decodeBase64Url, encodeBase64Url } from "./base64url.js";
 const API_ORIGIN = "https://api.github.com";
 const API_VERSION = "2022-11-28";
 const INSTALL_STATE_TTL_SECONDS = 600;
+export const GITHUB_APP_SETUP_GUIDE_URL =
+  "https://github.com/Unjuno/gpu-control/blob/main/docs/CHATGPT_SETUP.md#connecting-an-owner-selected-github-repository";
 
 function utf8(value) {
   return new TextEncoder().encode(value);

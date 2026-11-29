@@ -414,10 +414,18 @@ migration 0042 clears earlier installation bindings; reconnect once after that
 migration. Never put any GitHub token, private key, or installation token in
 ChatGPT, a training container, repository files, or logs.
 
-In ChatGPT, call `github_connection_status`. If it is disconnected, call
-github_connection_start and open its one-time link; install the App with the
-specific repository selected, then authorize GPU Control on GitHub to prove
-your account can access that installation. Then call github_repositories to
+If `experiment_capabilities` or `github_connection_status` reports
+`GITHUB_APP_NOT_CONFIGURED`, this is a one-time Site administrator setup
+blocker, not a missing owner login. Do not repeat `github_connection_status` or
+`github_connection_start`; neither tool can add the server-side configuration.
+Use the `github_setup_guide_url` returned by capabilities or status to complete
+the App/OAuth configuration and required forward migration. Then call
+`github_connection_start` once to connect the selected repository.
+
+After setup is ready, call `github_connection_status`. If it is disconnected,
+call `github_connection_start` and open its one-time link; install the App with
+the specific repository selected, then authorize GPU Control on GitHub to
+prove your account can access that installation. Then call `github_repositories` to
 verify the selection and training_register with the repository name. The server pins
 the current default-branch commit and creates the registration ID; the user
 does not need to find a commit or create an ID. For a run request, continue

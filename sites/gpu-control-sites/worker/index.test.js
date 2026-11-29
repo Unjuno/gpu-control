@@ -160,9 +160,28 @@ test("GitHub App connection tools are owner-scoped and fail closed until configu
       return JSON.parse((await response.json()).result.content[0].text);
     };
     assert.equal((await toolCall(env, "unauthorized", "github_connection_status", {})).status, 403);
-    assert.equal((await call("test-owner", "github_connection_start")).blocking_reason, "GITHUB_APP_NOT_CONFIGURED");
-    assert.deepEqual((await call("test-owner", "github_connection_status")).machine_state,
-      { configured: false, connected: false });
+    const startBlocked = await call("test-owner", "github_connection_start");
+    assert.equal(startBlocked.blocking_reason, "GITHUB_APP_NOT_CONFIGURED");
+    assert.equal(startBlocked.machine_state.setup_required, true);
+    assert.match(startBlocked.machine_state.setup_guide_url, /CHATGPT_SETUP\.md#connecting-an-owner-selected-github-repository$/);
+    const connectionStatus = await call("test-owner", "github_connection_status");
+    assert.equal(connectionStatus.status, "blocked");
+    assert.equal(connectionStatus.blocking_reason, "GITHUB_APP_NOT_CONFIGURED");
+    assert.deepEqual(connectionStatus.machine_state, { configured: false, setup_configured: false, connected: false,
+      setup_required: true, setup_guide_url: startBlocked.machine_state.setup_guide_url });
+
+    env.GITHUB_APP_ID = "12345";
+    env.GITHUB_APP_SLUG = "gpu-control";
+    env.GITHUB_APP_PRIVATE_KEY = "test-key-material";
+    const oauthSetupBlocked = await call("test-owner", "github_connection_status");
+    assert.equal(oauthSetupBlocked.status, "blocked");
+    assert.equal(oauthSetupBlocked.blocking_reason, "GITHUB_APP_NOT_CONFIGURED");
+    assert.equal(oauthSetupBlocked.machine_state.configured, true);
+    assert.equal(oauthSetupBlocked.machine_state.setup_configured, false);
+    assert.equal(oauthSetupBlocked.machine_state.setup_required, true);
+    assert.equal(oauthSetupBlocked.machine_state.setup_guide_url, startBlocked.machine_state.setup_guide_url);
+    assert.deepEqual(oauthSetupBlocked.next_allowed_actions, []);
+
     const repos = await call("test-owner", "github_repositories");
     assert.equal(repos.blocking_reason, "GITHUB_APP_NOT_CONFIGURED");
     assert.deepEqual(repos.machine_state.repositories, []);
@@ -310,7 +329,8 @@ test("read-only capabilities do not call Modal", async () => {
       adapter_profile_matches: false,
       ready_to_prepare: false,
       paid_fallback_allowed: false,
-      next_actions: ["github_connection_status"],
+      github_setup_guide_url: "https://github.com/Unjuno/gpu-control/blob/main/docs/CHATGPT_SETUP.md#connecting-an-owner-selected-github-repository",
+      next_actions: [],
       blocker: "GITHUB_APP_NOT_CONFIGURED",
     });
     assert.deepEqual(result.providers.map((provider) => provider.id),

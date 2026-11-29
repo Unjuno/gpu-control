@@ -1,4 +1,5 @@
-import { createGithubInstallationUrl, disconnectGithubApp, githubAppConfigured, githubAppOwnerConnectionConfigured,
+import { createGithubInstallationUrl, disconnectGithubApp, GITHUB_APP_SETUP_GUIDE_URL,
+  githubAppConfigured, githubAppOwnerConnectionConfigured,
   githubConnectionStatus, getOwnedGithubInstallation, listOwnedGithubRepositories } from "./github_app_connection.js";
 
 const GITHUB_TOOLS = new Set([
@@ -15,8 +16,10 @@ export async function handleGithubTool(name, env, owner) {
   if (!isGithubTool(name)) return null;
   if (name === "github_connection_start") {
     if (!githubAppOwnerConnectionConfigured(env)) return { schema_version: 2, status: "blocked",
-      human_summary: "GitHub App接続の初期設定が完了していません。GPU実験は開始していません。",
-      machine_state: { configured: false }, next_allowed_actions: [], blocking_reason: "GITHUB_APP_NOT_CONFIGURED" };
+      human_summary: "GPU Control側のGitHub App設定が未完了です。管理者がセットアップガイドの設定を完了した後に接続できます。GPU実験は開始していません。",
+      machine_state: { configured: githubAppConfigured(env), setup_configured: false, setup_required: true,
+        setup_guide_url: GITHUB_APP_SETUP_GUIDE_URL },
+      next_allowed_actions: [], blocking_reason: "GITHUB_APP_NOT_CONFIGURED" };
     const link = await createGithubInstallationUrl(env.DB, owner, env.GITHUB_APP_SLUG);
     return { schema_version: 2, status: "ok", human_summary: "GitHub Appの接続リンクを作成しました。選択リポジトリ限定でinstall後、GitHub利用者本人の確認を完了してください。",
       machine_state: { connected: false, authorization_url: link.authorization_url,
@@ -25,24 +28,29 @@ export async function handleGithubTool(name, env, owner) {
   }
   if (name === "github_connection_status") {
     if (!githubAppConfigured(env)) return { schema_version: 2, status: "blocked",
-      human_summary: "GPU Control側のGitHub App設定がまだ完了していません。管理者設定後に接続できます。",
-      machine_state: { configured: false, connected: false }, next_allowed_actions: [],
+      human_summary: "GPU Control側のGitHub App設定が未完了です。管理者がセットアップガイドの設定を完了した後に接続できます。",
+      machine_state: { configured: false, setup_configured: false, connected: false, setup_required: true,
+        setup_guide_url: GITHUB_APP_SETUP_GUIDE_URL }, next_allowed_actions: [],
       blocking_reason: "GITHUB_APP_NOT_CONFIGURED" };
     const connection = await githubConnectionStatus(env.DB, owner);
     const setupConfigured = githubAppOwnerConnectionConfigured(env);
-    return { schema_version: 2, status: "ok", human_summary: !setupConfigured && !connection.connected
-      ? "GitHub接続を開始するためのOAuth設定が未完了です。"
+    return { schema_version: 2, status: setupConfigured ? "ok" : "blocked",
+      human_summary: !setupConfigured && !connection.connected
+      ? "GPU Control側のGitHub OAuth・暗号化設定が未完了です。管理者がセットアップガイドの設定を完了した後に接続できます。"
       : "GitHub repository connection state.",
-      machine_state: { configured: true, setup_configured: setupConfigured, ...connection },
+      machine_state: { configured: true, setup_configured: setupConfigured, ...connection,
+        ...(!setupConfigured ? { setup_required: true, setup_guide_url: GITHUB_APP_SETUP_GUIDE_URL } : {}) },
       next_allowed_actions: connection.connected ? ["github_repositories", "github_connection_disconnect"]
-        : setupConfigured ? ["github_connection_start"] : [], blocking_reason: null };
+        : setupConfigured ? ["github_connection_start"] : [],
+      blocking_reason: setupConfigured ? null : "GITHUB_APP_NOT_CONFIGURED" };
   }
   if (name === "github_connection_disconnect") return { schema_version: 2, status: "ok",
     human_summary: "GPU ControlからGitHub repository connectionを削除しました。GitHub App自体のuninstallはGitHub側で行ってください。",
     machine_state: await disconnectGithubApp(env.DB, owner), next_allowed_actions: ["github_connection_start"], blocking_reason: null };
   if (!githubAppOwnerConnectionConfigured(env) || !githubAppConfigured(env)) return { schema_version: 2, status: "blocked",
-    human_summary: "GitHub App接続の初期設定が完了していません。",
-    machine_state: { repositories: [] }, next_allowed_actions: ["github_connection_start"],
+    human_summary: "GPU Control側のGitHub App設定が未完了です。管理者がセットアップガイドの設定を完了した後に接続できます。",
+    machine_state: { repositories: [], setup_required: true, setup_guide_url: GITHUB_APP_SETUP_GUIDE_URL },
+    next_allowed_actions: [],
     blocking_reason: "GITHUB_APP_NOT_CONFIGURED" };
   const connection = await getOwnedGithubInstallation(env.DB, owner);
   if (!connection) return { schema_version: 2, status: "blocked",

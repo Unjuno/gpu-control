@@ -5,6 +5,33 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A43: make missing GitHub setup actionable from chat
+
+**Finding:** live `experiment_capabilities` knew the GitHub App was not
+configured but returned `github_connection_status` as its next action. The
+status tool then returned the same blocker with no setup link. Following the
+advertised action therefore repeated a read without moving the owner toward
+source access.
+
+**Change:** the authoritative setup-guide URL now lives with the GitHub App
+connection contract. Capabilities returns it with `GITHUB_APP_NOT_CONFIGURED`
+and exposes no retry action. GitHub status, start, and repository-list
+responses return the same one-time administrator setup link and blocker;
+partial OAuth/encryption configuration is reported as blocked rather than
+`ok`. Tool descriptions, the operator Skill, and setup documentation instruct
+agents to stop retrying status/start and continue only after server setup is
+complete. Owner GitHub authorization remains one-time and repository scoped.
+
+**Validation:** focused Worker tests pass 42/42; the full Sites Worker suite
+passes 247/247, its 86-module dependency graph is acyclic, Worker build and
+artifact validation pass, and `git diff --check` passes. Tests cover absent App
+configuration and partial App-only configuration. No credentials, hosted
+settings, provider state, deployment, or experiment changed.
+
+**Release boundary:** the change is local source until pushed and verified on
+the PR head. The live Site still reports `GITHUB_APP_NOT_CONFIGURED`; this
+contract fix does not configure the GitHub App or create GitHub credentials.
+
 ## 2026-11-29 — A0/A1: refresh the authenticated ChatGPT use boundary
 
 **Finding:** a fresh owner-authenticated `experiment_capabilities` call

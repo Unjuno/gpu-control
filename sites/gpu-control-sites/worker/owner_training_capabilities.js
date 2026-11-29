@@ -1,4 +1,5 @@
-import { githubAppConfigured, githubAppOwnerConnectionConfigured, getOwnedGithubInstallation } from "./github_app_connection.js";
+import { GITHUB_APP_SETUP_GUIDE_URL, githubAppConfigured, githubAppOwnerConnectionConfigured,
+  getOwnedGithubInstallation } from "./github_app_connection.js";
 import { callProviderAdapterTool, providerAdapterConfigured } from "./provider_adapter_client.js";
 import { trainingControlPlaneConfigured, trainingRuntimeProfileConfigured,
   trainingRuntimeProfileFingerprint } from "./training_contract.js";
@@ -40,6 +41,7 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
     ask_user_for_registration_id: false,
     github_app_configured: githubConfigured,
     github_connected: githubConnected,
+    ...(!githubConfigured ? { github_setup_guide_url: GITHUB_APP_SETUP_GUIDE_URL } : {}),
     adapter_configured: adapterConfigured,
     site_profile_configured: siteProfileConfigured,
     site_control_plane_configured: siteControlPlaneConfigured,
@@ -63,7 +65,7 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
     ready_to_prepare: false,
     paid_fallback_allowed: false,
     next_actions: !githubConfigured
-      ? ["github_connection_status"]
+      ? []
       : !githubConnected
       ? ["github_connection_start"]
       : ["github_repositories", "training_register", "training_preview", "training_list"],

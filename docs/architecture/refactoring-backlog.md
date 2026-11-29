@@ -230,6 +230,15 @@ acceptance.
   profile, and adds `plan_budget_admissible`. Regression coverage injects
   conflicting adapter budget values and verifies they are not surfaced. The
   live Site remains unchanged until publication.
+- **A43 — Stop repeating GitHub setup checks when Site configuration is absent:**
+  implemented in the current source candidate. `GITHUB_APP_NOT_CONFIGURED` now
+  returns an empty next-action list and one setup-guide URL; connection status,
+  start, and repository-list tools report the same actionable setup blocker.
+  MCP descriptions, the operator Skill, and the setup guide tell agents not to
+  repeat read-only status/start calls that cannot configure server-side
+  credentials. Tests cover both a missing App and a partially configured App
+  missing its OAuth/encryption settings. This is source only until merged and
+  deployed; live GitHub App secrets remain an administrator setup requirement.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations

@@ -55,6 +55,12 @@ an experiment, require `ready_to_prepare=true`; if it remains false, report its
 `blocker` and stop before prepare/submit. A true value confirms the current
 Sites and adapter profile/admission gates only; `training_prepare` still
 validates the chosen repository and exact plan before a run.
+If `blocker` is `GITHUB_APP_NOT_CONFIGURED`, `next_actions` is empty and
+`github_setup_guide_url` points to the one-time Site administrator setup. Report
+that blocker and link; do not repeatedly call GitHub status or start tools,
+because they cannot configure server-side App/OAuth secrets. After the
+administrator setup is complete, use `github_connection_start` once for the
+owner's GitHub account.
 Read `budget_policy` as the Sites provider-level budget configuration and
 `plan_budget_admissible` as whether the configured owner-training profile fits
 that policy. A ready provider budget does not mean a profile is configured or

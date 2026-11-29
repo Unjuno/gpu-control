@@ -169,6 +169,7 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
     const ownerCapabilities = await call("selected-owner", "experiment_capabilities", {});
     assert.equal(ownerCapabilities.machine_state.owner_selected_training.github_app_configured, true);
     assert.equal(ownerCapabilities.machine_state.owner_selected_training.github_connected, true);
+    assert.equal(Object.hasOwn(ownerCapabilities.machine_state.owner_selected_training, "github_setup_guide_url"), false);
     assert.equal(ownerCapabilities.machine_state.owner_selected_training.blocker, "PROVIDER_ADAPTER_NOT_CONFIGURED");
     assert.deepEqual(ownerCapabilities.machine_state.owner_selected_training.next_actions,
       ["github_repositories", "training_register", "training_preview", "training_list"]);

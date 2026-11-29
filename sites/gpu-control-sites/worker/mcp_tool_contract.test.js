@@ -33,6 +33,11 @@ test("advertises the bounded registered inference contract", async () => {
   assert.match(trainingRegister.description, /For a run request, continue directly to training_prepare/);
   assert.match(trainingRegister.description, /do not repeat these checks before prepare/);
   assert.match(trainingRegister.description, /Never ask the user to create or remember the internal ID/);
+  const githubStatus = tools.find((tool) => tool.name === "github_connection_status");
+  const githubStart = tools.find((tool) => tool.name === "github_connection_start");
+  assert.match(githubStatus.description, /setup_guide_url/);
+  assert.match(githubStatus.description, /must complete that one-time setup before another connection attempt/);
+  assert.match(githubStart.description, /do not retry this tool/);
   const trainingInspect = tools.find((tool) => tool.name === "training_inspect");
   assert.deepEqual(trainingInspect.inputSchema.required, ["registration_id"]);
   assert.match(trainingInspect.description, /never starts a job/);
@@ -72,6 +77,8 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
   const reconcile = byName.experiment_reconcile;
   assert.match(reconcile.description, /explicit tool call/);
   assert.match(reconcile.description, /not an automatic background schedule/);
+  assert.match(byName.experiment_capabilities.description, /next_actions is empty/);
+  assert.match(byName.experiment_capabilities.description, /do not loop on github_connection_status or github_connection_start/);
   assert.equal(trainingSubmit.annotations.destructiveHint, true);
   assert.match(trainingSubmit.description, /destructive MCP write action/);
   assert.match(trainingSubmit.description, /client may also show its own native write-approval UI/);
