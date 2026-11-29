@@ -4425,3 +4425,17 @@ registry freshness. `git diff --check` passes.
 **Remote validation:** committed as `b6b1195f2e35448f142dc3c3ec20c9a17ac637b0`
 and pushed to PR #72. Exact-head CI run 1158 and Project bridge run 954 both
 passed. Live service readiness was not rechecked.
+
+## 2026-11-29 — A8: migrate prepared-plan cancellation fixtures
+
+**Finding:** both prepared-plan cancellation integration cases created partial
+handwritten `plans` and `runs` schemas, bypassing the production migration
+constraints and duplicating the SQLite/D1 adapter.
+
+**Change:** both cases now use the shared ordered migration fixture, including
+owner-bound plan rows. The tests still exercise cancellation idempotence and
+cross-owner denial against the real schema.
+
+**Validation:** focused cancellation tests pass 7/7; the full Sites suite passes
+253/253, with the 88-module acyclic/reachable Worker graph and registry freshness.
+`git diff --check` passes. No runtime or external state changed.

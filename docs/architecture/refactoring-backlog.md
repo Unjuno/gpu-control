@@ -910,6 +910,11 @@ modules; the exact pushed head and CI are recorded in the progress log.
   binding. The two test modules no longer duplicate the terminal-result schema
   or binding adapter. Focused training-state tests pass 7/7; full Sites suite
   passes 253/253.
+- **Progress (2026-11-29):** prepared-plan cancellation integration cases now
+  use the ordered migration fixture instead of partial handwritten `plans` and
+  `runs` tables. Owner cancellation/idempotence and cross-owner denial remain
+  covered. Focused cancellation tests pass 7/7 and the full Sites suite passes
+  253/253.
 
 ### A9. Consolidate Python/Gateway provider runtime duplication by consumer
 

@@ -1,11 +1,43 @@
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import worker from "./index.js";
 import { cancelLocalRun } from "./local_run_cancellation.js";
 import { callMcpTool } from "../test-support/mcp_tools_call.js";
+import { applySitesMigrations } from "../test-support/apply_sites_migrations.js";
 
 const sourceSha = "b".repeat(40);
 const imageDigest = `sha256:${"a".repeat(64)}`;
+
+function preparedPlanDatabase(owner, runId) {
+  const sqlite = new DatabaseSync(":memory:");
+  applySitesMigrations(sqlite);
+  const now = Math.floor(Date.now() / 1000);
+  sqlite.prepare(`INSERT INTO plans
+    (id,owner_id,idempotency_key,fingerprint,workload,repository,source_sha,image_digest,parameters_json,
+     runtime_seconds,max_cost_usd,state,created_at,expires_at,provider)
+    VALUES (?,?,?,?,?,?,?,?,?,1,'0.00','prepared',?,?,?)`)
+    .run(runId, owner, `fixture-${runId}`, "a".repeat(64), "orbitune-runpod-training-canary-v1",
+      "Unjuno/orbitune", "b".repeat(40), imageDigest, "{}", now, now + 60, "runpod_gpu");
+  const DB = { prepare(sql) {
+    const statement = sqlite.prepare(sql);
+    return { bind(...values) { return {
+      async first() { return statement.get(...values) ?? null; },
+      run() { return statement.run(...values); },
+    }; } };
+  }, async batch(statements) {
+    sqlite.exec("BEGIN IMMEDIATE");
+    try {
+      const results = statements.map((statement) => statement.run());
+      sqlite.exec("COMMIT");
+      return results;
+    } catch (error) {
+      sqlite.exec("ROLLBACK");
+      throw error;
+    }
+  } };
+  return { sqlite, env: { GPU_CONTROL_ALLOWED_USER_IDS: owner, DB } };
+}
 
 function cancellationEnvironment(initialState) {
   const run = { id: "c".repeat(32), owner_id: "test-owner", state: initialState,
@@ -103,36 +135,8 @@ test("does not let another Site user cancel an owned run", async () => {
 });
 
 test("cancels an owned prepared plan before provider submission and is idempotent", async () => {
-  const { DatabaseSync } = await import("node:sqlite");
-  const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(`CREATE TABLE plans (
-    id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, state TEXT NOT NULL, expires_at INTEGER NOT NULL, provider TEXT NOT NULL
-  );
-  CREATE TABLE runs (
-    id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, plan_id TEXT NOT NULL UNIQUE REFERENCES plans(id),
-    state TEXT NOT NULL, provider_phase TEXT, cancel_requested INTEGER NOT NULL DEFAULT 0, cleanup_state TEXT NOT NULL,
-    failure_code TEXT, cleanup_receipt_json TEXT, created_at INTEGER, updated_at INTEGER
-  );`);
   const runId = "f".repeat(32);
-  sqlite.prepare("INSERT INTO plans VALUES (?, ?, 'prepared', ?, 'runpod_gpu')")
-    .run(runId, "test-owner", Math.floor(Date.now() / 1000) + 60);
-  const env = { GPU_CONTROL_ALLOWED_USER_IDS: "test-owner", DB: {
-    prepare(sql) {
-      const statement = sqlite.prepare(sql);
-      return { bind(...values) { return {
-        async first() { return statement.get(...values) ?? null; },
-        run() { return statement.run(...values); },
-      }; } };
-    },
-    async batch(statements) {
-      sqlite.exec("BEGIN IMMEDIATE");
-      try {
-        const results = statements.map((statement) => statement.run());
-        sqlite.exec("COMMIT");
-        return results;
-      } catch (error) { sqlite.exec("ROLLBACK"); throw error; }
-    },
-  } };
+  const { sqlite, env } = preparedPlanDatabase("test-owner", runId);
 
   const response = await callMcpTool(worker, env, "test-owner", "experiment_cancel", { run_id: runId });
   const rpc = await response.json();
@@ -153,23 +157,8 @@ test("cancels an owned prepared plan before provider submission and is idempoten
 });
 
 test("cannot cancel a prepared plan owned by a different Site user", async () => {
-  const { DatabaseSync } = await import("node:sqlite");
-  const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(`CREATE TABLE plans (id TEXT PRIMARY KEY, owner_id TEXT, state TEXT, expires_at INTEGER, provider TEXT);
-    CREATE TABLE runs (id TEXT PRIMARY KEY, owner_id TEXT, plan_id TEXT UNIQUE, state TEXT,
-      provider_phase TEXT, cancel_requested INTEGER DEFAULT 0, cleanup_state TEXT, failure_code TEXT,
-      cleanup_receipt_json TEXT, created_at INTEGER, updated_at INTEGER);`);
   const runId = "9".repeat(32);
-  sqlite.prepare("INSERT INTO plans VALUES (?, ?, 'prepared', ?, 'runpod_gpu')")
-    .run(runId, "test-owner", Math.floor(Date.now() / 1000) + 60);
-  const env = { DB: {
-    prepare(sql) {
-      const statement = sqlite.prepare(sql);
-      return { bind(...values) { return { async first() { return statement.get(...values) ?? null; },
-        run() { return statement.run(...values); } }; } };
-    },
-    async batch(statements) { for (const statement of statements) statement.run(); },
-  } };
+  const { sqlite, env } = preparedPlanDatabase("test-owner", runId);
   await assert.rejects(cancelLocalRun(env, "other-owner", runId, { synchronizeRunpod: async () => null }),
     { message: "RUN_NOT_FOUND" });
   assert.equal(sqlite.prepare("SELECT state FROM plans WHERE id=?").get(runId).state, "prepared");

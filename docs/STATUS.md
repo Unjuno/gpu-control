@@ -69,6 +69,12 @@
   and Project bridge run 954 passed; local Sites tests passed 253/253. PR #72
   remains open and unmerged. Runtime and external state were unchanged; live
   service readiness was not rechecked.
+- The latest cancellation-fixture batch replaces the remaining handwritten
+  partial `plans`/`runs` schema in prepared-plan cancellation integration tests
+  with the same ordered migration fixture. Focused cancellation tests pass 7/7
+  and local Sites tests pass 253/253, including the 88-module architecture
+  check and registry freshness. This batch is not yet committed or remotely
+  validated. No runtime or external state changed.
 
 ## Earlier source/release checkpoint — 2026-11-29
 
