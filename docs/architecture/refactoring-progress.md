@@ -5,6 +5,28 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A49: share the migrated D1 adapter in Colab lifecycle tests
+
+**Finding:** `google_colab_lifecycle.integration.test.js` rebuilt the full
+ordered Sites migration schema and a partial D1 `prepare/bind/first/all/run`
+adapter already owned by `test-support/migrated_sites_database.js`. The test
+also had its own SQLite close path. This let the Colab lifecycle fixture drift
+from the other migration-backed integration tests.
+
+**Change:** switched the lifecycle integration test to the shared migrated
+database adapter. Provider-response simulation, encrypted-token setup, plan
+seeding, and lifecycle assertions remain local because they express this
+test's recovery contract.
+
+**Validation:** focused lifecycle test passes 1/1; `npm test` passes all
+253 Worker tests and the 88-module graph remains acyclic/reachable. D1 forward
+migration replay, Worker build, artifact validation, and `git diff --check`
+pass. Source commit
+`4ff258538348ef416ab6dfadec7fe4a3b0c87118` is pushed to PR #72; exact-head CI
+run 46245930673 and Project bridge run 46245930661 both pass. The test-support
+module remains outside the packaged Worker runtime. No provider, credential,
+budget, admission, deployment, or live database state changed.
+
 ## 2026-11-29 — A45: give MCP integration tests one request contract
 
 **Finding:** five Worker integration-test files each constructed the same

@@ -243,8 +243,13 @@ acceptance.
 - **A44 — Give Worker reachability one contract owner:** implemented in this
   batch. Packaging and architecture checks now use the same
   `assertWorkerRuntimeReachable` rule, and a synthetic orphan fixture verifies
-  its failure message. The current 86-module graph contains no unreachable
+  its failure message. The current 88-module graph contains no unreachable
   modules.
+- **A49 — Use the migrated D1 adapter in Colab lifecycle tests:** completed in
+  this batch. The lifecycle integration suite now shares the ordered full
+  migration schema and transactional SQLite D1 adapter used by adjacent
+  provider/store tests; its provider recovery behavior and domain assertions
+  remain local.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations
@@ -896,10 +901,11 @@ modules; the exact pushed head and CI are recorded in the progress log.
   SQLite adapter was introduced because adjacent fixtures have different D1
   operations and transaction needs.
 - **Progress (2026-11-29):** Colab recovery/cleanup integration cases now also
-  use the migrated D1 schema instead of hand-written plan/account tables. Both
-  Colab suites share `test-support/apply_sites_migrations.js`, which enables
-  SQLite foreign keys and applies migrations in repository order. Focused
-  tests pass 3/3 and the complete Sites suite passes 253/253.
+  use the migrated D1 schema instead of hand-written plan/account tables. The
+  lifecycle suite uses `test-support/migrated_sites_database.js`; the focused
+  operation-store suite keeps `apply_sites_migrations.js` because its own
+  fixture exposes a narrower D1 surface. Focused tests pass 3/3 and the
+  complete Sites suite passes 253/253.
 - **Progress (2026-11-29):** delegated run-state projection and provider
   adapter store tests also use the same migration-backed SQLite setup. Their
   shortened `gateway_delegated_plans` schemas were removed. Focused read-model
@@ -938,6 +944,12 @@ modules; the exact pushed head and CI are recorded in the progress log.
 - **Progress (2026-11-29):** RunPod account-lease tests now use the same
   migrated D1 adapter rather than a duplicated migration loader and binding.
   The three lease tests and all Sites tests pass.
+- **Progress (2026-11-29):** Colab lifecycle recovery tests now use the shared
+  migration-backed D1 adapter as well. The focused lifecycle case passes; all
+  253 Sites tests, D1 forward migration replay, Worker build, artifact
+  validation and the 88-module acyclic/reachable architecture check pass.
+  Exact-head CI and Project bridge both pass for the source commit. The test
+  helper remains outside Worker packaging.
 
 ### A9. Consolidate Python/Gateway provider runtime duplication by consumer
 
