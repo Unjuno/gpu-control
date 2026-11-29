@@ -140,6 +140,14 @@ def test_reusable_core_implementation_imports_are_acyclic() -> None:
     assert _find_import_cycle(graph) is None
 
 
+def test_gateway_backend_contracts_and_factory_keep_dependency_direction() -> None:
+    graph = _python_module_graph(GATEWAY_PACKAGE, "gpu_gateway")
+    assert graph["gpu_gateway.backend_contracts"] == set()
+    assert "gpu_gateway.backends" not in graph["gpu_gateway.local_backend"]
+    assert "gpu_gateway.registry" not in graph["gpu_gateway.backends"]
+    assert "gpu_gateway.backends" not in graph["gpu_gateway.backend_factory"]
+
+
 def test_import_cycle_detector_reports_a_concrete_path() -> None:
     graph = {"a": {"b"}, "b": {"c"}, "c": {"a"}}
     assert _find_import_cycle(graph) == ["a", "b", "c", "a"]
