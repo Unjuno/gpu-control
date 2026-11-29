@@ -1,18 +1,16 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
+import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { createGoogleColabOperation, readGoogleColabOperation, transitionGoogleColabOperation } from "./google_colab_operation_store.js";
 
 function database() {
   const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(`PRAGMA foreign_keys=ON;
-    CREATE TABLE gateway_delegated_plans (
-      id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, fingerprint TEXT NOT NULL,
-      workload TEXT NOT NULL, approved_plan_json TEXT NOT NULL,
-      state TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
-      cancelled_at INTEGER, UNIQUE(owner_id,id,fingerprint)
-    );`);
-  sqlite.exec(awaitMigration());
+  sqlite.exec("PRAGMA foreign_keys=ON");
+  const migrationDirectory = new URL("../drizzle/", import.meta.url);
+  for (const migration of readdirSync(migrationDirectory).filter((name) => name.endsWith(".sql")).sort()) {
+    sqlite.exec(readFileSync(new URL(`../drizzle/${migration}`, import.meta.url), "utf8"));
+  }
   const db = { prepare(sql) { return { bind(...values) {
     const statement = sqlite.prepare(sql);
     return { first: async () => statement.get(...values) || null,
@@ -20,21 +18,10 @@ function database() {
   } }; } };
   const runId = "a".repeat(32), owner = "chat-owner", fingerprint = "b".repeat(64);
   sqlite.prepare(`INSERT INTO gateway_delegated_plans
-    (id,owner_id,fingerprint,workload,approved_plan_json,state,created_at,expires_at,cancelled_at)
-    VALUES (?,?,?,?,?,'prepared',?,?,NULL)`).run(runId, owner, fingerprint, "colab-owner-training", "{}", 100, 1000);
+    (id,owner_id,idempotency_key,fingerprint,workload,approved_plan_json,state,created_at,expires_at)
+    VALUES (?,?,?,?,?,?,'prepared',?,?)`).run(runId, owner, "test-idempotency-key", fingerprint,
+      "colab-owner-training", "{}", 100, 1000);
   return { db, sqlite, runId, owner, fingerprint };
-}
-
-function awaitMigration() {
-  return `CREATE TABLE google_colab_run_operations (
-    run_id TEXT PRIMARY KEY REFERENCES gateway_delegated_plans(id) ON DELETE CASCADE,
-    owner_id TEXT NOT NULL, plan_fingerprint TEXT NOT NULL, state TEXT NOT NULL,
-    runtime_request_id TEXT NOT NULL, execution_id TEXT, runtime_name TEXT, session_name TEXT,
-    connection_ciphertext TEXT, connection_iv TEXT, execution_code_sha256 TEXT,
-    execution_result_json TEXT, updated_at INTEGER NOT NULL,
-    FOREIGN KEY (owner_id,run_id,plan_fingerprint)
-      REFERENCES gateway_delegated_plans(owner_id,id,fingerprint) ON DELETE CASCADE
-  );`;
 }
 
 test("Colab operation creation is persisted before runtime allocation and exact retries reuse its request ID", async () => {
