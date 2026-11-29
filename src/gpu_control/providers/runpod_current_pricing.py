@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 import hashlib
 import json
@@ -11,6 +11,7 @@ from ..execution import ApprovedExecutionPlan
 from ..validation import WorkloadRequest
 from .runpod_network_volume import RunPodNetworkVolumeEvidence
 from .runpod_pricing import RunPodCatalogPricingEvidence
+from .runpod_time import format_utc, parse_utc, require_utc
 from .runpod_v2 import RunPodV2Error, RunPodV2HttpClient
 
 
@@ -18,27 +19,21 @@ RUNPOD_PRICING_CONTRACT_REVISION = "runpod-v2-catalog-openapi-2026-10-26"
 _MAX_EVIDENCE_TTL_SECONDS = 300
 
 
-def _utc(value: datetime, field: str) -> datetime:
-    if not isinstance(value, datetime) or value.tzinfo is None:
-        raise RunPodV2Error(f"{field} must be timezone-aware UTC")
-    if value.utcoffset() != timezone.utc.utcoffset(value):
-        raise RunPodV2Error(f"{field} must be UTC")
-    return value.astimezone(timezone.utc)
+_utc = require_utc
 
 
 def _format_utc(value: datetime) -> str:
-    return _utc(value, "verified_at_utc").isoformat().replace("+00:00", "Z")
+    return format_utc(value, "verified_at_utc")
 
 
 def _parse_utc(value: str, field: str) -> datetime:
-    if not isinstance(value, str) or not value.strip() or value != value.strip():
-        raise RunPodV2Error(f"{field} must be a non-empty trimmed UTC timestamp")
-    normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
-    try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError as exc:
-        raise RunPodV2Error(f"{field} must be ISO 8601") from exc
-    return _utc(parsed, field)
+    return parse_utc(
+        value,
+        field,
+        empty_message="{field} must be a non-empty trimmed UTC timestamp",
+        whitespace_message="{field} must be a non-empty trimmed UTC timestamp",
+        invalid_message="{field} must be ISO 8601",
+    )
 
 
 def _positive_decimal(value: object, field: str) -> Decimal:

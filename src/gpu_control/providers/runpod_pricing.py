@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 import hashlib
 import json
@@ -10,6 +10,7 @@ from typing import Any, Mapping
 from ..execution import ApprovedExecutionPlan
 from ..pricing import PricingVerificationResult
 from ..validation import WorkloadRequest
+from .runpod_time import format_utc, parse_utc
 from .runpod_v2 import (
     PublishedImageEvidence,
     RunPodCompletionLaunch,
@@ -104,22 +105,17 @@ class RunPodCatalogPricingEvidence:
 
 
 def _parse_utc(value: str, field: str) -> datetime:
-    if not isinstance(value, str) or not value.strip():
-        raise RunPodV2Error(f"{field} is required")
-    normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
-    try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError as exc:
-        raise RunPodV2Error(f"{field} must be an ISO 8601 timestamp") from exc
-    if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
-        raise RunPodV2Error(f"{field} must be timezone-aware UTC")
-    return parsed
+    return parse_utc(
+        value,
+        field,
+        empty_message="{field} is required",
+        whitespace_message=None,
+        invalid_message="{field} must be an ISO 8601 timestamp",
+    )
 
 
 def _format_utc(value: datetime) -> str:
-    if value.tzinfo is None or value.utcoffset() != timezone.utc.utcoffset(value):
-        raise RunPodV2Error("verified_at_utc must be timezone-aware UTC")
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return format_utc(value, "verified_at_utc")
 
 
 def _positive_decimal(value: object, field: str) -> Decimal:

@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 import hashlib
 import json
 from typing import Any, Mapping
 
 from ..completion import CompletionChallenge, CompletionEvidenceError
 from ..execution import ApprovedExecutionPlan
+from .runpod_time import format_utc, parse_utc, require_utc
 from .runpod_v2 import RunPodV2Error
 
 
@@ -16,27 +17,21 @@ _MAX_EVIDENCE_TTL_SECONDS = 60
 _TERMINATED = "TERMINATED"
 
 
-def _require_utc(value: datetime, field: str) -> datetime:
-    if not isinstance(value, datetime) or value.tzinfo is None:
-        raise RunPodV2Error(f"{field} must be timezone-aware UTC")
-    if value.utcoffset() != timezone.utc.utcoffset(value):
-        raise RunPodV2Error(f"{field} must be UTC")
-    return value.astimezone(timezone.utc)
+_require_utc = require_utc
 
 
 def _format_utc(value: datetime) -> str:
-    return _require_utc(value, "checked_at_utc").isoformat().replace("+00:00", "Z")
+    return format_utc(value, "checked_at_utc")
 
 
 def _parse_utc(value: object, field: str) -> datetime:
-    if not isinstance(value, str) or not value.strip() or value != value.strip():
-        raise RunPodV2Error(f"{field} must be a non-empty trimmed timestamp")
-    normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
-    try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError as exc:
-        raise RunPodV2Error(f"{field} must be an ISO 8601 timestamp") from exc
-    return _require_utc(parsed, field)
+    return parse_utc(
+        value,
+        field,
+        empty_message="{field} must be a non-empty trimmed timestamp",
+        whitespace_message="{field} must be a non-empty trimmed timestamp",
+        invalid_message="{field} must be an ISO 8601 timestamp",
+    )
 
 
 def _require_text(value: object, field: str, *, max_length: int) -> str:

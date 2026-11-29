@@ -7,23 +7,18 @@ import json
 from typing import Any, Iterable, Mapping
 
 from ..execution import ApprovedExecutionPlan
+from .runpod_time import format_utc, parse_utc, require_utc
 from .runpod_v2 import RunPodV2Error
 
 
 _TERMINATED = "TERMINATED"
 
 
-def _utc(value: datetime, field: str) -> datetime:
-    if not isinstance(value, datetime) or value.tzinfo is None:
-        raise RunPodV2Error(f"{field} must be timezone-aware UTC")
-    normalized = value.astimezone(timezone.utc)
-    if value.utcoffset() != timezone.utc.utcoffset(value):
-        raise RunPodV2Error(f"{field} must be UTC")
-    return normalized
+_utc = require_utc
 
 
 def _iso(value: datetime) -> str:
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return format_utc(value, "checked_at_utc")
 
 
 @dataclass(frozen=True)
@@ -50,13 +45,20 @@ class RunPodAccountOccupancyEvidence:
             raise RunPodV2Error("RunPod occupancy evidence does not match approved plan fingerprint")
         if not self.verification_reference.strip():
             raise RunPodV2Error("RunPod occupancy verification_reference is required")
-        try:
-            checked = datetime.fromisoformat(self.checked_at_utc.replace("Z", "+00:00"))
-            valid_until = datetime.fromisoformat(self.valid_until_utc.replace("Z", "+00:00"))
-        except ValueError as exc:
-            raise RunPodV2Error("RunPod occupancy timestamps must be ISO 8601") from exc
-        checked = _utc(checked, "checked_at_utc")
-        valid_until = _utc(valid_until, "valid_until_utc")
+        checked = parse_utc(
+            self.checked_at_utc,
+            "checked_at_utc",
+            empty_message="RunPod occupancy timestamps must be ISO 8601",
+            whitespace_message=None,
+            invalid_message="RunPod occupancy timestamps must be ISO 8601",
+        )
+        valid_until = parse_utc(
+            self.valid_until_utc,
+            "valid_until_utc",
+            empty_message="RunPod occupancy timestamps must be ISO 8601",
+            whitespace_message=None,
+            invalid_message="RunPod occupancy timestamps must be ISO 8601",
+        )
         now = _utc(now_utc, "now_utc")
         if valid_until <= checked:
             raise RunPodV2Error("RunPod occupancy validity window is invalid")

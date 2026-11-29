@@ -9,6 +9,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 CORE_PACKAGE = REPOSITORY_ROOT / "src" / "gpu_control"
 GATEWAY_PACKAGE = REPOSITORY_ROOT / "gateway" / "gpu_gateway"
 HEX_SYNTAX_OWNER = CORE_PACKAGE / "hex.py"
+RUNPOD_TIME_OWNER = CORE_PACKAGE / "providers" / "runpod_time.py"
 
 
 def _imported_modules(path: Path) -> set[str]:
@@ -176,4 +177,30 @@ def test_control_plane_hex_syntax_has_one_python_owner() -> None:
     assert duplicates == [], (
         "Python control-plane lowercase-hex syntax must come from gpu_control.hex:\n"
         + "\n".join(duplicates)
+    )
+
+
+def test_runpod_utc_timestamp_parsing_and_formatting_have_one_owner() -> None:
+    direct_codec_calls = []
+    for path in sorted((CORE_PACKAGE / "providers").glob("runpod_*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+                continue
+            if node.func.attr == "fromisoformat":
+                direct_codec_calls.append(path.relative_to(REPOSITORY_ROOT))
+            if (
+                node.func.attr == "replace"
+                and isinstance(node.func.value, ast.Call)
+                and isinstance(node.func.value.func, ast.Attribute)
+                and node.func.value.func.attr == "isoformat"
+            ):
+                direct_codec_calls.append(path.relative_to(REPOSITORY_ROOT))
+
+    assert direct_codec_calls and set(direct_codec_calls) == {
+        RUNPOD_TIME_OWNER.relative_to(REPOSITORY_ROOT)
+    }, (
+        "RunPod UTC timestamps must use gpu_control.providers.runpod_time; "
+        "duplicate parsing or Z formatting found in:\n"
+        + "\n".join(map(str, direct_codec_calls))
     )
