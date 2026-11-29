@@ -4501,3 +4501,7 @@ seed rows and ownership assertions remain local.
 **Validation:** five focused tests pass; full Sites passes 253/253; migration
 replay, Worker build, artifact validation, and `git diff --check` pass. No
 runtime or external state changed.
+
+**Remote validation:** committed as `b25429f86156138e7e0137fa7b97799b7484fd96`
+and pushed to PR #72. Exact-head CI run 1166 and Project bridge run 962 both
+passed. Live service readiness was not rechecked.

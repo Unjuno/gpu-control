@@ -85,21 +85,21 @@
   `git diff --check` pass. Exact-head CI run 1162 and Project bridge run 958
   passed. PR #72 remains open and unmerged. No runtime or external state
   changed; live service readiness was not rechecked.
-- The latest training-registration fixture batch, `64cb12079c94803adede7f24389118bd7fb43134`, now applies the complete
+- The training-registration fixture batch, `64cb12079c94803adede7f24389118bd7fb43134`, applies the complete
   ordered migration set through that helper and removes its copied migration
   filename allowlist, hand-built provider-budget tables, and duplicate D1
   adapter. All three registration/source/plan integration cases pass against
   the current schema. Full Sites remains 253/253; migration replay, Worker
-  build, artifact validation, and `git diff --check` pass. This candidate is
-  Exact-head CI run 1164 and Project bridge run 960 passed. PR #72 remains open
-  and unmerged. No runtime or external state changed; live service readiness
-  was not rechecked.
-- A follow-up fixture batch moves the Colab operation-store and provider-adapter
+  build, artifact validation, and `git diff --check` pass. Exact-head CI run
+  1164 and Project bridge run 960 passed. PR #72 remains open and unmerged. No
+  runtime or external state changed; live service readiness was not rechecked.
+- The latest fixture batch, `b25429f86156138e7e0137fa7b97799b7484fd96`, moves the Colab operation-store and provider-adapter
   store tests to the shared migrated D1 adapter, removing their remaining
   local binding implementations. Five focused tests and all 253 Sites tests
   pass; migration replay, Worker build, artifact validation, and `git diff
-  --check` pass. The candidate is not yet committed or remotely validated.
-  No runtime or external state changed.
+  --check` pass. Exact-head CI run 1166 and Project bridge run 962 passed.
+  PR #72 remains open and unmerged. No runtime or external state changed;
+  live service readiness was not rechecked.
 
 ## Earlier source/release checkpoint — 2026-11-29
 
