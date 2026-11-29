@@ -1220,6 +1220,11 @@ modules; the exact pushed head and CI are recorded in the progress log.
   require their own conformance fixtures. Completion v2/v3 HMAC payloads now
   use the Python core canonical JSON authority; fixed MAC vectors preserve both
   existing wire contracts, and the source guard covers the signing functions.
+  RunPod pricing, occupancy, and reconciliation timestamps now share
+  `providers/runpod_time.py`; a package-boundary AST test keeps direct parsing
+  and duplicate UTC `Z` formatting in that owner. Provider-specific input
+  messages remain at their existing call boundaries. Other provider families
+  and cross-runtime lifecycle schemas remain open.
 
 ### A11. Inventory and normalize configuration
 
@@ -1288,6 +1293,12 @@ provider runtime. The root Python suite passes 616 tests and five subtests (one
 skipped). The D1 replay test now treats the migration directory as its
 authoritative filename inventory and checks only that version prefixes remain
 ordered, unique, and gap-free.
+
+**Progress (2026-11-29):** the Python package-boundary suite now asserts that
+RunPod evidence timestamp parsing and UTC `Z` formatting have one implementation
+in `providers/runpod_time.py`. A regression fails with the offending source
+path if a RunPod module reintroduces direct `datetime.fromisoformat` parsing or
+UTC formatting.
 
 **Progress (2026-11-28):** Gateway's legacy Kaggle/Hugging Face deployment
 fixture and the Sites registry repeat provider identity, immutable source,

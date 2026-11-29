@@ -5,6 +5,27 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A76: give RunPod evidence timestamps one owner
+
+**Finding:** catalog pricing, current pricing, account occupancy, and Pod
+reconciliation each implemented UTC parsing or formatting. Their whitespace
+rules and error messages differed implicitly, and occupancy also parsed
+timestamps inline.
+
+**Change:** `providers/runpod_time.py` now owns timezone validation, ISO
+parsing, and UTC `Z` formatting. Callers pass their established error messages
+and retain their input contract. An AST architecture test prevents direct
+timestamp parsing or duplicate `Z` formatting in other RunPod modules. ADR
+0029 records the ownership decision and guard limits.
+
+**Validation:** the focused package-boundary and RunPod timestamp, pricing,
+occupancy, and reconciliation tests pass 44/44. The full root suite passes
+locally with `PYTHONPATH=src`; the reusable core graph contains 40 modules and
+140 explicit runtime edges and is acyclic under the guard's scope. No provider,
+credential, budget, admission, or deployment action occurred. Source commit
+`2b31faf` is pushed to PR #72; exact-head CI `46266140700`, Project bridge
+`46266140683`, and Sites provider runtime `46266140703` all pass.
+
 ## 2026-11-29 — A75: remove Gateway OAuth and Store import cycle
 
 **Finding:** `local_oauth.py` imported `GatewayError` from the service layer

@@ -44,6 +44,9 @@ conversations a reliable front end for external compute.
 - [ADR 0014](decisions/0014-github-user-repository-scope.md): revalidate the
   owner's current GitHub identity and repository IDs before source discovery
   or read-token issuance.
+- [ADR 0026](decisions/0026-python-provider-contract-error-owner.md) through
+  [ADR 0029](decisions/0029-runpod-utc-timestamp-owner.md): Python provider
+  contract ownership, Gateway boundaries, and canonical RunPod evidence time.
 - [Colab provider specification](google-colab-provider.md): OAuth, runtime,
   idempotency, quota, artifact and cleanup contracts for the integration.
 - [Google Colab CLI guide](../GOOGLE_COLAB_CLI.md): what the official CLI can
