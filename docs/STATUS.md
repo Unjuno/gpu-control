@@ -77,13 +77,14 @@
   Exact-head CI run 1160 and Project bridge run 956 passed. PR #72 remains open
   and unmerged. Runtime and external state were unchanged; live service
   readiness was not rechecked.
-- The current uncommitted fixture batch introduces one migration-backed SQLite
+- The latest fixture batch, `b8e0d8ec2317c7be80ee08bc008fdfc6137102a8`, introduces one migration-backed SQLite
   D1 test database helper shared by cancellation and training-plan tests. The
   provider budget integration cases now enforce actual foreign keys and
   production Modal ceilings rather than permissive hand-built tables. Sites
   tests pass 253/253; migration replay, Worker build, artifact validation, and
-  `git diff --check` pass. This candidate is not committed or remotely
-  validated. No runtime or external state changed.
+  `git diff --check` pass. Exact-head CI run 1162 and Project bridge run 958
+  passed. PR #72 remains open and unmerged. No runtime or external state
+  changed; live service readiness was not rechecked.
 
 ## Earlier source/release checkpoint — 2026-11-29
 

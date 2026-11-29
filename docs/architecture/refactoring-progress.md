@@ -4464,3 +4464,7 @@ checking the remaining dollar.
 reachable; migration replay, Worker build, artifact validation, and
 `git diff --check` pass. The helper remains outside the packaged Worker graph.
 No runtime or external state changed.
+
+**Remote validation:** committed as `b8e0d8ec2317c7be80ee08bc008fdfc6137102a8`
+and pushed to PR #72. Exact-head CI run 1162 and Project bridge run 958 both
+passed. Live service readiness was not rechecked.
