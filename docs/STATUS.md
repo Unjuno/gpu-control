@@ -4,17 +4,16 @@
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
   open, unmerged, and targets `main`. The latest source commit is
-  `c2059985f76330484f288b17b48b43c0fa6baf24` on
-  `codex/training-cleanup-reconcile`. Its local Sites suite passes 260/260;
+  `9c7e01eb8b2a451fb8dd4971d0d78cfe6d19dd1a` on
+  `codex/training-cleanup-reconcile`. Its local Sites suite passes 261/261;
   the Worker graph is acyclic and reachable across 90 modules, and migration
   replay, build, artifact validation, and `git diff --check` pass. Exact-head
-  CI run `46256156831`, Project bridge run `46256156818`, and Sites provider
-  runtime run `46256156899` all pass. Previous source commit
+  remote checks for this commit are pending. Previous source commit
   `64183011c14203808a0346437ce1252e04185ed3` also passed all seven checks:
   CI run `46253032189` (five jobs), Project bridge run `46253032085`, and
   Sites provider runtime run `46253032072`.
   GitHub MCP access is authenticated for this source-repository work.
-- **Source validation:** the current candidate reports 260/260 Sites tests,
+- **Source validation:** the current candidate reports 261/261 Sites tests,
   a 90-module acyclic/reachable Worker graph, D1 migration replay, Worker
   build, and artifact validation passing. A56 centralizes Modal CPU source and
   image identity. A55 splits the former 1,873-line Worker integration file
@@ -27,10 +26,12 @@
   access; A61 centralizes provider adapter configuration status; A62 puts
   authenticated Sites owner-ID syntax in one helper used by six callers; A63
   centralizes lowercase-hex syntax; A64 aligns schema and runtime end-of-input
-  checks. The Codex Security diff scanner could not resolve the linked
-  worktree and did not
-  create a scan; independent review remains outstanding. Do not treat this as
-  a no-findings security review.
+  checks; A65 centralizes R2 binding capability checks in the artifact owner.
+  A read-only independent review of A65 found no concrete regression in that
+  change. The Codex Security diff scanner could not resolve the linked
+  worktree and did not create a scan; a full-PR security review remains
+  outstanding. Do not treat the A65 batch review as a full-PR no-findings
+  security review.
 - **Product GitHub connection:** the authenticated read-only
   `github_connection_status` tool reports `GITHUB_APP_NOT_CONFIGURED`,
   `configured=false`, and `connected=false`; the repository list is empty

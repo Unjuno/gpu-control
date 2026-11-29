@@ -4848,3 +4848,28 @@ reachable across 90 modules; Worker build, artifact validation, and
 run `46256156831`, Project bridge run `46256156818`, and Sites provider runtime
 run `46256156899` all pass. No provider calls or external configuration
 changes occurred.
+
+## 2026-11-29 — A65: centralize R2 artifact binding capability checks
+
+**Finding:** Colab lifecycle and readiness and Modal CPU readiness each
+inspected the raw R2 `BUCKET` binding independently, even though
+`run_artifacts.js` already owned object reads and writes. This duplicated the
+storage capability contract and allowed provider configuration projections
+to drift from the artifact operations they depend on.
+
+**Change:** `run_artifacts.js` now exposes a narrow capability check for the
+requested read/write operations and remains the sole Worker module that reads
+the raw bucket binding or performs object operations. Colab requires both
+read and write capability before allocation; Modal CPU requires write
+capability for result persistence. A static architecture guard prevents new
+raw bucket access elsewhere. ADR 0019 records the boundary and its caller
+semantics.
+
+**Validation:** the full Sites suite passes 261/261; the Worker graph is
+acyclic and reachable across 90 runtime modules; D1 migration replay, Worker
+build, artifact validation, and `git diff --check` pass. No provider calls,
+credential operations, budget/admission changes, database mutations, or
+deployments occurred. Source commit
+`9c7e01eb8b2a451fb8dd4971d0d78cfe6d19dd1a` is ready for exact-head remote
+checks. An independent read-only review found no concrete regression in the
+changed boundary; it did not run tests or a Codex Security scan.

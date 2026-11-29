@@ -10,7 +10,7 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Measured at source commit `c205998` (2026-11-29):** the Sites Worker graph
+**Measured at source commit `9c7e01e` (2026-11-29):** the Sites Worker graph
 is acyclic across 90 runtime modules. `worker/index.js` is 143 lines and
 `worker/mcp_tool_dispatch.js` is 113 lines. The former 1,873-line
 `worker/index.test.js` integration suite is split by contract into
@@ -228,7 +228,7 @@ Sites Worker.
 | Provider operation and recovery identity | Provider-specific coordination record bound to one D1 run/plan | RunPod `provider_account_leases` and lease events; Colab `google_colab_run_operations`; D1 `modal_gpu_active_lease`; Modal custom-training `modal.Dict` journal | These records fence provider-specific work and are not alternate product ledgers. Their identities/state machines intentionally differ; response loss or missing records remain uncertain until the same operation is reconciled. |
 | Provider/Sandbox execution and resource cleanup | Provider resource inspected by its lifecycle adapter | RunPod API job; Colab runtime/session; Modal GPU function or custom Sandbox; Sites D1 stores owner-visible cleanup evidence | Provider observations can be newer than the ledger or coordination record. A timeout or missing handle is `uncertain`, never proof of failure or permission to create a replacement. |
 | Custom adapter dispatch claim and run journal | Modal `modal.Dict` store in the PR #70 custom-training adapter | D1 reservation; Modal Volumes hold staged source/checkpoints/artifacts | Atomic claim prevents duplicate Sandbox creation. On response loss, query the same run and recover the deterministic handle; do not submit again. This journal is specific to custom training, not a universal provider journal. |
-| Artifact bytes | Sites R2 or explicitly configured private external artifact store | D1 stores immutable owner/run/path/revision/size/digest reference | Metadata match does not prove bytes; independently retrieve and hash when acceptance requires it. |
+| Artifact bytes and R2 binding operations | `worker/run_artifacts.js` owns raw Sites R2 access, required read/write capability checks, verified object IO, and D1 artifact references | Colab readiness declares read+write; Modal CPU readiness declares write | The architecture guard rejects raw `BUCKET` references elsewhere in the runtime. Metadata match does not prove bytes; independently retrieve and hash when acceptance requires it. |
 | Provider credentials | Provider-specific Sites secret or Modal secret | Configuration names only in source/docs; never values | Must remain outside tool schemas, D1, artifacts, logs, and workload processes. |
 | Provider pricing and quota | Provider account evidence plus provider-specific policy/quote | Saved plan snapshot | Historical prices/credits expire; internal budget is not account billing control. |
 | Actual publication state | Sites deployment platform and GitHub deployment/version records | `docs/STATUS.md`, release records | Documentation is not the authority for current publication. Refresh live before claiming deployed. |

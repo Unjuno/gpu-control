@@ -349,6 +349,17 @@ acceptance.
   260-test Sites suite, 90-module graph check, build, artifact validation, and
   `git diff --check` pass. Exact-head CI run `46256156831`, Project bridge run
   `46256156818`, and Sites provider runtime run `46256156899` pass.
+- **A65 — Give R2 artifact binding capability one authority:** completed in
+  source commit `9c7e01eb8b2a451fb8dd4971d0d78cfe6d19dd1a`.
+  `run_artifacts.js` now owns the `BUCKET` read/write readiness check
+  as well as artifact object access. Colab requires that owner to verify both
+  read and write operations; Modal CPU configuration checks only write
+  capability. The architecture guard rejects direct `BUCKET` references from
+  other runtime modules. The full Sites suite passes 261/261, the Worker graph
+  remains acyclic and reachable across 90 modules, migration replay, build,
+  artifact validation, and `git diff --check` pass. The batch's read-only
+  independent review found no concrete regression; exact-head remote checks
+  are pending.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations
