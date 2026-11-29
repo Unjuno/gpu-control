@@ -3,11 +3,13 @@
 ## Current source and live status — 2026-11-29
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
-  open, unmerged, and targets `main`. Its current head is
-  `ca83b4d9d267a12663ad328cc328d60da6ca0fb6` on
-  `codex/training-cleanup-reconcile`. All six exact-head checks report success.
-  GitHub Actions CI run 1182 and Project bridge run 978 succeeded. GitHub MCP
-  access is authenticated for this source-repository work.
+  open, unmerged, and targets `main`. The latest observed PR head is
+  `5a22597073773e68cc366f68cfd2922cb416ebdc` on
+  `codex/training-cleanup-reconcile`; all six checks pass (CI run 1183 and
+  Project bridge run 979). Its latest behavior-changing source commit is
+  `ca83b4d9d267a12663ad328cc328d60da6ca0fb6`, whose exact-head CI run 1182 and
+  Project bridge run 978 also pass. GitHub MCP access is authenticated for
+  this source-repository work.
 - **Source validation:** the current candidate reports 253/253 Sites tests,
   an 88-module acyclic/reachable Worker graph, D1 migration replay, Worker
   build, and artifact validation passing. A55 splits the former 1,873-line
