@@ -20,6 +20,7 @@ from ..completion import (
 )
 from ..http_security import open_no_redirect, read_bounded
 from ..lifecycle import JobState
+from ..utc_timestamp import UtcTimestampError, require_utc_datetime
 from .runpod_log_results import (
     _freeze_json,
     _json_object,
@@ -174,9 +175,12 @@ class RunPodNetworkVolumeS3Client:
     def _request(self, object_key: str) -> Request:
         key = _validate_object_key(object_key)
         now = self._clock()
-        if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() != timezone.utc.utcoffset(now):
-            raise RunPodV2Error("RunPod S3 clock must return timezone-aware UTC")
-        now = now.astimezone(timezone.utc)
+        try:
+            now = require_utc_datetime(now)
+        except UtcTimestampError as exc:
+            raise RunPodV2Error(
+                "RunPod S3 clock must return timezone-aware UTC"
+            ) from exc
         amz_date = now.strftime("%Y%m%dT%H%M%SZ")
         date_stamp = now.strftime("%Y%m%d")
         region = self._evidence.data_center_id

@@ -24,6 +24,11 @@ from .hex import (
     LOWERCASE_SHA256_PATTERN,
 )
 from .json_object import JsonObjectError, load_json_object
+from .utc_timestamp import (
+    UtcTimestampError,
+    parse_utc_timestamp,
+    require_utc_datetime,
+)
 
 
 _FINGERPRINT_RE = re.compile(LOWERCASE_SHA256_PATTERN)
@@ -76,14 +81,14 @@ def _require_text(value: object, field: str, *, max_length: int = 512) -> str:
 
 def _parse_utc(value: object, field: str) -> datetime:
     text = _require_text(value, field, max_length=64)
-    normalized = text[:-1] + "+00:00" if text.endswith("Z") else text
     try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError as exc:
+        return parse_utc_timestamp(text)
+    except UtcTimestampError as exc:
+        if exc.reason == "invalid_iso8601":
+            raise ExecutionGateError(f"{field} must be an ISO 8601 timestamp") from exc
+        if exc.reason in {"not_aware", "not_utc"}:
+            raise ExecutionGateError(f"{field} must be timezone-aware UTC") from exc
         raise ExecutionGateError(f"{field} must be an ISO 8601 timestamp") from exc
-    if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
-        raise ExecutionGateError(f"{field} must be timezone-aware UTC")
-    return parsed
 
 
 def _parse_decimal_string(value: object, field: str) -> Decimal:
@@ -373,9 +378,10 @@ def _validate_container_evidence(
 
 def _validate_decision_time(value: datetime | None) -> datetime:
     decision_time = value or datetime.now(timezone.utc)
-    if decision_time.tzinfo is None or decision_time.utcoffset() != timezone.utc.utcoffset(decision_time):
-        raise ExecutionGateError("decision_time_utc must be timezone-aware UTC")
-    return decision_time
+    try:
+        return require_utc_datetime(decision_time)
+    except UtcTimestampError as exc:
+        raise ExecutionGateError("decision_time_utc must be timezone-aware UTC") from exc
 
 
 def _validate_pricing_evidence(

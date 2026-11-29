@@ -5,9 +5,15 @@ import pytest
 
 from gpu_gateway.local_backend import (LocalContainerBackend, container_create_args,
                                       parse_smoke_result,
-                                      validate_image_architecture)
+                                      validate_image_architecture,
+                                      _timestamp)
 from gpu_gateway.registry import default_registry
 from gpu_gateway.container_runtime import container_hardening_args
+
+
+def test_local_backend_timestamp_codec_preserves_explicit_offsets():
+    assert _timestamp("2026-11-29T13:05:06+09:00") == _timestamp("2026-11-29T04:05:06Z")
+    assert _timestamp(None) is None
 
 
 def test_local_container_constraints():

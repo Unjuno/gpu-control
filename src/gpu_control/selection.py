@@ -13,6 +13,7 @@ from .capabilities import (
     OverageBehavior,
 )
 from .pricing import PricingVerificationError, parse_utc_timestamp
+from .utc_timestamp import format_utc_timestamp
 from .workloads import AcceleratorKind, NetworkRequirement, WorkloadRequirements
 from .hex import (
     LOWERCASE_SHA256_FRAGMENT,
@@ -166,16 +167,16 @@ def _candidate_reasons(requirements: WorkloadRequirements, candidate: Capability
     if candidate.cost_classification in {
             CostClassification.FREE_QUOTA, CostClassification.CREDIT_BACKED}:
         quota = candidate.quota_evidence
-        if quota is None or not quota.is_current(now.isoformat().replace("+00:00", "Z")):
+        if quota is None or not quota.is_current(format_utc_timestamp(now)):
             reasons.append("QUOTA_UNKNOWN")
 
     total = candidate.costs.known_total_usd
     if max_cost_usd == 0:
-        if not candidate.zero_additional_cost_proven_at(now.isoformat().replace("+00:00", "Z")):
+        if not candidate.zero_additional_cost_proven_at(format_utc_timestamp(now)):
             if candidate.cost_classification is CostClassification.CREDIT_BACKED:
                 quota = candidate.quota_evidence
                 covered = None if quota is None else quota.covered_cost_usd(candidate.costs)
-                if (quota is None or not quota.is_current(now.isoformat().replace("+00:00", "Z")) or
+                if (quota is None or not quota.is_current(format_utc_timestamp(now)) or
                         candidate.hard_spend_cap_enforced is not True or
                         candidate.overage_behavior is not OverageBehavior.STOPS or
                         total is None or covered is None or
@@ -245,7 +246,7 @@ def select_candidate(requirements: WorkloadRequirements,
 
     if free_first:
         accepted.sort(key=lambda item: (
-            0 if item.zero_additional_cost_proven_at(now.isoformat().replace("+00:00", "Z")) else 1,
+            0 if item.zero_additional_cost_proven_at(format_utc_timestamp(now)) else 1,
             item.costs.known_total_usd,
             item.provider,
             item.resource_id or "",

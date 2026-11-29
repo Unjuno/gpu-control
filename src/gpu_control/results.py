@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 from enum import Enum
 from importlib.resources import files
 from pathlib import Path, PurePosixPath
@@ -17,6 +17,11 @@ from .hex import (
     LOWERCASE_SHA256_PATTERN,
 )
 from .json_object import JsonObjectError, load_json_object
+from .utc_timestamp import (
+    UtcTimestampError,
+    format_utc_timestamp,
+    parse_utc_timestamp,
+)
 
 
 _SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
@@ -162,26 +167,23 @@ def load_result_policy(path: str | Path | None = None) -> ResultPolicy:
 
 
 def _parse_utc(value: str, field: str) -> datetime:
-    if not isinstance(value, str) or not value.strip():
-        raise ResultContractError(f"{field} is required")
-    normalized = value.strip()
-    if normalized.endswith("Z"):
-        normalized = normalized[:-1] + "+00:00"
     try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError as exc:
+        return parse_utc_timestamp(value, strip_whitespace=True)
+    except UtcTimestampError as exc:
+        if exc.reason == "required":
+            raise ResultContractError(f"{field} is required") from exc
+        if exc.reason in {"not_aware", "not_utc"}:
+            raise ResultContractError(f"{field} must be timezone-aware UTC") from exc
         raise ResultContractError(f"{field} must be an ISO 8601 timestamp") from exc
-    if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
-        raise ResultContractError(f"{field} must be timezone-aware UTC")
-    return parsed
 
 
 def _format_utc(value: datetime, field: str) -> str:
-    if not isinstance(value, datetime):
-        raise ResultContractError(f"{field} must be a datetime")
-    if value.tzinfo is None or value.utcoffset() != timezone.utc.utcoffset(value):
+    try:
+        return format_utc_timestamp(value)
+    except UtcTimestampError as exc:
+        if exc.reason == "not_datetime":
+            raise ResultContractError(f"{field} must be a datetime") from exc
         raise ResultContractError(f"{field} must be timezone-aware UTC")
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def _require_exact_keys(payload: Mapping[str, Any], expected: set[str], label: str) -> None:

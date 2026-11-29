@@ -9,7 +9,6 @@ import selectors
 import shutil
 import subprocess
 import time
-from datetime import datetime
 from decimal import Decimal
 
 from .artifacts import MAX_ARTIFACT_BYTES
@@ -23,6 +22,7 @@ from gpu_control.hex import (
     LOWERCASE_HEX_64_PATTERN,
     LOWERCASE_SHA256_FRAGMENT,
 )
+from gpu_control.utc_timestamp import parse_iso_datetime
 
 
 MAX_OUTPUT = 65536
@@ -173,7 +173,7 @@ def _bounded_output(argv: list[str], timeout: int = 10, limit: int = MAX_OUTPUT,
 def _timestamp(value: str | None) -> int | None:
     if not value or value.startswith("0001-"):
         return None
-    return int(datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp())
+    return int(parse_iso_datetime(value).timestamp())
 
 
 class LocalContainerBackend:

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 import re
 
 from ..execution import ApprovedExecutionPlan, ExecutionGateError
@@ -25,6 +25,7 @@ from .base import (
     ProviderStatusSnapshot,
     ProviderSubmission,
 )
+from ..utc_timestamp import UtcTimestampError, format_utc_timestamp
 
 
 _PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
@@ -39,11 +40,12 @@ class SubmittedJob:
 
 
 def _format_utc(value: datetime, field: str) -> str:
-    if not isinstance(value, datetime):
-        raise ProviderContractError(f"{field} must be a datetime")
-    if value.tzinfo is None or value.utcoffset() != timezone.utc.utcoffset(value):
+    try:
+        return format_utc_timestamp(value)
+    except UtcTimestampError as exc:
+        if exc.reason == "not_datetime":
+            raise ProviderContractError(f"{field} must be a datetime") from exc
         raise ProviderContractError(f"{field} must be timezone-aware UTC")
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def _require_text(value: object, field: str, *, max_length: int = 512) -> str:

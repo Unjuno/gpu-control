@@ -2,21 +2,33 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 
+from ..utc_timestamp import (
+    UtcTimestampError,
+    format_utc_timestamp,
+    parse_utc_timestamp,
+    require_utc_datetime,
+)
 from .runpod_v2 import RunPodV2Error
 
 
 def require_utc(value: object, field: str) -> datetime:
-    if not isinstance(value, datetime) or value.tzinfo is None:
-        raise RunPodV2Error(f"{field} must be timezone-aware UTC")
-    if value.utcoffset() != timezone.utc.utcoffset(value):
-        raise RunPodV2Error(f"{field} must be UTC")
-    return value.astimezone(timezone.utc)
+    try:
+        return require_utc_datetime(value)
+    except UtcTimestampError as exc:
+        if exc.reason == "not_utc":
+            raise RunPodV2Error(f"{field} must be UTC") from exc
+        raise RunPodV2Error(f"{field} must be timezone-aware UTC") from exc
 
 
 def format_utc(value: datetime, field: str) -> str:
-    return require_utc(value, field).isoformat().replace("+00:00", "Z")
+    try:
+        return format_utc_timestamp(value)
+    except UtcTimestampError as exc:
+        if exc.reason == "not_utc":
+            raise RunPodV2Error(f"{field} must be UTC") from exc
+        raise RunPodV2Error(f"{field} must be timezone-aware UTC") from exc
 
 
 def parse_utc(
@@ -30,17 +42,19 @@ def parse_utc(
     """Parse UTC evidence while keeping each established boundary's errors.
 
     A caller may leave ``whitespace_message`` unset where its existing contract
-    allowed ``datetime.fromisoformat`` to decide whether surrounding whitespace
-    is acceptable. Other callers pass their established strict-input message.
+    delegates surrounding-whitespace handling to the shared timestamp codec.
+    Other callers pass their established strict-input message.
     """
 
     if not isinstance(value, str) or not value.strip():
         raise RunPodV2Error(empty_message.format(field=field))
     if whitespace_message is not None and value != value.strip():
         raise RunPodV2Error(whitespace_message.format(field=field))
-    normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
     try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError as exc:
+        return parse_utc_timestamp(value)
+    except UtcTimestampError as exc:
+        if exc.reason == "not_aware":
+            raise RunPodV2Error(f"{field} must be timezone-aware UTC") from exc
+        if exc.reason == "not_utc":
+            raise RunPodV2Error(f"{field} must be UTC") from exc
         raise RunPodV2Error(invalid_message.format(field=field)) from exc
-    return require_utc(parsed, field)

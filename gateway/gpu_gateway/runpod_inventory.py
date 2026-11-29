@@ -10,6 +10,8 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any, Mapping
 
+from gpu_control.utc_timestamp import format_utc_timestamp
+
 from gpu_control.capabilities import (
     Availability,
     CapabilityEvidence,
@@ -61,8 +63,8 @@ def collect_runpod_inventory(workloads: Mapping[str, Any], client: Any, *,
     if not isinstance(gpu_types, list) or not isinstance(data_centers, list):
         raise ValueError("invalid inventory response")
 
-    observed = datetime.fromtimestamp(observed_at, timezone.utc).isoformat().replace("+00:00", "Z")
-    expires = datetime.fromtimestamp(expires_at, timezone.utc).isoformat().replace("+00:00", "Z")
+    observed = format_utc_timestamp(datetime.fromtimestamp(observed_at, timezone.utc))
+    expires = format_utc_timestamp(datetime.fromtimestamp(expires_at, timezone.utc))
     candidates: list[dict[str, object]] = []
     complete = True
     for _name, workload in targets:

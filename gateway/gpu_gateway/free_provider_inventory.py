@@ -11,6 +11,7 @@ from gpu_control.capabilities import (
     OverageBehavior,
 )
 from gpu_control.workloads import AcceleratorKind, NetworkRequirement, ResultTransport
+from gpu_control.utc_timestamp import format_utc_timestamp
 
 from .kaggle_backend import _remaining_gpu_seconds
 
@@ -22,7 +23,7 @@ OBSERVATION_TTL_SECONDS = 120
 
 
 def _time(value: int) -> str:
-    return datetime.fromtimestamp(value, timezone.utc).isoformat().replace("+00:00", "Z")
+    return format_utc_timestamp(datetime.fromtimestamp(value, timezone.utc))
 
 
 def _zero_cost() -> CostBreakdown:

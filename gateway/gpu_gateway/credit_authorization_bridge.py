@@ -21,6 +21,7 @@ from gpu_control.capabilities import (
     CapabilityEvidence, CostBreakdown, CostClassification, OverageBehavior,
 )
 from gpu_control.canonical_json import canonical_json
+from gpu_control.utc_timestamp import format_utc_timestamp
 
 from .contracts import PlanV2, plan_fingerprint
 from gpu_control.hex import (
@@ -151,7 +152,7 @@ def verify_credit_authorization(
             gateway_plan.cost_evidence.additional_cost_usd is None or
             gateway_plan.cost_evidence.additional_cost_usd <= 0):
         raise CreditAuthorizationError("credit authorization requires positive CREDIT_BACKED plan cost")
-    now_utc = datetime.fromtimestamp(now, timezone.utc).isoformat().replace("+00:00", "Z")
+    now_utc = format_utc_timestamp(datetime.fromtimestamp(now, timezone.utc))
     if (not isinstance(capability_evidence, CapabilityEvidence) or
             capability_evidence.provider != gateway_plan.provider or
             capability_evidence.resource_id != gateway_plan.selection_binding.resource_id or

@@ -9,7 +9,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 CORE_PACKAGE = REPOSITORY_ROOT / "src" / "gpu_control"
 GATEWAY_PACKAGE = REPOSITORY_ROOT / "gateway" / "gpu_gateway"
 HEX_SYNTAX_OWNER = CORE_PACKAGE / "hex.py"
-RUNPOD_TIME_OWNER = CORE_PACKAGE / "providers" / "runpod_time.py"
+UTC_TIMESTAMP_OWNER = CORE_PACKAGE / "utc_timestamp.py"
 JSON_OBJECT_OWNER = CORE_PACKAGE / "json_object.py"
 JSON_OBJECT_CONTRACT_MODULES = {
     CORE_PACKAGE / "execution.py",
@@ -187,14 +187,16 @@ def test_control_plane_hex_syntax_has_one_python_owner() -> None:
     )
 
 
-def test_runpod_utc_timestamp_parsing_and_formatting_have_one_owner() -> None:
+def test_utc_timestamp_parsing_and_formatting_have_one_owner() -> None:
     direct_codec_calls = []
-    for path in sorted((CORE_PACKAGE / "providers").glob("runpod_*.py")):
+    for path in sorted({*CORE_PACKAGE.rglob("*.py"), *GATEWAY_PACKAGE.rglob("*.py")}):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
                 continue
             if node.func.attr == "fromisoformat":
+                direct_codec_calls.append(path.relative_to(REPOSITORY_ROOT))
+            if node.func.attr == "utcoffset":
                 direct_codec_calls.append(path.relative_to(REPOSITORY_ROOT))
             if (
                 node.func.attr == "replace"
@@ -205,10 +207,10 @@ def test_runpod_utc_timestamp_parsing_and_formatting_have_one_owner() -> None:
                 direct_codec_calls.append(path.relative_to(REPOSITORY_ROOT))
 
     assert direct_codec_calls and set(direct_codec_calls) == {
-        RUNPOD_TIME_OWNER.relative_to(REPOSITORY_ROOT)
+        UTC_TIMESTAMP_OWNER.relative_to(REPOSITORY_ROOT)
     }, (
-        "RunPod UTC timestamps must use gpu_control.providers.runpod_time; "
-        "duplicate parsing or Z formatting found in:\n"
+        "Python control-plane UTC timestamps must use gpu_control.utc_timestamp; "
+        "duplicate UTC validation, parsing, or Z formatting found in:\n"
         + "\n".join(map(str, direct_codec_calls))
     )
 

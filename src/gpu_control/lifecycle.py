@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from enum import Enum
 import re
@@ -14,6 +14,11 @@ from .hex import (
     LOWERCASE_SHA256_PATTERN,
 )
 from .json_object import JsonObjectError, load_json_object
+from .utc_timestamp import (
+    UtcTimestampError,
+    format_utc_timestamp,
+    parse_utc_timestamp,
+)
 
 
 _FINGERPRINT_RE = re.compile(LOWERCASE_SHA256_PATTERN)
@@ -112,26 +117,23 @@ _ALLOWED_CLEANUP_TRANSITIONS = {
 
 
 def _parse_utc(value: str, field: str) -> datetime:
-    if not isinstance(value, str) or not value.strip():
-        raise LifecycleError(f"{field} is required")
-    normalized = value.strip()
-    if normalized.endswith("Z"):
-        normalized = normalized[:-1] + "+00:00"
     try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError as exc:
+        return parse_utc_timestamp(value, strip_whitespace=True)
+    except UtcTimestampError as exc:
+        if exc.reason == "required":
+            raise LifecycleError(f"{field} is required") from exc
+        if exc.reason in {"not_aware", "not_utc"}:
+            raise LifecycleError(f"{field} must be timezone-aware UTC") from exc
         raise LifecycleError(f"{field} must be an ISO 8601 timestamp") from exc
-    if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
-        raise LifecycleError(f"{field} must be timezone-aware UTC")
-    return parsed
 
 
 def _format_utc(value: datetime, field: str) -> str:
-    if not isinstance(value, datetime):
-        raise LifecycleError(f"{field} must be a datetime")
-    if value.tzinfo is None or value.utcoffset() != timezone.utc.utcoffset(value):
+    try:
+        return format_utc_timestamp(value)
+    except UtcTimestampError as exc:
+        if exc.reason == "not_datetime":
+            raise LifecycleError(f"{field} must be a datetime") from exc
         raise LifecycleError(f"{field} must be timezone-aware UTC")
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def _validate_identity(provider: str, provider_job_id: str, plan_fingerprint: str) -> None:
