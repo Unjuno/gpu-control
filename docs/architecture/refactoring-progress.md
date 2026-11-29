@@ -4295,3 +4295,7 @@ guard rejects local random generators; registry freshness, Worker build,
 artifact validation, and `git diff --check` pass. Security Review found no
 actionable issue in the changed random-generation paths. No provider, account,
 credential, budget, admission, deployment or experiment state was changed.
+
+**Remote validation:** committed as `e27fc7067334afeeebd117e42074a3854fef3316`
+and pushed to PR #72. Exact-head CI run 1146 and Project bridge run 942 both
+passed; PR #72 remained open and unmerged at the refresh.

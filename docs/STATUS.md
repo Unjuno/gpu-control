@@ -25,6 +25,14 @@
 - A later documentation-only commit, `160a792aa5e53cffcbf6e3114c1f5f748fcd085e`,
   corrected architecture status wording. Exact-head CI run 1144 and Project
   bridge run 940 passed on that commit. Check the linked PR for any newer head.
+- A status-record follow-up, `2ea328083c5724027a528c07282a263defebb4b5`, passed
+  exact-head CI run 1145 and Project bridge run 941. The A7 secure-randomness
+  source batch is `e27fc7067334afeeebd117e42074a3854fef3316`; exact-head CI
+  run 1146 and Project bridge run 942 passed. Local Sites validation passed
+  251/251 tests, the 87-module architecture check, Worker build and artifact
+  validation. Read-only Security Review found no actionable issue. At the
+  refresh, PR #72 remained open and unmerged. No provider job, credential,
+  budget, admission, hosted database, or deployment was changed.
 
 ## Earlier source/release checkpoint — 2026-11-29
 
