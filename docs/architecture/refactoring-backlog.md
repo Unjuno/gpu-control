@@ -288,6 +288,12 @@ acceptance.
   Existing signature bytes passed their contract tests. Codex Security's diff
   scanner could not resolve this linked worktree, so independent security
   review remains outstanding; see the progress log.
+- **A58 — Centralize raw Gateway plan and request digests:** completed in
+  source. `gpu_control.canonical_json.sha256_digest` now owns the canonical
+  JSON-to-hex digest; namespaced core fingerprints derive from the same helper.
+  Gateway plan fingerprints and service request hashes consume the raw-hex
+  form, preserving persisted formats. A static guard prevents duplicate JSON
+  or SHA-256 logic from returning.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations

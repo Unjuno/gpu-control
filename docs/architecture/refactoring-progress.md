@@ -28,6 +28,28 @@ worktree with a resolvable HEAD; no scan was created and independent security
 review remains outstanding. No provider or external service was contacted by
 the code change.
 
+## 2026-11-29 — A58: centralize Gateway plan and request digests
+
+**Finding:** Gateway `plan_fingerprint()` and service `digest()` independently
+encoded JSON and calculated raw SHA-256 values, while the reusable core already
+owned canonical JSON and namespaced fingerprints. This duplicated a persisted
+identity rule across the core and the retained Gateway.
+
+**Change:** added `sha256_digest()` to the core canonical JSON module;
+`sha256_fingerprint()` now derives its existing `sha256:` representation from
+it. Gateway plan fingerprints and request hashes call the raw-hex helper,
+preserving their 64-character persisted values. A root architecture guard
+enforces this boundary, and the Gateway CI selection now includes its v2 plan
+contract suite.
+
+**Validation:** 126 focused tests pass, including the legacy plan fingerprint
+vector and Gateway experiment API behaviors. Exact-head GitHub CI run 1189,
+Project bridge run 985, and Sites provider runtime run 728 all pass at source
+commit `8bdb550b44f4f652bebf1cf744fc85f3f453b638`. Independent security review
+remains outstanding because the Codex Security scanner could not resolve this
+linked worktree; no scan was created. No provider or external service state
+changed.
+
 ## 2026-11-29 — A56: centralize Modal CPU source and image identity
 
 **Finding:** the same fixed Modal CPU repository, source SHA, registered image
