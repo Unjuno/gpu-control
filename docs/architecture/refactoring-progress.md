@@ -4776,3 +4776,9 @@ covers the missing-proxy-secret error path.
 **Validation:** full Sites suite passes 256/256, including the configuration
 boundary guard and RunPod provider tests; the Worker graph remains acyclic
 across 89 runtime modules. No provider calls or external configuration changes.
+
+**Remote validation:** source commit `6418301` is included in PR head
+`7b963536559d11a00697813f6f212481c9bfd22f`. On that exact PR head, all seven
+required jobs pass: CI run `46253086537` (Python 3.11/3.12/3.13, Sites Worker
+and D1 contract, Trusted reference container), Project bridge run
+`46253086579`, and Sites provider runtime run `46253086535`.
