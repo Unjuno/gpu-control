@@ -69,12 +69,14 @@
   and Project bridge run 954 passed; local Sites tests passed 253/253. PR #72
   remains open and unmerged. Runtime and external state were unchanged; live
   service readiness was not rechecked.
-- The latest cancellation-fixture batch replaces the remaining handwritten
-  partial `plans`/`runs` schema in prepared-plan cancellation integration tests
-  with the same ordered migration fixture. Focused cancellation tests pass 7/7
-  and local Sites tests pass 253/253, including the 88-module architecture
-  check and registry freshness. This batch is not yet committed or remotely
-  validated. No runtime or external state changed.
+- The latest cancellation-fixture batch, `6d1e9fef4137b23ef00e3951ba9d0eb771ed1134`,
+  replaces the remaining handwritten partial `plans`/`runs` schema in
+  prepared-plan cancellation integration tests with the ordered migration
+  fixture. Focused cancellation tests pass 7/7 and local Sites tests pass
+  253/253, including the 88-module architecture check and registry freshness.
+  Exact-head CI run 1160 and Project bridge run 956 passed. PR #72 remains open
+  and unmerged. Runtime and external state were unchanged; live service
+  readiness was not rechecked.
 
 ## Earlier source/release checkpoint — 2026-11-29
 

@@ -4439,3 +4439,7 @@ cross-owner denial against the real schema.
 **Validation:** focused cancellation tests pass 7/7; the full Sites suite passes
 253/253, with the 88-module acyclic/reachable Worker graph and registry freshness.
 `git diff --check` passes. No runtime or external state changed.
+
+**Remote validation:** committed as `6d1e9fef4137b23ef00e3951ba9d0eb771ed1134`
+and pushed to PR #72. Exact-head CI run 1160 and Project bridge run 956 both
+passed. Live service readiness was not rechecked.
