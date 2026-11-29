@@ -5,6 +5,29 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A56: centralize Modal CPU source and image identity
+
+**Finding:** the same fixed Modal CPU repository, source SHA, registered image
+digest, and image fingerprint were parsed independently by plan validation,
+prepare, capability projection, health checks, submission, and lifecycle
+result verification. Configuration drift could make these routes disagree
+about the source or runtime image that a plan actually binds.
+
+**Change:** added `worker/modal_cpu_configuration.js` as the normalized
+configuration authority. Consumers now use its immutable, fail-closed profile;
+the architecture check rejects direct reads of these environment bindings
+outside the new boundary. Added focused tests for valid, malformed, and absent
+configuration. Public tool schemas, persisted plan fields, and provider
+payloads remain unchanged.
+
+**Validation:** all 255 Sites tests pass; the Worker architecture graph is
+acyclic and reachable across 89 runtime modules; D1 forward migration replay,
+Worker build, artifact validation, and `git diff --check` pass. Artifact
+validation was rerun after build completion because the two commands share
+the generated directory. Source commit `1e37018623fbd6e5c50fa94a1f60463b20dc927d`
+is pushed to PR #72. GitHub reports no exact-head run/status yet. No provider,
+credential, budget, admission, database, or deployment state changed.
+
 ## 2026-11-29 — A55: split Worker integration contracts by domain
 
 **Finding:** `worker/index.test.js` had grown to 1,873 lines and mixed owner

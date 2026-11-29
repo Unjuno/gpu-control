@@ -4,18 +4,19 @@
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
   open, unmerged, and targets `main`. The latest observed PR head is
-  `5a22597073773e68cc366f68cfd2922cb416ebdc` on
-  `codex/training-cleanup-reconcile`; all six checks pass (CI run 1183 and
-  Project bridge run 979). Its latest behavior-changing source commit is
-  `ca83b4d9d267a12663ad328cc328d60da6ca0fb6`, whose exact-head CI run 1182 and
-  Project bridge run 978 also pass. GitHub MCP access is authenticated for
+  `1e37018623fbd6e5c50fa94a1f60463b20dc927d` on
+  `codex/training-cleanup-reconcile`. GitHub currently returns no exact-head
+  workflow runs or status checks for this head. The previous observed head
+  `5a22597073773e68cc366f68cfd2922cb416ebdc` passed all six checks (CI run
+  1183 and Project bridge run 979). GitHub MCP access is authenticated for
   this source-repository work.
-- **Source validation:** the current candidate reports 253/253 Sites tests,
-  an 88-module acyclic/reachable Worker graph, D1 migration replay, Worker
-  build, and artifact validation passing. A55 splits the former 1,873-line
-  Worker integration file into five contract suites without changing runtime
-  behavior. Recent batches normalize SQLite/D1 test setup around the shared
-  migration-backed fixture and enforce a single owner for direct SQLite setup.
+- **Source validation:** the current candidate reports 255/255 Sites tests,
+  an 89-module acyclic/reachable Worker graph, D1 migration replay, Worker
+  build, and artifact validation passing. A56 centralizes Modal CPU source and
+  image identity. A55 splits the former 1,873-line Worker integration file
+  into five contract suites without changing runtime behavior. Recent batches
+  normalize SQLite/D1 test setup around the shared migration-backed fixture
+  and enforce a single owner for direct SQLite setup.
 - **Product GitHub connection:** the authenticated read-only
   `github_connection_status` tool reports `GITHUB_APP_NOT_CONFIGURED`,
   `configured=false`, and `connected=false`; the repository list is empty

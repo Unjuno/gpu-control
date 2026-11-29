@@ -272,6 +272,14 @@ acceptance.
   experiment tools, and delegated lifecycle. Shared plan/environment setup has
   one test-support owner; all 38 scenarios remain present. See the progress log
   for exact-head validation. No runtime behavior changed.
+- **A56 — Give Modal CPU source and image identity one configuration owner:**
+  completed in source. `modal_cpu_configuration.js` validates and normalizes
+  the pinned repository, source SHA, registered image digest, and workload
+  fingerprint. Planning, capability projection, provider health, submission,
+  and result verification consume that profile; a static architecture check
+  prevents direct environment reads from returning. Existing external plan and
+  result contracts are unchanged. Local validation passed; exact-head CI is
+  pending.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations
