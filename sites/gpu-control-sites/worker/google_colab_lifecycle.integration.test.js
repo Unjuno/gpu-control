@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { applySitesMigrations } from "../test-support/apply_sites_migrations.js";
+import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
 import { canonicalJson } from "./canonical_json.js";
 import { createGoogleColabOperation, readGoogleColabOperation } from "./google_colab_operation_store.js";
 import { googleColabRunTool, submitGoogleColabExperiment } from "./google_colab_lifecycle.js";
@@ -44,24 +43,6 @@ async function encryptedRefreshToken(keyBytes) {
   return { refresh_token_ciphertext: base64url(new Uint8Array(ciphertext)), refresh_token_iv: base64url(iv) };
 }
 
-function database() {
-  const sqlite = new DatabaseSync(":memory:");
-  applySitesMigrations(sqlite);
-  const db = {
-    prepare(sql) {
-      return { bind(...values) {
-        const statement = sqlite.prepare(sql);
-        return {
-          async first() { return statement.get(...values) || null; },
-          async run() { const result = statement.run(...values); return { meta: { changes: result.changes } }; },
-          async all() { return { results: statement.all(...values) }; },
-        };
-      } };
-    },
-  };
-  return { db, sqlite };
-}
-
 function insertPlan(sqlite, id, ownerId, fingerprint, approvedPlan, {
   state = "prepared", expiresAt = 5000, submitAttemptedAt = null, providerState = "running",
 } = {}) {
@@ -78,7 +59,7 @@ function mcpResponse(id, structuredContent) {
 }
 
 test("Colab recovers create and cleanup response loss without rerunning or confirming early", async () => {
-  const { db, sqlite } = database();
+  const { DB: db, sqlite, close } = createMigratedSitesDatabase();
   try {
     insertPlan(sqlite, runId, owner, fingerprint, plan);
     const encryptionKey = crypto.getRandomValues(new Uint8Array(32));
@@ -254,6 +235,6 @@ test("Colab recovers create and cleanup response loss without rerunning or confi
     assert.equal(missingSubmit.blocking_reason, "GOOGLE_COLAB_OPERATION_RECORD_MISSING");
     assert.equal(providerToolCalls, before, "a missing submitted journal never calls Colab or creates another runtime");
   } finally {
-    sqlite.close();
+    close();
   }
 });
