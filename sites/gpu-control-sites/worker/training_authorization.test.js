@@ -1,17 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
 import { authorizeTrainingMcpSubmit, getTrainingAuthorization } from "./training_authorization.js";
 
 test("native MCP submit confirmation is bound to one exact owner plan", async () => {
-  const db = new DatabaseSync(":memory:");
+  const { sqlite: db, DB: bridge, close } = createMigratedSitesDatabase();
   try {
-    for (const file of ["0022_training_registrations.sql", "0023_training_plans.sql",
-      "0024_training_plan_cancellation.sql", "0025_training_submission_claim.sql",
-      "0026_training_authorizations.sql", "0029_training_authorization_evidence.sql"]) {
-      db.exec(readFileSync(new URL(`../drizzle/${file}`, import.meta.url), "utf8"));
-    }
     const now = 1_800_000_000;
     const owner = "chat-owner";
     const runId = "a".repeat(32);
@@ -27,10 +21,6 @@ test("native MCP submit confirmation is bound to one exact owner plan", async ()
       (id, owner_id, registration_id, idempotency_key, fingerprint, plan_json, created_at, expires_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(runId, owner, "e".repeat(32), "intent-key-123456", fingerprint, JSON.stringify(plan), now, now + 600);
-    const bridge = { prepare(sql) { return { bind(...values) { return {
-      first: async () => db.prepare(sql).get(...values),
-    }; } }; } };
-
     assert.equal(await authorizeTrainingMcpSubmit(bridge, owner, runId, fingerprint, controlPlaneSha, now), true);
     const first = await getTrainingAuthorization(bridge, owner, runId, fingerprint);
     assert.equal(first.authorization_source, "chatgpt_mcp_write_confirmation");
@@ -68,6 +58,6 @@ test("native MCP submit confirmation is bound to one exact owner plan", async ()
     assert.equal(mapAuthorization.provider_resource_id, mapPlan.provider_resource_id);
     assert.equal(await authorizeTrainingMcpSubmit(bridge, owner, mapRunId, mapFingerprint, controlPlaneSha, now + 1), false);
   } finally {
-    db.close();
+    close();
   }
 });

@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
 import test from "node:test";
+import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
 import {
   beginGoogleColabOAuth, completeGoogleColabOAuth, createGoogleColabConnectionUrl,
   decryptGoogleColabOperationData, disconnectGoogleColab, encryptGoogleColabOperationData,
@@ -19,16 +18,8 @@ const env = {
 const colabScope = "https://www.googleapis.com/auth/colaboratory";
 
 function database() {
-  const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec(readFileSync(new URL("../drizzle/0034_google_colab_account_connection.sql", import.meta.url), "utf8"));
-  return {
-    prepare(sql) { return { bind(...values) {
-      const statement = sqlite.prepare(sql);
-      return { run: async () => statement.run(...values), first: async () => statement.get(...values),
-        all: async () => ({ results: statement.all(...values) }) };
-    } }; },
-    close: () => sqlite.close(),
-  };
+  const migrated = createMigratedSitesDatabase();
+  return { ...migrated.DB, close: migrated.close };
 }
 
 function response(value, status = 200) {
