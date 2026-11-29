@@ -18,7 +18,11 @@ def canonical_json(value: Any) -> str:
     )
 
 
+def sha256_digest(value: Any) -> str:
+    """Return lowercase SHA-256 hex for canonical JSON data."""
+    return hashlib.sha256(canonical_json(value).encode("utf-8")).hexdigest()
+
+
 def sha256_fingerprint(value: Any) -> str:
     """Return a namespaced SHA-256 fingerprint of canonical JSON data."""
-    digest = hashlib.sha256(canonical_json(value).encode("utf-8")).hexdigest()
-    return f"sha256:{digest}"
+    return f"sha256:{sha256_digest(value)}"

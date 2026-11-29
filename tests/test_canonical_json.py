@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from gpu_control.canonical_json import canonical_json, sha256_fingerprint
+from gpu_control.canonical_json import canonical_json, sha256_digest, sha256_fingerprint
 
 
 _CANONICAL_CONTRACT_MODULES = (
@@ -21,6 +21,10 @@ _SIGNED_AUTHORIZATION_MODULES = (
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "paid_authorization_bridge.py",
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "credit_authorization_bridge.py",
 )
+_GATEWAY_DIGEST_FUNCTIONS = {
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "contracts.py": "plan_fingerprint",
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "service.py": "digest",
+}
 
 
 def test_canonical_json_is_stable_across_mapping_order_and_nested_values():
@@ -31,7 +35,9 @@ def test_canonical_json_is_stable_across_mapping_order_and_nested_values():
     assert canonical_json(left) == expected
     assert canonical_json(left) == canonical_json(right)
     assert sha256_fingerprint(left) == sha256_fingerprint(right)
-    assert sha256_fingerprint(left) == "sha256:" + hashlib.sha256(expected.encode()).hexdigest()
+    expected_digest = hashlib.sha256(expected.encode()).hexdigest()
+    assert sha256_digest(left) == expected_digest
+    assert sha256_fingerprint(left) == "sha256:" + expected_digest
 
 
 def test_canonical_json_rejects_non_finite_numbers():
@@ -91,3 +97,37 @@ def test_signed_authorization_bridges_use_the_shared_core_canonical_json():
                 duplicates.append(f"{path.name}:_canonical does not call canonical_json(value)")
 
     assert duplicates == [], "Signed authorization bytes must use the core JSON authority:\n" + "\n".join(duplicates)
+
+
+def test_gateway_fingerprints_use_the_shared_core_digest():
+    duplicates = []
+    for path, function_name in _GATEWAY_DIGEST_FUNCTIONS.items():
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imported_shared_digest = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "gpu_control.canonical_json"
+            and any(alias.name == "sha256_digest" for alias in node.names)
+            for node in tree.body
+        )
+        if not imported_shared_digest:
+            duplicates.append(f"{path.name}: missing shared sha256_digest import")
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or node.name != function_name:
+                continue
+            shared_digest_call = any(
+                isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
+                and call.func.id == "sha256_digest"
+                for call in ast.walk(node)
+            )
+            if not shared_digest_call:
+                duplicates.append(f"{path.name}:{function_name} does not call sha256_digest")
+            for call in ast.walk(node):
+                if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute):
+                    owner = call.func.value
+                    if isinstance(owner, ast.Name) and (
+                        (owner.id == "json" and call.func.attr == "dumps")
+                        or (owner.id == "hashlib" and call.func.attr == "sha256")
+                    ):
+                        duplicates.append(f"{path.name}:{function_name}:{call.lineno} duplicates digest logic")
+
+    assert duplicates == [], "Gateway plan digests must use the core authority:\n" + "\n".join(duplicates)

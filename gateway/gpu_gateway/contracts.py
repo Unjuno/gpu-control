@@ -1,14 +1,13 @@
 """Strict, versioned persisted plans and experiment result envelopes."""
 from __future__ import annotations
 
-import hashlib
-import json
 import math
 import re
 from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from gpu_control.canonical_json import sha256_digest
 
 SHA40 = re.compile(r"^[0-9a-f]{40}$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -182,9 +181,7 @@ def plan_payload(plan: PlanV2) -> dict:
 
 def plan_fingerprint(plan: PlanV2) -> str:
     """Hash a canonical JSON representation of the validated immutable plan."""
-    canonical = json.dumps(plan_payload(plan), sort_keys=True,
-                           separators=(",", ":"), allow_nan=False).encode()
-    return hashlib.sha256(canonical).hexdigest()
+    return sha256_digest(plan_payload(plan))
 
 
 def validate_result_binding(plan: PlanV2, fingerprint: str, result: ResultV2) -> None:

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import time
 import uuid
@@ -11,6 +10,7 @@ from typing import Any, Callable
 from jsonschema import Draft202012Validator, ValidationError as SchemaError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, insert, select, update
+from gpu_control.canonical_json import sha256_digest
 
 from .config import Settings, Workload
 from .store import Store, control, runs
@@ -59,7 +59,7 @@ class RunID(BaseModel):
 
 
 def digest(value: Any) -> str:
-    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+    return sha256_digest(value)
 
 
 def public_run(row: dict) -> dict:
