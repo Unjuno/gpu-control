@@ -4484,3 +4484,7 @@ constraints come from migrations.
 integration cases pass on the complete current schema; full Sites passes
 253/253; migration replay, Worker build, artifact validation, and
 `git diff --check` pass. No runtime or external state changed.
+
+**Remote validation:** committed as `64cb12079c94803adede7f24389118bd7fb43134`
+and pushed to PR #72. Exact-head CI run 1164 and Project bridge run 960 both
+passed. Live service readiness was not rechecked.
