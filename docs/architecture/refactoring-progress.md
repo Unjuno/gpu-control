@@ -5,6 +5,40 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A0/A1: refresh the authenticated ChatGPT use boundary
+
+**Finding:** a fresh owner-authenticated `experiment_capabilities` call
+confirmed that the current ChatGPT identity is authorized, and that registered
+Kaggle/Hugging Face GPU workloads remain exposed. The owner-selected source
+route still reports `GITHUB_APP_NOT_CONFIGURED`; a separate GitHub connection
+status call reports `configured=false` and `connected=false`. The same live
+capability response contradicts itself about Modal GPU admission and budget
+availability: the provider is disabled, the nested budget row says admission
+enabled, the owner-selected budget view says unavailable, and the top-level
+policy says ready. Source-side A42 removes duplicate adapter budget authority,
+but the live response proves that correction is not yet deployed.
+
+**Product consequence:** the owner can use registered free GPU workloads from
+the authenticated ChatGPT MCP, but cannot yet select and run a new GitHub model
+repository through the intended owner-bound flow. A public Site URL remains
+compatible with the product only while execution is bound to the authenticated
+owner; the current check confirms this owner's authorization, not denial from a
+separate signed-in account.
+
+**Validation:** exact PR #72 head `c006542b827b871b6854547be463e217d700a139`
+is open and unmerged. GitHub reports exact-head CI run 1125 and Project bridge
+run 921 successful, with no submitted PR reviews. An earlier Codex review
+summary names `a8681b1`, not this head. No provider health, prepare, submit,
+credential, budget, admission, migration, or deployment action was taken.
+
+**Next:** finish the owner-bound GitHub App configuration, obtain the exact-head
+independent security review and protected-branch approval, deploy only the
+reviewed source plus required migrations, then verify a conversational
+owner-selected run and cleanup. Verify denial from a different signed-in
+ChatGPT identity before claiming full cross-account isolation. Keep the task
+active until both practical owner usability and the unauthorized-use boundary
+have current evidence.
+
 ## 2026-11-29 — A37: keep unconfirmed provider cleanup non-terminal
 
 **Finding:** the training Worker accepted a provider's `succeeded`, `failed`,

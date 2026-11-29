@@ -9,16 +9,18 @@
 - **GitHub source:** PR #70 is merged into `main` at
   `7c4ea0b0649c8b87ab0b92b6dc5eb528f84726cb`. PR #73 was squash-merged into
   the PR #72 branch. PR #72 is open against `main` at exact head
-  `a91d4ff84473e2dfeaeda393bee6c36eef1f285f`, containing the RunPod
+  `c006542b827b871b6854547be463e217d700a139`, containing the RunPod
   cancellation/cleanup correction and the authoritative provider-budget
-  capability projection. Exact-head CI run 1124 and Project bridge run 920
+  capability projection. Exact-head CI run 1125 and Project bridge run 921
   passed. Local validation passes 247 Worker tests, the 86-module acyclic
   architecture check, build, artifact validation, D1 forward migration replay,
   five operator-Skill tests, and `git diff --check`. GitHub has no submitted
   reviews for PR #72. Protected `main` requires approval from someone other
   than the latest pusher; the previous merge attempt was rejected. The latest
   RunPod and capability changes have not received an exact-head independent
-  review.
+  security review. An earlier Codex review-summary comment names commit
+  `a8681b1`, not this exact head; GitHub currently returns no submitted PR
+  reviews.
 - **Live Sites release:** Sites reports active Version 95, deployed
   successfully with MCP enabled, at environment revision 69. Its source
   provenance SHA is `1910c7cf70c337386791eba0fbd5ebcf384c7b06`; Sites uses a
@@ -32,20 +34,30 @@
   proves rejection of a direct header forgery at the live Site; denial from a
   genuinely separate signed-in ChatGPT account and post-revocation behavior
   remain unverified.
-- **Latest authenticated chat check:** the current ChatGPT MCP reports one
-  configured owner and authorizes the connected owner. The GitHub App remains
-  unconfigured, so owner-selected repositories are not yet a usable general
-  training path. A read-only `training_list` found four older MAP-44M runs;
+- **Latest authenticated chat check (2026-11-29):** a fresh read-only
+  `experiment_capabilities` call reports `owner_access.configured=true`, one
+  allowed owner, and `current_owner_authorized=true`. A separate
+  `github_connection_status` call returns `GITHUB_APP_NOT_CONFIGURED` and
+  `connected=false`, so owner-selected repositories are not yet a usable
+  general training path. Registered Kaggle and Hugging Face fixed workloads
+  remain the available GPU routes; this check did not prepare or start a run.
+  The same capability response reports Modal GPU as disabled at the provider
+  level while the nested Modal budget row says GPU admission is enabled; the
+  owner-selected Modal budget projection says `unavailable` while the top-level
+  provider policy says `ready`. These contradictory live projections confirm
+  that the A42 source correction is not deployed. A read-only `training_list`
+  found four older MAP-44M runs;
   status reads reported two succeeded with GPU evidence and two failed, but
   cleanup was `unknown` for all four. No new run was started. The live status
   response exposed checkpoint metadata and a provider download locator while
   cleanup was unknown. The current PR candidate now suppresses all provider
   result fields until cleanup is confirmed; this fix is not deployed.
 - **Live capability boundary:** registered Kaggle and Hugging Face workloads
-  are enabled with no paid fallback. RunPod is paid and limited to its fixed
-  registered workload; its `$1/run` Sites reservation is not a provider billing
-  hard cap. Modal CPU is enabled with a `$0.01` Sandbox ceiling (control
-  function fees are separate). Modal GPU is disabled. Owner-selected GitHub
+  are enabled with no paid fallback. RunPod is configured for its fixed
+  registered workload, but the overall paid execution mode remains parked; its
+  `$1/run` Sites reservation is not a provider billing hard cap. Modal CPU is
+  enabled with a `$0.01` Sandbox ceiling (control function fees are separate).
+  Modal GPU is disabled for the provider route. Owner-selected GitHub
   training is blocked by `GITHUB_APP_NOT_CONFIGURED`; Colab is not configured
   or connected. No new experiment, provider health probe, credential change,
   budget change, admission change, or deployment occurred during this refresh.
