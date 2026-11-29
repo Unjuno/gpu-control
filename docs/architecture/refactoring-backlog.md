@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A79 — Give Python UTC timestamp syntax one owner:** implemented in the
+  current source batch. `gpu_control.utc_timestamp` now owns ISO parsing, UTC
+  validation/normalization, and canonical `Z` formatting for core and RunPod
+  callers. Gateway uses the same formatter and generic ISO parser for Docker
+  epoch conversion. Domain error messages and whitespace rules remain at their
+  existing boundaries; an AST guard prevents duplicate codec implementations.
 - **A78 — Bound approved execution-plan JSON input:** completed in the current
   source follow-up. The shared JSON object decoder now enforces a 64 KiB ceiling
   for approved plans; exact keys and field-length limits keep valid plans well

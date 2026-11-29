@@ -4,9 +4,9 @@
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
   open, unmerged, and targets `main`. The latest source commit is
-  `79248cc3694e7e256603b30acf1c49191b7fa2dc` on
+  `bf88e5dfadc57c9b88b2444735407e12844ab401` on
   `codex/training-cleanup-reconcile`. The local root Python suite
-  passes 659 with one skipped and five subtests; Gateway tests pass 577 with
+  passes 667 with one skipped and five subtests; Gateway tests pass 578 with
   26 skipped; Sites tests pass 264/264. A68 exact-head checks pass: CI run
   `46260340394`, Project bridge run `46260340401`, and Sites provider runtime
   run `46260340478`. PR documentation head `f2fcc51a64e50886418b3eb0363ce8625d4b09a6`
@@ -40,13 +40,17 @@
   root tests (one skipped, five subtests) and passes exact-head CI
   `46267356809`, Project bridge `46267356771`, and Sites provider runtime
   `46267356750`.
+  A79 source commit `bf88e5dfadc57c9b88b2444735407e12844ab401` has 667 passing
+  root tests (one skipped, five subtests) and 578 passing Gateway tests (26
+  skipped). Exact-head CI `46269019731`, Project bridge `46269019751`, and
+  Sites provider runtime `46269019716` all pass.
   Previous source commit
   `64183011c14203808a0346437ce1252e04185ed3` also passed all seven checks:
   CI run `46253032189` (five jobs), Project bridge run `46253032085`, and
   Sites provider runtime run `46253032072`.
   GitHub MCP access is authenticated for this source-repository work.
-- **Source validation:** the current source includes 659 passing root Python
-  tests (one skipped, five subtests), 577 passing Gateway tests (26 skipped),
+- **Source validation:** the current source includes 667 passing root Python
+  tests (one skipped, five subtests), 578 passing Gateway tests (26 skipped),
   and 264 passing Sites tests. The 90-module Worker graph is acyclic and
   reachable; D1 migration replay, Worker build, and artifact validation pass.
   A56 centralizes Modal CPU source and
@@ -82,11 +86,13 @@
   acyclic. A75 exact-head checks pass: CI `46264648671`, Project bridge
   `46264648661`, Sites provider runtime `46264648674`. A75's selected batch
   review is pending; this remains distinct from the full-PR Security Review.
-  A76 centralizes RunPod UTC timestamp parsing, validation, and `Z` formatting
-  in `providers/runpod_time.py`, preserving the existing caller-specific error
-  contracts; its AST regression guard and exact-head checks pass. The A75/A76
-  independent batch review selection and the full-PR Security Review remain
-  outstanding.
+  A76 initially centralized RunPod timestamp parsing and formatting. A79
+  generalized the codec to `gpu_control.utc_timestamp` across Python core and
+  Gateway while preserving domain-specific whitespace and error behavior; an
+  AST guard now prevents duplicate ISO parsing, UTC validation and `Z`
+  formatting. A79 exact-head CI `46269019731`, Project bridge `46269019751`,
+  and Sites provider runtime `46269019716` pass. Its batch review and the
+  full-PR Security Review remain outstanding.
   A77 centralizes JSON object decoding for persisted plans, lifecycle records,
   result manifests and provider captures in `gpu_control.json_object`; domain
   size limits/errors remain separate and an AST guard enforces decoder

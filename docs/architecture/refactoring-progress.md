@@ -5,6 +5,37 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A79: give Python UTC timestamp syntax one owner
+
+**Finding:** execution, pricing, human authorization, lifecycle, result,
+provider-finalization, controller, selection, RunPod and Gateway modules had
+parallel ISO parsing or canonical `Z` formatting code. Whitespace acceptance
+and public errors legitimately differ by contract, but the underlying codec
+had no single owner.
+
+**Change:** `gpu_control.utc_timestamp` now owns ISO UTC parsing, timezone
+validation/normalization, and canonical `Z` formatting. Domain modules retain
+their existing type validation, whitespace behavior, exception classes,
+messages, and error ordering. `providers.runpod_time` maps the common codec to
+RunPod-specific errors. Selection and Gateway timestamp producers use the same
+formatter; Docker's timestamp-to-epoch conversion uses the generic ISO parser,
+preserving explicit offsets. The AST guard rejects duplicate direct
+parser/formatter implementations across core and Gateway runtime modules. ADR
+0031 records the boundary and its limits; ADR 0029 now points to this shared
+owner.
+
+**Validation:** the root Python suite passes 667 tests, with one skipped and
+five subtests passing. The Gateway suite passes 578, with 26 skipped and one
+existing Starlette deprecation warning. The reusable core graph contains 42
+modules and 154 explicit runtime edges and remains acyclic under the guard's
+scope; the Gateway graph remains 41 modules and 105 edges. Focused timestamp,
+package-boundary, execution, pricing, lifecycle, result, authorization,
+finalization, RunPod, and Gateway tests pass. No provider, credential, budget,
+admission, deployment, or live experiment operation occurred. Source commit
+`bf88e5dfadc57c9b88b2444735407e12844ab401` is pushed to PR #72. Its exact-head
+CI `46269019731`, Project bridge `46269019751`, and Sites provider runtime
+`46269019716` all pass.
+
 ## 2026-11-29 — A78: bound approved execution-plan JSON
 
 **Finding:** approved-plan strings had field-level validation, but their
