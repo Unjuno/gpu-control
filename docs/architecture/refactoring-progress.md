@@ -25,8 +25,11 @@ configuration owner. ADR 0023 records the contract.
 with an acyclic, reachable 90-module graph; D1 forward migration preserves
 legacy rows and verifies cancellation/terminal history; Worker build and
 artifact validation pass; `git diff --check` passes. Independent read-only
-review found no concrete regression. No provider, credential, budget,
-admission, hosted database, or deployment operation occurred.
+review found no concrete regression. The containing PR documentation head
+`f2fcc51a64e50886418b3eb0363ce8625d4b09a6` passes exact-head CI run
+`46261212447`, Project bridge run `46261212438`, and Sites provider runtime run
+`46261212454`. No provider, credential, budget, admission, hosted database, or
+deployment operation occurred.
 
 ## 2026-11-29 — A57: share canonical bytes for signed Gateway authorizations
 
