@@ -4900,3 +4900,29 @@ CI run `46258415719`, Project bridge run `46258415731`, and Sites provider
 runtime run `46258415725` all pass. Independent read-only review found no
 concrete regex or dependency regression; it did not run tests or a security
 scan.
+
+## 2026-11-29 — A67: share fixed-width lowercase-hex conformance vectors
+
+**Finding:** the Python core and Worker helper tests used separately authored
+examples, and the first shared-vector draft exercised helper-derived patterns
+rather than production contract consumers. That would prove helper parity but
+could miss drift in MCP schemas or Gateway's Pydantic result model.
+
+**Change:** added a shared JSON corpus covering 16-byte run IDs, 20-byte commit
+SHAs, and 32-byte SHA-256 values. It includes valid lowercase values and
+wrong-width, uppercase, non-hex, LF, and CRLF invalid values. Worker tests now
+exercise the actual `experiment_status`, `training_preview`, and
+`experiment_provider_health` MCP schema patterns together with the runtime
+validator. Gateway tests validate the same cases through `ResultV2`; core
+Python tests retain helper-level pattern checks. ADR 0021 records that the
+corpus is conformance evidence, not generated implementation.
+
+**Validation:** root Python tests pass 645 with one skipped and five subtests;
+Gateway tests pass 576 with 26 skipped; Sites tests pass 262/262. The Worker
+graph is acyclic and reachable across 90 runtime modules; D1 migration replay,
+Worker build, artifact validation, and `git diff --check` pass. A validation
+attempt run concurrently with build briefly observed the build's directory
+replacement; rerunning validation after build completed passed. Source commit
+`85a0f67e7b0047ba9417d3d7035caf4037eaf987` is pushed to PR #72. Independent
+review and exact-head remote checks are pending. No experiments, credential or
+provider changes, migrations against hosted data, or deployment occurred.

@@ -4,20 +4,20 @@
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
   open, unmerged, and targets `main`. The latest source commit is
-  `26051b4643a26b494ecf224a38561e884fef1c1c` on
+  `85a0f67e7b0047ba9417d3d7035caf4037eaf987` on
   `codex/training-cleanup-reconcile`. The local root Python suite
-  passes 644 with one skipped and five subtests; Gateway tests pass 575 with
-  26 skipped. Exact-head checks pass: CI run `46258415719`, Project bridge
-  run `46258415731`, and Sites provider runtime run `46258415725`. Previous source commit
+  passes 645 with one skipped and five subtests; Gateway tests pass 576 with
+  26 skipped; Sites tests pass 262/262. This latest push is awaiting exact-head
+  CI. Previous source commit
   `64183011c14203808a0346437ce1252e04185ed3` also passed all seven checks:
   CI run `46253032189` (five jobs), Project bridge run `46253032085`, and
   Sites provider runtime run `46253032072`.
   GitHub MCP access is authenticated for this source-repository work.
-- **Source validation:** the current source includes 644 passing root Python
-  tests (one skipped, five subtests) and 575 passing Gateway tests (26
-  skipped). Its preceding A65 Sites validation passed 261/261 tests, with a
-  90-module acyclic/reachable Worker graph, D1 migration replay, Worker build,
-  and artifact validation. A56 centralizes Modal CPU source and
+- **Source validation:** the current source includes 645 passing root Python
+  tests (one skipped, five subtests), 576 passing Gateway tests (26 skipped),
+  and 262 passing Sites tests. The 90-module Worker graph is acyclic and
+  reachable; D1 migration replay, Worker build, and artifact validation pass.
+  A56 centralizes Modal CPU source and
   image identity. A55 splits the former 1,873-line Worker integration file
   into five contract suites without changing runtime behavior. Recent batches
   normalize SQLite/D1 test setup around the shared migration-backed fixture
@@ -29,9 +29,11 @@
   authenticated Sites owner-ID syntax in one helper used by six callers; A63
   centralizes lowercase-hex syntax; A64 aligns schema and runtime end-of-input
   checks; A65 centralizes R2 binding capability checks in the artifact owner;
-  A66 centralizes Python control-plane lowercase-hex syntax. Read-only
-  independent reviews of A65 and A66 found no concrete regressions in those
-  batches. The Codex Security diff scanner could not resolve the linked
+  A66 centralizes Python control-plane lowercase-hex syntax; A67 shares
+  cross-runtime vectors against production Worker and Gateway contracts.
+  Read-only independent reviews of A65 and A66 found no concrete regressions
+  in those batches. A67 has not had an independent review. The Codex Security
+  diff scanner could not resolve the linked
   worktree and did not create a scan; a full-PR security review remains
   outstanding. Do not treat batch reviews as a full-PR no-findings security
   review.

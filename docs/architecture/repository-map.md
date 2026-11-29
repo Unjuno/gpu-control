@@ -10,7 +10,7 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Measured at source commit `26051b4` (2026-11-29):** the Sites Worker graph
+**Measured at source commit `85a0f67` (2026-11-29):** the Sites Worker graph
 is acyclic across 90 runtime modules. `worker/index.js` is 143 lines and
 `worker/mcp_tool_dispatch.js` is 113 lines. The former 1,873-line
 `worker/index.test.js` integration suite is split by contract into

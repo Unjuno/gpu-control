@@ -373,6 +373,17 @@ acceptance.
   tests pass 575 with 26 skipped. Exact-head CI run `46258415719`, Project
   bridge run `46258415731`, and Sites provider runtime run `46258415725` all
   pass.
+- **A67 — Keep fixed-width hex contracts aligned across runtimes:** completed
+  in source commit `85a0f67`. A shared JSON corpus contains valid and invalid
+  fixed-width run IDs, commit SHAs, and SHA-256 values, including uppercase,
+  non-hex, wrong-length, LF, and CRLF cases. Sites tests check its production
+  MCP schemas and Worker validator; Gateway tests check its production
+  `ResultV2` Pydantic fields; core tests check the shared Python helper. The
+  corpus supplements, rather than replaces, language-specific contract tests.
+  Root tests pass 645 with one skipped and five subtests; Gateway tests pass
+  576 with 26 skipped; Sites tests pass 262/262. The Worker graph is acyclic
+  and reachable across 90 modules; migration replay, build, and artifact
+  validation pass. Independent review and exact-head CI are pending.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations
