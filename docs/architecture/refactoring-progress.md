@@ -31,6 +31,27 @@ review found no concrete regression. The containing PR documentation head
 `46261212454`. No provider, credential, budget, admission, hosted database, or
 deployment operation occurred.
 
+## 2026-11-29 — A70: close common syntax escapes in configuration guards
+
+**Finding:** environment-ownership checks used only a direct `env.NAME` regex.
+The established single-owner rules could be bypassed by bracket notation or
+direct object destructuring without changing runtime semantics.
+
+**Change:** the shared Worker guard now detects dot access, optional-chain dot
+access, string-literal bracket access, and direct destructuring from `env`.
+Each detector self-checks representative syntax using a binding enforced by
+the guard. ADR 0024 records the limits: this is a lightweight source check and
+does not claim to analyze aliases or general JavaScript data flow.
+
+**Validation:** all 264 Sites tests pass; the Worker guard passes with an
+acyclic, reachable 90-module graph; D1 forward migration preserves legacy
+rows and verifies cancellation/terminal history; Worker build and artifact
+validation pass; `git diff --check` passes. Independent read-only review found
+no concrete regression. No provider, credential, budget, admission, hosted
+database, or deployment operation is part of this batch.
+Source commit `6369d343c80213ed0ce981910cec5b23be5cb18e` is pushed to PR #72;
+its exact-head checks are pending.
+
 ## 2026-11-29 — A57: share canonical bytes for signed Gateway authorizations
 
 **Finding:** the paid-execution and provider-credit authorization bridges

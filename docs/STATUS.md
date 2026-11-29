@@ -4,14 +4,15 @@
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
   open, unmerged, and targets `main`. The latest source commit is
-  `d36f25956f5b6ab07ed35b6e8798692e31ed7556` on
+  `6369d343c80213ed0ce981910cec5b23be5cb18e` on
   `codex/training-cleanup-reconcile`. The local root Python suite
   passes 645 with one skipped and five subtests; Gateway tests pass 576 with
   26 skipped; Sites tests pass 264/264. A68 exact-head checks pass: CI run
   `46260340394`, Project bridge run `46260340401`, and Sites provider runtime
   run `46260340478`. PR documentation head `f2fcc51a64e50886418b3eb0363ce8625d4b09a6`
   passed exact-head CI run `46261212447`, Project bridge run `46261212438`, and
-  Sites provider runtime run `46261212454`. Previous source commit
+  Sites provider runtime run `46261212454`; A70 exact-head checks are pending.
+  Previous source commit
   `64183011c14203808a0346437ce1252e04185ed3` also passed all seven checks:
   CI run `46253032189` (five jobs), Project bridge run `46253032085`, and
   Sites provider runtime run `46253032072`.
@@ -35,7 +36,9 @@
   A66 centralizes Python control-plane lowercase-hex syntax; A67 shares
   cross-runtime vectors against production Worker and Gateway contracts; A68
   puts Google Colab token-encryption readiness behind its connection owner;
-  A69 makes RunPod's selected transport and readiness one configuration result.
+  A69 makes RunPod's selected transport and readiness one configuration result;
+  A70 extends configuration-boundary checks to dot, optional-chain, bracket,
+  and direct-destructuring access.
   Read-only independent reviews of A65 through A69 found no concrete
   regressions in those batches. A68's Codex Security diff-scan setup could not
   resolve the linked worktree, so no scan was created. The Codex Security diff

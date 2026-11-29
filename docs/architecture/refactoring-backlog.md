@@ -52,6 +52,10 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A70 — Configuration ownership checks cover common access syntax:**
+  completed in the current source batch. The Worker architecture guard now
+  rejects protected bindings read through dot access, optional chaining,
+  string-literal bracket access, or direct destructuring from `env`.
 - **A69 — RunPod selected transport is authoritative:** completed in the
   current source batch. One configuration inspection now determines the
   selected direct/relay path, adapter readiness, and provider profile. An

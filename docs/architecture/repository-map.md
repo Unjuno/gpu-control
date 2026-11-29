@@ -30,6 +30,10 @@ The A44 architecture guard and package builder share one check requiring every
 runtime module to be reachable from `worker/index.js`; the current 90-module
 inventory contains no orphaned modules. A synthetic graph fixture protects
 this packaging contract.
+The same architecture guard checks ownership of protected environment
+bindings across dot, optional-chain, bracket and direct-destructuring syntax;
+the check is intentionally lightweight and does not prove alias data flow. See
+[ADR 0024](decisions/0024-configuration-boundary-guard-syntax.md).
 
 This is an evidence-backed map of the current repository, not a claim that all
 listed source paths are active in the hosted product.
