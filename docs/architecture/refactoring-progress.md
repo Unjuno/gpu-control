@@ -5,6 +5,32 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-30 — A90: refresh the architecture map and close the dispatch audit
+
+**Finding:** the repository map's lead stated that the Python package-boundary
+guard did not cover Gateway even though A75 had added Gateway acyclicity. Its
+large-file inventory still described the PR #70 source checkpoint and named
+the old monolithic training test. The A7 task also remained open after A87
+moved prepare routing and the remaining dispatcher had become policy-free
+routing over exact approved plans.
+
+**Change:** refreshed the map's current structural snapshot to the measured
+candidate: Python core 42 modules/158 runtime import edges, Gateway 41/105,
+Sites Worker 92/355, with each graph acyclic under its static guard and all
+Worker modules reachable. Replaced stale hotspot counts with measurements of
+the current Worker dispatcher, lifecycle, contract, and split integration
+tests. Marked A7 implemented with its explicit scope and retained caveats.
+
+**Validation:** `node scripts/check-worker-architecture.mjs` reports 92
+acyclic/reachable Worker modules. The existing Python graph helper reports 42
+core modules/158 edges and 41 Gateway modules/105 edges, with no cycles.
+`gateway/.venv/bin/python -m pytest -q tests/test_package_boundaries.py`
+passes (9 tests); the system Python does not have pytest installed.
+`git diff --check` passes. This batch changes documentation only; it does not
+claim dynamic-import analysis, full service behavior, review, merge, deploy,
+or live provider acceptance. The graph boundaries and current source SHA are
+stated in `repository-map.md`.
+
 ## 2026-11-30 — A86: complete the backlog/history separation
 
 **Finding:** an audit after A85 showed its initial extraction had moved 37

@@ -3,11 +3,15 @@
 ## Current source and live status — 2026-11-30
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
-  unmerged, and targets `main`. GitHub reported head
-  `87c668bff4826586cd9617c4f1ff239b64fe215e` at this refresh. The latest
-  runtime source batch is A87 `f525e7d8e68d61167dc21a46698cb9993214102a`;
-  A88 is a test-organization change. GitHub remains authoritative for later
-  head/check updates. Detailed architecture evidence lives in
+  unmerged, and targets `main`. At this status snapshot, GitHub reports head
+  `1e58f48dd5a39cd363d1a9ad284b7ba92fc389df`, mergeable, with review decision
+  `REVIEW_REQUIRED`. The latest runtime source batch is A87
+  `f525e7d8e68d61167dc21a46698cb9993214102a`; A88 is a test-organization
+  change and A89 is a documentation-only status refresh. All seven required
+  exact-head checks passed at `1e58f48`. The following A90 batch changes
+  documentation only; its new exact-head checks must be read from GitHub.
+  GitHub remains authoritative for later head/check updates. Detailed
+  architecture evidence lives in
   [`refactoring-progress.md`](architecture/refactoring-progress.md).
 - **Validation:** A87 passes the Sites suite (267/267), the acyclic/reachable
   92-module Worker graph, Worker build, artifact validation, and all three

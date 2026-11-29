@@ -10,79 +10,26 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-The reusable Python core now has a package-boundary check for cycles among
-explicit runtime imports of implementation modules. The check omits
-`__init__.py` API aggregators and `TYPE_CHECKING` imports, and does not cover
-Gateway or dynamic imports; see [ADR 0026](decisions/0026-python-provider-contract-error-owner.md).
-**Measured at source commit `bf06be0` (2026-11-29):** the reusable Python
-implementation graph contains 39 modules and 136 explicit runtime import
-edges, with no cycles under the guard's stated scope. The Gateway implementation
-graph has 39 modules and 100 explicit runtime edges; A74 removed the
-adapter/registry cycle, while one OAuth/store strongly connected component
-remains for A75. `ProviderContractError` is owned by
-`gpu_control.providers.base`; the controller import remains a same-object
-compatibility path. These measurements omit package initializers and
-`TYPE_CHECKING` imports; dynamic import behavior is outside the check.
-**Measured at A75 source commit `70ff689` (2026-11-29):** the Gateway graph now
-contains 41 implementation modules and 105 explicit runtime imports, with no
-cycles under the same guard. `errors.py` owns the shared Gateway exception;
-`oauth_schema.py` owns OAuth table definitions independently from run-state
-metadata. `service.GatewayError` and `local_oauth` table names remain
-same-object compatibility imports.
-**Measured at source commit `2b31faf` (2026-11-29):** the reusable Python core
-contains 40 implementation modules and 140 explicit runtime import edges, with
-no cycles under the guard. `providers/runpod_time.py` owns UTC parsing,
-validation, and `Z` formatting for RunPod pricing, occupancy, and reconciliation
-evidence; an AST check prevents duplicate timestamp codecs in RunPod modules.
-**Measured at source commit `b9d2a91` (2026-11-29):** the reusable Python core
-contains 41 implementation modules and 144 explicit runtime import edges, with
-no cycles under the same guard. `gpu_control.json_object` owns duplicate-key
-rejection and optional size-bounded object decoding for persisted execution,
-lifecycle, result, and provider-capture contracts.
-**Measured at source commit `bf88e5d` (2026-11-29):** the reusable Python core
-contains 42 implementation modules and 154 explicit runtime import edges, with
-no cycles under the same guard. `gpu_control.utc_timestamp` owns direct ISO
-parsing, UTC-offset validation and canonical `Z` formatting across the core and
-Gateway runtime; its generic ISO parser preserves offset semantics for Docker
-epoch conversion. Domain callers retain their error and whitespace contracts.
-**Measured at A80 source commit (2026-11-29):** the core remains acyclic at 42
-modules/156 edges. `gpu_control.json_object` also owns bounded UTF-8/JSON object
-decoding for authenticated RunPod log results and Orbitune acceptance bytes;
-domain bounds, authentication, schemas, and public errors remain local.
-**Measured at A81 source commit `1f9c923` (2026-11-29):** the reusable Python
-core remains acyclic at 42 modules/158 explicit runtime edges. The shared
-`gpu_control.json_object` decoder also handles RunPod REST v1/v2 bounded
-responses while retaining each API version's distinct top-level shape and
-error policy.
-**Measured at source commit `56bdbc6` (2026-11-29):** the Sites Worker graph
-is acyclic across 90 runtime modules. `worker/index.js` is 143 lines and
-`worker/mcp_tool_dispatch.js` is 113 lines. The former 1,873-line
-`worker/index.test.js` integration suite is split by contract into
-`worker/index_auth_capabilities.integration.test.js` (292 lines),
-`worker/modal_gpu_policy.integration.test.js` (252 lines),
-`worker/modal_cpu_lifecycle.integration.test.js` (458 lines),
-`worker/experiment_tools.integration.test.js` (357 lines), and
-`worker/delegated_experiment_lifecycle.integration.test.js` (466 lines).
-Their 107-line shared environment and plan fixture is
-`test-support/worker_integration_fixtures.js`, outside the Worker runtime.
-Owner-selected training registration remains isolated in
-`worker/training_registration.integration.test.js` (639 lines), with its
-27-line registration-specific fixture outside the runtime. This map measures
-source structure only; it does not establish release or hosted-client behavior.
-
+**Current structural snapshot at candidate `1e58f48` (2026-11-30):** the
+reusable Python core graph contains 42 implementation modules and 158 explicit
+runtime import edges; the Gateway graph contains 41 modules and 105 edges; and
+the Sites Worker graph contains 92 modules and 355 edges, all acyclic under
+their respective static guards. All 92 Worker modules are reachable from
+`worker/index.js`. The Python guard omits `__init__.py` aggregators and
+`TYPE_CHECKING` imports; the Worker guard covers its statically discovered
+relative imports. Dynamic imports, runtime plugin loading, and provider
+behavior are outside these graph checks. See [ADR 0026](decisions/0026-python-provider-contract-error-owner.md)
+and the A90 measurement in [`refactoring-progress.md`](refactoring-progress.md).
 The A44 architecture guard and package builder share one check requiring every
-runtime module to be reachable from `worker/index.js`; the current 91-module
-inventory contains no orphaned modules. A synthetic graph fixture protects
-this packaging contract.
-At A83, `worker/json_codec.js` owns fatal UTF-8 decoding and JSON syntax
-parsing for both bounded HTTP request and response readers. Their stream
-limits, cancellation behavior, shape rules, and public error mapping remain at
-the respective boundaries; JavaScript duplicate-key rejection is not claimed.
-The reachable Worker graph contains 91 runtime modules at the A83 source head.
-The same architecture guard checks ownership of protected environment
-bindings across dot, optional-chain, bracket and direct-destructuring syntax;
-the check is intentionally lightweight and does not prove alias data flow. See
+runtime module to be reachable from `worker/index.js`; the current inventory
+contains no orphaned modules. A synthetic graph fixture protects this
+packaging contract. The guard also enforces protected environment-binding
+ownership across dot, optional-chain, bracket and direct-destructuring syntax;
+it is intentionally lightweight and does not prove alias data flow. See
 [ADR 0024](decisions/0024-configuration-boundary-guard-syntax.md).
+Historical per-batch graph counts, module ownership changes, and test splits
+belong in [`refactoring-progress.md`](refactoring-progress.md), so this map
+does not repeat a second sequence of dated architecture snapshots.
 
 This is an evidence-backed map of the current repository, not a claim that all
 listed source paths are active in the hosted product.
@@ -346,44 +293,28 @@ These are investigation targets, not automatic deletion instructions.
    such as Kaggle/HF backends that delegate to `modal/provider_runtime`; tests
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
-5. **Large files (implementation snapshot at PR #70 source checkpoint `7fd3f0d`):**
-   `worker/index.js` 147 lines; `worker/training_authorization_routes.js` 210 lines;
-   `worker/mcp_tool_dispatch.js` 113 lines;
-   `worker/delegated_experiment_lifecycle.js` 399 lines;
-   `worker/modal_cpu_lifecycle.js` 165 lines; Worker integration test
-   `worker/index.test.js` 1,893 lines; owner-selected training registration
-   lifecycle coverage is in `worker/training_registration.integration.test.js`
-   (683 lines). Training preview, preparation and submission are split across
-   `worker/training_preview.js`, `worker/training_prepare.js` and
-   `worker/training_submit.js`; the old mixed `training_plan.js` module is
-   removed. `worker/training_plan_state.js` (171 lines) owns
-   persisted state/readiness/cancellation/cleanup projection, while
-   `worker/training_authorization.js` (132 lines) owns exact confirmation and
-   its URL.
-   MAP-specific plan
-   construction is isolated in `worker/map_training_plan.js` (122 lines), the
-   atomic D1 authorization/budget/dispatch claim in
-   `worker/training_dispatch_claim.js` (80 lines), and the existing Modal
-   owner-selected builder in `worker/modal_owner_training_plan.js` (72 lines).
-   Colab plan and lifecycle modules own the hosted-MCP provider path;
-   `google_colab_lifecycle.js` is 372 lines. RunPod execution and estimate
-   bounds are centralized in `runpod_execution_policy.js` (12 lines), which
-   feeds both `runpod_plan.js` and `runpod_provider.js`. Artifact download, D1 index
-   persistence and owner-scoped retrieval are in `google_colab_artifacts.js`
-   (69 lines), while raw R2 access remains in `run_artifacts.js` (141 lines).
-   This separates artifact transport from run-state transitions without
-   introducing a second bucket-I/O boundary. MCP tool schema and GitHub source tests live
-   beside their module contracts.
-   `gateway/gpu_gateway/store.py` 1,156; Gateway `worker.py` 1,094;
-   `modal/provider_adapter.py` 720; `src/gpu_control/execution.py` 505.
-   Split by cohesive domain/use case, not line count alone.
+5. **Large files (measured at candidate `1e58f48`, 2026-11-30):**
+   `worker/index.js` is 143 lines and `worker/mcp_tool_dispatch.js` is 91 lines;
+   both are composition/routing modules. The extracted prepare route is
+   `worker/experiment_prepare_dispatch.js` (50 lines). Contract-heavy runtime
+   modules include `worker/mcp_tool_contract.js` (260 lines),
+   `worker/delegated_experiment_lifecycle.js` (401 lines), and
+   `worker/google_colab_lifecycle.js` (390 lines). Split only when a cohesive
+   operation or policy can move behind an interface, not to satisfy a size
+   threshold. Worker integration coverage has dedicated owner-selected source
+   (244 lines) and plan-authorization (366 lines) suites; the registration
+   entry file is now 39 lines. Other substantial modules are
+   `gateway/gpu_gateway/store.py` (1,161 lines), Gateway `worker.py` (1,099),
+   `modal/provider_adapter.py` (719), and `src/gpu_control/execution.py` (504).
+   These are investigation targets, not automatic extraction instructions.
 6. **Documentation state drift:** `chatgpt-selected-repository-experiments.md`
    and `sites/README.md` have previously described source inspection as the end
-   of the owner-selected lane. PR #70 implements more, but policy disables
-   admission; release/current-state documents must distinguish source from
-   deployed. `training_prepare` performs manifest, dependency-lock, provider,
-   runtime, quote and budget checks for a run request. `training_inspect` and
-   `training_preview` remain optional detailed/plan-only diagnostics.
+   of the owner-selected lane. The candidate implements a larger owner-selected
+   flow, but policy disables admission; release/current-state documents must
+   distinguish source from deployed. `training_prepare` performs manifest,
+   dependency-lock, provider, runtime, quote and budget checks for a run
+   request. `training_inspect` and `training_preview` remain optional
+   detailed/plan-only diagnostics.
 7. **Provider names vs compute routes:** Modal is both a compute provider and
    host for the Kaggle/HF adapter. Treat adapter infrastructure separately
    from the provider selected for the experiment.
@@ -412,8 +343,12 @@ These are investigation targets, not automatic deletion instructions.
 ```sh
 git status --short --branch
 git show -s --format='%H %cs %s' HEAD
+cd sites/gpu-control-sites && node scripts/check-worker-architecture.mjs && cd ../..
+uv run --extra dev pytest -q tests/test_package_boundaries.py
 wc -l sites/gpu-control-sites/worker/index.js \
-  sites/gpu-control-sites/worker/index.test.js \
+  sites/gpu-control-sites/worker/mcp_tool_dispatch.js \
+  sites/gpu-control-sites/worker/experiment_prepare_dispatch.js \
+  sites/gpu-control-sites/worker/mcp_tool_contract.js \
   sites/gpu-control-sites/worker/run_artifacts.js \
   sites/gpu-control-sites/worker/run_artifacts.test.js \
   sites/gpu-control-sites/worker/registered_prepare.js \
@@ -426,7 +361,10 @@ wc -l sites/gpu-control-sites/worker/index.js \
   gateway/gpu_gateway/store.py gateway/gpu_gateway/worker.py \
   sites/gpu-control-sites/modal/provider_adapter.py \
   src/gpu_control/execution.py sites/gpu-control-sites/worker/training_preview.js \
-  sites/gpu-control-sites/worker/training_prepare.js sites/gpu-control-sites/worker/training_submit.js
+  sites/gpu-control-sites/worker/training_prepare.js sites/gpu-control-sites/worker/training_submit.js \
+  sites/gpu-control-sites/worker/training_registration.integration.test.js \
+  sites/gpu-control-sites/worker/owner_selected_training_source.integration.test.js \
+  sites/gpu-control-sites/worker/training_plan_authorization.integration.test.js
 rg --files src/gpu_control gateway/gpu_gateway sites/gpu-control-sites/worker \
   sites/gpu-control-sites/modal
 ```

@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A90 — Refresh the structural map from the current candidate:** implemented
+  in this documentation batch. The map now distinguishes current graph
+  measurements from dated historical evidence, lists the live source/test
+  hotspots, and provides commands that reproduce the acyclic/reachable checks.
+  The full source/review/deployment distinction remains in `docs/STATUS.md`.
 - **A89 — Refresh the release snapshot after source/test batches:** implemented
   in the current documentation batch. `docs/STATUS.md` now identifies A87 as
   the latest runtime source, A88 as test-only, and records PR review/check
@@ -861,7 +866,7 @@ acceptance.
 
 ## P2 — reduce module entropy without moving complexity to callers
 
-### A7. Decompose the Sites Worker by domain and narrow tool dispatch
+### A7. Decompose the Sites Worker by domain and narrow tool dispatch — implemented at candidate `1e58f48`
 
 - **Evidence:** `worker/index.js` is the HTTP/MCP composition root and
   `worker/mcp_tool_dispatch.js` routes normalized calls to domain operations.
@@ -869,16 +874,22 @@ acceptance.
   artifact access, and capability projection have dedicated owners. Current
   module-size measurements are dated in the progress log; CI checks the Worker
   import graph for cycles.
-- **Work:** inspect the remaining dispatcher branches for policy decisions
-  that belong inside provider/domain interfaces. Keep HTTP, MCP transport,
-  OAuth, and domain operations separate. Extract a branch only when the new
-  interface owns meaningful behavior and reduces change coupling; do not split
-  files to meet a line-count target. Inject D1, fetch, clock, and provider ports
-  where this enables deterministic isolation without spreading infrastructure
-  through callers.
+- **Work completed:** A87 moved prepare-specific provider and source resolution
+  behind `experiment_prepare_dispatch.js`. The remaining 91-line dispatcher
+  validates the authenticated owner and routes normalized, exact-plan calls to
+  existing domain lifecycle interfaces. Its provider branches select from the
+  persisted approved plan; they do not construct resource policy, budgets,
+  transitions, or provider requests. Extracting those branches again would
+  relocate routing without creating a deeper owner. The HTTP/MCP entrypoint,
+  OAuth and domain operations remain separate.
 - **Done when:** each domain owns its validation and transitions; routes call a
   small public interface; no circular imports; tools and response contracts stay
   backward compatible; cross-domain regression suite remains green.
+- **Evidence:** the current Worker graph is acyclic and fully reachable across
+  92 modules; all 267 Sites tests and exact-head CI checks passed at A89. The
+  A90 branch audit and current graph measurements are recorded in
+  [`refactoring-progress.md`](refactoring-progress.md). Further domain changes
+  return to remaining A8/A9 and P1/P3 tasks rather than adding a routing facade.
 
 ### A8. Split test fixtures by contract and reuse domain builders
 
