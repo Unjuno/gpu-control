@@ -4,10 +4,10 @@
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
   open, unmerged, and targets `main`. The latest source commit is
-  `1f9c923925668f4d5c33e24e8d9f5acf3c8285c5` on
+  `56a196352268fad207428046d5c4a7d5076e0515` on
   `codex/training-cleanup-reconcile`. The local root Python suite
-  passes 667 with one skipped and five subtests; Gateway tests pass 578 with
-  26 skipped; Sites tests pass 264/264. A68 exact-head checks pass: CI run
+  passes 675 with one skipped and five subtests; Gateway tests pass 578 with
+  26 skipped; Sites tests pass 265/265. A68 exact-head checks pass: CI run
   `46260340394`, Project bridge run `46260340401`, and Sites provider runtime
   run `46260340478`. PR documentation head `f2fcc51a64e50886418b3eb0363ce8625d4b09a6`
   passed exact-head CI run `46261212447`, Project bridge run `46261212438`, and
@@ -52,6 +52,9 @@
   A81 source commit `1f9c923925668f4d5c33e24e8d9f5acf3c8285c5` has 675 passing
   root tests (one skipped, five subtests). Exact-head CI `46270704261`, Project
   bridge `46270704258`, and Sites provider runtime `46270704329` all pass.
+  A82 source commit `56a196352268fad207428046d5c4a7d5076e0515` passes the full
+  Sites suite (265/265). Exact-head CI `46271176697`, Project bridge
+  `46271176761`, and Sites provider runtime `46271176786` all pass.
   Previous source commit
   `64183011c14203808a0346437ce1252e04185ed3` also passed all seven checks:
   CI run `46253032189` (five jobs), Project bridge run `46253032085`, and
@@ -59,7 +62,7 @@
   GitHub MCP access is authenticated for this source-repository work.
 - **Source validation:** the current source includes 675 passing root Python
   tests (one skipped, five subtests), 578 passing Gateway tests (26 skipped),
-  and 264 passing Sites tests. The 90-module Worker graph is acyclic and
+  and 265 passing Sites tests. The 90-module Worker graph is acyclic and
   reachable; D1 migration replay, Worker build, and artifact validation pass.
   A56 centralizes Modal CPU source and
   image identity. A55 splits the former 1,873-line Worker integration file
@@ -119,6 +122,11 @@
   public errors. Exact-head CI `46270704261`, Project bridge `46270704258`, and
   Sites provider runtime `46270704329` pass; its independent batch review is
   pending.
+  A82 extends `http_response_body.js` to parse bounded UTF-8 JSON objects for
+  Modal, RunPod and authenticated provider-adapter clients while preserving
+  caller-specific byte limits and error codes. Exact-head CI `46271176697`,
+  Project bridge `46271176761`, and Sites provider runtime `46271176786` pass;
+  its batch review remains pending.
   A70 exact-head checks pass: CI `46261842535`, Project bridge
   `46261842520`, and Sites provider runtime `46261842545`.
   Read-only independent reviews of A65 through A69 found no concrete

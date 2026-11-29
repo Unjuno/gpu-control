@@ -5,6 +5,28 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A82: give bounded provider JSON responses one decoder
+
+**Finding:** Modal CPU, RunPod, and authenticated provider-adapter clients
+already shared bounded response byte collection but each implemented fatal
+UTF-8 decoding, `JSON.parse`, and JSON-object shape validation locally. Their
+limits, abort behavior, and public errors are distinct and must remain local.
+
+**Change:** `http_response_body.js` now exposes
+`readBoundedJsonObject(response, options)`, composed on its existing bounded
+byte reader. The three provider clients delegate decoding and shape validation
+to it while retaining their response bounds, HTTP policy, cancellation, and
+public errors. The Worker architecture check prevents these clients from
+reintroducing the direct byte-decoder pattern.
+
+**Validation:** full Sites suite passes 265/265, including the architecture
+check and new helper cases for valid objects, arrays, malformed JSON, and
+invalid UTF-8. Worker module graph remains acyclic and reachable across 90
+runtime modules. Exact-head CI `46271176697`, Project bridge `46271176761`, and
+Sites provider runtime `46271176786` pass. No provider, credential, budget,
+admission, deployment, or live experiment operation occurred. Independent
+batch review remains pending.
+
 ## 2026-11-29 — A81: share JSON byte decoding across RunPod API versions
 
 **Finding:** RunPod v1 and v2 independently decoded bounded HTTP response

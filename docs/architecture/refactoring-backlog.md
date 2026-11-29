@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A82 — Give bounded Sites provider JSON responses one decoder:** implemented
+  in the current source batch. Modal, RunPod, and authenticated provider-adapter
+  clients share strict UTF-8 decoding and top-level object checks after the
+  common byte-limited response reader. Each caller retains its size, timeout,
+  cancellation and stable error-code contract; a source guard prevents the
+  three call sites from reintroducing local decoders.
 - **A81 — Share bounded JSON decoding across RunPod API versions:** implemented
   in the current source batch. The v1 array-response and v2 object-response
   contracts use the common byte decoder for UTF-8, JSON syntax, and duplicate
