@@ -8,12 +8,13 @@ import pytest
 from gpu_control.canonical_json import canonical_json, sha256_fingerprint
 
 
-_CANONICAL_MODEL_MODULES = (
+_CANONICAL_CONTRACT_MODULES = (
     "execution.py",
     "lifecycle.py",
     "capabilities.py",
     "workloads.py",
     "results.py",
+    "completion.py",
     "providers/finalization.py",
 )
 
@@ -34,15 +35,15 @@ def test_canonical_json_rejects_non_finite_numbers():
         canonical_json({"nested": [float("nan")]})
 
 
-def test_core_model_fingerprints_do_not_reimplement_serialization():
+def test_core_contracts_do_not_reimplement_canonical_serialization():
     package = Path(__file__).parents[1] / "src" / "gpu_control"
     duplicate_calls = []
-    for module in _CANONICAL_MODEL_MODULES:
+    for module in _CANONICAL_CONTRACT_MODULES:
         path = package / module
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or node.name not in {
-                "canonical_json", "fingerprint",
+                "canonical_json", "fingerprint", "_canonical_payload", "_canonical_payload_v3",
             }:
                 continue
             for call in ast.walk(node):

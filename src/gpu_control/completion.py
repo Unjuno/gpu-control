@@ -3,10 +3,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import hmac
-import json
 import re
 import secrets
 from typing import Any, Mapping
+
+from .canonical_json import canonical_json
 
 
 _SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -79,7 +80,7 @@ def _canonical_payload(
         "result_sha256": result_sha256,
         "source_sha": source_sha,
     }
-    return json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return canonical_json(payload).encode("utf-8")
 
 
 def _canonical_payload_v3(
@@ -103,7 +104,7 @@ def _canonical_payload_v3(
         "result_sha256": result_sha256,
         "source_sha": source_sha,
     }
-    return json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return canonical_json(payload).encode("utf-8")
 
 
 @dataclass(frozen=True)
