@@ -935,6 +935,9 @@ modules; the exact pushed head and CI are recorded in the progress log.
   shared migration-backed D1 adapter. Only their lease-transition fault
   injection remains local. All 13 lifecycle cases and the complete 253-test
   Sites suite pass; migration replay, build, and artifact validation pass.
+- **Progress (2026-11-29):** RunPod account-lease tests now use the same
+  migrated D1 adapter rather than a duplicated migration loader and binding.
+  The three lease tests and all Sites tests pass.
 
 ### A9. Consolidate Python/Gateway provider runtime duplication by consumer
 

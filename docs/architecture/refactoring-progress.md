@@ -4522,3 +4522,16 @@ pass. No runtime or external state changed.
 **Remote validation:** committed as `fbf79eb5e7aec07298c9a9ae723eb7d7262d603b`
 and pushed to PR #72. Exact-head CI run 1168 and Project bridge run 964 both
 passed. Live service readiness was not rechecked.
+
+## 2026-11-29 — A8: share the migrated adapter in RunPod account lease tests
+
+**Finding:** `provider_account_lease.test.js` duplicated complete migration
+loading and a second SQLite D1 binding despite having no fixture-specific
+database behavior.
+
+**Change:** the tests now use `createMigratedSitesDatabase()` and keep only
+RunPod account intent seeding local.
+
+**Validation:** all three account-lease tests and the full 253-test Sites suite
+pass; migration replay, Worker build, artifact validation, and
+`git diff --check` pass. No runtime or external state changed.

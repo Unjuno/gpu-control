@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync, readdirSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
 import {
   deriveProviderAccountScopeHash,
   ProviderAccountLeaseError,
@@ -9,7 +8,6 @@ import {
   transitionProviderAccountLease,
 } from "./provider_account_lease.js";
 
-const MIGRATION_DIR = new URL("../drizzle/", import.meta.url);
 const SCOPE_HASH = "a".repeat(64);
 const PLAN_A = "b".repeat(64);
 const PLAN_B = "c".repeat(64);
@@ -18,43 +16,8 @@ const CHALLENGE_B = "e".repeat(64);
 const EVIDENCE = "f".repeat(64);
 const AUTH_KEY = Buffer.from(Array.from({ length: 32 }, (_, index) => index)).toString("base64");
 
-class SqliteD1 {
-  constructor(database) { this.database = database; }
-  prepare(sql) {
-    const database = this.database;
-    let params = [];
-    const statement = {
-      sql,
-      get params() { return params; },
-      bind(...values) { params = values; return statement; },
-      first() { return database.prepare(sql).get(...params) ?? null; },
-      all() { return { results: database.prepare(sql).all(...params) }; },
-      run() { return { meta: database.prepare(sql).run(...params) }; },
-    };
-    return statement;
-  }
-  batch(statements) {
-    this.database.exec("BEGIN IMMEDIATE");
-    try {
-      const results = statements.map((statement) => ({
-        results: this.database.prepare(statement.sql).all(...statement.params),
-      }));
-      this.database.exec("COMMIT");
-      return results;
-    } catch (error) {
-      this.database.exec("ROLLBACK");
-      throw error;
-    }
-  }
-}
-
 function database() {
-  const value = new DatabaseSync(":memory:");
-  value.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(MIGRATION_DIR).filter((entry) => entry.endsWith(".sql")).sort()) {
-    value.exec(readFileSync(new URL(name, MIGRATION_DIR), "utf8"));
-  }
-  return value;
+  return createMigratedSitesDatabase();
 }
 
 function insertIntent(db, { suffix, fingerprint, challenge, now = 10 }) {
@@ -104,8 +67,7 @@ test("RunPod account scope is keyed, stable, and does not expose the raw scope i
 });
 
 test("RunPod account lease is idempotent, serialized, fenced, and held through cleanup", async () => {
-  const raw = database();
-  const db = new SqliteD1(raw);
+  const { sqlite: raw, DB: db, close } = database();
   try {
     const firstIntent = insertIntent(raw, { suffix: "one", fingerprint: PLAN_A, challenge: CHALLENGE_A });
     const [first, replay] = await Promise.all([
@@ -176,13 +138,12 @@ test("RunPod account lease is idempotent, serialized, fenced, and held through c
     assert.equal(released.release_evidence_sha256, EVIDENCE);
     assert.equal(raw.prepare("SELECT COUNT(*) AS count FROM provider_account_lease_events").get().count, 8);
   } finally {
-    raw.close();
+    close();
   }
 });
 
 test("a definitively rejected create releases the account lease without a pod id", async () => {
-  const raw = database();
-  const db = new SqliteD1(raw);
+  const { sqlite: raw, DB: db, close } = database();
   try {
     const intent = insertIntent(raw, { suffix: "rejected", fingerprint: PLAN_A, challenge: CHALLENGE_A, now: 90 });
     const reserved = await reserveProviderAccountLease(db, leaseInput(intent, { now: 100 }));
@@ -201,6 +162,6 @@ test("a definitively rejected create releases the account lease without a pod id
     assert.equal(released.state, "released");
     assert.equal(released.provider_job_id, null);
   } finally {
-    raw.close();
+    close();
   }
 });
