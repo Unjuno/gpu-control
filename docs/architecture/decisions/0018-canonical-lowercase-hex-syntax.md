@@ -20,18 +20,21 @@ could drift between runtime validation and the public tool schema.
    schemas.
 2. Runtime contracts and JSON Schemas use these helpers for the lexical
    lowercase-hex rule.
-3. Domain modules continue to own semantic distinctions, exact identifier
+3. Generated anchored patterns use an absolute end-of-input assertion, so a
+   final LF/CRLF cannot make schema validation accept bytes rejected by runtime
+   byte-length checks.
+4. Domain modules continue to own semantic distinctions, exact identifier
    purpose, prefixes, separators, and compound-format structure. Shared lexical
    syntax does not make one identifier interchangeable with another.
-4. The architecture check rejects copied lowercase-hex character classes
+5. The architecture check rejects copied lowercase-hex character classes
    outside `hex.js`. Tests may still assert concrete patterns as fixtures.
-5. `encodeHex` remains the canonical byte-to-hex encoder; the new validators
+6. `encodeHex` remains the canonical byte-to-hex encoder; the new validators
    and pattern helpers do not replace SHA or random-byte generation owners.
 
 ## Consequences
 
-- Runtime validation and MCP schemas derive their lowercase-hex shape from one
-  source.
+- Runtime validation and MCP schemas derive the same exact lowercase-hex shape
+  from one source.
 - Domain-specific errors and trust boundaries remain with their callers.
 - Composite regexes still show their non-hex structure locally, while using a
   shared fragment for the embedded hexadecimal portion.

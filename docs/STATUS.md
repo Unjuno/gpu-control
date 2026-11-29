@@ -4,12 +4,12 @@
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
   open, unmerged, and targets `main`. The latest source commit is
-  `a73d8ce0a9e8373996de01569272d0e6635a16e0` on
+  `c2059985f76330484f288b17b48b43c0fa6baf24` on
   `codex/training-cleanup-reconcile`. Its local Sites suite passes 260/260;
   the Worker graph is acyclic and reachable across 90 modules, and migration
   replay, build, artifact validation, and `git diff --check` pass. Exact-head
-  CI run `46255736318`, Project bridge run `46255736470`, and Sites provider
-  runtime run `46255736324` all pass. Previous source commit
+  CI run `46256156831`, Project bridge run `46256156818`, and Sites provider
+  runtime run `46256156899` all pass. Previous source commit
   `64183011c14203808a0346437ce1252e04185ed3` also passed all seven checks:
   CI run `46253032189` (five jobs), Project bridge run `46253032085`, and
   Sites provider runtime run `46253032072`.
@@ -26,8 +26,9 @@
   for Worker/Modal signed bytes. A60 centralizes GitHub App configuration
   access; A61 centralizes provider adapter configuration status; A62 puts
   authenticated Sites owner-ID syntax in one helper used by six callers; A63
-  centralizes lowercase-hex syntax and schema patterns. The Codex Security diff
-  scanner could not resolve the linked worktree and did not
+  centralizes lowercase-hex syntax; A64 aligns schema and runtime end-of-input
+  checks. The Codex Security diff scanner could not resolve the linked
+  worktree and did not
   create a scan; independent review remains outstanding. Do not treat this as
   a no-findings security review.
 - **Product GitHub connection:** the authenticated read-only

@@ -339,7 +339,16 @@ acceptance.
   hex character classes. Full Sites tests pass 260/260, the reachable Worker
   graph remains acyclic at 90 modules, and migration, build, artifact, and diff
   checks pass. ADR 0018 records the boundary; exact-head remote checks are
-  pending.
+  CI run `46255736318`, Project bridge run `46255736470`, and Sites provider
+  runtime run `46255736324` pass.
+- **A64 — Make schema hexadecimal length exact at end of input:** completed in
+  source commit `c2059985f76330484f288b17b48b43c0fa6baf24`. JavaScript's `$`
+  anchor also matches before a final line terminator, so an MCP schema could
+  accept a value the runtime byte-length validator rejected. `hex.js` now
+  emits an absolute-end assertion and tests reject final LF and CRLF. The full
+  260-test Sites suite, 90-module graph check, build, artifact validation, and
+  `git diff --check` pass. Exact-head CI run `46256156831`, Project bridge run
+  `46256156818`, and Sites provider runtime run `46256156899` pass.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations
