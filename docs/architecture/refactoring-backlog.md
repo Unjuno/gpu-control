@@ -250,6 +250,15 @@ acceptance.
   migration schema and transactional SQLite D1 adapter used by adjacent
   provider/store tests; its provider recovery behavior and domain assertions
   remain local.
+- **A50 — Use one migrated D1 adapter in GitHub and MCP OAuth tests:** completed
+  in this batch. The suites now exercise the ordered current schema through
+  the shared adapter, retaining OAuth-specific setup and security assertions.
+- **A51 — Use the shared D1 adapter in Colab connection and submit authorization
+  tests:** completed in this batch. Their focused OAuth and one-use plan
+  authorization contracts now run against the current migrated schema.
+- **A52 — Remove the last Colab MCP client test database wrapper:** completed
+  in this batch. The OAuth-backed client contract now uses the same migrated
+  D1 fixture.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations
@@ -950,6 +959,19 @@ modules; the exact pushed head and CI are recorded in the progress log.
   validation and the 88-module acyclic/reachable architecture check pass.
   Exact-head CI and Project bridge both pass for the source commit. The test
   helper remains outside Worker packaging.
+- **Progress (2026-11-29):** GitHub App connection and external MCP OAuth tests
+  no longer keep their own selected migration lists or transactional D1
+  adapters. The 23 focused OAuth tests and full 253-test Sites suite pass;
+  exact-head CI 1174/Project bridge 970 and CI 1175/Project bridge 971 pass.
+- **Progress (2026-11-29):** Colab account connection and training submit
+  authorization tests now use the same complete migrated DB adapter. Their six
+  focused tests and the full Sites suite pass; exact-head CI 1176 and Project
+  bridge 972 pass.
+- **Progress (2026-11-29):** the Colab hosted-MCP client tests now share that
+  D1 fixture, removing the final duplicate one-migration adapter in this
+  group. Focused tests pass 5/5; the full Sites suite passes 253/253, migration
+  replay, Worker build and artifact validation pass. Exact-head CI 1176 and
+  Project bridge 972 pass.
 
 ### A9. Consolidate Python/Gateway provider runtime duplication by consumer
 

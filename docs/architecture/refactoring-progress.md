@@ -27,6 +27,30 @@ run 46245930673 and Project bridge run 46245930661 both pass. The test-support
 module remains outside the packaged Worker runtime. No provider, credential,
 budget, admission, deployment, or live database state changed.
 
+## 2026-11-29 — A50–A52: normalize owner-connection D1 test fixtures
+
+**Finding:** GitHub App connection, MCP OAuth, Colab connection, training
+authorization, and the hosted Colab MCP client each carried their own
+SQLite/D1 adapter or ordered subset of migration loading. These duplicated the
+full-schema setup already owned by `test-support/migrated_sites_database.js`.
+
+**Change:** moved these suites onto the shared current-schema adapter. OAuth
+protocol setup, encrypted-token handling, owner selection, plan seeding, and
+provider response simulation remain in their respective tests. The migration
+subset switches in MCP OAuth tests were removed because both paths now use the
+same ordered current schema.
+
+**Validation:** 23 focused GitHub/MCP OAuth tests, six focused Colab connection
+and training authorization tests, and five focused Colab MCP client tests
+pass. The full Sites suite passes 253/253; D1 forward migration replay, the
+88-module architecture check, Worker build, artifact validation, and
+`git diff --check` pass. Source commits
+`ca31a3deb0aec0e5c78f8c56cc426d9daad6e0a3`,
+`1acfc6b820eefe2cb724c48f06730fb254d441d9`, and
+`bc1be368b87a76786331966aab822882e3749cac` are pushed to PR #72; exact-head
+CI/project-bridge pairs 1174/970, 1175/971, and 1176/972 all pass. No runtime,
+provider, credential, admission, budget, or deployment behavior changed.
+
 ## 2026-11-29 — A45: give MCP integration tests one request contract
 
 **Finding:** five Worker integration-test files each constructed the same
