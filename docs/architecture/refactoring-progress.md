@@ -94,7 +94,8 @@ pass; D1 migration replay, Worker build, artifact validation, and
 regression; its suggestion to remove the now-unused environment parameter was
 applied before commit. No provider or account action occurred.
 Source commit `431a731534612a8f31f9795262b1e6ad2ae082d4` is pushed to PR #72;
-its exact-head checks are pending.
+its exact-head CI `46262459718`, Project bridge `46262459724`, and Sites
+provider runtime `46262459744` all pass.
 
 ## 2026-11-29 — A57: share canonical bytes for signed Gateway authorizations
 

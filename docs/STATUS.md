@@ -16,7 +16,10 @@
   `46261732897`, Project bridge run `46261732869`, and Sites provider runtime
   run `46261732992`; A71 source commit `b2f0908a745e76ded5f26c928bed10ce8e2cb73c`
   passes exact-head CI run `46262030574`, Project bridge run `46262030553`, and
-  Sites provider runtime run `46262030558`; A72 exact-head checks are pending.
+  Sites provider runtime run `46262030558`; A72 source commit
+  `431a731534612a8f31f9795262b1e6ad2ae082d4` passes exact-head CI
+  `46262459718`, Project bridge `46262459724`, and Sites provider runtime
+  `46262459744`.
   Previous source commit
   `64183011c14203808a0346437ce1252e04185ed3` also passed all seven checks:
   CI run `46253032189` (five jobs), Project bridge run `46253032085`, and
