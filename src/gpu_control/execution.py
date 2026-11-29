@@ -28,6 +28,8 @@ from .json_object import JsonObjectError, load_json_object
 
 _FINGERPRINT_RE = re.compile(LOWERCASE_SHA256_PATTERN)
 _PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
+# Exact plan keys and per-field text limits keep valid plans far below this cap.
+_MAX_APPROVED_EXECUTION_PLAN_JSON_BYTES = 64 * 1024
 _PLAN_KEYS = {
     "provider",
     "provider_resource_id",
@@ -108,7 +110,11 @@ def _require_exact_keys(payload: Mapping[str, Any], expected: set[str], label: s
 
 def _load_json_object(value: str, label: str) -> dict[str, Any]:
     try:
-        return load_json_object(value, label)
+        return load_json_object(
+            value,
+            label,
+            max_bytes=_MAX_APPROVED_EXECUTION_PLAN_JSON_BYTES,
+        )
     except JsonObjectError as exc:
         raise ExecutionGateError(str(exc)) from exc
 

@@ -1,5 +1,6 @@
 import pytest
 
+from gpu_control.execution import ExecutionGateError, _load_json_object as load_plan_json
 from gpu_control.json_object import JsonObjectError, load_json_object
 
 
@@ -39,3 +40,10 @@ def test_json_object_preserves_caller_specific_decode_messages() -> None:
             max_bytes=100,
             invalid_utf8_message="capture must be valid UTF-8 text",
         )
+
+
+def test_execution_plan_json_has_a_bounded_input_size() -> None:
+    oversized = '{"provider":"runpod"}' + " " * (64 * 1024)
+
+    with pytest.raises(ExecutionGateError, match="maximum size 65536 bytes"):
+        load_plan_json(oversized, "approved execution plan")
