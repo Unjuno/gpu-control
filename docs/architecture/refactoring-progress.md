@@ -5,6 +5,27 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-30 — A83: give HTTP JSON decoding one owner
+
+**Finding:** bounded request and response readers separately implemented
+strict UTF-8 decoding and JSON syntax parsing. Their stream collection and
+error/shape contracts differ, but these codec operations do not.
+
+**Change:** added `json_codec.js` as the Worker owner of fatal UTF-8 decoding
+and JSON syntax parsing. Request parsing retains arbitrary JSON values and
+native parser errors; response parsing retains object-only validation and
+caller-specific error mapping. Existing size bounds, abort/cancel behavior,
+empty-body policy, and form decoding stay in their respective HTTP boundaries.
+The architecture guard rejects local JSON or fatal UTF-8 decoding in either
+boundary. ADR 0033 records this division and the duplicate-key limitation.
+
+**Validation:** full Sites suite passes 267/267, including codec, request,
+response, and architecture-guard coverage. The Worker dependency graph is
+acyclic and reachable across 91 runtime modules. `npm run build`, artifact
+validation, and `git diff --check` pass. No
+provider, credential, budget, admission, deployment, or experiment operation
+occurred. Exact-head CI and independent batch review are pending.
+
 ## 2026-11-29 — A82: give bounded provider JSON responses one decoder
 
 **Finding:** Modal CPU, RunPod, and authenticated provider-adapter clients

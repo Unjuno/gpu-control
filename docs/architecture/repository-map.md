@@ -1,6 +1,6 @@
 # Repository architecture map
 
-**Snapshot:** 2026-11-29 (Asia/Tokyo)
+**Snapshot:** 2026-11-30 (Asia/Tokyo)
 **Source and release checkpoint:** changing head, CI, review, deployment, and
 provider acceptance are maintained in [Project status](../STATUS.md), which
 is authoritative for release state. This map describes module ownership and
@@ -71,9 +71,14 @@ Owner-selected training registration remains isolated in
 source structure only; it does not establish release or hosted-client behavior.
 
 The A44 architecture guard and package builder share one check requiring every
-runtime module to be reachable from `worker/index.js`; the current 90-module
+runtime module to be reachable from `worker/index.js`; the current 91-module
 inventory contains no orphaned modules. A synthetic graph fixture protects
 this packaging contract.
+At A83, `worker/json_codec.js` owns fatal UTF-8 decoding and JSON syntax
+parsing for both bounded HTTP request and response readers. Their stream
+limits, cancellation behavior, shape rules, and public error mapping remain at
+the respective boundaries; JavaScript duplicate-key rejection is not claimed.
+The reachable Worker graph contains 91 runtime modules at the A83 source head.
 The same architecture guard checks ownership of protected environment
 bindings across dot, optional-chain, bracket and direct-destructuring syntax;
 the check is intentionally lightweight and does not prove alias data flow. See

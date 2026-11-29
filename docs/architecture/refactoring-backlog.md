@@ -1,7 +1,7 @@
 # Architecture and product-fitness backlog
 
 **Owner:** repository maintainers  
-**Last refreshed:** 2026-11-29
+**Last refreshed:** 2026-11-30
 **Scope:** make an ordinary ChatGPT request reliably run an authorized
 owner-selected experiment on a compatible external compute provider, then
 return verified results, while reducing architectural ambiguity.
@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A83 — Give HTTP JSON syntax and UTF-8 decoding one owner:** implementation
+  is in the current source batch. Request and response body readers share
+  `json_codec.js` for strict UTF-8 decoding and JSON syntax parsing. Their
+  byte limits, cancellation behavior, object-shape checks, and public errors
+  remain at their transport/domain boundaries. A source guard protects this
+  ownership.
 - **A82 — Give bounded Sites provider JSON responses one decoder:** implemented
   in the current source batch. Modal, RunPod, and authenticated provider-adapter
   clients share strict UTF-8 decoding and top-level object checks after the

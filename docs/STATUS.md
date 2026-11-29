@@ -4,7 +4,7 @@
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
   open, unmerged, and targets `main`. The latest source commit is
-  `56a196352268fad207428046d5c4a7d5076e0515` on
+  `c7dbfb5c330795356c9a09f9c080d6bec2b00821` on
   `codex/training-cleanup-reconcile`. The local root Python suite
   passes 675 with one skipped and five subtests; Gateway tests pass 578 with
   26 skipped; Sites tests pass 265/265. A68 exact-head checks pass: CI run
@@ -55,6 +55,9 @@
   A82 source commit `56a196352268fad207428046d5c4a7d5076e0515` passes the full
   Sites suite (265/265). Exact-head CI `46271176697`, Project bridge
   `46271176761`, and Sites provider runtime `46271176786` all pass.
+  A83 source commit `c7dbfb5c330795356c9a09f9c080d6bec2b00821` passes the
+  full Sites suite (267/267), Worker build, and artifact validation. Its exact-
+  head CI, Project bridge, and Sites provider runtime checks are pending.
   Previous source commit
   `64183011c14203808a0346437ce1252e04185ed3` also passed all seven checks:
   CI run `46253032189` (five jobs), Project bridge run `46253032085`, and
@@ -62,7 +65,7 @@
   GitHub MCP access is authenticated for this source-repository work.
 - **Source validation:** the current source includes 675 passing root Python
   tests (one skipped, five subtests), 578 passing Gateway tests (26 skipped),
-  and 265 passing Sites tests. The 90-module Worker graph is acyclic and
+  and 267 passing Sites tests. The 91-module Worker graph is acyclic and
   reachable; D1 migration replay, Worker build, and artifact validation pass.
   A56 centralizes Modal CPU source and
   image identity. A55 splits the former 1,873-line Worker integration file
@@ -127,6 +130,12 @@
   caller-specific byte limits and error codes. Exact-head CI `46271176697`,
   Project bridge `46271176761`, and Sites provider runtime `46271176786` pass;
   its batch review remains pending.
+  A83 gives `json_codec.js` sole ownership of strict UTF-8 and JSON syntax
+  parsing across HTTP request/response readers while preserving each boundary's
+  size, cancellation, shape and public error contract. The architecture guard
+  covers both call sites; duplicate-key rejection is not claimed. Local Sites
+  validation passes 267/267 with a 91-module reachable acyclic Worker graph;
+  exact-head checks and batch review are pending.
   A70 exact-head checks pass: CI `46261842535`, Project bridge
   `46261842520`, and Sites provider runtime `46261842545`.
   Read-only independent reviews of A65 through A69 found no concrete
