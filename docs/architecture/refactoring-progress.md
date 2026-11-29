@@ -51,6 +51,36 @@ pass. The full Sites suite passes 253/253; D1 forward migration replay, the
 CI/project-bridge pairs 1174/970, 1175/971, and 1176/972 all pass. No runtime,
 provider, credential, admission, budget, or deployment behavior changed.
 
+## 2026-11-29 — A53: finish Sites SQLite fixture normalization
+
+**Finding:** two remaining integration locations still created `DatabaseSync`
+directly. The read-model suite duplicated a real-migration `all()` adapter;
+`index.test.js` repeated GitHub and Colab connection schemas and DB bindings.
+
+**Change:** moved both onto `test-support/migrated_sites_database.js`. The
+remaining hand-written query-result fakes stay because they deliberately
+isolate read projections and SQL contracts rather than SQLite behavior.
+
+**Validation:** all 253 Sites tests pass; migration replay, Worker build and
+artifact validation pass. The 88-module graph remains acyclic/reachable.
+Commit `c4d534abbbe02211c1d08780d80262ef87dc3a02` is pushed to PR #72; exact-
+head CI 1178 and Project bridge 974 pass.
+
+## 2026-11-29 — A54: guard one SQLite fixture owner
+
+**Finding:** after migration, no test needs to import `node:sqlite` outside
+the shared database fixture. Without an architecture guard, a future test
+could silently reintroduce a partial schema or divergent D1 adapter.
+
+**Change:** `check-worker-architecture.mjs` now rejects direct `node:sqlite`
+imports from Worker tests and additional test-support modules, while allowing
+the single `migrated_sites_database.js` owner.
+
+**Validation:** the architecture script passes across 88 runtime modules and
+its three graph tests pass. Exact-head CI 1179 and Project bridge 975 pass on
+`c6a88abc71757b239e0a027bf97a105111f6cb9c`. No product code, dependencies,
+provider, budget, authentication, or deployment behavior changed.
+
 ## 2026-11-29 — A45: give MCP integration tests one request contract
 
 **Finding:** five Worker integration-test files each constructed the same

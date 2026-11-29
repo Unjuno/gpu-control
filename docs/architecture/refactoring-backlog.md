@@ -259,6 +259,13 @@ acceptance.
 - **A52 — Remove the last Colab MCP client test database wrapper:** completed
   in this batch. The OAuth-backed client contract now uses the same migrated
   D1 fixture.
+- **A53 — Complete Sites test database fixture normalization:** completed in
+  this batch. The remaining read-model and Worker route tests now use the same
+  migrated DB adapter; scripted query-result fakes remain for tests that
+  intentionally isolate projection behavior.
+- **A54 — Guard the shared SQLite fixture boundary:** completed in this batch.
+  The architecture check now rejects direct `node:sqlite` imports from Worker
+  tests and additional test-support modules.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations
@@ -972,6 +979,16 @@ modules; the exact pushed head and CI are recorded in the progress log.
   group. Focused tests pass 5/5; the full Sites suite passes 253/253, migration
   replay, Worker build and artifact validation pass. Exact-head CI 1176 and
   Project bridge 972 pass.
+- **Progress (2026-11-29):** migrated the remaining SQLite-backed read-model
+  and Worker route tests onto the shared current-schema adapter. All 253 Sites
+  tests, migration replay, Worker build, artifact validation, and the 88-module
+  reachability/cycle check pass. Source head `c4d534a` passes exact-head CI
+  1178 and Project bridge 974.
+- **Progress (2026-11-29):** the Worker architecture check now enforces one
+  owner for SQLite-backed Sites test databases. No Worker test or other
+  test-support module may import `node:sqlite` directly; the current fixture
+  remains outside the runtime package. Architecture script tests pass 3/3;
+  exact-head CI 1179 and Project bridge 975 pass.
 
 ### A9. Consolidate Python/Gateway provider runtime duplication by consumer
 
