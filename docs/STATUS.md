@@ -8,15 +8,18 @@
   visibility must not grant MCP execution authority.
 - **GitHub source:** PR #70 is merged into `main` at
   `7c4ea0b0649c8b87ab0b92b6dc5eb528f84726cb`. PR #73 was squash-merged into
-  the PR #72 branch. PR #72 is open against `main` at exact head
-  `f86ae728c3264fb00b5930de464bba161f409511`. Its RunPod cancellation,
+  the PR #72 branch. PR #72 is open against `main`. Its RunPod cancellation,
   budget-projection, and GitHub setup guidance source batch is commit
   `32955b4c4ab9e0eacd49fc9c0c43596e365bb570`; exact-head CI run 1127 and
   Project bridge run 923 passed. A subsequent docs-only status refresh is
   commit `ba8dccc1643775eebe77ba251fc6fe074e72c570`; its exact-head CI run 1128
   and Project bridge run 924 passed. The latest docs-only source/status
-  distinction is commit `f86ae728c3264fb00b5930de464bba161f409511`; its exact-head
-  CI run 1129 and Project bridge run 925 passed. Local validation passes 247 Worker tests,
+  distinction is commit `f86ae728c3264fb00b5930de464bba161f409511` (CI 1129,
+  Project bridge 925). The follow-up release-evidence refresh is commit
+  `0c377b5f5a374bbdb0aea498235d94d7fa6108be` (CI 1130, Project bridge 926).
+  The new unreachable-module guard is source commit
+  `1e97590e644b2176e00840a681834514eb124154`; its exact-commit CI run 1131 and
+  Project bridge run 927 passed. Local validation passes 247 Worker tests,
   42 focused owner-registration/MCP contract tests, the 86-module acyclic
   architecture check, Worker build, artifact validation, D1 forward migration
   replay, five operator-Skill tests, and `git diff --check`. GitHub has no submitted

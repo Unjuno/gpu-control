@@ -18,8 +18,10 @@ runtime modules, so this adds a regression check without deleting or moving
 code.
 
 **Validation:** `node scripts/check-worker-architecture.mjs` passes with 86
-runtime modules. No runtime behavior, dependencies, provider state, secrets,
-or deployment changed. Exact-head CI is pending for this guard change.
+runtime modules. Exact source commit
+`1e97590e644b2176e00840a681834514eb124154` passed CI run 1131 and Project
+bridge run 927. No runtime behavior, dependencies, provider state, secrets,
+or deployment changed.
 
 ## 2026-11-29 — A43: make missing GitHub setup actionable from chat
 
@@ -75,10 +77,11 @@ compatible with the product only while execution is bound to the authenticated
 owner; the current check confirms this owner's authorization, not denial from a
 separate signed-in account.
 
-**Validation:** PR #72 head `f86ae728c3264fb00b5930de464bba161f409511` is open
-and unmerged. Exact-head CI run 1129 and Project bridge run 925 succeeded;
-GitHub has no submitted PR reviews. The Codex Security diff-scan setup accepted
-the exact range, but the scanner failed to start with
+**Validation:** PR #72 includes source commit
+`1e97590e644b2176e00840a681834514eb124154`; its exact-commit CI run 1131 and
+Project bridge run 927 succeeded. The PR remains open and unmerged, with no
+submitted GitHub reviews. The Codex Security diff-scan setup accepted the
+exact range but the scanner failed to start with
 `Review changes requires a non-bare Git worktree with a resolvable HEAD`; this
 is not a completed security review. No provider health, prepare, submit,
 credential, budget, admission, migration, or deployment action was taken.
