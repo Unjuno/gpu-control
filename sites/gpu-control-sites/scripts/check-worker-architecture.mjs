@@ -151,6 +151,13 @@ const googleColabOAuthSources = modulesReadingBindingsOutside(googleColabOAuthBo
 assert.deepEqual(googleColabOAuthSources, [],
   "Google Colab OAuth callback configuration may only be interpreted by google_colab_connection.js");
 
+const providerAdapterConfigurationBoundary = join(workerRoot, "provider_adapter_client.js");
+const providerAdapterConfigurationSources = modulesReadingBindingsOutside(providerAdapterConfigurationBoundary,
+  ["PROVIDER_ADAPTER_URL", "PROVIDER_ADAPTER_HMAC_KEY_B64", "PROVIDER_ADAPTER_KEY_ID",
+    "PROVIDER_ADAPTER_PROXY_TOKEN_ID", "PROVIDER_ADAPTER_PROXY_TOKEN_SECRET"]);
+assert.deepEqual(providerAdapterConfigurationSources, [],
+  "Provider adapter bindings may only be interpreted by provider_adapter_client.js");
+
 // Colab runtime and artifact bounds cross the plan, generated-code, retrieval,
 // and receipt-validation boundaries. Keep the numeric source in one module so
 // the remote runner and the control plane cannot silently drift apart.

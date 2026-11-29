@@ -82,6 +82,17 @@ export function providerAdapterConfigured(env) {
   } catch { return false; }
 }
 
+// Keep the RunPod-facing distinction between absent relay credentials and a
+// present but malformed adapter configuration in the adapter owner. Callers
+// consume this status rather than inspecting secret bindings themselves.
+export function providerAdapterConfigurationStatus(env) {
+  if (typeof env?.PROVIDER_ADAPTER_URL !== "string" ||
+      typeof env?.PROVIDER_ADAPTER_PROXY_TOKEN_ID !== "string" || !env.PROVIDER_ADAPTER_PROXY_TOKEN_ID ||
+      typeof env?.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET !== "string" || !env.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET)
+    return "not_configured";
+  return providerAdapterConfigured(env) ? "configured" : "invalid";
+}
+
 export async function callProviderAdapterTool(env, owner, tool, argumentsValue, fetchImpl = fetch, now = null) {
   if (!providerAdapterConfigured(env)) throw new Error("GATEWAY_DELEGATION_NOT_CONFIGURED");
   if (typeof owner !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$/.test(owner) ||

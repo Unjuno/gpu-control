@@ -1,4 +1,4 @@
-import { callProviderAdapterTool, providerAdapterConfigured } from "./provider_adapter_client.js";
+import { callProviderAdapterTool, providerAdapterConfigurationStatus } from "./provider_adapter_client.js";
 import { readRunpodApiKey, readRunpodConfiguration } from "./runpod_configuration.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
 import {
@@ -30,11 +30,10 @@ export function runpodConfigured(env) {
 
 function jobTransport(env) {
   if (env?.RUNPOD_USE_PROVIDER_ADAPTER !== "true") return { origin: RUNPOD_JOB_ORIGIN, headers: {}, relay: false };
-  if (typeof env?.PROVIDER_ADAPTER_URL !== "string" ||
-      typeof env?.PROVIDER_ADAPTER_PROXY_TOKEN_ID !== "string" || !env.PROVIDER_ADAPTER_PROXY_TOKEN_ID ||
-      typeof env?.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET !== "string" || !env.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET)
+  const adapterStatus = providerAdapterConfigurationStatus(env);
+  if (adapterStatus === "not_configured")
     throw new RunpodProviderError("RUNPOD_RELAY_NOT_CONFIGURED");
-  if (!providerAdapterConfigured(env)) throw new RunpodProviderError("RUNPOD_RELAY_INVALID");
+  if (adapterStatus === "invalid") throw new RunpodProviderError("RUNPOD_RELAY_INVALID");
   return { origin: RUNPOD_JOB_ORIGIN, relay: true, headers: {} };
 }
 
