@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-import json
 import re
 from typing import Any, Mapping
 
@@ -31,10 +30,13 @@ from .base import ProviderAdapter, ProviderContractError, ProviderResultSnapshot
 from ..hex import (
     LOWERCASE_SHA256_PATTERN,
 )
+from ..json_object import JsonObjectError, load_json_object
 
 
 _SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
 _PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
+# Captures can include bounded logs and artifacts, so their contract permits
+# more encoded data than a result manifest while still limiting JSON decoding.
 _MAX_CAPTURE_JSON_BYTES = 2 * 1024 * 1024
 _CAPTURE_KEYS = {
     "provider",
@@ -101,39 +103,17 @@ def _require_exact_keys(payload: Mapping[str, Any], expected: set[str], label: s
 
 
 def _load_json_object(value: str, label: str) -> dict[str, Any]:
-    if not isinstance(value, str) or not value.strip():
-        raise ResultContractError(f"{label} JSON is required")
-    # A persisted capture is bounded by policy, so restoration must reject an
-    # unbounded serialized representation before the JSON decoder allocates a
-    # large object graph. Two MiB comfortably covers the worst-case escaped text
-    # allowed by the current artifact-count/name/reference policy while remaining
-    # a strict control-plane input ceiling.
-    if len(value) > _MAX_CAPTURE_JSON_BYTES:
-        raise ResultContractError(f"{label} JSON exceeds bounded input size")
     try:
-        encoded = value.encode("utf-8")
-    except UnicodeEncodeError as exc:
-        raise ResultContractError(f"{label} JSON must be valid UTF-8 text") from exc
-    if len(encoded) > _MAX_CAPTURE_JSON_BYTES:
-        raise ResultContractError(f"{label} JSON exceeds bounded input size")
-
-    def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        result: dict[str, Any] = {}
-        for key, item in pairs:
-            if key in result:
-                raise ResultContractError(f"{label} contains duplicate field: {key}")
-            result[key] = item
-        return result
-
-    try:
-        payload = json.loads(value, object_pairs_hook=reject_duplicates)
-    except ResultContractError:
-        raise
-    except (json.JSONDecodeError, TypeError, ValueError, RecursionError) as exc:
-        raise ResultContractError(f"{label} must be valid bounded JSON") from exc
-    if not isinstance(payload, dict):
-        raise ResultContractError(f"{label} must be a JSON object")
-    return payload
+        return load_json_object(
+            value,
+            label,
+            max_bytes=_MAX_CAPTURE_JSON_BYTES,
+            too_large_message=f"{label} JSON exceeds bounded input size",
+            invalid_json_message=f"{label} must be valid bounded JSON",
+            invalid_utf8_message=f"{label} JSON must be valid UTF-8 text",
+        )
+    except JsonObjectError as exc:
+        raise ResultContractError(str(exc)) from exc
 
 
 def _validate_result_payload(

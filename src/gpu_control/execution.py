@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_CEILING
-import json
 import re
 from typing import Any, Mapping
 
@@ -24,6 +23,7 @@ from .validation import (
 from .hex import (
     LOWERCASE_SHA256_PATTERN,
 )
+from .json_object import JsonObjectError, load_json_object
 
 
 _FINGERPRINT_RE = re.compile(LOWERCASE_SHA256_PATTERN)
@@ -107,26 +107,10 @@ def _require_exact_keys(payload: Mapping[str, Any], expected: set[str], label: s
 
 
 def _load_json_object(value: str, label: str) -> dict[str, Any]:
-    if not isinstance(value, str) or not value.strip():
-        raise ExecutionGateError(f"{label} JSON is required")
-
-    def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        result: dict[str, Any] = {}
-        for key, item in pairs:
-            if key in result:
-                raise ExecutionGateError(f"{label} contains duplicate field: {key}")
-            result[key] = item
-        return result
-
     try:
-        payload = json.loads(value, object_pairs_hook=reject_duplicates)
-    except ExecutionGateError:
-        raise
-    except (json.JSONDecodeError, TypeError) as exc:
-        raise ExecutionGateError(f"{label} must be valid JSON") from exc
-    if not isinstance(payload, dict):
-        raise ExecutionGateError(f"{label} must be a JSON object")
-    return payload
+        return load_json_object(value, label)
+    except JsonObjectError as exc:
+        raise ExecutionGateError(str(exc)) from exc
 
 
 @dataclass(frozen=True)

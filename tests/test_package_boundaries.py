@@ -10,6 +10,13 @@ CORE_PACKAGE = REPOSITORY_ROOT / "src" / "gpu_control"
 GATEWAY_PACKAGE = REPOSITORY_ROOT / "gateway" / "gpu_gateway"
 HEX_SYNTAX_OWNER = CORE_PACKAGE / "hex.py"
 RUNPOD_TIME_OWNER = CORE_PACKAGE / "providers" / "runpod_time.py"
+JSON_OBJECT_OWNER = CORE_PACKAGE / "json_object.py"
+JSON_OBJECT_CONTRACT_MODULES = {
+    CORE_PACKAGE / "execution.py",
+    CORE_PACKAGE / "lifecycle.py",
+    CORE_PACKAGE / "results.py",
+    CORE_PACKAGE / "providers" / "finalization.py",
+}
 
 
 def _imported_modules(path: Path) -> set[str]:
@@ -203,4 +210,25 @@ def test_runpod_utc_timestamp_parsing_and_formatting_have_one_owner() -> None:
         "RunPod UTC timestamps must use gpu_control.providers.runpod_time; "
         "duplicate parsing or Z formatting found in:\n"
         + "\n".join(map(str, direct_codec_calls))
+    )
+
+
+def test_persisted_control_json_object_loader_has_one_owner() -> None:
+    direct_loads = []
+    for path in sorted({JSON_OBJECT_OWNER, *JSON_OBJECT_CONTRACT_MODULES}):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "loads"
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "json"
+            ):
+                direct_loads.append(path.relative_to(REPOSITORY_ROOT))
+
+    assert direct_loads == [JSON_OBJECT_OWNER.relative_to(REPOSITORY_ROOT)], (
+        "Persisted execution, lifecycle, result, and provider-capture JSON must "
+        "use gpu_control.json_object; duplicate decoders found in:\n"
+        + "\n".join(map(str, direct_loads))
     )
