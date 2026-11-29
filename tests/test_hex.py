@@ -1,4 +1,6 @@
+import json
 import re
+from pathlib import Path
 
 import pytest
 
@@ -12,6 +14,14 @@ from gpu_control.hex import (
     lowercase_hex_pattern,
     lowercase_hex_range_fragment,
     lowercase_hex_range_pattern,
+)
+
+HEX_VECTORS_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "sites"
+    / "gpu-control-sites"
+    / "contracts"
+    / "lowercase-hex-vectors.json"
 )
 
 
@@ -58,3 +68,13 @@ def test_hex_pattern_builders_reject_invalid_widths(function, args):
 def test_hex_pattern_builder_rejects_non_text_prefix():
     with pytest.raises(TypeError):
         lowercase_hex_pattern(64, prefix=64)
+
+
+def test_python_control_plane_matches_shared_worker_hex_vectors():
+    vectors = json.loads(HEX_VECTORS_PATH.read_text(encoding="utf-8"))
+    for vector in vectors:
+        pattern = lowercase_hex_pattern(vector["byte_length"] * 2)
+        for value in vector["valid"]:
+            assert re.fullmatch(pattern, value), f"{vector['name']}: expected valid"
+        for value in vector["invalid"]:
+            assert re.fullmatch(pattern, value) is None, f"{vector['name']}: expected invalid"
