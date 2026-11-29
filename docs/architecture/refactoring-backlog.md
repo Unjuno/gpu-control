@@ -266,6 +266,12 @@ acceptance.
 - **A54 — Guard the shared SQLite fixture boundary:** completed in this batch.
   The architecture check now rejects direct `node:sqlite` imports from Worker
   tests and additional test-support modules.
+- **A55 — Split the broad Worker integration suite by contract:** completed in
+  this batch. The former 1,873-line `index.test.js` is now five focused suites
+  for authentication/capabilities, Modal GPU policy, Modal CPU lifecycle,
+  experiment tools, and delegated lifecycle. Shared plan/environment setup has
+  one test-support owner; all 38 scenarios remain present. See the progress log
+  for exact-head validation. No runtime behavior changed.
 - **Next:** close the P0 owner-only ChatGPT release path in A0–A2: validate the
   identity boundary with a genuinely separate account, complete required
   exact-head independent security review and protected merge, apply migrations

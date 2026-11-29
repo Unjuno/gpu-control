@@ -5,6 +5,31 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-29 — A55: split Worker integration contracts by domain
+
+**Finding:** `worker/index.test.js` had grown to 1,873 lines and mixed owner
+authentication/capabilities, Modal GPU policy, Modal CPU lifecycle, generic
+experiment tools, and delegated-run recovery in one editing and review unit.
+This made focused parallel work collide on one file and obscured which contract
+each scenario protected.
+
+**Change:** moved the 38 existing scenarios into five focused integration
+files: authentication/capabilities, Modal GPU policy, Modal CPU lifecycle,
+experiment tools, and delegated lifecycle. Extracted the shared fake
+environment and plan builders into
+`test-support/worker_integration_fixtures.js`; migration-backed database
+setup continues to use the existing shared D1 fixture. No scenario or runtime
+contract was intentionally changed.
+
+**Validation:** all 253 Sites tests pass; the Worker architecture check remains
+acyclic and reachable across 88 runtime modules; registry freshness, migration
+replay, Worker build, artifact validation, and `git diff --check` pass. The
+original file had 38 test declarations and the five replacements contain the
+same 38. Source commit `ca83b4d9d267a12663ad328cc328d60da6ca0fb6` is pushed to
+PR #72. Exact-head CI run 1182 and Project bridge run 978 both pass; all six
+exact-head checks are green. No provider, credential, budget, admission,
+deployment, or live database state changed.
+
 ## 2026-11-29 — A49: share the migrated D1 adapter in Colab lifecycle tests
 
 **Finding:** `google_colab_lifecycle.integration.test.js` rebuilt the full

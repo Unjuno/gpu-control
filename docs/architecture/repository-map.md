@@ -10,15 +10,21 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Measured at source commit `4ff2585` (2026-11-29):** the Sites Worker graph
+**Measured at source commit `ca83b4d` (2026-11-29):** the Sites Worker graph
 is acyclic across 88 runtime modules. `worker/index.js` is 143 lines and
-`worker/mcp_tool_dispatch.js` is 113 lines. Owner-selected training
-registration coverage is isolated in
-`worker/training_registration.integration.test.js` (639 lines); its reusable
-SQLite/D1 and MCP fixture is outside the Worker runtime at
-`test-support/training_registration_fixture.js` (27 lines). The broad
-`worker/index.test.js` remains 1,903 lines. This map measures source structure
-only; it does not establish release or hosted-client behavior.
+`worker/mcp_tool_dispatch.js` is 113 lines. The former 1,873-line
+`worker/index.test.js` integration suite is split by contract into
+`worker/index_auth_capabilities.integration.test.js` (292 lines),
+`worker/modal_gpu_policy.integration.test.js` (252 lines),
+`worker/modal_cpu_lifecycle.integration.test.js` (458 lines),
+`worker/experiment_tools.integration.test.js` (357 lines), and
+`worker/delegated_experiment_lifecycle.integration.test.js` (466 lines).
+Their 107-line shared environment and plan fixture is
+`test-support/worker_integration_fixtures.js`, outside the Worker runtime.
+Owner-selected training registration remains isolated in
+`worker/training_registration.integration.test.js` (639 lines), with its
+27-line registration-specific fixture outside the runtime. This map measures
+source structure only; it does not establish release or hosted-client behavior.
 
 The A44 architecture guard and package builder share one check requiring every
 runtime module to be reachable from `worker/index.js`; the current 88-module

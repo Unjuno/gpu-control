@@ -4,22 +4,26 @@
 
 - **GitHub source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is
   open, unmerged, and targets `main`. Its current head is
-  `20176a8ed66edbdf273c5b2fa04ca55c346d3f4a` on
+  `ca83b4d9d267a12663ad328cc328d60da6ca0fb6` on
   `codex/training-cleanup-reconcile`. All six exact-head checks report success.
-  GitHub MCP access is authenticated for this source-repository work.
+  GitHub Actions CI run 1182 and Project bridge run 978 succeeded. GitHub MCP
+  access is authenticated for this source-repository work.
 - **Source validation:** the current candidate reports 253/253 Sites tests,
   an 88-module acyclic/reachable Worker graph, D1 migration replay, Worker
-  build, and artifact validation passing. Recent batches normalize SQLite/D1
-  test setup around the shared migration-backed fixture and enforce a single
-  owner for direct SQLite setup. These changes do not alter provider runtime
-  behavior.
+  build, and artifact validation passing. A55 splits the former 1,873-line
+  Worker integration file into five contract suites without changing runtime
+  behavior. Recent batches normalize SQLite/D1 test setup around the shared
+  migration-backed fixture and enforce a single owner for direct SQLite setup.
 - **Product GitHub connection:** the authenticated read-only
   `github_connection_status` tool reports `GITHUB_APP_NOT_CONFIGURED`,
   `configured=false`, and `connected=false`; the repository list is empty
   because the product's GitHub App configuration is missing. This is separate
-  from the GitHub MCP authentication used to read and update PR #72.
+  from the GitHub MCP authentication used to read and update PR #72. Sites
+  confirms its production Site is active and MCP-ready, but all seven required
+  GitHub App server-side variables are absent (checked by presence only; secret
+  values were not read into the report).
 - **Recorded experiments:** the latest five records returned by the
-  read-only `experiment_list` were all `cancelled`, with
+  authenticated read-only `experiment_list` are all `cancelled`, with
   `cleanup_state=confirmed` and no result available. This is history evidence,
   not a current provider-health check or proof that a new run can be started.
 - **Release limits:** no provider health/prepare/submit, credential operation,
