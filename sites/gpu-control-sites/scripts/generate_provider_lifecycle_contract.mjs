@@ -21,7 +21,8 @@ const py = `# Generated from contracts/provider-lifecycle-states.json.\n` +
   `PROVIDER_OBSERVATION_STATES = tuple(${JSON.stringify(contract.provider_observation_states)})\n` +
   `PUBLIC_CLEANUP_STATES = tuple(${JSON.stringify(contract.public_cleanup_states)})\n`;
 const outputs = [[`${root}/worker/provider_lifecycle_contract.js`, js],
-  [`${root}/modal/provider_lifecycle_contract.py`, py]];
+  [`${root}/modal/provider_lifecycle_contract.py`, py],
+  [`${root}/modal/provider_runtime/provider_lifecycle_contract.py`, py]];
 const check = process.argv.includes("--check");
 let stale = false;
 for (const [path, content] of outputs) {

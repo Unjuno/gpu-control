@@ -7,6 +7,7 @@ import pytest
 from provider_runtime import (
     Observation, ProviderSettings, __all__ as provider_runtime_exports, bounded_text,
 )
+from provider_runtime.provider_lifecycle_contract import PROVIDER_OBSERVATION_STATES
 from provider_runtime.huggingface_artifacts import HuggingFaceArtifactStore
 from provider_runtime import kaggle_backend
 from provider_runtime.kaggle_backend import KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS
@@ -14,7 +15,8 @@ from provider_runtime.kaggle_backend import KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS
 
 def test_contracts_are_bounded_and_reject_unknown_states() -> None:
     assert bounded_text([b"abc", "def"], 4) == ("abcd", True)
-    assert Observation("succeeded", {"ok": True}).state == "succeeded"
+    for state in PROVIDER_OBSERVATION_STATES:
+        assert Observation(state, {"ok": True}).state == state
     assert provider_runtime_exports == ["Observation", "ProviderSettings", "bounded_text"]
     with pytest.raises(ValueError, match="unsupported state"):
         Observation("unknown")
