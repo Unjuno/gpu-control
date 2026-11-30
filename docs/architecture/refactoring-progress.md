@@ -9038,3 +9038,25 @@ import checks pass (29); `git diff --check` passes. The initial failing import
 was observed before the fix and the new container-layout import passes after
 it. No provider calls, credentials, budgets, admission, deployment, or
 experiment state changed. See ADR 0129.
+
+# 2026-12-01 — A247: separate Gateway owner authentication from OAuth protocol
+
+Moved owner bootstrap, scrypt password verification, login KDF admission,
+source/global login throttles, and browser sessions from `LocalOAuth` into
+`LocalOwnerAuth`. The OAuth module now owns public-client registration,
+redirect validation, consent, authorization-code/PKCE exchange, access and
+refresh grants, revocation, and discovery. `Auth` composes both owners; HTTP
+browser-session checks use the owner-auth contract, and OAuth endpoints use
+the protocol contract. The bootstrap CLI now uses `LocalOwnerAuth` directly.
+Migrated internal tests and added a repository architecture guard against
+responsibility drift. Both owners use the single `digest_opaque_token`
+implementation in `opaque_token.py`. Database table definitions remain in
+`oauth_schema.py`.
+
+Validation: Gateway suite passes (607 passed, 26 skipped); repository
+package-boundary tests pass (30); compileall and `git diff --check` pass. The
+Gateway graph is acyclic at 64 modules / 184 explicit edges. Source commit
+`fa623e2c` is pushed to PR #72. No URLs, cookies, token formats, database
+schema, migrations, or external OIDC behavior changed. No provider calls,
+credentials, budgets, admission, deployment, or experiment state changed. See
+ADR 0130.

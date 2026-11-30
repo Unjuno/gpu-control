@@ -52,6 +52,16 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A247 — Separate Gateway owner authentication from OAuth protocol:**
+  `LocalOwnerAuth` now owns bootstrap, password login limits and browser
+  sessions; `LocalOAuth` owns public client registration, consent, PKCE and
+  token lifecycle. `Auth` is the explicit composition point and HTTP routes
+  call the matching owner. Opaque-token hashing also has one shared owner.
+  Existing URLs, cookies, token behavior, persistence and external OIDC
+  contracts are unchanged. The Gateway suite passes (607 passed, 26 skipped);
+  package-boundary checks pass (30); the implementation graph is acyclic at
+  64 modules/184 edges. Source is `fa623e2c`. See ADR 0130 and A247 progress.
+
 - **A246 — Package the canonical workload registry in Gateway images:** the
   shared Sites/Modal Orbitune runtime imports generated `workload_registry.py`
   as a sibling module. Both Gateway image definitions now copy that file, and
