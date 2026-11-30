@@ -10,17 +10,18 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot measured at candidate `1e58f48` (2026-11-30):** the
-reusable Python core graph contains 42 implementation modules and 158 explicit
-runtime import edges; the Gateway graph contains 41 modules and 105 edges; and
-the Sites Worker graph contains 92 modules and 355 edges, all acyclic under
-their respective static guards. All 92 Worker modules are reachable from
-`worker/index.js`. A94/A95 changed tests, CI, and documentation only, so they
-did not alter this runtime graph snapshot. The Python guard omits
+**Runtime graph snapshot measured at candidate `5f75f0e` (2026-11-30):** the
+reusable Python core graph contains 44 implementation modules and 166 explicit
+runtime import edges; the Gateway graph contains 40 modules and 104 edges; and
+the Sites Worker graph contains 92 modules and 356 edges. All three graphs are
+acyclic under their respective static guards, and all 92 Worker modules are
+reachable from `worker/index.js`. The Python measurements use
+`tests/test_package_boundaries.py`'s AST graph builder; the Worker measurement
+uses `scripts/worker-module-graph.mjs`. The Python guard omits
 `__init__.py` aggregators and `TYPE_CHECKING` imports; the Worker guard covers
 its statically discovered relative imports. Dynamic imports, runtime plugin
 loading, and provider behavior are outside these graph checks. See [ADR 0026](decisions/0026-python-provider-contract-error-owner.md)
-and the A90 measurement in [`refactoring-progress.md`](refactoring-progress.md).
+and the A147 measurement in [`refactoring-progress.md`](refactoring-progress.md).
 The A44 architecture guard and package builder share one check requiring every
 runtime module to be reachable from `worker/index.js`; the current inventory
 contains no orphaned modules. A synthetic graph fixture protects this
@@ -299,7 +300,7 @@ These are investigation targets, not automatic deletion instructions.
    such as Kaggle/HF backends that delegate to `modal/provider_runtime`; tests
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
-5. **Large files (measured at candidate `1e58f48`, 2026-11-30):**
+5. **Large files (measured at candidate `5f75f0e`, 2026-11-30):**
    `worker/index.js` is 143 lines and `worker/mcp_tool_dispatch.js` is 91 lines;
    both are composition/routing modules. The extracted prepare route is
    `worker/experiment_prepare_dispatch.js` (50 lines). Contract-heavy runtime
@@ -312,15 +313,16 @@ These are investigation targets, not automatic deletion instructions.
    execution/authorization (130 lines), owner-connections (85 lines), and
    capability/public-status (205 lines) suites; the registration entry file
    is 39 lines. Other substantial modules are
-   `gateway/gpu_gateway/store.py` (1,161 lines), Gateway `worker.py` (1,099),
-   `src/gpu_control/execution.py` (504), and
+   `gateway/gpu_gateway/store.py` (1,161 lines), Gateway `worker.py` (1,097),
+   `src/gpu_control/execution.py` (500), and
    `modal/provider_adapter.py` (443).
    These are investigation targets, not automatic extraction instructions.
-   The formerly 1,625-line `gateway/tests/test_experiment_api.py` is now four
-   contract suites (443/343/287/524 lines) plus one 119-line shared test helper
-   module; the 42 original test functions and their parameter decorators were
-   preserved byte-for-byte. This reduces per-scenario navigation without
-   changing Gateway runtime code. The former 744-line
+   The formerly 1,625-line `gateway/tests/test_experiment_api.py` is now five
+   contract suites (443/344/287/351/184 lines) plus one 119-line shared test
+   helper module. A94 preserved the original 42 test functions; A146 moved the
+   RunPod candidate lease/authorization tests byte-for-byte into a dedicated
+   fifth suite. This reduces per-scenario navigation without changing Gateway
+   runtime code. The former 744-line
    `gateway/tests/test_postgresql.py` is now coordination, migration, and OAuth
    rotation suites (280/200/293 lines); its 12 test functions and process
    helper are preserved byte-for-byte and run against an ephemeral PostgreSQL

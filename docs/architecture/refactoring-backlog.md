@@ -52,6 +52,10 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A147 — Refresh the measured architecture map:** documented from current
+  source at `5f75f0e`. Python core, Gateway and Sites Worker graph counts are
+  refreshed; the map now includes A146's fifth Gateway contract suite and
+  current high-complexity file sizes. Runtime source is unchanged.
 - **A146 — Separate RunPod candidate authorization tests:** implemented.
   The candidate lease and persisted-authorization tests now have a dedicated
   module and Gateway CI selection; both original test ASTs are unchanged.

@@ -129,6 +129,18 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+**2026-11-30 — A147: refresh the measured architecture map.** Recomputed the
+current static graphs instead of carrying forward the A90 snapshot: Python
+core has 44 implementation modules/166 runtime edges, Gateway 40/104, and Sites
+Worker 92/356, with no cycles and all Worker modules reachable. The map now
+records the current A146 five-suite Gateway experiment API split and remeasured
+large-module sizes (`gateway/gpu_gateway/worker.py` 1,097 lines and
+`src/gpu_control/execution.py` 500 lines). Measurements are reproducible from
+the Python AST graph builder in `tests/test_package_boundaries.py` and the
+Worker graph builder in `sites/gpu-control-sites/scripts/worker-module-graph.mjs`.
+No runtime source or dependency boundary changed. Local graph and link checks
+pass; exact-head CI is pending after push.
+
 **2026-11-30 — A146: isolate RunPod candidate authorization tests.** Moved
 the two RunPod candidate worker tests out of
 `test_experiment_api_provider_cleanup.py` into
