@@ -6,7 +6,7 @@ import { MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES } from "./mcp_result_env
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const resultContract = JSON.parse(readFileSync(new URL("../contracts/mcp-result-envelope.json", import.meta.url), "utf8"));
+const resultContract = JSON.parse(readFileSync(new URL("../modal/contracts/mcp-result-envelope.json", import.meta.url), "utf8"));
 import { validToolArguments } from "./experiment_input_contract.js";
 
 test("published output schema takes result status values from the envelope owner", () => {

@@ -190,6 +190,7 @@ def test_literal_dynamic_local_imports_are_included_but_external_imports_are_not
 
 def test_modal_signed_payloads_share_one_canonical_byte_encoder() -> None:
     assert ADAPTER.with_name("canonical_json.py").is_file()
+    assert (ADAPTER.parent / "contracts" / "mcp-result-envelope.json").is_file()
     for name in ("provider_adapter.py", "provider_adapter_core.py", "app.py"):
         source = ADAPTER.with_name(name).read_text(encoding="utf-8")
         assert "allow_nan=False" not in source, f"{name} duplicates the canonical JSON encoding policy"

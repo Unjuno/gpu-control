@@ -60,13 +60,16 @@ acceptance.
 - **A152 — Share the MCP result envelope contract across runtimes:** implemented
   a shared conformance fixture for envelope version, status set, required
   fields and extension-field policy. Worker schema tests and Modal Python
-  envelope emission validate against it; Python rejects unknown statuses.
+  envelope emission validate against it; Python rejects unknown statuses. The
+  fixture is included in the Modal image packaging boundary.
   Focused and full Sites tests pass. Broader lifecycle/plan/artifact schemas
   remain open under A10.
 - **A150 — Derive public result statuses from the envelope owner:** implemented
   at source. The immutable status list in `mcp_result_envelope.js` now feeds
   both runtime validation and the advertised MCP output JSON Schema; a contract
-  test guards that relationship. Python adapter parity remains open under A10.
+  test guards that relationship. Modal now consumes the shared envelope
+  version/status contract; broader plan and lifecycle parity remains open under
+  A10.
 - **A149 — Give the Worker result envelope one owner:** implemented in
   `worker/mcp_result_envelope.js`. Local result normalization and delegated
   `experiment_*` response validation now share one status/type contract.

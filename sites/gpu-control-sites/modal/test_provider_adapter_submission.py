@@ -3,6 +3,7 @@ import pytest
 from provider_adapter_core import AdapterError
 from provider_adapter_submission import (
     ProviderSubmissionLifecycle,
+    queued_response,
     submission_owner_binding,
 )
 
@@ -19,6 +20,11 @@ HANDLE = {
     "provider": "modal_gpu", "run_id": RUN["id"],
     "plan_fingerprint": RUN["fingerprint"], "transport": "modal_spawn_v1",
 }
+
+
+def test_queued_lifecycle_envelope_uses_shared_schema_version():
+    result = queued_response(RUN)
+    assert result["schema_version"] == 2
 
 
 class Store(dict):

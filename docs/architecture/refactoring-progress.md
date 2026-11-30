@@ -1,14 +1,16 @@
 # 2026-11-30 — A152: share the MCP result envelope contract across runtimes
 
-Added `contracts/mcp-result-envelope.json` as a cross-runtime conformance
+Added `modal/contracts/mcp-result-envelope.json` as a cross-runtime conformance
 fixture for the public result schema version, allowed status values, required
 fields and open extension-field policy. Worker contract tests compare the
-published `OUTPUT_SCHEMA` with this fixture; Modal Python reads the same
-fixture for envelope version/status and rejects unknown status values. The
-fixture remains test-time evidence rather than a Worker runtime import, so the
+published `OUTPUT_SCHEMA` with this fixture; Modal core reads it and rejects
+unknown statuses. Submission lifecycle envelopes now use the same version
+constant. The fixture stays inside the Modal image's copied directory and
+remains a test-time Worker input rather than a Worker runtime import, so the
 packaged module graph stays closed. Sites tests pass 272/272, the 93-module
 graph is acyclic, build and artifact validation pass, and the focused Modal
-adapter suite passes 16/16. Full Python collection is blocked in this
+core, packaging and submission adapter suites pass 39/39. Full Python
+collection is blocked in this
 environment by the installed Modal SDK lacking `modal.exception` imported by
 `test_map_training_backend.py`; this occurs before the suite runs. Exact-head
 CI and independent review are pending. Plan, observation, cleanup and artifact

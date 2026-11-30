@@ -38,7 +38,7 @@ def test_modal_canonical_json_matches_shared_cross_runtime_byte_vectors():
 def test_modal_result_envelope_uses_shared_contract_and_rejects_unknown_status():
     from provider_adapter_core import AdapterError, _envelope
 
-    contract = json.loads((Path(__file__).parents[1] / "contracts" / "mcp-result-envelope.json").read_text(encoding="utf-8"))
+    contract = json.loads((Path(__file__).parent / "contracts" / "mcp-result-envelope.json").read_text(encoding="utf-8"))
     for status in contract["statuses"]:
         result = _envelope(status=status, summary="ok", state={}, next_actions=[])
         assert result["schema_version"] == contract["schema_version"]
