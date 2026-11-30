@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A153 — Generate MCP result contract bindings from one fixture:** implemented
+  `generate_mcp_result_contract.mjs` from the Modal-packaged JSON contract. It
+  generates Worker and Modal Python bindings; runtime consumers use generated
+  values, and CI checks generated-file freshness. This removes Worker runtime
+  duplication while preserving distinct provider lifecycle payloads.
 - **A151 — Keep one compact current release snapshot:** refreshed
   `docs/STATUS.md` from the current PR head, exact-head CI and review state.
   Historical batch evidence stays in the architecture progress ledger; live

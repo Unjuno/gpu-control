@@ -7,20 +7,16 @@ persists.  It deliberately has no database or arbitrary execution API.
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 import time
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Mapping
 
 from workload_registry import WORKLOADS, KAGGLE_WORKLOAD, HF_WORKLOAD, MODAL_GPU_WORKLOAD
 from canonical_json import canonical_json_bytes
+from mcp_result_contract import MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES
 
-_RESULT_CONTRACT_PATH = Path(__file__).parent / "contracts" / "mcp-result-envelope.json"
-_RESULT_CONTRACT = json.loads(_RESULT_CONTRACT_PATH.read_text(encoding="utf-8"))
-MCP_RESULT_SCHEMA_VERSION = _RESULT_CONTRACT["schema_version"]
-_RESULT_STATUSES = frozenset(_RESULT_CONTRACT["statuses"])
+_RESULT_STATUSES = frozenset(MCP_RESULT_STATUSES)
 
 
 MODAL_GPU_PROVIDER_USAGE_LIMIT_USD = "30.00"
