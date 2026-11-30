@@ -149,6 +149,24 @@ passes 15 tests. `git diff --check` passes. No runtime code, credentials,
 provider configuration, or experiments changed. Exact-head CI is pending for
 the combined source/docs batch.
 
+# 2026-11-30 — A105: stop projecting unused Modal CPU image metadata
+
+**Finding:** the fixed CPU adapter validated the request's image fingerprint,
+but also copied that fingerprint into the isolated workload environment even
+though the pinned inference process never read it. That duplicated transport
+state outside the control-plane boundary.
+
+**Change:** removed the unused child-process environment value while retaining
+image-fingerprint validation and response reporting in `modal/app.py`. Added
+an AST contract comparing the adapter's projected `GPU_CONTROL_*` keys with
+the fixed workload's environment reads, and included it in the Python 3.12 CI
+job. Updated the environment ownership inventory.
+
+**Validation:** the combined Modal configuration, adapter packaging, MAP and
+owner-training plan, sandbox, staging, custom-job, and fixed-CPU environment
+selection passes 47 tests locally. Exact-head CI for the combined latest head is
+pending. `git diff --check` passes.
+
 # 2026-11-30 — A97: give named Sites Worker settings one ownership map
 
 **Finding:** configuration ownership checks had accumulated as separate

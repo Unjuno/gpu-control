@@ -70,8 +70,19 @@ or GitHub credential.
 match their entrypoint readers and preserves an explicit allowlist for each
 boundary. It also asserts that `GPU_CONTROL_SOURCE_TOKEN` never enters the GPU
 sandbox. This check covers the owner-selected training stage and sandbox; it
-does not describe the distinct fixed Modal CPU workload or provider-runtime
-container environments.
+does not describe provider-runtime container environments.
+
+## Fixed Modal CPU workload environment
+
+`modal/app.py` creates the fixed TinyStories Sandbox from the validated
+request. It projects only the values that
+`workloads/tiny_stories_inference/inference.py` reads:
+`GPU_CONTROL_RUN_ID`, `GPU_CONTROL_SOURCE_SHA`,
+`GPU_CONTROL_PLAN_FINGERPRINT`, `GPU_CONTROL_PARAMETERS_JSON`, and
+`GPU_CONTROL_RUNTIME_SECONDS`. The image fingerprint remains validated and
+returned by the authenticated adapter but is not sent into the workload
+process. `test_modal_sandbox_environment.py` enforces exact producer/consumer
+key equality in Python 3.12 CI.
 
 `DB` and `BUCKET` are platform-injected resource capabilities, not scalar
 configuration settings. D1 access remains distributed among domain modules;
@@ -101,10 +112,10 @@ projected into a bounded workload environment by the execution path.
 ## Remaining inventory work
 
 - **Modal Python adapter:** the credential stages, MAP/owner-selected
-  profile-setting ownership, and owner-selected stage/GPU sandbox projections
-  are inventoried above. Remaining `GPU_CONTROL_*` projections for the fixed
-  Modal CPU workload and provider-runtime containers need their own source and
-  consumer records; preserve their distinct trust and network boundaries.
+  profile-setting ownership, owner-selected stage/GPU sandbox projections, and
+  fixed Modal CPU workload projection are inventoried above. Remaining
+  provider-runtime container environments need their own source and consumer
+  records; preserve their distinct trust and network boundaries.
 - **Legacy Gateway:** `Settings.from_env()` in `gateway/gpu_gateway/config.py`
   is the main configuration parser. The workload source is owned by
   `WorkloadRegistrySource`/`workload_registry_source()` in the same module; the

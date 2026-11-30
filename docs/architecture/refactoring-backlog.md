@@ -94,6 +94,11 @@ acceptance.
   keys, and the repository token is asserted absent from the network-isolated
   GPU sandbox. The contract is included in Python 3.12 CI. Other Modal
   workloads remain separate inventory work.
+- **A105 — Remove an unused fixed-CPU Sandbox environment value:**
+  implemented. The child workload receives exactly the environment keys it
+  reads; the Modal image fingerprint remains checked at the authenticated
+  adapter boundary and is no longer projected into the process. CI enforces
+  producer/consumer key equality.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

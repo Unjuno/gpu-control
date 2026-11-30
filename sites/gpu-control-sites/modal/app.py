@@ -290,7 +290,6 @@ async def submit(run_id: str, request: Request):
                 "GPU_CONTROL_PLAN_FINGERPRINT": payload["plan_fingerprint"],
                 "GPU_CONTROL_PARAMETERS_JSON": json.dumps(payload["parameters"], sort_keys=True, separators=(",", ":")),
                 "GPU_CONTROL_RUNTIME_SECONDS": str(payload["runtime_seconds"]),
-                "GPU_CONTROL_MODAL_IMAGE_FINGERPRINT": WORKLOAD_IMAGE_FINGERPRINT,
             },
         )
     except modal.exception.AlreadyExistsError:
