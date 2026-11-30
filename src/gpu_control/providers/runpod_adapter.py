@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 import hashlib
 from typing import Callable
 
@@ -34,6 +34,7 @@ from .runpod_reconciliation import (
     reconcile_ambiguous_create,
 )
 from .runpod_live_gate import require_runpod_live_allocation_enabled
+from .runpod_clock import utc_now
 from .runpod_v2 import (
     PublishedImageEvidence,
     RunPodCompletionLaunch,
@@ -45,10 +46,6 @@ from .runpod_v2 import (
 
 class RunPodV2AdapterError(RuntimeError):
     """Raised when the live-provider adapter cannot preserve the control-plane contract."""
-
-
-def _utc_now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 @dataclass(frozen=True)
@@ -74,7 +71,7 @@ class RunPodV2Adapter:
     result_client: RunPodNetworkVolumeS3Client | None = None
     expected_workload_id: str | None = None
     disk_gb: int = 20
-    clock: Callable[[], datetime] = _utc_now
+    clock: Callable[[], datetime] = utc_now
 
     def __post_init__(self) -> None:
         if not callable(self.clock):
