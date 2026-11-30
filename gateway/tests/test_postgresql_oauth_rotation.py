@@ -12,6 +12,7 @@ from sqlalchemy import select, text
 
 from gpu_gateway.config import Settings
 from gpu_gateway.local_oauth import LocalOAuth, oauth_tokens
+from gpu_gateway.local_owner_auth import LocalOwnerAuth
 from gpu_gateway.service import GatewayError
 from gpu_gateway.store import Store
 
@@ -22,7 +23,7 @@ def test_postgres_refresh_rotation_and_grant_revocation_race():
     settings = Settings(database_url=url, public_url='https://gateway.example')
     store = Store(url)
     store.initialize()
-    oauth = LocalOAuth(settings, store)
+    oauth = LocalOAuth(settings, store, LocalOwnerAuth(store))
     client_id = oauth.register_client({
         'client_name': 'ChatGPT race ' + uuid4().hex,
         'redirect_uris': ['https://chatgpt.com/connector_platform_oauth_redirect'],
@@ -101,7 +102,7 @@ def test_postgres_revoking_rotated_predecessor_blocks_current_refresh(monkeypatc
     settings = Settings(database_url=url, public_url='https://gateway.example')
     store = Store(url)
     store.initialize()
-    oauth = LocalOAuth(settings, store)
+    oauth = LocalOAuth(settings, store, LocalOwnerAuth(store))
     client_id = oauth.register_client({
         'client_name': 'ChatGPT predecessor race ' + uuid4().hex,
         'redirect_uris': ['https://chatgpt.com/connector_platform_oauth_redirect'],
@@ -203,7 +204,7 @@ def test_postgres_refresh_token_can_only_be_consumed_once_concurrently():
         pytest.skip('requires a dedicated PostgreSQL test database')
     settings = Settings(database_url=url)
     store = Store(url); store.initialize()
-    oauth = LocalOAuth(settings, store)
+    oauth = LocalOAuth(settings, store, LocalOwnerAuth(store))
     registered = oauth.register_client({
         'client_name': 'refresh-race-' + uuid4().hex,
         'redirect_uris': ['https://chatgpt.com/connector_platform_oauth_redirect'],
@@ -250,7 +251,7 @@ def test_postgres_refresh_rotation_rolls_back_if_replacement_insert_fails(monkey
         pytest.skip('requires a dedicated PostgreSQL test database')
     settings = Settings(database_url=url)
     store = Store(url); store.initialize()
-    oauth = LocalOAuth(settings, store)
+    oauth = LocalOAuth(settings, store, LocalOwnerAuth(store))
     registered = oauth.register_client({
         'client_name': 'refresh-rollback-' + uuid4().hex,
         'redirect_uris': ['https://chatgpt.com/connector_platform_oauth_redirect'],

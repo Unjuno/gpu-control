@@ -435,6 +435,48 @@ def test_gateway_implementation_imports_are_acyclic() -> None:
     assert _find_import_cycle(graph) is None
 
 
+def test_gateway_local_owner_auth_and_oauth_have_separate_owners() -> None:
+    owner_path = GATEWAY_PACKAGE / "local_owner_auth.py"
+    oauth_path = GATEWAY_PACKAGE / "local_oauth.py"
+    owner_tree = ast.parse(owner_path.read_text(encoding="utf-8"), filename=str(owner_path))
+    oauth_tree = ast.parse(oauth_path.read_text(encoding="utf-8"), filename=str(oauth_path))
+
+    def methods(tree: ast.Module, class_name: str) -> set[str]:
+        owner = next(node for node in tree.body
+                     if isinstance(node, ast.ClassDef) and node.name == class_name)
+        return {node.name for node in owner.body if isinstance(node, ast.FunctionDef)}
+
+    owner_methods = methods(owner_tree, "LocalOwnerAuth")
+    oauth_methods = methods(oauth_tree, "LocalOAuth")
+    assert {"configured", "bootstrap_admin", "login", "session", "logout"} <= owner_methods
+    assert {"register_client", "authorization_details", "authorize", "token",
+            "revoke", "verify_access", "discovery"} <= oauth_methods
+    assert not {"bootstrap_admin", "login", "session", "logout"} & oauth_methods
+    assert not {"register_client", "authorize", "token", "revoke", "verify_access"} & owner_methods
+
+    auth_http = (GATEWAY_PACKAGE / "auth_http.py").read_text(encoding="utf-8")
+    assert "auth.owner_auth.session(" in auth_http
+    assert "auth.local.session(" not in auth_http
+
+    token_owner = GATEWAY_PACKAGE / "opaque_token.py"
+    token_owner_tree = ast.parse(token_owner.read_text(encoding="utf-8"), filename=str(token_owner))
+    assert {node.name for node in token_owner_tree.body if isinstance(node, ast.FunctionDef)} == {
+        "digest_opaque_token",
+    }
+    for path in (owner_path, oauth_path):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        assert any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "opaque_token"
+            and any(alias.name == "digest_opaque_token" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        assert not any(
+            isinstance(node, ast.FunctionDef) and node.name == "_sha"
+            for node in tree.body
+        )
+
+
 def test_gateway_worker_tick_delegates_submission_and_recovery_stages() -> None:
     worker_path = GATEWAY_PACKAGE / "worker.py"
     tree = ast.parse(worker_path.read_text(encoding="utf-8"), filename=str(worker_path))

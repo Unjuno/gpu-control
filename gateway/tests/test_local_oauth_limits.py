@@ -30,32 +30,32 @@ def test_local_oauth_failed_login_source_limit_and_expiry(tmp_path, monkeypatch)
     store = Store(settings.database_url)
     store.initialize()
     auth = Auth(settings, store=store)
-    auth.local.seed_bootstrap("one-time-setup", ttl_seconds=600)
-    auth.local.bootstrap_admin("one-time-setup", "correct horse battery staple")
+    auth.owner_auth.seed_bootstrap("one-time-setup", ttl_seconds=600)
+    auth.owner_auth.bootstrap_admin("one-time-setup", "correct horse battery staple")
 
     source_a, source_b = "a" * 64, "b" * 64
     for _ in range(5):
         with pytest.raises(GatewayError) as error:
-            auth.local.login("incorrect password", source_a)
+            auth.owner_auth.login("incorrect password", source_a)
         assert error.value.code == "invalid_credentials"
         now[0] += 1
 
     # A separately constructed auth facade shares the source budget.
     second_auth = Auth(settings, store=Store(settings.database_url))
     with pytest.raises(GatewayError) as error:
-        second_auth.local.login("incorrect password", source_a)
+        second_auth.owner_auth.login("incorrect password", source_a)
     assert error.value.code == "login_rate_limited"
     with pytest.raises(GatewayError) as retry:
-        second_auth.local.login("incorrect password", source_a)
+        second_auth.owner_auth.login("incorrect password", source_a)
     assert retry.value.headers["Retry-After"] == "300"
 
     # A different source remains able to authenticate while source A is limited.
-    session = second_auth.local.login("correct horse battery staple", source_b)
-    assert second_auth.local.session(session.token)["sub"] == "owner"
+    session = second_auth.owner_auth.login("correct horse battery staple", source_b)
+    assert second_auth.owner_auth.session(session.token)["sub"] == "owner"
 
     now[0] += 301
     with pytest.raises(GatewayError) as error:
-        second_auth.local.login("incorrect password", source_a)
+        second_auth.owner_auth.login("incorrect password", source_a)
     assert error.value.code == "invalid_credentials"
 
 
@@ -66,7 +66,7 @@ def test_local_oauth_global_budget_bounds_rotating_sources(tmp_path, monkeypatch
                         public_url="https://gateway.example")
     store = Store(settings.database_url)
     store.initialize()
-    local = Auth(settings, store=store).local
+    local = Auth(settings, store=store).owner_auth
     local.seed_bootstrap("one-time-setup", ttl_seconds=600)
     local.bootstrap_admin("one-time-setup", "correct horse battery staple")
 

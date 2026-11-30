@@ -15,6 +15,7 @@ from gpu_gateway.auth import Auth
 from gpu_gateway.config import Settings
 from gpu_gateway.workload_config import Workload
 from gpu_gateway.local_oauth import LocalOAuth, oauth_clients, oauth_codes, oauth_tokens
+from gpu_gateway.local_owner_auth import LocalOwnerAuth
 from gpu_gateway.service import ExperimentService, GatewayError
 from gpu_gateway.store import Store
 from local_oauth_test_support import challenge
@@ -27,7 +28,7 @@ def test_refresh_rotation_and_grant_revocation_are_atomic(tmp_path, monkeypatch)
     )
     store = Store(settings.database_url)
     store.initialize()
-    oauth = LocalOAuth(settings, store)
+    oauth = LocalOAuth(settings, store, LocalOwnerAuth(store))
     client_id = oauth.register_client({
         "client_name": "ChatGPT test",
         "redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"],
@@ -161,10 +162,12 @@ def test_authorized_dcr_client_survives_expired_refresh_grant_for_reauthorizatio
     )
     store = Store(settings.database_url)
     store.initialize()
-    local = Auth(settings, store=store).local
-    local.seed_bootstrap("setup-token")
-    local.bootstrap_admin("setup-token", "correct horse battery staple")
-    owner_session = local.login("correct horse battery staple", "a" * 64)
+    auth = Auth(settings, store=store)
+    owner_auth = auth.owner_auth
+    local = auth.local
+    owner_auth.seed_bootstrap("setup-token")
+    owner_auth.bootstrap_admin("setup-token", "correct horse battery staple")
+    owner_session = owner_auth.login("correct horse battery staple", "a" * 64)
     client = local.register_client({
         "client_name": "ChatGPT rolling refresh",
         "redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"],
@@ -200,7 +203,7 @@ def test_authorized_dcr_client_survives_expired_refresh_grant_for_reauthorizatio
     # same registered client must still be valid when the owner reauthorizes.
     now[0] += 31 * 86400
     assert local._client(client_id)["client_id"] == client_id
-    renewed_session = local.login("correct horse battery staple", "a" * 64)
+    renewed_session = owner_auth.login("correct horse battery staple", "a" * 64)
     new_verifier = secrets.token_urlsafe(48)
     params["state"] = "reauthorization"
     params["code_challenge"] = challenge(new_verifier)

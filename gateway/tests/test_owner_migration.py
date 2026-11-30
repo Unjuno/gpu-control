@@ -7,7 +7,8 @@ from sqlalchemy import insert, select, update
 
 from gpu_gateway.artifacts import ArtifactStore
 from gpu_gateway.experiment_api import invoke
-from gpu_gateway.local_oauth import oauth_sessions, oauth_tokens
+from gpu_gateway.local_oauth import oauth_tokens
+from gpu_gateway.oauth_schema import oauth_sessions
 import gpu_gateway.owner_migration as owner_migration_module
 from gpu_gateway.owner_migration import migrate, owner_for
 from gpu_gateway.service import GatewayError, Principal

@@ -9,9 +9,8 @@ from gpu_gateway.migrations import (
     SCHEMA_VERSION, UnsupportedSchemaVersion, migrate, migration_status,
     schema_version,
 )
-from gpu_gateway.local_oauth import (
-    _sha, oauth_clients, oauth_codes, oauth_tokens,
-)
+from gpu_gateway.local_oauth import oauth_clients, oauth_codes, oauth_tokens
+from gpu_gateway.opaque_token import digest_opaque_token
 from gpu_gateway.service import GatewayError
 from gpu_gateway.store import Store
 
@@ -278,10 +277,12 @@ def test_current_schema_revokes_legacy_inferred_client_persistence(tmp_path):
                         public_url="https://gateway.example")
     store = Store(settings.database_url)
     store.initialize()
-    local = Auth(settings, store=store).local
-    local.seed_bootstrap("setup-token")
-    local.bootstrap_admin("setup-token", "correct horse battery staple")
-    session = local.login("correct horse battery staple", "d" * 64)
+    auth = Auth(settings, store=store)
+    owner_auth = auth.owner_auth
+    local = auth.local
+    owner_auth.seed_bootstrap("setup-token")
+    owner_auth.bootstrap_admin("setup-token", "correct horse battery staple")
+    session = owner_auth.login("correct horse battery staple", "d" * 64)
     client_metadata = {
         "client_name": "Legacy inferred client",
         "redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"],
@@ -293,7 +294,7 @@ def test_current_schema_revokes_legacy_inferred_client_persistence(tmp_path):
             oauth_clients.c.client_id == client_id
         ).values(expires_at=migration_now + 86400, persistent=True))
         connection.execute(oauth_codes.insert().values(
-            code_hash=_sha("legacy-code"), client_id=client_id,
+            code_hash=digest_opaque_token("legacy-code"), client_id=client_id,
             redirect_uri=client_metadata["redirect_uris"][0],
             scope="experiments:read offline_access", resource=settings.resource,
             code_challenge="a" * 43, subject="owner", expires_at=migration_now + 300,
@@ -301,14 +302,14 @@ def test_current_schema_revokes_legacy_inferred_client_persistence(tmp_path):
         ))
         connection.execute(oauth_tokens.insert(), [
             {
-                "token_hash": _sha("legacy-access"), "kind": "access",
+                "token_hash": digest_opaque_token("legacy-access"), "kind": "access",
                 "client_id": client_id, "subject": "owner",
                 "scope": "experiments:read offline_access", "resource": settings.resource,
                 "expires_at": migration_now + 3600, "created_at": migration_now,
                 "revoked": False, "grant_id": "d" * 64,
             },
             {
-                "token_hash": _sha("legacy-refresh"), "kind": "refresh",
+                "token_hash": digest_opaque_token("legacy-refresh"), "kind": "refresh",
                 "client_id": client_id, "subject": "owner",
                 "scope": "experiments:read offline_access", "resource": settings.resource,
                 "expires_at": migration_now + 86400, "created_at": migration_now,

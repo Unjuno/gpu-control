@@ -267,12 +267,12 @@ def main():
         if not 60 <= args.bootstrap_auth_ttl <= 86400:
             parser.error("bootstrap-auth-ttl must be between 60 and 86400 seconds")
         store.initialize()
-        from .local_oauth import LocalOAuth
-        oauth = LocalOAuth(settings, store)
-        if oauth.configured():
+        from .local_owner_auth import LocalOwnerAuth
+        owner_auth = LocalOwnerAuth(store)
+        if owner_auth.configured():
             parser.error("owner authentication is already configured")
         token = secrets.token_urlsafe(32)
-        oauth.seed_bootstrap(token, ttl_seconds=args.bootstrap_auth_ttl)
+        owner_auth.seed_bootstrap(token, ttl_seconds=args.bootstrap_auth_ttl)
         print(settings.public_url.rstrip("/") + "/auth/setup?token=" + quote(token, safe=""))
         return
     if args.poll_seconds < 0.5:

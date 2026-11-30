@@ -82,7 +82,7 @@ def create_auth_router(settings, auth: Auth | None, *, ready, inputs) -> APIRout
             raise GatewayError("auth_not_configured", "Complete owner authentication setup first", 503)
         session_token = request.cookies.get(SESSION, "")
         try:
-            auth.local.session(session_token)
+            auth.owner_auth.session(session_token)
         except GatewayError:
             next_path = request.url.path + ("?" + request.url.query if request.url.query else "")
             return RedirectResponse("/auth/login?" + urlencode({"next": next_path}), 303)
@@ -93,7 +93,7 @@ def create_auth_router(settings, auth: Auth | None, *, ready, inputs) -> APIRout
         if {"csrf", "decision"}.intersection(params):
             raise GatewayError("invalid_request", "Reserved consent form parameters are not allowed", 400)
         details = auth.local.authorization_details(params, session_token)
-        csrf = auth.local.session(session_token)["csrf"]
+        csrf = auth.owner_auth.session(session_token)["csrf"]
         scope_rows = "".join(
             "<li>" + html.escape(SCOPE_DESCRIPTIONS[scope]) + " (<code>" + html.escape(scope) + "</code>)</li>"
             for scope in details["scope"].split()
@@ -130,7 +130,7 @@ def create_auth_router(settings, auth: Auth | None, *, ready, inputs) -> APIRout
         csrf = values.pop("csrf", "")
         decision = values.pop("decision", "")
         session_token = request.cookies.get(SESSION, "")
-        session = auth.local.session(session_token)
+        session = auth.owner_auth.session(session_token)
         if not isinstance(csrf, str) or not secrets.compare_digest(csrf, session["csrf"]):
             raise GatewayError("csrf_failed", "OAuth authorization confirmation failed CSRF validation", 403)
         params = values

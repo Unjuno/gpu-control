@@ -51,8 +51,8 @@ def test_dcr_registration_is_idempotent_and_reclaimable(tmp_path):
     store.initialize()
     service = ExperimentService(store, settings, {"demo": Workload(provider="demo")})
     auth = Auth(settings, store=store)
-    auth.local.seed_bootstrap("bootstrap-secret")
-    auth.local.bootstrap_admin("bootstrap-secret", "correct horse battery staple")
+    auth.owner_auth.seed_bootstrap("bootstrap-secret")
+    auth.owner_auth.bootstrap_admin("bootstrap-secret", "correct horse battery staple")
     client = TestClient(create_app(settings, service=service, auth=auth), base_url="https://gateway.example")
     payload = {"client_name":"ChatGPT","redirect_uris":["https://chatgpt.com/connector_platform_oauth_redirect"]}
     first = client.post("/oauth/register", json=payload)

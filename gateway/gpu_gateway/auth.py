@@ -17,6 +17,7 @@ from jwt.exceptions import PyJWKClientConnectionError
 from .config import Settings
 from .errors import GatewayError
 from .local_oauth import LocalOAuth
+from .local_owner_auth import LocalOwnerAuth
 from .service import Principal
 from .scopes import GATEWAY_SCOPES
 
@@ -110,7 +111,8 @@ class Auth:
     def __init__(self, settings: Settings, store=None, keys=None):
         self.settings = settings
         self.external = bool(settings.issuer)
-        self.local = None if self.external else (LocalOAuth(settings, store) if store is not None else None)
+        self.owner_auth = None if self.external else (LocalOwnerAuth(store) if store is not None else None)
+        self.local = None if self.external or store is None else LocalOAuth(settings, store, self.owner_auth)
         self.keys = keys or (
             BoundedJWKClient(settings.jwks_url, cache_keys=True, lifespan=300, timeout=5)
             if self.external and settings.jwks_url else None
@@ -120,7 +122,7 @@ class Auth:
     def configured(self) -> bool:
         if self.external:
             return self.settings.auth_ready
-        return bool(self.local and self.local.configured())
+        return bool(self.owner_auth and self.owner_auth.configured())
 
     @property
     def authorization_server(self) -> str:
@@ -172,9 +174,9 @@ class Auth:
     def session(self, request: Request) -> dict:
         raw = request.cookies.get(SESSION, "")
         if not self.external:
-            if self.local is None:
+            if self.owner_auth is None:
                 raise GatewayError("auth_not_configured", "Authentication store is unavailable", 503)
-            return self.local.session(raw)
+            return self.owner_auth.session(raw)
         return self.unseal(raw, 3600)
 
     def authenticate(self, request: Request, *, mutation=False, browser_only=False) -> Principal:
@@ -246,9 +248,9 @@ class Auth:
         return response
 
     def login_password(self, password: str, next_path: str, source_hash: str) -> RedirectResponse:
-        if self.external or self.local is None:
+        if self.external or self.owner_auth is None:
             raise GatewayError("invalid_auth_mode", "Password login is unavailable", 404)
-        session = self.local.login(password, source_hash)
+        session = self.owner_auth.login(password, source_hash)
         response = RedirectResponse(_safe_next(next_path), 303)
         response.set_cookie(
             SESSION, session.token, httponly=True, secure=self.settings.public_url.startswith("https:"),
@@ -257,16 +259,16 @@ class Auth:
         return response
 
     def setup(self, token: str, password: str | None = None):
-        if self.external or self.local is None:
+        if self.external or self.owner_auth is None:
             raise GatewayError("invalid_auth_mode", "Local setup is unavailable", 404)
         if password is None:
             return self._setup_html(token)
-        self.local.bootstrap_admin(token, password)
+        self.owner_auth.bootstrap_admin(token, password)
         return RedirectResponse("/auth/login", 303)
 
     def logout(self, request: Request) -> None:
-        if not self.external and self.local is not None:
-            self.local.logout(request.cookies.get(SESSION, ""))
+        if not self.external and self.owner_auth is not None:
+            self.owner_auth.logout(request.cookies.get(SESSION, ""))
 
     def callback(self, request: Request, code: str, state: str) -> RedirectResponse:
         if not self.external:
