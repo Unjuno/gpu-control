@@ -1,3 +1,21 @@
+# 2026-11-30 — A166: align Worker checks with registered plan policy
+
+Extended the shared plan conformance cases beyond object shape. Worker now
+checks the provider, repository, commit, manifest, image digest, owner-binding
+digest format, fallback policy, runtime, cost classification and parameters
+against the registered workload and its existing prepare validator. The
+Modal adapter runs the same cases through its owner-bound, fingerprinted
+submit-plan validator. This closes a validation-depth gap without duplicating
+the adapter's live Modal provider-evidence checks in the Worker.
+The same cases found that prepare accepted zero-cost strings with up to six
+decimal places while submit accepted only `"0"`; both validators now accept
+the same bounded zero representations, so prepare and submit agree.
+
+Local validation: Sites suite 279/279; focused Modal adapter/runtime/packaging/
+submission tests 54/54; Worker graph acyclic/reachable at 98 modules/372 edges;
+Worker build and artifact validation pass; `git diff --check` passes. No live
+provider, credentials, budget, admission, deployment, or experiment changed.
+
 # 2026-11-30 — A165: compare adapter plan shape with shared cases
 
 Added one shared conformance fixture for a valid version-2 plan and rejection

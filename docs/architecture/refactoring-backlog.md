@@ -1334,8 +1334,12 @@ acceptance.
   top-level field set in one generated Worker/Modal contract and rejects
   unknown or missing fields on both sides. A165 runs shared exact-shape,
   missing-field, unknown-field and version conformance cases through both
-  adapters. Nested and provider-specific plan value parity, full observation,
-  cleanup-receipt, and richer capability conformance remain open.
+  adapters. A166 extends the same cases to registered provider/workload,
+  source, manifest, image, owner-digest shape, budget classification, fallback,
+  runtime and parameter invariants; Worker reuses its prepare validator for
+  fixed provider parameters. Live Modal account evidence remains adapter-owned.
+  Full observation, cleanup-receipt, and richer capability conformance remain
+  open.
 
 ### A11. Inventory and normalize configuration
 

@@ -46,11 +46,16 @@ HF_RESOURCE = WORKLOADS["huggingface_evaluation"]["adapter_manifest"]["provider_
 _RUN_ID = re.compile(r"^[0-9a-f]{32}$")
 _FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
 _IDEMPOTENCY = re.compile(r"^[A-Za-z0-9_.:-]{8,128}$")
+_ZERO_COST = re.compile(r"^0(?:\.0{1,6})?$")
 _ARTIFACT_PATH = re.compile(PROVIDER_ARTIFACT_PATH_PATTERN)
 _ARTIFACT_REPO_ID = re.compile(PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN)
 _ARTIFACT_REVISION = re.compile(PROVIDER_ARTIFACT_REVISION_PATTERN)
 _ARTIFACT_SHA256 = re.compile(PROVIDER_ARTIFACT_SHA256_PATTERN)
 HF_ARTIFACT_REPOSITORY = WORKLOADS["huggingface_evaluation"]["artifact_repository"]
+
+
+def _is_zero_cost(value: object) -> bool:
+    return isinstance(value, str) and _ZERO_COST.fullmatch(value) is not None
 
 
 class AdapterError(RuntimeError):
@@ -130,14 +135,14 @@ def _validate_prepare(arguments: object) -> dict[str, Any]:
     if workload == KAGGLE_WORKLOAD:
         if (arguments["repository"] != REPOSITORY or arguments["commit"] != SOURCE_SHA or
                 "provider_evidence" in arguments or
-                arguments["max_cost_usd"] not in {"0", "0.0", "0.00", "0.000", "0.0000", "0.00000", "0.000000"} or
+                not _is_zero_cost(arguments["max_cost_usd"]) or
                 arguments["parameters"] or not 1 <= arguments["runtime_seconds"] <= WORKLOADS["kaggle_training"]["runtime_seconds"]):
             raise AdapterError("invalid_arguments")
     elif workload == HF_WORKLOAD:
         parameters = arguments["parameters"]
         if (arguments["repository"] != REPOSITORY or arguments["commit"] != SOURCE_SHA or
                 "provider_evidence" in arguments or
-                arguments["max_cost_usd"] not in {"0", "0.0", "0.00", "0.000", "0.0000", "0.00000", "0.000000"} or
+                not _is_zero_cost(arguments["max_cost_usd"]) or
                 not 1 <= arguments["runtime_seconds"] <= WORKLOADS["huggingface_evaluation"]["runtime_seconds"] or
                 set(parameters) != set(PROVIDER_ARTIFACT_PARAMETER_FIELDS) or
                 not isinstance(parameters["artifact_repo_id"], str) or _ARTIFACT_REPO_ID.fullmatch(parameters["artifact_repo_id"]) is None or
@@ -234,7 +239,7 @@ def _validated_run(owner: str, arguments: object, now: int) -> dict[str, Any]:
             plan.get("schema_version") != PROVIDER_ADAPTER_PLAN_SCHEMA_VERSION or plan.get("paid_fallback_allowed") is not False or
             ((plan.get("provider") == "modal_gpu" and (plan.get("max_cost_usd") != WORKLOADS["modal_gpu_canary"]["cost_ceiling_usd"] or
               plan.get("known_cost_usd") is not None or plan.get("cost_classification") != "PAID_BOUNDED")) or
-             (plan.get("provider") != "modal_gpu" and (plan.get("max_cost_usd") != "0" or
+             (plan.get("provider") != "modal_gpu" and (not _is_zero_cost(plan.get("max_cost_usd")) or
               plan.get("known_cost_usd") != "0" or plan.get("cost_classification") != "FREE_QUOTA"))) or
             plan.get("owner_binding_sha256") != hashlib.sha256(owner.encode("utf-8")).hexdigest() or
             not isinstance(authorization, dict) or

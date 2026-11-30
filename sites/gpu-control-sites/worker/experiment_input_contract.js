@@ -27,7 +27,6 @@ const ORBITUNE_REPOSITORY = WORKLOADS.kaggle_training.repository;
 const ORBITUNE_SOURCE_SHA = WORKLOADS.kaggle_training.source_sha;
 const GPU_CONTROL_REPOSITORY = WORKLOADS.modal_gpu_canary.repository;
 const MODAL_GPU_SOURCE_SHA = WORKLOADS.modal_gpu_canary.source_sha;
-const MODAL_GPU_IMAGE_DIGEST = WORKLOADS.modal_gpu_canary.adapter_manifest.image_digest;
 const MODAL_SANDBOX_COST_CEILING_USD = WORKLOADS.tiny_stories.cost_ceiling_usd;
 const MODAL_MAX_RUNTIME_SECONDS = WORKLOADS.tiny_stories.runtime_seconds;
 const MODAL_SANDBOX_CPU_LIMIT_CORES = 1;
@@ -108,23 +107,50 @@ export function validGatewayPrepare(input) {
     typeof parameters.artifact_sha256 === "string" && new RegExp(PROVIDER_ARTIFACT_SHA256_PATTERN).test(parameters.artifact_sha256);
 }
 
+function validGatewayPlanCostPolicy(value, definition, isModalGpu) {
+  return isModalGpu
+    ? value.max_cost_usd === definition.cost_ceiling_usd && value.known_cost_usd === null &&
+      value.cost_classification === "PAID_BOUNDED"
+    : typeof value.max_cost_usd === "string" && /^0(?:\.0{1,6})?$/.test(value.max_cost_usd) &&
+      value.known_cost_usd === "0" &&
+      value.cost_classification === "FREE_QUOTA";
+}
+
+function validGatewayPlanProviderEvidence(value, isModalGpu) {
+  if (isModalGpu) return !!value.provider_evidence &&
+    typeof value.provider_evidence === "object" && !Array.isArray(value.provider_evidence);
+  return value.provider_evidence === null;
+}
+
+function validGatewayPlanRegistration(value, definition) {
+  const manifest = definition.adapter_manifest;
+  return !!manifest && value.repository === definition.repository && value.source_sha === definition.source_sha &&
+    value.provider === manifest.provider && value.image_digest === manifest.image_digest &&
+    canonical(value.workload_manifest) === canonical(manifest) && isLowercaseHex(value.owner_binding_sha256, 32);
+}
+
 export function validGatewayApprovedPlan(value) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
       Object.keys(value).sort().join(",") !== [...PROVIDER_ADAPTER_PLAN_FIELDS].sort().join(",") ||
       value.schema_version !== PROVIDER_ADAPTER_PLAN_SCHEMA_VERSION ||
       ![KAGGLE_WORKLOAD, ZERO_GPU_WORKLOAD, MODAL_GPU_WORKLOAD].includes(value.workload)) return false;
-  if (value.workload === MODAL_GPU_WORKLOAD) {
-    if (value.repository !== GPU_CONTROL_REPOSITORY || value.source_sha !== MODAL_GPU_SOURCE_SHA ||
-        value.provider !== PROVIDER_ROUTES.modal_gpu.id || value.max_cost_usd !== WORKLOADS.modal_gpu_canary.cost_ceiling_usd ||
-        value.image_digest !== MODAL_GPU_IMAGE_DIGEST ||
-        value.cost_classification !== "PAID_BOUNDED" || value.known_cost_usd !== null ||
-        value.paid_fallback_allowed !== false || !value.provider_evidence ||
-        typeof value.provider_evidence !== "object" || Array.isArray(value.provider_evidence)) return false;
-  } else if (value.repository !== ORBITUNE_REPOSITORY || value.source_sha !== ORBITUNE_SOURCE_SHA ||
-      ![PROVIDER_ROUTES.kaggle.id, PROVIDER_ROUTES.huggingface_space.id].includes(value.provider)) return false;
   try {
     const encoded = new TextEncoder().encode(canonical(value));
-    return encoded.byteLength >= 1 && encoded.byteLength <= 12 * 1024;
+    if (encoded.byteLength < 1 || encoded.byteLength > 12 * 1024) return false;
+    const definition = Object.values(WORKLOADS).find((item) => item.id === value.workload);
+    if (!definition) return false;
+    const isModalGpu = value.workload === MODAL_GPU_WORKLOAD;
+    if (!validGatewayPlanRegistration(value, definition) || value.paid_fallback_allowed !== false ||
+        !Number.isSafeInteger(value.runtime_seconds) || value.runtime_seconds < 1 ||
+        value.runtime_seconds > definition.runtime_seconds ||
+        (isModalGpu && value.runtime_seconds !== definition.runtime_seconds) ||
+        !validGatewayPlanCostPolicy(value, definition, isModalGpu) ||
+        !validGatewayPlanProviderEvidence(value, isModalGpu)) return false;
+    return validGatewayPrepare({
+      workload: value.workload, repository: value.repository, commit: value.source_sha,
+      parameters: value.parameters, runtime_seconds: value.runtime_seconds,
+      max_cost_usd: value.max_cost_usd, idempotency_key: "provider-plan-validation",
+    });
   } catch { return false; }
 }
 
