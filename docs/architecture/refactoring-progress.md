@@ -1,3 +1,12 @@
+# 2026-11-30 — A132 follow-up: restore OAuth hashing test import
+
+The first exact-head Gateway API contract run (`46351643651`) caught that the
+authorization module still uses `hashlib` to inspect token fingerprints after
+the suite split. Restored the module-level import without changing any test
+body. The four OAuth suites and duplicate-name guard pass locally (12 cases).
+The follow-up exact-head CI result is pending; this correction changes tests
+only and did not access provider or hosted state.
+
 # 2026-11-30 — A132: partition local OAuth tests by lifecycle contract
 
 **Finding:** `gateway/tests/test_local_oauth.py` mixed PKCE authorization,

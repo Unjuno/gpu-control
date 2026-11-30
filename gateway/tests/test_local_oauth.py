@@ -1,5 +1,6 @@
 """Authorization, login, and PKCE contracts."""
 
+import hashlib
 from contextlib import contextmanager
 import secrets
 import threading
