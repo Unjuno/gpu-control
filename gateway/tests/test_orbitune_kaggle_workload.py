@@ -10,13 +10,14 @@ import zipfile
 
 import pytest
 
+from gpu_gateway import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
 from gpu_gateway.workload_config import Workload
-from gpu_gateway import orbitune_workload
-from gpu_gateway.orbitune_workload import (
+from gpu_gateway._provider_runtime import orbitune_workload
+from gpu_gateway._provider_runtime.orbitune_workload import (
     stage_orbitune_checkout, stage_orbitune_zero_gpu_space,
     staged_space_payload_digest,
 )
-from gpu_gateway.huggingface_space_backend import space_contract_digest
+from gpu_gateway._provider_runtime.huggingface_space_backend import space_contract_digest
 
 
 def _git(directory: Path, *args: str) -> str:

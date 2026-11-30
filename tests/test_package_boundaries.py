@@ -527,6 +527,41 @@ def test_gateway_external_oidc_owns_remote_token_and_browser_flow() -> None:
         assert '"gpu_gateway_login"' not in text
 
 
+def test_gateway_provider_domain_tests_use_the_canonical_runtime() -> None:
+    gateway_tests = Path(__file__).parents[1] / "gateway" / "tests"
+    compatibility_names = {
+        "kaggle_backend", "huggingface_space_backend", "huggingface_artifacts",
+        "kaggle_bridge", "orbitune_workload",
+    }
+    offenders = []
+    for path in sorted(gateway_tests.glob("test_*.py")):
+        if path.name == "test_provider_runtime_compat.py":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                if node.module and any(
+                    node.module == f"gpu_gateway.{name}" for name in compatibility_names
+                ):
+                    offenders.append(f"{path.name}:{node.lineno}: {node.module}")
+                if node.module == "gpu_gateway":
+                    offenders.extend(
+                        f"{path.name}:{node.lineno}: gpu_gateway.{alias.name}"
+                        for alias in node.names if alias.name in compatibility_names
+                    )
+            elif isinstance(node, ast.Import):
+                offenders.extend(
+                    f"{path.name}:{node.lineno}: {alias.name}"
+                    for alias in node.names
+                    if any(alias.name == f"gpu_gateway.{name}" for name in compatibility_names)
+                )
+    assert offenders == [], (
+        "Provider domain tests must exercise gpu_gateway._provider_runtime; "
+        "legacy import paths belong only to the compatibility contract suite:\n"
+        + "\n".join(offenders)
+    )
+
+
 def test_gateway_worker_tick_delegates_submission_and_recovery_stages() -> None:
     worker_path = GATEWAY_PACKAGE / "worker.py"
     tree = ast.parse(worker_path.read_text(encoding="utf-8"), filename=str(worker_path))

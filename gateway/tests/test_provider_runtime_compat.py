@@ -86,8 +86,15 @@ def test_gateway_image_packages_registry_required_by_sites_runtime(tmp_path: Pat
         image / "workload_registry.py",
     )
     environment = {"PATH": os.environ["PATH"], "PYTHONPATH": str(image)}
+    imports = "; ".join(
+        f"import gpu_gateway.{module_name}"
+        for module_name in (
+            "kaggle_backend", "huggingface_space_backend", "huggingface_artifacts",
+            "kaggle_bridge", "orbitune_workload",
+        )
+    )
     result = subprocess.run(
-        [sys.executable, "-c", "import gpu_gateway.orbitune_workload"],
+        [sys.executable, "-c", imports],
         cwd=image,
         env=environment,
         capture_output=True,
