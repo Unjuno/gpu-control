@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A219 — Give Gateway worker lifecycle stages named owners:** `Worker.tick()`
+  now composes distinct queued submission and claimed-run recovery modules;
+  persistence-specific SQL NULL/JSON-null matching lives in `store.py`.
+  Full Python suite passed (727 tests, 1 skipped); focused Gateway suite passed
+  (76 passed, 1 skipped); graph is acyclic at 43 modules and 117 edges. Source
+  `9c306bc3` is pushed to PR #72; CI `46468362656`, Gateway `46468362708`, and
+  Project bridge `46468362706` all pass. See ADR 0102.
 - **A218 — Share RunPod object-shape validation:** REST v1/v2, account
   inventory, and reconciliation use `object_contracts.require_mapping` rather
   than local mapping checks; each boundary retains its `RunPodError` and

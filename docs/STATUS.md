@@ -2,6 +2,15 @@
 
 ## Current source and release status — 2026-12-01
 
+- **Latest source candidate:** PR #72 is open and mergeable at A219 commit
+  `9c306bc31cc1b9f45b145cfbec1f20e8a52df32e`. It separates Gateway queued
+  submission and claimed-run recovery into explicit lifecycle modules while
+  preserving `Worker.tick()` as the scheduler entry point. Local Python suite:
+  727 passed, 1 skipped, 5 subtests; all nine exact-head checks pass: CI run
+  `46468362656`, Gateway run `46468362708`, and Project bridge run
+  `46468362706`. No runtime deployment or provider experiment was performed.
+  See [A219 progress](architecture/refactoring-progress.md) and
+  [ADR 0102](architecture/decisions/0102-gateway-worker-lifecycle-stages.md).
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
   A218, which gives RunPod REST v1/v2, inventory, and reconciliation

@@ -1,3 +1,24 @@
+# 2026-12-01 — A219: separate Gateway submission and recovery stages
+
+Moved the queued-plan validation and provider-dispatch path from
+`Worker.tick()` into `worker_submission.submit_queued_job`, and moved claimed
+run reconciliation, observation, result persistence, and cleanup into
+`worker_recovery.recover_claimed_job`. `Worker.tick()` remains the scheduler
+composition root and preserves backend-missing behavior. The two stage modules
+depend on the `Worker` type only under `TYPE_CHECKING`, so the runtime import
+graph stays acyclic. Moved the SQL NULL/JSON-null predicate into `store.py`, its
+persistence owner. Existing tests now patch the module that owns workload
+loading, and an AST boundary test keeps `tick()` delegated to both stages.
+
+Validation: full Python suite passed (727 tests, 1 skipped); focused Gateway
+contract, admission, lifecycle, recovery and package-boundary suite passed (76
+passed, 1 skipped); Gateway graph is acyclic at 43 modules and 117 explicit
+runtime edges; `git diff --check` passes. No provider, credentials, budgets,
+admission, deployment, or experiments changed. Source
+`9c306bc31cc1b9f45b145cfbec1f20e8a52df32e` is pushed to PR #72 and all nine
+exact-head checks pass: CI run `46468362656`, Gateway run `46468362708`, and
+Project bridge run `46468362706`. See ADR 0102.
+
 # 2026-12-01 — A218: share RunPod object-shape validation
 
 Moved the identical mapping-type check used by REST v1/v2, account inventory,
