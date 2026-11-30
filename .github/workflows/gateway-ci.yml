@@ -84,6 +84,7 @@ jobs:
           gateway/tests/test_experiment_api_artifact_readiness.py
           gateway/tests/test_experiment_api_admission.py
           gateway/tests/test_experiment_api_lifecycle.py
+          gateway/tests/test_experiment_api_owner_reads.py
           gateway/tests/test_experiment_api_provider_cleanup.py
           gateway/tests/test_experiment_api_runpod_authorization.py
           gateway/tests/test_signed_authorization.py
