@@ -3,6 +3,9 @@ import os
 import re
 
 
+_CONTROL_PLANE_SHA = re.compile(r"[0-9a-f]{40}")
+
+
 _RUNTIME_KEYS = (
     "MAP_TRAINING_SOURCE_SHA", "MAP_TRAINING_MODAL_IMAGE_ID", "MAP_TRAINING_IMAGE_DIGEST",
     "MAP_TRAINING_RUNTIME_SECONDS", "MAP_TRAINING_HOURLY_MICROUSD",
@@ -35,3 +38,16 @@ def map_training_profile_settings(environ=None):
         "quote_expires_at": quote_expires_at,
         "runtime_environment": {key: environ[key] for key in _RUNTIME_KEYS if key in environ},
     }
+
+
+def map_training_admission_enabled(environ=None):
+    """Read the MAP submission gate once; unset or non-literal values fail closed."""
+    environ = os.environ if environ is None else environ
+    return environ.get("MAP_TRAINING_ADMISSION_ENABLED") == "true"
+
+
+def map_training_control_plane_sha(environ=None):
+    """Return only the canonical control-plane identity used by MAP authorization."""
+    environ = os.environ if environ is None else environ
+    value = environ.get("MAP_TRAINING_CONTROL_PLANE_SHA", "")
+    return value if isinstance(value, str) and _CONTROL_PLANE_SHA.fullmatch(value) else ""

@@ -5,6 +5,28 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A98: give MAP admission and control-plane identity one reader
+
+**Finding:** the MAP admission switch and immutable control-plane SHA were
+interpreted in the adapter and provider backend, while the owner-selected
+training profile separately read the same control-plane value. This spread a
+security-sensitive configuration contract across three runtime modules.
+
+**Change:** centralized the MAP admission and control-plane SHA readers in
+`map_training_configuration.py`. The profile consumer receives the parsed
+control-plane identity instead of rereading the environment. Added a fail-closed
+parser contract and an AST ownership guard that rejects direct reads of either
+setting outside the owner module. The distinct owner-training admission gate
+remains owned by `custom_training_plan.py`.
+
+**Validation:** the exact CI Modal selection passes (19 cases across MAP backend,
+owner-profile, and configuration-ownership suites). The offline provider adapter
+packaging/core and Modal GPU backend selection passes (31 cases). A97's latest
+PR-head CI had all nine checks passing before this batch. This change still needs
+its own exact-head CI. No provider calls, credential reads or changes, admission
+changes, deployment, or experiments occurred. This closes only two settings in
+A11's Modal inventory.
+
 # 2026-11-30 — A97: give named Sites Worker settings one ownership map
 
 **Finding:** configuration ownership checks had accumulated as separate

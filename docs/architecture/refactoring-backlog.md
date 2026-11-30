@@ -58,6 +58,11 @@ acceptance.
   checks reject unowned names, duplicate readers and other computed reads.
   Modal Python, legacy Gateway, local CLI, and run-scoped environment data
   remain A11 work; A11 is not complete.
+- **A98 — Normalize MAP Modal security-setting ownership:** implemented for
+  the admission gate and control-plane SHA. `map_training_configuration.py`
+  owns both reads, consumers receive parsed values, and a Python AST contract
+  prevents duplicate direct reads. Other MAP profile fields and the wider
+  Modal Python/Gateway/CLI inventory remain open under A11.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

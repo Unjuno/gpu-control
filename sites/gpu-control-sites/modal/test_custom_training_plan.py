@@ -5,6 +5,7 @@ import pytest
 
 from custom_training_plan import (owner_training_admission_enabled, owner_training_profile_settings, owner_training_profile_status,
     validate_custom_plan, validate_output_paths)
+from map_training_configuration import map_training_control_plane_sha
 
 
 @pytest.fixture
@@ -97,7 +98,7 @@ def test_owner_training_readiness_reports_only_current_bounded_profile_state():
         "blocker": "OWNER_TRAINING_ADMISSION_DISABLED"}
     assert owner_training_profile_status({**config, "control_plane_sha": "bad"},
         admission_enabled=True, now=contract["now"])["blocker"] == "TRAINING_AUTHORIZATION_NOT_CONFIGURED"
-    malformed_settings = owner_training_profile_settings({
+    malformed_environment = {
         "OWNER_TRAINING_RUNTIME_IMAGE_ID": config["image_id"],
         "OWNER_TRAINING_HOURLY_MICROUSD": "400000.0",
         "OWNER_TRAINING_STAGING_HOURLY_MICROUSD": "200000",
@@ -106,7 +107,10 @@ def test_owner_training_readiness_reports_only_current_bounded_profile_state():
         "OWNER_TRAINING_MAX_COST_MICROUSD": "250000",
         "OWNER_TRAINING_MONTHLY_MICROUSD": "30000000",
         "MAP_TRAINING_CONTROL_PLANE_SHA": config["control_plane_sha"],
-    })
+    }
+    malformed_settings = owner_training_profile_settings(
+        malformed_environment,
+        control_plane_sha=map_training_control_plane_sha(malformed_environment))
     assert malformed_settings["hourly_microusd"] is None
     assert owner_training_profile_status(malformed_settings, admission_enabled=True,
         now=contract["now"])["blocker"] == "OWNER_TRAINING_PROFILE_NOT_CONFIGURED"

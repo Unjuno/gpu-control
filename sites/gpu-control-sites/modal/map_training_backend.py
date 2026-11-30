@@ -1,11 +1,10 @@
 """Modal transport for the private, fixed MAP training function."""
-import os
 import re
 import time
 
 import modal
 
-from map_training_configuration import map_training_profile_settings
+from map_training_configuration import map_training_control_plane_sha, map_training_profile_settings
 from map_training_job import validate_map_plan
 
 
@@ -23,7 +22,7 @@ def _required_call_id(value):
 def _validate_training_authorization(value, owner, run_id, fingerprint, plan):
     """Require the exact one-use owner confirmation at the Sites boundary."""
     now = int(time.time())
-    control_plane_sha = os.environ.get("MAP_TRAINING_CONTROL_PLANE_SHA", "")
+    control_plane_sha = map_training_control_plane_sha()
     required = {
         "authorization_id", "authorization_source", "authorization_reference", "decision_record_id",
         "authorized_by", "control_plane_sha", "target_repository", "target_sha", "image_digest",

@@ -149,6 +149,7 @@ def _service():
     from workload_registry import WORKLOADS
     from custom_training_plan import (owner_training_admission_enabled,
                                       owner_training_profile_settings, owner_training_profile_status)
+    from map_training_configuration import map_training_control_plane_sha
 
     kaggle_token = os.environ.get("KAGGLE_API_TOKEN", "")
     hf_write = os.environ.get("HF_ARTIFACT_WRITE_TOKEN", "")
@@ -167,7 +168,8 @@ def _service():
     artifact_store = HuggingFaceArtifactStore(settings) if hf_write else None
     kaggle = KaggleBackend(settings, artifact_store=artifact_store) if kaggle_token else None
     huggingface = HuggingFaceSpaceBackend(settings) if hf_read else None
-    owner_training_config = owner_training_profile_settings(os.environ)
+    owner_training_config = owner_training_profile_settings(
+        os.environ, control_plane_sha=map_training_control_plane_sha(os.environ))
     owner_training = owner_training_profile_status(owner_training_config,
         admission_enabled=owner_training_admission_enabled(os.environ))
     return ProviderAdapter(kaggle, huggingface,
@@ -250,6 +252,7 @@ def _dispatch_custom_training(owner, tool, arguments):
     from custom_training_lifecycle import dispatch
     from custom_training_plan import (owner_training_admission_enabled,
                                       owner_training_profile_settings, validate_custom_plan)
+    from map_training_configuration import map_training_control_plane_sha
 
     run_id = arguments.get("run_id")
     record = submission_store.get(f"custom-training:{run_id}") if isinstance(run_id, str) else None
@@ -259,7 +262,8 @@ def _dispatch_custom_training(owner, tool, arguments):
         raise ValueError("custom_training_plan_missing")
 
     def validate(plan_owner, fingerprint, candidate):
-        profile = owner_training_profile_settings(os.environ)
+        profile = owner_training_profile_settings(
+            os.environ, control_plane_sha=map_training_control_plane_sha(os.environ))
         if candidate.get("execution_kind") != "owner_selected_python":
             raise ValueError("custom_training_execution_kind_invalid")
         validate_custom_plan(candidate, image_id=profile["image_id"],
@@ -665,9 +669,10 @@ async def invoke(tool: str, request: Request):
                 if verified_tool == "training_artifact":
                     raise ValueError("artifact_not_available_for_registered_workload")
                 from map_training_backend import MapTrainingBackend, dispatch_training_tool
+                from map_training_configuration import map_training_admission_enabled
                 result = await asyncio.to_thread(
                     dispatch_training_tool, submission_store, MapTrainingBackend(), owner, verified_tool, arguments,
-                    admission_enabled=os.environ.get("MAP_TRAINING_ADMISSION_ENABLED") == "true",
+                    admission_enabled=map_training_admission_enabled(),
                 )
         elif verified_tool == "experiment_submit":
             result = _async_submit(owner, arguments)

@@ -14,7 +14,7 @@ def owner_training_admission_enabled(environ):
     return environ.get("OWNER_TRAINING_ADMISSION_ENABLED") == "true"
 
 
-def owner_training_profile_settings(environ):
+def owner_training_profile_settings(environ, *, control_plane_sha):
     """Parse adapter-owned settings once for readiness and exact-plan validation."""
     def integer(name):
         value = environ.get(name, "")
@@ -29,7 +29,7 @@ def owner_training_profile_settings(environ):
             "max_runtime_seconds": integer("OWNER_TRAINING_MAX_RUNTIME_SECONDS"),
             "max_cost_microusd": integer("OWNER_TRAINING_MAX_COST_MICROUSD"),
             "monthly_microusd": integer("OWNER_TRAINING_MONTHLY_MICROUSD"),
-            "control_plane_sha": environ.get("MAP_TRAINING_CONTROL_PLANE_SHA", "")}
+            "control_plane_sha": control_plane_sha}
 
 
 def owner_training_profile_status(config, *, admission_enabled, now=None):

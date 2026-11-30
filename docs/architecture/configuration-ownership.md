@@ -1,8 +1,8 @@
 # Runtime configuration ownership
 
-**Status:** incremental inventory; Sites Worker binding ownership is covered
-by the architecture guard. Modal Python and legacy Gateway settings remain
-separate follow-up inventory work.
+**Status:** incremental inventory; Sites Worker bindings and the MAP Modal
+admission/control-plane identity reads have executable ownership guards.
+Other Modal Python and legacy Gateway settings remain follow-up inventory work.
 
 ## Scope and evidence
 
@@ -21,6 +21,11 @@ This inventory records names and ownership only. It never records values,
 credentials, account evidence, or generated secret material. Missing optional
 provider settings make their route unavailable; admission gates require the
 literal string `true` and therefore fail closed when absent or malformed.
+The MAP Modal `MAP_TRAINING_ADMISSION_ENABLED` and
+`MAP_TRAINING_CONTROL_PLANE_SHA` settings are parsed by
+`modal/map_training_configuration.py`; a Python AST test rejects direct reads
+of these names in other Modal runtime modules. Other MAP profile settings
+remain governed by the profile parser and are a separate normalization task.
 
 `DB` and `BUCKET` are platform-injected resource capabilities, not scalar
 configuration settings. D1 access remains distributed among domain modules;

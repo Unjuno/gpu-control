@@ -5,7 +5,8 @@ import modal
 import pytest
 
 from map_training_backend import MapTrainingBackend, dispatch_training_tool
-from map_training_configuration import map_training_profile_settings
+from map_training_configuration import (map_training_admission_enabled, map_training_control_plane_sha,
+                                        map_training_profile_settings)
 
 
 class Store(dict):
@@ -267,3 +268,15 @@ def test_map_training_profile_is_shared_and_rejects_invalid_settings():
     ):
         with pytest.raises(ValueError, match="map_training_profile_invalid"):
             map_training_profile_settings(invalid)
+
+
+def test_map_control_plane_and_admission_configuration_fail_closed():
+    assert map_training_admission_enabled({"MAP_TRAINING_ADMISSION_ENABLED": "true"}) is True
+    for value in (None, "", "TRUE", "1", "yes", True):
+        assert map_training_admission_enabled({"MAP_TRAINING_ADMISSION_ENABLED": value}) is False
+    assert map_training_admission_enabled({}) is False
+
+    assert map_training_control_plane_sha({"MAP_TRAINING_CONTROL_PLANE_SHA": "a" * 40}) == "a" * 40
+    for value in (None, "", "A" * 40, "f" * 39, "f" * 41, 123):
+        assert map_training_control_plane_sha({"MAP_TRAINING_CONTROL_PLANE_SHA": value}) == ""
+    assert map_training_control_plane_sha({}) == ""
