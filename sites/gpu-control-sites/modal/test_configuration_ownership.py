@@ -138,16 +138,18 @@ def _environment_reads(path):
 
 
 def test_all_statically_named_environment_reads_have_declared_owners():
-    runtime_modules = [
+    runtime_modules = sorted(
         path for path in MODAL_ROOT.rglob("*.py")
         if not path.name.startswith("test_")
-    ]
+    )
     observed = {setting: [] for setting in SETTING_OWNERS}
     for path in runtime_modules:
         for setting in _environment_reads(path):
             observed[setting].append(path.relative_to(MODAL_ROOT).as_posix())
+    for readers in observed.values():
+        readers.sort()
     expected = {
-        setting: list(readers) if isinstance(readers, tuple) else [readers]
+        setting: sorted(readers) if isinstance(readers, tuple) else [readers]
         for setting, readers in SETTING_OWNERS.items()
     }
     assert observed == expected
