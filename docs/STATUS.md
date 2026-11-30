@@ -48,7 +48,8 @@
   result retrieval, artifact integrity, and confirmed cleanup. No current
   release claim follows from these source and CI checks alone.
 - **Scope of this refresh:** source-control, architecture, local test/build,
-  exact-head CI, and PR review state were refreshed. No provider API, credentials,
+  exact-head CI, and PR review state were refreshed. The architecture graph map
+  was measured at A162 source `ab38df0a`. No provider API, credentials,
   admission, budget, deployment, or experiment was accessed or changed.
 
 The dated checkpoints below are retained as historical evidence. Their PR,

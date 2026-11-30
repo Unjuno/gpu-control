@@ -1328,8 +1328,10 @@ acceptance.
     across Worker and Modal; unknown remote codes and disallowed status pairs
     fail closed. The provider/workload catalog now generates bindings for both
     Worker and Modal, and Modal capabilities derive provider/workload entries
-    from that authority. Cross-runtime plan, full observation, cleanup-receipt,
-    artifact, and richer capability conformance remains open.
+    from that authority. A161-A162 generate and conformance-test the private
+    ZeroGPU artifact reference across Sites, Modal, Gateway config and the
+    pinned Space boundary. Cross-runtime plan, full observation,
+    cleanup-receipt, and richer capability conformance remain open.
 
 ### A11. Inventory and normalize configuration
 

@@ -1,3 +1,15 @@
+# 2026-11-30 — A163: refresh the measured architecture map and A10 status
+
+Recomputed implementation import graphs at source `ab38df0a` using the same
+static graph builders documented by the architecture map: Python core remains
+44 modules/166 edges, Gateway 40/104, and the Sites Worker is now 97/371 with
+all runtime files reachable from `worker/index.js`. Updated the map's measured
+snapshot and added the shared private-artifact contract owner. Reconciled A10:
+artifact-reference conformance is now implemented for its listed boundaries;
+provider-plan, full observation, cleanup-receipt and richer capability schemas
+remain open. The graph-boundary suite passes 12/12. No runtime code or hosted
+state changed.
+
 # 2026-11-30 — A162: bind separately deployed artifact-contract copies
 
 Extended A161's generator to emit the private ZeroGPU `parameter_schema` into
