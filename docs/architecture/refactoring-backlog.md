@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A149 — Give the Worker result envelope one owner:** implemented in
+  `worker/mcp_result_envelope.js`. Local result normalization and delegated
+  `experiment_*` response validation now share one status/type contract.
+  Partial local defaults remain supported; remote success responses remain
+  strict. Cross-runtime parity with the Python adapter is still open under A10.
 - **A148 — Validate delegated experiment response envelopes:** implemented
   at `0238b76`. The authenticated adapter client now fails closed on malformed
   `experiment_*` success envelopes before MCP normalization. RunPod relay and

@@ -3,6 +3,7 @@ import { readBoundedJsonObject } from "./http_response_body.js";
 import { secureRandomHex } from "./secure_random.js";
 import { encodeHex } from "./hex.js";
 import { isValidOwnerId } from "./owner_identity.js";
+import { isMcpResultEnvelope } from "./mcp_result_envelope.js";
 
 const DELEGATION_TTL_SECONDS = 60;
 // The authenticated Modal adapter can cold-start in roughly the same window as
@@ -62,16 +63,6 @@ async function boundedJson(response) {
     missingBodyCode: "GATEWAY_DELEGATION_INVALID_RESPONSE",
     invalidJsonCode: "GATEWAY_DELEGATION_INVALID_RESPONSE",
   });
-}
-
-function isExperimentResultEnvelope(value) {
-  return value && typeof value === "object" && !Array.isArray(value) &&
-    value.schema_version === 2 && ["blocked", "pending", "ok", "error"].includes(value.status) &&
-    typeof value.human_summary === "string" &&
-    value.machine_state && typeof value.machine_state === "object" && !Array.isArray(value.machine_state) &&
-    Array.isArray(value.next_allowed_actions) &&
-    value.next_allowed_actions.every((action) => typeof action === "string") &&
-    (value.blocking_reason === null || typeof value.blocking_reason === "string");
 }
 
 export function providerAdapterConfigured(env) {
@@ -137,7 +128,7 @@ export async function callProviderAdapterTool(env, owner, tool, argumentsValue, 
     // The experiment_* tools return the shared MCP envelope. Other adapter
     // routes have intentionally different contracts (RunPod's relay receipt
     // and training's provider state) and are validated by their domain owners.
-    if (tool.startsWith("experiment_") && !isExperimentResultEnvelope(value))
+    if (tool.startsWith("experiment_") && !isMcpResultEnvelope(value))
       throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
     return value;
   } catch (error) {

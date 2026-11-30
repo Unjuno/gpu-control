@@ -1,3 +1,14 @@
+# 2026-11-30 — A149: give the Worker result envelope one owner
+
+Extracted the common envelope rule and local defaulting behavior into
+`worker/mcp_result_envelope.js`. `mcp_tool_result.js` and
+`provider_adapter_client.js` now consume the same validator; remote delegated
+`experiment_*` responses require the complete shape, while local domain
+results can still omit action/blocker defaults. Array values are wrapped so
+`machine_state` conforms to the public object schema. Focused tests pass 10/10
+and the static Worker graph remains acyclic with all 93 runtime modules
+reachable. ADR 0071 records the boundary. Python adapter parity is still open.
+
 # 2026-11-30 — A148: validate authenticated adapter success envelopes
 
 `worker/provider_adapter_client.js` now rejects malformed HTTP 2xx responses

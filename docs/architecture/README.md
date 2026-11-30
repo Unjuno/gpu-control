@@ -24,6 +24,8 @@ conversations a reliable front end for external compute.
   cleanup integration tests.
 - [ADR 0070](decisions/0070-authenticated-adapter-result-envelope.md): reject
   malformed authenticated adapter success envelopes before MCP normalization.
+- [ADR 0071](decisions/0071-mcp-result-envelope-owner.md): share one Worker
+  result-envelope contract between local normalization and delegated replies.
 - [ADR 0001](decisions/0001-agent-centered-experiment-lifecycle.md): the
   proposed product and control-plane boundary for agent-operated experiments.
 - [ADR 0002](decisions/0002-run-state-authority.md): which system owns each
