@@ -139,7 +139,12 @@ acceptance.
   the declared adapter credentials. The shared AST owner registry now covers
   adapter signing, Kaggle, Hugging Face, and RunPod secrets with exact module
   paths; the Kaggle token's route-readiness and subprocess-projection readers
-  remain an explicit two-reader contract.
+  remain an explicit two-reader contract. Single-reader keys retain the
+  registry's compatible string form; A114 covers its existing consumers.
+- **A114 — Preserve owner-map consumers when declaring multiple readers:**
+  implemented. The adapter-package owner guard accepts one string reader or a
+  declared reader tuple, and a focused regression checks that only the two
+  documented Kaggle token paths are permitted.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

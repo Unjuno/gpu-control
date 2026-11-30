@@ -40,8 +40,11 @@ def _assert_config_owner_reads(path: str, tree: ast.AST) -> None:
     for node in ast.walk(tree):
         name = _os_environ_read(node)
         if name in SETTING_OWNERS:
-            assert path == SETTING_OWNERS[name], (
-                f"{name} is owned by {SETTING_OWNERS[name]}, read found in {path}"
+            owners = SETTING_OWNERS[name]
+            if isinstance(owners, str):
+                owners = (owners,)
+            assert path in owners, (
+                f"{name} is owned by {', '.join(owners)}, read found in {path}"
             )
 
 
@@ -155,6 +158,14 @@ def test_configuration_owner_guard_rejects_duplicate_interpretation() -> None:
     tree = ast.parse('import os\nos.environ.get("MAP_TRAINING_SOURCE_SHA")')
     with pytest.raises(AssertionError, match="owned by map_training_configuration.py"):
         _assert_config_owner_reads("map_training_backend.py", tree)
+
+
+def test_configuration_owner_guard_accepts_only_declared_kaggle_token_readers() -> None:
+    tree = ast.parse('import os\nos.environ.get("KAGGLE_API_TOKEN")')
+    _assert_config_owner_reads("provider_adapter.py", tree)
+    _assert_config_owner_reads("provider_runtime/kaggle_backend.py", tree)
+    with pytest.raises(AssertionError, match="provider_adapter.py, provider_runtime/kaggle_backend.py"):
+        _assert_config_owner_reads("provider_runtime/other_backend.py", tree)
 
 
 def test_modal_runtime_import_graph_is_acyclic() -> None:

@@ -20,6 +20,8 @@ read could be copied to another runtime module without failing the guard.
   `KAGGLE_API_TOKEN`, `HF_ARTIFACT_WRITE_TOKEN`, `HF_SPACE_READ_TOKEN`, and
   `RUNPOD_API_KEY`.
 - Compare exact paths relative to the Modal package root, not just basenames.
+- Represent one-reader settings as a string to preserve existing guard
+  consumers; represent only intentional multiple-reader settings as a tuple.
 - Keep the two `KAGGLE_API_TOKEN` readers explicit: adapter readiness/provider
   construction and Kaggle subprocess credential projection. They serve
   different execution stages and must not be consolidated into a value that is

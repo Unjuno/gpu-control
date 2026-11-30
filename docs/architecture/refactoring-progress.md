@@ -5,6 +5,26 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A114: preserve Modal owner-map consumer compatibility
+
+**Finding:** the first A113 push made every owner value a tuple. The separate
+adapter-packaging guard consumes the shared map and expected a string for
+single-reader settings, causing the Gateway provider-contract workflow to fail
+even though the Modal configuration suite passed.
+
+**Change:** kept single-reader keys in their established string form and uses
+a tuple only for the two-reader Kaggle token contract. Updated the adapter
+packaging guard to handle both forms and added a focused test that accepts only
+the two declared Kaggle token readers. ADR 0038 records this representation
+rule.
+
+**Validation:** the combined offline Modal configuration and adapter-package
+selection passes locally (40 tests). Exact-head CI is pending. The A113 commit's
+Gateway provider-contract job failed only at the shared-map representation
+consumer; its Python matrix, Sites Worker/D1 and Project bridge passed. No
+provider API, credentials, admission, budget, deployment, or experiment was
+touched.
+
 # 2026-11-30 — A113: guard Modal provider credential reader locations
 
 **Finding:** credential stages and their different consumers were documented,
@@ -20,10 +40,11 @@ All other declared provider secrets have one reader. Updated the configuration
 inventory and ADR 0038.
 
 **Validation:** the exact Modal CI selection passes locally (27 tests),
-including the expanded reader-path contract. Exact-head CI is pending. The
-credential and profile tests are offline; no secret values or hosted settings
-were read. No provider call, admission/budget change, deployment, or experiment
-was performed.
+including the expanded reader-path contract. On initial exact-head CI, the
+Python matrix and Project bridge passed, while the provider/Gateway workflow
+found a shared-map consumer expecting the previous string representation; A114
+records and fixes that compatibility issue. The credential and profile tests
+are offline; no secret values or hosted settings were read.
 
 # 2026-11-30 — A112: give the baked MAP image source identity one parser
 
