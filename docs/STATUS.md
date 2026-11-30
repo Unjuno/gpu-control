@@ -4,20 +4,22 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. The current head is
-  `37efb2d0c5de47789cb999cf89b1c3781f1b7983`. The latest source change is A150:
-  MCP output-schema status values now derive from the same Worker owner as
-  runtime validation. A148-A150 also fail closed on malformed delegated
-  experiment envelopes and remove duplicate envelope checks. See
+  `4a662ed2e7487e82cd83bcdefe59b7dd099b8117`. The latest source change is A152:
+  Worker and Modal Python now validate the MCP result envelope against a shared
+  cross-runtime conformance fixture. A148-A150 also fail closed on malformed
+  delegated experiment envelopes and centralize Worker envelope validation.
+  See
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** all nine exact-head jobs pass at `37efb2d0c5de47789cb999cf89b1c3781f1b7983`:
-  CI run `46367822645`, Project bridge run `46367822649`, and provider runtime
-  run `46367822656`. The A150 source commit `e42ad141b09e58876d9226d2745d5f23804396fe`
-  independently passes the same nine required checks (CI `46367570432`,
-  Project bridge `46367570476`, provider runtime `46367570513`). Local Sites
-  validation passes 272/272; the 93-module Worker graph is acyclic and fully
-  reachable; Worker build and artifact validation pass.
+- **CI:** all nine exact-head jobs pass at `4a662ed2e7487e82cd83bcdefe59b7dd099b8117`:
+  CI run `46369074144`, Project bridge run `46369074186`, and provider runtime
+  run `46369074181`. Local Sites validation passes 272/272; the 93-module
+  Worker graph is acyclic and fully reachable; Worker build and artifact
+  validation pass. Focused Modal adapter tests pass 16/16. Full local Python
+  test collection is blocked because this environment's installed Modal SDK
+  lacks `modal.exception`, imported by `test_map_training_backend.py`; exact
+  head Python CI passes.
 - **Review:** GitHub currently reports `REVIEW_REQUIRED`, with zero submitted
   reviews and zero requested reviewers. Independent read-only Security Reviews
   of A148, A149, and A150 found no actionable findings; these batch reviews are
