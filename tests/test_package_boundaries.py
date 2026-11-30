@@ -54,7 +54,16 @@ def _control_plane_imports(path: Path) -> set[str]:
     importlib_names = {"importlib"}
     builtin_names = {"builtins"}
     dynamic_import_functions = {"__import__"}
-    for node in ast.walk(tree):
+
+    def assigned_names(target: ast.AST) -> set[str]:
+        if isinstance(target, ast.Name):
+            return {target.id}
+        if isinstance(target, (ast.Tuple, ast.List)):
+            return set().union(*(assigned_names(item) for item in target.elts))
+        return set()
+
+    nodes = list(ast.walk(tree))
+    for node in nodes:
         if isinstance(node, ast.Import):
             for alias in node.names:
                 modules.add(alias.name.split(".", 1)[0])
@@ -72,23 +81,50 @@ def _control_plane_imports(path: Path) -> set[str]:
                         dynamic_import_functions.add(alias.asname or "__import__")
             elif node.level:
                 modules.update(alias.name.split(".", 1)[0] for alias in node.names)
-        elif isinstance(node, ast.Call):
-            imported_name = None
-            if isinstance(node.func, ast.Name) and node.func.id in dynamic_import_functions:
-                imported_name = imported_name_argument(node)
-            elif (isinstance(node.func, ast.Attribute) and
-                  node.func.attr == "__import__" and
-                  isinstance(node.func.value, ast.Name) and
-                  node.func.value.id in builtin_names):
-                imported_name = imported_name_argument(node)
-            elif (isinstance(node.func, ast.Attribute) and
-                  node.func.attr == "import_module" and
-                  isinstance(node.func.value, ast.Name) and
-                  node.func.value.id in importlib_names):
-                imported_name = imported_name_argument(node)
 
-            if isinstance(imported_name, ast.Constant) and isinstance(imported_name.value, str):
-                modules.add(imported_name.value.split(".", 1)[0])
+    # Follow one simple assignment level. Full Python data-flow analysis would
+    # imply a sandbox guarantee that this source guard does not provide.
+    for node in nodes:
+        if isinstance(node, ast.Assign):
+            targets = set().union(*(assigned_names(target) for target in node.targets))
+            value = node.value
+        elif isinstance(node, ast.AnnAssign):
+            targets = assigned_names(node.target)
+            value = node.value
+        else:
+            continue
+        if isinstance(value, ast.Name):
+            if value.id in importlib_names:
+                importlib_names.update(targets)
+            if value.id in builtin_names:
+                builtin_names.update(targets)
+            if value.id in dynamic_import_functions:
+                dynamic_import_functions.update(targets)
+        elif isinstance(value, ast.Attribute) and isinstance(value.value, ast.Name):
+            if value.value.id in importlib_names and value.attr == "import_module":
+                dynamic_import_functions.update(targets)
+            if value.value.id in builtin_names and value.attr == "__import__":
+                dynamic_import_functions.update(targets)
+
+    for node in nodes:
+        if not isinstance(node, ast.Call):
+            continue
+        imported_name = None
+        if isinstance(node.func, ast.Name) and node.func.id in dynamic_import_functions:
+            imported_name = imported_name_argument(node)
+        elif (isinstance(node.func, ast.Attribute) and
+              node.func.attr == "__import__" and
+              isinstance(node.func.value, ast.Name) and
+              node.func.value.id in builtin_names):
+            imported_name = imported_name_argument(node)
+        elif (isinstance(node.func, ast.Attribute) and
+              node.func.attr == "import_module" and
+              isinstance(node.func.value, ast.Name) and
+              node.func.value.id in importlib_names):
+            imported_name = imported_name_argument(node)
+
+        if isinstance(imported_name, ast.Constant) and isinstance(imported_name.value, str):
+            modules.add(imported_name.value.split(".", 1)[0])
     return modules & CONTROL_PLANE_IMPORT_ROOTS
 
 
@@ -242,11 +278,17 @@ def test_workload_import_guard_detects_literal_dynamic_control_plane_imports(tmp
         "from importlib import import_module as load_module\n"
         "import builtins as runtime\n"
         "from builtins import __import__ as builtin_import\n"
+        "loader_alias = loader\n"
+        "function_alias = load_module\n"
+        "builtin_alias = runtime.__import__\n"
         "loader.import_module('torch')\n"
         "loader.import_module('gpu_gateway.providers')\n"
         "loader.import_module(name='gpu_control.dynamic')\n"
+        "loader_alias.import_module('gpu_control_sites.alias')\n"
         "load_module('gpu_control.policy')\n"
+        "function_alias('gpu_gateway.function_alias')\n"
         "runtime.__import__('gpu_control_sites.worker')\n"
+        "builtin_alias(name='gpu_gateway.builtin_alias')\n"
         "__import__('gpu_gateway.registry')\n"
         "__import__(name='gpu_gateway.backends')\n"
         "builtin_import('gpu_control.source')\n",
