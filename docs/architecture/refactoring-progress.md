@@ -1,3 +1,20 @@
+# 2026-11-30 — A132: partition local OAuth tests by lifecycle contract
+
+**Finding:** `gateway/tests/test_local_oauth.py` mixed PKCE authorization,
+refresh rotation and revocation, dynamic client registration, and source/global
+abuse limits. The 623-line suite was absent from Gateway CI.
+
+**Change:** kept authorization/login in the original module and moved refresh,
+registration, and rate-limit cases into separate suites. The PKCE challenge
+builder now has a shared test-support owner. Gateway API contract CI runs all
+four modules. ADR 0055 records the boundary.
+
+**Validation:** all 11 original test-function ASTs and the shared challenge
+builder AST match exactly. The test-module uniqueness guard passes locally;
+test modules compile. Exact-head CI is pending. No provider API, credentials,
+hosted configuration, admission, budget, deployment, or experiment was
+accessed or changed.
+
 # 2026-11-30 — A131: partition PostgreSQL runtime-role tests by contract
 
 **Finding:** `gateway/tests/test_database_runtime_roles.py` combined ACL and

@@ -216,6 +216,9 @@ acceptance.
   Database ACL/ownership, effective Store paths, and read-only schema checks now
   have separate suites with one shared role helper; all three run in PostgreSQL
   CI.
+- **A132 — Partition local OAuth tests by lifecycle contract:** implemented.
+  Authorization/PKCE, refresh/revocation, DCR lifecycle, and abuse limits now
+  have separate suites with one challenge builder; all four run in Gateway CI.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot
