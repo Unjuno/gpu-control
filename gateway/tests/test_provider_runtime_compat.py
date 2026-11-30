@@ -1,7 +1,9 @@
 """Keep legacy Gateway imports as aliases to the Sites-owned runtime."""
 from __future__ import annotations
 
+import ast
 from importlib import import_module
+from pathlib import Path
 
 import pytest
 
@@ -19,3 +21,41 @@ def test_gateway_compatibility_import_is_the_sites_runtime_module(module_name: s
 
     assert compatibility is canonical
     assert canonical.__name__ == f"gpu_gateway._provider_runtime.{module_name}"
+
+
+def test_gateway_production_code_uses_the_canonical_provider_runtime_namespace() -> None:
+    package = Path(__file__).parents[1] / "gpu_gateway"
+    compatibility_names = {
+        "kaggle_backend", "huggingface_space_backend", "huggingface_artifacts",
+        "kaggle_bridge", "orbitune_workload",
+    }
+    compatibility_modules = {f"gpu_gateway.{name}" for name in compatibility_names}
+    compatibility_shims = {f"{name}.py" for name in compatibility_names}
+    offenders = []
+
+    for path in sorted(package.glob("*.py")):
+        if path.name in compatibility_shims:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                imported = {alias.name for alias in node.names}
+                if node.level == 1 and node.module in compatibility_names:
+                    offenders.append(f"{path.name}:{node.lineno}: .{node.module}")
+                elif node.level == 0 and node.module in compatibility_modules:
+                    offenders.append(f"{path.name}:{node.lineno}: {node.module}")
+                elif node.level == 0 and any(
+                    f"{node.module}.{name}" in compatibility_modules for name in imported
+                ):
+                    offenders.append(f"{path.name}:{node.lineno}: {node.module}")
+            elif isinstance(node, ast.Import):
+                offenders.extend(
+                    f"{path.name}:{node.lineno}: {alias.name}"
+                    for alias in node.names if alias.name in compatibility_modules
+                )
+
+    assert offenders == [], (
+        "Gateway production code must import Sites-owned provider modules via "
+        "gpu_gateway._provider_runtime; legacy module paths are compatibility "
+        "shims for external callers:\n" + "\n".join(offenders)
+    )

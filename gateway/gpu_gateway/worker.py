@@ -43,8 +43,9 @@ from .free_provider_inventory import (
     KAGGLE_SOURCE_REVISION, collect_huggingface_space_inventory,
     collect_kaggle_inventory,
 )
-from .kaggle_backend import KaggleBackend
-from .huggingface_space_backend import HuggingFaceSpaceBackend
+from . import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
+from gpu_gateway._provider_runtime.kaggle_backend import KaggleBackend
+from gpu_gateway._provider_runtime.huggingface_space_backend import HuggingFaceSpaceBackend
 from gpu_control.hex import (
     LOWERCASE_HEX_64_FRAGMENT,
 )
