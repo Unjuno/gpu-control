@@ -6,10 +6,13 @@ normalizer can convert them into apparent success. The boundary checks only
 the shared versioned outer envelope; provider-specific state remains inside
 `machine_state`. RunPod relay receipts and training provider-state results keep
 their distinct contracts. Added malformed-envelope and provider-state
-preservation cases. The full Sites suite passes 271/271; the Worker graph check
-is acyclic across 92 runtime modules; registry freshness and `git diff --check`
-pass. This is a partial A10 step, not cross-runtime schema parity or deployed
-service proof.
+preservation cases. The full Sites suite passes 271/271; Worker build and
+artifact validation pass; the Worker graph is acyclic across 92 runtime
+modules. Read-only Security Review found no actionable issue. All nine exact-
+head checks pass at source commit `0238b7610c5ca2ff2a0578042311ed9f929f583b`:
+CI `46365653641`, Project bridge `46365653585`, and provider runtime
+`46365653589`. This is a partial A10 step, not cross-runtime schema parity or
+deployed-service proof.
 
 # 2026-11-30 — A134: partition worker recovery tests by lifecycle contract
 
