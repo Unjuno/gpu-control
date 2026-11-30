@@ -1,3 +1,16 @@
+# 2026-11-30 — A160: use one provider catalog across Worker and Modal
+
+Extended the workload/catalog generator to emit the provider catalog for Modal
+Python as well as Sites Worker. Modal capability output now derives its hosted
+provider order, configured backend flags, paid-fallback values, and adapter
+workload IDs from the same provider catalog and workload registry used by the
+Worker. Consolidated Modal submit, ambiguous-submit reconciliation, and observe
+backend selection behind one adapter method. Response ordering and fields stay
+compatible. Sites tests pass 276/276; focused Modal core/submission/packaging
+tests pass 43/43; the 96-module Worker graph is acyclic; build, artifact
+validation, and `git diff --check` pass. Exact-head CI is pending; no review is
+claimed. No provider call, credential, budget, admission, or deployment changed.
+
 # 2026-11-30 — A159: bind provider-adapter HTTP errors across runtimes
 
 Added `contracts/provider-adapter-http-errors.json` as the sole list of stable

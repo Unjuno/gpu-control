@@ -1313,8 +1313,10 @@ acceptance.
   cleanup values remain separately owned by SQL constraints. Cross-runtime
     stable provider-adapter HTTP error code/status pairs are now also generated
     across Worker and Modal; unknown remote codes and disallowed status pairs
-    fail closed. Cross-runtime plan, full observation, cleanup-receipt, artifact
-    and capability conformance remains open.
+    fail closed. The provider/workload catalog now generates bindings for both
+    Worker and Modal, and Modal capabilities derive provider/workload entries
+    from that authority. Cross-runtime plan, full observation, cleanup-receipt,
+    artifact, and richer capability conformance remains open.
 
 ### A11. Inventory and normalize configuration
 
