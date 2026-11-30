@@ -35,6 +35,17 @@
   offline source checks, not live route acceptance. No provider execution,
   secret change, D1 migration application, deploy, or production configuration
   change was performed.
+- **Exact-head verification:** PR #81 head `a64c8f7af6ef80e7fc6a9e785248ed6239d6e4ff`
+  passes CI run `46533951812`, Project bridge run `46533951902`, and provider /
+  Gateway contract run `46533951781`. Local verification on this head also
+  passes the full Python suite (733 passed, 1 skipped, 5 subtests), the Sites
+  suite (264 passed), D1 forward-migration checks, and `git diff --check`.
+- **Independent Security Review:** not completed. The Codex Security diff-scan
+  launcher rejected the exact commit-range scan on both the linked worktree and
+  a clean local clone with `Review changes requires a non-bare Git worktree
+  with a resolvable HEAD`, despite setup validation and resolvable Git refs. No
+  independent review result is claimed; PR #81 remains a Draft and is not
+  eligible for release on this evidence alone.
 
 - **Latest PR #72 source:** open at exact head
   `eac60eaa6bfbf0088a5a9392ece840a17afa8810` (`codex/training-cleanup-reconcile`),
