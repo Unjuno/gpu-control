@@ -52,6 +52,14 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A244 — Give provider challenge binding one owner:** the bounded canonical
+  JSON, secret-key rejection, and SHA-256 binding for adapter-supplied
+  allocation challenges now live in `gateway/gpu_gateway/provider_challenge.py`
+  instead of inside the lease persistence class. Lease writes and recovery
+  still verify the same payload and digest. Gateway suite passes 605 tests with
+  26 skips; package-boundary and acyclic-import checks pass (29 tests). See ADR
+  0127 and A244 progress.
+
 - **A242 — Give Gateway OAuth scope IDs one owner:** source `edfd4cf9` now
   centralizes Gateway scope names and consent labels; OIDC, local OAuth, MCP,
   API authorization, and Sites delegation consume the same constants. CI guards

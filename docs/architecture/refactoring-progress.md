@@ -8982,3 +8982,23 @@ were still running for #76–#80 at publication. PR #72's existing nine checks
 pass for head `0fb74c57633866b856cf420bee4462a4b3c24b89`. All eight PRs are
 open; #74–#80 are Draft. No source/runtime behavior, provider, credential,
 budget, admission, deployment, or experiment changed. See ADR 0126.
+
+# 2026-12-01 — A244: give provider challenge binding one owner
+
+Moved canonical JSON serialization, size/depth bounds, secret-key rejection,
+and SHA-256 binding for untrusted provider allocation challenges from
+`ProviderAccountLeaseStore` into `provider_challenge.py`. Lease persistence,
+submission intent, and recovery now consume the explicit
+`ProviderChallengeBinding` result (`payload`, `sha256`) rather than interpreting
+an anonymous tuple. Migrated the one test that depended on the store's private
+digest helper to the canonical contract function; no public runtime behavior or
+database representation changed. The lease store is now 700 lines (down from
+741); the extracted contract is 70 lines.
+
+Validation: focused lease and submission-intent tests pass (11); the full
+Gateway suite passes (605 passed, 26 skipped); package-boundary and acyclic
+import graph checks pass (29). The new module is included in the Gateway
+package graph. The first full-suite attempt omitted the Gateway CI `PYTHONPATH`
+and failed collection for two provider-runtime imports; rerunning with the
+workflow's configured import paths passed. No provider calls, credentials,
+budgets, admission, deployment, or experiment state changed. See ADR 0127.
