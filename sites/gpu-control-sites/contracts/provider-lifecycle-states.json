@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "public_run_states": [
+    "prepared",
+    "queued",
+    "running",
+    "succeeded",
+    "failed",
+    "cancelled",
+    "expired",
+    "uncertain"
+  ],
+  "provider_observation_states": ["running", "succeeded", "failed", "cancelled"]
+}

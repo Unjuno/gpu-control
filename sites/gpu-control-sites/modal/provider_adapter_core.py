@@ -15,6 +15,7 @@ from typing import Any, Mapping
 from workload_registry import WORKLOADS, KAGGLE_WORKLOAD, HF_WORKLOAD, MODAL_GPU_WORKLOAD
 from canonical_json import canonical_json_bytes
 from mcp_result_contract import MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES
+from provider_lifecycle_contract import PROVIDER_OBSERVATION_STATES
 
 _RESULT_STATUSES = frozenset(MCP_RESULT_STATUSES)
 
@@ -378,6 +379,8 @@ class ProviderAdapter:
                 next_actions=["experiment_status"])
         observation = backend.capture(handle)
         state = observation.state
+        if not isinstance(state, str) or state not in PROVIDER_OBSERVATION_STATES:
+            raise AdapterError("provider_observation_state_invalid", 502)
         result = observation.result if isinstance(observation.result, dict) else None
         stalled = (state == "running" and result is not None and
                    result.get("lifecycle_condition") == "provider_deadline_exceeded")

@@ -7,6 +7,7 @@ import { validGoogleColabApprovedPlan, validGoogleColabPrepare } from "./google_
 import { validTrainingToolArguments } from "./training_input_contract.js";
 import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
+import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
 
 // Keep the established import contract while training argument defaults live
 // beside the training tool validators.
@@ -161,7 +162,7 @@ export function validToolArguments(name, args, env) {
       ["workload", "provider", "state", "limit", "cursor"].includes(key)) &&
     (args.workload === undefined || WORKLOAD_IDS.includes(args.workload)) &&
     (args.provider === undefined || [...PROVIDER_ROUTE_IDS, "retired_local_runner", "unknown"].includes(args.provider)) &&
-    (args.state === undefined || ["prepared", "queued", "running", "succeeded", "failed", "cancelled", "expired", "uncertain"].includes(args.state)) &&
+    (args.state === undefined || PUBLIC_RUN_STATES.includes(args.state)) &&
     (args.limit === undefined || (Number.isSafeInteger(args.limit) && args.limit >= 1 && args.limit <= 50)) &&
     (args.cursor === undefined || (typeof args.cursor === "string" &&
       new RegExp(`^[0-9]{1,12}:${lowercaseHexFragment(16)}$`).test(args.cursor)));

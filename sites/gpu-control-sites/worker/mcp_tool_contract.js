@@ -5,6 +5,7 @@ import { PROVIDER_ROUTE_IDS } from "./provider_catalog.js";
 import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.js";
 import { lowercaseHexFragment, lowercaseHexPattern } from "./hex.js";
 import { MCP_RESULT_OUTPUT_SCHEMA } from "./mcp_result_contract.js";
+import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
 
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
@@ -143,7 +144,7 @@ export const schemas = {
   experiment_list: { type: "object", properties: {
     workload: { type: "string", enum: [WORKLOAD, RUNPOD_WORKLOAD, KAGGLE_WORKLOAD, ZERO_GPU_WORKLOAD, MODAL_GPU_WORKLOAD] },
     provider: { type: "string", enum: [...PROVIDER_ROUTE_IDS, "retired_local_runner", "unknown"] },
-    state: { type: "string", enum: ["prepared", "queued", "running", "succeeded", "failed", "cancelled", "expired", "uncertain"] },
+    state: { type: "string", enum: PUBLIC_RUN_STATES },
     limit: { type: "integer", minimum: 1, maximum: 50 },
     cursor: { type: "string", pattern: `^[0-9]{1,12}:${lowercaseHexFragment(16)}$` },
   }, additionalProperties: false },

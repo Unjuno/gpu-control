@@ -3,9 +3,11 @@ import test from "node:test";
 
 import { listMcpTools, OUTPUT_SCHEMA } from "./mcp_tool_contract.js";
 import { MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES } from "./mcp_result_envelope.js";
+import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
 import { readFileSync } from "node:fs";
 
 const resultContract = JSON.parse(readFileSync(new URL("../modal/contracts/mcp-result-envelope.json", import.meta.url), "utf8"));
+const stateContract = JSON.parse(readFileSync(new URL("../contracts/provider-lifecycle-states.json", import.meta.url), "utf8"));
 import { validToolArguments } from "./experiment_input_contract.js";
 
 test("published output schema takes result status values from the envelope owner", () => {
@@ -14,6 +16,12 @@ test("published output schema takes result status values from the envelope owner
   assert.equal(OUTPUT_SCHEMA.properties.schema_version.const, resultContract.properties.schema_version.const);
   assert.deepEqual(OUTPUT_SCHEMA.required, resultContract.required);
   assert.deepEqual(OUTPUT_SCHEMA, resultContract);
+});
+
+test("experiment list schema uses the shared public lifecycle state set", () => {
+  const list = listMcpTools("2026-07-28", "2025-03-26").find((tool) => tool.name === "experiment_list");
+  assert.deepEqual(list.inputSchema.properties.state.enum, PUBLIC_RUN_STATES);
+  assert.deepEqual(PUBLIC_RUN_STATES, stateContract.public_run_states);
 });
 
 test("advertises the bounded registered inference contract", async () => {

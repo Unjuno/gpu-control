@@ -1,6 +1,7 @@
 import { canonicalJson } from "./canonical_json.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { GOOGLE_COLAB_WORKLOAD } from "./google_colab_plan.js";
+import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
 
 const DELEGATED_WORKLOADS = [WORKLOADS.kaggle_training.id,
   WORKLOADS.huggingface_evaluation.id, WORKLOADS.modal_gpu_canary.id, GOOGLE_COLAB_WORKLOAD];
@@ -27,12 +28,16 @@ function boundedProviderHandle(value) {
 export async function persistProviderAdapterObservation(env, owner, runId, response) {
   const machine = response?.machine_state;
   if (!machine || typeof machine !== "object" || Array.isArray(machine)) return;
-  const handleJson = machine.provider_handle === undefined ? null : boundedProviderHandle(machine.provider_handle);
-  if (machine.provider_handle !== undefined && handleJson === null) {
+  if (machine.state !== undefined &&
+      (typeof machine.state !== "string" || !PUBLIC_RUN_STATES.includes(machine.state) || machine.run_id !== runId)) {
     throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
   }
-  const state = typeof machine.state === "string" && /^[a-z_]{1,32}$/.test(machine.state)
-    ? machine.state : null;
+  const handleJson = machine.provider_handle === undefined ? null : boundedProviderHandle(machine.provider_handle);
+  if (machine.provider_handle !== undefined &&
+      (handleJson === null || machine.provider_handle.run_id !== runId)) {
+    throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
+  }
+  const state = machine.state ?? null;
   const responseJson = canonicalJson(response);
   if (new TextEncoder().encode(responseJson).byteLength > 64 * 1024) {
     throw new Error("GATEWAY_DELEGATION_RESPONSE_TOO_LARGE");

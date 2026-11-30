@@ -66,6 +66,31 @@ def test_modal_prepare_validation_matches_shared_cross_runtime_cases():
                 _validate_prepare(arguments)
 
 
+def test_modal_provider_observation_states_match_shared_contract():
+    from mcp_result_contract import MCP_RESULT_STATUSES
+    from provider_adapter_core import AdapterError
+    from provider_lifecycle_contract import PROVIDER_OBSERVATION_STATES
+
+    contract = json.loads((Path(__file__).parents[1] / "contracts" / "provider-lifecycle-states.json").read_text(encoding="utf-8"))
+    assert list(PROVIDER_OBSERVATION_STATES) == contract["provider_observation_states"]
+    assert set(PROVIDER_OBSERVATION_STATES).issubset(contract["public_run_states"])
+    backend = FakeBackend("kaggle")
+    adapter = ProviderAdapter(backend, None)
+    for state in PROVIDER_OBSERVATION_STATES:
+        backend.observation = SimpleNamespace(state=state, result=None)
+        observed = adapter.observe("experiment_status", {
+            "run_id": "a" * 32, "provider_handle": {"provider": "kaggle", "run_id": "a" * 32},
+        })
+        assert observed["machine_state"]["state"] == state
+        assert observed["status"] in MCP_RESULT_STATUSES
+
+    backend.observation = SimpleNamespace(state="provider_created", result=None)
+    with pytest.raises(AdapterError, match="provider_observation_state_invalid"):
+        adapter.observe("experiment_status", {
+            "run_id": "a" * 32, "provider_handle": {"provider": "kaggle", "run_id": "a" * 32},
+        })
+
+
 def test_modal_result_envelope_uses_shared_contract_and_rejects_unknown_status():
     from provider_adapter_core import AdapterError, _envelope
     from mcp_result_contract import MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES
@@ -89,6 +114,7 @@ class FakeBackend:
         self.provider = provider
         self.started = 0
         self.reconciled = None
+        self.observation = SimpleNamespace(state="succeeded", result={"provider": provider, "gpu_used": True})
 
     def reconcile(self, run):
         return self.reconciled
@@ -99,7 +125,7 @@ class FakeBackend:
                 "plan_fingerprint": run["fingerprint"], "opaque": "handle"}
 
     def capture(self, handle):
-        return SimpleNamespace(state="succeeded", result={"provider": self.provider, "gpu_used": True})
+        return self.observation
 
     def cleanup(self, handle):
         return None

@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
 
 import { readDelegatedPlan, persistProviderAdapterObservation, publicProviderAdapterResponse } from "./provider_adapter_run_store.js";
 import { WORKLOADS } from "./workload_registry.js";
+import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
+
+const stateContract = JSON.parse(readFileSync(new URL("../contracts/provider-lifecycle-states.json", import.meta.url), "utf8"));
 
 function database() {
   const { sqlite, DB, close } = createMigratedSitesDatabase();
@@ -27,8 +31,8 @@ test("delegated plan lookup stays owner-scoped and returns only supported worklo
 test("provider observations are bounded, persisted owner-scoped, and handles are redacted publicly", async () => {
   const { db, close } = database();
   try {
-    const response = { status: "pending", machine_state: { state: "running",
-      provider_handle: { provider: "kaggle", job_id: "job-123" }, result: { step: 3 } } };
+    const response = { status: "pending", machine_state: { run_id: "1".repeat(32), state: "running",
+      provider_handle: { provider: "kaggle", run_id: "1".repeat(32), job_id: "job-123" }, result: { step: 3 } } };
     await persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32), response);
     const stored = await readDelegatedPlan({ DB: db }, "owner-a", "1".repeat(32));
     assert.equal(stored.provider_state, "running");
@@ -50,5 +54,24 @@ test("malformed handles and oversized observations are rejected before persisten
     const stored = await readDelegatedPlan({ DB: db }, "owner-a", "1".repeat(32));
     assert.equal(stored.provider_state, null);
     assert.equal(stored.provider_response_json, null);
+  } finally { close(); }
+});
+
+test("provider observation identity and lifecycle states are bound before persistence", async () => {
+  const { db, close } = database();
+  try {
+    assert.deepEqual(PUBLIC_RUN_STATES, stateContract.public_run_states);
+    for (const state of PUBLIC_RUN_STATES) {
+      await persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
+        { machine_state: { run_id: "1".repeat(32), state } });
+      const stored = await readDelegatedPlan({ DB: db }, "owner-a", "1".repeat(32));
+      assert.equal(stored.provider_state, state, state);
+    }
+    await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
+      { machine_state: { run_id: "2".repeat(32), state: "running" } }),
+    { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" });
+    await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
+      { machine_state: { run_id: "1".repeat(32), state: "provider_created" } }),
+    { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" });
   } finally { close(); }
 });
