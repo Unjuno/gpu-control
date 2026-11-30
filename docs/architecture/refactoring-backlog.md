@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A142 — Isolate delegated adapter authentication:** implemented in source.
+  `provider_adapter_auth.py` owns key parsing, canonical envelope checks,
+  HMAC verification and nonce claims; the Modal API composition root delegates
+  to it. Unit contracts now cover success, malformed configuration, replay,
+  invalid fields, and integer/bool version distinction.
 - **A141 — Derive the owner-training adapter App from its resource ID:**
   implemented. `custom_training_plan.py` owns the fixed provider resource ID;
   `provider_adapter.py` derives its Modal App name from that ID, aligning plan

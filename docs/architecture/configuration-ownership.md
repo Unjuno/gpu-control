@@ -77,7 +77,7 @@ credential values. Secret values were not read during this source review.
 
 | Setting or secret boundary | Read/validation owner | Consumer and boundary |
 | --- | --- | --- |
-| `PROVIDER_ADAPTER_KEY_ID`, `PROVIDER_ADAPTER_HMAC_KEY_B64` | `provider_adapter._auth_key()` reads the adapter-auth Secret and validates the identifier, base64, and decoded key length. | `_verify()` checks each signed Sites request. These keys authorize the Sites-to-Modal adapter envelope and are separate from provider credentials. |
+| `PROVIDER_ADAPTER_KEY_ID`, `PROVIDER_ADAPTER_HMAC_KEY_B64` | `provider_adapter_auth.authenticate_delegation()` reads the adapter-auth Secret and validates the identifier, base64, and decoded key length. | `provider_adapter._verify()` delegates each signed Sites request to this module for canonical envelope/HMAC verification and atomic nonce claim. These keys authorize the Sites-to-Modal adapter envelope and are separate from provider credentials. |
 | `KAGGLE_API_TOKEN` | `_service()` reads it to decide whether the Kaggle route is configured; `ProviderSettings.validate()` checks token shape. | `provider_runtime.kaggle_backend._default_runner()` intentionally reads it again at subprocess launch and passes only this token plus an explicit basic environment allowlist. The launch-time read is a credential projection boundary, not a second provider-selection policy. |
 | `HF_SPACE_READ_TOKEN`, `HF_ARTIFACT_WRITE_TOKEN` | `_service()` constructs `ProviderSettings`; that object validates token shape and distinctness. | The Hugging Face Space reader and artifact writer consume separate token fields and fixed resource allowlists. |
 | `RUNPOD_API_KEY` | `provider_adapter._runpod_key()` reads and validates the RunPod Secret at each fixed relay operation. | `runpod_relay.relay()` receives one bearer value for the pinned RunPod API origin and fixed route. |
@@ -209,9 +209,11 @@ projected into a bounded workload environment by the execution path.
 
 - **Modal Python adapter:** every statically named environment read is guarded
   by the `SETTING_OWNERS` registry. MAP and owner-selected adapter profile
-  projections now come from their domain owners; remaining work covers dynamic
-  allowlist projections, Modal Secret/Volume/Dict declarations, and deployment
-  ownership without inferring hosted credential state.
+  projections now come from their domain owners. Adapter HMAC key reads and
+  signed-envelope/replay validation belong to `provider_adapter_auth.py`;
+  remaining work covers dynamic allowlist projections, Modal
+  Secret/Volume/Dict declarations, and deployment ownership without inferring
+  hosted credential state.
 - **Legacy Gateway:** `Settings.from_env()` in `gateway/gpu_gateway/config.py`
   is the single parser for its deployment settings. The workload source is
   owned by `WorkloadRegistrySource`/`workload_registry_source()` in the same

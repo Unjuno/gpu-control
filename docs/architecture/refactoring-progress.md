@@ -129,6 +129,30 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A142: isolate delegated adapter authentication
+
+**Finding:** `provider_adapter.py` mixed Modal/FastAPI composition with HMAC
+key parsing, canonical signed-envelope validation, owner/tool/time checks, and
+nonce replay claims. That security boundary had no direct Modal-free unit
+contract. The existing version check also accepted JSON `true` as version `1`
+because Python bool is an integer subclass.
+
+**Change:** `provider_adapter_auth.py` now owns the full bounded verification
+operation with injected replay store/environment/time. The composition root
+delegates to it. A boolean protocol version is rejected while the signed
+request format, cryptographic input, public error categories, and limits are
+preserved. CI now runs the auth contract in both Python provider workflows
+(ADR 0065).
+
+**Validation:** seven focused Modal suites pass locally (59 tests); source
+modules compile and `git diff --check` passes. All nine exact-head GitHub jobs
+pass at `b25b1ee` (CI `46358372683`, Project bridge `46358372809`, provider/
+Gateway contracts `46358372770`). The Codex Security diff-scan launcher could
+not resolve this linked worktree's HEAD, so no tool-generated scan result is
+claimed; the exact changed source and documentation were reviewed locally.
+No provider state, credential, admission, budget, deployment or experiment
+changed.
+
 # 2026-11-30 — A141: derive owner-training App name from provider identity
 
 **Finding:** owner-training plan validation owned the full provider resource
