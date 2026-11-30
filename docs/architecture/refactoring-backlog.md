@@ -52,6 +52,15 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A232 — Give provider account lease persistence a dedicated owner:** move
+  lease identity/challenge validation, atomic submission-intent binding,
+  claim-bound transitions, and cleanup/abort finalization out of generic
+  `Store`. Inject `ProviderAccountLeaseStore` into the RunPod coordinator and
+  preserve cross-table transaction and lock semantics. Completed at source
+  `99629020`; local focused and full Gateway suites, the acyclic graph guard,
+  and exact-head Gateway `46490159641`, Project bridge `46490159771`, and CI
+  `46490159836` pass. See ADR 0115 and A232 progress.
+
 - **A231 — Give paid authorization persistence a dedicated owner:** remove
   verified envelope serialization, binding checks, and approval-locked
   persistence/readback from the generic Gateway `Store`. The coordinator now

@@ -1,3 +1,26 @@
+# 2026-12-01 — A232: give provider account lease persistence a dedicated owner
+
+Moved provider account lease identity/challenge validation, reservation,
+claim-bound reads and transitions, release, and atomic run cleanup/abort
+finalization from generic `Store` into `ProviderAccountLeaseStore`. The new
+store is composed with the shared engine transaction, run table, control-row
+lock, and terminal-slot release operation so the existing cross-table
+transaction and lock order remain authoritative. `RunPodAccountLeaseCoordinator`
+now receives the dedicated lease store; Worker/recovery and all repository
+callers use that owner. Removed the previous `Store` lease methods and
+helpers. The schema, role privileges, provider API behavior, and persisted
+lease/run-intent formats are unchanged.
+
+Validation: focused lease, intent, recovery, cleanup, Gateway API, PostgreSQL
+coordination, and package-boundary tests pass; the full Gateway suite passes
+with the CI provider-runtime `PYTHONPATH`; `git diff --check` passes. Gateway
+AST graph is acyclic at 51 modules / 143 explicit runtime edges. `Store` is 233
+lines; `ProviderAccountLeaseStore` is 741 lines. Source `9962902069c8826493a78fdfc284bf75fe74f3cf`
+is pushed to PR #72. After explicit page reloads, exact-head checks pass:
+Gateway `46490159641`, Project bridge `46490159771`, and CI `46490159836`.
+No provider, credential, budget, admission, deployment, or experiment state
+changed. See ADR 0115.
+
 # 2026-12-01 — A231: give paid authorization persistence a dedicated owner
 
 Moved paid authorization envelope identity validation, serialization and
