@@ -1,8 +1,29 @@
 # Project status
 
-## Current source and release status — 2026-12-01
+## Current remote review topology — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at A225 source commit
+GitHub was queried on 2026-12-01. There is no single open PR that contains
+every current candidate; the open changes form parallel stacks:
+
+| PR | Head → base | State | Included change / relation |
+| --- | --- | --- | --- |
+| #74–#80 | `codex/gpu-control-refactor-stack-01` → `main`, then sequentially through stack-07 | Open, Draft, mergeable | Eight-PR architecture refactor stack; #80 is the current stack tip. |
+| #72 | `codex/training-cleanup-reconcile` → `codex/gpu-control-refactor-stack-07` | Open, not Draft, mergeable | Cleanup/reconciliation work and subsequent A225 Sites architecture batches. It is not based directly on `main`. |
+| #81 | `codex/colab-retirement-four-provider` → `codex/training-cleanup-reconcile` | Open, Draft, mergeable | Colab retirement/four-provider cleanup candidate; inherits #72 but not PR #82. Exact-head checks passed at `87a84a5964fc1b4505755619623cb9e84ace2fd9`. |
+| #82 | `codex/architecture-entropy-a226` → `codex/gpu-control-refactor-stack-07` | Open, Draft, mergeable | A226–A228 architecture/test organization batches. This is parallel to #72 and does not include #72 or #81. Head at this GitHub snapshot: `103f8be50353ffa6dbacb3d5137967e471f1b18c`; exact-head CI, Gateway and Project bridge checks passed at that revision. |
+
+These PRs are source candidates only. None of the above facts establishes a
+merge, production deployment, updated ChatGPT Sites tool schema, or current
+provider-account readiness. PR #81's Colab/provider changes and PR #82's
+architecture batches must be integrated deliberately; their current branch
+bases do not include one another. No merge or deployment was performed in
+this update. The topology row records the SHA observed before this
+documentation-only status correction; refresh it before a later release
+decision.
+
+## Source-batch evidence — 2026-12-01
+
+- PR #72 is open at A225 source commit
   `3090049db12572c325472b78889b324a962a42ae`. It moves dynamic OAuth client
   registration, registration limits, client/redirect validation, and OAuth
   metadata into `mcp_oauth_client_registry.js`, separate from consent and token
@@ -31,8 +52,8 @@
   `46468362656`, Gateway run `46468362708`, and Project bridge run
   `46468362706`. See [ADR 0102](architecture/decisions/0102-gateway-worker-lifecycle-stages.md).
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
-  targets `main`, and is unmerged. Its latest architecture source batch is
-  A218, which gives RunPod REST v1/v2, inventory, and reconciliation
+  targets the stack-07 branch, and is unmerged. Its earlier A218 batch gives
+  RunPod REST v1/v2, inventory, and reconciliation
   mapping-shape validation one owner while preserving RunPod errors at each
   boundary. Local verification passes (726 passed, 1 skipped, 5 subtests), and
   source-head CI `46464758793`, provider/Gateway `46464759093`, and Project

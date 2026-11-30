@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A229 — Record the live review-stack topology:** `docs/STATUS.md` now
+  distinguishes the sequential PR #74–#80 stack from parallel PR #72/#81 and
+  PR #82, and states which candidates do not include one another. GitHub state
+  was refreshed directly; no source, merge, deployment, or provider setting
+  changed. See ADR 0112 and the progress ledger.
+
 - **A226 — Split Python architecture guards by bounded context:** the former
   835-line `tests/test_package_boundaries.py` mixed import-graph, Gateway
   lifecycle, provider-boundary, and core contract-ownership rules. Moved its

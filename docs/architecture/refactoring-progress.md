@@ -18,6 +18,16 @@ and 5 subtests. `git diff --check` passes. Source commit
 `46537064212` succeeded for that source commit. The PR is open and unmerged;
 no deployment, provider, credential, or budget setting changed. See ADR 0109.
 
+# 2026-12-01 — A229: make the current PR topology authoritative
+
+Refreshed GitHub's open PR state and corrected `docs/STATUS.md`: PRs #74–#80
+form the sequential architecture stack; #72 is based on stack-07; #81 is based
+on #72; #82 is a parallel child of stack-07 and does not contain #72/#81.
+Recorded current open/draft/mergeable states and exact-head check evidence for
+#81 and #82. This separates source review topology from merge, deployment,
+Sites release, and provider readiness. No code, merge, deployment, or provider
+setting changed. See ADR 0112.
+
 # 2026-12-01 — A227: separate Gateway service and settings tests
 
 Moved the seven `Settings` validation and environment-loading tests out of
