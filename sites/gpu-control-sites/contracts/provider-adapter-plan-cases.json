@@ -1,0 +1,9 @@
+[
+  { "name": "exact version-2 plan shape", "valid": true, "mutations": [] },
+  { "name": "reject unknown top-level plan field", "valid": false,
+    "mutations": [{ "op": "add", "field": "unexpected", "value": true }] },
+  { "name": "reject missing top-level plan field", "valid": false,
+    "mutations": [{ "op": "remove", "field": "owner_binding_sha256" }] },
+  { "name": "reject unsupported plan version", "valid": false,
+    "mutations": [{ "op": "set", "field": "schema_version", "value": 3 }] }
+]

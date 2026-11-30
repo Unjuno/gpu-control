@@ -1332,9 +1332,10 @@ acceptance.
     ZeroGPU artifact reference across Sites, Modal, Gateway config and the
   pinned Space boundary. A164 now owns the version-2 provider-adapter plan's
   top-level field set in one generated Worker/Modal contract and rejects
-  unknown or missing fields on both sides. Nested and provider-specific plan
-  value parity, full observation, cleanup-receipt, and richer capability
-  conformance remain open.
+  unknown or missing fields on both sides. A165 runs shared exact-shape,
+  missing-field, unknown-field and version conformance cases through both
+  adapters. Nested and provider-specific plan value parity, full observation,
+  cleanup-receipt, and richer capability conformance remain open.
 
 ### A11. Inventory and normalize configuration
 

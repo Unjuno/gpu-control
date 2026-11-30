@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { validGatewayApprovedPlan } from "./experiment_input_contract.js";
@@ -23,12 +24,23 @@ const plan = {
   workload_manifest: workload.adapter_manifest,
   owner_binding_sha256: "a".repeat(64),
 };
+const cases = JSON.parse(readFileSync(new URL("../contracts/provider-adapter-plan-cases.json", import.meta.url), "utf8"));
 
-test("Worker accepts exactly the generated provider adapter plan field set", () => {
-  assert.deepEqual(Object.keys(plan).sort(), [...PROVIDER_ADAPTER_PLAN_FIELDS].sort());
-  assert.equal(validGatewayApprovedPlan(plan), true);
-  assert.equal(validGatewayApprovedPlan({ ...plan, unexpected: true }), false);
-  const missing = { ...plan };
-  delete missing.owner_binding_sha256;
-  assert.equal(validGatewayApprovedPlan(missing), false);
+function mutatedPlan(mutations) {
+  const value = structuredClone(plan);
+  for (const mutation of mutations) {
+    if (mutation.op === "add" || mutation.op === "set") value[mutation.field] = mutation.value;
+    else if (mutation.op === "remove") delete value[mutation.field];
+    else assert.fail(`unknown plan contract mutation: ${mutation.op}`);
+  }
+  return value;
+}
+
+test("Worker matches shared provider adapter plan conformance cases", () => {
+  for (const item of cases) {
+    const value = mutatedPlan(item.mutations);
+    if (item.name === "exact version-2 plan shape")
+      assert.deepEqual(Object.keys(value).sort(), [...PROVIDER_ADAPTER_PLAN_FIELDS].sort());
+    assert.equal(validGatewayApprovedPlan(value), item.valid, item.name);
+  }
 });

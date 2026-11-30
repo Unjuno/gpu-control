@@ -1,3 +1,18 @@
+# 2026-11-30 — A165: compare adapter plan shape with shared cases
+
+Added one shared conformance fixture for a valid version-2 plan and rejection
+of an unknown top-level field, a missing field, and an unsupported version.
+Worker validates each plan at its MCP boundary; Modal validates the same
+mutated plan with a freshly recomputed fingerprint and valid short-lived test
+authorization. This checks parity at the plan-validation seam without
+substituting Worker validation for the Modal adapter's authoritative submit
+checks or conflating provider-specific evidence rules.
+
+Local validation: Sites suite 279/279; focused Modal adapter/runtime/packaging/
+submission tests 54/54; Worker graph acyclic/reachable at 98 modules/372 edges;
+Worker build and artifact validation pass; `git diff --check` passes. No live
+provider, credentials, budget, admission, deployment, or experiment changed.
+
 # 2026-11-30 — A164: give the provider-adapter plan envelope one owner
 
 Added `contracts/provider-adapter-plan.json` as the authority for the
