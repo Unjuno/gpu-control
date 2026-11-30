@@ -88,6 +88,10 @@ jobs:
           gateway/tests/test_local_backend.py
           gateway/tests/test_http_auth.py
           gateway/tests/test_readiness.py
+          gateway/tests/test_health.py
+          gateway/tests/test_client_ip.py
+          gateway/tests/test_registry.py
+          gateway/tests/test_extensions.py
           gateway/tests/test_test_module_contracts.py
           gateway/tests/test_configuration_ownership.py
           gateway/tests/test_capacity_event_state.py
