@@ -9113,3 +9113,23 @@ skipped); compileall and `git diff --check` pass. The existing Gateway CI
 already selects every migrated behavior suite and compatibility suite. No
 provider calls, credentials, budgets, admission, deployment, or experiment
 state changed. See ADR 0133.
+
+# 2026-12-01 — A251: give Gateway public-key maps one parser
+
+Extracted the repeated JSON/PEM/Ed25519 validation for provider-evidence,
+candidate-receipt, paid-authorization, and credit-authorization public-key
+maps into `public_key_config.load_ed25519_public_key_map`. Each `Settings`
+property still supplies its own key-ID grammar and purpose-specific error
+label. The common owner enforces the 16-key map limit, 8192-character PEM
+limit, ASCII PEM encoding, and Ed25519 public-key type. Added tests for all
+four settings bindings, malformed JSON/object input, count/entry bounds,
+wrong key-ID namespace, invalid PEM and wrong key algorithm, plus a structural
+guard against reintroducing per-property parsers. Added the suite to Gateway
+CI; issuer rules, key namespaces, private-key verification, and authorization
+semantics did not change.
+
+Validation: focused configuration and authorization suites pass (108 tests
+before the final structural guard); full Gateway and package-boundary suites
+pass (647 passed, 26 skipped); Gateway graph is acyclic at 67 modules / 193
+edges; compileall and `git diff --check` pass. No provider calls, credentials,
+budgets, admission, deployment, or experiment state changed. See ADR 0134.

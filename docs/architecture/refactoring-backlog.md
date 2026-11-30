@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A251 — Give Gateway public-key maps one parser:** unify the repeated
+  Ed25519 key-map JSON/PEM validation while retaining separate purpose-specific
+  key-ID grammars and trust domains. A focused suite now guards validation
+  cases and single ownership in Gateway CI. Gateway suite: 647 passed, 26
+  skipped; graph: 67 modules / 193 edges, acyclic. See ADR 0134 and A251
+  progress.
+
 - **A250 — Keep provider behavior tests on the canonical runtime namespace:**
   Gateway behavior suites now import the Sites-owned provider runtime directly;
   only the isolated compatibility suite exercises the legacy aliases. It
@@ -2003,6 +2010,9 @@ acceptance.
 - **Done when:** every runtime setting has one owner and test; no undocumented
   magic fallback or stale configuration can advertise an unavailable route;
   architecture checks reject raw callback-setting reads in route modules.
+- **Current partial:** A251 gives the four Ed25519 public-key maps one bounded
+  parser while preserving their purpose-specific key-ID grammars. Broader
+  setting inventory and environment-consumer enforcement remain open.
 
 ### A12. Add architecture checks only after rules have an owner
 

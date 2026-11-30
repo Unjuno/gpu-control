@@ -10,9 +10,9 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-01):** at PR #72 A249 source, the reusable
+**Runtime graph snapshot (2026-12-01):** at PR #72 A251 source, the reusable
 Python core graph contains 53 implementation modules and 203 explicit runtime
-import edges; the Gateway graph contains 66 modules and 192 edges; and the
+import edges; the Gateway graph contains 67 modules and 193 edges; and the
 Sites Worker graph contains 110 modules and 409 edges.
 All three graphs are acyclic under their respective static guards, and all 110
 Worker modules are reachable from `worker/index.js`. The Gateway separates
@@ -28,7 +28,9 @@ OAuth grants, and external OIDC/JWKS/browser PKCE trust are separate service
 owners, sharing one opaque-token digest contract; browser cookie names have
 one authority (ADR 0130, ADR 0132). Provider behavior suites exercise the
 canonical Sites runtime, with legacy module paths isolated to compatibility
-coverage (ADR 0133). The Gateway also contains
+coverage (ADR 0133). `public_key_config.py` owns bounded Ed25519 public-key
+map parsing for four purpose-specific settings (ADR 0134). The Gateway also
+contains
 `Worker.tick()` lifecycle stages, provider-evidence collection, RunPod account
 lease orchestration, and artifact lifecycle. The signed Sites HTTP adapter has
 its own router (ADR 0121), separate from delegation signature and authorization
@@ -52,7 +54,8 @@ policy. The local browser tool and approval endpoints have one HTTP adapter
 [ADR 0125](decisions/0125-gateway-scope-catalog.md), and
 [ADR 0130](../decisions/0130-separate-gateway-owner-auth-from-oauth.md), and
 [ADR 0132](../decisions/0132-gateway-external-oidc-owner.md), and
-[ADR 0133](../decisions/0133-gateway-provider-runtime-test-imports.md).
+[ADR 0133](../decisions/0133-gateway-provider-runtime-test-imports.md), and
+[ADR 0134](../decisions/0134-gateway-public-key-config-owner.md).
 The Sites Worker
 separates experiment tool dispatch from transport composition and delegated
 prepare/submit from status/cancel/artifact routing, and owns Modal GPU
