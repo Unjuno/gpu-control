@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any, Callable, Mapping, Protocol
 
 from ..execution import ApprovedExecutionPlan
+from ..object_contracts import require_mapping
 from .runpod_clock import utc_now
 from .runpod_errors import RunPodError
 from .runpod_occupancy import RunPodAccountOccupancyEvidence, build_account_occupancy_evidence
@@ -18,9 +19,9 @@ class RunPodInventoryClient(Protocol):
 
 
 def _list_pods(client: RunPodInventoryClient) -> Mapping[str, Any]:
-    inventory = client.list_pods()
-    if not isinstance(inventory, Mapping):
-        raise RunPodError("RunPod List Pods response must be a JSON object")
+    inventory = require_mapping(
+        client.list_pods(), "RunPod List Pods response", error_type=RunPodError
+    )
     if not isinstance(inventory.get("pods"), list):
         raise RunPodError("RunPod List Pods response is missing pods")
     return inventory

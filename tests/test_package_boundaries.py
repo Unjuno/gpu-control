@@ -266,7 +266,12 @@ def test_runpod_error_consumers_do_not_import_versioned_exception() -> None:
 
 
 def test_runpod_v1_and_v2_use_one_mapping_shape_validator() -> None:
-    for name in ("runpod_v1.py", "runpod_v2.py"):
+    for name in (
+        "runpod_v1.py",
+        "runpod_v2.py",
+        "runpod_inventory_probe.py",
+        "runpod_reconciliation.py",
+    ):
         path = CORE_PACKAGE / "providers" / name
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         local_validators = [
