@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A185 — Enforce one writer per provider D1 journal:** implemented in the
+  Worker architecture guard. RunPod account leases, Modal GPU active leases,
+  and Colab operation journals can be mutated only through their existing
+  lifecycle owners; tests/build verify all 105 modules remain reachable and
+  the graph acyclic. The guard preserves route-specific state machines and
+  does not claim cross-provider behavior equivalence. Exact-head CI is pending.
 - **A184 — Enforce one Colab operation-journal writer:** implemented in
   `scripts/check-worker-architecture.mjs`. Mutating SQL for
   `google_colab_run_operations` may appear only in

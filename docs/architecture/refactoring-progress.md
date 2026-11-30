@@ -1,3 +1,20 @@
+# 2026-11-30 — A185: enforce one writer per provider D1 journal
+
+Generalized the Worker architecture guard to reject journal-table mutations
+outside each provider's existing transition owner: RunPod
+`provider_account_leases` → `provider_account_lease.js`, Modal GPU
+`modal_gpu_active_lease` → `delegated_experiment_lifecycle.js`, and Colab
+`google_colab_run_operations` → `google_colab_operation_store.js`. This keeps
+provider-specific state machines distinct while preventing hidden alternate
+writers from bypassing their fences and compare-and-set rules.
+
+Validation: full Sites suite 285/285; architecture guard passes across 105
+runtime modules; D1 migration replay, Worker build, artifact validation, and
+`git diff --check` pass. No provider, credential, budget, admission,
+deployment, or experiment changed. Source commit
+`4984fef5e6b21d0a9d80923473db332e7f18d7cb` is ready for PR #72; exact-head CI
+is pending.
+
 # 2026-11-30 — A184: enforce the Colab operation-store write boundary
 
 The architecture guard now rejects `INSERT`, `UPDATE`, or `DELETE` statements

@@ -85,6 +85,11 @@ retries and terminal claims ambiguous.
 - Shared owner-visible status and reconciliation:
   `worker/experiment_status.js`, `worker/run_reconciliation.js`, and the
   provider lifecycle modules.
+- Provider journal write authority is explicit in `scripts/check-worker-architecture.mjs`:
+  `provider_account_leases`, `modal_gpu_active_lease`, and
+  `google_colab_run_operations` may be mutated only by their respective
+  lifecycle/store modules. This prevents a second D1 writer from bypassing
+  provider-specific lease fencing or operation compare-and-set rules.
 - Existing adapter tests cover one start under duplicate submit, uncertain
   start without retry, cleanup-pending behavior, and cancellation to confirmed
   cleanup: `modal/test_custom_training_lifecycle.py`.
