@@ -35,11 +35,11 @@ from .runpod_reconciliation import (
 )
 from .runpod_live_gate import require_runpod_live_allocation_enabled
 from .runpod_clock import utc_now
+from .runpod_client import RunPodClient
 from .runpod_errors import RunPodError
 from .runpod_v2 import (
     PublishedImageEvidence,
     RunPodCompletionLaunch,
-    RunPodV2HttpClient,
     translate_pod_status,
 )
 
@@ -59,7 +59,7 @@ class RunPodAdapter:
     Without that transport, EXITED remains rejected.
     """
 
-    client: RunPodV2HttpClient
+    client: RunPodClient
     approved_plan: ApprovedExecutionPlan
     published_image: PublishedImageEvidence
     catalog_pricing: RunPodCatalogPricingEvidence

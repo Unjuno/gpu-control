@@ -68,6 +68,7 @@ from .runpod_v2 import (
     validate_created_pod,
 )
 from .runpod_errors import RunPodError
+from .runpod_client import RunPodClient
 from .runpod_v2_current_adapter import (
     RunPodV2CurrentAdapter,
     RunPodV2CurrentAdapterError,
@@ -93,6 +94,7 @@ __all__ = [
     "RunPodAdapter",
     "RunPodAdapterError",
     "RunPodCatalogPricingEvidence",
+    "RunPodClient",
     "RunPodCurrentPricingEvidence",
     "RunPodPodInventoryEntry",
     "RunPodPodInventoryEvidence",

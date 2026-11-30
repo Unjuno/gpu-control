@@ -265,6 +265,19 @@ def test_runpod_error_consumers_do_not_import_versioned_exception() -> None:
     )
 
 
+def test_shared_runpod_lifecycle_does_not_import_a_concrete_versioned_client() -> None:
+    shared_adapter = CORE_PACKAGE / "providers" / "runpod_adapter.py"
+    tree = ast.parse(shared_adapter.read_text(encoding="utf-8"), filename=str(shared_adapter))
+    violations = [
+        node.module
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        and node.module == "runpod_v2"
+        and any(alias.name == "RunPodV2HttpClient" for alias in node.names)
+    ]
+    assert violations == [], "Shared lifecycle must depend on RunPodClient, not a REST client"
+
+
 def test_workload_payloads_do_not_import_control_plane_packages() -> None:
     violations = []
     for root in WORKLOAD_PAYLOAD_ROOTS:
