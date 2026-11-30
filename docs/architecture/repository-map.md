@@ -29,12 +29,14 @@ owners, sharing one opaque-token digest contract; browser cookie names have
 one authority (ADR 0130, ADR 0132). Provider behavior suites exercise the
 canonical Sites runtime, with legacy module paths isolated to compatibility
 coverage (ADR 0133). `key_config.py` owns bounded Ed25519 public-key map
-parsing for four purpose-specific settings (ADR 0134) and purpose-labelled
-private-key parsing for Gateway signing settings (ADR 0135), plus bounded
-Base64 decoding for Gateway HMAC settings (ADR 0136). Worker cryptographic
-settings are isolated to the normal Worker service (ADR 0137, ADR 0139), and
-process environment reads are restricted to four explicit Gateway owners
-(ADR 0138). The Gateway also contains
+parsing for the provider-evidence and candidate-receipt runtime trust maps
+(ADR 0134), purpose-labelled private-key parsing (ADR 0135), and bounded
+Base64 decoding for Gateway HMAC settings (ADR 0136). PAID/CREDIT verifier
+utilities now receive trust maps through injection; their dormant runtime
+environment settings fail startup (ADR 0140). Worker cryptographic settings
+are isolated to the normal Worker service (ADR 0137, ADR 0139), and process
+environment reads are restricted to four explicit Gateway owners (ADR 0138).
+The Gateway also contains
 `Worker.tick()` lifecycle stages, provider-evidence collection, RunPod account
 lease orchestration, and artifact lifecycle. The signed Sites HTTP adapter has
 its own router (ADR 0121), separate from delegation signature and authorization

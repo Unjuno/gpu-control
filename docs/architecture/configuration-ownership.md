@@ -257,8 +257,10 @@ projected into a bounded workload environment by the execution path.
   these runtime inputs are not deployment settings parsed by
   `Settings.from_env()`. A255 also restricts process-environment access to the
   four explicit Gateway owners and recognizes imported aliases for `os`,
-  `environ`, and `getenv`. This service is not the Sites runtime, and its
-  retirement remains an open external-consumer decision.
+  `environ`, and `getenv`. The PAID/CREDIT envelope verifiers are isolated
+  utilities with injected key maps, not runtime providers; their former env
+  settings are rejected at startup (A257). This service is not the Sites
+  runtime, and its retirement remains an open external-consumer decision.
 - **Local CLI:** `GITHUB_TOKEN` is an optional credential read only by
   `src/gpu_control/source.py` to improve GitHub API rate limits while verifying
   public sources. It does not grant private-repository access or relax the

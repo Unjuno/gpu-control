@@ -9227,3 +9227,18 @@ compileall and `git diff --check` pass. Source `26423e38` is pushed; exact-head
 CI passes at `1102af9f` (CI `46523596155`, Gateway `46523596108`, Project
 bridge `46523596221`). No provider calls, credentials, budgets, admission,
 deployments, or experiment state changed. See ADR 0139.
+
+# 2026-12-01 — A257: reject dormant PAID/CREDIT runtime settings
+
+Removed the PAID and provider-credit issuer, policy-version, and trusted-key
+fields from Gateway `Settings`: the runtime only validated these settings and
+never used them to authorize routes, workers, provider registration, or
+admission. The six former environment names are now held in one denylist;
+`Settings.from_env()` fails with a value-free error if any is configured. The
+pure verifiers and storage/coordinator utilities remain injectable and are
+clearly documented as non-production integration pieces.
+
+Validation: focused configuration/key/PAID/CREDIT suites pass (78 tests); full
+Gateway tests, package-boundary tests, compileall, and `git diff --check` pass.
+Exact-head CI is pending. No provider calls, credentials, budgets, admission,
+deployments, or experiment state changed. See ADR 0140.

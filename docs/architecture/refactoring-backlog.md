@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A257 — Reject dormant Gateway PAID/CREDIT authorization settings:** remove
+  the unconsumed trust-map fields from `Settings`; fail startup when their
+  legacy environment variables are present. Retain the pure PAID/CREDIT
+  verifiers as injected utilities, not runtime capabilities. Focused suites
+  pass (78 tests); full Gateway and exact-head CI are pending. See ADR 0140 and
+  A257 progress.
+
 - **A256 — Put Gateway worker cryptographic keys in one worker-only file:**
   keep Ed25519 private keys and the RunPod account-scope HMAC key in
   `worker-crypto.env`, loaded by the normal worker only. Add the missing HMAC
@@ -67,7 +74,8 @@ acceptance.
   admission, and local subprocess environment owners. This closes the gap where
   only names already present in `Settings.from_env()` were protected. Full
   Gateway and package-boundary suites pass; focused ownership suite: 16 tests.
-  Exact-head CI is pending. See ADR 0138 and A255 progress.
+  Exact-head CI passed at `76f92586` (CI `46523890194`, Gateway
+  `46523891770`, Project bridge `46523889645`). See ADR 0138 and A255 progress.
 
 - **A254 — Isolate Gateway signing keys to the worker environment:** move
   candidate-receipt and provider-evidence private keys out of broad worker
@@ -2053,7 +2061,9 @@ acceptance.
   parser while preserving their purpose-specific key-ID grammars. A252
   centralizes Gateway signing-key PEM/algorithm parsing, and A253 centralizes
   HMAC secret decoding and bounds. A255 guards the set of modules allowed to
-  read the process environment, including imported aliases. Broader setting
+  read the process environment, including imported aliases. A257 removes
+  dormant paid/credit runtime settings and rejects their stale environment
+  variables while retaining the pure verifier utilities. Broader setting
   inventory, per-setting metadata, and deployment-template coverage remain
   open.
 
