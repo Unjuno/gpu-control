@@ -30,6 +30,9 @@ permits the Kaggle token's two documented readers: adapter route-availability
 construction and the separate isolated-subprocess projection. The ownership
 test rejects unlisted readers and missing owners; the adapter packaging test
 continues to reject MAP/owner-profile direct reads outside their domain owner.
+The credential owner scanner recognizes literal `os.environ.get(...)`,
+`environ.get(...)`, literal environment subscripts, direct `os.getenv(...)`,
+`from os import getenv`, and local aliases of `os.environ` or `os.getenv`.
 The MAP profile and security settings belong to
 `modal/map_training_configuration.py`; owner-selected profile settings belong
 to `modal/custom_training_plan.py`. `MAP_IMAGE_SOURCE_SHA` remains a distinct

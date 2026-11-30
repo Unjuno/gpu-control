@@ -5,6 +5,23 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A115: cover common Modal environment access syntax
+
+**Finding:** the Modal owner scanner recognized `.get()` and literal
+`os.environ[...]`, but did not record `os.getenv(...)` or its imported/local
+aliases. A future duplicate credential read could therefore evade the A113
+owner map by changing access syntax.
+
+**Change:** extended static AST discovery for direct and aliased `os.getenv`,
+`from os import getenv`, local `os.environ` aliases, `.get()` reads, and literal
+subscripts. Added one synthetic source test covering each supported form, and
+documented the exact scanner contract in ADR 0039.
+
+**Validation:** the combined offline Modal configuration/adapter-package suite
+passes locally (41 tests). Exact-head CI is pending. No secret values, hosted
+configuration, provider API, admission, budget, deployment, or experiment was
+accessed or changed.
+
 # 2026-11-30 — A114: preserve Modal owner-map consumer compatibility
 
 **Finding:** the first A113 push made every owner value a tuple. The separate

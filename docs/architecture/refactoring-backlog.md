@@ -145,6 +145,10 @@ acceptance.
   implemented. The adapter-package owner guard accepts one string reader or a
   declared reader tuple, and a focused regression checks that only the two
   documented Kaggle token paths are permitted.
+- **A115 — Cover common Modal environment access syntax:** implemented. The
+  configuration-owner scanner now captures direct/imported/aliased `getenv`,
+  aliases of `os.environ`, environment `.get()` calls and literal subscripts so
+  credential owner checks cannot be bypassed by changing access syntax.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot
