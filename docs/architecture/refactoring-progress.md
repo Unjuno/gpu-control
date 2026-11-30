@@ -7914,3 +7914,28 @@ the full Sites suite passes 290/290; the Worker graph is acyclic across 105
 modules and generated contract/registry freshness checks pass. `git diff --check`
 passes. No Google request, credential, admission, deployment or compute was
 used. All nine exact-head CI checks pass on PR head `4341dfa8`.
+
+## 2026-11-30 — A189: serialize Colab execution and preserve untrusted outcomes
+
+**Finding:** a Colab `execute_code` response that arrived but failed receipt
+validation left the operation in `execution_pending`. A later status call could
+therefore issue the same execution again, even though Colab documents that a
+completed execution ID can rerun code. A lost response past the lease is equally
+ambiguous: the execution may have completed, so a replay could run it again.
+Concurrent status callers also lacked a journal claim to prevent two calls from
+racing into `execute_code`.
+
+**Change:** added an owner/run/fingerprint-bound D1 execution lease with
+compare-and-set claim, bounded expiry, and stale-owner fencing. Valid provider
+responses are persisted before lifecycle processing. Untrusted receipts and
+responses lost past the lease are recorded as bounded uncertain outcomes; the
+exact run-owned runtime is cleaned up without replaying user code. ADR 0081
+records this availability-versus-duplicate-execution boundary. The additive
+migration is included in the packaged Site artifact.
+
+**Validation:** focused Colab lifecycle, operation-store, and MCP client tests
+pass 14/14; full Sites tests pass 293/293; D1 migration replay, Worker build,
+packaged artifact validation, and `git diff --check` pass. No live Colab
+request, credential, admission, deployment, or compute was used. Remote CI and
+PR #72 exact-head status are pending publication; independent review is not
+claimed.
