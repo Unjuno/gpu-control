@@ -2,8 +2,13 @@ import { sha256Bytes, sha256Hex as sha256 } from "./sha256.js";
 import { encodeBase64Url } from "./base64url.js";
 import { secureRandomBase64Url, secureRandomHex } from "./secure_random.js";
 import { isValidOwnerId } from "./owner_identity.js";
-import { signGithubAppJwt } from "./github_app_jwt.js";
-import { githubJson } from "./github_json.js";
+import { githubAppJwtConfigured, githubAppSlug as configuredGithubAppSlug } from "./github_app_jwt.js";
+import {
+  createGithubInstallationToken,
+  isValidGithubInstallation,
+  isValidGithubInstallationId,
+  listGithubInstallationRepositories,
+} from "./github_app_installation_api.js";
 import {
   exchangeGithubOAuthCode as exchangeGithubUserOAuthCode,
   githubApiWithUserToken,
@@ -19,9 +24,13 @@ import {
 } from "./github_user_token_vault.js";
 export { githubAppTokenStorageConfigured };
 export { readGithubOAuthIdentity };
+export { createGithubAppJwt } from "./github_app_jwt.js";
+export {
+  createGithubInstallationToken,
+  listGithubInstallationRepositories,
+  verifyGithubInstallation,
+} from "./github_app_installation_api.js";
 
-const API_ORIGIN = "https://api.github.com";
-const API_VERSION = "2022-11-28";
 const INSTALL_STATE_TTL_SECONDS = 600;
 export const GITHUB_APP_SETUP_GUIDE_URL =
   "https://github.com/Unjuno/gpu-control/blob/main/docs/CHATGPT_SETUP.md#connecting-an-owner-selected-github-repository";
@@ -34,14 +43,8 @@ function validSlug(slug) {
   return typeof slug === "string" && /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(slug);
 }
 
-function validInstallationId(value) {
-  return typeof value === "string" && /^[1-9][0-9]{0,19}$/.test(value);
-}
-
 export function githubAppConfigured(env) {
-  return typeof env?.GITHUB_APP_ID === "string" && /^[1-9][0-9]{0,19}$/.test(env.GITHUB_APP_ID) &&
-    validSlug(env.GITHUB_APP_SLUG) && typeof env.GITHUB_APP_PRIVATE_KEY === "string" &&
-    env.GITHUB_APP_PRIVATE_KEY.length > 0;
+  return githubAppJwtConfigured(env);
 }
 
 export function githubAppOAuthConfigured(env) {
@@ -56,16 +59,11 @@ export function githubAppOAuthClientSettings(env) {
 
 /** Return the public app slug only after the full app identity is valid. */
 export function githubAppSlug(env) {
-  return githubAppConfigured(env) ? env.GITHUB_APP_SLUG : null;
+  return configuredGithubAppSlug(env);
 }
 
 export function githubAppOwnerConnectionConfigured(env) {
   return githubAppOAuthConfigured(env) && githubAppTokenStorageConfigured(env);
-}
-
-export async function createGithubAppJwt(env, now = Math.floor(Date.now() / 1000)) {
-  if (!githubAppConfigured(env) || !Number.isSafeInteger(now)) throw new Error("GITHUB_APP_NOT_CONFIGURED");
-  return signGithubAppJwt(env.GITHUB_APP_ID, env.GITHUB_APP_PRIVATE_KEY, now);
 }
 
 export async function exchangeGithubOAuthCode(env, code, codeVerifier, options = {}) {
@@ -91,27 +89,14 @@ export async function createGithubInstallationUrl(db, owner, appSlug, now = Math
   return { authorization_url: url.toString(), expires_at: now + INSTALL_STATE_TTL_SECONDS };
 }
 
-function validInstallation(value, expectedId) {
-  return value && typeof value === "object" && String(value.id) === expectedId &&
-    value.suspended_at == null && value.repository_selection === "selected" &&
-    typeof value.account?.login === "string" && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}[A-Za-z0-9])?$/.test(value.account.login) &&
-    validReadOnlyPermissions(value.permissions);
-}
-
-function validReadOnlyPermissions(value) {
-  return value && typeof value === "object" && !Array.isArray(value) &&
-    Object.keys(value).sort().join(",") === "contents,metadata" &&
-    value.contents === "read" && value.metadata === "read";
-}
-
 export async function beginGithubInstallationOAuth(db, state, installationId, installation,
   env, now = Math.floor(Date.now() / 1000)) {
   const oauth = githubAppOAuthClientSettings(env);
-  if (typeof state !== "string" || !/^[a-f0-9]{64}$/.test(state) || !validInstallationId(installationId) ||
+  if (typeof state !== "string" || !/^[a-f0-9]{64}$/.test(state) || !isValidGithubInstallationId(installationId) ||
       !oauth || !Number.isSafeInteger(now)) {
     throw new Error("GITHUB_CONNECTION_INVALID");
   }
-  if (!validInstallation(installation, installationId)) throw new Error("GITHUB_INSTALLATION_SCOPE_INVALID");
+  if (!isValidGithubInstallation(installation, installationId)) throw new Error("GITHUB_INSTALLATION_SCOPE_INVALID");
   const stateHash = await sha256(state);
   const oauthState = secureRandomHex(32);
   const verifier = secureRandomBase64Url(32);
@@ -179,7 +164,7 @@ export async function completeGithubInstallationOAuth(env, db, oauthState, token
     .bind(stateHash).first();
   if (!intent || intent.expires_at <= now) throw new Error("GITHUB_INSTALLATION_STATE_EXPIRED");
   if (intent.consumed_at !== null) throw new Error("GITHUB_INSTALLATION_STATE_REPLAYED");
-  if (!validInstallationId(intent.pending_installation_id)) throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
+  if (!isValidGithubInstallationId(intent.pending_installation_id)) throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
   const identity = await readGithubOAuthIdentity(tokens.access_token, fetchImpl);
   const authorizedRepositories = [];
   let totalCount = null;
@@ -278,91 +263,6 @@ export async function disconnectGithubApp(db, owner) {
   if (!isValidOwnerId(owner)) throw new Error("GITHUB_CONNECTION_INVALID");
   await db.prepare(`DELETE FROM github_app_installations WHERE owner_id=?`).bind(owner).run();
   return { connected: false, disconnected: true };
-}
-
-async function appRequest(env, path, { method = "GET", body, fetchImpl = fetch, now } = {}) {
-  if (!path.startsWith("/app/") || path.includes("..")) throw new Error("GITHUB_APP_API_FAILED");
-  const jwt = await createGithubAppJwt(env, now);
-  let response;
-  try {
-    response = await fetchImpl(`${API_ORIGIN}${path}`, { method, redirect: "error",
-      headers: { accept: "application/vnd.github+json", authorization: `Bearer ${jwt}`,
-        "x-github-api-version": API_VERSION, ...(body ? { "content-type": "application/json" } : {}) },
-      ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(5_000) });
-  } catch {
-    throw new Error("GITHUB_APP_API_FAILED");
-  }
-  return githubJson(response);
-}
-
-export async function verifyGithubInstallation(env, installationId, options = {}) {
-  if (!validInstallationId(installationId)) throw new Error("GITHUB_CONNECTION_INVALID");
-  const result = await appRequest(env, `/app/installations/${installationId}`, options);
-  if (!validInstallation(result, installationId)) throw new Error("GITHUB_INSTALLATION_SCOPE_INVALID");
-  return { id: String(result.id), account: { login: result.account.login },
-    repository_selection: result.repository_selection, permissions: result.permissions,
-    suspended_at: result.suspended_at ?? null };
-}
-
-export async function createGithubInstallationToken(env, installationId, repository, options = {}) {
-  if (!validInstallationId(installationId) || typeof repository !== "string" ||
-      !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9_.-]{1,100}$/.test(repository)) {
-    throw new Error("GITHUB_CONNECTION_INVALID");
-  }
-  const result = await appRequest(env, `/app/installations/${installationId}/access_tokens`, {
-    ...options, method: "POST", body: { repositories: [repository.split("/")[1]],
-      permissions: { contents: "read", metadata: "read" } },
-  });
-  const expires = Date.parse(result?.expires_at);
-  if (typeof result?.token !== "string" || result.token.length > 512 ||
-      !Number.isFinite(expires) || expires <= Date.now() ||
-      !validReadOnlyPermissions(result.permissions) ||
-      !Array.isArray(result.repositories) || result.repositories.length !== 1 ||
-      result.repositories[0]?.full_name?.toLowerCase() !== repository.toLowerCase()) {
-    throw new Error("GITHUB_INSTALLATION_TOKEN_SCOPE_INVALID");
-  }
-  return { token: result.token, expires_at: Math.floor(expires / 1000) };
-}
-
-export async function listGithubInstallationRepositories(env, installationId, options = {}) {
-  if (!validInstallationId(installationId)) throw new Error("GITHUB_CONNECTION_INVALID");
-  const minted = await appRequest(env, `/app/installations/${installationId}/access_tokens`, {
-    ...options, method: "POST", body: { permissions: { contents: "read", metadata: "read" } },
-  });
-  const tokenExpires = Date.parse(minted?.expires_at);
-  if (typeof minted?.token !== "string" || minted.token.length > 512 ||
-      !Number.isFinite(tokenExpires) || tokenExpires <= Date.now() ||
-      !validReadOnlyPermissions(minted.permissions)) {
-    throw new Error("GITHUB_INSTALLATION_TOKEN_SCOPE_INVALID");
-  }
-  const repos = [];
-  for (let page = 1; page <= 20; page += 1) {
-    const url = new URL(`${API_ORIGIN}/installation/repositories`);
-    url.searchParams.set("per_page", "25");
-    url.searchParams.set("page", String(page));
-    let response;
-    try {
-      response = await (options.fetchImpl || fetch)(url, { method: "GET", redirect: "error",
-        headers: { accept: "application/vnd.github+json", authorization: `Bearer ${minted.token}`,
-          "x-github-api-version": API_VERSION }, signal: AbortSignal.timeout(5_000) });
-    } catch { throw new Error("GITHUB_APP_API_FAILED"); }
-    const result = await githubJson(response);
-    if (!Array.isArray(result?.repositories) || result.repositories.length > 25 ||
-        !Number.isSafeInteger(result.total_count) || result.total_count > 500) {
-      throw new Error("GITHUB_APP_API_RESPONSE_INVALID");
-    }
-    for (const repo of result.repositories) {
-      if (!Number.isSafeInteger(repo?.id) || repo.id < 1 ||
-          typeof repo?.full_name !== "string" || !/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(repo.full_name) ||
-          typeof repo.private !== "boolean" || typeof repo.default_branch !== "string") {
-        throw new Error("GITHUB_APP_API_RESPONSE_INVALID");
-      }
-      repos.push({ id: String(repo.id), repository: repo.full_name.toLowerCase(), private: repo.private,
-        default_branch: repo.default_branch });
-    }
-    if (repos.length >= result.total_count || result.repositories.length === 0) break;
-  }
-  return repos;
 }
 
 export async function listOwnedGithubRepositories(env, db, owner, options = {}) {

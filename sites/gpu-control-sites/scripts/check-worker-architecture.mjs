@@ -89,7 +89,7 @@ assert.doesNotMatch(readFileSync(sharedInputBoundary, "utf8"),
 const workerConfigurationOwners = new Map([
   ["GPU_CONTROL_ALLOWED_USER_IDS", "mcp_request_auth.js"],
   ...["GITHUB_APP_ID", "GITHUB_APP_SLUG", "GITHUB_APP_PRIVATE_KEY"]
-    .map((name) => [name, "github_app_connection.js"]),
+    .map((name) => [name, "github_app_jwt.js"]),
   ["GITHUB_APP_TOKEN_ENCRYPTION_KEY", "github_user_token_vault.js"],
   ...["GITHUB_APP_CLIENT_ID", "GITHUB_APP_CLIENT_SECRET", "GITHUB_APP_OAUTH_CALLBACK_URL"]
     .map((name) => [name, "github_user_oauth.js"]),

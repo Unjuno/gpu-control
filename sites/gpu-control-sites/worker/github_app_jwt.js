@@ -44,6 +44,24 @@ function pemBytes(pem) {
   return der(0x30, concat(Uint8Array.of(0x02, 0x01, 0x00), algorithm, der(0x04, keyBytes)));
 }
 
+export function githubAppJwtConfigured(env) {
+  return typeof env?.GITHUB_APP_ID === "string" && /^[1-9][0-9]{0,19}$/.test(env.GITHUB_APP_ID) &&
+    typeof env?.GITHUB_APP_SLUG === "string" &&
+    /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(env.GITHUB_APP_SLUG) &&
+    typeof env?.GITHUB_APP_PRIVATE_KEY === "string" && env.GITHUB_APP_PRIVATE_KEY.length > 0;
+}
+
+export function githubAppSlug(env) {
+  return githubAppJwtConfigured(env) ? env.GITHUB_APP_SLUG : null;
+}
+
+export async function createGithubAppJwt(env, now = Math.floor(Date.now() / 1000)) {
+  if (!githubAppJwtConfigured(env) || !Number.isSafeInteger(now)) {
+    throw new Error("GITHUB_APP_NOT_CONFIGURED");
+  }
+  return signGithubAppJwt(env.GITHUB_APP_ID, env.GITHUB_APP_PRIVATE_KEY, now);
+}
+
 export async function signGithubAppJwt(appId, privateKey, now) {
   const header = encodeBase64Url(utf8(JSON.stringify({ alg: "RS256", typ: "JWT" })));
   const payload = encodeBase64Url(utf8(JSON.stringify({ iss: appId, iat: now - 60, exp: now + 540 })));
