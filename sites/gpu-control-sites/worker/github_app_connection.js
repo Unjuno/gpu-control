@@ -1,8 +1,14 @@
 import { sha256Bytes, sha256Hex as sha256 } from "./sha256.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
-import { decodeBase64Url, encodeBase64Url } from "./base64url.js";
-import { secureRandomBase64Url, secureRandomBytes, secureRandomHex } from "./secure_random.js";
+import { encodeBase64Url } from "./base64url.js";
+import { secureRandomBase64Url, secureRandomHex } from "./secure_random.js";
 import { isValidOwnerId } from "./owner_identity.js";
+import {
+  githubTokenStorageConfigured as githubAppTokenStorageConfigured,
+  openGithubUserToken,
+  sealGithubUserToken,
+} from "./github_user_token_vault.js";
+export { githubAppTokenStorageConfigured };
 
 const API_ORIGIN = "https://api.github.com";
 const API_VERSION = "2022-11-28";
@@ -92,11 +98,6 @@ export function githubAppSlug(env) {
   return githubAppConfigured(env) ? env.GITHUB_APP_SLUG : null;
 }
 
-export function githubAppTokenStorageConfigured(env) {
-  try { return fromBase64Url(env?.GITHUB_APP_TOKEN_ENCRYPTION_KEY, "invalid").length === 32; }
-  catch { return false; }
-}
-
 export function githubAppOwnerConnectionConfigured(env) {
   return githubAppOAuthConfigured(env) && githubAppTokenStorageConfigured(env);
 }
@@ -115,48 +116,6 @@ export async function createGithubAppJwt(env, now = Math.floor(Date.now() / 1000
   }
   const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, utf8(unsigned));
   return `${unsigned}.${encodeBase64Url(new Uint8Array(signature))}`;
-}
-
-function fromBase64Url(value, errorCode) {
-  try { return decodeBase64Url(value); }
-  catch { throw new Error(errorCode); }
-}
-
-function githubTokenAad(owner, githubUserId, tokenType) {
-  if (!isValidOwnerId(owner) || !/^[1-9][0-9]{0,19}$/.test(githubUserId || "") ||
-      !["access", "refresh"].includes(tokenType)) throw new Error("GITHUB_CREDENTIAL_UNAVAILABLE");
-  return utf8(`gpu-control:github-user-token:v1:${owner}:${githubUserId}:${tokenType}`);
-}
-
-async function githubTokenKey(env) {
-  const bytes = fromBase64Url(env?.GITHUB_APP_TOKEN_ENCRYPTION_KEY, "GITHUB_CREDENTIAL_UNAVAILABLE");
-  if (bytes.length !== 32) throw new Error("GITHUB_CREDENTIAL_UNAVAILABLE");
-  return crypto.subtle.importKey("raw", bytes, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
-}
-
-async function sealGithubUserToken(env, owner, githubUserId, tokenType, token) {
-  if (typeof token !== "string" || token.length < 8 || token.length > 4096 || /\s/.test(token)) {
-    throw new Error("GITHUB_USER_AUTHORIZATION_INVALID");
-  }
-  const key = await githubTokenKey(env);
-  const iv = secureRandomBytes(12);
-  const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv,
-    additionalData: githubTokenAad(owner, githubUserId, tokenType), tagLength: 128 }, key, utf8(token));
-  return { iv: encodeBase64Url(iv), ciphertext: encodeBase64Url(new Uint8Array(ciphertext)) };
-}
-
-async function openGithubUserToken(env, owner, githubUserId, tokenType, row) {
-  const key = await githubTokenKey(env);
-  const iv = fromBase64Url(row?.[`${tokenType}_token_iv`], "GITHUB_CREDENTIAL_UNAVAILABLE");
-  const ciphertext = fromBase64Url(row?.[`${tokenType}_token_ciphertext`], "GITHUB_CREDENTIAL_UNAVAILABLE");
-  if (iv.length !== 12 || ciphertext.length < 24 || ciphertext.length > 8192) {
-    throw new Error("GITHUB_CREDENTIAL_UNAVAILABLE");
-  }
-  try {
-    const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv,
-      additionalData: githubTokenAad(owner, githubUserId, tokenType), tagLength: 128 }, key, ciphertext);
-    return new TextDecoder("utf-8", { fatal: true }).decode(clear);
-  } catch { throw new Error("GITHUB_CREDENTIAL_UNAVAILABLE"); }
 }
 
 async function pkceChallenge(verifier) {
