@@ -4,10 +4,12 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A190 at `479169c64ae7eb7a9cc76eb6e14114cbc9bde896`. A190 separates artifact
-  capacity probe/CLI tests from systemd unit contract tests without changing
-  runtime behavior. A189 (`4e2873ae8a26ee4f1298a7700bf8ee15a0e0fefc`) journals
-  and single-flights Colab execution, fences stale requests, and turns
+  A191 at `2c73ee89683f0252c64b31f7c598c3259c4bec53`. A191 verifies that a
+  missing RunPod account-lease row stops reconciliation before provider
+  operations. A190 (`479169c64ae7eb7a9cc76eb6e14114cbc9bde896`) separates
+  artifact capacity probe/CLI tests from systemd unit contract tests without
+  changing runtime behavior. A189 (`4e2873ae8a26ee4f1298a7700bf8ee15a0e0fefc`)
+  journals and single-flights Colab execution, fences stale requests, and turns
   ambiguous or untrusted receipts into cleanup-bound uncertain results instead
   of replaying user code. The current Worker graph remains acyclic at 105
   runtime modules. A182 separates GitHub App
@@ -59,10 +61,12 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** A190 exact-head checks all pass at
-  `479169c64ae7eb7a9cc76eb6e14114cbc9bde896`: CI `46414360652`, provider and
-  Gateway contracts `46414360718`, and Project bridge `46414360656`. Its
-  focused deployment/capacity/module-contract suite passes 18/18. A189's full
+- **CI:** A191 exact-head checks all pass at
+  `2c73ee89683f0252c64b31f7c598c3259c4bec53`: CI `46415129073`, provider and
+  Gateway contracts `46415128835`, and Project bridge `46415128911`. Its full
+  Sites suite passes 294/294 locally; focused RunPod lifecycle/MCP error tests
+  pass 19/19. A190's focused deployment/capacity/module-contract suite passes
+  18/18. A189's full
   Sites suite passes 293/293 locally; focused Colab tests pass 14/14, and D1
   migration replay, Worker build, artifact validation, and `git diff --check`
   pass. A178 source and its separate documentation commit passed all nine
@@ -97,8 +101,8 @@
   suite could not be collected locally because `jwt` and `pydantic` are absent;
   its exact-head Gateway CI job passed. Worker build, artifact validation, and
   `git diff --check` pass.
-- **Review:** latest GitHub read at A190 shows PR #72 open at
-  `479169c64ae7eb7a9cc76eb6e14114cbc9bde896`, no submitted reviews or requested
+- **Review:** latest GitHub read at A191 shows PR #72 open at
+  `2c73ee89683f0252c64b31f7c598c3259c4bec53`, no submitted reviews or requested
   reviewers, and `REVIEW_REQUIRED`.
   The Codex Security diff-scan launcher
   could not bind to this worktree (`Review changes requires a non-bare Git

@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A191 — Prove RunPod lease-loss behavior is fail-closed:** when an
+  unfinished run still exists but its account lease journal row is gone,
+  status returns the stable `RUNPOD_ACCOUNT_LEASE_MISSING` error without
+  querying, cancelling, or reallocating provider work. The D1 run remains
+  unchanged because missing lease evidence cannot safely be reconstructed.
+  SQLite-backed regression coverage and all nine exact-head PR checks pass at
+  `2c73ee8`.
 - **A190 — Isolate Gateway artifact-capacity test contracts:** split filesystem
   capacity probing, CLI event, and schema tests out of the systemd deployment
   unit module. CI invokes the new domain-focused module explicitly; the existing
@@ -1220,6 +1227,11 @@ acceptance.
   and ambiguous-submit TTL terminalization, then prove recovery releases the
   same lease without repeating provider cancellation or creating another job.
   Missing lease records and live provider behavior remain separate open cases.
+- **A191:** a SQLite-backed lifecycle test now deletes the RunPod account lease
+  while preserving the active D1 run and job ID. It verifies that status
+  returns `RUNPOD_ACCOUNT_LEASE_MISSING`, makes no provider read or cleanup call,
+  allocates no replacement job, and does not rewrite the run. Manual
+  reconciliation after actual journal loss remains necessary.
 
 ### A4. Retire or isolate the legacy Gateway service without losing its real callers
 
