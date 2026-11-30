@@ -28,8 +28,8 @@ SETTING_OWNERS = {
     "OWNER_TRAINING_MAX_COST_MICROUSD": "custom_training_plan.py",
     "OWNER_TRAINING_MONTHLY_MICROUSD": "custom_training_plan.py",
     # Adapter credential boundary. Kaggle is also projected to its isolated CLI.
-    "PROVIDER_ADAPTER_KEY_ID": "provider_adapter.py",
-    "PROVIDER_ADAPTER_HMAC_KEY_B64": "provider_adapter.py",
+    "PROVIDER_ADAPTER_KEY_ID": "provider_adapter_auth.py",
+    "PROVIDER_ADAPTER_HMAC_KEY_B64": "provider_adapter_auth.py",
     # One read decides route availability; the second projects only the token
     # into the isolated Kaggle submission subprocess.
     "KAGGLE_API_TOKEN": ("provider_adapter.py", "provider_runtime/kaggle_backend.py"),

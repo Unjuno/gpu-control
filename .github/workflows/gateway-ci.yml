@@ -34,6 +34,7 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}/gateway:${{ github.workspace }}/sites/gpu-control-sites/modal:${{ github.workspace }}/src
         run: >-
           python -m pytest --noconftest -q
+          sites/gpu-control-sites/modal/test_provider_adapter_auth.py
           sites/gpu-control-sites/modal/test_provider_runtime.py
           sites/gpu-control-sites/modal/test_provider_adapter_packaging.py
           sites/gpu-control-sites/modal/test_provider_adapter_core.py

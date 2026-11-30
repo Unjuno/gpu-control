@@ -7,10 +7,7 @@ commands, images, or credentials.
 from __future__ import annotations
 
 import asyncio
-import base64
-import binascii
 import hashlib
-import hmac
 import json
 import os
 import re
@@ -28,20 +25,15 @@ from custom_training_plan import (
 )
 from custom_training_tool_args import uses_custom_training_lane
 from map_training_configuration import map_training_adapter_environment
+from provider_adapter_auth import MAX_BODY_BYTES, authenticate_delegation
 
 
 APP_NAME = OWNER_TRAINING_PROVIDER_RESOURCE_ID.split("/", 1)[0]
 SOURCE_SHA = "44a1b806160ab5bc721a370d034a6dfcb28f27a8"
-MAX_BODY_BYTES = 64 * 1024
-MAX_CLOCK_SKEW_SECONDS = 60
-MAX_LIFETIME_SECONDS = 120
 ADAPTER_ENVIRONMENT = {
     **map_training_adapter_environment(os.environ),
     **owner_training_adapter_environment(os.environ),
 }
-TOOLS = re.compile(r"^(?:experiment_(?:capabilities|prepare|submit|status|result|artifact|cancel|list)|runpod_queue_request|training_(?:submit|status|cancel|checkpoint|artifact))$")
-OWNER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$")
-NONCE = re.compile(r"^[0-9a-f]{32}$")
 RUNPOD_ENDPOINT_ID = "wwlos460xbfw5q"
 
 REPOSITORY_ROOT = next(
@@ -99,48 +91,8 @@ def _error(code: str, status: int) -> JSONResponse:
     return JSONResponse({"code": code}, status_code=status)
 
 
-def _auth_key() -> tuple[str, bytes]:
-    key_id = os.environ.get("PROVIDER_ADAPTER_KEY_ID", "")
-    encoded = os.environ.get("PROVIDER_ADAPTER_HMAC_KEY_B64", "")
-    if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", key_id) is None:
-        raise RuntimeError("adapter auth is not configured")
-    try:
-        key = base64.b64decode(encoded, validate=True)
-    except (ValueError, binascii.Error) as exc:
-        raise RuntimeError("adapter auth is not configured") from exc
-    if not 32 <= len(key) <= 4096:
-        raise RuntimeError("adapter auth is not configured")
-    return key_id, key
-
-
 def _verify(raw: bytes, signature: str | None, expected_tool: str) -> tuple[str, str, dict[str, Any]]:
-    if not raw or len(raw) > MAX_BODY_BYTES or not isinstance(signature, str) or re.fullmatch(r"[0-9a-f]{64}", signature) is None:
-        raise ValueError("invalid_delegation")
-    try:
-        payload = json.loads(raw)
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ValueError("invalid_delegation") from exc
-    if not isinstance(payload, dict) or canonical_json_bytes(payload) != raw or set(payload) != {
-        "version", "key_id", "owner", "tool", "arguments", "nonce", "issued_at", "expires_at"
-    }:
-        raise ValueError("invalid_delegation")
-    key_id, key = _auth_key()
-    if payload["version"] != 1 or payload["key_id"] != key_id or not hmac.compare_digest(
-            hmac.new(key, raw, hashlib.sha256).hexdigest(), signature):
-        raise PermissionError("invalid_delegation")
-    owner, tool, arguments = payload["owner"], payload["tool"], payload["arguments"]
-    nonce, issued, expires = payload["nonce"], payload["issued_at"], payload["expires_at"]
-    now = int(time.time())
-    if (not isinstance(owner, str) or OWNER.fullmatch(owner) is None or
-            not isinstance(tool, str) or TOOLS.fullmatch(tool) is None or tool != expected_tool or
-            not isinstance(arguments, dict) or not isinstance(nonce, str) or NONCE.fullmatch(nonce) is None or
-            type(issued) is not int or type(expires) is not int or issued > now + MAX_CLOCK_SKEW_SECONDS or
-            expires < now or expires <= issued or expires - issued > MAX_LIFETIME_SECONDS or
-            issued < now - MAX_LIFETIME_SECONDS - MAX_CLOCK_SKEW_SECONDS):
-        raise ValueError("invalid_delegation")
-    if not nonce_store.put(nonce, expires, skip_if_exists=True):
-        raise FileExistsError("delegation_replayed")
-    return owner, tool, arguments
+    return authenticate_delegation(raw, signature, expected_tool, nonce_store)
 
 
 def _service():
