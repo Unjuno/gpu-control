@@ -17,8 +17,7 @@ from .oauth_schema import (
     oauth_admin, oauth_bootstrap, oauth_clients, oauth_codes, oauth_login_budget,
     oauth_login_guard, oauth_login_source_buckets, oauth_sessions, oauth_tokens,
 )
-
-LOCAL_SCOPES = ("experiments:read", "experiments:run", "experiments:cancel", "offline_access")
+from .scopes import EXPERIMENTS_READ, LOCAL_OAUTH_SCOPES, OFFLINE_ACCESS
 
 LOGIN_SOURCE_ATTEMPTS = 5
 LOGIN_SOURCE_WINDOW_SECONDS = 300
@@ -306,8 +305,8 @@ class LocalOAuth:
         return dict(row)
 
     def _scope(self, value: str | None) -> str:
-        requested = [x for x in (value or "experiments:read").split() if x]
-        if not requested or any(x not in LOCAL_SCOPES for x in requested):
+        requested = [x for x in (value or EXPERIMENTS_READ).split() if x]
+        if not requested or any(x not in LOCAL_OAUTH_SCOPES for x in requested):
             raise GatewayError("invalid_scope", "Unsupported OAuth scope", 400)
         return " ".join(dict.fromkeys(requested))
 
@@ -386,7 +385,7 @@ class LocalOAuth:
         access = "ga_" + secrets.token_urlsafe(32)
         tokens = [(access, "access", now + 3600)]
         value = {"access_token": access, "token_type": "Bearer", "expires_in": 3600, "scope": scope}
-        if "offline_access" in scope.split():
+        if OFFLINE_ACCESS in scope.split():
             refresh = "gr_" + secrets.token_urlsafe(40)
             tokens.append((refresh, "refresh", now + 30 * 86400))
             value["refresh_token"] = refresh
@@ -551,5 +550,5 @@ class LocalOAuth:
             "grant_types_supported": ["authorization_code", "refresh_token"],
             "token_endpoint_auth_methods_supported": ["none"],
             "code_challenge_methods_supported": ["S256"],
-            "scopes_supported": list(LOCAL_SCOPES),
+            "scopes_supported": list(LOCAL_OAUTH_SCOPES),
         }

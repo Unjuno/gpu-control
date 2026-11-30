@@ -15,6 +15,7 @@ from gpu_control.canonical_json import sha256_digest
 from .config import Settings
 from .workload_config import Workload
 from .errors import GatewayError
+from .scopes import EXPERIMENTS_CANCEL, EXPERIMENTS_READ, EXPERIMENTS_RUN
 from .store import Store, control, runs
 from .registry import (candidate_plan_authorization_kind,
                        default_artifact_registry, default_registry)
@@ -78,7 +79,7 @@ class ExperimentService:
         self.artifact_registry = default_artifact_registry()
 
     def integrations(self, principal: Principal) -> dict:
-        principal.require("experiments:read")
+        principal.require(EXPERIMENTS_READ)
         return {"providers": [{"id": entry.name, "enabled": bool(entry.enabled(self.settings)),
                                "execution": entry.execution, "note": entry.note}
                               for entry in self.registry.values()],
@@ -133,7 +134,7 @@ class ExperimentService:
         return public
 
     def prepare(self, principal: Principal, request: Prepare) -> dict:
-        principal.require("experiments:run")
+        principal.require(EXPERIMENTS_RUN)
         w = self.workloads.get(request.workload)
         if w is None or w.provider not in self.registry:
             raise GatewayError("unknown_workload", "Use an operator-registered workload")
@@ -185,7 +186,7 @@ class ExperimentService:
         already-persisted run instead of selecting a new resource or failing before
         the idempotency record is consulted.
         """
-        principal.require("experiments:run")
+        principal.require(EXPERIMENTS_RUN)
         if not isinstance(request_payload, dict):
             raise GatewayError("invalid_request", "Prepare request is invalid")
         key = request_payload.get("idempotency_key")
@@ -233,7 +234,7 @@ class ExperimentService:
     def prepare_bound_gpu(self, principal: Principal, plan: PlanV2,
                           idempotency_key: str, request_hash: str | None = None) -> dict:
         """Persist an exact selected GPU plan after one last evidence check."""
-        principal.require("experiments:run")
+        principal.require(EXPERIMENTS_RUN)
         if not isinstance(plan, PlanV2) or plan.selection_binding is None:
             raise GatewayError("invalid_plan", "A candidate-bound GPU plan is required")
         workload = self.workloads.get(plan.workload)
@@ -318,7 +319,7 @@ class ExperimentService:
     def prepare_local(self, principal: Principal, plan: PlanV2, idempotency_key: str,
                       policy: dict, decision, request_hash: str | None = None) -> dict:
         """Persist an operator-preauthorized local plan as distinct from Web approval."""
-        principal.require("experiments:run")
+        principal.require(EXPERIMENTS_RUN)
         workload = self.workloads.get(plan.workload)
         if workload is None or workload.provider != "local_cpu":
             raise GatewayError("unknown_workload", "Use an operator-registered local CPU workload")
@@ -363,7 +364,7 @@ class ExperimentService:
         return self._public_run(self.owned(principal, run_id))
 
     def approve(self, principal: Principal, run_id: str, fingerprint: str) -> dict:
-        principal.require("experiments:run")
+        principal.require(EXPERIMENTS_RUN)
         if not principal.browser:
             raise GatewayError("browser_approval_required", "Approve the exact plan in the authenticated Web UI", 403)
         with self.store.transaction() as connection:
@@ -379,7 +380,7 @@ class ExperimentService:
         return self._public_run(self.owned(principal, run_id))
 
     def submit(self, principal: Principal, run_id: str) -> dict:
-        principal.require("experiments:run")
+        principal.require(EXPERIMENTS_RUN)
         with self.store.transaction() as connection:
             admission = self.store.lock_control(connection)
             row = connection.execute(select(runs).where(runs.c.id == run_id, runs.c.owner == principal.owner)).mappings().first()
@@ -457,7 +458,7 @@ class ExperimentService:
         return self._public_run(self.owned(principal, run_id))
 
     def cancel(self, principal: Principal, run_id: str) -> dict:
-        principal.require("experiments:cancel")
+        principal.require(EXPERIMENTS_CANCEL)
         with self.store.transaction() as connection:
             self.store.lock_control(connection)
             row = connection.execute(select(runs).where(runs.c.id == run_id, runs.c.owner == principal.owner)).mappings().first()
@@ -493,11 +494,11 @@ class ExperimentService:
         return bool(registration is not None and registration.supports_cancellation)
 
     def get(self, principal: Principal, run_id: str) -> dict:
-        principal.require("experiments:read")
+        principal.require(EXPERIMENTS_READ)
         return self._public_run(self.owned(principal, run_id))
 
     def list(self, principal: Principal) -> dict:
-        principal.require("experiments:read")
+        principal.require(EXPERIMENTS_READ)
         with self.store.engine.connect() as connection:
             rows = connection.execute(select(runs).where(runs.c.owner == principal.owner).order_by(runs.c.created_at.desc(), runs.c.id).limit(50)).mappings()
             heartbeat = connection.execute(select(control.c.worker_seen_at).where(control.c.id == 1)).scalar_one()

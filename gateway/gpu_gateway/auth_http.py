@@ -8,9 +8,10 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from .auth import Auth, SCOPES, SESSION
+from .auth import Auth, SESSION
 from .client_ip import resolve_login_source
 from .errors import GatewayError
+from .scopes import GATEWAY_SCOPES, SCOPE_DESCRIPTIONS
 
 
 def create_auth_router(settings, auth: Auth | None, *, ready, inputs) -> APIRouter:
@@ -21,7 +22,7 @@ def create_auth_router(settings, auth: Auth | None, *, ready, inputs) -> APIRout
     def metadata():
         ready()
         return {"resource": settings.resource, "authorization_servers": [auth.authorization_server],
-                "scopes_supported": list(SCOPES), "bearer_methods_supported": ["header"]}
+                "scopes_supported": list(GATEWAY_SCOPES), "bearer_methods_supported": ["header"]}
 
     @router.get("/auth/login")
     def login(request: Request):
@@ -93,14 +94,8 @@ def create_auth_router(settings, auth: Auth | None, *, ready, inputs) -> APIRout
             raise GatewayError("invalid_request", "Reserved consent form parameters are not allowed", 400)
         details = auth.local.authorization_details(params, session_token)
         csrf = auth.local.session(session_token)["csrf"]
-        labels = {
-            "experiments:read": "View experiment plans, status, results and artifacts",
-            "experiments:run": "Prepare and submit registered experiments",
-            "experiments:cancel": "Cancel your experiments",
-            "offline_access": "Keep this connection active with refresh tokens",
-        }
         scope_rows = "".join(
-            "<li>" + html.escape(labels[scope]) + " (<code>" + html.escape(scope) + "</code>)</li>"
+            "<li>" + html.escape(SCOPE_DESCRIPTIONS[scope]) + " (<code>" + html.escape(scope) + "</code>)</li>"
             for scope in details["scope"].split()
         )
         hidden = "".join(

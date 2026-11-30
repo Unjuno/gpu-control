@@ -4,6 +4,14 @@ import json
 from pathlib import Path
 
 from gpu_gateway.workload_config import load_workloads, workload_registry_source
+from gpu_gateway.scopes import (
+    EXPERIMENTS_CANCEL,
+    EXPERIMENTS_READ,
+    EXPERIMENTS_RUN,
+    GATEWAY_SCOPES,
+    LOCAL_OAUTH_SCOPES,
+    OFFLINE_ACCESS,
+)
 
 
 GATEWAY_ROOT = Path(__file__).parents[1] / "gpu_gateway"
@@ -260,6 +268,22 @@ def test_application_installs_shared_http_policies_once():
     assert len([node for node in policy_factory.body
                 if isinstance(node, ast.AsyncFunctionDef)
                 and node.name in {"headers", "gateway_error"}]) == 2
+
+
+def test_gateway_oauth_scope_identifiers_have_one_owner():
+    expected = {EXPERIMENTS_READ, EXPERIMENTS_RUN, EXPERIMENTS_CANCEL, OFFLINE_ACCESS}
+    found = {}
+    for path in GATEWAY_ROOT.rglob("*.py"):
+        if path.name == "scopes.py":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in expected:
+                found.setdefault(node.value, set()).add(path)
+
+    assert found == {}
+    assert len(GATEWAY_SCOPES) == len(set(GATEWAY_SCOPES)) == 3
+    assert LOCAL_OAUTH_SCOPES == (*GATEWAY_SCOPES, OFFLINE_ACCESS)
 
 
 def test_workload_registry_environment_is_read_only_by_workload_config_owner():

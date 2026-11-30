@@ -18,8 +18,8 @@ from .config import Settings
 from .errors import GatewayError
 from .local_oauth import LocalOAuth
 from .service import Principal
+from .scopes import GATEWAY_SCOPES
 
-SCOPES = ("experiments:read", "experiments:run", "experiments:cancel")
 SESSION = "gpu_gateway_session"
 LOGIN_STATE = "gpu_gateway_login"
 MAX_OIDC_TOKEN_RESPONSE_BYTES = 65536
@@ -194,7 +194,7 @@ class Auth:
         if not self.external:
             claims = {"iss": self.settings.public_url, "sub": session["sub"]}
             owner = hashlib.sha256((claims["iss"] + "\x00" + claims["sub"]).encode()).hexdigest()
-            return Principal(owner, frozenset(SCOPES), True)
+            return Principal(owner, frozenset(GATEWAY_SCOPES), True)
         return self.verify(session["access_token"], browser=True)
 
     def _login_html(self, next_path: str, error: str = "") -> HTMLResponse:
@@ -234,7 +234,7 @@ class Auth:
         query = {
             "response_type": "code", "client_id": self.settings.client_id,
             "redirect_uri": self.settings.public_url + "/auth/callback",
-            "scope": "openid " + " ".join(SCOPES), "resource": self.settings.resource,
+            "scope": "openid " + " ".join(GATEWAY_SCOPES), "resource": self.settings.resource,
             "state": state, "nonce": nonce, "code_challenge": challenge, "code_challenge_method": "S256",
         }
         response = RedirectResponse(self.settings.authorization_endpoint + "?" + urlencode(query), 303)

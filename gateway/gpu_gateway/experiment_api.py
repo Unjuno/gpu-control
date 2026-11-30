@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from sqlalchemy import and_, or_, select
 
 from .errors import GatewayError
+from .scopes import EXPERIMENTS_READ, EXPERIMENTS_RUN
 from .experiment_api_contracts import (
     ArtifactInput, EmptyInput, ListInput, PrepareInput, RunInput, SubmitInput, envelope as _envelope,
 )
@@ -62,7 +63,7 @@ def _cursor_decode(value: str, owner: str) -> tuple[int, str]:
 
 
 def _list(service: ExperimentService, principal: Principal, request: ListInput) -> dict:
-    principal.require("experiments:read")
+    principal.require(EXPERIMENTS_READ)
     if request.created_after is not None and request.created_before is not None and request.created_after > request.created_before:
         raise GatewayError("invalid_arguments", "created_after must not be later than created_before")
     predicates = [runs.c.owner == principal.owner]
@@ -111,7 +112,7 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
 
         if name == "experiment_prepare":
             request = PrepareInput.model_validate(arguments)
-            principal.require("experiments:run")
+            principal.require(EXPERIMENTS_RUN)
             request_payload = request.model_dump(mode="json")
             request_hash = digest(request_payload)
             existing = service.existing_prepare(principal, request_payload)
@@ -273,7 +274,7 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
 
         if name == "experiment_submit":
             request = SubmitInput.model_validate(arguments)
-            principal.require("experiments:run")
+            principal.require(EXPERIMENTS_RUN)
             stored = service.get(principal, request.run_id)
             if stored["fingerprint"] != request.plan_fingerprint:
                 raise GatewayError("plan_changed", "The supplied fingerprint does not match the stored plan", 409)
@@ -287,7 +288,7 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
 
         if name == "experiment_artifact":
             request = ArtifactInput.model_validate(arguments)
-            principal.require("experiments:read")
+            principal.require(EXPERIMENTS_READ)
             run = service.get(principal, request.run_id)
             if run["state"] not in TERMINAL:
                 return _envelope(status="pending", summary="成果物は実験とcleanupが完了してから取得できます。",

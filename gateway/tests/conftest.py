@@ -16,8 +16,9 @@ from gpu_gateway.config import Settings
 from gpu_gateway.workload_config import Workload
 from gpu_gateway.service import ExperimentService, Principal
 from gpu_gateway.store import Store
+from gpu_gateway.scopes import GATEWAY_SCOPES
 
-SCOPES = frozenset({"experiments:read", "experiments:run", "experiments:cancel"})
+SCOPES = frozenset(GATEWAY_SCOPES)
 
 
 class Clock:

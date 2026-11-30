@@ -15,6 +15,7 @@ from .config import Settings
 from .errors import GatewayError
 from .migrations import sites_delegation_authorizations, sites_delegation_nonces
 from .service import Principal, digest
+from .scopes import EXPERIMENTS_CANCEL, EXPERIMENTS_READ, EXPERIMENTS_RUN
 from .store import runs
 from gpu_control.hex import (
     LOWERCASE_HEX_32_64_PATTERN,
@@ -108,11 +109,11 @@ def verify_and_claim(*, payload: object, signed_body: bytes, signature: str | No
 
 
 def principal_for(request: DelegatedRequest) -> Principal:
-    scopes = {"experiments:read"}
+    scopes = {EXPERIMENTS_READ}
     if request.tool in {"experiment_prepare", "experiment_submit"}:
-        scopes.add("experiments:run")
+        scopes.add(EXPERIMENTS_RUN)
     if request.tool == "experiment_cancel":
-        scopes.add("experiments:cancel")
+        scopes.add(EXPERIMENTS_CANCEL)
     # Namespace and pseudonymize delegated owners so an OIDC subject can never
     # collide with a Sites edge identity, while staying inside the durable
     # Gateway owner-column bound and avoiding raw edge identifiers in run rows.
