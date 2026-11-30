@@ -83,6 +83,7 @@ jobs:
           gateway/tests/test_experiment_api_lifecycle.py
           gateway/tests/test_experiment_api_provider_cleanup.py
           gateway/tests/test_experiment_api_runpod_authorization.py
+          gateway/tests/test_tool_surface.py
           gateway/tests/test_local_backend.py
           gateway/tests/test_test_module_contracts.py
           gateway/tests/test_configuration_ownership.py

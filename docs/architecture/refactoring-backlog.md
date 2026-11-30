@@ -97,6 +97,11 @@ acceptance.
 - **A170 — Give RunPod cleanup receipt construction one owner:** implemented
   for the RunPod-specific no-job, known-job termination, and terminal-status
   variants. Other provider cleanup receipts remain semantically distinct.
+- **A171 — Give MCP tool-surface tests a protocol owner:** implemented by
+  moving canonical tool listing, scope visibility, legacy-name compatibility,
+  and protocol-version output negotiation out of the provider capability
+  behavior suite. The same CI job selects the new protocol-focused module;
+  runtime behavior and assertions are unchanged.
 - **A154 — Publish the generated result envelope schema:** implemented. The
   shared fixture now defines the full MCP output JSON Schema; the generator
   validates its version, status set, required fields and extension policy.

@@ -1,3 +1,17 @@
+# 2026-11-30 — A171: give MCP tool-surface tests a protocol owner
+
+Moved the canonical tool listing/legacy alias contract, scope-based tool
+visibility, and protocol-version output negotiation tests from
+`test_experiment_api_capabilities.py` into `test_tool_surface.py`. These
+assertions describe the public MCP protocol surface; capability tests now focus
+on provider/resource readiness and selection projections. Added the new module
+to the same Gateway API contract CI selection. No assertions or runtime
+behavior changed.
+
+Local validation: the new module, remaining capability suite, and duplicate
+test-definition guard pass 19/19; `git diff --check` passes. No provider,
+credential, budget, admission, deployment, or experiment changed.
+
 # 2026-11-30 — A170: centralize RunPod cleanup receipt construction
 
 Added `worker/runpod_cleanup_receipt.js` as the one owner of RunPod cleanup
