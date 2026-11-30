@@ -10,9 +10,10 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-01):** runtime graph counts below were measured at
-PR #72 A228 source `ca1332c9` and remain structurally unchanged by A229, which
-only reorganizes tests. The reusable Python core graph contains 53 implementation modules
+**Runtime graph snapshot (2026-12-01):** runtime graph counts below were
+measured at PR #72 A228 source `ca1332c9` and remain structurally unchanged by
+A229 and A230, which only reorganize tests. The reusable Python core graph
+contains 53 implementation modules
 and 203 explicit runtime import edges; the Gateway graph contains 49 modules
 and 139 edges; and the Sites Worker graph contains 110 modules and 409 edges.
 All three graphs are acyclic under their respective static guards, and all 110

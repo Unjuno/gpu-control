@@ -1,3 +1,18 @@
+# 2026-12-01 — A230: give Gateway owner-scoped reads a test owner
+
+Moved the tests for owner-isolated status/result/list/cancel, last backend
+observation projection, bounded status logs, and owner-bound list cursors from
+`test_experiment_api_lifecycle.py` into
+`test_experiment_api_owner_reads.py`. Added the new module to the explicit
+Gateway API contract CI command. Assertions and production code are unchanged.
+
+Validation: focused lifecycle and owner-read tests pass (15); the full Gateway
+test suite passes; `git diff --check` passes. Source
+`3139cdad8c1bc962281d8bfa881dd31794e62769` is pushed to PR #72. Exact-head
+GitHub Actions pass: Gateway `46485506336`, Project bridge `46485506347`, and
+CI `46485507092`. No provider, credential, budget, admission, deployment, or
+experiment state changed. See ADR 0113.
+
 # 2026-12-01 — A229: give Gateway artifact readiness tests a focused owner
 
 Moved capability cases for CPU artifact-storage configuration, free-space

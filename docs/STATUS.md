@@ -2,16 +2,16 @@
 
 ## Current source and release status — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at A229 source commit
-  `9fac6c4e`. Gateway capability tests for provider/workload selection are
-  separated from CPU artifact-storage and control-store readiness tests; CI
-  explicitly runs both modules. No production behavior changed. The full
-  Gateway suite passes (588 passed, 26 skipped). Exact-head checks pass:
-  Gateway `46483799735`, Project bridge `46483799734`, and CI `46483800213`.
-  PR #72 remains open and is not deployed. A228's provider-observation
-  persistence owner remains described in [ADR 0111](architecture/decisions/0111-gateway-provider-observation-persistence.md).
-  See [A229 progress](architecture/refactoring-progress.md) and
-  [ADR 0112](architecture/decisions/0112-gateway-capability-artifact-readiness-tests.md).
+- **Latest source candidate:** PR #72 is open at A230 test commit
+  `3139cdad`. Gateway owner-scoped status/result/list/cancel read tests now
+  have a focused module that CI runs explicitly. No runtime code or test
+  assertions changed. The full Gateway suite passes; A230 exact-head checks
+  pass: Gateway `46485506336`, Project bridge `46485506347`, and CI
+  `46485507092`. PR #72 remains open and is not deployed; independent review
+  is required and unresolved comments remain. See [A230 progress](architecture/refactoring-progress.md),
+  [ADR 0113](architecture/decisions/0113-gateway-owner-read-test-owner.md),
+  and prior Gateway ownership records [ADR 0111](architecture/decisions/0111-gateway-provider-observation-persistence.md)
+  and [ADR 0112](architecture/decisions/0112-gateway-capability-artifact-readiness-tests.md).
 - A225 `3090049d` separated OAuth client registration and metadata from consent
   and token exchange; all 296 Sites tests and exact-head checks pass. See
   [ADR 0108](architecture/decisions/0108-sites-mcp-oauth-client-registry.md).

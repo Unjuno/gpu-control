@@ -52,6 +52,14 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A230 — Separate Gateway owner-scoped read tests:** move the run-owned
+  status/result/list/cancel isolation cases, bounded status logs, cursor binding,
+  and observation projection tests into a focused test owner; keep it in the
+  explicit Gateway API CI invocation. Assertions and runtime behavior are
+  unchanged. Completed at source `3139cdad`; full Gateway suite passes and all
+  exact-head CI checks pass. See ADR 0113. Continue decomposition only where a
+  distinct contract owner improves failure isolation.
+
 - **A229 — Separate Gateway capability and artifact-readiness test owners:**
   move CPU artifact-capacity and control-store failure cases into a focused
   test module and keep it in the explicit Gateway API CI invocation. Test
@@ -1723,8 +1731,8 @@ acceptance.
   A146 split RunPod candidate lease/authorization checks from the provider
   cleanup integration module and kept the new module in Gateway CI. Other
   Gateway store/worker test decomposition remains open; A229 split Gateway
-  capability selection from artifact-storage readiness without changing the
-  assertions. Preserve runtime
+  capability selection from artifact-storage readiness and A230 isolated
+  owner-scoped read contracts without changing assertions. Preserve runtime
   contracts and split only along a useful test owner.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
