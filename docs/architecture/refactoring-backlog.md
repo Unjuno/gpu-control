@@ -197,6 +197,10 @@ acceptance.
   Execution plans, lifecycle receipts/observations, and result payloads now use
   `gpu_control.object_contracts.require_exact_keys`, while each caller retains
   its own error type and schema label.
+- **A127 — Give plan and receipt decimal-string parsing one owner:**
+  implemented. Serialized execution plans and lifecycle receipts now use the
+  strict positive-decimal string parser in `gpu_control.pricing`, preserving
+  their domain errors and rejecting non-string inputs.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

@@ -2,14 +2,18 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation, ROUND_CEILING
+from decimal import Decimal, ROUND_CEILING
 import re
 from typing import Any, Mapping
 
 from .canonical_json import canonical_json as encode_canonical_json
 from .canonical_json import sha256_fingerprint
 from .container import ContainerVerificationResult
-from .pricing import PricingVerificationError, PricingVerificationResult
+from .pricing import (
+    PricingVerificationError,
+    PricingVerificationResult,
+    parse_positive_decimal_string,
+)
 from .source import SourceVerificationResult
 from .validation import (
     ValidationError,
@@ -90,18 +94,6 @@ def _parse_utc(value: object, field: str) -> datetime:
         if exc.reason in {"not_aware", "not_utc"}:
             raise ExecutionGateError(f"{field} must be timezone-aware UTC") from exc
         raise ExecutionGateError(f"{field} must be an ISO 8601 timestamp") from exc
-
-
-def _parse_decimal_string(value: object, field: str) -> Decimal:
-    if not isinstance(value, str) or not value.strip():
-        raise ExecutionGateError(f"{field} must be a decimal string")
-    try:
-        parsed = Decimal(value)
-    except InvalidOperation as exc:
-        raise ExecutionGateError(f"{field} must be a decimal string") from exc
-    if not parsed.is_finite() or parsed <= 0:
-        raise ExecutionGateError(f"{field} must be finite and positive")
-    return parsed
 
 
 def _load_json_object(value: str, label: str) -> dict[str, Any]:
@@ -295,14 +287,22 @@ class ApprovedExecutionPlan:
             gpu_profile=payload["gpu_profile"],  # type: ignore[arg-type]
             gpu_count=int_fields["gpu_count"],
             max_runtime_minutes=int_fields["max_runtime_minutes"],
-            max_cost_usd=_parse_decimal_string(payload["max_cost_usd"], "max_cost_usd"),
-            verified_hourly_price_usd=_parse_decimal_string(
-                payload["verified_hourly_price_usd"], "verified_hourly_price_usd"
+            max_cost_usd=parse_positive_decimal_string(
+                payload["max_cost_usd"], "max_cost_usd", error_type=ExecutionGateError
+            ),
+            verified_hourly_price_usd=parse_positive_decimal_string(
+                payload["verified_hourly_price_usd"],
+                "verified_hourly_price_usd",
+                error_type=ExecutionGateError,
             ),
             pricing_verification_reference=payload["pricing_verification_reference"],  # type: ignore[arg-type]
             pricing_verified_at_utc=payload["pricing_verified_at_utc"],  # type: ignore[arg-type]
             pricing_valid_until_utc=payload["pricing_valid_until_utc"],  # type: ignore[arg-type]
-            worst_case_cost_usd=_parse_decimal_string(payload["worst_case_cost_usd"], "worst_case_cost_usd"),
+            worst_case_cost_usd=parse_positive_decimal_string(
+                payload["worst_case_cost_usd"],
+                "worst_case_cost_usd",
+                error_type=ExecutionGateError,
+            ),
             authorization_reference=payload["authorization_reference"],  # type: ignore[arg-type]
             source_verified=bool_fields["source_verified"],
             container_verified=bool_fields["container_verified"],

@@ -364,3 +364,33 @@ def test_runpod_positive_decimal_parsing_has_one_owner() -> None:
         and node.name == "parse_positive_decimal"
     ]
     assert len(parser_owners) == 1
+
+
+def test_plan_and_receipt_decimal_strings_share_strict_price_parsing() -> None:
+    contract_modules = [CORE_PACKAGE / "execution.py", CORE_PACKAGE / "lifecycle.py"]
+    duplicate_helpers = []
+    missing_imports = []
+    for path in contract_modules:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        duplicate_helpers.extend(
+            f"{path.relative_to(REPOSITORY_ROOT).as_posix()}:{node.lineno}"
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == "_parse_decimal_string"
+        )
+        imports = {
+            alias.name
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom)
+            and node.module == "pricing"
+            and node.level == 1
+            for alias in node.names
+        }
+        if "parse_positive_decimal_string" not in imports:
+            missing_imports.append(path.relative_to(REPOSITORY_ROOT).as_posix())
+
+    assert duplicate_helpers == [], "Local decimal string parsers remain: " + ", ".join(duplicate_helpers)
+    assert missing_imports == [], (
+        "Plan and lifecycle contracts must use gpu_control.pricing: "
+        + ", ".join(missing_imports)
+    )

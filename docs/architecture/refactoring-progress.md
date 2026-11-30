@@ -78,9 +78,28 @@ types remain unchanged. Result-specific bounded-text validation stays in
 
 **Validation:** exact-key, execution, lifecycle, result, provider-finalization,
 and package-boundary selection passes locally (95 tests); the full root suite
-passes (685 passed, 1 skipped, 5 subtests). Exact-head CI is pending. No
-provider API, credential value, hosted configuration, admission, budget,
-deployment, or experiment was accessed or changed.
+passes (685 passed, 1 skipped, 5 subtests). All nine exact-head CI checks pass
+at `7fd294b` (CI `46348602647`, provider and Gateway `46348602618`, Project
+bridge `46348602634`). No provider API, credential value, hosted
+configuration, admission, budget, deployment, or experiment was accessed or
+changed.
+
+# 2026-11-30 — A127: give serialized positive-decimal parsing one owner
+
+**Finding:** execution plans and lifecycle receipts independently parsed
+strict positive decimal strings with identical type, conversion, finite-value,
+and positivity checks. Only the domain exception type differed.
+
+**Change:** added `parse_positive_decimal_string()` to `gpu_control.pricing`
+and migrated both contracts, passing their existing exception classes. The
+more permissive provider-value parser remains a separate function because it
+accepts provider numeric values via `Decimal(str(value))`.
+
+**Validation:** pricing, execution, lifecycle and package-boundary selection
+passes locally (88 tests); the full root suite passes (687 passed, 1 skipped,
+5 subtests). Exact-head CI is pending. No provider API, credential value,
+hosted configuration, admission, budget, deployment, or experiment was
+accessed or changed.
 
 # 2026-11-30 — A122: remove the unreferenced legacy Tiny-LM copy
 

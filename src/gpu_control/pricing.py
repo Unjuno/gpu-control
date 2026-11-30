@@ -29,6 +29,24 @@ def parse_positive_decimal(
     return parsed
 
 
+def parse_positive_decimal_string(
+    value: object,
+    field: str,
+    *,
+    error_type: type[ValueError] = PricingVerificationError,
+) -> Decimal:
+    """Parse a strictly textual finite positive decimal for serialized plans."""
+    if not isinstance(value, str) or not value.strip():
+        raise error_type(f"{field} must be a decimal string")
+    try:
+        parsed = Decimal(value)
+    except InvalidOperation as exc:
+        raise error_type(f"{field} must be a decimal string") from exc
+    if not parsed.is_finite() or parsed <= 0:
+        raise error_type(f"{field} must be finite and positive")
+    return parsed
+
+
 def parse_utc_timestamp(value: str, field: str) -> datetime:
     if not isinstance(value, str) or not value.strip():
         raise PricingVerificationError(f"{field} is required")

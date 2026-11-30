@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from datetime import datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from enum import Enum
 import re
 from typing import Any, Mapping
@@ -15,6 +15,7 @@ from .hex import (
 )
 from .json_object import JsonObjectError, load_json_object
 from .object_contracts import require_exact_keys
+from .pricing import parse_positive_decimal_string
 from .utc_timestamp import (
     UtcTimestampError,
     format_utc_timestamp,
@@ -153,18 +154,6 @@ def _load_json_object(value: str, label: str) -> dict[str, Any]:
         raise LifecycleError(str(exc)) from exc
 
 
-def _parse_decimal_string(value: object, field: str) -> Decimal:
-    if not isinstance(value, str) or not value.strip():
-        raise LifecycleError(f"{field} must be a decimal string")
-    try:
-        parsed = Decimal(value)
-    except InvalidOperation as exc:
-        raise LifecycleError(f"{field} must be a decimal string") from exc
-    if not parsed.is_finite() or parsed <= 0:
-        raise LifecycleError(f"{field} must be finite and positive")
-    return parsed
-
-
 def _parse_schema_version(value: object, label: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise LifecycleError(f"{label} schema_version must be an integer")
@@ -263,7 +252,11 @@ class SubmissionReceipt:
             plan_fingerprint=payload["plan_fingerprint"],  # type: ignore[arg-type]
             submitted_at_utc=payload["submitted_at_utc"],  # type: ignore[arg-type]
             max_runtime_minutes=max_runtime,
-            max_cost_usd=_parse_decimal_string(payload["max_cost_usd"], "max_cost_usd"),
+            max_cost_usd=parse_positive_decimal_string(
+                payload["max_cost_usd"],
+                "max_cost_usd",
+                error_type=LifecycleError,
+            ),
             image_digest=payload["image_digest"],  # type: ignore[arg-type]
             schema_version=schema_version,
         )
