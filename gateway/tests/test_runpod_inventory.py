@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from gpu_gateway.config import Workload
+from gpu_gateway.workload_config import Workload
 from gpu_gateway import worker_provider_evidence as evidence_module
 from gpu_gateway.runpod_inventory import SOURCE, collect_runpod_inventory
 from gpu_control.capabilities import Availability, CapabilityEvidence

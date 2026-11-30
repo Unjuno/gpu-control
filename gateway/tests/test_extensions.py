@@ -5,7 +5,8 @@ import pytest
 from sqlalchemy import select
 
 from gpu_gateway.backends import DemoBackend
-from gpu_gateway.config import Settings, Workload
+from gpu_gateway.config import Settings
+from gpu_gateway.workload_config import Workload
 from gpu_gateway.registry import ProviderRegistration, default_registry
 from gpu_gateway.service import ExperimentService, Prepare
 from gpu_gateway.store import control

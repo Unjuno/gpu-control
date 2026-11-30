@@ -11,7 +11,7 @@ from experiment_api_test_support import (
     create_artifact_probe_directory,
     fake_dedicated_filesystem,
 )
-from gpu_gateway.config import Workload
+from gpu_gateway.workload_config import Workload
 from gpu_gateway.experiment_api import invoke
 from gpu_gateway.protocol import dispatch
 from gpu_gateway.registry import ProviderRegistration

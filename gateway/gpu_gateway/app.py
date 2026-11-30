@@ -17,7 +17,8 @@ from starlette.concurrency import run_in_threadpool
 from .auth import Auth, SCOPES, SESSION
 from .admission import load_local_cpu_policy, local_cpu_workload_blocker
 from .artifacts import inspect_artifact_storage
-from .config import Settings, load_workloads
+from .config import Settings
+from .workload_config import load_workloads
 from .client_ip import resolve_login_source
 from .errors import GatewayError
 from .protocol import dispatch, error, required_chatgpt_scope, tools, validate_headers

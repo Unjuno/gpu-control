@@ -16,7 +16,8 @@ from sqlalchemy import select, update
 from gpu_gateway.admission import evaluate_admission, plan_for_workload
 from gpu_gateway.artifacts import ArtifactStore
 from gpu_gateway.backend_factory import build_backends
-from gpu_gateway.config import Settings, Workload
+from gpu_gateway.config import Settings
+from gpu_gateway.workload_config import Workload
 from gpu_gateway.service import ExperimentService, Principal
 from gpu_gateway.store import Store, control, runs
 from gpu_gateway.worker import Worker

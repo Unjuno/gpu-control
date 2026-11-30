@@ -1,9 +1,9 @@
-"""Guard the legacy Gateway configuration owner and workload source snapshot."""
+"""Guard Gateway configuration ownership and workload source snapshots."""
 import ast
 import json
 from pathlib import Path
 
-from gpu_gateway.config import load_workloads, workload_registry_source
+from gpu_gateway.workload_config import load_workloads, workload_registry_source
 
 
 GATEWAY_ROOT = Path(__file__).parents[1] / "gpu_gateway"
@@ -96,12 +96,24 @@ def test_environment_read_scanner_covers_common_python_access_forms(tmp_path):
     assert _environment_reads(module, expected) == expected
 
 
-def test_workload_registry_environment_is_read_only_by_config_owner():
+def test_workload_model_and_registry_have_one_module_owner():
+    import gpu_gateway.config as settings_config
+    import gpu_gateway.workload_config as workload_config
+
+    assert not hasattr(settings_config, "Workload")
+    assert not hasattr(settings_config, "WorkloadRegistrySource")
+    assert not hasattr(settings_config, "load_workloads")
+    assert workload_config.Workload.__module__ == "gpu_gateway.workload_config"
+    assert workload_config.WorkloadRegistrySource.__module__ == "gpu_gateway.workload_config"
+    assert workload_config.load_workloads.__module__ == "gpu_gateway.workload_config"
+
+
+def test_workload_registry_environment_is_read_only_by_workload_config_owner():
     observed = {setting: [] for setting in REGISTRY_SETTINGS}
     for path in GATEWAY_ROOT.rglob("*.py"):
         for setting in _environment_reads(path, REGISTRY_SETTINGS):
             observed[setting].append(path.name)
-    assert observed == {setting: ["config.py"] for setting in REGISTRY_SETTINGS}
+    assert observed == {setting: ["workload_config.py"] for setting in REGISTRY_SETTINGS}
 
 
 def test_local_cpu_policy_path_is_owned_by_admission():

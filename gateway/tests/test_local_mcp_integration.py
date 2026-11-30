@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from gpu_gateway.app import create_app
 from gpu_gateway.backend_factory import build_backends
-from gpu_gateway.config import Workload
+from gpu_gateway.workload_config import Workload
 from gpu_gateway.worker import Worker
 
 SOURCE_REPOSITORY = os.environ.get("GPU_CONTROL_CPU_SMOKE_SOURCE_REPOSITORY", "Unjuno/gpu-control")

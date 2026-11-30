@@ -12,7 +12,8 @@ from sqlalchemy import select, update
 
 from gpu_gateway.app import create_app
 from gpu_gateway.auth import Auth
-from gpu_gateway.config import Settings, Workload
+from gpu_gateway.config import Settings
+from gpu_gateway.workload_config import Workload
 from gpu_gateway.local_oauth import LocalOAuth, oauth_clients, oauth_codes, oauth_tokens
 from gpu_gateway.service import ExperimentService, GatewayError
 from gpu_gateway.store import Store

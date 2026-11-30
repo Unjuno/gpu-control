@@ -8,7 +8,8 @@ import json
 import re
 from typing import TYPE_CHECKING
 
-from .config import Settings, Workload
+from .config import Settings
+from .workload_config import Workload
 from .contracts import CandidateBinding, CostEvidence, PlanV2
 from .provider_evidence import ProviderEvidenceError
 if TYPE_CHECKING:
