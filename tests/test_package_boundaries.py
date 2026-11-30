@@ -305,6 +305,28 @@ def test_runpod_price_evidence_does_not_own_rest_v2_payload_operations() -> None
     )
 
 
+def test_runpod_pricing_lanes_share_catalog_offer_normalization() -> None:
+    for name in ("runpod_pricing.py", "runpod_current_pricing.py"):
+        path = CORE_PACKAGE / "providers" / name
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_shared_selector = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "runpod_catalog_offer"
+            and any(alias.name == "select_runpod_catalog_offer" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        calls_shared_selector = any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "select_runpod_catalog_offer"
+            for node in ast.walk(tree)
+        )
+        assert imports_shared_selector and calls_shared_selector, (
+            f"{name} must use the shared RunPod catalog offer normalizer; "
+            "caller-specific availability and datacenter policies stay local"
+        )
+
+
 def test_runpod_v1_and_v2_inventory_probe_names_share_one_implementation() -> None:
     from gpu_control.providers.runpod_inventory_probe import RunPodInventoryProbe, RunPodOccupancyProbe
     from gpu_control.providers.runpod_v1_adapter import RunPodV1InventoryProbe, RunPodV1OccupancyProbe
