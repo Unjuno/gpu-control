@@ -31,6 +31,19 @@ tests); all Gateway tests pass with the CI `PYTHONPATH`; exact AST dumps match
 all seven moved tests; `git diff --check` passes. Changes are committed and
 pushed to the existing Draft PR #82 branch. No runtime behavior changed.
 
+# 2026-12-01 — A228: split candidate-selection policy tests
+
+Split the former 577-line `test_selection.py` into
+`test_selection_compatibility.py` for workload/candidate compatibility and
+approved-plan revalidation, and `test_selection_cost_policy.py` for cost,
+credit, quota, and free-first routing. The two shared builders and fixed test
+timestamps now live in `_selection_support.py`. All 23 test function ASTs and
+both builder ASTs match the originals exactly.
+
+Validation: focused selection suite passes (54 cases), full Python suite passes,
+and `git diff --check` passes. Changes are committed and pushed to the existing
+Draft PR #82 branch; exact-head CI is pending. No production behavior changed.
+
 # 2026-12-01 — A222: give Gateway Worker artifacts one lifecycle owner
 
 Moved result artifact shape/size validation, private artifact persistence,

@@ -69,6 +69,13 @@ acceptance.
   comparison pass. Changes are on Draft PR #82 and are not merged/deployed.
   See ADR 0110 and the progress ledger.
 
+- **A228 — Split candidate-selection policy tests:** divide compatibility and
+  approved-plan revalidation from cost, credit, quota, and free-first routing
+  cases. Shared requirement/evidence builders have one test-support owner. All
+  23 test ASTs and both builder ASTs match the originals; focused suite passes
+  (54 cases), and the full Python suite passes. On Draft PR #82; exact-head CI
+  pending. See ADR 0111 and the progress ledger.
+
 - **A225 — Separate Sites MCP OAuth client registration:** give public client
   metadata validation, redirect/client identity rules, registration quotas,
   persistence, and discovery metadata one owner apart from authorization and
@@ -1706,6 +1713,8 @@ acceptance.
   A95 separated PostgreSQL lifecycle contracts and added a dedicated DB job.
   A146 split RunPod candidate lease/authorization checks from the provider
   cleanup integration module and kept the new module in Gateway CI. Other
+  Gateway service and settings tests were separated at A227; candidate
+  compatibility and cost/quota selection tests were separated at A228. Further
   Gateway store/worker test decomposition remains open; preserve runtime
   contracts and split only along a useful test owner.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
