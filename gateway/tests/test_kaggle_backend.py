@@ -4,15 +4,13 @@ import json
 from pathlib import Path
 import shutil
 import sys
-from types import SimpleNamespace
 
 import pytest
 
 from gpu_gateway.config import Settings
 from gpu_gateway import kaggle_backend
 from gpu_gateway.kaggle_backend import (
-    KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS, KaggleBackend, KaggleCommandResult,
-    KaggleQuotaError, _remaining_gpu_seconds,
+    KaggleBackend, KaggleCommandResult, KaggleQuotaError, _remaining_gpu_seconds,
 )
 from gpu_gateway.orbitune_workload import staged_bundle_digest
 
@@ -93,56 +91,6 @@ def settings(tmp_path: Path):
         kaggle_username="owner",
         kaggle_staging_root=str(tmp_path),
     )
-
-
-def test_default_runner_passes_only_kaggle_and_process_environment(monkeypatch):
-    captured = {}
-
-    def fake_run(argv, **kwargs):
-        captured.update(kwargs)
-        return SimpleNamespace(returncode=0, stdout="{}", stderr="")
-
-    for key in KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS:
-        monkeypatch.delenv(key, raising=False)
-        monkeypatch.setenv(key, f"allowed-{key.lower()}")
-    monkeypatch.setenv("KAGGLE_API_TOKEN", "kaggle-token")
-    monkeypatch.setenv("HF_ARTIFACT_WRITE_TOKEN", "hub-write-token")
-    monkeypatch.setenv("HF_SPACE_READ_TOKEN", "hub-read-token")
-    monkeypatch.setenv("RUNPOD_API_KEY", "runpod-token")
-    monkeypatch.setenv("MODAL_TOKEN_SECRET", "modal-token")
-    monkeypatch.setenv("GATEWAY_DATABASE_URL", "postgresql://secret")
-    monkeypatch.setenv("GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64", "signing-key")
-    monkeypatch.setattr(kaggle_backend.subprocess, "run", fake_run)
-
-    response = kaggle_backend._default_runner(("kaggle", "quota", "--format", "json"))
-
-    assert response.returncode == 0
-    assert captured["env"]["KAGGLE_API_TOKEN"] == "kaggle-token"
-    assert captured["env"]["HOME"] != str(Path.home())
-    assert not Path(captured["env"]["HOME"]).exists()
-    assert set(captured["env"]) == KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS | {"KAGGLE_API_TOKEN", "HOME"}
-    assert "KAGGLE_API_TOKEN" not in KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS
-    for key in KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS:
-        assert captured["env"][key] == f"allowed-{key.lower()}"
-    for key in ("HF_ARTIFACT_WRITE_TOKEN", "HF_SPACE_READ_TOKEN", "RUNPOD_API_KEY", "MODAL_TOKEN_SECRET",
-                "GATEWAY_DATABASE_URL", "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64"):
-        assert key not in captured["env"]
-    assert captured["shell"] is False
-
-
-@pytest.mark.parametrize("token", [None, "", " token", "token ", "token value"])
-def test_default_runner_requires_one_explicit_worker_token(monkeypatch, token):
-    if token is None:
-        monkeypatch.delenv("KAGGLE_API_TOKEN", raising=False)
-    else:
-        monkeypatch.setenv("KAGGLE_API_TOKEN", token)
-    monkeypatch.setattr(
-        kaggle_backend.subprocess, "run",
-        lambda *_args, **_kwargs: pytest.fail("Kaggle CLI must not run without its worker token"),
-    )
-
-    with pytest.raises(RuntimeError, match="worker token"):
-        kaggle_backend._default_runner(("kaggle", "quota", "--format", "json"))
 
 
 def test_prepare_is_offline_and_binds_owned_kernel_and_source(tmp_path):

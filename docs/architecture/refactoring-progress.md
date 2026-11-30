@@ -1,3 +1,19 @@
+# 2026-11-30 — A169: colocate Kaggle subprocess boundary tests
+
+Moved the Kaggle runner's exact child-environment projection, credential
+exclusion, temporary `HOME`, and malformed-token tests from the Gateway
+compatibility suite to `modal/test_provider_runtime.py`, beside the canonical
+implementation. The Gateway CI job already runs this provider-runtime suite,
+so CI coverage is retained while the legacy compatibility tests no longer own
+Modal behavior. Updated the configuration inventory to name the actual test
+owner. No runtime implementation changed.
+
+Local validation: provider runtime tests pass 14/14; `git diff --check` passes.
+The Gateway Kaggle suite could not be collected locally because this checkout's
+Python lacks `jwt` and `pydantic`; the existing Gateway CI job selects both
+the moved provider-runtime suite and the remaining Gateway backend suite. No
+provider, credential, budget, admission, deployment, or experiment changed.
+
 # 2026-11-30 — A168: remove an unused Modal provider payload abstraction
 
 Removed `ArtifactPayload` and `Observation.artifacts` from the provider-only

@@ -90,6 +90,10 @@ acceptance.
   implemented after confirming the exported type and observation field had no
   producers or consumers in that package. The separate Gateway byte-payload
   type remains because its storage lifecycle uses it.
+- **A169 — Co-locate Kaggle child-environment tests with their implementation:**
+  implemented by moving the existing environment projection and token rejection
+  cases from the Gateway compatibility suite to the canonical Modal provider
+  runtime suite already selected by the same CI job.
 - **A154 — Publish the generated result envelope schema:** implemented. The
   shared fixture now defines the full MCP output JSON Schema; the generator
   validates its version, status set, required fields and extension policy.
