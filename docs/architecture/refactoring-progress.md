@@ -7984,3 +7984,21 @@ request, credential, deployment or experiment was used. Source commit
 `2c73ee89683f0252c64b31f7c598c3259c4bec53`: CI `46415129073`, provider/Gateway
 contracts `46415128835`, and Project bridge `46415128911`. PR #72 remains open
 with review required; independent review is not claimed.
+## 2026-11-30 — A192: isolate Gateway readiness contracts
+
+**Finding:** `gateway/tests/test_http_auth.py` mixed MCP request authentication
+and OAuth transport behavior with liveness/readiness, worker freshness,
+artifact-storage, and local CPU admission checks. Gateway CI did not include
+this module, so neither contract group was exercised by the provider/Gateway
+job.
+
+**Change:** moved the readiness and local CPU admission cases into
+`gateway/tests/test_readiness.py`; the authentication module now owns only
+HTTP/MCP/OAuth request contracts. Added both test modules to the provider/Gateway
+CI invocation. No application code, endpoint, schema, or external behavior
+changed.
+
+**Validation:** authentication, readiness, and duplicate-module contract tests
+pass 34/34 locally. `git diff --check` passes. Source commit
+`d236b0d2a106b1aaab41035eea8ea648dcff2f6d` is ready for PR #72; exact PR-head CI
+is pending. No provider, credential, deployment, or experiment was involved.

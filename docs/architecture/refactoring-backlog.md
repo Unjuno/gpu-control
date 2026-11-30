@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A192 — Give Gateway readiness its own test owner:** separate health/readiness
+  and local CPU admission checks from MCP HTTP/OAuth request authentication.
+  Include both modules in provider/Gateway CI so those contracts cannot silently
+  fall out of automated coverage. The split is verified locally at 34/34; exact
+  PR-head CI is pending. Runtime behavior and routes do not change.
 - **A191 — Prove RunPod lease-loss behavior is fail-closed:** when an
   unfinished run still exists but its account lease journal row is gone,
   status returns the stable `RUNPOD_ACCOUNT_LEASE_MISSING` error without
@@ -1431,6 +1436,9 @@ acceptance.
   cleanup integration module and kept the new module in Gateway CI. Other
   Gateway store/worker test decomposition remains open; preserve runtime
   contracts and split only along a useful test owner.
+- **A192:** moved liveness/readiness, local CPU admission, and artifact-storage
+  readiness checks from `test_http_auth.py` into `test_readiness.py`. Both
+  focused modules are now explicit inputs to provider/Gateway CI.
 - **A190:** split `test_capacity_monitor.py` from `test_deploy_units.py` so
   probe filesystem behavior, machine-readable CLI events, and the event schema
   have an independently runnable test owner. The systemd timer remains in the
