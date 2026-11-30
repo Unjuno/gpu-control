@@ -113,6 +113,11 @@ acceptance.
   reject imports rooted at `gpu_control`, `gpu_gateway`, or
   `gpu_control_sites`; a synthetic regression case proves absolute and relative
   import violations are detected.
+- **A174 — Use the lifecycle contract in provider-runtime validation:**
+  implemented. The generated observation-state vocabulary is now emitted inside
+  the packaged provider runtime and `Observation` consumes it, removing its
+  separate hard-coded state set. Contract freshness and every accepted state
+  are covered in CI.
 - **A154 — Publish the generated result envelope schema:** implemented. The
   shared fixture now defines the full MCP output JSON Schema; the generator
   validates its version, status set, required fields and extension policy.
@@ -1370,7 +1375,8 @@ acceptance.
   cases across Modal translation and Worker persistence boundaries while
   preserving each layer's validation responsibility. A170 centralizes RunPod
   receipt variants without merging provider-specific cleanup evidence; live
-  Modal account evidence remains adapter-owned. Full observation schemas,
+  Modal account evidence remains adapter-owned. A174 binds provider-runtime
+  observation validation to the generated state authority. Full observation schemas,
   cross-provider cleanup-receipt, and richer capability conformance remain
   open.
 

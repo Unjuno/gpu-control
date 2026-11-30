@@ -82,6 +82,9 @@ conversations a reliable front end for external compute.
 - [ADR 0079](decisions/0079-isolate-workload-payload-imports.md): workload
   payloads cannot import trusted control-plane packages; cross the boundary
   through bounded inputs and results.
+- [ADR 0080](decisions/0080-provider-runtime-lifecycle-state-owner.md): the
+  packaged provider runtime consumes generated observation states from the
+  shared lifecycle contract.
 - [Colab provider specification](google-colab-provider.md): OAuth, runtime,
   idempotency, quota, artifact and cleanup contracts for the integration.
 - [Google Colab CLI guide](../GOOGLE_COLAB_CLI.md): what the official CLI can

@@ -1,3 +1,24 @@
+# 2026-11-30 — A174: use generated lifecycle states in provider-runtime validation
+
+The provider-runtime `Observation` constructor had its own hard-coded set of
+four accepted lifecycle states, separate from the generated state contract used
+by the Modal adapter and Worker. Extended
+`generate_provider_lifecycle_contract.mjs` to emit a binding inside the
+packaged `provider_runtime`, then made `Observation` validate against that
+generated binding. Expanded the runtime test to instantiate every state from
+the contract. ADR 0080 records why the generated package-local binding is
+needed instead of importing the adapter composition layer.
+
+Local validation: provider-runtime and packaging suites pass 28/28; the full
+Sites test suite passes 282/282, including generated-contract freshness and the
+99-module Worker architecture check; `git diff --check` passes. No provider,
+credential, budget, admission, deployment, or experiment changed.
+
+Source commit `a56161f14be799bf4108bfa19692dc2c881392d2` is pushed to PR #72.
+All nine exact-head checks pass: CI `46395366747`, provider/Gateway contracts
+`46395366879`, and Project bridge `46395366737`. PR #72 remains open,
+unmerged, and review-required; no independent review is claimed for this batch.
+
 # 2026-11-30 — A173: enforce control-plane/workload import isolation
 
 Added an AST boundary check to `tests/test_package_boundaries.py` for Python
