@@ -5,6 +5,23 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A122: remove the unreferenced legacy Tiny-LM copy
+
+**Finding:** the three files under `gateway/workloads/tiny-lm/` duplicated the
+canonical root-level `workloads/tiny-lm/`; only a workflow in `docs/archive/`
+and historical acceptance notes referenced the old path. No active Gateway,
+Sites, packaging, or CI configuration called it.
+
+**Change:** removed the duplicate Python workload and both Dockerfiles. The
+canonical `workloads/tiny-lm/` and archived history remain intact. This is
+source-tree cleanup only; no public execution path was migrated.
+
+**Validation:** the full root Python suite passes (one skipped); the Gateway
+local-backend and test-module contract selection passes (14 tests). An active
+source/workflow reference scan finds no use of the deleted path. Exact-head CI
+is pending. No provider API, credential value, hosted configuration,
+admission, budget, deployment, or experiment was accessed or changed.
+
 # 2026-11-30 — A121: give host Docker commands one environment builder
 
 **Finding:** Docker operations used `LocalContainerBackend._docker_env()`, but

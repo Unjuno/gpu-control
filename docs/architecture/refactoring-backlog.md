@@ -177,6 +177,10 @@ acceptance.
   `_bounded_output()` now requires its caller's explicit environment instead of
   duplicating a fallback allowlist, and `_docker_env()` is tested for exact
   host-variable projection and exclusion of ambient credentials.
+- **A122 — Remove the unreferenced legacy Tiny-LM workload copy:** implemented.
+  The active source tree contains the canonical `workloads/tiny-lm/`; the old
+  three-file `gateway/workloads/tiny-lm/` copy had no active callers and only an
+  archived workflow reference.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

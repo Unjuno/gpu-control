@@ -45,15 +45,15 @@ conversations a reliable front end for external compute.
   owner's current GitHub identity and repository IDs before source discovery
   or read-token issuance.
 - [ADR 0026](decisions/0026-python-provider-contract-error-owner.md) through
-  [ADR 0044](decisions/0044-local-docker-environment-owner.md):
+  [ADR 0045](decisions/0045-remove-duplicate-legacy-tiny-lm.md):
   Python provider contract ownership, Gateway boundaries, canonical codecs, the current
   release-status versus architecture-history documentation boundary, shared
   direct RunPod REST transport, static Worker graph integrity, and MAP image
   source identity, provider credential reader ownership, and Modal environment
   access syntax, the optional local CLI GitHub-token owner, and the RunPod
   completion-key and legacy local CPU environment boundaries, and the
-  canonical-policy/package-resource relationship, and the local Docker command
-  environment.
+  canonical-policy/package-resource relationship, the local Docker command
+  environment, and retirement of the unreferenced legacy Tiny-LM copy.
 - [Colab provider specification](google-colab-provider.md): OAuth, runtime,
   idempotency, quota, artifact and cleanup contracts for the integration.
 - [Google Colab CLI guide](../GOOGLE_COLAB_CLI.md): what the official CLI can
