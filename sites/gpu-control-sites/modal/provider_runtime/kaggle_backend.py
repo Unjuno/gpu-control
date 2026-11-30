@@ -23,11 +23,11 @@ import zipfile
 from typing import Any, Callable, Mapping
 
 from .contracts import Observation, bounded_text
+from .git_commit import is_git_commit_sha
 from .settings import ProviderSettings
 
 
 _KERNEL_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_-]{0,49})/([a-z0-9][a-z0-9-]{0,49})$")
-_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _PROVIDER_STARTUP_GRACE_SECONDS = 15 * 60
 KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS = frozenset({
     "PATH", "TMPDIR", "LANG", "LC_ALL", "TZ",
@@ -183,7 +183,7 @@ class KaggleBackend:
         owner, slug = match.groups()
         if owner.lower() != self.settings.kaggle_username.lower():
             raise ValueError("Kaggle kernel must be owned by the configured account")
-        if not isinstance(source_sha, str) or _SHA_RE.fullmatch(source_sha) is None:
+        if not is_git_commit_sha(source_sha):
             raise ValueError("Kaggle workload requires a full source SHA")
         if accelerator not in {"NvidiaTeslaT4", "NvidiaL4", "NvidiaL4X1"}:
             raise ValueError("Kaggle accelerator is not in the reviewed free-GPU allowlist")

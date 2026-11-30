@@ -12,10 +12,10 @@ from .artifact_contract import (
     PROVIDER_ARTIFACT_ID, PROVIDER_ARTIFACT_PATH_PATTERN, provider_artifact_path,
     PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN, PROVIDER_ARTIFACT_SHA256_PATTERN,
 )
+from .git_commit import is_git_commit_sha
 from .settings import ProviderSettings
 
 
-_SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
 _REPO_RE = re.compile(PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN)
 _ARTIFACT_PATH_RE = re.compile(PROVIDER_ARTIFACT_PATH_PATTERN)
 _ARTIFACT_SHA256_RE = re.compile(PROVIDER_ARTIFACT_SHA256_PATTERN)
@@ -94,7 +94,7 @@ class HuggingFaceArtifactStore:
             raise ValueError("Hugging Face repository is not allowlisted")
         if not isinstance(run_id, str) or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", run_id) is None:
             raise ValueError("artifact run id is invalid")
-        if not isinstance(source_sha, str) or _SHA40_RE.fullmatch(source_sha) is None:
+        if not is_git_commit_sha(source_sha):
             raise ValueError("artifact source SHA is invalid")
         remote_path = self._remote_path(path_in_repo)
         local_path = Path(artifact_path)
@@ -117,7 +117,7 @@ class HuggingFaceArtifactStore:
             raise RuntimeError("Hugging Face file existence result is invalid")
         if exists:
             revision = getattr(info, "sha", None)
-            if not isinstance(revision, str) or _SHA40_RE.fullmatch(revision) is None:
+            if not is_git_commit_sha(revision):
                 raise RuntimeError("Hugging Face repository did not return an immutable revision")
             existing = Path(self.downloader(
                 repo_id=repo_id, filename=remote_path, repo_type="model",
@@ -135,8 +135,8 @@ class HuggingFaceArtifactStore:
                 commit_message=f"gpu-control artifact {run_id}",
             )
             revision = getattr(commit, "oid", None)
-        if not isinstance(revision, str) or _SHA40_RE.fullmatch(revision) is None:
-            raise RuntimeError("Hugging Face upload did not return an immutable revision")
+            if not is_git_commit_sha(revision):
+                raise RuntimeError("Hugging Face upload did not return an immutable revision")
         self._verify_private_revision(repo_id, revision)
         downloaded = Path(self.downloader(
             repo_id=repo_id,
@@ -178,10 +178,10 @@ class HuggingFaceArtifactStore:
         source_sha = reference["source_sha"]
         if (reference["service"] != "huggingface_hub" or reference["repo_type"] != "model" or
                 reference["private"] is not True or repo_id not in self.settings.hf_artifact_repositories or
-                _REPO_RE.fullmatch(repo_id or "") is None or _SHA40_RE.fullmatch(revision or "") is None or
+                _REPO_RE.fullmatch(repo_id or "") is None or not is_git_commit_sha(revision or "") or
                 not isinstance(checksum, str) or _ARTIFACT_SHA256_RE.fullmatch(checksum) is None or
                 not isinstance(run_id, str) or re.fullmatch(r"[0-9a-f]{32}", run_id) is None or
-                not isinstance(source_sha, str) or _SHA40_RE.fullmatch(source_sha) is None or
+                not is_git_commit_sha(source_sha) or
                 ("artifact_id" in reference and reference["artifact_id"] != PROVIDER_ARTIFACT_ID) or
                 _ARTIFACT_PATH_RE.fullmatch(remote_path) is None or
                 remote_path != provider_artifact_path(run_id) or

@@ -9,6 +9,7 @@ import re
 from typing import Any, Callable, Mapping
 
 from .contracts import Observation
+from .git_commit import is_git_commit_sha
 from .artifact_contract import (
     PROVIDER_ARTIFACT_PARAMETER_FIELDS, PROVIDER_ARTIFACT_PATH_PATTERN,
     PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN, PROVIDER_ARTIFACT_REVISION_PATTERN,
@@ -18,7 +19,6 @@ from .settings import ProviderSettings
 
 
 _RESOURCE_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
-_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _REQUEST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}-[0-9a-f]{12}$")
 _ARTIFACT_REPO_ID_RE = re.compile(PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN)
 _ARTIFACT_REVISION_RE = re.compile(PROVIDER_ARTIFACT_REVISION_PATTERN)
@@ -85,9 +85,9 @@ class HuggingFaceSpaceBackend:
                 not isinstance(space_id, str) or _RESOURCE_RE.fullmatch(space_id) is None or
                 space_id not in self.settings.hf_space_allowlist):
             raise ValueError("Hugging Face Space is not allowlisted")
-        if not isinstance(source_sha, str) or _SHA_RE.fullmatch(source_sha) is None:
+        if not is_git_commit_sha(source_sha):
             raise ValueError("Hugging Face Space source SHA is invalid")
-        if not isinstance(space_revision, str) or _SHA_RE.fullmatch(space_revision) is None:
+        if not is_git_commit_sha(space_revision):
             raise ValueError("Hugging Face Space revision is invalid")
         if image_digest != space_contract_digest(space_id, space_revision):
             raise ValueError("Hugging Face Space contract digest is invalid")
@@ -280,7 +280,7 @@ class HuggingFaceSpaceBackend:
         revision = handle.get("space_revision")
         if (not isinstance(request_id, str) or _REQUEST_RE.fullmatch(request_id) is None or
                 not isinstance(space_id, str) or space_id not in self.settings.hf_space_allowlist or
-                not isinstance(revision, str) or _SHA_RE.fullmatch(revision) is None):
+                not is_git_commit_sha(revision)):
             raise ValueError("Hugging Face Space handle is invalid")
         self.verify_space(space_id, revision)
         self.verify_contract(space_id)
@@ -371,7 +371,7 @@ class HuggingFaceSpaceBackend:
         revision = handle.get("space_revision")
         if (not isinstance(request_id, str) or _REQUEST_RE.fullmatch(request_id) is None or
                 not isinstance(space_id, str) or space_id not in self.settings.hf_space_allowlist or
-                not isinstance(revision, str) or _SHA_RE.fullmatch(revision) is None):
+                not is_git_commit_sha(revision)):
             raise ValueError("Hugging Face Space handle is invalid")
         self.verify_space(space_id, revision)
         self.verify_contract(space_id)
