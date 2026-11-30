@@ -4,15 +4,13 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. At this status snapshot, GitHub reports head
-  `a22777a90abbfdd26dca50815f48c05fda7cfe77`, mergeable, with review decision
-  `REVIEW_REQUIRED`. The latest runtime source batch is A87
-  `f525e7d8e68d61167dc21a46698cb9993214102a`; A88 and A91–A95 are test/guard
-  changes, while A89/A90 and A96 are documentation-only. All nine required
-  exact-head checks passed at `a22777a`, including the isolated Gateway API
-  and PostgreSQL contract jobs. This is the GitHub observation immediately
-  before this A96 documentation-only
-  commit; GitHub remains authoritative for later head/check updates. Detailed
-  architecture evidence lives in
+  `0939b16170e900a9904af6cf5a1ac2231e1d8962`, with merge state `BLOCKED` and
+  review decision `REVIEW_REQUIRED`. A98 is the latest runtime source batch;
+  A97 precedes it. All nine exact-head checks pass, including Python 3.11–3.13,
+  Sites Worker/D1, provider-runtime, Gateway API/PostgreSQL, Project bridge, and
+  trusted-container jobs. GitHub shows no submitted PR reviews. The existing
+  Codex Review Summary applies to older commit `a8681b1`, not the current head.
+  Detailed architecture evidence lives in
   [`refactoring-progress.md`](architecture/refactoring-progress.md).
 - **Validation:** A87 passes the Sites suite (267/267), the acyclic/reachable
   92-module Worker graph, Worker build, artifact validation, and all three
@@ -25,13 +23,15 @@
   bodies byte-for-byte; its focused suites pass 50 tests and the provider
   runtime selection passes. A95's 12 PostgreSQL cases pass locally against a
   disposable PostgreSQL 16 container and in the new exact-head CI job. All nine
-  GitHub checks passed at `656c800`.
-- **Review:** GitHub reports zero submitted PR reviews and zero inline review
-  threads at this refresh. The existing Code Review summary comment refers to
-  older commit `a8681b1`; it does not review the current head. A83's read-only
-  independent Security Review found no concrete issue in that batch; it is not
-  a full-PR review. Full-PR Security Review and repository-required approval
-  remain outstanding.
+  GitHub checks passed at `656c800`. A97's complete Sites suite passes
+  (268/268). A98's focused Modal configuration/MAP selection passes 19 cases,
+  its provider adapter/GPU offline selection passes 31 cases, and all nine
+  exact-head checks pass at `0939b16`.
+- **Review:** GitHub reports zero submitted PR reviews. The existing Code
+  Review summary comment refers to older commit `a8681b1`; it does not review
+  the current head. A83's read-only independent Security Review found no
+  concrete issue in that batch; it is not a full-PR review. Full-PR Security
+  Review and repository-required approval remain outstanding.
 - **Live product state:** the last recorded Sites/provider refresh is
   2026-11-29. It found the production Site active with MCP enabled, but the
   GitHub App was not configured, so owner-selected GitHub repositories were

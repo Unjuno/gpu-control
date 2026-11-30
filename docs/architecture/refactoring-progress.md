@@ -21,11 +21,12 @@ remains owned by `custom_training_plan.py`.
 
 **Validation:** the exact CI Modal selection passes (19 cases across MAP backend,
 owner-profile, and configuration-ownership suites). The offline provider adapter
-packaging/core and Modal GPU backend selection passes (31 cases). A97's latest
-PR-head CI had all nine checks passing before this batch. This change still needs
-its own exact-head CI. No provider calls, credential reads or changes, admission
-changes, deployment, or experiments occurred. This closes only two settings in
-A11's Modal inventory.
+packaging/core and Modal GPU backend selection passes (31 cases). Exact-head CI
+passes all nine checks at `0939b16170e900a9904af6cf5a1ac2231e1d8962`. PR #72
+remains open with review required; the existing review summary predates this
+head. No provider calls, credential reads or changes, admission changes,
+deployment, or experiments occurred. This closes only two settings in A11's
+Modal inventory.
 
 # 2026-11-30 — A97: give named Sites Worker settings one ownership map
 
