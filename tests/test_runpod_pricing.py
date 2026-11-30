@@ -14,6 +14,10 @@ from gpu_control.providers.runpod_pricing import (
     validate_created_pod_with_pricing,
 )
 from gpu_control.providers.runpod_v2 import PublishedImageEvidence, RunPodCompletionLaunch, RunPodV2Error
+from gpu_control.providers.runpod_v2_pricing import (
+    build_priced_create_pod_payload as build_v2_priced_payload,
+    validate_created_pod_with_pricing as validate_v2_priced_pod,
+)
 from gpu_control.validation import build_request
 
 
@@ -191,6 +195,7 @@ def test_create_payload_cloud_must_come_from_same_catalog_evidence_as_plan() -> 
     evidence = build_evidence("SECURE")
     plan = make_plan(evidence)
     payload = build_priced_create_pod_payload(plan, image_for(plan), evidence)
+    assert payload == build_v2_priced_payload(plan, image_for(plan), evidence)
 
     assert payload["cloud"] == "SECURE"
     assert payload["gpu"] == {"id": evidence.gpu_type_id, "count": 1}
@@ -230,6 +235,7 @@ def test_create_response_cloud_is_revalidated() -> None:
     }
 
     assert validate_created_pod_with_pricing(plan, image, evidence, pod) == "pod-123"
+    assert validate_v2_priced_pod(plan, image, evidence, pod) == "pod-123"
 
     wrong_cloud = dict(pod, cloud="COMMUNITY")
     with pytest.raises(RunPodV2Error, match="cloud does not match"):

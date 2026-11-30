@@ -23,11 +23,8 @@ from .runpod_network_volume import (
 )
 from .runpod_network_volume_payload import bind_network_volume_to_create_payload
 from .runpod_occupancy import RunPodAccountOccupancyEvidence
-from .runpod_pricing import (
-    RunPodCatalogPricingEvidence,
-    build_priced_create_pod_payload,
-    validate_created_pod_with_pricing,
-)
+from .runpod_pricing import RunPodCatalogPricingEvidence
+from .runpod_v2_pricing import build_priced_create_pod_payload, validate_created_pod_with_pricing
 from .runpod_reconciliation import (
     RunPodPodInventoryEvidence,
     cleanup_reconciled,
