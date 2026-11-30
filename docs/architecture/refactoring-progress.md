@@ -61,7 +61,7 @@ training admission and control-plane identity retain their separate owner.
 **Validation:** the expanded Modal owner-profile and ownership selection passes
 (19 cases); offline adapter packaging/core and Modal GPU contracts pass (31
 cases). The previous PR head `7008ae5` passed all nine checks before A100; this
-test/documentation batch still needs exact-head CI after push. No provider
+test/documentation batch still needs its exact-head CI after push. No provider
 calls, credential reads or changes, admission changes, deployment, or
 experiments occurred. A11 remains open for other Modal settings, Gateway, CLI,
 per-run environment and deployment manifests.
