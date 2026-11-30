@@ -5,6 +5,24 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A121: give host Docker commands one environment builder
+
+**Finding:** Docker operations used `LocalContainerBackend._docker_env()`, but
+the bounded-output helper duplicated a smaller fallback environment. Its only
+production caller already passed the canonical environment, leaving an
+unnecessary second policy path.
+
+**Change:** made `_bounded_output()` require an explicit environment and added
+an exact-key test for `_docker_env()`, including supported Docker controls and
+exclusion of ambient GitHub/AWS/database credentials. ADR 0044 records the
+boundary. The container's separate five-value workload environment remains
+unchanged.
+
+**Validation:** the focused Gateway local-backend and test-module contract
+selection passes locally (14 tests). Exact-head CI is pending. No provider API,
+credential value, hosted configuration, admission, budget, deployment, or
+experiment was accessed or changed.
+
 # 2026-11-30 — A120: normalize SPDX package license metadata
 
 **Finding:** the verified wheel build emitted setuptools' deprecation warning

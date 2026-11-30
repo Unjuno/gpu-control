@@ -121,6 +121,13 @@ supervisor test now assert exact key sets at both boundaries. The separate
 `GATEWAY_LOCAL_CPU_POLICY_FILE` admission-policy path is owned by
 `admission.py` and guarded independently.
 
+The host-side Docker CLI environment has a separate owner: `LocalContainerBackend._docker_env()`
+passes only `PATH`, `HOME`, fixed `LANG=C`, and the explicitly supported
+`DOCKER_HOST`, `DOCKER_CONTEXT`, `DOCKER_CONFIG`, `DOCKER_TLS_VERIFY`, and
+`DOCKER_CERT_PATH` controls. Bounded log retrieval requires that explicit
+environment instead of maintaining a second fallback copy. Its test rejects
+ambient GitHub, AWS, and database credentials.
+
 ## Provider-runtime workload environments
 
 These values live inside the external provider workload or Space. They do not
@@ -211,10 +218,11 @@ projected into a bounded workload environment by the execution path.
   public sources. It does not grant private-repository access or relax the
   exact-commit checks. `tests/test_configuration_ownership.py` guards this
   single-reader boundary. CI scopes its GitHub token to the source-verification
-  step (`tests/test_workflow_security.py`). Local policy-file paths and the
-  constrained per-run `GPU_CONTROL_*` workload variables are separate runtime
-  inputs, not hosted deployment secrets; their ownership inventory remains
-  open.
+  step (`tests/test_workflow_security.py`). The CLI `--policy` option is an
+  explicit user-supplied file argument, not an environment setting; when
+  omitted, it uses the generated bundled default. Per-run `GPU_CONTROL_*`
+  values remain a separate workload input class, not hosted deployment
+  settings.
 - **Deployment manifests and CI:** inventory Wrangler bindings, Modal Secret
   declarations, and CI-only variables in a separate stage; do not infer
   runtime defaults from test fixtures or secret-store state.

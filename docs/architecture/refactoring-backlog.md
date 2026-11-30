@@ -173,6 +173,10 @@ acceptance.
 - **A120 — Use current SPDX project license metadata:** implemented. The package
   declares the `MIT` SPDX expression and includes `LICENSE` through the current
   project metadata field, removing the setuptools deprecation path.
+- **A121 — Give host Docker commands one environment builder:** implemented.
+  `_bounded_output()` now requires its caller's explicit environment instead of
+  duplicating a fallback allowlist, and `_docker_env()` is tested for exact
+  host-variable projection and exclusion of ambient credentials.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

@@ -137,10 +137,9 @@ def parse_smoke_result(raw: bytes, expected: dict, *, exit_code: int) -> dict:
 
 
 def _bounded_output(argv: list[str], timeout: int = 10, limit: int = MAX_OUTPUT,
-                    env: dict[str, str] | None = None) -> tuple[int, bytes, bool]:
+                    *, env: dict[str, str]) -> tuple[int, bytes, bool]:
     process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                               env=env or {"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-                                           "HOME": os.environ.get("HOME", "/tmp"), "LANG": "C"})
+                               env=env)
     selector = selectors.DefaultSelector()
     selector.register(process.stdout, selectors.EVENT_READ)
     selector.register(process.stderr, selectors.EVENT_READ)

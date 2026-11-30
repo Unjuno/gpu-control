@@ -87,6 +87,36 @@ def test_cpu_supervisor_passes_only_the_registered_run_environment(monkeypatch):
     assert "DATABASE_URL" not in captured["kwargs"]["env"]
 
 
+def test_docker_control_process_uses_only_declared_host_environment(monkeypatch):
+    docker_variables = {
+        "DOCKER_HOST",
+        "DOCKER_CONTEXT",
+        "DOCKER_CONFIG",
+        "DOCKER_TLS_VERIFY",
+        "DOCKER_CERT_PATH",
+    }
+    for key in docker_variables:
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("PATH", "/controlled/bin")
+    monkeypatch.setenv("HOME", "/tmp/gpu-control-home")
+    monkeypatch.setenv("LANG", "ja_JP.UTF-8")
+    monkeypatch.setenv("GITHUB_TOKEN", "must-not-reach-docker")
+    monkeypatch.setenv("DATABASE_URL", "must-not-reach-docker")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "must-not-reach-docker")
+    for index, key in enumerate(sorted(docker_variables)):
+        monkeypatch.setenv(key, f"docker-setting-{index}")
+
+    environment = LocalContainerBackend._docker_env()
+
+    assert set(environment) == {"PATH", "HOME", "LANG"} | docker_variables
+    assert environment["PATH"] == "/controlled/bin"
+    assert environment["HOME"] == "/tmp/gpu-control-home"
+    assert environment["LANG"] == "C"
+    assert "GITHUB_TOKEN" not in environment
+    assert "DATABASE_URL" not in environment
+    assert "AWS_SECRET_ACCESS_KEY" not in environment
+
+
 def test_missing_or_mutable_image_blocks_container_creation():
     plan = {"provider": "local_cpu", "image_digest": "cpu-smoke:latest",
             "device_requirement": {"requires_gpu": False}}
