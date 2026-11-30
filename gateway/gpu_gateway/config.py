@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from .public_key_config import load_ed25519_public_key_map
+from .ed25519_key_config import load_ed25519_private_key, load_ed25519_public_key_map
 
 @dataclass(frozen=True)
 class Settings:
@@ -136,14 +136,8 @@ class Settings:
     def candidate_receipt_signing_private_key(self) -> Ed25519PrivateKey:
         if self.candidate_receipt_signing_key_pem is None:
             raise ValueError("candidate receipt signing key is not configured")
-        try:
-            key = serialization.load_pem_private_key(
-                self.candidate_receipt_signing_key_pem, password=None)
-        except (TypeError, ValueError) as exc:
-            raise ValueError("candidate receipt signing key is invalid PEM") from exc
-        if not isinstance(key, Ed25519PrivateKey):
-            raise ValueError("candidate receipt signing key must be Ed25519")
-        return key
+        return load_ed25519_private_key(
+            self.candidate_receipt_signing_key_pem, purpose="candidate receipt signing key")
 
     def candidate_receipt_signer(self, provider: str) -> tuple[str, Ed25519PrivateKey]:
         configured = tuple(dict.fromkeys(
@@ -256,13 +250,9 @@ class Settings:
         if self.provider_evidence_signing_key_pem is not None:
             if not self.provider_evidence_signing_key_id or self.provider_evidence_signing_key_id not in trusted_keys:
                 raise ValueError("worker provider evidence signing key ID must be present in the trusted key set")
-            try:
-                private_key = serialization.load_pem_private_key(
-                    self.provider_evidence_signing_key_pem, password=None)
-            except (ValueError, TypeError) as exc:
-                raise ValueError("worker provider evidence private key is invalid PEM") from exc
-            if not isinstance(private_key, Ed25519PrivateKey):
-                raise ValueError("worker provider evidence signing key must be Ed25519")
+            private_key = load_ed25519_private_key(
+                self.provider_evidence_signing_key_pem,
+                purpose="worker provider evidence signing key")
             expected = serialization.load_pem_public_key(trusted_keys[self.provider_evidence_signing_key_id])
             derived = private_key.public_key().public_bytes(
                 serialization.Encoding.Raw, serialization.PublicFormat.Raw)

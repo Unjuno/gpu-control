@@ -1,4 +1,4 @@
-"""Contract tests for purpose-scoped Gateway Ed25519 public-key settings."""
+"""Contract tests for purpose-scoped Gateway Ed25519 key settings."""
 import ast
 import json
 from pathlib import Path
@@ -9,7 +9,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.rsa import generate_private_key
 
 from gpu_gateway.config import Settings
-from gpu_gateway.public_key_config import load_ed25519_public_key_map
+from gpu_gateway.ed25519_key_config import (
+    load_ed25519_private_key,
+    load_ed25519_public_key_map,
+)
 
 
 @pytest.fixture
@@ -75,6 +78,46 @@ def test_public_key_map_rejects_wrong_id_encoding_and_key_algorithm(ed25519_pem)
         )
 
 
+def test_private_key_loader_preserves_purpose_specific_errors():
+    with pytest.raises(ValueError, match="candidate receipt signing key is invalid PEM"):
+        load_ed25519_private_key(b"not pem", purpose="candidate receipt signing key")
+
+    rsa_key = generate_private_key(public_exponent=65537, key_size=2048)
+    rsa_pem = rsa_key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    with pytest.raises(ValueError, match="worker provider evidence signing key must be Ed25519"):
+        load_ed25519_private_key(
+            rsa_pem, purpose="worker provider evidence signing key")
+
+
+def test_settings_uses_shared_private_key_loader_for_signing_keys():
+    config_path = Path(__file__).parents[1] / "gpu_gateway" / "config.py"
+    tree = ast.parse(config_path.read_text(encoding="utf-8"), filename=str(config_path))
+    settings = next(node for node in tree.body
+                    if isinstance(node, ast.ClassDef) and node.name == "Settings")
+    methods = {
+        node.name: node for node in settings.body
+        if isinstance(node, ast.FunctionDef)
+        and node.name in {"candidate_receipt_signing_private_key", "validate"}
+    }
+    assert set(methods) == {"candidate_receipt_signing_private_key", "validate"}
+    assert sum(
+        isinstance(call.func, ast.Name) and call.func.id == "load_ed25519_private_key"
+        for call in ast.walk(methods["candidate_receipt_signing_private_key"])
+        if isinstance(call, ast.Call)
+    ) == 1
+    evidence_key_block = next(
+        node for node in ast.walk(methods["validate"])
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "private_key"
+                for target in node.targets)
+    )
+    assert isinstance(evidence_key_block.value, ast.Call)
+    assert isinstance(evidence_key_block.value.func, ast.Name)
+    assert evidence_key_block.value.func.id == "load_ed25519_private_key"
 def test_settings_delegates_each_trusted_key_ring_to_the_shared_parser():
     config_path = Path(__file__).parents[1] / "gpu_gateway" / "config.py"
     tree = ast.parse(config_path.read_text(encoding="utf-8"), filename=str(config_path))

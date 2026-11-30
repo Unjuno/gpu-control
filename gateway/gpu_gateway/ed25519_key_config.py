@@ -5,7 +5,18 @@ import json
 import re
 
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+
+
+def load_ed25519_private_key(pem: bytes, *, purpose: str) -> Ed25519PrivateKey:
+    """Load a purpose-labelled Ed25519 private key without exposing its value."""
+    try:
+        key = serialization.load_pem_private_key(pem, password=None)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{purpose} is invalid PEM") from exc
+    if not isinstance(key, Ed25519PrivateKey):
+        raise ValueError(f"{purpose} must be Ed25519")
+    return key
 
 
 def load_ed25519_public_key_map(
