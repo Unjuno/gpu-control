@@ -10,6 +10,7 @@ import { readRunpodConfiguration } from "./runpod_configuration.js";
 import { releaseCancelledRunpodReservation } from "./provider_budget_policy.js";
 import { secureRandomHex, secureRandomBytes } from "./secure_random.js";
 import { runpodManagedStatusReceipt, runpodNoJobReceipt, runpodTerminationReceipt } from "./runpod_cleanup_receipt.js";
+import { finalizeRunpodTerminalLease, recordRunpodTerminal, resumeRunpodTerminalLease } from "./runpod_terminal_lease.js";
 
 const JOB_ID = /^[A-Za-z0-9_-]{4,128}$/;
 
@@ -34,12 +35,6 @@ async function currentLease(env, accountScopeSha256) {
     .bind(accountScopeSha256).first();
 }
 
-async function recordTerminal(env, { runId, owner, state, failureCode = null, result = null, receipt, now }) {
-  await env.DB.prepare(`UPDATE runs SET state=?, provider_phase='terminal', failure_code=?, result_json=?,
-      cleanup_state='confirmed', cleanup_receipt_json=?, updated_at=? WHERE id=? AND owner_id=?`)
-    .bind(state, failureCode, result === null ? null : canonical(result), canonical(receipt), now, runId, owner).run();
-}
-
 async function cancelAndRelease(env, client, row, lease, terminal) {
   const now = Math.floor(Date.now() / 1000);
   let termination = "not_submitted";
@@ -52,38 +47,14 @@ async function cancelAndRelease(env, client, row, lease, terminal) {
   }
   const receipt = row.provider_job_id ? runpodTerminationReceipt(row.provider_job_id, termination, now) :
     runpodNoJobReceipt(termination, now);
-  await recordTerminal(env, { runId: row.id, owner: row.owner_id, ...terminal, receipt, now });
-  const cleanup = lease.state === "cleanup_pending" ? lease : await transitionProviderAccountLease(env.DB, {
-    accountScopeSha256: lease.account_scope_sha256, leaseToken: lease.lease_token,
-    generation: lease.generation, revision: lease.revision, toState: "cleanup_pending",
-    providerJobId: row.provider_job_id, evidenceType: "cleanup_started", evidenceSha256: await sha256Hex(canonical(receipt)), now,
-  });
-  await transitionProviderAccountLease(env.DB, {
-    accountScopeSha256: cleanup.account_scope_sha256, leaseToken: cleanup.lease_token,
-    generation: cleanup.generation, revision: cleanup.revision, toState: "released",
-    evidenceType: "pod_termination_confirmed", evidenceSha256: await sha256Hex(canonical(receipt)), now,
-  });
+  await finalizeRunpodTerminalLease(env, { row, lease, terminal, receipt, evidenceType: "cleanup_started", now });
 }
 
 async function releaseManagedTerminal(env, row, lease, terminal, providerStatus) {
   const now = Math.floor(Date.now() / 1000);
   const receipt = runpodManagedStatusReceipt(row.provider_job_id, providerStatus, now);
-  await recordTerminal(env, { runId: row.id, owner: row.owner_id, ...terminal, receipt, now });
-  const cleanup = lease.state === "cleanup_pending" ? lease : await transitionProviderAccountLease(env.DB, {
-    accountScopeSha256: lease.account_scope_sha256, leaseToken: lease.lease_token, generation: lease.generation,
-    revision: lease.revision, toState: "cleanup_pending", providerJobId: row.provider_job_id,
-    evidenceType: "serverless_terminal_observed", evidenceSha256: await sha256Hex(canonical(receipt)), now,
-  });
-  await transitionProviderAccountLease(env.DB, { accountScopeSha256: cleanup.account_scope_sha256,
-    leaseToken: cleanup.lease_token, generation: cleanup.generation, revision: cleanup.revision, toState: "released",
-    evidenceType: "pod_termination_confirmed", evidenceSha256: await sha256Hex(canonical(receipt)), now });
-}
-
-function cleanupReceipt(row) {
-  try {
-    const receipt = JSON.parse(row.cleanup_receipt_json);
-    return receipt?.provider === "runpod_gpu" ? receipt : null;
-  } catch { return null; }
+  await finalizeRunpodTerminalLease(env, { row, lease, terminal, receipt,
+    evidenceType: "serverless_terminal_observed", now });
 }
 
 async function cancellationBeforeProviderStart(env, owner, runId) {
@@ -99,42 +70,6 @@ function cancelledBeforeProviderStartResult(row) {
     machine_state: { run_id: row.id, state: row.state, job_submitted: false,
       provider_resource_created: false, cleanup_state: row.cleanup_state },
     next_allowed_actions: ["experiment_status"], blocking_reason: "RUN_CANCELLED_BEFORE_PROVIDER_SUBMISSION" };
-}
-
-async function resumeTerminalAccountLease(env, row, lease, accountScopeSha256, now) {
-  const receipt = cleanupReceipt(row);
-  if (!receipt || row.cleanup_state !== "confirmed") throw new Error("RUNPOD_TERMINAL_CLEANUP_EVIDENCE_MISSING");
-  if (lease.state === "released") return lease;
-  const evidenceSha256 = await sha256Hex(row.cleanup_receipt_json);
-  if (lease.state === "reserved" && receipt.termination === "not_submitted") {
-    return transitionProviderAccountLease(env.DB, { accountScopeSha256, leaseToken: lease.lease_token,
-      generation: lease.generation, revision: lease.revision, toState: "released",
-      evidenceType: "provider_create_not_started", evidenceSha256, now });
-  }
-  if (lease.state === "submitting" && receipt.termination === "submit_rejected") {
-    return transitionProviderAccountLease(env.DB, { accountScopeSha256, leaseToken: lease.lease_token,
-      generation: lease.generation, revision: lease.revision, toState: "released",
-      evidenceType: "provider_create_rejected", evidenceSha256, now });
-  }
-
-  let cleanup = lease;
-  if (lease.state === "active") {
-    const providerJobId = JOB_ID.test(row.provider_job_id || "") ? row.provider_job_id : lease.provider_job_id;
-    if (!JOB_ID.test(providerJobId || "")) throw new Error("RUNPOD_TERMINAL_PROVIDER_JOB_ID_MISSING");
-    cleanup = await transitionProviderAccountLease(env.DB, { accountScopeSha256,
-      leaseToken: lease.lease_token, generation: lease.generation, revision: lease.revision,
-      toState: "cleanup_pending", providerJobId, evidenceType: "cleanup_resume", evidenceSha256, now });
-  } else if (lease.state === "uncertain" &&
-      receipt.termination === "job_ttl_elapsed_after_ambiguous_submit" && receipt.serverless_job_id === null) {
-    cleanup = await transitionProviderAccountLease(env.DB, { accountScopeSha256,
-      leaseToken: lease.lease_token, generation: lease.generation, revision: lease.revision,
-      toState: "cleanup_pending", providerJobId: `unknown-${row.id}`,
-      evidenceType: "serverless_job_ttl_elapsed", evidenceSha256, now });
-  }
-  if (cleanup.state !== "cleanup_pending") throw new Error("RUNPOD_TERMINAL_LEASE_RECOVERY_UNSUPPORTED");
-  return transitionProviderAccountLease(env.DB, { accountScopeSha256,
-    leaseToken: cleanup.lease_token, generation: cleanup.generation, revision: cleanup.revision,
-    toState: "released", evidenceType: "pod_termination_confirmed", evidenceSha256, now });
 }
 
 export async function submitRunpodExperiment(env, owner, args, { reserveBudget, client = null, now = null } = {}) {
@@ -252,7 +187,7 @@ export async function submitRunpodExperiment(env, owner, args, { reserveBudget, 
     completionKey?.fill(0);
     const failureCode = error?.code || (error?.message === "RUNPOD_RUNTIME_STATE_PERSISTENCE_FAILED"
       ? error.message : "RUNPOD_PRECREATE_FAILED");
-    await recordTerminal(env, { runId: row.id, owner, state: "failed", failureCode,
+    await recordRunpodTerminal(env, { runId: row.id, owner, state: "failed", failureCode,
       receipt: runpodNoJobReceipt("not_submitted", timestamp), now: timestamp });
     await transitionProviderAccountLease(env.DB, { accountScopeSha256, leaseToken: lease.lease_token,
       generation: lease.generation, revision: lease.revision, toState: "released",
@@ -265,7 +200,7 @@ export async function submitRunpodExperiment(env, owner, args, { reserveBudget, 
       currentOffer.dataCenterId !== plan.data_center_id || currentOffer.hourlyPriceUsd.toFixed(6) !== plan.hourly_price_usd ||
       currentOffer.checkedAt > plan.pricing_valid_until) {
     completionKey.fill(0);
-    await recordTerminal(env, { runId: row.id, owner, state: "failed", failureCode: "RUNPOD_PRICE_OR_CAPACITY_CHANGED",
+    await recordRunpodTerminal(env, { runId: row.id, owner, state: "failed", failureCode: "RUNPOD_PRICE_OR_CAPACITY_CHANGED",
       receipt: runpodNoJobReceipt("not_submitted", timestamp), now: timestamp });
     await transitionProviderAccountLease(env.DB, { accountScopeSha256, leaseToken: lease.lease_token, generation: lease.generation,
       revision: lease.revision, toState: "released", evidenceType: "provider_create_not_started", evidenceSha256: challenge, now: timestamp });
@@ -283,7 +218,7 @@ export async function submitRunpodExperiment(env, owner, args, { reserveBudget, 
     if (current?.state === "running" && current.cancel_requested === 1) {
       completionKey.fill(0);
       const receipt = runpodNoJobReceipt("not_submitted", timestamp);
-      await recordTerminal(env, { runId: row.id, owner, state: "cancelled", failureCode: "CALLER_CANCELLED",
+      await recordRunpodTerminal(env, { runId: row.id, owner, state: "cancelled", failureCode: "CALLER_CANCELLED",
         receipt, now: timestamp });
       await transitionProviderAccountLease(env.DB, { accountScopeSha256, leaseToken: lease.lease_token,
         generation: lease.generation, revision: lease.revision, toState: "released",
@@ -311,7 +246,7 @@ export async function submitRunpodExperiment(env, owner, args, { reserveBudget, 
   } catch (error) {
     const definitive = error instanceof RunpodProviderError && Number.isInteger(error.status) && error.status >= 400 && error.status < 500 && error.status !== 429;
     if (definitive) {
-      await recordTerminal(env, { runId: row.id, owner, state: "failed", failureCode: error.code,
+      await recordRunpodTerminal(env, { runId: row.id, owner, state: "failed", failureCode: error.code,
         receipt: runpodNoJobReceipt("submit_rejected", timestamp), now: timestamp });
       await transitionProviderAccountLease(env.DB, { accountScopeSha256, leaseToken: lease.lease_token, generation: lease.generation,
         revision: lease.revision, toState: "released", evidenceType: "provider_create_rejected", evidenceSha256: await sha256Hex(error.code), now: timestamp });
@@ -348,7 +283,7 @@ export async function synchronizeRunpodExperiment(env, owner, runId, { client = 
   }
   if (!["queued", "running"].includes(row.state)) {
     if (["succeeded", "failed", "cancelled"].includes(row.state) && row.cleanup_state === "confirmed") {
-      await resumeTerminalAccountLease(env, row, lease, accountScopeSha256,
+      await resumeRunpodTerminalLease(env, row, lease, accountScopeSha256,
         suppliedNow ?? Math.floor(Date.now() / 1000));
       return env.DB.prepare(`SELECT * FROM runs WHERE id=? AND owner_id=?`).bind(runId, owner).first();
     }
@@ -390,17 +325,11 @@ export async function synchronizeRunpodExperiment(env, owner, runId, { client = 
       row.provider_phase = "provisioning";
     } else if (now <= row.provider_started_at + 300) return row;
     else {
-    const receipt = runpodNoJobReceipt("job_ttl_elapsed_after_ambiguous_submit", now);
-    await recordTerminal(env, { runId, owner, state: "failed", failureCode: "RUNPOD_AMBIGUOUS_SUBMIT_TTL_ELAPSED",
-      receipt, now });
-    const cleanup = await transitionProviderAccountLease(env.DB, { accountScopeSha256,
-      leaseToken: lease.lease_token, generation: lease.generation, revision: lease.revision,
-      toState: "cleanup_pending", providerJobId: `unknown-${runId}`, evidenceType: "serverless_job_ttl_elapsed",
-      evidenceSha256: await sha256Hex(canonical(receipt)), now });
-    await transitionProviderAccountLease(env.DB, { accountScopeSha256, leaseToken: cleanup.lease_token,
-      generation: cleanup.generation, revision: cleanup.revision, toState: "released",
-      evidenceType: "pod_termination_confirmed", evidenceSha256: await sha256Hex(canonical(receipt)), now });
-    return env.DB.prepare(`SELECT * FROM runs WHERE id=? AND owner_id=?`).bind(runId, owner).first();
+      const receipt = runpodNoJobReceipt("job_ttl_elapsed_after_ambiguous_submit", now);
+      await finalizeRunpodTerminalLease(env, { row, lease,
+        terminal: { state: "failed", failureCode: "RUNPOD_AMBIGUOUS_SUBMIT_TTL_ELAPSED" }, receipt,
+        evidenceType: "serverless_job_ttl_elapsed", providerJobId: `unknown-${runId}`, now });
+      return env.DB.prepare(`SELECT * FROM runs WHERE id=? AND owner_id=?`).bind(runId, owner).first();
     }
   }
   if (!JOB_ID.test(row.provider_job_id || "")) return row;
