@@ -67,9 +67,10 @@ def test_skill_covers_the_live_mcp_lifecycle_and_registered_workloads() -> None:
     assert workloads <= set(re.findall(r"`([a-z0-9-]+-v1)`", skill))
 
 
-def test_first_verification_prompt_reports_current_colab_and_owner_training_gates() -> None:
+def test_chatgpt_setup_excludes_retired_colab_and_reports_owner_training_gates() -> None:
     setup = " ".join(CHATGPT_SETUP.read_text(encoding="utf-8").split())
-    assert "Google Colabについてはcolab_capabilitiesも呼び出して" in setup
+    assert "Google ColabはGPU Controlのproviderではないため、実行候補やfallbackに含めないでください" in setup
+    assert "colab_capabilities" not in setup
     assert "owner_selected_trainingのready_to_prepareとblocker" in setup
     assert "まだ実験は開始しないでください" in setup
     assert "GPU Controlの実行・結果・cleanupには" not in setup
@@ -77,13 +78,13 @@ def test_first_verification_prompt_reports_current_colab_and_owner_training_gate
     assert "This MAP-44M legacy lane" not in setup
 
 
-def test_mcp_client_guide_keeps_colab_cli_out_of_the_shared_run_ledger() -> None:
+def test_mcp_client_guide_excludes_retired_colab_from_provider_routes() -> None:
     clients = " ".join((ROOT / "sites" / "gpu-control-sites" / "MCP_CLIENTS.md")
                        .read_text(encoding="utf-8").split())
-    assert "ephemeral Colab job with" in clients
-    assert "CI still needs a Colab identity" in clients
-    assert "owner-bound run record" in clients
-    assert "same owner-bound job/lease and exact-plan protocol" in clients
+    assert "Colab is retired from GPU Control and must not be offered as a route or fallback" in clients
+    assert "colab_capabilities" not in clients
+    assert "owner-bound run ledger" in clients
+    assert "provider IDs and retry keys are server-managed" in clients
     site_readme = " ".join((ROOT / "sites" / "gpu-control-sites" / "README.md")
                            .read_text(encoding="utf-8").split())
     assert "the exact MCP submit call is the per-run authorization checkpoint" in site_readme
