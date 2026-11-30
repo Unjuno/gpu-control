@@ -68,7 +68,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install isolated Gateway contract test dependencies
-        run: python -m pip install -r gateway/requirements-test.txt
+        working-directory: gateway
+        run: python -m pip install -r requirements-test.txt
       - name: Run in-process Gateway experiment API contracts
         env:
           PYTHONPATH: ${{ github.workspace }}/gateway:${{ github.workspace }}/sites/gpu-control-sites/modal:${{ github.workspace }}/src

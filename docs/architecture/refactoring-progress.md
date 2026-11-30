@@ -27,7 +27,10 @@ with the parent source. All 49 expanded parameterized test cases pass across
 the four suites. Exact-head CI and the broader Gateway offline selection are
 tracked separately. The extraction initially omitted decorators; the focused
 run caught five missing parameter fixtures, and the corrected migration now
-preserves and passes them.
+preserves and passes them. The first exact-head CI attempt also caught that
+`requirements-test.txt` must be installed from `gateway/` so its editable root
+dependency resolves to this repository; the dedicated job now uses that
+working directory and awaits its next exact-head run.
 
 ## 2026-11-30 — A93: stop duplicate Gateway tests from shadowing coverage
 
