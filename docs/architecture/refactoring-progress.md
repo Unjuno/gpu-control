@@ -8260,11 +8260,14 @@ Validation: the focused Modal test selection covering training plan/fetch/
 staging, canary, provider runtime, adapter core and packaging passes; the full
 Sites suite passes 295/295; Worker architecture is acyclic across 105 modules;
 Worker build, artifact validation, Python compilation and `git diff --check`
-pass. The entire Modal Python test directory could not be collected locally
-because the Modal SDK is not installed (`test_map_training_backend.py` imports
-it). Source `6b7e7bebe65ed5e65c4e584b0504f3bde4512397` is pushed to PR #72.
-Exact-head CI and Codex review are pending. No provider, credential,
-deployment, budget, admission, or experiment was used.
+pass. The repository-defined Modal/MAP selection was also run with pinned
+Modal 1.6.4 and pytest 9.0.2; the provider/Gateway test selection was run with
+the workflow's requirements. All pass. At documentation candidate
+`2a32f348ee1e2a026e86a4d09ffc7b2eb84cb642`, exact-head CI `46441489773`,
+provider/Gateway contracts `46441489705`, and Project bridge `46441489647` all
+pass. Source `6b7e7bebe65ed5e65c4e584b0504f3bde4512397` is pushed to PR #72. No
+independent review is claimed. No provider, credential, deployment, budget,
+admission, or experiment was used.
 
 ## 2026-12-04 — PR #78 review follow-up: normalize adapter observations
 

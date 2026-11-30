@@ -6,8 +6,10 @@
   targets `main`, and is unmerged. Its latest architecture source batch is
   A206 (`6b7e7beb`), which gives Modal's generic Git commit-SHA syntax one
   owner across control modules and provider runtime. Targeted Modal tests, all
-  295 Sites tests, Worker build and artifact validation pass locally; exact
-  head CI and review are pending. A205 gives registered Orbitune source-SHA
+  295 Sites tests, Worker build and artifact validation pass locally. All
+  exact-head CI checks pass at `2a32f348` (CI `46441489773`, provider/Gateway
+  `46441489705`, Project bridge `46441489647`); no independent review is
+  claimed for A206. A205 gives registered Orbitune source-SHA
   validation one owner across
   Kaggle staging, ZeroGPU staging and standalone template rendering. Focused
   Modal/Gateway tests pass; all three exact-head checks pass (CI `46437743877`,
