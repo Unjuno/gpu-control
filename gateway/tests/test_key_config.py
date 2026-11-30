@@ -1,5 +1,6 @@
 """Contract tests for purpose-scoped Gateway Ed25519 key settings."""
 import ast
+import base64
 import json
 from pathlib import Path
 
@@ -9,7 +10,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.rsa import generate_private_key
 
 from gpu_gateway.config import Settings
-from gpu_gateway.ed25519_key_config import (
+from gpu_gateway.key_config import (
+    load_base64_hmac_key,
     load_ed25519_private_key,
     load_ed25519_public_key_map,
 )
@@ -93,6 +95,19 @@ def test_private_key_loader_preserves_purpose_specific_errors():
             rsa_pem, purpose="worker provider evidence signing key")
 
 
+@pytest.mark.parametrize("purpose", [
+    "provider account scope HMAC key", "Sites delegation HMAC key",
+])
+def test_hmac_key_loader_keeps_purpose_specific_bounds_and_errors(purpose):
+    assert load_base64_hmac_key(base64.b64encode(b"k" * 32).decode(), purpose=purpose) == b"k" * 32
+    with pytest.raises(ValueError, match=f"{purpose} must be valid base64"):
+        load_base64_hmac_key("not base64!", purpose=purpose)
+    with pytest.raises(ValueError, match=f"{purpose} must decode to 32-4096 bytes"):
+        load_base64_hmac_key("c2hvcnQ=", purpose=purpose)
+    with pytest.raises(ValueError, match=f"{purpose} must decode to 32-4096 bytes"):
+        load_base64_hmac_key(base64.b64encode(b"k" * 4097).decode(), purpose=purpose)
+
+
 def test_settings_uses_shared_private_key_loader_for_signing_keys():
     config_path = Path(__file__).parents[1] / "gpu_gateway" / "config.py"
     tree = ast.parse(config_path.read_text(encoding="utf-8"), filename=str(config_path))
@@ -118,6 +133,26 @@ def test_settings_uses_shared_private_key_loader_for_signing_keys():
     assert isinstance(evidence_key_block.value, ast.Call)
     assert isinstance(evidence_key_block.value.func, ast.Name)
     assert evidence_key_block.value.func.id == "load_ed25519_private_key"
+
+
+def test_settings_delegates_hmac_decoding_to_the_shared_key_config_owner():
+    config_path = Path(__file__).parents[1] / "gpu_gateway" / "config.py"
+    tree = ast.parse(config_path.read_text(encoding="utf-8"), filename=str(config_path))
+    settings = next(node for node in tree.body
+                    if isinstance(node, ast.ClassDef) and node.name == "Settings")
+    properties = {"provider_account_scope_hmac_key", "sites_delegation_hmac_key"}
+    methods = {
+        node.name: node for node in settings.body
+        if isinstance(node, ast.FunctionDef) and node.name in properties
+    }
+    assert set(methods) == properties
+    for name, method in methods.items():
+        calls = [node for node in ast.walk(method)
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)]
+        assert sum(call.func.id == "load_base64_hmac_key" for call in calls) == 1, name
+        assert not any(isinstance(call.func, ast.Attribute)
+                       and call.func.attr == "b64decode"
+                       for call in ast.walk(method) if isinstance(call, ast.Call)), name
 def test_settings_delegates_each_trusted_key_ring_to_the_shared_parser():
     config_path = Path(__file__).parents[1] / "gpu_gateway" / "config.py"
     tree = ast.parse(config_path.read_text(encoding="utf-8"), filename=str(config_path))

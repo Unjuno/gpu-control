@@ -12,7 +12,11 @@ from urllib.parse import urlsplit
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from .ed25519_key_config import load_ed25519_private_key, load_ed25519_public_key_map
+from .key_config import (
+    load_base64_hmac_key,
+    load_ed25519_private_key,
+    load_ed25519_public_key_map,
+)
 
 @dataclass(frozen=True)
 class Settings:
@@ -84,26 +88,14 @@ class Settings:
         encoded = self.provider_account_scope_hmac_key_b64
         if not encoded:
             return None
-        try:
-            key = base64.b64decode(encoded, validate=True)
-        except (ValueError, base64.binascii.Error) as exc:
-            raise ValueError("provider account scope HMAC key must be valid base64") from exc
-        if not 32 <= len(key) <= 4096:
-            raise ValueError("provider account scope HMAC key must decode to 32-4096 bytes")
-        return key
+        return load_base64_hmac_key(encoded, purpose="provider account scope HMAC key")
 
     @property
     def sites_delegation_hmac_key(self) -> bytes | None:
         encoded = self.sites_delegation_hmac_key_b64
         if not encoded:
             return None
-        try:
-            key = base64.b64decode(encoded, validate=True)
-        except (ValueError, base64.binascii.Error) as exc:
-            raise ValueError("Sites delegation HMAC key must be valid base64") from exc
-        if len(key) < 32 or len(key) > 4096:
-            raise ValueError("Sites delegation HMAC key must decode to 32-4096 bytes")
-        return key
+        return load_base64_hmac_key(encoded, purpose="Sites delegation HMAC key")
 
     @property
     def auth_ready(self) -> bool:

@@ -1,11 +1,23 @@
-"""Strict loading for configured Ed25519 public-key maps."""
+"""Strict parsing for Gateway cryptographic key configuration."""
 from __future__ import annotations
 
+import base64
 import json
 import re
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+
+
+def load_base64_hmac_key(encoded: str, *, purpose: str) -> bytes:
+    """Decode a bounded base64 HMAC key without exposing its value."""
+    try:
+        key = base64.b64decode(encoded, validate=True)
+    except (ValueError, base64.binascii.Error) as exc:
+        raise ValueError(f"{purpose} must be valid base64") from exc
+    if not 32 <= len(key) <= 4096:
+        raise ValueError(f"{purpose} must decode to 32-4096 bytes")
+    return key
 
 
 def load_ed25519_private_key(pem: bytes, *, purpose: str) -> Ed25519PrivateKey:
