@@ -222,6 +222,9 @@ acceptance.
 - **A133 — Partition local-admission tests by execution contract:** implemented.
   Policy, plan identity, worker revalidation, and result binding now have
   separate suites with shared plan/policy builders; all four run in Gateway CI.
+- **A134 — Partition worker recovery tests by lifecycle contract:** implemented.
+  Result/cleanup, worker fencing, and timeout/cancellation now have separate
+  suites; the shared plan builder is imported directly, and all suites run in CI.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

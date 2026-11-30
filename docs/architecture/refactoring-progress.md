@@ -1,3 +1,21 @@
+# 2026-11-30 — A134: partition worker recovery tests by lifecycle contract
+
+**Finding:** `gateway/tests/test_worker_recovery.py` combined result/cleanup
+recovery, lease fencing, timeout/cancellation recovery, and artifact storage
+failure. It imported the plan builder from another test module, and the suite
+was absent from Gateway CI.
+
+**Change:** kept result/cleanup recovery in the existing module and split
+worker fencing and timeout/cancellation into separate modules. Migrated the
+plan builder import to `local_admission_test_support`; added all three suites
+to Gateway API contract CI. ADR 0057 records the test boundary.
+
+**Validation:** all seven original test-function ASTs match exactly. The
+recovery suites and duplicate-name guard pass locally (8 cases); changed files
+compile. Exact-head CI is pending. No provider API, credentials, hosted
+configuration, admission, budget, deployment, or experiment was accessed or
+changed.
+
 # 2026-11-30 — A133: partition local-admission tests by execution contract
 
 **Finding:** `gateway/tests/test_local_admission.py` mixed policy validation,
