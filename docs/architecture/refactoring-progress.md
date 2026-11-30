@@ -19,9 +19,12 @@ ownership regression test for common literal environment access forms. ADR
 0040 records the boundary; the existing workflow-security contract continues
 to enforce that CI injects the token only into source verification.
 
-**Validation:** pending focused local checks and exact-head CI for the A116
-source commit. No provider API, credential value, hosted configuration,
-admission, budget, deployment, or experiment was accessed or changed.
+**Validation:** the focused ownership and workflow-security selection passes
+locally (8 tests). All nine exact-head checks pass at
+`874825b2cf0d53d511f38bf53a3331f44e7c7bae` (CI `46343676234`, Gateway
+`46343676225`, Project bridge `46343676228`). No provider API, credential
+value, hosted configuration, admission, budget, deployment, or experiment was
+accessed or changed.
 
 # 2026-11-30 — A115: cover common Modal environment access syntax
 
