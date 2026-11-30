@@ -1,4 +1,4 @@
-"""Guard and exercise the legacy Gateway workload registry configuration owner."""
+"""Guard the legacy Gateway configuration owner and workload source snapshot."""
 import ast
 import json
 from pathlib import Path
@@ -10,25 +10,95 @@ GATEWAY_ROOT = Path(__file__).parents[1] / "gpu_gateway"
 REGISTRY_SETTINGS = {"GATEWAY_WORKLOADS_JSON", "GATEWAY_WORKLOADS_FILE"}
 
 
-def _environment_reads(path):
+def _settings_environment_names():
+    path = GATEWAY_ROOT / "config.py"
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    settings = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "Settings")
+    factory = next(node for node in settings.body if isinstance(node, ast.FunctionDef) and node.name == "from_env")
+    return {
+        node.args[0].value for node in ast.walk(factory)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and
+        node.func.attr == "get" and isinstance(node.func.value, ast.Name) and
+        node.func.value.id == "e" and node.args and isinstance(node.args[0], ast.Constant) and
+        isinstance(node.args[0].value, str)
+    }
+
+
+def _is_os_environ(node):
+    return (isinstance(node, ast.Attribute) and node.attr == "environ" and
+            isinstance(node.value, ast.Name) and node.value.id == "os")
+
+
+def _is_environment_binding(node):
+    if _is_os_environ(node):
+        return True
+    return (isinstance(node, ast.IfExp) and
+            (_is_environment_binding(node.body) or _is_environment_binding(node.orelse)))
+
+
+def _environment_aliases(tree):
+    aliases = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and _is_environment_binding(node.value):
+            aliases.update(target.id for target in node.targets if isinstance(target, ast.Name))
+        elif (isinstance(node, ast.AnnAssign) and isinstance(node.value, ast.AST) and
+              _is_environment_binding(node.value) and
+              isinstance(node.target, ast.Name)):
+            aliases.add(node.target.id)
+    return aliases
+
+
+def _environment_reads(path, names):
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    aliases = _environment_aliases(tree)
     reads = set()
     for node in ast.walk(tree):
-        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                and node.func.attr == "get" and node.args
-                and isinstance(node.args[0], ast.Constant)
-                and node.args[0].value in REGISTRY_SETTINGS):
-            reads.add(node.args[0].value)
-        if (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant)
-                and node.slice.value in REGISTRY_SETTINGS):
+        if isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant):
+            setting = node.args[0].value
+            if setting in names and (
+                    (isinstance(node.func, ast.Attribute) and node.func.attr == "get" and
+                     ((isinstance(node.func.value, ast.Name) and node.func.value.id in aliases) or
+                      _is_os_environ(node.func.value))) or
+                    (isinstance(node.func, ast.Attribute) and node.func.attr == "getenv" and
+                     isinstance(node.func.value, ast.Name) and node.func.value.id == "os")):
+                reads.add(setting)
+        if (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and
+                node.slice.value in names and
+                ((isinstance(node.value, ast.Name) and node.value.id in aliases) or
+                 _is_os_environ(node.value))):
             reads.add(node.slice.value)
     return reads
+
+
+def test_settings_environment_is_owned_by_the_settings_factory():
+    names = _settings_environment_names()
+    assert names
+    observed = {setting: [] for setting in names}
+    for path in GATEWAY_ROOT.rglob("*.py"):
+        for setting in _environment_reads(path, names):
+            observed[setting].append(path.name)
+    assert observed == {setting: ["config.py"] for setting in names}
+
+
+def test_environment_read_scanner_covers_common_python_access_forms(tmp_path):
+    module = tmp_path / "settings_reader.py"
+    module.write_text(
+        "import os\n"
+        "env = os.environ\n"
+        "os.getenv('DIRECT_GETENV')\n"
+        "env.get('ALIASED_GET')\n"
+        "os.environ.get('DIRECT_GET')\n"
+        "os.environ['DIRECT_SUBSCRIPT']\n",
+        encoding="utf-8",
+    )
+    expected = {"DIRECT_GETENV", "ALIASED_GET", "DIRECT_GET", "DIRECT_SUBSCRIPT"}
+    assert _environment_reads(module, expected) == expected
 
 
 def test_workload_registry_environment_is_read_only_by_config_owner():
     observed = {setting: [] for setting in REGISTRY_SETTINGS}
     for path in GATEWAY_ROOT.rglob("*.py"):
-        for setting in _environment_reads(path):
+        for setting in _environment_reads(path, REGISTRY_SETTINGS):
             observed[setting].append(path.name)
     assert observed == {setting: ["config.py"] for setting in REGISTRY_SETTINGS}
 

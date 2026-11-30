@@ -5,6 +5,26 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A107: enforce Legacy Gateway parser ownership
+
+**Finding:** the Gateway's workload-registry inputs had an AST ownership
+contract, but the larger `Settings.from_env()` parser had no guard against a
+runtime module independently reading one of its deployment settings.
+
+**Change:** extended the Gateway configuration ownership test to derive the
+parser's environment setting names from `Settings.from_env()` and require every
+direct production read to remain in `config.py`. The scanner recognizes
+`os.getenv`, `os.environ.get`, aliases of `os.environ`, and literal
+`os.environ[...]` access. Added focused coverage for the scanner forms and kept
+the captured workload-registry source contract separate. Documented
+`GATEWAY_LOCAL_CPU_POLICY_FILE` and child-process `PATH`/`HOME`/`LANG` as
+distinct runtime inputs rather than duplicating them into deployment settings.
+
+**Validation:** `gateway/tests/test_configuration_ownership.py` passes 5 tests
+locally. The check already runs in the Gateway API contract CI job. This is a
+source/test/docs-only change; no runtime setting, provider credential,
+admission, deployment or experiment was changed.
+
 # 2026-11-30 — A98: give MAP admission and control-plane identity one reader
 
 **Finding:** the MAP admission switch and immutable control-plane SHA were

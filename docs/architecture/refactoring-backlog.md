@@ -103,6 +103,13 @@ acceptance.
   a source-only inventory. Kaggle's subprocess token/output path and the
   Hugging Face ZeroGPU Space's repository/read token have distinct owners and
   audiences; the record does not claim that hosted settings are configured.
+- **A107 — Make Legacy Gateway deployment-setting ownership executable:**
+  implemented. The AST guard derives the names parsed by `Settings.from_env()`
+  and rejects direct reads of those settings elsewhere in Gateway production
+  modules. It also covers `os.getenv`, `os.environ.get`, aliases, and literal
+  subscripts while retaining the independent workload-registry source guard.
+  Local CPU policy-file and child-process environment controls remain separate
+  runtime inputs with different owners.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

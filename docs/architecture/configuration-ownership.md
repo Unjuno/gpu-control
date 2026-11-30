@@ -1,8 +1,9 @@
 # Runtime configuration ownership
 
-**Status:** incremental inventory; Sites Worker bindings and the MAP Modal
-admission/control-plane identity reads have executable ownership guards.
-Other Modal Python and legacy Gateway settings remain follow-up inventory work.
+**Status:** incremental inventory; Sites Worker bindings, Modal Python
+deployment settings, and legacy Gateway parser ownership have executable
+guards. Other Modal Python and legacy Gateway runtime settings remain follow-up
+inventory work.
 
 ## Scope and evidence
 
@@ -133,12 +134,19 @@ projected into a bounded workload environment by the execution path.
   environments are inventoried above. Continue verifying integration and
   deployment-manifest ownership without inferring hosted credential state.
 - **Legacy Gateway:** `Settings.from_env()` in `gateway/gpu_gateway/config.py`
-  is the main configuration parser. The workload source is owned by
-  `WorkloadRegistrySource`/`workload_registry_source()` in the same module; the
-  worker consumes one captured source for readiness and exact registry match.
-  An AST contract requires the two workload-registry environment reads to stay
-  in `config.py`. This service is not the Sites runtime, and its retirement
-  remains an open external-consumer decision.
+  is the single parser for its deployment settings. The workload source is
+  owned by `WorkloadRegistrySource`/`workload_registry_source()` in the same
+  module; the worker consumes one captured source for readiness and exact
+  registry match. An AST contract derives the parser's setting names and
+  requires direct environment reads for those names to remain in `config.py`;
+  it also protects the workload-registry inputs. The scanner covers
+  `os.getenv`, `os.environ.get`, aliases of `os.environ`, and literal
+  `os.environ[...]` access. `GATEWAY_LOCAL_CPU_POLICY_FILE` is a separate
+  runtime policy-file input owned by admission, while `PATH`, `HOME`, and
+  `LANG` are child-process environment controls owned by the local backend;
+  neither is a deployment setting parsed by `Settings.from_env()`. This
+  service is not the Sites runtime, and its retirement remains an open
+  external-consumer decision.
 - **Local CLI and workload processes:** classify `GITHUB_TOKEN`, local policy
   file paths, and the constrained per-run `GPU_CONTROL_*` workload variables
   separately from hosted deployment secrets.
