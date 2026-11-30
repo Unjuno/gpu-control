@@ -52,6 +52,14 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A195 — Give Gateway signed authorization mechanics one owner:** extract
+  bounded flat-envelope canonicalization and Ed25519 PEM/signature verification
+  from the Paid and Credit authorization bridges into
+  `gpu_gateway.signed_authorization`. Keep their distinct claims, cost/quota
+  evidence, revocation rules, and public error types local. Existing auth and
+  new shared-boundary tests pass locally (69/69); all nine exact-head PR checks
+  pass at `fb943868`. The Gateway implementation graph remains acyclic at 41
+  modules and 103 edges. See ADR 0082.
 - **A194 — Verify signed execution evidence in Gateway CI:** select the
   candidate-receipt signature verifier, persisted-result integrity check,
   provider-evidence signer, and free-provider inventory tests in the Gateway
@@ -1261,7 +1269,7 @@ acceptance.
   `gateway-ci.yml` selects separate Sites-owned provider-runtime, in-process
   Gateway API, and PostgreSQL contract groups; it does not run all Gateway
   integration, deployment, local-provider, or packaging modules. At this
-  snapshot 56 of 81 `test_*.py` modules are explicitly selected by that
+  snapshot 57 of 82 `test_*.py` modules are explicitly selected by that
   workflow; selection is intentional and should be reviewed by contract.
   `.github/workflows/project-checks-ci.yml` uses only `project_control/`.
   The retired comment-to-Gateway bridge had no active workflow and its disabled
@@ -1462,6 +1470,11 @@ acceptance.
   `test_free_provider_inventory.py` to the same job. Signature verification,
   tamper detection, evidence freshness, and fail-closed free-quota inventory
   selection are now explicit CI contracts.
+- **A195:** `gpu_gateway.signed_authorization` now owns the identical
+  flat-envelope canonicalization, PEM loading, signature decoding, and
+  Ed25519 verification previously implemented in both authorization bridges.
+  Domain authorization policies and error classes remain distinct. ADR 0082
+  records the boundary.
 - **A192:** moved liveness/readiness, local CPU admission, and artifact-storage
   readiness checks from `test_http_auth.py` into `test_readiness.py`. Both
   focused modules are now explicit inputs to provider/Gateway CI.

@@ -10,12 +10,13 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot measured at source `0323731f` (2026-11-30):** the
-reusable Python core graph contains 44 implementation modules and 166 explicit
-runtime import edges; the Gateway graph contains 40 modules and 101 edges; and
-the Sites Worker graph contains 105 modules and 392 edges. All three graphs are
-acyclic under their respective static guards, and all 105 Worker modules are
-reachable from `worker/index.js`. The Python measurements use
+**Runtime graph snapshot (2026-11-30):** the reusable Python core graph at
+source `0323731f` contains 44 implementation modules and 166 explicit runtime
+import edges; the Gateway graph at source `23587a5a` contains 41 modules and 103
+edges; and the Sites Worker graph at source `0323731f` contains 105 modules and
+392 edges. All three graphs are acyclic under their respective static guards,
+and all 105 Worker modules are reachable from `worker/index.js`. The Python
+measurements use
 `tests/test_package_boundaries.py`'s AST graph builder; the Worker measurement
 uses `scripts/worker-module-graph.mjs`. The Python guard omits
 `__init__.py` aggregators and `TYPE_CHECKING` imports; the Worker guard covers
@@ -162,8 +163,10 @@ implementation. Its raw-hex `sha256_digest()` is the shared basis for Gateway
 plan fingerprints and service request hashes; the namespaced core form remains
 `sha256:<hex>`. Gateway's paid-execution and provider-credit signed envelopes
 also use the core JSON encoder after enforcing their own domain-specific
-flat-scalar and size constraints. Their signature formats and errors remain
-in the Gateway authorization boundary. The Sites Worker and Modal adapter keep
+flat-scalar and size constraints. `gateway/gpu_gateway/signed_authorization.py`
+owns their common bounded envelope codec and Ed25519 key/signature verification;
+each bridge retains its claims, authorization policy, and public error type.
+The Sites Worker and Modal adapter keep
 runtime-local canonical encoders but share byte-for-byte vectors for their
 signed HTTP contract. Object keys use Unicode code-point order in both
 runtimes; the Worker comparator and shared fixture cover the case where

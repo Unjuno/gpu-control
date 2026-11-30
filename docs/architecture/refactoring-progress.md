@@ -8048,6 +8048,33 @@ CI `46417850307`, provider/Gateway contracts `46417850022`, and Project bridge
 `46417850066`. PR #72 remains open and requires review. No provider,
 credential, deployment, or experiment was involved.
 
+## 2026-11-30 — A195: share the Gateway signed-authorization codec
+
+**Finding:** paid-execution and provider-credit verifiers own distinct
+authorization policies, but each independently validated the same bounded flat
+JSON shape, loaded Ed25519 PEM keys, decoded the same URL-safe signature shape,
+and verified signatures. This duplicated trust-boundary implementation could
+drift while both boundaries decide which agent-visible execution may proceed.
+
+**Change:** added `gpu_gateway.signed_authorization` as the sole owner of the
+shared bounded canonical envelope and Ed25519 verification contract. Both
+domain verifiers delegate to it and preserve their existing public error types.
+Their issuers, audience and claim schemas, paid-vs-credit cost rules, provider
+bindings, revocation policy, and admission wiring remain distinct. ADR 0082
+records this boundary. The Gateway import graph remains acyclic at 41 modules
+and 103 edges.
+
+**Validation:** the shared codec, paid and credit bridge, coordinator, store,
+and duplicate-module tests pass 69/69 locally. The complete Python package
+boundary suite passes 18/18; the Gateway graph is acyclic and the Sites Worker
+architecture guard passes across 105 modules. `git diff --check` passes. Source
+commit `23587a5a56faf3e4fe3fe63e71c8c2e5c75f7240` plus follow-up architecture
+guard fix `fb943868faa4a31032014de6cf0d3d73840b9b91` are pushed to PR #72. All
+nine exact-head checks pass at `fb943868`: CI `46420064549`, provider/Gateway
+contracts `46420064558`, and Project bridge `46420064631`. PR #72 remains open,
+unmerged, and review-required. No provider, credential, deployment, or
+experiment was used.
+
 ## 2026-12-04 — PR #78 review follow-up: normalize adapter observations
 
 **Finding:** the Gateway worker consumes the shared Sites provider runtime, but
