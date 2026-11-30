@@ -82,6 +82,10 @@ jobs:
           gateway/tests/test_local_backend.py
           gateway/tests/test_test_module_contracts.py
           gateway/tests/test_configuration_ownership.py
+          gateway/tests/test_capacity_event_state.py
+          gateway/tests/test_capacity_event_journal.py
+          gateway/tests/test_capacity_event_delivery.py
+          gateway/tests/test_capacity_event_cli.py
 
   gateway-postgres-contracts:
     runs-on: ubuntu-24.04

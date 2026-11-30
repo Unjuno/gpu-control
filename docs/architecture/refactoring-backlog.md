@@ -204,6 +204,10 @@ acceptance.
 - **A128 — Give provider timestamp formatting one error mapper:** implemented.
   Controller and result finalization now use the shared formatter in
   `gpu_control.providers.base`, preserving the provider contract error mapping.
+- **A129 — Partition capacity-event tests by contract:** implemented. The former
+  mixed state test module now separates persistence, journal polling, delivery,
+  and CLI contracts; shared event/fake builders live in one helper, and all
+  four suites are added to Gateway CI.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

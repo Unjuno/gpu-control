@@ -1,3 +1,23 @@
+# 2026-11-30 — A129: partition capacity-event tests by contract
+
+**Finding:** `gateway/tests/test_capacity_event_state.py` was an 812-line module
+mixing persisted state, journald cursor recovery, delivery retries, and CLI
+behavior. The module was not included in Gateway CI's selected test commands.
+
+**Change:** retained the existing state-test path and moved the other cases to
+journal, delivery, and CLI modules. A non-test helper owns the common event
+builder and three fakes; no test module imports another. Gateway CI now invokes
+all four suites. ADR 0052 records the contract boundary.
+
+**Validation:** all 36 original test-function ASTs (including decorators and
+bodies) match exactly across the four new modules. The four suites and the
+Gateway duplicate-test guard pass locally (41 cases). Full Gateway collection
+could not run in this checkout because its virtualenv lacks Gateway runtime
+dependencies (`sqlalchemy`, `fastapi`, `pydantic`, `cryptography`, and others);
+CI installs `gateway/requirements-test.txt` before the selected contract job.
+No provider API, credentials, hosted configuration, admission, budget,
+deployment, or experiment was accessed or changed.
+
 # Architecture refactoring progress
 
 This is the execution log for the architecture task pool in
