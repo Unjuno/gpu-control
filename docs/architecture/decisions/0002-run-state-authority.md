@@ -73,7 +73,10 @@ retries and terminal claims ambiguous.
   The SQLite-backed lifecycle tests inject a failure after run terminalization
   in both cancellation and ambiguous-submit TTL recovery, then verify that
   status resumes the same D1 lease without repeating provider calls. This is
-  source-level recovery evidence, not deployed/provider acceptance.
+  source-level recovery evidence, not deployed/provider acceptance. Tests also
+  prove that a matching provider `FAILED` observation records its receipt
+  before lease release, while a cross-run job-ID mismatch leaves the run
+  unfinished and lease active without replacement allocation.
 - Colab run-operation journal: `worker/google_colab_operation_store.js` and
   `worker/google_colab_lifecycle.js`. Compare-and-set transitions in the
   operation store own state changes; `scripts/check-worker-architecture.mjs`

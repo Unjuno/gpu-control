@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A186 — Cover RunPod terminal evidence and cross-run job mismatch:**
+  implemented in `worker/runpod_lifecycle.test.js`. SQLite-backed lifecycle
+  tests prove that a matching provider `FAILED` status stores its cleanup
+  receipt before lease release, while a mismatched job ID leaves the run
+  unfinished and lease fenced without allocating another job. Deterministic
+  source evidence only; live RunPod behavior remains outside this batch.
 - **A185 — Enforce one writer per provider D1 journal:** implemented in the
   Worker architecture guard. RunPod account leases, Modal GPU active leases,
   and Colab operation journals can be mutated only through their existing

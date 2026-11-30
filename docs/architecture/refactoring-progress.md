@@ -1,3 +1,20 @@
+# 2026-11-30 — A186: verify RunPod terminal evidence and job identity
+
+Added SQLite-backed lifecycle cases for a provider-reported `FAILED` job and a
+terminal observation whose job ID belongs to another run. The matching FAILED
+observation now has explicit evidence that Sites records the provider terminal
+receipt before releasing the account lease, without another cancel. The
+mismatched identity is rejected while the same run remains running, cleanup
+pending, and its lease active; no replacement job is submitted. These are
+deterministic source tests, not live RunPod evidence.
+
+Validation: focused RunPod lifecycle suite 15/15; full Sites suite 287/287;
+Worker architecture acyclic across 105 runtime modules; D1 migration replay,
+Worker build, artifact validation, and `git diff --check` pass. No provider,
+credential, budget, admission, deployment, or experiment changed. Source commit
+`0a29003df9da4e4bd0360e1d34f0d300ccd56417` is pushed to PR #72; exact-head CI
+is pending.
+
 # 2026-11-30 — A185: enforce one writer per provider D1 journal
 
 Generalized the Worker architecture guard to reject journal-table mutations
