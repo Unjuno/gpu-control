@@ -52,6 +52,14 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A256 — Put Gateway worker cryptographic keys in one worker-only file:**
+  keep Ed25519 private keys and the RunPod account-scope HMAC key in
+  `worker-crypto.env`, loaded by the normal worker only. Add the missing HMAC
+  setting to the template and expose the default maximum job estimate and
+  Modal app name in `gateway.env.example`. Guard placement and defaults in the
+  deployment contract. Local deployment tests pass; exact-head CI is pending.
+  See ADR 0139 and A256 progress.
+
 - **A255 — Keep Gateway process-environment reads in explicit owners:** extend
   configuration ownership tests so new direct or aliased `os.environ` and
   `os.getenv` reads cannot appear outside the existing Settings, workload,
@@ -62,7 +70,7 @@ acceptance.
 
 - **A254 — Isolate Gateway signing keys to the worker environment:** move
   candidate-receipt and provider-evidence private keys out of broad worker
-  secret files into an optional root-owned `worker-signing.env` loaded only by
+  secret files into an optional root-owned `worker-crypto.env` loaded only by
   the normal worker. Keep the recovery supervisor, API, and one-shot units
   outside this environment boundary; preserve separate trust maps and key
   purposes. Gateway and package suites pass; exact-head CI passed at

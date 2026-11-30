@@ -9208,3 +9208,21 @@ Gateway and package-boundary suites pass (32 package tests); compileall and
 `git diff --check` pass. Exact-head CI is pending. No provider calls,
 credentials, budgets, admission, deployments, or experiment state changed. See
 ADR 0138.
+
+# 2026-12-01 — A256: give worker cryptographic configuration one boundary
+
+Renamed the worker-only file from `worker-signing.env` to
+`worker-crypto.env` and moved the RunPod provider-account-scope HMAC key into
+that same root-owned, normal-Worker-only boundary. The Supervisor no longer
+receives that key through its broad worker secret file. Kept API credentials
+in their existing files. Added `GATEWAY_MAX_JOB_COST_USD=1` and
+`GATEWAY_MODAL_APP=gpu-control` to the Gateway deployment example so the
+estimated job ceiling and app default are visible; the comment explicitly
+states that the estimate is not a provider billing stop. Updated deployment
+contracts to enforce these placements.
+
+Validation: focused deployment and configuration-ownership suites pass
+(28 tests); full Gateway and package-boundary suites pass (32 package tests);
+compileall and `git diff --check` pass. Exact-head CI is pending. No provider
+calls, credentials, budgets, admission, deployments, or experiment state
+changed. See ADR 0139.

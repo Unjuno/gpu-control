@@ -74,7 +74,7 @@ process/TLS/proxy environment; Hugging Face, Modal, RunPod, database, OAuth,
 and signing secrets are removed from its environment.
 
 Use `gateway/deploy/gateway.env.example`, `worker-secrets.env.example`,
-`provider-evidence.env.example`, and `worker-signing.env.example` as the hosted
+`provider-evidence.env.example`, and `worker-crypto.env.example` as the hosted
 systemd templates. Keep both free
 provider enable flags false until the exact identity, private resources,
 included quota, trusted keys, and owner approval route are verified. Enabling
@@ -82,14 +82,13 @@ configuration or evidence collection is not execution authorization. The
 source cache is operator-owned and read-only to the worker; the per-run stage
 lives under the worker's writable systemd StateDirectory.
 
-The private Ed25519 keys in `provider-evidence.env` and `worker-signing.env`
-are readable only by the normal worker service. When installing either file,
-set the file owner to `root:root` with mode `0600`. The systemd manager reads
-the optional `worker-signing.env` only for `gpu-control-worker.service`; the
-recovery supervisor does not load it. This limits routine environment exposure;
-it is not a hard compromise boundary because both services join Docker's
-host-root-equivalent socket group. Candidate-receipt private keys belong in
-`worker-signing.env`, never in the shared `worker-secrets.env`.
+The Ed25519 private keys and provider-account-scope HMAC key belong in
+`worker-crypto.env`, installed as `root:root` mode `0600`. The systemd manager
+loads this optional file only for `gpu-control-worker.service`; the recovery
+supervisor does not load it. This limits routine environment exposure; it is
+not a hard compromise boundary because both services join Docker's
+host-root-equivalent socket group. Do not put these keys in
+`worker-secrets.env` or `provider-evidence.env`.
 
 Install the cache as `root:gpu-control-config` with directories mode `0750`
 and files mode `0640`, so the worker can verify and copy it but cannot modify

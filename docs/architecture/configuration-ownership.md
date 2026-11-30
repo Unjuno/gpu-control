@@ -140,21 +140,23 @@ passes only `PATH`, `HOME`, fixed `LANG=C`, and the explicitly supported
 environment instead of maintaining a second fallback copy. Its test rejects
 ambient GitHub, AWS, and database credentials.
 
-### Gateway signing-key process boundary
+### Gateway worker cryptographic configuration boundary
 
-The normal worker signs provider-evidence and candidate-receipt envelopes.
-Their Ed25519 private keys are held in the dedicated
-`gateway/deploy/worker-signing.env.example` boundary; this file is loaded only
-by `gpu-control-worker.service`. The separate
+The normal worker signs provider-evidence and candidate-receipt envelopes and
+derives opaque RunPod account-scope IDs. Their Ed25519 private keys and the
+provider-account-scope HMAC key are held in the dedicated
+`gateway/deploy/worker-crypto.env.example` boundary; the systemd manager loads
+this file only for `gpu-control-worker.service`. The separate
 `gateway/deploy/provider-evidence.env.example` contains evidence-lane switches
 and its optional provider credential, and is also loaded only by that worker.
-Both secret files are installed as `root:root` mode `0600`. The systemd
-manager reads the optional signing file only for the normal worker unit. The
-recovery supervisor does not load it. This limits routine environment
+Both files are installed as `root:root` mode `0600`. The recovery supervisor
+does not load the cryptographic settings file. This limits routine environment
 exposure, but it is not a hard compromise boundary because Worker and
 Supervisor both join Docker's host-root-equivalent socket group. A future hard
 boundary requires distinct host identities or a restricted cleanup broker.
-The public trust maps remain non-secret settings in `gateway.env`.
+The public trust maps, maximum job cost estimate, and Modal application name
+remain non-secret settings in `gateway.env`; the cost value is an application
+estimate bound, not a provider billing stop.
 
 `Settings.from_env()` performs one Base64 decode for each private signing-key
 environment variable; `key_config.load_ed25519_private_key` owns PEM and
@@ -253,7 +255,9 @@ projected into a bounded workload environment by the execution path.
   resolving the operator policy path and its default. `PATH`, `HOME`, and
   `LANG` are child-process environment controls owned by the local backend;
   these runtime inputs are not deployment settings parsed by
-  `Settings.from_env()`. This service is not the Sites runtime, and its
+  `Settings.from_env()`. A255 also restricts process-environment access to the
+  four explicit Gateway owners and recognizes imported aliases for `os`,
+  `environ`, and `getenv`. This service is not the Sites runtime, and its
   retirement remains an open external-consumer decision.
 - **Local CLI:** `GITHUB_TOKEN` is an optional credential read only by
   `src/gpu_control/source.py` to improve GitHub API rate limits while verifying
