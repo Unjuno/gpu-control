@@ -10,24 +10,26 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-01):** at PR #72 A226 source
-`eed41d87466bac75770d2bca3b8ace6a4be75449`, the reusable Python core graph
-contains 53 implementation modules and 203 explicit runtime import edges; the
-Gateway graph contains 46 modules and 128 edges; and the Sites Worker graph
-contains 110 modules and 409 edges. All three graphs are acyclic under their
-respective static guards, and all 110 Worker modules are reachable from
-`worker/index.js`. The Gateway graph separates `Worker.tick()` lifecycle stages,
-provider-evidence collection, RunPod account lease orchestration, and artifact
-lifecycle; see [ADR 0102](decisions/0102-gateway-worker-lifecycle-stages.md),
+**Runtime graph snapshot (2026-12-01):** at PR #72 A227 source
+`8b077789`, the reusable Python core graph contains 53 implementation modules
+and 203 explicit runtime import edges; the Gateway graph contains 48 modules
+and 137 edges; and the Sites Worker graph contains 110 modules and 409 edges.
+All three graphs are acyclic under their respective static guards, and all 110
+Worker modules are reachable from `worker/index.js`. The Gateway separates
+strict experiment input contracts and response construction from its
+owner-scoped readiness read model (ADR 0110), alongside `Worker.tick()`
+lifecycle stages, provider-evidence collection, RunPod account lease
+orchestration, and artifact lifecycle; see [ADR 0102](decisions/0102-gateway-worker-lifecycle-stages.md),
 [ADR 0103](decisions/0103-gateway-provider-evidence-collector.md), [ADR 0104](decisions/0104-gateway-runpod-account-lease-coordinator.md),
-and [ADR 0105](decisions/0105-gateway-worker-artifact-lifecycle.md). The Sites
-Worker separates experiment tool dispatch from transport composition and
-delegated prepare/submit from status/cancel/artifact routing, and owns Modal GPU
+and [ADR 0105](decisions/0105-gateway-worker-artifact-lifecycle.md). The Sites Worker
+separates experiment tool dispatch from transport composition and delegated
+prepare/submit from status/cancel/artifact routing, and owns Modal GPU
 active-lease transitions in one module; and separates public OAuth client
 registration from authorization and token operations. See [ADR 0106](decisions/0106-sites-delegated-operation-routing.md),
 [ADR 0107](decisions/0107-sites-experiment-tool-dispatch.md), [ADR 0108](decisions/0108-sites-mcp-oauth-client-registry.md),
-and [ADR 0109](decisions/0109-github-user-installation-access.md). The
-preceding A218 graph snapshot at source
+and [ADR 0109](decisions/0109-github-user-installation-access.md). The prior
+A226 graph snapshot is recorded in A226 progress. A218's historical graph
+snapshot at source
 `134150b4ed2a5e7c69a13dfad183ea07e2c6430b` had the same core and Worker counts,
 while Gateway contained 41 modules and 103 edges. The Python measurements use
 `tests/test_package_boundaries.py`'s AST graph builder; the Worker measurement

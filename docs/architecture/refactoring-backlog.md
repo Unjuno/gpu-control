@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A227 — Give Gateway experiment contracts and readiness a boundary:**
+  completed at source `8b077789`; Gateway input schemas and the response
+  envelope have one contract module, and current capability projection has a
+  dedicated read-model owner. `invoke` and the MCP response contract remain
+  unchanged. Gateway suite passes (587 passed, 26 skipped); package-boundary
+  checks pass (29 passed); exact-head GitHub checks are pending. See ADR 0110.
+
 - **A226 — Give GitHub installation access one verifier:** use one bounded,
   complete and identity-validated user-token repository listing for both
   installation binding and later repository discovery. Completed at

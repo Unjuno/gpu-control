@@ -8655,3 +8655,21 @@ contract checks pass; Worker graph is acyclic across 110 modules and 409 edges;
 `git diff --check` passes. Source `eed41d87466bac75770d2bca3b8ace6a4be75449`
 is pushed to PR #72; all nine exact-head checks pass. No provider, credential,
 budget, admission, deployment, or experiment changed. See ADR 0109.
+
+# 2026-12-01 — A227: give Gateway experiment contracts and readiness a boundary
+
+Moved strict request models and the versioned response-envelope builder into
+`experiment_api_contracts.py`, which MCP protocol schema discovery now imports
+directly. Moved the owner-scoped capabilities projection into
+`experiment_capabilities.py`; `experiment_api.py` remains the operation
+facade and preserves its `invoke` entry point and imported schema names.
+Added focused architecture checks for the new owners and updated the one test
+that imported provider selection through the API facade to use its canonical
+module.
+
+Validation: Gateway tests pass (587 passed, 26 skipped); Python core/Gateway
+package-boundary tests pass (29 passed); compileall and `git diff --check`
+pass. Gateway's statically imported graph remains acyclic at 48 modules and
+137 edges. Source `8b077789` is pushed to PR #72; exact-head GitHub checks are
+pending. No provider, credential, budget, admission, deployment, or experiment
+changed. See ADR 0110.

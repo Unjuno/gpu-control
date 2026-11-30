@@ -2,15 +2,16 @@
 
 ## Current source and release status — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at A226 source commit
-  `eed41d87466bac75770d2bca3b8ace6a4be75449`. The GitHub OAuth connection
-  flow now uses one bounded and complete repository-access reader for both
-  initial installation binding and later repository discovery. It preserves
-  the 500-repository cap, full pagination, identity validation, and duplicate
-  rejection. All 303 Sites Worker tests and architecture/contract checks pass;
-  all nine exact-head checks pass at this SHA. No provider, credential, budget,
-  admission, deployment, or experiment changed. See [A226 progress](architecture/refactoring-progress.md)
-  and [ADR 0109](architecture/decisions/0109-github-user-installation-access.md).
+- **Latest source candidate:** PR #72 is open at A227 source commit
+  `8b077789`. Gateway experiment input contracts and the response envelope now
+  have a dedicated owner, and the current-readiness projection has a separate
+  read-model module. `invoke` and the existing MCP schemas/response shape are
+  preserved. The Gateway suite passes (587 passed, 26 skipped); Python
+  package-boundary checks pass (29 passed); Gateway's AST graph is acyclic at
+  48 modules/137 edges. Exact-head GitHub checks are pending. No provider,
+  credential, budget, admission, deployment, or experiment changed. See
+  [A227 progress](architecture/refactoring-progress.md) and
+  [ADR 0110](architecture/decisions/0110-gateway-experiment-api-read-model.md).
 - A225 `3090049d` separated OAuth client registration and metadata from consent
   and token exchange; all 296 Sites tests and exact-head checks pass. See
   [ADR 0108](architecture/decisions/0108-sites-mcp-oauth-client-registry.md).
