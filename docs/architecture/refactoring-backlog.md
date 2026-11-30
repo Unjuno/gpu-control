@@ -232,6 +232,12 @@ acceptance.
   `pop`, `setdefault`, subscripts, membership checks, and imported/assigned OS
   aliases. Dynamic projections remain separately documented rather than folded
   into the literal-reader contract.
+- **A136 — Make profile owners supply their adapter environment projections:**
+  implemented. MAP and owner-selected settings now define separate projection
+  functions in their existing domain owners; `provider_adapter.py` composes
+  those outputs and no longer repeats both key lists. The ownership test checks
+  the exact projection sets against its reader inventory and verifies adapter
+  composition.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

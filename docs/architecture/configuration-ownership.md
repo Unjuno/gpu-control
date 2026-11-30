@@ -45,6 +45,14 @@ the immutable build argument, and `modal/map_training_configuration.py` owns
 its canonical parsing before `modal/map_training_app.py` compares it with the
 authorized plan source. It is not a deployment-time setting.
 
+The environment passed to Modal's `provider_adapter_api` is composed from
+`map_training_adapter_environment()` and
+`owner_training_adapter_environment()`. Each profile owner defines its own
+projection keys; `provider_adapter.py` no longer maintains a second combined
+literal key list. The owner test checks each projection against the exact
+reader inventory and confirms that the adapter function uses both owners.
+Modal Secret attachments remain a separate credential mechanism.
+
 ## Canonical policies and packaged resources
 
 The normative GPU resource limits live in `policies/gpu-policy.yaml`; the
@@ -198,9 +206,10 @@ projected into a bounded workload environment by the execution path.
 ## Remaining inventory work
 
 - **Modal Python adapter:** every statically named environment read is guarded
-  by the `SETTING_OWNERS` registry. Continue inventorying Modal Secret/Volume/
-  Dict declarations, values projected through dynamic allowlists, and their
-  deployment ownership without inferring hosted credential state.
+  by the `SETTING_OWNERS` registry. MAP and owner-selected adapter profile
+  projections now come from their domain owners; remaining work covers dynamic
+  allowlist projections, Modal Secret/Volume/Dict declarations, and deployment
+  ownership without inferring hosted credential state.
 - **Legacy Gateway:** `Settings.from_env()` in `gateway/gpu_gateway/config.py`
   is the single parser for its deployment settings. The workload source is
   owned by `WorkloadRegistrySource`/`workload_registry_source()` in the same

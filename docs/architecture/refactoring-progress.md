@@ -129,6 +129,27 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A136: move adapter profile projections to setting owners
+
+**Finding:** the Modal adapter decorator repeated the MAP and owner-selected
+profile environment key lists, apart from the modules that parse and validate
+those profiles. A setting could be added to a parser but omitted or drift in
+the adapter function environment.
+
+**Change:** `map_training_configuration.py` and `custom_training_plan.py` now
+own their respective adapter environment projections. `provider_adapter.py`
+composes those two bounded projections and the duplicate cross-domain key list
+is removed. The Modal ownership contract checks the returned key sets against
+the reader registry and verifies that adapter composition uses both owners
+(ADR 0059).
+
+**Validation:** the focused Modal ownership, adapter packaging, MAP/owner
+training, sandbox, and environment suites pass locally (42 tests). All nine
+exact-head CI jobs pass at `555c78be4c9e95fa9e7ac88867224849bbbd9abc` (CI
+`46354777823`, Project bridge `46354777799`, provider/Gateway contracts
+`46354777753`). No provider state, credential, admission, budget, deployment,
+or experiment changed.
+
 # 2026-11-30 — A135: guard all statically named Modal environment reads
 
 **Finding:** the Modal owner test covered only selected deployment and

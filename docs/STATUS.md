@@ -4,7 +4,7 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. The latest implementation/test commit is
-  `0455c679c2bbacfdbaa6b49674946f523035511e` (A135). Recent batches generate
+  `555c78be4c9e95fa9e7ac88867224849bbbd9abc` (A136). Recent batches generate
   package policy resources from normative policy files (A119), normalize SPDX
   metadata (A120), consolidate host Docker environment construction (A121),
   remove an unreferenced Tiny-LM copy (A122), share CPU-container hardening
@@ -14,8 +14,9 @@
   lifecycle receipts (A127), consolidate provider timestamp error mapping
   (A128), and partition capacity-event, provider-account lease, PostgreSQL
   role, OAuth, local-admission, and worker-recovery test contracts (A129-A134),
-  and guard all statically named Modal environment readers (A135). All nine
-  exact-head checks pass at A135,
+  guard all statically named Modal environment readers (A135), and move adapter
+  profile projections into their domain owners (A136). All nine exact-head
+  checks pass at A136,
   including Python 3.11–3.13, Sites Worker/D1, Gateway API, Gateway PostgreSQL,
   Project bridge, and trusted-container jobs. GitHub reports
   `REVIEW_REQUIRED`, with no submitted reviews or review requests. The existing
@@ -93,7 +94,10 @@
   environment owner registry exhaustive for supported static access forms;
   its focused five-suite selection passes locally (28 tests), and all nine
   exact-head checks pass at `0455c67` (CI `46353807216`, Project bridge
-  `46353807287`, provider/Gateway contracts `46353807324`).
+  `46353807287`, provider/Gateway contracts `46353807324`). A136 passes its
+  focused six-suite selection locally (42 tests) and all nine exact-head jobs
+  at `555c78b` (CI `46354777823`, Project bridge `46354777799`, provider/
+  Gateway contracts `46354777753`).
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no
