@@ -139,7 +139,9 @@ large-module sizes (`gateway/gpu_gateway/worker.py` 1,097 lines and
 the Python AST graph builder in `tests/test_package_boundaries.py` and the
 Worker graph builder in `sites/gpu-control-sites/scripts/worker-module-graph.mjs`.
 No runtime source or dependency boundary changed. Local graph and link checks
-pass; exact-head CI is pending after push.
+pass. Exact-head CI passes at map commit `6a6cbfb5272db435d13bdced1b4900f1b66db328`:
+CI `46364579824`, provider/Gateway contracts `46364579798`, and Project bridge
+`46364579808`.
 
 **2026-11-30 — A146: isolate RunPod candidate authorization tests.** Moved
 the two RunPod candidate worker tests out of
