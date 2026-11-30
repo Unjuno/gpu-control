@@ -1,5 +1,6 @@
 from pathlib import Path
 import hashlib
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -74,11 +75,15 @@ def test_contracts_are_bounded_and_reject_unknown_states() -> None:
         Observation("succeeded", [])
 
 
-def test_git_commit_syntax_has_one_lowercase_full_sha_owner() -> None:
-    assert is_git_commit_sha("0" * 40)
-    assert is_git_commit_sha("a1" * 20)
-    for value in (None, "", "0" * 39, "0" * 41, "A" * 40, "0" * 39 + " "):
-        assert not is_git_commit_sha(value)
+def test_git_commit_syntax_matches_shared_cross_runtime_hex_vectors() -> None:
+    vectors_path = Path(__file__).resolve().parents[1] / "contracts" / "lowercase-hex-vectors.json"
+    vectors = json.loads(vectors_path.read_text(encoding="utf-8"))
+    commit_vector = next(vector for vector in vectors if vector["name"] == "commit-sha-20-bytes")
+    assert commit_vector["byte_length"] == 20
+    for value in commit_vector["valid"]:
+        assert is_git_commit_sha(value), "shared commit vector must be accepted by Modal"
+    for value in commit_vector["invalid"]:
+        assert not is_git_commit_sha(value), "shared commit vector must be rejected by Modal"
 
 
 def test_kaggle_runner_projects_only_its_token_and_explicit_process_environment(monkeypatch):
