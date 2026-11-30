@@ -3,7 +3,11 @@ from __future__ import annotations
 
 import ast
 from importlib import import_module
+import os
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 
 import pytest
 
@@ -59,3 +63,36 @@ def test_gateway_production_code_uses_the_canonical_provider_runtime_namespace()
         "gpu_gateway._provider_runtime; legacy module paths are compatibility "
         "shims for external callers:\n" + "\n".join(offenders)
     )
+
+
+def test_gateway_image_packages_registry_required_by_sites_runtime(tmp_path: Path) -> None:
+    repository = Path(__file__).resolve().parents[2]
+    registry_copy = (
+        "COPY sites/gpu-control-sites/modal/workload_registry.py ./workload_registry.py"
+    )
+    for dockerfile in (repository / "gateway/Dockerfile",
+                       repository / "gateway/Dockerfile.worker"):
+        assert registry_copy in dockerfile.read_text(encoding="utf-8")
+
+    image = tmp_path / "app" / "gateway"
+    image.mkdir(parents=True)
+    shutil.copytree(repository / "gateway/gpu_gateway", image / "gpu_gateway")
+    shutil.copytree(
+        repository / "sites/gpu-control-sites/modal/provider_runtime",
+        image / "provider_runtime",
+    )
+    shutil.copyfile(
+        repository / "sites/gpu-control-sites/modal/workload_registry.py",
+        image / "workload_registry.py",
+    )
+    environment = {"PATH": os.environ["PATH"], "PYTHONPATH": str(image)}
+    result = subprocess.run(
+        [sys.executable, "-c", "import gpu_gateway.orbitune_workload"],
+        cwd=image,
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr

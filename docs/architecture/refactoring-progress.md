@@ -9019,3 +9019,22 @@ Validation: focused lease/intention tests pass (12); full Gateway suite passes
 (606 passed, 26 skipped); package-boundary/acyclic-import checks pass (29);
 compileall and `git diff --check` pass. No provider calls, credentials,
 budgets, admission, deployment, or experiment state changed. See ADR 0128.
+
+# 2026-12-01 — A246: package the canonical workload registry in Gateway images
+
+Reproduced the legacy Gateway image failure by staging the same copied files
+as its Dockerfiles and importing `gpu_gateway.orbitune_workload`:
+`ModuleNotFoundError: No module named 'workload_registry'`. Both the API and
+worker images copied `provider_runtime/` but omitted the generated sibling
+`modal/workload_registry.py` imported by the canonical Orbitune module. Added
+that registry copy to both Dockerfiles and added a regression test that checks
+both recipes and imports the runtime from a temporary image-layout directory.
+The registry remains generated from `workloads/registry.json`; no data copy was
+introduced.
+
+Validation: the image-layout regression and deployment-unit tests pass (19);
+full Gateway suite passes (607 passed, 26 skipped); package-boundary/acyclic
+import checks pass (29); `git diff --check` passes. The initial failing import
+was observed before the fix and the new container-layout import passes after
+it. No provider calls, credentials, budgets, admission, deployment, or
+experiment state changed. See ADR 0129.

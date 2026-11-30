@@ -52,6 +52,14 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A246 — Package the canonical workload registry in Gateway images:** the
+  shared Sites/Modal Orbitune runtime imports generated `workload_registry.py`
+  as a sibling module. Both Gateway image definitions now copy that file, and
+  a container-layout import test protects the API and worker images. This
+  fixes a reproduced import-time failure without duplicating registry data.
+  Gateway suite passes 607 tests with 26 skips; package-boundary checks pass
+  (29). See ADR 0129 and A246 progress.
+
 - **A245 — Give run-intent and provider-lease matching one owner:** repeated
   identity, attempt, phase, token, and challenge-digest checks in lease read,
   transition, cleanup-finish, and pre-submission-abort operations now use the
