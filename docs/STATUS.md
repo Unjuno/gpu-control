@@ -3,22 +3,23 @@
 ## Current source and release status — 2026-11-30
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
-  targets `main`, and is unmerged. The current head is
-  The latest architecture implementation is A154, based on implementation
-  commit `d455f2a4b71b49ee924bac0b3cbb45537708aa2f`. A152's fixture now
-  generates Worker and Modal Python contract bindings and the published output
-  JSON Schema. A148-A150 also fail closed on malformed delegated experiment
+  targets `main`, and is unmerged. The latest architecture implementation is
+  A155 at
+  `47f293b12b1d2a99fa691f2ee713b86da23bf57f`. Worker and Modal Python now
+  execute the same provider-prepare conformance cases. A152's fixture generates
+  Worker and Modal Python contract bindings and the published output JSON
+  Schema. A148-A150 also fail closed on malformed delegated experiment
   envelopes and centralize Worker envelope validation.
   See
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
 - **CI:** all nine jobs pass for implementation commit
-  `d455f2a4b71b49ee924bac0b3cbb45537708aa2f`: CI run `46370924565`, Project
-  bridge run `46370924639`, and provider runtime run `46370924620`. Local Sites
-  validation passes 272/272; the 94-module Worker graph is acyclic and fully
+  `47f293b12b1d2a99fa691f2ee713b86da23bf57f`: CI run `46371728546`, Project
+  bridge run `46371728555`, and provider runtime run `46371728534`. Local Sites
+  validation passes 273/273; the 94-module Worker graph is acyclic and fully
   reachable; Worker build and artifact validation pass. Focused Modal core,
-  packaging and submission tests pass 39/39. Full local Python
+  packaging and submission tests pass 40/40. Full local Python
   test collection is blocked because this environment's installed Modal SDK
   lacks `modal.exception`, imported by `test_map_training_backend.py`; exact
   head Python CI passes.
@@ -26,7 +27,7 @@
   reviews and zero requested reviewers. The Codex Security diff-scan launcher
   could not bind to this worktree (`Review changes requires a non-bare Git
   worktree with a resolvable HEAD`), although local Git resolves the non-bare
-  worktree and exact commit range. No independent review is claimed for A153.
+  worktree and exact commit range. No independent review is claimed for A153-A155.
   Earlier independent read-only Security Reviews
   of A148, A149, and A150 found no actionable findings; these batch reviews are
   not a GitHub PR approval or a full-PR review.
