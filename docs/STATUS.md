@@ -4,18 +4,18 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. The current head is
-  The latest architecture implementation is A153 at
-  `f3bb8616eac3a262b43d1d8d51259d4df18a90c9`; A152's fixture is now the
-  single input used to generate Worker and Modal Python contract bindings.
-  A148-A150 also fail closed on malformed delegated experiment envelopes and
-  centralize Worker envelope validation.
+  The latest architecture implementation is A154, based on implementation
+  commit `d455f2a4b71b49ee924bac0b3cbb45537708aa2f`. A152's fixture now
+  generates Worker and Modal Python contract bindings and the published output
+  JSON Schema. A148-A150 also fail closed on malformed delegated experiment
+  envelopes and centralize Worker envelope validation.
   See
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
 - **CI:** all nine jobs pass for implementation commit
-  `f3bb8616eac3a262b43d1d8d51259d4df18a90c9`: CI run `46370312003`, Project
-  bridge run `46370311957`, and provider runtime run `46370311972`. Local Sites
+  `d455f2a4b71b49ee924bac0b3cbb45537708aa2f`: CI run `46370924565`, Project
+  bridge run `46370924639`, and provider runtime run `46370924620`. Local Sites
   validation passes 272/272; the 94-module Worker graph is acyclic and fully
   reachable; Worker build and artifact validation pass. Focused Modal core,
   packaging and submission tests pass 39/39. Full local Python

@@ -1,3 +1,15 @@
+# 2026-11-30 — A154: publish the generated result envelope schema
+
+The complete MCP result envelope JSON Schema now lives in the shared fixture
+and is emitted as `MCP_RESULT_OUTPUT_SCHEMA`. `mcp_tool_contract.js` consumes
+that generated schema directly instead of rebuilding the same field/type
+definition. Generator checks bind schema version, statuses, required fields,
+and extension policy; a Worker contract test compares the published schema to
+the normative fixture. Sites tests pass 272/272, Modal core/packaging/submission
+tests pass 39/39, build and artifact checks pass, and the 94-module graph is
+acyclic. Exact PR CI is pending. The scanner could not bind the worktree for an
+independent diff review; no review conclusion is claimed.
+
 # 2026-11-30 — A153: generate MCP result contract bindings from one fixture
 
 The A152 fixture is now the actual authority: `generate_mcp_result_contract.mjs`

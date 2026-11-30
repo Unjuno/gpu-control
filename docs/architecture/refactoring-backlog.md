@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A154 — Publish the generated result envelope schema:** implemented. The
+  shared fixture now defines the full MCP output JSON Schema; the generator
+  validates its version, status set, required fields and extension policy.
+  Tool publication consumes the generated schema directly instead of a second
+  hand-written definition.
 - **A153 — Generate MCP result contract bindings from one fixture:** implemented
   `generate_mcp_result_contract.mjs` from the Modal-packaged JSON contract. It
   generates Worker constants and the public output JSON Schema plus Modal
