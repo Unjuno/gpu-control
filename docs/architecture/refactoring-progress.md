@@ -141,7 +141,8 @@ sandbox projected keys to match their respective entrypoint readers. Retained
 explicit expected key sets and the assertion that no source token is projected
 to user code. Updated the configuration inventory with the source and
 consumer of each group, and kept the fixed CPU workload/provider-runtime
-containers distinct.
+containers distinct. A follow-up CI wiring change includes the contract test in
+the Python 3.12 Modal configuration job.
 
 **Validation:** the focused Modal sandbox, staging, and custom-job selection
 passes 15 tests. `git diff --check` passes. No runtime code, credentials,

@@ -92,7 +92,8 @@ acceptance.
   implemented. The stage and user-code GPU sandbox projections each have an
   explicit allowlist, their entrypoint reads must exactly match the projected
   keys, and the repository token is asserted absent from the network-isolated
-  GPU sandbox. Other Modal workloads remain separate inventory work.
+  GPU sandbox. The contract is included in Python 3.12 CI. Other Modal
+  workloads remain separate inventory work.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot
