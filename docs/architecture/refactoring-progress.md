@@ -1,3 +1,15 @@
+# 2026-12-01 — A216: restore one current release-status authority in MCP docs
+
+GitHub confirms PR #70 is merged, while the public Sites README and client
+quickstart still described it as an unmerged PR/source-only feature and named
+an old migration boundary. Updated both to distinguish source merge from Site
+deployment and to refer changing route/migration/acceptance facts to
+`docs/STATUS.md`. No hosted Site or provider state was accessed or changed.
+
+Validation: checked the changed source-status statements against merged PR #70,
+open PR #72, `policies/repository-state.yaml`, and the current release section
+of `docs/STATUS.md`; `git diff --check` passes. Exact-head checks pending push.
+
 # 2026-12-01 — A215: give normalized RunPod inventory probes one owner
 
 Moved the duplicated REST v1/v2 occupancy and reconciliation probe logic into
