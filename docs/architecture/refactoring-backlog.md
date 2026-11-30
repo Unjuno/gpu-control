@@ -52,12 +52,21 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A214 — Validate RunPod Pods at the versioned adapter boundary:** use one
+  shared lifecycle hook so REST v1 validates its normalized network-volume
+  identity while v2 retains its `mounts.network` wire contract. Submit,
+  ambiguous-create recovery, and status observation all pass through the
+  active adapter's validator. Full Python suite 722 passed, 1 skipped; exact
+  head checks pending. See ADR 0098.
 - **A213 — Separate RunPod price evidence from REST v2 operations:** keep
   normalized catalog evidence in `runpod_pricing.py`; compose its validated
   cloud with v2 create/response contracts in `runpod_v2_pricing.py`. Preserve
   the current compatibility imports and add a boundary check. The full Python
   suite passes (720 passed, 1 skipped); the core graph is acyclic at 51 modules
-  and 193 explicit import edges. See ADR 0097.
+  and 193 explicit import edges. Source `2df9edb5` passes exact-head CI
+  `46456169776`, provider/Gateway `46456169747`, Project bridge `46456169708`;
+  documentation `40bbc6b6` passes CI `46456309258`, provider/Gateway
+  `46456309025`, and Project bridge `46456309348`. See ADR 0097.
 - **A212 — Move shared RunPod evidence and status out of REST v2:** make
   `runpod_contracts.py` own image-publication and completion-launch evidence,
   and `runpod_status.py` own translation of normalized Pod status. Preserve

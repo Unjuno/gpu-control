@@ -1,3 +1,16 @@
+# 2026-12-01 — A214: validate normalized Pods at the versioned adapter boundary
+
+Added a lifecycle validation hook used for create responses, ambiguous-create
+recovery, and status observations. REST v2 retains its network mount contract;
+REST v1 validates the normalized `networkVolumeId`, datacenter, and mount path
+against trusted volume evidence. A valid v1 submit/status path and a mismatched
+volume rejection regression pass.
+
+Validation: focused RunPod adapter and package-boundary tests pass; full Python
+suite 722 passed, 1 skipped; `git diff --check` passes. No provider,
+credential, budget, admission, deployment, or experiment changed. Exact-head
+checks are pending push. See ADR 0098.
+
 # 2026-12-01 — A213: separate catalog price evidence from REST v2 operations
 
 `runpod_pricing.py` no longer imports or owns REST v2 Pod creation and response
@@ -11,9 +24,11 @@ Validation: full Python suite 720 passed, 1 skipped (the existing Python 3.11
 decoder-recursion case); core import graph acyclic at 51 modules and 193
 explicit edges; `git diff --check` passes. No provider, credential, budget,
 admission, deployment, or experiment changed. Source commit
-`2df9edb5fb31d329e8f518e13acd271db7cc38d1` is pushed to PR #72; exact-head CI,
-provider/Gateway, and Project bridge checks were queued at record time. See ADR
-0097.
+`2df9edb5fb31d329e8f518e13acd271db7cc38d1` passes exact-head CI
+`46456169776`, provider/Gateway `46456169747`, and Project bridge `46456169708`.
+Documentation `40bbc6b67f8cd86bca67178749a12b78a39d122e` passes CI
+`46456309258`, provider/Gateway `46456309025`, and Project bridge `46456309348`.
+See ADR 0097.
 
 # 2026-11-30 — A186: verify RunPod terminal evidence and job identity
 
