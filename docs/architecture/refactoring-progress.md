@@ -8591,3 +8591,20 @@ Worker build, artifact validation, and `git diff --check` pass. Source
 CI `46445184082`, provider/Gateway contracts `46445184132`, and Project bridge
 `46445184401` all pass. No provider, credential, deployment, budget, admission,
 or experiment was used.
+# 2026-12-01 — A223: separate Sites delegated operations and lease ownership
+
+Moved delegated status, cancellation, and artifact routing from
+`delegated_experiment_lifecycle.js` into `delegated_experiment_operations.js`,
+leaving prepare and submit in the lifecycle module. Centralized every
+`modal_gpu_active_lease` mutation in `modal_gpu_active_lease.js`; both modules
+call its focused transition operations, and the architecture guard enforces
+the table's single writer. Existing tool routing and persisted plan behavior
+remain unchanged.
+
+Validation: all 296 Sites Worker tests pass; architecture and generated
+contract checks pass; Worker graph is acyclic across 107 modules and 400 edges;
+`git diff --check` passes. Source `f32dbbf537d87869bc3876e5759a4831852472f0`
+is pushed to PR #72; all nine exact-head checks pass (Project bridge, Trusted
+reference container, gateway API/Postgres contracts, Python 3.11/3.12/3.13,
+gateway, and Sites Worker/D1). No provider, credential, budget, admission,
+deployment, or experiment changed. See ADR 0106.

@@ -2,14 +2,15 @@
 
 ## Current source and release status — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at A222 commit
-  `fa43faba5431a7cb3472282849d6e8c4be721c85`. It moves Gateway artifact
-  validation, persistence, TTL, and prune lifecycle into
-  `WorkerArtifactLifecycle`. Local Python suite: 730 passed, 1 skipped, 5
-  subtests; all nine exact-head checks pass: CI `46472618723`, Gateway
-  `46472618823`, and Project bridge `46472618839`. No runtime deployment or
-  provider experiment was performed. See [A222 progress](architecture/refactoring-progress.md)
-  and [ADR 0105](architecture/decisions/0105-gateway-worker-artifact-lifecycle.md).
+- **Latest source candidate:** PR #72 is open at A223 commit
+  `f32dbbf537d87869bc3876e5759a4831852472f0`. It separates Sites delegated
+  status/cancel/artifact routing from prepare/submit and gives the Modal GPU
+  active lease table one mutation owner. All 296 Sites Worker tests and
+  architecture/contract checks pass; all nine exact-head checks pass at this
+  SHA: Project bridge, Trusted reference container, gateway API/Postgres
+  contracts, Python 3.11/3.12/3.13, gateway, and Sites Worker/D1. No runtime
+  deployment or provider experiment was performed. See [A223 progress](architecture/refactoring-progress.md)
+  and [ADR 0106](architecture/decisions/0106-sites-delegated-operation-routing.md).
 - A221 `bab6278b` centralized RunPod account lease orchestration. Its local
   suite passed (729 passed, 1 skipped, 5 subtests) and all exact-head checks
   passed: CI `46471352183`, Gateway `46471352164`, and Project bridge

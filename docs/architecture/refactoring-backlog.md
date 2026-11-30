@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A223 — Separate Sites delegated operation routing and Modal lease writes:**
+  move delegated status/cancel/artifact handling out of prepare/submit and
+  give the Modal active-lease table one guarded mutation owner. Completed at
+  `f32dbbf5`; 296 Sites tests and all nine exact-head checks pass. See ADR 0106.
+
 - **A222 — Give Gateway Worker artifacts one lifecycle owner:** centralize
   result payload validation, private persistence, TTL, and periodic prune
   behind `WorkerArtifactLifecycle`, with `ArtifactStore` remaining the storage
