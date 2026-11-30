@@ -6,7 +6,8 @@
   targets `main`, and is unmerged. Its latest architecture source batch is
   A215, which consolidates v1/v2 normalized inventory probes while retaining
   compatibility aliases and rejecting incomplete inventory. Local verification
-  passes (724 passed, 1 skipped); exact-head hosted checks are pending. A214
+  passes (724 passed, 1 skipped), and its source/documentation exact-head
+  checks pass. A214
   (`087cce4c`) validates normalized Pod evidence through the active RunPod
   adapter so v1 and v2 network-volume shapes remain distinct. Its source and
   documentation checks pass (722 passed, 1 skipped). A213 (`2df9edb5`)

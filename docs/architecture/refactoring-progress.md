@@ -10,7 +10,11 @@ Validation: focused probe, adapter, clock-owner and package-boundary tests
 pass; full Python suite 724 passed, 1 skipped; core graph acyclic at 52 modules
 and 195 explicit edges; `git diff --check` passes. No provider, credential,
 budget, admission, deployment, or experiment changed. Exact-head checks are
-pending push. See ADR 0099.
+passing: source `8870205024b9050804f1e337ff59fdba3ffa359e` has CI
+`46458861873`, provider/Gateway `46458861416`, and Project bridge `46458861756`;
+documentation `598bbf3b7dfaea2f90c047303fc0cb821d3a2b3b` has CI
+`46458880336`, provider/Gateway `46458880499`, and Project bridge `46458880321`.
+See ADR 0099.
 
 # 2026-12-01 — A214: validate normalized Pods at the versioned adapter boundary
 

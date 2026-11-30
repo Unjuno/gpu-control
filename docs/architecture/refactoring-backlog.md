@@ -57,7 +57,11 @@ acceptance.
   the shared normalized `{"pods": [...]}` client contract. Preserve all four
   versioned import names as identity aliases and reject malformed inventory
   consistently. Full Python suite 724 passed, 1 skipped; core graph acyclic at
-  52 modules and 195 explicit edges. Exact-head checks pending. See ADR 0099.
+  52 modules and 195 explicit edges. Source `88702050` passes CI
+  `46458861873`, provider/Gateway `46458861416`, and Project bridge
+  `46458861756`; documentation `598bbf3b` passes CI `46458880336`,
+  provider/Gateway `46458880499`, and Project bridge `46458880321`. See ADR
+  0099.
 - **A214 — Validate RunPod Pods at the versioned adapter boundary:** use one
   shared lifecycle hook so REST v1 validates its normalized network-volume
   identity while v2 retains its `mounts.network` wire contract. Submit,
