@@ -21,7 +21,7 @@ from provider_runtime.artifact_contract import (
 )
 from canonical_json import canonical_json_bytes
 from mcp_result_contract import MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES
-from provider_lifecycle_contract import PUBLIC_CLEANUP_STATES, PROVIDER_OBSERVATION_STATES
+from provider_runtime.provider_lifecycle_contract import PUBLIC_CLEANUP_STATES, PROVIDER_OBSERVATION_STATES
 from provider_adapter_plan_contract import (
     PROVIDER_ADAPTER_PLAN_FIELDS, PROVIDER_ADAPTER_PLAN_SCHEMA_VERSION,
 )

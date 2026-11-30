@@ -19,6 +19,7 @@ PROVIDER_RUNTIME_MODULES = {
     "kaggle_backend.py",
     "kaggle_bridge.py",
     "orbitune_workload.py",
+    "provider_lifecycle_contract.py",
     "settings.py",
 }
 def _os_environ_read(node: ast.AST) -> str | None:
@@ -122,6 +123,9 @@ def test_adapter_packages_sites_owned_provider_runtime() -> None:
     assert "WORKLOAD_ROOT" not in source
     assert 'from workload_registry import WORKLOADS' in source
     assert (ADAPTER.with_name("workload_registry.py")).is_file()
+    assert not ADAPTER.with_name("provider_lifecycle_contract.py").exists()
+    core = ADAPTER.with_name("provider_adapter_core.py").read_text(encoding="utf-8")
+    assert "from provider_runtime.provider_lifecycle_contract import" in core
     registry = (ADAPTER.parents[1] / "workloads" / "registry.json").read_text(encoding="utf-8")
     assert "orbitune-zero-gpu-eval-v1" in registry
     runtime = ADAPTER.with_name("provider_runtime")

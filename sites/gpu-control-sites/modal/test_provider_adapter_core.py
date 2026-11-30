@@ -195,7 +195,7 @@ def test_gateway_manifests_and_pinned_space_bundle_bind_the_shared_artifact_cont
 def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity():
     from mcp_result_contract import MCP_RESULT_STATUSES
     from provider_adapter_core import AdapterError
-    from provider_lifecycle_contract import PUBLIC_CLEANUP_STATES, PROVIDER_OBSERVATION_STATES
+    from provider_runtime.provider_lifecycle_contract import PUBLIC_CLEANUP_STATES, PROVIDER_OBSERVATION_STATES
 
     contract = json.loads((Path(__file__).parents[1] / "contracts" / "provider-lifecycle-states.json").read_text(encoding="utf-8"))
     assert list(PROVIDER_OBSERVATION_STATES) == contract["provider_observation_states"]
