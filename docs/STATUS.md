@@ -4,7 +4,12 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A182 at `8265a292d41bd3121463ea5339b227a5b7d61179`. A182 separates GitHub App
+  A189 at source commit `4e2873ae8a26ee4f1298a7700bf8ee15a0e0fefc`; its
+  documentation checkpoint is `cfd25bcbb6ee20f0ab982512b352a3c2277aeadc`.
+  A189 journals and single-flights Colab execution, fences stale requests, and
+  turns ambiguous or untrusted receipts into cleanup-bound uncertain results
+  instead of replaying user code. The current Worker graph remains acyclic at
+  105 runtime modules. A182 separates GitHub App
   installation API operations from owner-bound connection state. A181 isolates
   the GitHub user OAuth protocol and its client configuration from lifecycle
   orchestration. A180 isolates GitHub App RSA PEM parsing and
@@ -53,7 +58,12 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** A178 source and its separate documentation commit passed all nine
+- **CI:** A189 exact-head checks all pass at
+  `cfd25bcbb6ee20f0ab982512b352a3c2277aeadc`: CI `46413158530`, provider and
+  Gateway contracts `46413158523`, and Project bridge `46413158815`. The full
+  Sites suite passes 293/293 locally; focused Colab tests pass 14/14, and D1
+  migration replay, Worker build, artifact validation, and `git diff --check`
+  pass. A178 source and its separate documentation commit passed all nine
   exact-head checks. All nine checks pass for A179 source commit
   `fba1c4ba821c8b0ec9557b8336cd9088e221f54a`: CI `46400323334`, provider and
   Gateway contracts `46400323226`, and Project bridge `46400323419`. A179's
@@ -85,8 +95,9 @@
   suite could not be collected locally because `jwt` and `pydantic` are absent;
   its exact-head Gateway CI job passed. Worker build, artifact validation, and
   `git diff --check` pass.
-- **Review:** latest GitHub reads at A182 show zero submitted PR reviews and zero
-  requested reviewers; PR state is open and blocked pending required review.
+- **Review:** latest GitHub read at A189 shows PR #72 open at
+  `cfd25bcbb6ee20f0ab982512b352a3c2277aeadc`, no submitted reviews or requested
+  reviewers, and `REVIEW_REQUIRED`.
   The Codex Security diff-scan launcher
   could not bind to this worktree (`Review changes requires a non-bare Git
   worktree with a resolvable HEAD`), although local Git resolves the non-bare

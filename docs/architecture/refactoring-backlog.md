@@ -58,9 +58,9 @@ acceptance.
   an untrusted receipt or a response is lost past the lease, preserve an
   uncertain outcome, clean up the exact run-owned runtime, and never replay
   user code. Focused tests, all 293 Sites tests, migration replay, build, and
-  packaged artifact validation pass locally. See ADR 0081. No live Colab
-  request or compute was used; remote CI and PR-head status remain to be
-  recorded after publishing this batch.
+  packaged artifact validation pass locally. All nine exact-head CI checks
+  pass at PR #72 head `cfd25bc`; see ADR 0081. No live Colab request or compute
+  was used. The PR remains open and requires review.
 - **A188 — Preserve Colab cancel intent while fencing a foreign runtime:**
   implemented in the same migrated-SQLite lifecycle fixture. When a corrupted
   runtime identity is cancelled, the test verifies that cancel intent is saved,

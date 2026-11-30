@@ -7936,6 +7936,8 @@ migration is included in the packaged Site artifact.
 **Validation:** focused Colab lifecycle, operation-store, and MCP client tests
 pass 14/14; full Sites tests pass 293/293; D1 migration replay, Worker build,
 packaged artifact validation, and `git diff --check` pass. No live Colab
-request, credential, admission, deployment, or compute was used. Remote CI and
-PR #72 exact-head status are pending publication; independent review is not
-claimed.
+request, credential, admission, deployment, or compute was used. Source commit
+`4e2873ae` and this architecture record are pushed to PR #72. All nine exact-head
+checks pass at `cfd25bcb`: CI `46413158530`, provider/Gateway contracts
+`46413158523`, and Project bridge `46413158815`. PR #72 remains open with review
+required; independent review is not claimed.
