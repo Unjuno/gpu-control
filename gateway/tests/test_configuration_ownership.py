@@ -174,6 +174,43 @@ def test_mcp_http_route_delegates_transport_policy_to_one_owner():
     }
 
 
+def test_auth_http_routes_have_one_router_owner():
+    auth_paths = {
+        "/.well-known/oauth-protected-resource",
+        "/.well-known/oauth-protected-resource/mcp",
+        "/auth/login",
+        "/auth/setup",
+        "/auth/callback",
+        "/auth/logout",
+        "/api/session",
+        "/.well-known/oauth-authorization-server",
+        "/oauth/register",
+        "/oauth/authorize",
+        "/oauth/token",
+        "/oauth/revoke",
+    }
+
+    def route_paths(path):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        return {
+            decorator.args[0].value
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            for decorator in node.decorator_list
+            if isinstance(decorator, ast.Call)
+            and isinstance(decorator.func, ast.Attribute)
+            and decorator.func.attr in {"get", "post", "put", "patch", "delete"}
+            and decorator.args
+            and isinstance(decorator.args[0], ast.Constant)
+            and isinstance(decorator.args[0].value, str)
+        }
+
+    app_paths = route_paths(GATEWAY_ROOT / "app.py")
+    auth_owner_paths = route_paths(GATEWAY_ROOT / "auth_http.py")
+    assert not (app_paths & auth_paths)
+    assert auth_owner_paths == auth_paths
+
+
 def test_workload_registry_environment_is_read_only_by_workload_config_owner():
     observed = {setting: [] for setting in REGISTRY_SETTINGS}
     for path in GATEWAY_ROOT.rglob("*.py"):
