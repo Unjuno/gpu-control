@@ -1,3 +1,17 @@
+# 2026-12-01 — A215: give normalized RunPod inventory probes one owner
+
+Moved the duplicated REST v1/v2 occupancy and reconciliation probe logic into
+`runpod_inventory_probe.py`, which consumes the complete normalized
+`{"pods": [...]}` client contract. The existing v1/v2 probe exports now point
+to the same two implementations. The shared owner rejects missing or malformed
+inventory lists before building occupancy or reconciliation evidence.
+
+Validation: focused probe, adapter, clock-owner and package-boundary tests
+pass; full Python suite 724 passed, 1 skipped; core graph acyclic at 52 modules
+and 195 explicit edges; `git diff --check` passes. No provider, credential,
+budget, admission, deployment, or experiment changed. Exact-head checks are
+pending push. See ADR 0099.
+
 # 2026-12-01 — A214: validate normalized Pods at the versioned adapter boundary
 
 Added a lifecycle validation hook used for create responses, ambiguous-create

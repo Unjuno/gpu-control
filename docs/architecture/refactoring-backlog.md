@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A215 — Give normalized RunPod inventory probes one owner:** consolidate
+  duplicated v1/v2 occupancy and reconciliation probe implementations behind
+  the shared normalized `{"pods": [...]}` client contract. Preserve all four
+  versioned import names as identity aliases and reject malformed inventory
+  consistently. Full Python suite 724 passed, 1 skipped; core graph acyclic at
+  52 modules and 195 explicit edges. Exact-head checks pending. See ADR 0099.
 - **A214 — Validate RunPod Pods at the versioned adapter boundary:** use one
   shared lifecycle hook so REST v1 validates its normalized network-volume
   identity while v2 retains its `mounts.network` wire contract. Submit,
