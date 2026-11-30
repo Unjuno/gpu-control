@@ -119,6 +119,12 @@ acceptance.
   references, GitHub Actions image-publish token scope, and Sites `DB`/`BUCKET`
   bindings. The checkout has no Wrangler deployment manifest; hosted resource
   existence, values, and environment revisions remain unverified.
+- **A110 — Give RunPod direct REST calls one bounded transport owner:**
+  implemented in `runpod_provider.js`. Queue and management REST calls now use
+  one timeout, redirect, response-status, `Retry-After`, body parsing and error
+  normalization boundary. Call sites retain their path, method, body and
+  expected status; the signed relay remains separate. A direct-origin parity
+  test guards both routes.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

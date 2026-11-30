@@ -5,6 +5,26 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A110: give RunPod direct REST calls one bounded transport owner
+
+**Finding:** `RunpodV2Client.request()` and `managementRequest()` duplicated the
+timeout, manual-redirect, expected-status, bounded retry-after, bounded JSON,
+and network-error paths. Their separate origins and endpoint contracts were
+legitimate; their common HTTP safety behavior was not.
+
+**Change:** added `fetchProviderJson()` in `runpod_provider.js` as the single
+owner of direct RunPod REST response/timeout normalization. Queue and
+management call sites still select their own URL, method, body, and expected
+success status. Signed adapter relay traffic remains separate. Added parity
+coverage for rate-limit status and bounded `Retry-After` on both origins, plus
+management redirect rejection. Recorded the boundary in ADR 0035 and the
+repository map.
+
+**Validation:** `runpod_provider.test.js` passes 13 tests locally, including
+the unchanged relay tests and the new direct-origin parity case. `git diff
+--check` passes. No provider API was called and no retry, cost, or admission
+policy changed.
+
 # 2026-11-30 — A109: inventory platform resource references
 
 **Finding:** configuration ownership documented environment keys but did not

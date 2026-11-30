@@ -8,7 +8,9 @@ const env = { RUNPOD_API_KEY: "secret-api-key-with-enough-bytes",
   RUNPOD_GPU_ID: "NVIDIA RTX 2000 Ada Generation", RUNPOD_SERVERLESS_ENDPOINT_ID: "endpoint_abc123",
   RUNPOD_SERVERLESS_HOURLY_PRICE_USD: "0.240000", RUNPOD_SERVERLESS_GPU_POOL_ID: "ADA_24",
   RUNPOD_WORKLOAD_SOURCE_SHA: "b".repeat(40) };
-function jsonResponse(value, status = 200) { return new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } }); }
+function jsonResponse(value, status = 200, headers = {}) {
+  return new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json", ...headers } });
+}
 function endpoint() { return { id: env.RUNPOD_SERVERLESS_ENDPOINT_ID, type: "QUEUE", image: env.RUNPOD_WORKLOAD_IMAGE,
   gpu: { count: 1, pools: [env.RUNPOD_SERVERLESS_GPU_POOL_ID] }, workers: { min: 0, max: 1, idleTimeout: 5 }, timeout: 30000,
   ports: [], networkVolumes: [], mounts: { network: [], global: [] }, args: "", env: {
@@ -148,6 +150,30 @@ test("timeout remains active while reading a stalled response body", async () =>
   const started = Date.now();
   await assert.rejects(client.getJob("job_abc123"), (error) => error.code === "RUNPOD_PROVIDER_TIMEOUT");
   assert.ok(Date.now() - started < 500);
+});
+
+test("job and management REST requests share bounded HTTP error mapping", async () => {
+  const seen = [];
+  const client = new RunpodV2Client(env, { fetchImpl: async (url) => {
+    seen.push(url);
+    return jsonResponse({ detail: "provider response is not exposed" }, 429, {
+      "retry-after": "15",
+    });
+  } });
+  for (const operation of [
+    () => client.getJob("job_abc123"),
+    () => client.getEndpoint(),
+  ]) {
+    await assert.rejects(operation(), (error) => error instanceof RunpodProviderError &&
+      error.code === "RUNPOD_RATE_LIMITED" && error.status === 429 && error.retryAfterSeconds === 15);
+  }
+  assert.deepEqual(seen, [
+    "https://api.runpod.ai/v2/endpoint_abc123/status/job_abc123",
+    "https://api.runpod.io/v2/serverless/endpoint_abc123",
+  ]);
+
+  const redirect = new RunpodV2Client(env, { fetchImpl: async () => new Response(null, { status: 302 }) });
+  await assert.rejects(redirect.getEndpoint(), (error) => error.code === "RUNPOD_REDIRECT_REJECTED");
 });
 
 test("status and cancellation are endpoint-scoped and validate job ids", async () => {
