@@ -97,9 +97,28 @@ accepts provider numeric values via `Decimal(str(value))`.
 
 **Validation:** pricing, execution, lifecycle and package-boundary selection
 passes locally (88 tests); the full root suite passes (687 passed, 1 skipped,
-5 subtests). Exact-head CI is pending. No provider API, credential value,
-hosted configuration, admission, budget, deployment, or experiment was
-accessed or changed.
+5 subtests). All nine exact-head CI checks pass at `a4aeb9c` (CI
+`46348837535`, provider and Gateway `46348837371`, Project bridge
+`46348837377`). No provider API, credential value, hosted configuration,
+admission, budget, deployment, or experiment was accessed or changed.
+
+# 2026-11-30 — A128: give provider timestamp formatting one error mapper
+
+**Finding:** provider lifecycle control and provider result finalization each
+wrapped the canonical UTC formatter with the same `ProviderContractError`
+mapping for invalid datetimes and non-UTC values.
+
+**Change:** moved the provider-boundary formatting adapter next to
+`ProviderContractError` in `providers.base` and migrated both consumers. The
+core timestamp codec remains responsible for UTC formatting; provider paths
+retain the existing error type, field context and messages. Added a package
+boundary guard and direct tests for valid and rejected inputs.
+
+**Validation:** provider-contract, result-finalization, lifecycle, result, and
+package-boundary selection passes locally (75 tests); the full root suite
+passes (689 passed, 1 skipped, 5 subtests). Exact-head CI is pending. No
+provider API, credential value, hosted configuration, admission, budget,
+deployment, or experiment was accessed or changed.
 
 # 2026-11-30 — A122: remove the unreferenced legacy Tiny-LM copy
 

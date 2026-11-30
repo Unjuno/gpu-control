@@ -28,16 +28,17 @@ from ..results import (
     validate_result_text,
     validate_manifest_against_lifecycle,
 )
-from .base import ProviderAdapter, ProviderContractError, ProviderResultSnapshot
+from .base import (
+    ProviderAdapter,
+    ProviderContractError,
+    ProviderResultSnapshot,
+    format_provider_utc_timestamp,
+)
 from ..hex import (
     LOWERCASE_SHA256_PATTERN,
 )
 from ..json_object import JsonObjectError, load_json_object
-from ..utc_timestamp import (
-    UtcTimestampError,
-    format_utc_timestamp,
-    parse_utc_timestamp,
-)
+from ..utc_timestamp import UtcTimestampError, parse_utc_timestamp
 
 _SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
 _PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
@@ -63,15 +64,6 @@ _TERMINAL_STATES = {
     JobState.CANCELLED,
     JobState.TIMED_OUT,
 }
-
-
-def _format_utc(value: datetime, field: str) -> str:
-    try:
-        return format_utc_timestamp(value)
-    except UtcTimestampError as exc:
-        if exc.reason == "not_datetime":
-            raise ProviderContractError(f"{field} must be a datetime") from exc
-        raise ProviderContractError(f"{field} must be timezone-aware UTC")
 
 
 def _parse_utc(value: object, field: str) -> datetime:
@@ -343,7 +335,7 @@ def capture_provider_results_before_cleanup(
 
     _require_provider_match(adapter, receipt.provider)
     effective_policy = policy or load_result_policy()
-    captured_at_text = _format_utc(captured_at_utc, "captured_at_utc")
+    captured_at_text = format_provider_utc_timestamp(captured_at_utc, "captured_at_utc")
     try:
         receipt.validate_shape()
         validate_observation(receipt, terminal_observation)
@@ -422,7 +414,7 @@ def finalize_captured_provider_results(
     captured_at = capture.validate_shape(effective_policy)
     if final_at < captured_at:
         raise ProviderContractError("cleanup final observation cannot predate provider result capture")
-    committed_at_text = _format_utc(committed_at_utc, "committed_at_utc")
+    committed_at_text = format_provider_utc_timestamp(committed_at_utc, "committed_at_utc")
     committed_at = _parse_utc(committed_at_text, "committed_at_utc")
     if committed_at < final_at:
         raise ProviderContractError("result manifest commit cannot predate the final observation")

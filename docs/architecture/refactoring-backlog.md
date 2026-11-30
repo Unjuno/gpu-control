@@ -201,6 +201,9 @@ acceptance.
   implemented. Serialized execution plans and lifecycle receipts now use the
   strict positive-decimal string parser in `gpu_control.pricing`, preserving
   their domain errors and rejecting non-string inputs.
+- **A128 — Give provider timestamp formatting one error mapper:** implemented.
+  Controller and result finalization now use the shared formatter in
+  `gpu_control.providers.base`, preserving the provider contract error mapping.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

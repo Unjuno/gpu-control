@@ -24,8 +24,8 @@ from .base import (
     ProviderResultSnapshot,
     ProviderStatusSnapshot,
     ProviderSubmission,
+    format_provider_utc_timestamp,
 )
-from ..utc_timestamp import UtcTimestampError, format_utc_timestamp
 
 
 _PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
@@ -37,15 +37,6 @@ class SubmittedJob:
 
     receipt: SubmissionReceipt
     initial_observation: JobObservation
-
-
-def _format_utc(value: datetime, field: str) -> str:
-    try:
-        return format_utc_timestamp(value)
-    except UtcTimestampError as exc:
-        if exc.reason == "not_datetime":
-            raise ProviderContractError(f"{field} must be a datetime") from exc
-        raise ProviderContractError(f"{field} must be timezone-aware UTC")
 
 
 def _require_text(value: object, field: str, *, max_length: int = 512) -> str:
@@ -123,7 +114,7 @@ def submit_approved_plan(
             plan_fingerprint=receipt.plan_fingerprint,
             state=JobState.SUBMITTED,
             cleanup_state=CleanupState.NOT_STARTED,
-            observed_at_utc=_format_utc(submitted_at_utc, "submitted_at_utc"),
+            observed_at_utc=format_provider_utc_timestamp(submitted_at_utc, "submitted_at_utc"),
             status_reference=f"{provider}:submitted:{provider_job_id}",
         )
         validate_observation(receipt, initial)
@@ -168,7 +159,7 @@ def observe_provider_job(
         plan_fingerprint=receipt.plan_fingerprint,
         state=response.state,
         cleanup_state=CleanupState.NOT_STARTED,
-        observed_at_utc=_format_utc(observed_at_utc, "observed_at_utc"),
+        observed_at_utc=format_provider_utc_timestamp(observed_at_utc, "observed_at_utc"),
         status_reference=status_reference,
     )
     try:
@@ -216,7 +207,7 @@ def cleanup_provider_job(
         plan_fingerprint=receipt.plan_fingerprint,
         state=terminal_observation.state,
         cleanup_state=response.cleanup_state,
-        observed_at_utc=_format_utc(observed_at_utc, "observed_at_utc"),
+        observed_at_utc=format_provider_utc_timestamp(observed_at_utc, "observed_at_utc"),
         status_reference=cleanup_reference,
     )
     try:

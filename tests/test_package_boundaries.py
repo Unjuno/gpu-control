@@ -394,3 +394,44 @@ def test_plan_and_receipt_decimal_strings_share_strict_price_parsing() -> None:
         "Plan and lifecycle contracts must use gpu_control.pricing: "
         + ", ".join(missing_imports)
     )
+
+
+def test_provider_contract_timestamp_formatting_has_one_error_mapper() -> None:
+    owners = CORE_PACKAGE / "providers" / "base.py"
+    consumers = [
+        CORE_PACKAGE / "providers" / "controller.py",
+        CORE_PACKAGE / "providers" / "finalization.py",
+    ]
+    owner_tree = ast.parse(owners.read_text(encoding="utf-8"), filename=str(owners))
+    owner_functions = [
+        node
+        for node in ast.walk(owner_tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name == "format_provider_utc_timestamp"
+    ]
+    assert len(owner_functions) == 1
+
+    violations = []
+    for path in consumers:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        local_formatters = [
+            node.name
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name in {"_format_utc", "format_provider_utc_timestamp"}
+        ]
+        imports = {
+            alias.name
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom)
+            and node.module == "base"
+            and node.level == 1
+            for alias in node.names
+        }
+        if local_formatters or "format_provider_utc_timestamp" not in imports:
+            violations.append(path.relative_to(REPOSITORY_ROOT).as_posix())
+
+    assert violations == [], (
+        "Provider-boundary timestamp formatting must use providers.base: "
+        + ", ".join(violations)
+    )
