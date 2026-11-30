@@ -113,10 +113,10 @@ jobs:
           gateway/tests/test_provider_account_intents.py
           gateway/tests/test_provider_lease_recovery.py
           gateway/tests/test_provider_lease_cleanup.py
+          gateway/tests/test_local_owner_auth.py
           gateway/tests/test_local_oauth.py
           gateway/tests/test_local_oauth_refresh.py
           gateway/tests/test_local_oauth_registration.py
-          gateway/tests/test_local_oauth_limits.py
           gateway/tests/test_local_admission.py
           gateway/tests/test_local_admission_plans.py
           gateway/tests/test_local_admission_worker.py

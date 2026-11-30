@@ -156,6 +156,7 @@ def test_refresh_rotation_rolls_back_revocation_if_new_pair_insert_fails(tmp_pat
 def test_authorized_dcr_client_survives_expired_refresh_grant_for_reauthorization(tmp_path, monkeypatch):
     now = [1_800_000_000]
     monkeypatch.setattr("gpu_gateway.local_oauth.time.time", lambda: now[0])
+    monkeypatch.setattr("gpu_gateway.local_owner_auth.time.time", lambda: now[0])
     settings = Settings(
         database_url=f"sqlite:///{tmp_path / 'rolling-client.db'}",
         public_url="https://gateway.example",
