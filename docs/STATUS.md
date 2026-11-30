@@ -4,11 +4,16 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A194 adds signed candidate/result verification, provider evidence, and
-  fail-closed free-provider inventory tests to CI. Its focused suite passes
-  36/36; source is `791268da83f95ed07993e4167121dc4683a90555`. All nine
-  exact-head checks pass: CI `46417850307`, provider/Gateway contracts
-  `46417850022`, and Project bridge `46417850066`. A193 added core Gateway
+  A195, which centralizes shared signed-envelope canonicalization and Ed25519
+  verification while leaving paid authorization and provider-credit policies
+  separate. Its focused suite passes 69/69; implementation source is
+  `23587a5a56faf3e4fe3fe63e71c8c2e5c75f7240`, followed by architecture-guard
+  fix `fb943868faa4a31032014de6cf0d3d73840b9b91`. All nine exact-head checks
+  pass at `fb943868`: CI `46420064549`, provider/Gateway contracts `46420064558`,
+  and Project bridge `46420064631`. A194 added signed candidate/result
+  verification, provider evidence, and fail-closed free-provider inventory
+  tests to CI. Its focused suite passes 36/36 at
+  `791268da83f95ed07993e4167121dc4683a90555`. A193 added core Gateway
   heartbeat, client-IP, provider-registry, and extension contracts; its focused
   suite passes 26/26 at `b962a1150cc92907bec3e86ad80ecdae7162a245`. A192 separates
   Gateway readiness tests from MCP/OAuth
@@ -71,8 +76,11 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** A194 exact-head checks all pass at
-  `791268da83f95ed07993e4167121dc4683a90555`: CI `46417850307`, provider and
+- **CI:** A195 exact-head checks all pass at
+  `fb943868faa4a31032014de6cf0d3d73840b9b91`: CI `46420064549`, provider and
+  Gateway contracts `46420064558`, and Project bridge `46420064631`. The
+  focused signed-authorization suite passes 69/69. A194 exact-head checks pass
+  at `791268da83f95ed07993e4167121dc4683a90555`: CI `46417850307`, provider and
   Gateway contracts `46417850022`, and Project bridge `46417850066`. The
   focused signed-evidence/inventory/module-contract suite passes 36/36. A193's
   focused Gateway boundary/module-contract suite passes 26/26. A192's
@@ -117,9 +125,9 @@
   suite could not be collected locally because `jwt` and `pydantic` are absent;
   its exact-head Gateway CI job passed. Worker build, artifact validation, and
   `git diff --check` pass.
-- **Review:** latest GitHub read at A194 shows PR #72 open at
-  `791268da83f95ed07993e4167121dc4683a90555`, no requested reviewers, and
-  `REVIEW_REQUIRED`. No review approval is claimed.
+- **Review:** latest GitHub read shows PR #72 open and unmerged at
+  `fb943868faa4a31032014de6cf0d3d73840b9b91`, with review still required. No
+  review approval is claimed.
   The Codex Security diff-scan launcher
   could not bind to this worktree (`Review changes requires a non-bare Git
   worktree with a resolvable HEAD`), although local Git resolves the non-bare
