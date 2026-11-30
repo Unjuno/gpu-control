@@ -4,7 +4,11 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A191 at `2c73ee89683f0252c64b31f7c598c3259c4bec53`. A191 verifies that a
+  A192 is in progress; it separates Gateway readiness tests from MCP/OAuth
+  authentication tests and adds both to Gateway CI. Its local focused suite
+  passes 34/34; source candidate is `d236b0d2a106b1aaab41035eea8ea648dcff2f6d`
+  and exact-head CI is pending. The latest verified source batch is A191 at
+  `2c73ee89683f0252c64b31f7c598c3259c4bec53`. A191 verifies that a
   missing RunPod account-lease row stops reconciliation before provider
   operations. A190 (`479169c64ae7eb7a9cc76eb6e14114cbc9bde896`) separates
   artifact capacity probe/CLI tests from systemd unit contract tests without
