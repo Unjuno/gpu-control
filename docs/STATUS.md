@@ -4,14 +4,15 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. The latest source commit is
-  `a4aeb9ceb01c872e0748831b484b71f7cd0c4986` (A127). Recent batches generate
+  `dd167ce9413e4f85e9c7f0da7b1f105336f88afd` (A128). Recent batches generate
   package policy resources from normative policy files (A119), normalize SPDX
   metadata (A120), consolidate host Docker environment construction (A121),
   remove an unreferenced Tiny-LM copy (A122), share CPU-container hardening
   flags (A123), share result payload validators (A124), and centralize RunPod
   positive-decimal parsing (A125), unify exact-key validation across versioned
   objects (A126), and share strict decimal-string parsing between plans and
-  lifecycle receipts (A127). All nine exact-head checks pass at A127,
+  lifecycle receipts (A127), and consolidate provider timestamp error mapping
+  (A128). All nine exact-head checks pass at A128,
   including Python 3.11–3.13, Sites Worker/D1, Gateway API, Gateway PostgreSQL,
   Project bridge, and trusted-container jobs. GitHub reports
   `REVIEW_REQUIRED`, with no submitted reviews or review requests. The existing
@@ -74,6 +75,10 @@
   passes 88 tests and the full root suite passes (687 passed, 1 skipped, 5
   subtests); all nine exact-head checks pass at `a4aeb9c` (CI `46348837535`,
   Provider/Gateway `46348837371`, Project bridge `46348837377`).
+  A128's provider-contract, result-finalization and package-boundary selection
+  passes 75 tests; the full root suite passes (689 passed, 1 skipped, 5
+  subtests). All nine exact-head checks pass at `dd167ce` (CI `46349279261`,
+  Provider/Gateway `46349279391`, Project bridge `46349279188`).
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no
@@ -98,7 +103,8 @@
   Project CI CPU-container hardening flags; A124 centralized result payload
   validation; A125 centralized RunPod positive-decimal parsing; A126 unified
   exact-key validation across versioned objects; and A127 unified strict
-  decimal-string parsing for plans and receipts. Earlier
+  decimal-string parsing for plans and receipts; A128 centralized provider
+  timestamp error mapping. Earlier
   work A107/A108 changed Gateway architecture tests and ownership records;
   A109 added a source-level
   platform-resource inventory; A110 consolidated direct RunPod HTTP handling;

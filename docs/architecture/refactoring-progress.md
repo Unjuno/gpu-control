@@ -116,9 +116,11 @@ boundary guard and direct tests for valid and rejected inputs.
 
 **Validation:** provider-contract, result-finalization, lifecycle, result, and
 package-boundary selection passes locally (75 tests); the full root suite
-passes (689 passed, 1 skipped, 5 subtests). Exact-head CI is pending. No
-provider API, credential value, hosted configuration, admission, budget,
-deployment, or experiment was accessed or changed.
+passes (689 passed, 1 skipped, 5 subtests). All nine exact-head CI checks pass
+at `dd167ce` (CI `46349279261`, provider and Gateway `46349279391`, Project
+bridge `46349279188`). No provider API, credential value, hosted
+configuration, admission, budget, deployment, or experiment was accessed or
+changed.
 
 # 2026-11-30 — A122: remove the unreferenced legacy Tiny-LM copy
 
