@@ -1,3 +1,18 @@
+# 2026-11-30 — A159: bind provider-adapter HTTP errors across runtimes
+
+Added `contracts/provider-adapter-http-errors.json` as the sole list of stable
+HTTP error codes and allowed status values for the authenticated Modal adapter.
+The generator emits Worker and Modal bindings. Modal maps any unrecognized
+internal code/status pair to the stable generic 503 response; the Worker accepts
+only a listed code paired with its permitted HTTP status, preserving existing
+`GATEWAY_DELEGATION_*` mappings for valid errors. Worker regression cases cover
+unknown codes and mismatched status; a Modal packaging check cross-checks every
+literal adapter error callsite against the fixture. Sites tests pass 276/276;
+focused Modal packaging/core/submission tests pass 42/42; the 96-module graph is
+acyclic; build, artifact validation, and `git diff --check` pass. Exact-head CI
+is running; no review is claimed. No provider call, credential, budget,
+admission, or deployment changed.
+
 # 2026-11-30 — A158: bind cleanup evidence and provider results to lifecycle contracts
 
 Extended the generated lifecycle contract with the public cleanup-state

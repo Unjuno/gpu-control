@@ -4,9 +4,10 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A158 at `db5355e964278acfd3ae1208282a5afff52de6d2`. A157-A158 generate shared
-  run and cleanup-state vocabularies for Worker and Modal; provider cleanup
-  claims and nested result run IDs are validated before persistence. A156 makes
+  A159 at `0f5286b1d2a3ba4bdc9fd478bdd6b48a99dd429e`. A159 defines one
+  versioned provider-adapter HTTP error/status contract, generates Worker and
+  Modal bindings, and rejects undocumented remote errors or mismatched status
+  codes. A157-A158 generate shared run and cleanup-state vocabularies; A156 makes
   the MCP result fixture the JSON Schema itself; A155 shares provider-prepare
   conformance vectors across Worker and Modal Python. A148-A150 validate
   delegated result envelopes and centralize Worker envelope rules.
@@ -14,12 +15,11 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** all nine jobs pass for A158 source commit
-  `db5355e964278acfd3ae1208282a5afff52de6d2`: CI run `46375067524`, Project
-  bridge run `46375067385`, and provider/Gateway contracts run `46375067412`.
-  Local Sites tests pass 275/275; focused Modal core and packaging tests pass
-  31/31; the 95-module Worker graph is acyclic and reachable; Worker build and
-  artifact validation pass. Full cross-runtime CI passed on the exact commit.
+- **CI:** A159 exact-head run is in progress for
+  `0f5286b1d2a3ba4bdc9fd478bdd6b48a99dd429e`. Local Sites tests pass 276/276;
+  focused Modal packaging/core/submission tests pass 42/42; the 96-module Worker
+  graph is acyclic and reachable; Worker build, artifact validation, and
+  `git diff --check` pass. Full cross-runtime CI has not completed for A159.
 - **Review:** GitHub currently reports `REVIEW_REQUIRED`, with zero submitted
   reviews and zero requested reviewers. No independent review is claimed for
   A157-A158. The Codex Security diff-scan launcher
@@ -28,7 +28,7 @@
   worktree and exact commit range. Earlier independent read-only Security Reviews
   of A148, A149, and A150 found no actionable findings; these batch reviews are
   not a GitHub PR approval or a full-PR review. No independent review is
-  claimed for A153-A158.
+  claimed for A153-A159.
 - **Deployment and provider state:** PR #72 has not been merged or deployed.
   The last recorded live Site/provider refresh is dated 2026-11-29: production
   Sites was active with MCP enabled, but the GitHub App was not configured for

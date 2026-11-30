@@ -1311,8 +1311,10 @@ acceptance.
   across Worker and Modal; provider observation states, cleanup claims, and
   nested result run IDs fail closed at their adapter boundaries. D1's stored
   cleanup values remain separately owned by SQL constraints. Cross-runtime
-  plan, full observation, cleanup-receipt, artifact and capability conformance
-  remains open.
+    stable provider-adapter HTTP error code/status pairs are now also generated
+    across Worker and Modal; unknown remote codes and disallowed status pairs
+    fail closed. Cross-runtime plan, full observation, cleanup-receipt, artifact
+    and capability conformance remains open.
 
 ### A11. Inventory and normalize configuration
 
