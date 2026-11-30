@@ -8185,5 +8185,6 @@ execution; architecture graph, contract generation checks, and `git diff
 --check` pass. Source `2dbc574adf4a32b54ba5d7525aa306d44c4d0d18` is pushed to PR
 #72. Exact-head CI is queued (CI `46429371870`, provider/Gateway contracts
 `46429371755`, Project bridge `46429371902`); follow-up Codex review is
-requested. A200's exact-head CI also remains queued. No provider, credential,
-deployment, budget, admission, or experiment was used.
+complete with no findings for the exact source head. A200's exact-head CI also
+remains queued. No provider, credential, deployment, budget, admission, or
+experiment was used.

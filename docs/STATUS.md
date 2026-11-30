@@ -6,8 +6,8 @@
   targets `main`, and is unmerged. Its latest architecture source batch is
   A201, which fixes a review-discovered Colab execution lease expiring during
   slow runtime startup. The full Sites suite passes locally; exact-head CI is
-  queued and follow-up review is requested for
-  `2dbc574adf4a32b54ba5d7525aa306d44c4d0d18`. A200 removed RunPod timestamp
+  queued for `2dbc574adf4a32b54ba5d7525aa306d44c4d0d18`; exact-source Codex
+  review completed without findings. A200 removed RunPod timestamp
   forwarding facades while retaining domain-specific parse errors; its review
   found the A201 lease issue, and its exact-head CI remains queued. A199 gives
   default RunPod wall-clock access one owner while
@@ -163,10 +163,9 @@
   `git diff --check` pass.
 - **Review:** PR #72 remains open and unmerged. Codex review of A200 source
   `e1d4133e19e585110e4f442ca67780a765aec2fa` found a P2 in the Colab
-  execution lease; A201 fixes it and requests follow-up review at
-  `2dbc574adf4a32b54ba5d7525aa306d44c4d0d18`. The latest completed review
-  still covers A200, so no follow-up result is claimed yet. A199 independent
-  Codex review found no major issues for exact source head
+  execution lease; A201 fixes it, and exact-source Codex review completed
+  without findings at `2dbc574adf4a32b54ba5d7525aa306d44c4d0d18`. A199
+  independent Codex review found no major issues for exact source head
   `1cf71d6d0e54b2c67a0c9c98b1eb0b912a1e4d89`. A198 independent Codex review
   found no major issues for exact source head
   `0f99ca9cc33fca9ffa3c48abde16b1905b90c166`. Independent Codex review of
