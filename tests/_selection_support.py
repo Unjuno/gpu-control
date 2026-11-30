@@ -1,19 +1,12 @@
 from decimal import Decimal
 
-import pytest
-
 from gpu_control.capabilities import (
     Availability,
     CapabilityEvidence,
     CostBreakdown,
     CostClassification,
-    QuotaEvidence,
     OverageBehavior,
-)
-from gpu_control.selection import (
-    SelectionBlocker,
-    revalidate_approved_candidate,
-    select_candidate,
+    QuotaEvidence,
 )
 from gpu_control.workloads import (
     AcceleratorKind,

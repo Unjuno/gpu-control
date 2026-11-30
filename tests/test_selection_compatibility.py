@@ -2,8 +2,17 @@ from decimal import Decimal
 
 import pytest
 
-from gpu_control.capabilities import CostBreakdown, CostClassification, OverageBehavior, QuotaEvidence
-from gpu_control.selection import SelectionBlocker, revalidate_approved_candidate, select_candidate
+from gpu_control.capabilities import (
+    CostBreakdown,
+    CostClassification,
+    OverageBehavior,
+    QuotaEvidence,
+)
+from gpu_control.selection import (
+    SelectionBlocker,
+    revalidate_approved_candidate,
+    select_candidate,
+)
 from _selection_support import NOW, evidence, requirements
 
 
