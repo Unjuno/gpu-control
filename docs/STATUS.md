@@ -6,12 +6,12 @@
   targets `main`, and is unmerged. Its latest architecture source batch is
   A202, which removes an identical-branch duplicate read in Colab operation
   recovery. Full Sites tests, D1 migration replay, Worker build, and artifact
-  validation pass locally; exact-head CI is queued and exact-source review is
-  pending for `313ff4d645f165ddfa00c4bbcbe980f10140c2ba`. A201 fixes a
-  review-discovered Colab execution lease expiring during slow runtime startup;
-  its exact-source Codex review completed without findings. A200 removed RunPod timestamp
+  validation pass locally. All three exact-head checks pass and exact-source
+  Codex review found no issues for `313ff4d645f165ddfa00c4bbcbe980f10140c2ba`.
+  A201 fixes a review-discovered Colab execution lease expiring during slow
+  runtime startup; its review and CI pass. A200 removed RunPod timestamp
   forwarding facades while retaining domain-specific parse errors; its review
-  found the A201 lease issue, and its exact-head CI remains queued. A199 gives
+  found the A201 lease issue, and the follow-up source review and CI pass. A199 gives
   default RunPod wall-clock access one owner while
   preserving injected clocks and existing error behavior. All nine exact-head
   checks pass at `1cf71d6d0e54b2c67a0c9c98b1eb0b912a1e4d89`; independent Codex
@@ -97,14 +97,14 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** A202 source `313ff4d645f165ddfa00c4bbcbe980f10140c2ba` has exact-head
-  workflows queued: CI `46430941268`, provider/Gateway contracts
-  `46430941148`, Project bridge `46430941088`. A201 source
-  `2dbc574adf4a32b54ba5d7525aa306d44c4d0d18` passed Project bridge
-  `46429371902`; CI `46429371870` and provider/Gateway contracts `46429371755`
-  remain queued. A200 source `e1d4133e19e585110e4f442ca67780a765aec2fa`
-  passed Project bridge `46428047559` and provider/Gateway contracts
-  `46428047594`; CI `46428047580` remains queued. A199 source
+- **CI:** all three exact-head checks pass for A202 source
+  `313ff4d645f165ddfa00c4bbcbe980f10140c2ba`: CI `46430941268`,
+  provider/Gateway contracts `46430941148`, and Project bridge `46430941088`.
+  All three pass for A201 source `2dbc574adf4a32b54ba5d7525aa306d44c4d0d18`:
+  CI `46429371870`, provider/Gateway contracts `46429371755`, and Project
+  bridge `46429371902`. All three pass for A200 source
+  `e1d4133e19e585110e4f442ca67780a765aec2fa`: CI `46428047580`, Project bridge
+  `46428047559`, and provider/Gateway contracts `46428047594`. A199 source
   `1cf71d6d0e54b2c67a0c9c98b1eb0b912a1e4d89`
   passes all nine exact-head checks: CI `46426112061`, provider/Gateway
   contracts `46426112675`, and Project bridge `46426112190`. A198 source
@@ -166,11 +166,11 @@
   suite could not be collected locally because `jwt` and `pydantic` are absent;
   its exact-head Gateway CI job passed. Worker build, artifact validation, and
   `git diff --check` pass.
-- **Review:** PR #72 remains open and unmerged. A202 exact-source Codex review
-  is pending for `313ff4d645f165ddfa00c4bbcbe980f10140c2ba`. Codex review of A200 source
-  `e1d4133e19e585110e4f442ca67780a765aec2fa` found a P2 in the Colab
-  execution lease; A201 fixes it, and exact-source Codex review completed
-  without findings at `2dbc574adf4a32b54ba5d7525aa306d44c4d0d18`. A199
+- **Review:** PR #72 remains open and unmerged. Exact-source Codex reviews of
+  A202 `313ff4d645f165ddfa00c4bbcbe980f10140c2ba` and A201
+  `2dbc574adf4a32b54ba5d7525aa306d44c4d0d18` found no issues. The A200 review
+  `e1d4133e19e585110e4f442ca67780a765aec2fa` found a P2 in the Colab lease;
+  A201 fixes it, and follow-up review found no issues. A199
   independent Codex review found no major issues for exact source head
   `1cf71d6d0e54b2c67a0c9c98b1eb0b912a1e4d89`. A198 independent Codex review
   found no major issues for exact source head

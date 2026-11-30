@@ -56,7 +56,8 @@ acceptance.
   compare-and-set result selected between identical reads. The redundant
   branch is removed while the journal reread remains unconditional, preserving
   race recovery. Full Sites tests, migration replay, Worker build, and artifact
-  validation pass locally; exact-head CI and review are pending.
+  validation pass locally; all three exact-head checks pass and exact-source
+  Codex review found no issues.
 - **A201 — Start the Colab execution lease at dispatch:** a review found that
   the lease could expire during a legitimate run because it was anchored before
   runtime/session provisioning. The lifecycle now samples its injected or live
