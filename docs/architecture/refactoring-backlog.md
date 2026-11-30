@@ -52,13 +52,26 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A197 — Keep Modal dispatch claims inside the public lifecycle contract:**
+  an independent review found that an in-flight private `claimed` record was
+  leaked as a public run state and rejected by Sites. Modal now projects that
+  internal state to public `queued` for status and cancel, while retaining
+  `claimed` in its durable journal. Focused producer and consumer tests pass;
+  all nine exact-head checks pass at `e457987e`, and the follow-up Codex review
+  reports no findings.
+- **A196 — Give owner-selected Sandbox handles one parser:** centralize the
+  fixed custom-training handle syntax in `custom_training_handles.py`, migrate
+  backend and lifecycle callers, and guard against local copies. The focused
+  Modal boundary and packaging set passes 50/50; all nine exact-head checks
+  pass at `9815931b`. The initial review found the A197 public-state issue,
+  which was fixed in the follow-up batch. See ADR 0083.
 - **A195 — Give Gateway signed authorization mechanics one owner:** extract
   bounded flat-envelope canonicalization and Ed25519 PEM/signature verification
   from the Paid and Credit authorization bridges into
   `gpu_gateway.signed_authorization`. Keep their distinct claims, cost/quota
   evidence, revocation rules, and public error types local. Existing auth and
   new shared-boundary tests pass locally (69/69); all nine exact-head PR checks
-  pass at `fb943868`. The Gateway implementation graph remains acyclic at 41
+  pass at `fe8ec819`. The Gateway implementation graph remains acyclic at 41
   modules and 103 edges. See ADR 0082.
 - **A194 — Verify signed execution evidence in Gateway CI:** select the
   candidate-receipt signature verifier, persisted-result integrity check,

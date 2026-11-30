@@ -8075,6 +8075,52 @@ contracts `46420064558`, and Project bridge `46420064631`. PR #72 remains open,
 unmerged, and review-required. No provider, credential, deployment, or
 experiment was used.
 
+## 2026-11-30 — A196: give custom-training handles one parser
+
+**Finding:** the owner-selected Modal backend and lifecycle module duplicated
+the same deterministic Sandbox-handle validator. The lifecycle also carried a
+third inline copy for newly created handles. This made one persistent identity
+contract depend on multiple regex readers.
+
+**Change:** added `custom_training_handles.require_custom_training_handle` as
+the sole owner of `custom-training-<32 lowercase hex>` syntax and its stable
+error. The backend and lifecycle now delegate to it; the direct copies are
+removed. Stage-Sandbox names remain a distinct identity contract. CI selects a
+focused shape and ownership guard in both the main and provider/Gateway jobs.
+ADR 0083 records the boundary.
+
+**Validation:** focused handle/backend/lifecycle/dependency/packaging tests
+pass 50/50; the Gateway test-selection contract passes 1/1, and
+`git diff --check` passes. Source `9815931b1d6d3f28bc0f4a018570ed3074fb17c7`
+passes all nine exact-head checks: CI `46422166309`, provider/Gateway
+contracts `46422166380`, and Project bridge `46422166473`. The initial
+independent Codex review found a P2 public-state leak in the existing submit
+observation path; A197 below fixes it. No provider, credential, deployment, or
+experiment was used.
+
+## 2026-11-30 — A197: map internal dispatch claims to public queued state
+
+**Finding:** while the Modal worker had not started, its durable journal state
+`claimed` was returned directly from status and cancellation observations. The
+Sites Worker correctly rejects states absent from the public lifecycle
+contract, so this normal startup window surfaced as
+`GATEWAY_DELEGATION_INVALID_RESPONSE`.
+
+**Change:** the Modal submission boundary now projects only its internal
+`claimed` state to public `queued`. The journal remains `claimed` until the
+worker transition, and unknown state values remain unchanged so Sites can
+reject them. Added status/cancel regression cases on the producer and an
+explicit rejection case on the Worker consumer.
+
+**Validation:** Modal submission/packaging tests pass 26/26; Worker delegated
+run-store tests pass 5/5 and delegated lifecycle integration tests pass 7/7;
+`git diff --check` passes. Source
+`e457987efc7803bf721e3d6c908d392b08cfe81d` passes all nine exact-head checks:
+CI `46422873986`, provider/Gateway contracts `46422873844`, and Project bridge
+`46422874020`. Independent Codex review of this exact head reports no findings;
+the prior P2 is resolved. PR #72 remains open and unmerged. No provider,
+credential, deployment, or experiment was used.
+
 ## 2026-12-04 — PR #78 review follow-up: normalize adapter observations
 
 **Finding:** the Gateway worker consumes the shared Sites provider runtime, but
