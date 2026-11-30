@@ -81,6 +81,7 @@ jobs:
         run: >-
           python -m pytest -q
           gateway/tests/test_experiment_api_capabilities.py
+          gateway/tests/test_experiment_api_artifact_readiness.py
           gateway/tests/test_experiment_api_admission.py
           gateway/tests/test_experiment_api_lifecycle.py
           gateway/tests/test_experiment_api_provider_cleanup.py
