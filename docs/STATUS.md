@@ -4,7 +4,10 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A170 at `053c94ec8269bd03aed80b3ff6f0618e5edf1898`. A170 centralizes the
+  A171 at `80f8d58c73b577415e31b1918f5651475a85ad26`. A171 moves MCP tool
+  listing, scope visibility, compatibility aliases, and protocol-version
+  negotiation tests into a protocol-focused module without changing runtime
+  behavior. A170 centralizes the
   three RunPod cleanup-receipt variants while preserving distinct provider
   evidence and existing persisted rows. A169 moves Kaggle subprocess
   environment and credential-boundary tests next to the canonical Modal
@@ -34,9 +37,9 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** all nine exact-head checks pass for A170 source commit
-  `053c94ec8269bd03aed80b3ff6f0618e5edf1898`: CI `46390578726`, provider and
-  Gateway contracts `46390578813`, and Project bridge `46390578687`.
+- **CI:** all nine exact-head checks pass for A171 source commit
+  `80f8d58c73b577415e31b1918f5651475a85ad26`: CI `46391864302`, provider and
+  Gateway contracts `46391864375`, and Project bridge `46391864445`.
   Local Sites tests pass 282/282; focused Modal provider runtime, adapter core
   and packaging tests pass 51/51. Complete Modal pytest collection is not
   available locally because the `modal` package is absent. The Gateway Kaggle
@@ -44,16 +47,15 @@
   its exact-head Gateway CI job passed. The 99-module/374-edge Worker graph is
   acyclic and reachable; Worker build, artifact validation, and
   `git diff --check` pass.
-- **Review:** latest GitHub reads at A170 show zero submitted PR reviews and zero
-  requested reviewers; PR state is open and mergeable. No independent review
-  is claimed for A157-A158. The
-  Codex Security diff-scan launcher
+- **Review:** latest GitHub reads at A171 show zero submitted PR reviews and zero
+  requested reviewers; PR state is open and blocked pending required review.
+  The Codex Security diff-scan launcher
   could not bind to this worktree (`Review changes requires a non-bare Git
   worktree with a resolvable HEAD`), although local Git resolves the non-bare
   worktree and exact commit range. Earlier independent read-only Security Reviews
   of A148, A149, and A150 found no actionable findings; these batch reviews are
   not a GitHub PR approval or a full-PR review. No independent review is
-  claimed for A153-A170.
+  claimed for A153-A171.
 - **Deployment and provider state:** PR #72 has not been merged or deployed.
   The last recorded live Site/provider refresh is dated 2026-11-29: production
   Sites was active with MCP enabled, but the GitHub App was not configured for
