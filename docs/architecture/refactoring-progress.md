@@ -8242,6 +8242,14 @@ PR #72. All three exact-head checks pass: CI `46453253479`, provider/Gateway
 `46453253492`, and Project bridge `46453253440`. No provider, credential,
 deployment, budget, admission, or experiment was used.
 
+Documentation commit `871e6f85ca56c3b5d05fe593db7279168fe88d32` passes all
+three exact-head checks: CI `46453791907`, provider/Gateway `46453792076`, and
+Project bridge `46453791868`. Follow-up `285d6777a4235cdf293312ab910bebe8728650c3`
+restores the pre-refactor validation error text and adds an exact wording
+regression; its full Python suite passes (719 passed, 1 skipped, five
+subtests). Its exact-head checks pass: CI `46454228181`, provider/Gateway
+`46454228290`, and Project bridge `46454228315`.
+
 # 2026-11-30 — A201: start the Colab execution lease at dispatch
 
 **Finding:** exact-head Codex review of A200 found that the Colab execution
