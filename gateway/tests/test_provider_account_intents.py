@@ -15,7 +15,7 @@ def test_provider_account_reservation_and_submission_intent_commit_together(tmp_
     _queued_for_worker(store, run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
                        run_lease_token=run_token)
 
-    lease = store.reserve_provider_account_lease_with_submission_intent(
+    lease = store.provider_account_leases.reserve_provider_account_lease_with_submission_intent(
         provider="runpod", account_scope="b" * 64, run_id=run_id, owner="owner-a",
         plan_fingerprint=fingerprint, core_plan_fingerprint="c" * 64,
         authorization_id="paid-auth-1", run_lease_token=run_token, attempt=1,
@@ -31,7 +31,7 @@ def test_provider_account_reservation_and_submission_intent_commit_together(tmp_
         "attempt": 1, "plan_fingerprint": fingerprint,
         "account_scope": "b" * 64, "core_plan_fingerprint": "c" * 64,
             "authorization_id": "paid-auth-1",
-            "provider_challenge_sha256": store._provider_challenge_digest(challenge),
+            "provider_challenge_sha256": store.provider_account_leases._provider_challenge_digest(challenge),
             "phase": "dispatching", "created_at": 110,
     }
     store.engine.dispose()
@@ -74,7 +74,7 @@ def test_runpod_reservation_is_rejected_after_cancel(tmp_path):
     with store.transaction() as connection:
         connection.execute(runs.update().where(runs.c.id == run_id).values(cancel_requested=True))
 
-    assert store.reserve_provider_account_lease_with_submission_intent(
+    assert store.provider_account_leases.reserve_provider_account_lease_with_submission_intent(
         provider="runpod", account_scope="b" * 64, run_id=run_id, owner="owner-a",
         plan_fingerprint=fingerprint, core_plan_fingerprint="c" * 64,
         authorization_id="paid-auth-1", run_lease_token=run_token, attempt=1,
@@ -93,7 +93,7 @@ def test_runpod_reserved_lease_is_released_if_cancel_wins_before_dispatch(tmp_pa
     challenge = {"name": "gpu-control-" + run_id, "template_id": "template-a"}
     _queued_for_worker(store, run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
                        run_lease_token=run_token)
-    lease = store.reserve_provider_account_lease_with_submission_intent(
+    lease = store.provider_account_leases.reserve_provider_account_lease_with_submission_intent(
         provider="runpod", account_scope=scope, run_id=run_id, owner="owner-a",
         plan_fingerprint=fingerprint, core_plan_fingerprint=core_fingerprint,
         authorization_id="paid-auth-1", run_lease_token=run_token, attempt=1,
@@ -109,13 +109,13 @@ def test_runpod_reserved_lease_is_released_if_cancel_wins_before_dispatch(tmp_pa
         run_lease_token=run_token, core_plan_fingerprint=core_fingerprint,
         authorization_id="paid-auth-1", expected_state="reserved",
     )
-    assert not store.transition_provider_account_lease_for_run(
+    assert not store.provider_account_leases.transition_provider_account_lease_for_run(
         **transition, new_state="submitting", now=120,
     )
-    assert store.transition_provider_account_lease_for_run(
+    assert store.provider_account_leases.transition_provider_account_lease_for_run(
         **transition, new_state="released", now=120,
     )
-    current_lease = store.read_provider_account_lease_for_run(
+    current_lease = store.provider_account_leases.read_provider_account_lease_for_run(
         run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
         run_lease_token=run_token, now=121,
     )

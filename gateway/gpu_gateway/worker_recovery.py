@@ -62,7 +62,7 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
                     (terminal_state, result, failure_code,
                      record_version) = worker._terminal_record(
                         job, terminal_state, result, failure_code)
-                    finished = worker.store.finish_run_after_pre_submission_abort(
+                    finished = worker.store.provider_account_leases.finish_run_after_pre_submission_abort(
                         account_scope=lease.account_scope,
                         run_id=job["id"], owner=job["owner"],
                         plan_fingerprint=job["fingerprint"],

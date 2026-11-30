@@ -17,20 +17,20 @@ def test_provider_cleanup_release_and_terminal_run_commit_atomically(tmp_path):
     challenge = {"template_id": "template-a", "name": "gpu-control-" + run_id}
     _queued_for_worker(store, run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
                        run_lease_token=run_token)
-    lease = store.reserve_provider_account_lease_with_submission_intent(
+    lease = store.provider_account_leases.reserve_provider_account_lease_with_submission_intent(
         provider="runpod", account_scope=scope, run_id=run_id, owner="owner-a",
         plan_fingerprint=fingerprint, core_plan_fingerprint="c" * 64,
         authorization_id="paid-auth-1", run_lease_token=run_token,
         attempt=1, request_challenge=challenge, now=110,
     )
     assert lease is not None
-    assert store.transition_provider_account_lease_for_run(
+    assert store.provider_account_leases.transition_provider_account_lease_for_run(
         account_scope=scope, run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
         lease_token=lease.lease_token, run_lease_token=run_token,
         core_plan_fingerprint="c" * 64, authorization_id="paid-auth-1",
         expected_state="reserved", new_state="submitting", now=115,
     )
-    assert store.transition_provider_account_lease_for_run(
+    assert store.provider_account_leases.transition_provider_account_lease_for_run(
         account_scope=scope, run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
         lease_token=lease.lease_token, run_lease_token=run_token,
         core_plan_fingerprint="c" * 64, authorization_id="paid-auth-1",
@@ -44,7 +44,7 @@ def test_provider_cleanup_release_and_terminal_run_commit_atomically(tmp_path):
             result={"schema_version": 2, "cleanup_state": "pending", "checks": []},
         ))
         connection.execute(control.update().where(control.c.id == 1).values(active_count=1))
-    assert store.transition_provider_account_lease_for_run(
+    assert store.provider_account_leases.transition_provider_account_lease_for_run(
         account_scope=scope, run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
         lease_token=lease.lease_token, run_lease_token=run_token,
         core_plan_fingerprint="c" * 64, authorization_id="paid-auth-1",
@@ -52,21 +52,21 @@ def test_provider_cleanup_release_and_terminal_run_commit_atomically(tmp_path):
     )
     result = {"schema_version": 2, "cleanup_state": "complete", "checks": []}
 
-    assert not store.finish_run_after_provider_cleanup(
+    assert not store.provider_account_leases.finish_run_after_provider_cleanup(
         account_scope=scope, run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
         lease_token=lease.lease_token, run_lease_token=run_token,
         core_plan_fingerprint="c" * 64, authorization_id="paid-auth-1",
         provider_job_id="pod-wrong", cleanup_confirmed=True,
         state="succeeded", result=result, error="", record_version=2, now=130,
     )
-    assert not store.finish_run_after_provider_cleanup(
+    assert not store.provider_account_leases.finish_run_after_provider_cleanup(
         account_scope=scope, run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
         lease_token=lease.lease_token, run_lease_token=run_token,
         core_plan_fingerprint="c" * 64, authorization_id="paid-auth-1",
         provider_job_id="pod-1", cleanup_confirmed=False,
         state="succeeded", result=result, error="", record_version=2, now=130,
     )
-    assert store.finish_run_after_provider_cleanup(
+    assert store.provider_account_leases.finish_run_after_provider_cleanup(
         account_scope=scope, run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
         lease_token=lease.lease_token, run_lease_token=run_token,
         core_plan_fingerprint="c" * 64, authorization_id="paid-auth-1",
@@ -94,7 +94,7 @@ def test_pre_submission_abort_releases_lease_slot_and_run_claim_atomically(tmp_p
     challenge = {"template_id": "template-a", "name": "gpu-control-" + run_id}
     _queued_for_worker(store, run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
                        run_lease_token=run_token)
-    lease = store.reserve_provider_account_lease_with_submission_intent(
+    lease = store.provider_account_leases.reserve_provider_account_lease_with_submission_intent(
         provider="runpod", account_scope=scope, run_id=run_id, owner="owner-a",
         plan_fingerprint=fingerprint, core_plan_fingerprint="f" * 64,
         authorization_id="paid-auth-2", run_lease_token=run_token,
@@ -114,8 +114,8 @@ def test_pre_submission_abort_releases_lease_slot_and_run_claim_atomically(tmp_p
         state="cancelled", result=result, error="cancelled_before_submit",
         record_version=2, now=120,
     )
-    assert store.finish_run_after_pre_submission_abort(**kwargs)
-    assert not store.finish_run_after_pre_submission_abort(**kwargs)
+    assert store.provider_account_leases.finish_run_after_pre_submission_abort(**kwargs)
+    assert not store.provider_account_leases.finish_run_after_pre_submission_abort(**kwargs)
     saved = store.read(run_id)
     assert saved["state"] == "cancelled"
     assert saved["slot_reserved"] is False

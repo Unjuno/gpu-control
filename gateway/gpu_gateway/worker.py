@@ -49,7 +49,7 @@ class Worker:
         self.provider_evidence = ProviderEvidenceCollector(
             store, settings, clock, role=role,
         )
-        self.runpod_account_leases = RunPodAccountLeaseCoordinator(store, settings)
+        self.runpod_account_leases = RunPodAccountLeaseCoordinator(store.provider_account_leases, settings)
 
     @staticmethod
     def _current_local_registry_status(plan: PlanV2) -> tuple[bool, str | None]:
@@ -202,7 +202,7 @@ class Worker:
         lease, resource_id = lease_context
         state, result, error, record_version = self._terminal_record(
             job, state, result, error)
-        return self.store.finish_run_after_provider_cleanup(
+        return self.store.provider_account_leases.finish_run_after_provider_cleanup(
             account_scope=lease.account_scope, run_id=job["id"], owner=job["owner"],
             plan_fingerprint=job["fingerprint"], lease_token=lease.lease_token,
             run_lease_token=job["lease_token"],
