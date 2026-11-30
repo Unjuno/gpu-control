@@ -219,6 +219,9 @@ acceptance.
 - **A132 — Partition local OAuth tests by lifecycle contract:** implemented.
   Authorization/PKCE, refresh/revocation, DCR lifecycle, and abuse limits now
   have separate suites with one challenge builder; all four run in Gateway CI.
+- **A133 — Partition local-admission tests by execution contract:** implemented.
+  Policy, plan identity, worker revalidation, and result binding now have
+  separate suites with shared plan/policy builders; all four run in Gateway CI.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

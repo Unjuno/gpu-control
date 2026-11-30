@@ -1,11 +1,28 @@
+# 2026-11-30 — A133: partition local-admission tests by execution contract
+
+**Finding:** `gateway/tests/test_local_admission.py` mixed policy validation,
+plan identity, worker-time policy/registry rechecks, and artifact/result
+binding. This 541-line security boundary suite was absent from Gateway CI.
+
+**Change:** kept pure policy admission in the original module and split plan,
+worker revalidation, and result-binding tests into separate modules. Shared
+plan/policy builders now have one support owner. Gateway API contract CI runs
+all four modules. ADR 0056 records the contract boundary.
+
+**Validation:** all 18 original test-function ASTs and both builder ASTs match
+exactly. The four suites and duplicate-name guard pass locally (23 cases).
+Exact-head CI is pending. No provider API, credentials, hosted configuration,
+admission, budget, deployment, or experiment was accessed or changed.
+
 # 2026-11-30 — A132 follow-up: restore OAuth hashing test import
 
 The first exact-head Gateway API contract run (`46351643651`) caught that the
 authorization module still uses `hashlib` to inspect token fingerprints after
 the suite split. Restored the module-level import without changing any test
 body. The four OAuth suites and duplicate-name guard pass locally (12 cases).
-The follow-up exact-head CI result is pending; this correction changes tests
-only and did not access provider or hosted state.
+The corrected head `c692f3266ec44adabea9663e488069b0e144c4a4` passes all nine CI
+jobs (CI `46352023909`, Project bridge `46352023887`, Gateway contracts
+`46352023903`). No provider or hosted state changed.
 
 # 2026-11-30 — A132: partition local OAuth tests by lifecycle contract
 
@@ -20,9 +37,10 @@ four modules. ADR 0055 records the boundary.
 
 **Validation:** all 11 original test-function ASTs and the shared challenge
 builder AST match exactly. The test-module uniqueness guard passes locally;
-test modules compile. Exact-head CI is pending. No provider API, credentials,
-hosted configuration, admission, budget, deployment, or experiment was
-accessed or changed.
+the exact-head follow-up passes all nine CI jobs after restoring the `hashlib`
+import (CI `46352023909`, Project bridge `46352023887`, Gateway contracts
+`46352023903`). No provider API, credentials, hosted configuration, admission,
+budget, deployment, or experiment was accessed or changed.
 
 # 2026-11-30 — A131: partition PostgreSQL runtime-role tests by contract
 
@@ -39,8 +57,10 @@ PostgreSQL CI job. ADR 0054 records the boundary.
 **Validation:** all four original test-function ASTs match exactly across the
 new modules; changed tests compile and the Gateway test-module uniqueness guard
 is run locally. Database behavior is exercised by the exact-head PostgreSQL CI
-job; no local or hosted project database, provider API, credentials, admission,
-budget, deployment, or experiment was accessed or changed.
+job. All nine exact-head CI jobs pass at `ed43991837c200d6587065dc746fc248b319a121`
+(CI `46351367613`, Project bridge `46351367607`, Gateway contracts
+`46351367625`). No local or hosted project database, provider API, credentials,
+admission, budget, deployment, or experiment was accessed or changed.
 
 # 2026-11-30 — A130: partition provider-account lease tests by lifecycle contract
 
@@ -58,7 +78,9 @@ runs all four modules. ADR 0053 records the boundary.
 **Validation:** all 17 original test-function ASTs and the shared builder AST
 match their moved versions. The four suites pass locally (17 tests). No
 provider API, credentials, hosted configuration, admission, budget, deployment,
-or experiment was accessed or changed.
+or experiment was accessed or changed. All nine exact-head CI jobs pass at
+`6a7dd778423ef7d1837f33e3f50111046b04be4a` (CI `46351097944`, Project bridge
+`46351097976`, Gateway contracts `46351097942`).
 
 # 2026-11-30 — A129: partition capacity-event tests by contract
 

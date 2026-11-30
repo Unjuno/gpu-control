@@ -94,6 +94,10 @@ jobs:
           gateway/tests/test_local_oauth_refresh.py
           gateway/tests/test_local_oauth_registration.py
           gateway/tests/test_local_oauth_limits.py
+          gateway/tests/test_local_admission.py
+          gateway/tests/test_local_admission_plans.py
+          gateway/tests/test_local_admission_worker.py
+          gateway/tests/test_local_admission_results.py
 
   gateway-postgres-contracts:
     runs-on: ubuntu-24.04
