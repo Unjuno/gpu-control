@@ -1,3 +1,21 @@
+# 2026-11-30 — A131: partition PostgreSQL runtime-role tests by contract
+
+**Finding:** `gateway/tests/test_database_runtime_roles.py` combined ACL and
+ownership configuration, effective API/worker Store operations, and a
+read-only schema check. Its four tests were not invoked by the PostgreSQL CI
+job.
+
+**Change:** kept ACL/ownership checks in the existing path and moved Store-path
+and read-only checks to dedicated modules. A shared role-scoped transaction
+helper owns the common setup. All three suites are added to the disposable
+PostgreSQL CI job. ADR 0054 records the boundary.
+
+**Validation:** all four original test-function ASTs match exactly across the
+new modules; changed tests compile and the Gateway test-module uniqueness guard
+is run locally. Database behavior is exercised by the exact-head PostgreSQL CI
+job; no local or hosted project database, provider API, credentials, admission,
+budget, deployment, or experiment was accessed or changed.
+
 # 2026-11-30 — A130: partition provider-account lease tests by lifecycle contract
 
 **Finding:** `gateway/tests/test_provider_account_leases.py` mixed lease

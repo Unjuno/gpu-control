@@ -212,6 +212,10 @@ acceptance.
   implemented. Lease/migration, submission intent, recovery fencing, and cleanup
   cases now have separate modules; a shared persisted-run builder has one owner,
   and every suite is added to Gateway CI.
+- **A131 — Partition PostgreSQL runtime-role tests by contract:** implemented.
+  Database ACL/ownership, effective Store paths, and read-only schema checks now
+  have separate suites with one shared role helper; all three run in PostgreSQL
+  CI.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot
