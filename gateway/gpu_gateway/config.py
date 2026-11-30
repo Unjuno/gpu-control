@@ -4,6 +4,7 @@ import base64
 import ipaddress
 import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
@@ -26,6 +27,22 @@ _UNINTEGRATED_AUTHORIZATION_ENV = (
     "GATEWAY_CREDIT_AUTHORIZATION_POLICY_VERSION",
     "GATEWAY_CREDIT_AUTHORIZATION_PUBLIC_KEYS_JSON",
 )
+
+
+def _read_bool_environment(
+    environment: Mapping[str, str], name: str, *, default: bool = False,
+) -> bool:
+    """Read one explicit true/false setting; reject typos instead of disabling it."""
+    value = environment.get(name)
+    if value is None:
+        return default
+    normalized = value.strip().lower()
+    if normalized == "true":
+        return True
+    if normalized == "false":
+        return False
+    raise ValueError(f"{name} must be 'true' or 'false'")
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -324,13 +341,14 @@ class Settings:
             client_secret=e.get("GATEWAY_OIDC_CLIENT_SECRET", ""),
             cookie_key=e.get("GATEWAY_COOKIE_KEY", ""),
             allowed_subjects=tuple(s.strip() for s in e.get("GATEWAY_ALLOWED_SUBJECTS", "").split(",") if s.strip()),
-            enable_modal=e.get("GATEWAY_ENABLE_MODAL") == "true",
-            enable_runpod_bridge=e.get("GATEWAY_ENABLE_RUNPOD_BRIDGE") == "true",
-            enable_runpod_evidence=e.get("GATEWAY_ENABLE_RUNPOD_EVIDENCE") == "true",
-            enable_kaggle=e.get("GATEWAY_ENABLE_KAGGLE") == "true",
-            enable_kaggle_evidence=e.get("GATEWAY_ENABLE_KAGGLE_EVIDENCE") == "true",
-            enable_huggingface_space=e.get("GATEWAY_ENABLE_HUGGINGFACE_SPACE") == "true",
-            enable_huggingface_space_evidence=e.get("GATEWAY_ENABLE_HUGGINGFACE_SPACE_EVIDENCE") == "true",
+            enable_modal=_read_bool_environment(e, "GATEWAY_ENABLE_MODAL"),
+            enable_runpod_bridge=_read_bool_environment(e, "GATEWAY_ENABLE_RUNPOD_BRIDGE"),
+            enable_runpod_evidence=_read_bool_environment(e, "GATEWAY_ENABLE_RUNPOD_EVIDENCE"),
+            enable_kaggle=_read_bool_environment(e, "GATEWAY_ENABLE_KAGGLE"),
+            enable_kaggle_evidence=_read_bool_environment(e, "GATEWAY_ENABLE_KAGGLE_EVIDENCE"),
+            enable_huggingface_space=_read_bool_environment(e, "GATEWAY_ENABLE_HUGGINGFACE_SPACE"),
+            enable_huggingface_space_evidence=_read_bool_environment(
+                e, "GATEWAY_ENABLE_HUGGINGFACE_SPACE_EVIDENCE"),
             runpod_api_key=e.get("RUNPOD_API_KEY", ""),
             runpod_account_scope_id=e.get("GATEWAY_RUNPOD_ACCOUNT_SCOPE_ID", ""),
             runpod_factory=e.get("GATEWAY_RUNPOD_FACTORY", ""),
@@ -351,7 +369,7 @@ class Settings:
             max_job_cost_usd=Decimal(e.get("GATEWAY_MAX_JOB_COST_USD", "1")),
             artifact_dir=e.get("GATEWAY_ARTIFACT_DIR", ""),
             artifact_min_free_bytes=int(e.get("GATEWAY_ARTIFACT_MIN_FREE_BYTES", "0")),
-            hosted=e.get("GATEWAY_HOSTED") == "true",
+            hosted=_read_bool_environment(e, "GATEWAY_HOSTED"),
             client_ip_mode=e.get("GATEWAY_CLIENT_IP_MODE") or "direct",
             trusted_proxy_cidrs=tuple(
                 item.strip() for item in e.get("GATEWAY_TRUSTED_PROXY_CIDRS", "").split(",")

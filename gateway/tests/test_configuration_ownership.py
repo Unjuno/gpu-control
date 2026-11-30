@@ -5,7 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from gpu_gateway.config import Settings, _UNINTEGRATED_AUTHORIZATION_ENV
+from gpu_gateway.config import (
+    Settings,
+    _read_bool_environment,
+    _UNINTEGRATED_AUTHORIZATION_ENV,
+)
 from gpu_gateway.workload_config import load_workloads, workload_registry_source
 from gpu_gateway.scopes import (
     EXPERIMENTS_CANCEL,
@@ -186,6 +190,64 @@ def test_unintegrated_authorization_environment_fails_closed(monkeypatch):
             Settings.from_env()
         assert "configured-value" not in str(error.value)
         monkeypatch.delenv(setting)
+
+
+@pytest.mark.parametrize(("raw", "expected"), [
+    ("true", True),
+    ("TRUE", True),
+    (" false ", False),
+])
+def test_boolean_environment_parser_accepts_explicit_values(raw, expected):
+    assert _read_bool_environment({"GATEWAY_HOSTED": raw}, "GATEWAY_HOSTED") is expected
+
+
+def test_boolean_environment_parser_uses_default_only_when_unset():
+    assert _read_bool_environment({}, "GATEWAY_HOSTED") is False
+    assert _read_bool_environment({}, "GATEWAY_HOSTED", default=True) is True
+    with pytest.raises(ValueError, match="GATEWAY_HOSTED must be 'true' or 'false'"):
+        _read_bool_environment({"GATEWAY_HOSTED": ""}, "GATEWAY_HOSTED")
+
+
+@pytest.mark.parametrize("raw", ["tru", "yes", "1", "enabled"])
+def test_boolean_environment_parser_rejects_ambiguous_values(raw):
+    with pytest.raises(ValueError, match="must be 'true' or 'false'"):
+        _read_bool_environment({"GATEWAY_ENABLE_MODAL": raw}, "GATEWAY_ENABLE_MODAL")
+
+
+def test_settings_from_env_uses_one_strict_boolean_contract(monkeypatch):
+    names = {
+        "GATEWAY_ENABLE_MODAL",
+        "GATEWAY_ENABLE_RUNPOD_BRIDGE",
+        "GATEWAY_ENABLE_RUNPOD_EVIDENCE",
+        "GATEWAY_ENABLE_KAGGLE",
+        "GATEWAY_ENABLE_KAGGLE_EVIDENCE",
+        "GATEWAY_ENABLE_HUGGINGFACE_SPACE",
+        "GATEWAY_ENABLE_HUGGINGFACE_SPACE_EVIDENCE",
+        "GATEWAY_HOSTED",
+    }
+    config_source = (GATEWAY_ROOT / "config.py").read_text(encoding="utf-8")
+    factory = ast.parse(config_source)
+    settings = next(
+        node for node in factory.body
+        if isinstance(node, ast.ClassDef) and node.name == "Settings")
+    from_env = next(
+        node for node in settings.body
+        if isinstance(node, ast.FunctionDef) and node.name == "from_env")
+    boolean_names = {
+        node.args[1].value for node in ast.walk(from_env)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and
+        node.func.id == "_read_bool_environment" and len(node.args) >= 2 and
+        isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str)
+    }
+    assert boolean_names == names
+
+    for name in names:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GATEWAY_ENABLE_MODAL", "TRUE")
+    assert Settings.from_env().enable_modal is True
+    monkeypatch.setenv("GATEWAY_ENABLE_MODAL", "tru")
+    with pytest.raises(ValueError, match="GATEWAY_ENABLE_MODAL must be 'true' or 'false'"):
+        Settings.from_env()
 
 
 def test_environment_read_scanner_covers_common_python_access_forms(tmp_path):
