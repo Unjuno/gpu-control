@@ -5,17 +5,9 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
-class ArtifactPayload:
-    artifact_id: str
-    data: bytes
-    media_type: str
-
-
-@dataclass(frozen=True)
 class Observation:
     state: str
     result: dict | None = None
-    artifacts: tuple[ArtifactPayload, ...] = ()
 
     def __post_init__(self) -> None:
         if self.state not in {"running", "succeeded", "failed", "cancelled"}:

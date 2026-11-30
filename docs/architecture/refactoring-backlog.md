@@ -86,6 +86,10 @@ acceptance.
   Face prepare validators. Both runtime checks remain independent; the vectors
   guard their shared adapter-boundary acceptance behavior without collapsing
   distinct provider evidence policies.
+- **A168 — Remove the unused Modal provider artifact payload abstraction:**
+  implemented after confirming the exported type and observation field had no
+  producers or consumers in that package. The separate Gateway byte-payload
+  type remains because its storage lifecycle uses it.
 - **A154 — Publish the generated result envelope schema:** implemented. The
   shared fixture now defines the full MCP output JSON Schema; the generator
   validates its version, status set, required fields and extension policy.

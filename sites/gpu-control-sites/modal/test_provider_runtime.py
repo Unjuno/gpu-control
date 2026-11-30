@@ -4,13 +4,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from provider_runtime import Observation, ProviderSettings, bounded_text
+from provider_runtime import (
+    Observation, ProviderSettings, __all__ as provider_runtime_exports, bounded_text,
+)
 from provider_runtime.huggingface_artifacts import HuggingFaceArtifactStore
 
 
 def test_contracts_are_bounded_and_reject_unknown_states() -> None:
     assert bounded_text([b"abc", "def"], 4) == ("abcd", True)
     assert Observation("succeeded", {"ok": True}).state == "succeeded"
+    assert provider_runtime_exports == ["Observation", "ProviderSettings", "bounded_text"]
     with pytest.raises(ValueError, match="unsupported state"):
         Observation("unknown")
 

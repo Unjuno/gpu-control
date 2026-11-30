@@ -1,3 +1,16 @@
+# 2026-11-30 — A168: remove an unused Modal provider payload abstraction
+
+Removed `ArtifactPayload` and `Observation.artifacts` from the provider-only
+Modal runtime API. Search of all repository call sites found no producer or
+consumer in that package; provider backends carry artifact metadata through
+their result contracts. The similarly named Gateway payload remains because
+Gateway stores and serves those bytes. ADR 0075 records the distinction.
+
+Local validation: provider runtime, adapter core and packaging tests pass
+45/45; `git diff --check` passes; repository search confirms the Modal package
+has no remaining references to the removed API. No provider, credential,
+budget, admission, deployment, or experiment changed.
+
 # 2026-11-30 — A167: share provider observation acceptance cases
 
 Added a shared fixture for valid provider states, all recognized cleanup
