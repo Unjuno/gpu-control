@@ -50,7 +50,7 @@ from orbitune.tokenizer.vocab import TheoryRemiVocab
 
 
 SOURCE_REPOSITORY = "Unjuno/orbitune"
-SOURCE_SHA = "44a1b806160ab5bc721a370d034a6dfcb28f27a8"
+SOURCE_SHA = "__GPU_CONTROL_ORBITUNE_SOURCE_SHA__"
 WORKLOAD_ID = "orbitune-kaggle-100-step-v1"
 STEPS = 100
 SEED = 61112
@@ -90,7 +90,7 @@ def evaluate(checkpoint: Path, output: Path) -> None:
 def train() -> None:
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA is required; training will not silently fall back to CPU")
-    if (SOURCE_SHA != "44a1b806160ab5bc721a370d034a6dfcb28f27a8" or
+    if (len(SOURCE_SHA) != 40 or any(char not in "0123456789abcdef" for char in SOURCE_SHA) or
             STEPS != 100 or len(_ORBITUNE_BUNDLE_SHA256) != 64):
         raise RuntimeError("trusted workload provenance does not match the registered contract")
     device = torch.device("cuda")

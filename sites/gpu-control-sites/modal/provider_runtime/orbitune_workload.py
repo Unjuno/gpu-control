@@ -11,12 +11,20 @@ import shutil
 import subprocess
 import zipfile
 
+from workload_registry import ORBITUNE_REPOSITORY, ORBITUNE_SOURCE_SHA
 
-ORBITUNE_REPOSITORY = "Unjuno/orbitune"
-ORBITUNE_SOURCE_SHA = "44a1b806160ab5bc721a370d034a6dfcb28f27a8"
 MAX_SOURCE_BYTES = 64 * 1024 * 1024
 _BUNDLE_MARKER = "__GPU_CONTROL_ORBITUNE_BUNDLE_B64__"
 _BUNDLE_SHA_MARKER = "__GPU_CONTROL_ORBITUNE_BUNDLE_SHA256__"
+_SOURCE_SHA_MARKER = "__GPU_CONTROL_ORBITUNE_SOURCE_SHA__"
+
+
+def _pin_source_sha(template: str, expected_sha: str) -> str:
+    if (expected_sha != ORBITUNE_SOURCE_SHA or
+            re.fullmatch(r"[0-9a-f]{40}", expected_sha) is None or
+            template.count(_SOURCE_SHA_MARKER) != 1):
+        raise ValueError("registered Orbitune source pin is invalid")
+    return template.replace(_SOURCE_SHA_MARKER, expected_sha)
 
 
 def staged_bundle_digest(target: str | Path) -> str:
@@ -155,7 +163,7 @@ def stage_orbitune_checkout(
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"),
     )
     entrypoint = Path(__file__).parent / "workloads" / "orbitune-kaggle-100" / "train.py"
-    template = entrypoint.read_text(encoding="utf-8")
+    template = _pin_source_sha(entrypoint.read_text(encoding="utf-8"), expected_sha)
     if template.count(_BUNDLE_MARKER) != 1 or template.count(_BUNDLE_SHA_MARKER) != 1:
         raise ValueError("registered Orbitune entrypoint bundle markers are invalid")
     bundle = _package_bundle(package, files)
@@ -221,7 +229,10 @@ def stage_orbitune_zero_gpu_space(
         template = template_root / name
         if not template.is_file() or template.is_symlink():
             raise ValueError("registered ZeroGPU Space template is incomplete")
-        (target / name).write_bytes(template.read_bytes())
+        content = template.read_bytes()
+        if name == "app.py":
+            content = _pin_source_sha(content.decode("utf-8"), expected_sha).encode("utf-8")
+        (target / name).write_bytes(content)
     provenance = {
         "schema_version": 1,
         "workload_id": "orbitune-zero-gpu-eval-v1",

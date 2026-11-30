@@ -5,6 +5,7 @@ import { listExperiments } from "./experiment_list.js";
 import { callMcpTool } from "../test-support/mcp_tools_call.js";
 import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
 import { providerAdapterTestPlan } from "./provider_adapter_plan.fixture.test.js";
+import { WORKLOADS } from "./workload_registry.js";
 
 const sourceSha = "b".repeat(40);
 const imageDigest = `sha256:${"a".repeat(64)}`;
@@ -128,8 +129,8 @@ test("experiment_list includes owner-bound delegated provider runs from D1", asy
   assert.equal(value.machine_state.experiments.length, 1);
   assert.deepEqual(value.machine_state.experiments[0], {
     run_id: "7".repeat(32), state: "succeeded", created_at: 20, updated_at: 30,
-    workload: "orbitune-kaggle-100-step-v1", repository: "Unjuno/orbitune",
-    source_sha: "44a1b806160ab5bc721a370d034a6dfcb28f27a8",
+    workload: WORKLOADS.kaggle_training.id, repository: WORKLOADS.kaggle_training.repository,
+    source_sha: WORKLOADS.kaggle_training.source_sha,
     image_digest: "sha256:09742cdf89ec6646e0a227bfd88252aed7b7a44a854899d8bd3eea8da6a9f8bd",
     provider: "kaggle", execution_origin: "kaggle", finished_at: 25,
     result_available: true, cleanup_state: "confirmed",
@@ -167,13 +168,15 @@ test("experiment_list filters before returning a bounded cursor page", async () 
   const rows = [
     { run_id: "8".repeat(32), state: "succeeded", created_at: 20, updated_at: 99, completed_at: 21,
       cleanup_state: "confirmed", result_json: JSON.stringify({ loss: 1 }), result_artifact_id: null,
-      provider: "kaggle", workload: "orbitune-kaggle-100-step-v1", repository: "Unjuno/orbitune",
-      source_sha: "44a1b806160ab5bc721a370d034a6dfcb28f27a8", image_digest: "sha256:" + "a".repeat(64),
+      provider: "kaggle", workload: WORKLOADS.kaggle_training.id,
+      repository: WORKLOADS.kaggle_training.repository,
+      source_sha: WORKLOADS.kaggle_training.source_sha, image_digest: "sha256:" + "a".repeat(64),
       lease_id: null, cleanup_receipt_json: null },
     { run_id: "7".repeat(32), state: "succeeded", created_at: 10, updated_at: 100, completed_at: 11,
       cleanup_state: "confirmed", result_json: null, result_artifact_id: "artifact-1",
-      provider: "kaggle", workload: "orbitune-kaggle-100-step-v1", repository: "Unjuno/orbitune",
-      source_sha: "44a1b806160ab5bc721a370d034a6dfcb28f27a8", image_digest: "sha256:" + "a".repeat(64),
+      provider: "kaggle", workload: WORKLOADS.kaggle_training.id,
+      repository: WORKLOADS.kaggle_training.repository,
+      source_sha: WORKLOADS.kaggle_training.source_sha, image_digest: "sha256:" + "a".repeat(64),
       lease_id: null, cleanup_receipt_json: null },
   ];
   env.DB.prepare = (sql) => ({ bind(...values) { return { async all() {
