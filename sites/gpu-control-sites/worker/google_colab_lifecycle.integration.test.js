@@ -238,3 +238,68 @@ test("Colab recovers create and cleanup response loss without rerunning or confi
     close();
   }
 });
+
+test("Colab identity mismatches fail closed before provider access", async (t) => {
+  const cases = [
+    {
+      name: "runtime",
+      runId: "3".repeat(32),
+      fingerprint: "4".repeat(64),
+      expectedBlocker: "COLAB_RUNTIME_IDENTITY_MISMATCH",
+      state: "runtime_ready",
+      operationPatch: { runtime_name: "runtimes/gpu-control-another-run" },
+    },
+    {
+      name: "session",
+      runId: "5".repeat(32),
+      fingerprint: "6".repeat(64),
+      expectedBlocker: "COLAB_SESSION_IDENTITY_MISMATCH",
+      state: "execution_pending",
+      operationPatch: {
+        runtime_name: `runtimes/gpu-control-${"5".repeat(24)}`,
+        session_name: "runtimes/gpu-control-another-run/sessions/gpu-control-another-run",
+        execution_id: "42345678-1234-4234-8234-123456789abc",
+        execution_code_sha256: "a".repeat(64),
+      },
+    },
+  ];
+
+  for (const scenario of cases) {
+    await t.test(`${scenario.name} identity`, async () => {
+      const { DB: db, sqlite, close } = createMigratedSitesDatabase();
+      try {
+        insertPlan(sqlite, scenario.runId, owner, scenario.fingerprint, plan);
+        await createGoogleColabOperation(db, {
+          owner,
+          runId: scenario.runId,
+          fingerprint: scenario.fingerprint,
+          runtimeRequestId: "52345678-1234-4234-8234-123456789abc",
+          now: 100,
+        });
+        await sqlite.prepare(`UPDATE gateway_delegated_plans
+          SET state='submitted', submit_attempted_at=200 WHERE owner_id=? AND id=?`)
+          .run(owner, scenario.runId);
+        await db.prepare(`UPDATE google_colab_run_operations SET state=?, ${Object.keys(scenario.operationPatch)
+          .map((column) => `${column}=?`).join(", ")} WHERE run_id=?`)
+          .bind(scenario.state, ...Object.values(scenario.operationPatch), scenario.runId).run();
+
+        let providerCalls = 0;
+        const response = await googleColabRunTool({ DB: db }, owner, "experiment_status", scenario.runId, {
+          fetchImpl: async () => { providerCalls += 1; throw new Error("provider must not be called"); },
+          now: 201,
+        });
+
+        assert.equal(response.blocking_reason, scenario.expectedBlocker);
+        assert.equal(response.machine_state.state, "uncertain");
+        assert.equal(response.machine_state.cleanup_state, "unknown");
+        assert.equal(providerCalls, 0);
+        const operation = await readGoogleColabOperation(db, owner, scenario.runId, scenario.fingerprint);
+        assert.equal(operation.state, scenario.state, "identity mismatch must not advance the journal");
+        assert.equal((await db.prepare("SELECT provider_state FROM gateway_delegated_plans WHERE id=?")
+          .bind(scenario.runId).first()).provider_state, "running");
+      } finally {
+        close();
+      }
+    });
+  }
+});
