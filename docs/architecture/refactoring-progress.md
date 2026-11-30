@@ -8202,3 +8202,21 @@ build (105 reachable runtime modules), artifact validation, and
 `git diff --check` pass. Source commit is pushed to PR #72; exact-head CI is
 queued and exact-source Codex review is pending. No provider, credential,
 deployment, budget, admission, or experiment was used.
+
+# 2026-11-30 — A203: remove the duplicate Modal lifecycle-state module
+
+The shared lifecycle-state JSON generator emitted identical Python modules at
+the Modal root and in `provider_runtime`. Repository search showed the root
+copy was only imported by `provider_adapter_core.py`, which already depends on
+the packaged runtime namespace for its artifact contract. Moved that import to
+the `provider_runtime` copy, removed the root generated artifact and generator
+target, and added packaging assertions that the adapter consumes the remaining
+module and the obsolete path stays absent. ADR 0088 records the package-boundary
+decision.
+
+Validation: the focused Modal adapter/runtime/packaging set passes (51 tests);
+the complete Sites suite passes 295/295; Worker build and artifact validation
+pass; generator check and `git diff --check` pass. Exact-head CI `46432449046`,
+provider/Gateway contracts `46432449176`, and Project bridge `46432449061` all
+pass; exact-source Codex review found no issues. No provider, credential,
+deployment, budget, admission, or experiment was used.
