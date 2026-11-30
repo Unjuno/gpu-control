@@ -3,18 +3,18 @@
 ## Current source and live status — 2026-11-30
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
-  unmerged, and targets `main`. Immediately before this status/documentation
-  refresh, GitHub reported head `a141dd8ecbc1912678e2130026bc8af6dd01e53a`,
-  with merge state `BLOCKED` and review decision `REVIEW_REQUIRED`. A111 is the
-  latest source batch: Worker module discovery now enforces the same static,
-  acyclic ESM graph for architecture checks and packaging. A110 consolidated
-  direct RunPod HTTP transport handling; A107/A108 add executable Gateway
-  configuration-owner guards; A109 maps source-level platform resources
-  without claiming hosted state. All nine exact-head checks pass at `a141dd8`,
-  including Python 3.11–3.13, Sites Worker/D1, Gateway API, Gateway PostgreSQL,
-  Project bridge, and trusted-container jobs. GitHub shows no submitted PR
-  reviews. The existing Codex Review Summary applies to older commit `a8681b1`,
-  not the current head. Detailed architecture evidence lives in
+  unmerged, and targets `main`. The latest runtime source commit is
+  `a141dd8ecbc1912678e2130026bc8af6dd01e53a` (A111); a later documentation-only
+  commit refreshes this status. Worker module discovery now enforces the same
+  static, acyclic ESM graph for architecture checks and packaging. A110
+  consolidated direct RunPod HTTP transport handling; A107/A108 add executable
+  Gateway configuration-owner guards; A109 maps source-level platform
+  resources without claiming hosted state. All nine exact-head checks pass at
+  the A111 source commit `a141dd8`, including Python 3.11–3.13, Sites Worker/D1,
+  Gateway API, Gateway PostgreSQL, Project bridge, and trusted-container jobs.
+  GitHub currently reports no submitted PR reviews. The existing Codex Review
+  Summary applies to older commit `a8681b1`, not the A111 source commit. Detailed
+  architecture evidence lives in
   [`refactoring-progress.md`](architecture/refactoring-progress.md).
 - **Validation:** A87 passes the Sites suite (267/267), the acyclic/reachable
   92-module Worker graph, Worker build, artifact validation, and all three
