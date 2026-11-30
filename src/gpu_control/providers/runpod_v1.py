@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from typing import Any, Callable, Mapping
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlencode
+from urllib.parse import urlencode
 from urllib.request import Request
 
 from ..execution import ApprovedExecutionPlan, ExecutionGateError
@@ -13,6 +13,7 @@ from ..json_object import JsonObjectError, load_json_value
 from ..pricing import parse_positive_decimal
 from .runpod_network_volume import RunPodNetworkVolumeEvidence
 from .runpod_live_gate import require_runpod_live_allocation_enabled, validate_runpod_create_authorization
+from .runpod_pod_id import encode_runpod_pod_id
 from .runpod_v2 import PublishedImageEvidence, RunPodCompletionLaunch, RunPodV2Error
 
 
@@ -356,7 +357,7 @@ class RunPodV1HttpClient:
         return normalized
 
     def get_pod(self, pod_id: str) -> dict[str, object]:
-        encoded = self._pod_id(pod_id)
+        encoded = encode_runpod_pod_id(pod_id, invalid_value=RunPodV2Error)
         query = urlencode({"includeMachine": "true", "includeNetworkVolume": "true"})
         result = self._request("GET", f"/pods/{encoded}?{query}", expected_status=200)
         raw = _require_mapping(result, "RunPod REST v1 get response")
@@ -367,13 +368,5 @@ class RunPodV1HttpClient:
         )
 
     def terminate_pod(self, pod_id: str) -> None:
-        encoded = self._pod_id(pod_id)
+        encoded = encode_runpod_pod_id(pod_id, invalid_value=RunPodV2Error)
         self._request("DELETE", f"/pods/{encoded}", expected_status=204)
-
-    @staticmethod
-    def _pod_id(value: str) -> str:
-        if not isinstance(value, str) or not value.strip():
-            raise RunPodV2Error("RunPod pod id is required")
-        if value != value.strip() or any(character.isspace() for character in value):
-            raise RunPodV2Error("RunPod pod id must not contain whitespace")
-        return quote(value, safe="")
