@@ -4,12 +4,13 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. At this status snapshot, GitHub reports head
-  `7452186175b23910da785c320ffd6d8e8eff51aa`, mergeable, with review decision
+  `656c8006eee6e1f215f4b879dbd26cee8e98d85c`, mergeable, with review decision
   `REVIEW_REQUIRED`. The latest runtime source batch is A87
-  `f525e7d8e68d61167dc21a46698cb9993214102a`; A88 and A91–A94 are test/guard
-  changes, while A89/A90 are documentation-only. All eight required exact-head
-  checks passed at `7452186`, including the isolated Gateway API contract job.
-  This is the GitHub observation immediately before this documentation-only
+  `f525e7d8e68d61167dc21a46698cb9993214102a`; A88 and A91–A95 are test/guard
+  changes, while A89/A90 are documentation-only. All nine required exact-head
+  checks passed at `656c800`, including the isolated Gateway API and PostgreSQL
+  contract jobs. This is the GitHub observation immediately before this
+  documentation-only
   commit; GitHub remains authoritative for later head/check updates. Detailed
   architecture evidence lives in
   [`refactoring-progress.md`](architecture/refactoring-progress.md).
@@ -22,7 +23,9 @@
   A91/A92's full Sites suite passes locally (267/267) after test extraction;
   A94 preserves all 42 Gateway API test functions, decorators and shared helper
   bodies byte-for-byte; its focused suites pass 50 tests and the provider
-  runtime selection passes. All eight GitHub checks passed at `7452186`.
+  runtime selection passes. A95's 12 PostgreSQL cases pass locally against a
+  disposable PostgreSQL 16 container and in the new exact-head CI job. All nine
+  GitHub checks passed at `656c800`.
 - **Review:** GitHub reports zero submitted PR reviews and zero inline review
   threads at this refresh. The existing Code Review summary comment refers to
   older commit `a8681b1`; it does not review the current head. A83's read-only
