@@ -4,15 +4,17 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. The latest implementation/test commit is
-  `62addb45e19559dd10ba443678703d0e200cd3e8` (A129). Recent batches generate
+  `ce9f7b8929fd0cc80558421795d0a40af958b931` (A134). Recent batches generate
   package policy resources from normative policy files (A119), normalize SPDX
   metadata (A120), consolidate host Docker environment construction (A121),
   remove an unreferenced Tiny-LM copy (A122), share CPU-container hardening
-  flags (A123), share result payload validators (A124), and centralize RunPod
+  flags (A123), share result payload validators (A124), centralize RunPod
   positive-decimal parsing (A125), unify exact-key validation across versioned
-  objects (A126), and share strict decimal-string parsing between plans and
-  lifecycle receipts (A127), and consolidate provider timestamp error mapping
-  (A128). All nine exact-head checks pass at A128,
+  objects (A126), share strict decimal-string parsing between plans and
+  lifecycle receipts (A127), consolidate provider timestamp error mapping
+  (A128), and partition capacity-event, provider-account lease, PostgreSQL
+  role, OAuth, local-admission, and worker-recovery test contracts (A129-A134).
+  All nine exact-head checks pass at A134,
   including Python 3.11–3.13, Sites Worker/D1, Gateway API, Gateway PostgreSQL,
   Project bridge, and trusted-container jobs. GitHub reports
   `REVIEW_REQUIRED`, with no submitted reviews or review requests. The existing
@@ -81,7 +83,12 @@
   state, journal, delivery and CLI suites; those suites plus the duplicate-test
   guard pass locally (41 cases). The exact-head CI, Project bridge, and Gateway
   workflows all pass at `62addb4` (CI `46350439698`, Project bridge
-  `46350439759`, Gateway `46350439785`; nine jobs total).
+  `46350439759`, Gateway `46350439785`; nine jobs total). A130-A133 also
+  preserve the original test ASTs across their focused suites; the nine exact-
+  head jobs pass at each recorded candidate. A134 preserves all seven worker
+  recovery test functions and passes its targeted local selection (8 cases).
+  At exact head `ce9f7b8`, all nine jobs pass: CI `46352535336`, Project bridge
+  `46352535268`, and Gateway contracts `46352535394`.
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no

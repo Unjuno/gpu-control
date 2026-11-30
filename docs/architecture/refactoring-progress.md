@@ -12,9 +12,10 @@ to Gateway API contract CI. ADR 0057 records the test boundary.
 
 **Validation:** all seven original test-function ASTs match exactly. The
 recovery suites and duplicate-name guard pass locally (8 cases); changed files
-compile. Exact-head CI is pending. No provider API, credentials, hosted
-configuration, admission, budget, deployment, or experiment was accessed or
-changed.
+compile. All nine exact-head CI jobs pass at `ce9f7b8929fd0cc80558421795d0a40af958b931`
+(CI `46352535336`, Project bridge `46352535268`, Gateway contracts
+`46352535394`). No provider API, credentials, hosted configuration, admission,
+budget, deployment, or experiment was accessed or changed.
 
 # 2026-11-30 — A133: partition local-admission tests by execution contract
 
