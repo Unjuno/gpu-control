@@ -154,6 +154,11 @@ acceptance.
   token only improves public GitHub API rate limits, and adds an AST guard for
   literal environment access forms. CI's narrow token injection remains
   covered by the workflow-security contract.
+- **A117 — Lock the RunPod completion-key environment boundary:** implemented.
+  Tests now require the serverless wrapper's exact signer environment and the
+  unprivileged GPU process's exact minimal environment, including the absence
+  of inherited GitHub/AWS credentials. The ownership inventory records the two
+  handoff stages and distinguishes argv-bound fingerprint/nonce values.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

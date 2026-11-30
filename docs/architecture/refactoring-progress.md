@@ -5,6 +5,23 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A117: lock the RunPod completion-key environment boundary
+
+**Finding:** the serverless handler and root-owned signer already constructed
+explicit child environments, but tests did not require exact key sets at both
+process boundaries. An added inherited credential or accidental projection
+could therefore reach the user GPU probe without failing the contract.
+
+**Change:** expanded the RunPod handler test to require the exact signer
+environment and argv boundary, then added a signer test that verifies the
+unprivileged GPU process receives only `PATH` and the two Python controls, with
+neither HMAC material nor inherited GitHub/AWS credentials. The ownership
+inventory and ADR 0041 record the two distinct stages.
+
+**Validation:** pending broader local RunPod checks and exact-head CI. No
+provider API, credential value, hosted configuration, admission, budget,
+deployment, or experiment was accessed or changed.
+
 # 2026-11-30 — A116: assign one local CLI GitHub-token reader
 
 **Finding:** the remaining local CLI inventory named `GITHUB_TOKEN` without
