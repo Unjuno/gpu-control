@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A193 — Cover core Gateway boundary contracts in CI:** add the dedicated
+  heartbeat, trusted-client-IP, provider-registry, and extension-composition
+  test modules to the Gateway API contract job. These safety and extension
+  points were present in the repository but outside its explicit CI test list.
+  The focused set passes locally at 26/26; all nine exact-head PR checks pass
+  at `b962a115`. No runtime behavior changed.
 - **A192 — Give Gateway readiness its own test owner:** separate health/readiness
   and local CPU admission checks from MCP HTTP/OAuth request authentication.
   Include both modules in provider/Gateway CI so those contracts cannot silently
@@ -1245,8 +1251,11 @@ acceptance.
   labels its FastAPI app a local compatibility entrypoint. The repository still
   contains the FastAPI/OAuth/SQLAlchemy/PostgreSQL API, worker, Compose and
   systemd deployment templates, plus their historical service tests. Current
-  `gateway-ci.yml` runs only the Sites-owned provider-runtime contract tests and
-  compatibility imports; it does not build or test the Gateway service.
+  `gateway-ci.yml` selects separate Sites-owned provider-runtime, in-process
+  Gateway API, and PostgreSQL contract groups; it does not run all Gateway
+  integration, deployment, local-provider, or packaging modules. At this
+  snapshot 52 of 81 `test_*.py` modules are explicitly selected by that
+  workflow; selection is intentional and should be reviewed by contract.
   `.github/workflows/project-checks-ci.yml` uses only `project_control/`.
   The retired comment-to-Gateway bridge had no active workflow and its disabled
   CLI, FastAPI routes, policy and tests have now been removed. These source
@@ -1437,6 +1446,10 @@ acceptance.
   cleanup integration module and kept the new module in Gateway CI. Other
   Gateway store/worker test decomposition remains open; preserve runtime
   contracts and split only along a useful test owner.
+- **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
+  `test_extensions.py` to the in-process Gateway contract invocation. Their
+  heartbeat freshness, proxy trust, provider admission, and provider-agnostic
+  lifecycle-extension assertions now run on every matching Gateway CI change.
 - **A192:** moved liveness/readiness, local CPU admission, and artifact-storage
   readiness checks from `test_http_auth.py` into `test_readiness.py`. Both
   focused modules are now explicit inputs to provider/Gateway CI.
