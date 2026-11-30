@@ -4,23 +4,17 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. The latest source commit is
-  `d7b3d66b4511a2d8275c4050962ef4def235948f` (A118): legacy local CPU
-  container and supervisor environment contracts are exact-key tested and
-  included in Gateway CI. A117 locks the RunPod signer/probe allowlists; A116
-  gives the optional local CLI GitHub token one AST-guarded reader. A115's Modal
-  scanner recognizes direct and aliased `getenv` and `os.environ` access. A114
-  preserves the existing owner-map consumer contract; A113 adds exact
-  provider credential-reader ownership; A112 centralizes canonical parsing of
-  the Docker-baked MAP image source identity; A111 gives architecture checks
-  and packaging one static, acyclic Worker graph. A110 consolidated direct
-  RunPod HTTP transport handling; A107/A108 add executable Gateway
-  configuration-owner guards; A109 maps source-level platform resources
-  without claiming hosted state. All nine exact-head checks pass at `d7b3d66`,
+  `f18793e043ad6d006d5af480479897edbd107128` (A125). Recent batches generate
+  package policy resources from normative policy files (A119), normalize SPDX
+  metadata (A120), consolidate host Docker environment construction (A121),
+  remove an unreferenced Tiny-LM copy (A122), share CPU-container hardening
+  flags (A123), share result payload validators (A124), and centralize RunPod
+  positive-decimal parsing (A125). All nine exact-head checks pass at A125,
   including Python 3.11–3.13, Sites Worker/D1, Gateway API, Gateway PostgreSQL,
-  Project bridge, and trusted-container jobs. GitHub currently reports
-  `REVIEW_REQUIRED` and no submitted PR reviews. The existing Codex Review
-  Summary applies to older commit `a8681b1`, not this source head. Detailed
-  architecture evidence lives in
+  Project bridge, and trusted-container jobs. GitHub reports
+  `REVIEW_REQUIRED`, with no submitted reviews or review requests. The existing
+  Codex Review Summary applies to older commit `a8681b1`, not this source head.
+  Detailed architecture evidence lives in
   [`refactoring-progress.md`](architecture/refactoring-progress.md).
 - **Validation:** A87 passes the Sites suite (267/267), the acyclic/reachable
   92-module Worker graph, Worker build, artifact validation, and all three
@@ -67,6 +61,12 @@
   `46344241839`). A118's focused Gateway local-backend suite passes locally
   (12 tests); all nine exact-head checks pass at `d7b3d66` (CI `46344726143`,
   Gateway `46344726196`, Project bridge `46344726126`).
+  A123's CPU-container policy consolidation passes all nine checks at
+  `5361b5d`; A124's result validator consolidation passes all nine at
+  `6ddc092`; A125's RunPod decimal parser passes its focused 73-test selection
+  and the full root suite (684 passed, 1 skipped, 5 subtests), with all nine
+  exact-head checks passing at `f18793e` (CI `46348022079`, Provider/Gateway
+  `46348022229`, Project bridge `46348022105`).
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no
@@ -84,8 +84,14 @@
   a genuinely separate-account denial check and an owner-selected run through
   confirmed cleanup. PR source, passing CI, and prior canaries do not prove
   these release conditions.
-- **Scope of these batches and this refresh:** A107/A108 changed Gateway
-  architecture tests and ownership records; A109 added a source-level
+- **Scope of these batches and this refresh:** A119 generated installable
+  policy resources from normative YAML; A120 normalized package license
+  metadata; A121 consolidated host Docker environment construction; A122
+  removed the unreferenced legacy Tiny-LM copy; A123 centralized Gateway and
+  Project CI CPU-container hardening flags; A124 centralized result payload
+  validation; and A125 centralized RunPod positive-decimal parsing. Earlier
+  work A107/A108 changed Gateway architecture tests and ownership records;
+  A109 added a source-level
   platform-resource inventory; A110 consolidated direct RunPod HTTP handling;
   A111 unified Worker dependency graph enforcement for packaging and
   architecture checks; A112 centralized validation for the baked MAP image
