@@ -21,8 +21,11 @@ recorded the boundary in ADR 0036 and the repository map.
 **Validation:** the graph test suite passes 7/7, the production architecture
 guard confirms an acyclic 92-module Worker graph, the Sites suite passes
 269/269, and Worker packaging copies the expected 92-module closure.
-`git diff --check` passes. No provider API, credentials, admission, budget,
-deployment, or experiment was touched.
+`git diff --check` passes. All nine exact-head GitHub checks pass at
+`a141dd8ecbc1912678e2130026bc8af6dd01e53a` (CI run `46340171276`, provider
+and Gateway contracts run `46340171498`, Project bridge run
+`46340171230`). No provider API, credentials, admission, budget, deployment,
+or experiment was touched.
 
 # 2026-11-30 — A110: give RunPod direct REST calls one bounded transport owner
 
