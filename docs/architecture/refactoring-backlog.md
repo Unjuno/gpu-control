@@ -114,6 +114,11 @@ acceptance.
   same environment-read scanner requires `GATEWAY_LOCAL_CPU_POLICY_FILE` to be
   read only by `admission.py`, preserving a single owner for policy path
   resolution and the default policy file.
+- **A109 — Inventory platform resource references without claiming account
+  state:** implemented as a source-only map of Modal Secret/Volume/Dict
+  references, GitHub Actions image-publish token scope, and Sites `DB`/`BUCKET`
+  bindings. The checkout has no Wrangler deployment manifest; hosted resource
+  existence, values, and environment revisions remain unverified.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

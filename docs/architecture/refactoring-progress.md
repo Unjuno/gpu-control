@@ -5,6 +5,24 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A109: inventory platform resource references
+
+**Finding:** configuration ownership documented environment keys but did not
+separate repository-level Modal resource references, CI publish credentials,
+and platform-injected Sites bindings from hosted account state.
+
+**Change:** added a source-only inventory for Modal Secrets, Volumes and Dicts,
+their function attachments, the workflow-scoped GitHub token used for GHCR
+publishing, and the Sites D1/R2 binding names. Confirmed this checkout contains
+no Wrangler deployment manifest. The inventory explicitly does not infer
+resource existence, secret values, retention, or hosted environment revisions.
+
+**Validation:** cross-checked resource names and attachments against
+`provider_adapter.py`, `map_training_app.py`, and the two image-publishing
+workflows; cross-checked `DB`/`BUCKET` against the Site README and Worker
+bindings. No secrets or hosted account state were read. `git diff --check`
+passes.
+
 # 2026-11-30 — A108: keep the local CPU policy path behind admission
 
 **Finding:** policy consumers correctly called `load_local_cpu_policy()`, but

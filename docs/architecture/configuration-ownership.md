@@ -101,6 +101,26 @@ refer to the same provider.
 This is a source-level ownership inventory only. It does not verify whether any
 external Kaggle or Hugging Face setting/token is currently configured.
 
+## Deployment resource references and CI credentials
+
+These are source-level resource references, not evidence that a resource
+currently exists in a hosted account. Secret values and account state were not
+read.
+
+| Runtime owner | Declared external resource | Source-level attachment or use | State not established here |
+| --- | --- | --- | --- |
+| Modal provider adapter | Secrets `gpu-control-worker` and `gpu-control-provider-adapter-auth` | Both `provider_submit_worker` and `provider_adapter_api` attach these Secrets. The first supplies provider credentials; the second supplies the adapter request-signing key and key ID. | Whether these named Secrets exist or which values they contain. |
+| Modal provider adapter | Volumes `gpu-control-provider-adapter-data`, `gpu-control-owner-training-source`, `gpu-control-owner-training-checkpoints` | Adapter functions mount shared provider state at `/data`; the API also mounts owner-training source and checkpoint stores. | Current contents, lifecycle/retention settings, or account binding. |
+| Modal provider adapter | Dicts `gpu-control-provider-adapter-nonces`, `gpu-control-provider-adapter-submissions` | Adapter functions use these named stores for replay protection and submission claims. | Current records, availability, or retention configuration. |
+| Modal MAP app | Volumes `gpu-control-map-corpus`, `gpu-control-map-checkpoints` | `map_training_app.py` requests both with `create_if_missing=False`; the backend reads the checkpoint volume from the `main` environment. | Whether the named volumes exist or contain data. |
+| GitHub Actions image publishing | Workflow-scoped `GITHUB_TOKEN` | `publish-map-training.yml` and `publish-runpod-canary.yml` use the generated token to authenticate to GHCR only in main-branch image-publish jobs; the pull-request RunPod job builds without publishing. | Repository/org policy and actual token grants at run time. |
+| ChatGPT Sites deployment | Platform bindings `DB`, `BUCKET` | The Site README and Worker use D1/R2 binding names, but this checkout has no Wrangler deployment manifest declaring them. | Hosted binding IDs, secret values, environment revisions, or deployment state. |
+
+The table intentionally separates repository declarations from platform
+configuration. An absent manifest means this inventory cannot mechanically
+prove hosted bindings or secret provisioning; those require a read-only
+platform-state audit rather than inference from names in source.
+
 `DB` and `BUCKET` are platform-injected resource capabilities, not scalar
 configuration settings. D1 access remains distributed among domain modules;
 R2 reads, writes, and deletes are owned by `run_artifacts.js` and separately
