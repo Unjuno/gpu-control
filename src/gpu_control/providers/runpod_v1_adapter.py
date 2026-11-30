@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Callable
 
 from ..execution import ApprovedExecutionPlan
@@ -13,14 +13,11 @@ from .runpod_pricing import validate_created_pod_with_pricing
 from .runpod_reconciliation import RunPodPodInventoryEvidence, build_pod_inventory_evidence
 from .runpod_v1 import RunPodV1HttpClient, build_create_pod_payload_v1
 from .runpod_live_gate import require_runpod_live_allocation_enabled
+from .runpod_clock import utc_now
 from .runpod_v2 import RunPodV2Error
 
 
 RunPodV1AdapterError = RunPodV2AdapterError
-
-
-def _utc_now() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 @dataclass(frozen=True)
@@ -28,7 +25,7 @@ class RunPodV1OccupancyProbe:
     """Build short-lived occupancy evidence from the current REST v1 List Pods API."""
 
     client: RunPodV1HttpClient
-    clock: Callable[[], datetime] = _utc_now
+    clock: Callable[[], datetime] = utc_now
     ttl_seconds: int = 30
 
     def __call__(self, plan: ApprovedExecutionPlan) -> RunPodAccountOccupancyEvidence:
@@ -49,7 +46,7 @@ class RunPodV1InventoryProbe:
     """Build bounded reconciliation evidence from the current REST v1 List Pods API."""
 
     client: RunPodV1HttpClient
-    clock: Callable[[], datetime] = _utc_now
+    clock: Callable[[], datetime] = utc_now
     ttl_seconds: int = 30
 
     def __call__(self, plan: ApprovedExecutionPlan) -> RunPodPodInventoryEvidence:

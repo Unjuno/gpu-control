@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime
 import hashlib
 import hmac
 import json
@@ -28,6 +28,7 @@ from .runpod_log_results import (
     _validate_result_schema,
 )
 from .runpod_v2 import RunPodV2Error
+from .runpod_clock import utc_now
 
 
 MAX_RESULT_FILE_BYTES = 16 * 1024
@@ -121,10 +122,6 @@ class AuthenticatedRunPodVolumeResult:
     collection_reference: str
 
 
-def _utc_now() -> datetime:
-    return datetime.now(timezone.utc)
-
-
 def _sha256_hex(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
@@ -158,7 +155,7 @@ class RunPodNetworkVolumeS3Client:
         *,
         timeout: float = 10.0,
         opener: Callable[..., Any] | None = None,
-        clock: Callable[[], datetime] = _utc_now,
+        clock: Callable[[], datetime] = utc_now,
     ) -> None:
         evidence.validate_shape()
         credentials.validate_shape()

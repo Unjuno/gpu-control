@@ -1,7 +1,10 @@
+import ast
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
+from gpu_control.providers.runpod_clock import utc_now
 from gpu_control.providers.runpod_current_pricing import (
     _parse_utc as parse_current_pricing_utc,
 )
@@ -24,6 +27,38 @@ def test_runpod_time_round_trips_utc_and_normalizes_z() -> None:
 
     assert parsed == datetime(2026, 11, 29, 1, 2, 3, tzinfo=timezone.utc)
     assert format_utc(parsed, "observed_at_utc") == "2026-11-29T01:02:03Z"
+
+
+def test_runpod_clock_returns_aware_utc() -> None:
+    value = utc_now()
+
+    assert value.tzinfo is timezone.utc
+    assert value.utcoffset().total_seconds() == 0
+
+
+def test_runpod_clock_has_one_default_owner() -> None:
+    root = Path(__file__).resolve().parents[1] / "src/gpu_control/providers"
+    consumers = (
+        "runpod_adapter.py",
+        "runpod_v1_adapter.py",
+        "runpod_v2_current_adapter.py",
+        "runpod_network_volume.py",
+        "runpod_live_gate.py",
+    )
+    for name in consumers:
+        path = root / name
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        assert not any(
+            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == "_utc_now"
+            for node in ast.walk(tree)
+        ), path
+        assert any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "runpod_clock"
+            and any(alias.name == "utc_now" for alias in node.names)
+            for node in ast.walk(tree)
+        ), path
 
 
 def test_runpod_time_rejects_non_utc_and_untrimmed_values() -> None:
