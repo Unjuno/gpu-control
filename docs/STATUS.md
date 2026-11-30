@@ -4,9 +4,11 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A174 at `a56161f14be799bf4108bfa19692dc2c881392d2`. A174 makes the packaged
-  provider runtime consume generated lifecycle states instead of maintaining
-  a duplicate hard-coded state set. A173 adds a Python AST
+  A175 at `a918d079cb1e999dbee5c46154ec757fbe6cc8d9`. A175 validates optional
+  provider cleanup claims against generated states at the Observation boundary
+  and rejects malformed result containers. A174 makes the packaged runtime
+  consume generated lifecycle states instead of maintaining a duplicate
+  hard-coded state set. A173 adds a Python AST
   rule preventing workload payloads from importing control-plane packages.
   A172 moves Gateway registry, worker, and quota inventory imports to the
   canonical Sites-owned provider runtime, retaining identity-preserving legacy
@@ -42,10 +44,10 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** all nine exact-head checks pass for A174 source commit
-  `a56161f14be799bf4108bfa19692dc2c881392d2`: CI `46395366747`, provider and
-  Gateway contracts `46395366879`, and Project bridge `46395366737`.
-  A174's provider-runtime and packaging tests pass 28/28 locally; the full
+- **CI:** all nine exact-head checks pass for A175 source commit
+  `a918d079cb1e999dbee5c46154ec757fbe6cc8d9`: CI `46396243937`, provider and
+  Gateway contracts `46396243824`, and Project bridge `46396243797`.
+  A175's provider-runtime and packaging tests pass 28/28 locally; the full
   Sites suite passes 282/282. A173's package-boundary tests pass 17/17.
   Complete Modal pytest collection is not available locally because the
   `modal` package is absent. The Gateway Kaggle
@@ -53,7 +55,7 @@
   its exact-head Gateway CI job passed. The 99-module/374-edge Worker graph is
   acyclic and reachable; Worker build, artifact validation, and
   `git diff --check` pass.
-- **Review:** latest GitHub reads at A174 show zero submitted PR reviews and zero
+- **Review:** latest GitHub reads at A175 show zero submitted PR reviews and zero
   requested reviewers; PR state is open and blocked pending required review.
   The Codex Security diff-scan launcher
   could not bind to this worktree (`Review changes requires a non-bare Git
@@ -61,7 +63,7 @@
   worktree and exact commit range. Earlier independent read-only Security Reviews
   of A148, A149, and A150 found no actionable findings; these batch reviews are
   not a GitHub PR approval or a full-PR review. No independent review is
-  claimed for A153-A174.
+  claimed for A153-A175.
 - **Deployment and provider state:** PR #72 has not been merged or deployed.
   The last recorded live Site/provider refresh is dated 2026-11-29: production
   Sites was active with MCP enabled, but the GitHub App was not configured for

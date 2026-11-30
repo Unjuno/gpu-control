@@ -118,6 +118,11 @@ acceptance.
   the packaged provider runtime and `Observation` consumes it, removing its
   separate hard-coded state set. Contract freshness and every accepted state
   are covered in CI.
+- **A175 — Validate cleanup claims at the provider observation boundary:**
+  implemented. `Observation` now checks optional `cleanup_state` values against
+  the same generated lifecycle contract and rejects malformed result containers
+  and unknown or null cleanup claims. Provider-specific evidence construction
+  remains with each adapter.
 - **A154 — Publish the generated result envelope schema:** implemented. The
   shared fixture now defines the full MCP output JSON Schema; the generator
   validates its version, status set, required fields and extension policy.

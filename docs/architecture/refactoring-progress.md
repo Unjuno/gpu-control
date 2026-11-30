@@ -1,3 +1,22 @@
+# 2026-11-30 — A175: validate cleanup claims at the provider boundary
+
+`Observation` now verifies that non-null results are dictionaries and that any
+present `cleanup_state` belongs to the generated public cleanup vocabulary.
+Missing cleanup claims remain valid for observations that do not assert
+cleanup. Unknown and null claims fail closed. Tests exercise every generated
+cleanup state and malformed values; provider-specific receipt construction
+remains adapter-owned.
+
+Local validation: provider-runtime and packaging suites pass 28/28; the full
+Sites suite passes 282/282, including generated-contract freshness and the
+99-module Worker architecture check; `git diff --check` passes. No provider,
+credential, budget, admission, deployment, or experiment changed.
+
+Source commit `a918d079cb1e999dbee5c46154ec757fbe6cc8d9` is pushed to PR #72.
+All nine exact-head checks pass: CI `46396243937`, provider/Gateway contracts
+`46396243824`, and Project bridge `46396243797`. PR #72 remains open,
+unmerged, and review-required; no independent review is claimed for this batch.
+
 # 2026-11-30 — A174: use generated lifecycle states in provider-runtime validation
 
 The provider-runtime `Observation` constructor had its own hard-coded set of
