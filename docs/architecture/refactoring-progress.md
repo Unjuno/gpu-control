@@ -12,9 +12,24 @@ tests had a new owner. No production code or external contract changed.
 
 Validation: original and moved test function AST dumps match exactly (29/29);
 focused suite passes 29 tests; full Python suite passes 730 tests, 1 skipped,
-and 5 subtests. `git diff --check` passes. Source is an isolated candidate
-based on PR #80's exact head; no remote branch, PR, merge, deployment,
-provider, credential, or budget setting changed. See ADR 0109.
+and 5 subtests. `git diff --check` passes. Source commit
+`885544a3f30783f3112a3b55f5777c1b68d74cf8` is on Draft PR #82, based on PR
+#80's head. Exact-head CI run `46537064217` and Project bridge
+`46537064212` succeeded for that source commit. The PR is open and unmerged;
+no deployment, provider, credential, or budget setting changed. See ADR 0109.
+
+# 2026-12-01 — A227: separate Gateway service and settings tests
+
+Moved the seven `Settings` validation and environment-loading tests out of
+`test_service.py` into `test_settings.py`. The service module now focuses on
+run preparation, submission, state transitions, recovery, and cleanup; the
+new module owns Gateway configuration behavior. Test function bodies and
+names are unchanged. No runtime code or external contract changed.
+
+Validation: focused `test_service.py` and `test_settings.py` suite passes (26
+tests); all Gateway tests pass with the CI `PYTHONPATH`; exact AST dumps match
+all seven moved tests; `git diff --check` passes. Changes are committed and
+pushed to the existing Draft PR #82 branch. No runtime behavior changed.
 
 # 2026-12-01 — A222: give Gateway Worker artifacts one lifecycle owner
 

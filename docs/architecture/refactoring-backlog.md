@@ -56,9 +56,18 @@ acceptance.
   835-line `tests/test_package_boundaries.py` mixed import-graph, Gateway
   lifecycle, provider-boundary, and core contract-ownership rules. Moved its
   29 tests unchanged into four contract-focused modules and put shared AST
-  scanners in `tests/_architecture_support.py`. Completed in the current
-  isolated worktree; full Python suite: 730 passed, 1 skipped, 5 subtests.
-  See ADR 0109 and the progress ledger. Production behavior is unchanged.
+  scanners in `tests/_architecture_support.py`. On Draft PR #82; source
+  commit `885544a3` passed exact-head CI `46537064217` and Project bridge
+  `46537064212`. Not merged or deployed. See ADR 0109 and the progress ledger.
+  Production behavior is unchanged.
+
+- **A227 — Separate Gateway service and settings tests:** move the seven
+  `Settings` behavior tests from `gateway/tests/test_service.py` into
+  `gateway/tests/test_settings.py` so runtime lifecycle and configuration
+  ownership have distinct test modules. Function bodies and names remain
+  unchanged. Focused suite (26 tests), full Gateway suite, and exact AST
+  comparison pass. Changes are on Draft PR #82 and are not merged/deployed.
+  See ADR 0110 and the progress ledger.
 
 - **A225 — Separate Sites MCP OAuth client registration:** give public client
   metadata validation, redirect/client identity rules, registration quotas,
