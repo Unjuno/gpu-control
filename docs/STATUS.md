@@ -4,12 +4,14 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A169 at `be5f0cb3c13391e8b2fb4dd38c4c767b826086ac`. A169 moves Kaggle
-  subprocess environment and credential-boundary tests next to the canonical
-  Modal provider runtime; Gateway compatibility tests no longer own Modal
-  behavior. A168 removes an unused Modal provider artifact type; the Gateway's
-  used byte payload type remains. A167 shares provider observation acceptance
-  cases between Modal translation and Worker persistence while retaining
+  A170 at `053c94ec8269bd03aed80b3ff6f0618e5edf1898`. A170 centralizes the
+  three RunPod cleanup-receipt variants while preserving distinct provider
+  evidence and existing persisted rows. A169 moves Kaggle subprocess
+  environment and credential-boundary tests next to the canonical Modal
+  provider runtime; Gateway compatibility tests no longer own Modal behavior.
+  A168 removes an unused Modal provider artifact type; the Gateway's used byte
+  payload type remains. A167 shares provider observation acceptance cases
+  between Modal translation and Worker persistence while retaining
   independent trust-boundary checks. A164 gives the
   version-2 provider-adapter plan's top-level field set one generated authority
   shared by Worker and Modal; both reject missing or unknown fields. Nested
@@ -32,17 +34,17 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** all nine exact-head checks pass for A169 source commit
-  `be5f0cb3c13391e8b2fb4dd38c4c767b826086ac`: CI `46389480553`, provider and
-  Gateway contracts `46389480623`, and Project bridge `46389480555`.
-  Local Sites tests pass 280/280; focused Modal provider runtime, adapter core
+- **CI:** all nine exact-head checks pass for A170 source commit
+  `053c94ec8269bd03aed80b3ff6f0618e5edf1898`: CI `46390578726`, provider and
+  Gateway contracts `46390578813`, and Project bridge `46390578687`.
+  Local Sites tests pass 282/282; focused Modal provider runtime, adapter core
   and packaging tests pass 51/51. Complete Modal pytest collection is not
   available locally because the `modal` package is absent. The Gateway Kaggle
   suite could not be collected locally because `jwt` and `pydantic` are absent;
-  its exact-head Gateway CI job passed. The 98-module/
-  372-edge Worker graph is acyclic and reachable; Worker build, artifact
-  validation, and `git diff --check` pass.
-- **Review:** latest GitHub reads at A169 show zero submitted PR reviews and zero
+  its exact-head Gateway CI job passed. The 99-module/374-edge Worker graph is
+  acyclic and reachable; Worker build, artifact validation, and
+  `git diff --check` pass.
+- **Review:** latest GitHub reads at A170 show zero submitted PR reviews and zero
   requested reviewers; PR state is open and mergeable. No independent review
   is claimed for A157-A158. The
   Codex Security diff-scan launcher
@@ -51,7 +53,7 @@
   worktree and exact commit range. Earlier independent read-only Security Reviews
   of A148, A149, and A150 found no actionable findings; these batch reviews are
   not a GitHub PR approval or a full-PR review. No independent review is
-  claimed for A153-A169.
+  claimed for A153-A170.
 - **Deployment and provider state:** PR #72 has not been merged or deployed.
   The last recorded live Site/provider refresh is dated 2026-11-29: production
   Sites was active with MCP enabled, but the GitHub App was not configured for
