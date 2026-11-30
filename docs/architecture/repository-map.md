@@ -10,14 +10,15 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-01):** at PR #72 A227 source
-`8b077789`, the reusable Python core graph contains 53 implementation modules
-and 203 explicit runtime import edges; the Gateway graph contains 48 modules
-and 137 edges; and the Sites Worker graph contains 110 modules and 409 edges.
+**Runtime graph snapshot (2026-12-01):** at PR #72 A228 source
+`ca1332c9`, the reusable Python core graph contains 53 implementation modules
+and 203 explicit runtime import edges; the Gateway graph contains 49 modules
+and 139 edges; and the Sites Worker graph contains 110 modules and 409 edges.
 All three graphs are acyclic under their respective static guards, and all 110
 Worker modules are reachable from `worker/index.js`. The Gateway separates
 strict experiment input contracts and response construction from its
-owner-scoped readiness read model (ADR 0110), alongside `Worker.tick()`
+owner-scoped readiness read model (ADR 0110), and provider-observation
+persistence from general run-state storage (ADR 0111), alongside `Worker.tick()`
 lifecycle stages, provider-evidence collection, RunPod account lease
 orchestration, and artifact lifecycle; see [ADR 0102](decisions/0102-gateway-worker-lifecycle-stages.md),
 [ADR 0103](decisions/0103-gateway-provider-evidence-collector.md), [ADR 0104](decisions/0104-gateway-runpod-account-lease-coordinator.md),
@@ -322,7 +323,8 @@ These are investigation targets, not automatic deletion instructions.
    such as Kaggle/HF backends that delegate to `modal/provider_runtime`; tests
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
-5. **Large files (measured at candidate `5f75f0e`, 2026-11-30):**
+5. **Large files (measured at candidate `5f75f0e`, 2026-11-30; Gateway Store
+   refreshed at A228, 2026-12-01):**
    `worker/index.js` is 143 lines and `worker/mcp_tool_dispatch.js` is 91 lines;
    both are composition/routing modules. The extracted prepare route is
    `worker/experiment_prepare_dispatch.js` (50 lines). Contract-heavy runtime
@@ -335,7 +337,8 @@ These are investigation targets, not automatic deletion instructions.
    execution/authorization (130 lines), owner-connections (85 lines), and
    capability/public-status (205 lines) suites; the registration entry file
    is 39 lines. Other substantial modules are
-   `gateway/gpu_gateway/store.py` (1,161 lines), Gateway `worker.py` (1,097),
+   `gateway/gpu_gateway/store.py` (1,068 lines at A228),
+   Gateway `worker.py` (1,097),
    `src/gpu_control/execution.py` (500), and
    `modal/provider_adapter.py` (443).
    These are investigation targets, not automatic extraction instructions.

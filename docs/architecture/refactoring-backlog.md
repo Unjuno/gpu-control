@@ -52,6 +52,16 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A228 — Give Gateway provider-observation persistence one owner:** move
+  signed snapshot storage, monotonic replacement, stored-row integrity checks,
+  and verified reads out of the general `Store` into
+  `ProviderObservationStore`. Keep shared transaction semantics in `Store`;
+  migrate collector/selection callers and guard the boundary. Completed at
+  source `ca1332c9`; Gateway suite 588 passed, 26 skipped; package-boundary
+  tests pass (29); graph is acyclic at 49 modules/139 edges; exact-head checks
+  pass (Gateway `46482093858`, Project bridge `46482093893`, CI
+  `46482094285`). See ADR 0111.
+
 - **A227 — Give Gateway experiment contracts and readiness a boundary:**
   completed at source `8b077789`; Gateway input schemas and the response
   envelope have one contract module, and current capability projection has a

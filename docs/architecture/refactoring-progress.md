@@ -8674,3 +8674,21 @@ pass. Gateway's statically imported graph remains acyclic at 48 modules and
 checks. The GitHub page showed 0/9 checks started on documentation commit
 `02a69cb8` when refreshed. No provider, credential, budget, admission,
 deployment, or experiment changed. See ADR 0110.
+
+# 2026-12-01 — A228: give Gateway provider-observation persistence one owner
+
+Moved signed observation persistence, monotonic version replacement, stored
+digest/index integrity checks, and current-signature reads from the general
+`Store` into `ProviderObservationStore`. The collector and provider selector
+now use its focused `read`, `write`, and `read_verified` interface. The
+repository reuses `Store.transaction`, preserving SQLite writer serialization
+and PostgreSQL transaction semantics. Removed the old `Store` methods after
+repository-wide caller search; migration schemas and provider-evidence signing
+remain distinct owners. Added a static architecture guard.
+
+Validation: Gateway suite 588 passed, 26 skipped; Python core/Gateway package
+boundary suite 29 passed; Gateway's AST graph is acyclic at 49 modules/139
+edges; compileall and `git diff --check` pass. Source `ca1332c9` is pushed to
+PR #72 and exact-head checks pass: Gateway run `46482093858`, Project bridge
+run `46482093893`, and CI run `46482094285`. No provider calls, credentials,
+budget, admission, deployment, or experiment state changed. See ADR 0111.
