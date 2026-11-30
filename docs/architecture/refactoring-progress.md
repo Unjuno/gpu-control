@@ -41,10 +41,11 @@ admission and MAP control-plane identity remain separate inputs.
 
 **Validation:** the focused Modal ownership and owner-profile tests plus offline
 adapter contracts pass (19 and 31 cases, respectively). The previous PR head
-`85101be` had all nine required checks passing before A99; this source batch
-needs exact-head CI after push. No provider calls, credential reads or changes,
-admission changes, deployment, or experiments occurred. This closes one field
-only; the rest of A11 remains open.
+`85101be` had all nine required checks passing before A99. Exact-head CI after
+A99/A100 passes all nine checks at `afe804208f58e5b2d144c17b726b3e5598c191bf`.
+No provider calls, credential reads or changes, admission changes, deployment,
+or experiments occurred. This closes one field only; the rest of A11 remains
+open.
 
 # 2026-11-30 — A100: guard the full owner-training profile field set
 
@@ -60,11 +61,27 @@ training admission and control-plane identity retain their separate owner.
 
 **Validation:** the expanded Modal owner-profile and ownership selection passes
 (19 cases); offline adapter packaging/core and Modal GPU contracts pass (31
-cases). The previous PR head `7008ae5` passed all nine checks before A100; this
-test/documentation batch still needs its exact-head CI after push. No provider
-calls, credential reads or changes, admission changes, deployment, or
-experiments occurred. A11 remains open for other Modal settings, Gateway, CLI,
-per-run environment and deployment manifests.
+cases). Exact-head CI passes all nine checks at `afe804208f58e5b2d144c17b726b3e5598c191bf`.
+No provider calls, credential reads or changes, admission changes, deployment,
+or experiments occurred. A11 remains open for other Modal settings, Gateway,
+CLI, per-run environment and deployment manifests.
+
+# 2026-11-30 — A101: record Modal provider credential stages
+
+**Finding:** the configuration inventory named Modal secrets and settings but
+did not document which runtime boundary reads each provider credential. The
+Kaggle token appears in both service readiness construction and the subprocess
+runner, which could be mistaken for redundant provider policy.
+
+**Change:** added a source-grounded credential-stage table for adapter HMAC,
+Kaggle, Hugging Face, RunPod, and sandbox-only `GPU_CONTROL_*` inputs. It
+records the separate Kaggle readiness and subprocess-isolation roles and
+explicitly avoids claiming that any account Secret is configured.
+
+**Validation:** cross-checked every entry against the named source readers,
+validators, and consumers; no credential values or Modal account state were
+read. No runtime behavior changed. A11 remains open for the complete Modal,
+Gateway, CLI, deployment-manifest, and environment-projection inventory.
 
 # 2026-11-30 — A97: give named Sites Worker settings one ownership map
 

@@ -30,6 +30,24 @@ admission gate. Its AST contract requires these declared settings to stay in
 that parser and rejects duplicate static reads/declarations. Other MAP profile
 settings remain part of the wider normalization task.
 
+## Modal provider credential boundaries
+
+The credential inventory below records distinct consumers without recording
+credential values. Secret values were not read during this source review.
+
+| Setting or secret boundary | Read/validation owner | Consumer and boundary |
+| --- | --- | --- |
+| `PROVIDER_ADAPTER_KEY_ID`, `PROVIDER_ADAPTER_HMAC_KEY_B64` | `provider_adapter._auth_key()` reads the adapter-auth Secret and validates the identifier, base64, and decoded key length. | `_verify()` checks each signed Sites request. These keys authorize the Sites-to-Modal adapter envelope and are separate from provider credentials. |
+| `KAGGLE_API_TOKEN` | `_service()` reads it to decide whether the Kaggle route is configured; `ProviderSettings.validate()` checks token shape. | `provider_runtime.kaggle_backend._default_runner()` intentionally reads it again at subprocess launch and passes only this token plus an explicit basic environment allowlist. The launch-time read is a credential projection boundary, not a second provider-selection policy. |
+| `HF_SPACE_READ_TOKEN`, `HF_ARTIFACT_WRITE_TOKEN` | `_service()` constructs `ProviderSettings`; that object validates token shape and distinctness. | The Hugging Face Space reader and artifact writer consume separate token fields and fixed resource allowlists. |
+| `RUNPOD_API_KEY` | `provider_adapter._runpod_key()` reads and validates the RunPod Secret at each fixed relay operation. | `runpod_relay.relay()` receives one bearer value for the pinned RunPod API origin and fixed route. |
+| `GPU_CONTROL_*` in Sandbox/staging entrypoints | `custom_sandbox_entrypoint.py` and `custom_training_stage_entrypoint.py` consume bounded per-run projected values. | These are execution inputs, not deployment credentials; they must be inventoried with the run-plan projection and sandbox boundary. |
+
+Modal Secret names attached to `provider_adapter_api` are deployment resource
+references, not environment values. This table describes source-level
+consumers only; it does not establish which named Modal Secrets or provider
+credentials are currently configured in the account.
+
 `DB` and `BUCKET` are platform-injected resource capabilities, not scalar
 configuration settings. D1 access remains distributed among domain modules;
 R2 reads, writes, and deletes are owned by `run_artifacts.js` and separately

@@ -73,6 +73,11 @@ acceptance.
   its admission gate to `custom_training_plan.py`, including numeric fields
   parsed through its shared integer helper. It keeps the MAP fixed-workload
   admission rule distinct from the owner-selected route.
+- **A101 — Record Modal provider credential stages:** implemented as a
+  source-based inventory. It distinguishes adapter-envelope authentication,
+  provider credentials, RunPod relay use, and run-scoped sandbox inputs. The
+  repeated Kaggle-token read is documented as separate readiness and
+  subprocess-projection responsibilities; account Secret state is not inferred.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot
