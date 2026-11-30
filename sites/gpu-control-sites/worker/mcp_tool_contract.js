@@ -4,6 +4,7 @@ import { WORKLOADS, WORKLOAD_IDS } from "./workload_registry.js";
 import { PROVIDER_ROUTE_IDS } from "./provider_catalog.js";
 import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.js";
 import { lowercaseHexFragment, lowercaseHexPattern } from "./hex.js";
+import { MCP_RESULT_STATUSES } from "./mcp_result_envelope.js";
 
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
@@ -151,7 +152,7 @@ export const schemas = {
 export const OUTPUT_SCHEMA = {
   type: "object", properties: {
     schema_version: { type: "integer", const: 2 },
-    status: { type: "string", enum: ["blocked", "pending", "ok", "error"] },
+    status: { type: "string", enum: MCP_RESULT_STATUSES },
     human_summary: { type: "string" }, machine_state: { type: "object", additionalProperties: true },
     next_allowed_actions: { type: "array", items: { type: "string" } },
     blocking_reason: { type: ["string", "null"] },

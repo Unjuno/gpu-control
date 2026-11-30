@@ -1,4 +1,5 @@
-const RESULT_STATUSES = new Set(["blocked", "pending", "ok", "error"]);
+export const MCP_RESULT_STATUSES = Object.freeze(["blocked", "pending", "ok", "error"]);
+const RESULT_STATUSES = new Set(MCP_RESULT_STATUSES);
 
 /** Validate the versioned result envelope; optionally accept fields the local normalizer fills. */
 export function isMcpResultEnvelope(value, { allowMissingDefaults = false } = {}) {

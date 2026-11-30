@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { listMcpTools } from "./mcp_tool_contract.js";
+import { listMcpTools, OUTPUT_SCHEMA } from "./mcp_tool_contract.js";
+import { MCP_RESULT_STATUSES } from "./mcp_result_envelope.js";
 import { validToolArguments } from "./experiment_input_contract.js";
+
+test("published output schema takes result status values from the envelope owner", () => {
+  assert.deepEqual(OUTPUT_SCHEMA.properties.status.enum, MCP_RESULT_STATUSES);
+});
 
 test("advertises the bounded registered inference contract", async () => {
   const tools = listMcpTools("2026-07-28", "2025-03-26");

@@ -52,6 +52,10 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A150 — Derive public result statuses from the envelope owner:** implemented
+  at source. The immutable status list in `mcp_result_envelope.js` now feeds
+  both runtime validation and the advertised MCP output JSON Schema; a contract
+  test guards that relationship. Python adapter parity remains open under A10.
 - **A149 — Give the Worker result envelope one owner:** implemented in
   `worker/mcp_result_envelope.js`. Local result normalization and delegated
   `experiment_*` response validation now share one status/type contract.

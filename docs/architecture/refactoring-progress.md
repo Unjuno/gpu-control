@@ -1,3 +1,13 @@
+# 2026-11-30 — A150: derive result schema statuses from the envelope owner
+
+`OUTPUT_SCHEMA` now imports its status enum from
+`worker/mcp_result_envelope.js`, which owns runtime status validation. Added a
+contract test confirming that the public MCP output schema is derived from the
+same list. This removes the remaining duplicate status declaration on the
+Worker side. The Sites suite passes 272/272; the Worker graph remains acyclic
+with all 93 runtime modules reachable; build and artifact validation pass.
+Python adapter parity remains open under A10.
+
 # 2026-11-30 — A149: give the Worker result envelope one owner
 
 Extracted the common envelope rule and local defaulting behavior into
