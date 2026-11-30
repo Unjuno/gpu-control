@@ -8178,9 +8178,28 @@ version-owned. ADR 0093 records the boundary and compatibility requirement.
 Validation: `uv run --locked pytest` passes (712 passed, 1 skipped, 5 subtests);
 targeted RunPod adapter/reconciliation/listing and Python package-boundary tests
 pass. `git diff --check` passes. Source
-`975b44c462dfdac5e551567738e3ee8185f7e6a6` is pushed to PR #72; exact-head
-CI is in progress. No provider, credential, deployment, budget, admission, or
-experiment was used.
+`975b44c462dfdac5e551567738e3ee8185f7e6a6` and documentation commit
+`5a7875d56ae9207388f2628842b5b292a6934ef1` are pushed to PR #72. All three
+exact-head checks pass for both commits: source CI `46448291335`,
+provider/Gateway `46448291292`, Project bridge `46448291564`; documentation CI
+`46449820794`, provider/Gateway `46449820883`, Project bridge `46449820782`.
+No provider, credential, deployment, budget, admission, or experiment was used.
+
+# 2026-12-01 — A210: give shared RunPod errors a provider-neutral owner
+
+Moved the canonical error class to `runpod_errors.py`. Shared provider modules
+now raise and catch `RunPodError`; `runpod_v2.RunPodV2Error` remains the same
+class object as a compatibility alias. Added a package-boundary AST check that
+prevents provider modules from importing the versioned error symbol, plus an
+identity regression test. REST clients, wire payloads and status translation
+remain in their respective modules. ADR 0094 records the ownership decision.
+
+Validation: `uv run --locked pytest` passes (714 passed, 1 skipped, five
+subtests); `python -m compileall -q src/gpu_control/providers` and
+`git diff --check` pass. Source `5b9541e12113edda1bfb21ee9149ae33416c7c63` is
+pushed to PR #72. All three exact-head checks pass: CI `46450906694`,
+provider/Gateway `46450905865`, and Project bridge `46450905916`. No provider,
+credential, deployment, budget, admission, or experiment was used.
 
 # 2026-11-30 — A201: start the Colab execution lease at dispatch
 
