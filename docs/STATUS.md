@@ -35,11 +35,14 @@
   offline source checks, not live route acceptance. No provider execution,
   secret change, D1 migration application, deploy, or production configuration
   change was performed.
-- **Exact-head verification:** PR #81 head `a64c8f7af6ef80e7fc6a9e785248ed6239d6e4ff`
+- **Code-head verification:** code commit `a64c8f7af6ef80e7fc6a9e785248ed6239d6e4ff`
   passes CI run `46533951812`, Project bridge run `46533951902`, and provider /
-  Gateway contract run `46533951781`. Local verification on this head also
-  passes the full Python suite (733 passed, 1 skipped, 5 subtests), the Sites
-  suite (264 passed), D1 forward-migration checks, and `git diff --check`.
+  Gateway contract run `46533951781`. Local verification on this code commit
+  also passes the full Python suite (733 passed, 1 skipped, 5 subtests), the
+  Sites suite (264 passed), D1 forward-migration checks, and `git diff --check`.
+- **Current PR head:** `1c1d5adab50b2f68b820f46f4a79438ab3c90fe8` adds only this
+  status note. GitHub started no new workflow runs for that documentation-only
+  commit; the code tree is unchanged from the verified `a64c8f7` commit.
 - **Independent Security Review:** not completed. The Codex Security diff-scan
   launcher rejected the exact commit-range scan on both the linked worktree and
   a clean local clone with `Review changes requires a non-bare Git worktree
