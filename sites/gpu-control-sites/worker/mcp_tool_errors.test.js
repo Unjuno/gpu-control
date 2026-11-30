@@ -3,7 +3,8 @@ import test from "node:test";
 import { mcpToolErrorCode } from "./mcp_tool_errors.js";
 
 test("MCP tool errors expose only registered stable domain codes", () => {
-  assert.equal(mcpToolErrorCode(new Error("GOOGLE_COLAB_CONNECTION_REQUIRED")), "GOOGLE_COLAB_CONNECTION_REQUIRED");
+  assert.equal(mcpToolErrorCode(new Error("PROVIDER_RETIRED")), "PROVIDER_RETIRED");
+  assert.equal(mcpToolErrorCode(new Error("GOOGLE_COLAB_CONNECTION_REQUIRED")), "INTERNAL_ERROR");
   assert.equal(mcpToolErrorCode(new Error("arbitrary provider response text")), "INTERNAL_ERROR");
 });
 
@@ -15,6 +16,11 @@ test("RunPod details are exposed only for its typed bounded error contract", () 
   assert.equal(mcpToolErrorCode(new Error("RUNPOD_PROVIDER_JOB_RECOVERY_FAILED")), "RUNPOD_PROVIDER_JOB_RECOVERY_FAILED");
 });
 
-test("legacy adapter failures collapse to one public error code", () => {
-  assert.equal(mcpToolErrorCode(new Error("GATEWAY_DELEGATION_TIMEOUT")), "GATEWAY_DELEGATION_FAILED");
+test("adapter errors expose only fixed safe failure categories", () => {
+  assert.equal(mcpToolErrorCode(new Error("GATEWAY_DELEGATION_TIMEOUT")), "PROVIDER_ADAPTER_TIMEOUT");
+  assert.equal(mcpToolErrorCode(new Error("GATEWAY_DELEGATION_FAILED")), "PROVIDER_ADAPTER_UNAVAILABLE");
+  assert.equal(mcpToolErrorCode(new Error("GATEWAY_DELEGATION_INVALID_DELEGATION")), "PROVIDER_ADAPTER_AUTH_FAILED");
+  assert.equal(mcpToolErrorCode(new Error("GATEWAY_DELEGATION_CLEANUP_NOT_CONFIRMED")), "CLEANUP_UNCONFIRMED");
+  assert.equal(mcpToolErrorCode(new Error("GATEWAY_DELEGATION_ARTIFACT_REFERENCE_MISMATCH")), "ARTIFACT_RETRIEVAL_FAILED");
+  assert.equal(mcpToolErrorCode(new Error("GATEWAY_DELEGATION_INVALID_RESPONSE")), "GATEWAY_DELEGATION_FAILED");
 });

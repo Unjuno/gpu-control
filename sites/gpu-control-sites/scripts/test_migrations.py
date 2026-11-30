@@ -170,6 +170,12 @@ assert {row[1] for row in conn.execute("PRAGMA table_info(github_app_installatio
     "refresh_token_expires_at", "connected_at",
 }
 assert "cleanup_confirmed_at" in {row[1] for row in conn.execute("PRAGMA table_info(training_plans)")}
+assert "provider_observation_json" in {row[1] for row in conn.execute("PRAGMA table_info(training_plans)")}
+assert any(path.name == "0047_training_provider_observation.sql" for path in paths)
+assert {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN ("
+       "'google_colab_accounts','google_colab_run_operations','google_colab_run_artifacts')")} == {
+           "google_colab_accounts", "google_colab_run_operations", "google_colab_run_artifacts",
+       }, "Colab history tables remain readable after retirement"
 assert conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='github_app_installations'").fetchone()[0].find("UNIQUE") >= 0
 assert conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='github_installation_states_oauth_state'").fetchone() == (1,)
 assert conn.execute("SELECT COUNT(*) FROM github_app_installations").fetchone() == (0,)

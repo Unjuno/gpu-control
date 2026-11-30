@@ -423,7 +423,7 @@ test("provider adapter submit retries reuse one owner-bound ChatGPT authorizatio
     assert.equal(delegatedPrepare.arguments.max_cost_usd, "0");
     const submit = { run_id: runId, plan_fingerprint: fingerprint, provider_approved_plan: gatewayPlan };
     const lost = await callMcpTool(worker, env, "test-owner", "experiment_submit", submit);
-    assert.equal(JSON.parse((await lost.json()).result.content[0].text).error, "GATEWAY_DELEGATION_FAILED");
+    assert.equal(JSON.parse((await lost.json()).result.content[0].text).error, "PROVIDER_ADAPTER_UNAVAILABLE");
     assert.equal(plans.get(`test-owner:${runId}`).state, "submitted",
       "the durable local submit claim is written before the adapter call");
     const recoveredStatus = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });

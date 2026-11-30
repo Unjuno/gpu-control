@@ -1,11 +1,10 @@
 import { sha256Hex } from "./sha256.js";
-import { GOOGLE_COLAB_MAX_ARTIFACT_BYTES } from "./google_colab_execution_limits.js";
-import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.js";
+import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES, MAX_RUN_ARTIFACT_BYTES } from "./artifact_transfer_policy.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 
 const RUN_ARTIFACT_ID = "result-json-v1";
 const RUN_ARTIFACT_MAX_BYTES = 8 * 1024;
-const COLAB_ARTIFACT_KEY = new RegExp(`^colab/runs/${lowercaseHexFragment(16)}/${lowercaseHexFragment(32)}/artifact-[0-9]{2}$`);
+const RETIRED_COLAB_ARTIFACT_KEY = new RegExp(`^colab/runs/${lowercaseHexFragment(16)}/${lowercaseHexFragment(32)}/artifact-[0-9]{2}$`);
 
 function base64(bytes) {
   let binary = "";
@@ -35,8 +34,8 @@ export function runArtifactBytes(resultJson) {
 /** Shared immutable R2 write boundary for provider-owned run artifacts. */
 export async function putVerifiedRunArtifactObject(env, { key, bytes, metadata }) {
   if (!runArtifactStorageAvailable(env, { write: true }) || !(bytes instanceof Uint8Array) ||
-      bytes.byteLength < 1 || bytes.byteLength > GOOGLE_COLAB_MAX_ARTIFACT_BYTES ||
-      typeof key !== "string" || !COLAB_ARTIFACT_KEY.test(key) ||
+      bytes.byteLength < 1 || bytes.byteLength > MAX_RUN_ARTIFACT_BYTES ||
+      typeof key !== "string" || !RETIRED_COLAB_ARTIFACT_KEY.test(key) ||
       !metadata || typeof metadata !== "object" || Array.isArray(metadata) ||
       !isLowercaseHex(metadata.run_id || "", 16) || typeof metadata.owner_id !== "string" ||
       !isLowercaseHex(metadata.plan_fingerprint || "", 32) ||
@@ -51,12 +50,12 @@ export async function putVerifiedRunArtifactObject(env, { key, bytes, metadata }
 /** Bounded chunk read with owner/plan metadata binding and a full-object checksum check. */
 export async function readVerifiedRunArtifactObjectChunk(env, { key, expected, offset, maxBytes }) {
   if (!runArtifactStorageAvailable(env, { read: true }) ||
-      typeof key !== "string" || !COLAB_ARTIFACT_KEY.test(key) ||
+      typeof key !== "string" || !RETIRED_COLAB_ARTIFACT_KEY.test(key) ||
       !expected || typeof expected !== "object" || Array.isArray(expected) ||
       !Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(maxBytes) || maxBytes < 1 ||
       maxBytes > MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES ||
       !Number.isSafeInteger(expected.size_bytes) || expected.size_bytes < 1 ||
-      expected.size_bytes > GOOGLE_COLAB_MAX_ARTIFACT_BYTES || !isLowercaseHex(expected.sha256 || "", 32)) {
+      expected.size_bytes > MAX_RUN_ARTIFACT_BYTES || !isLowercaseHex(expected.sha256 || "", 32)) {
     throw new Error("RUN_ARTIFACT_OBJECT_INVALID");
   }
   const object = await env.BUCKET.get(key);

@@ -1,5 +1,12 @@
 # Google Colab provider integration
 
+> **Historical design only.** Google Colab is retired from GPU Control's
+> provider selection in the current candidate. Do not use this document as
+> implementation or activation guidance. New Colab work is rejected; existing
+> D1 history and owner-scoped artifact reads are retained. See
+> [current project status](../STATUS.md) and the
+> [retirement notice](../GOOGLE_COLAB_CLI.md).
+
 Status: source-integrated; release and live-provider acceptance pending. The
 selected product path is the official hosted Colab API MCP behind the existing
 GPU Control MCP. ChatGPT chat/Work and compatible authenticated MCP clients use

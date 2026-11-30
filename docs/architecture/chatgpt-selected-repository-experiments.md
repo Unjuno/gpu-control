@@ -46,14 +46,11 @@ every run. A user-configured provider budget lease bounds repeated runs.
   isolated Modal GPU Sandbox. The workload receives no GitHub/provider token,
   uses the manifest-declared Python entrypoint, and returns bounded metrics,
   checkpoints/artifacts and cleanup evidence.
-- The source has two owner-selected implementations: the Modal `training_*`
-  route and a Google Colab hosted-MCP provider routed through the
-  shared `experiment_*` lifecycle. They keep provider-specific plans and
-  execution policies behind one authenticated owner/run ledger. Colab admission
-  defaults closed, requires an exact-submit positive-CU attestation, has
-  unknown account-level cost, and allows unrestricted network egress. The
-  fixed RunPod, Kaggle and Hugging Face paths remain workload-specific and do
-  not mean those providers can execute arbitrary owner-selected repositories.
+- The current candidate retains only the Modal `training_*` owner-selected
+  execution route. Google Colab is retired from provider selection; old
+  records remain readable and stale calls return `PROVIDER_RETIRED`. Fixed
+  RunPod, Kaggle and Hugging Face paths remain workload-specific and do not
+  mean those providers can execute arbitrary owner-selected repositories.
 - `policies/repository-state.yaml` keeps owner-selected admission disabled and
   repository mode parked. PR #70 is merged, but its source implementation is
   not evidence of a current deployment. Hosted tool schema, migrations,
@@ -73,11 +70,9 @@ every run. A user-configured provider budget lease bounds repeated runs.
   registration, inspection, preview, prepare, submit, status, cancel and
   bounded artifact/checkpoint tools. Ordinary-chat usability still needs a
   fresh published ChatGPT/Work end-to-end acceptance.
-- Colab uses the hosted Google API MCP from the Sites Worker; the owner-scoped
-  Google OAuth grant, prepared public source plan, stable operation journal,
-  result/artifact retrieval, and run-owned runtime cleanup feed the same
-  `experiment_list` and artifact ledger. Local/CI `google-colab-cli` runs are
-  deliberately separate and are not reported as GPU Control runs.
+- The historical Colab design is documented separately in
+  [google-colab-provider.md](google-colab-provider.md); its OAuth grant and
+  execution adapter are not part of this active candidate.
 - The implementation is more than source inspection but less than a released
   capability. Its policy and admission gates remain closed.
 

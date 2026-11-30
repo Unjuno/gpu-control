@@ -4,7 +4,6 @@ import { WORKLOADS } from "./workload_registry.js";
 import { validGatewayPrepare } from "./experiment_input_contract.js";
 import { prepareDelegatedExperiment } from "./delegated_experiment_lifecycle.js";
 import { prepareModalCpuPlan } from "./prepare_modal_cpu_plan.js";
-import { prepareGoogleColabExperiment } from "./google_colab_plan.js";
 
 const ZERO_GPU_WORKLOAD = WORKLOADS.huggingface_evaluation.id;
 
@@ -15,9 +14,7 @@ const ZERO_GPU_WORKLOAD = WORKLOADS.huggingface_evaluation.id;
  */
 export async function prepareExperiment(env, owner, args, services) {
   if (args.provider === "google_colab") {
-    return prepareGoogleColabExperiment(env, owner, args, {
-      getSourceToken: services.getSourceToken,
-    });
+    throw new Error("PROVIDER_RETIRED");
   }
 
   let prepareArgs = args;

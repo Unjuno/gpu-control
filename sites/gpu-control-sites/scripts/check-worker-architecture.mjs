@@ -18,8 +18,10 @@ assert.doesNotMatch(mcpDispatcher, /if\s*\(name\s*===\s*["']experiment_/,
 const experimentDispatcher = readFileSync(join(workerRoot, "experiment_tool_dispatch.js"), "utf8");
 assert.match(experimentDispatcher, /const EXPERIMENT_TOOLS\s*=\s*new Set\(/,
   "Experiment tool membership must have one feature-level owner");
-assert.match(experimentDispatcher, /submitRunpodExperiment[\s\S]*submitGoogleColabExperiment[\s\S]*submitDelegatedExperiment[\s\S]*submitModalCpuRun/,
-  "Experiment provider selection must stay inside the experiment feature boundary");
+assert.match(experimentDispatcher, /submitRunpodExperiment[\s\S]*submitDelegatedExperiment[\s\S]*submitModalCpuRun/,
+  "Active experiment provider selection must stay inside the experiment feature boundary");
+assert.doesNotMatch(experimentDispatcher, /submitGoogleColabExperiment|googleColabRunTool/,
+  "Retired Colab must not remain in active experiment provider selection");
 const oauthTokenProtocol = readFileSync(join(workerRoot, "mcp_oauth.js"), "utf8");
 assert.doesNotMatch(oauthTokenProtocol, /(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+mcp_oauth_(?:clients|registration_limits)\b/i,
   "MCP OAuth public client registration persistence must stay in mcp_oauth_client_registry.js");
@@ -112,10 +114,6 @@ const workerConfigurationOwners = new Map([
   ["GITHUB_APP_TOKEN_ENCRYPTION_KEY", "github_user_token_vault.js"],
   ...["GITHUB_APP_CLIENT_ID", "GITHUB_APP_CLIENT_SECRET", "GITHUB_APP_OAUTH_CALLBACK_URL"]
     .map((name) => [name, "github_user_oauth.js"]),
-  ...["GOOGLE_COLAB_OAUTH_CLIENT_ID", "GOOGLE_COLAB_OAUTH_CLIENT_SECRET",
-    "GOOGLE_COLAB_OAUTH_CALLBACK_URL", "GOOGLE_COLAB_TOKEN_ENCRYPTION_KEY"]
-    .map((name) => [name, "google_colab_connection.js"]),
-  ["GOOGLE_COLAB_WORKLOAD_ADMISSION_ENABLED", "google_colab_policy.js"],
   ["CPU_WORKLOAD_ADMISSION_ENABLED", "modal_cpu_policy.js"],
   ...["CPU_WORKLOAD_REPOSITORY", "CPU_WORKLOAD_SOURCE_SHA", "CPU_WORKLOAD_IMAGE_DIGEST",
     "MODAL_WORKLOAD_IMAGE_FINGERPRINT"].map((name) => [name, "modal_cpu_configuration.js"]),
@@ -217,7 +215,6 @@ assert.deepEqual(rawArtifactBucketAccess, [],
 const providerJournalOwners = new Map([
   ["provider_account_leases", "provider_account_lease.js"],
   ["modal_gpu_active_lease", "modal_gpu_active_lease.js"],
-  ["google_colab_run_operations", "google_colab_operation_store.js"],
 ]);
 for (const [table, owner] of providerJournalOwners) {
   const ownerFile = join(workerRoot, owner);
@@ -226,25 +223,6 @@ for (const [table, owner] of providerJournalOwners) {
   assert.deepEqual(otherWriters, [],
     `${table} mutations must use its lifecycle owner ${owner}`);
 }
-
-// Colab runtime and artifact bounds cross the plan, generated-code, retrieval,
-// and receipt-validation boundaries. Keep the numeric source in one module so
-// the remote runner and the control plane cannot silently drift apart.
-const googleColabExecutionLimitsBoundary = join(workerRoot, "google_colab_execution_limits.js");
-const colabExecutionLimitLiterals = /(?:360|50\s*\*\s*1024\s*\*\s*1024|100\s*\*\s*1024\s*\*\s*1024)/;
-const colabExecutionLimitConsumers = ["google_colab_plan.js", "google_colab_execution_code.js",
-  "google_colab_result.js", "google_colab_runtime_files.js"].map((name) => join(workerRoot, name));
-const duplicateGoogleColabExecutionLimits = colabExecutionLimitConsumers.filter((file) =>
-  file !== googleColabExecutionLimitsBoundary && colabExecutionLimitLiterals.test(readFileSync(file, "utf8")));
-assert.deepEqual(duplicateGoogleColabExecutionLimits, [],
-  "Colab execution and artifact limits must be imported from google_colab_execution_limits.js");
-
-const googleColabResourceIdentityBoundary = join(workerRoot, "google_colab_mcp_contract.js");
-const googleColabResourceIdentitySources = ["google_colab_lifecycle.js"].map((name) => join(workerRoot, name));
-const duplicateGoogleColabResourceIdentityRules = googleColabResourceIdentitySources.filter((file) =>
-  /gpu-control-\$\{runId\.slice\(0, 24\)\}/.test(readFileSync(file, "utf8")));
-assert.deepEqual(duplicateGoogleColabResourceIdentityRules, [],
-  `Colab runtime and session identities must use ${googleColabResourceIdentityBoundary}`);
 
 const artifactTransferPolicy = join(workerRoot, "artifact_transfer_policy.js");
 const artifactChunkLiterals = /(?:24\s*\*\s*1024|24576)/;

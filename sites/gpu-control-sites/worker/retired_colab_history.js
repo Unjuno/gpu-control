@@ -1,0 +1,30 @@
+import { canonicalJson } from "./canonical_json.js";
+import { validateTrainingManifest } from "./training_contract.js";
+import { isLowercaseHex } from "./hex.js";
+
+// This identifier remains only to recognize existing D1 rows and their saved
+// artifacts. It is not registered, advertised, prepared, or submitted.
+export const GOOGLE_COLAB_WORKLOAD = "owner-selected-colab-training-v1";
+
+/** Validate the immutable shape of a historical Colab plan without executing it. */
+export function validGoogleColabApprovedPlan(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value) || value.schema_version !== 2 ||
+      value.workload !== GOOGLE_COLAB_WORKLOAD || value.provider !== "google_colab" ||
+      typeof value.repository !== "string" || !/^[a-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(value.repository) ||
+      !isLowercaseHex(value.source_sha || "", 20) || value.manifest_path !== ".gpu-control/experiment.json" ||
+      !isLowercaseHex(value.manifest_sha256 || "", 32) ||
+      !isLowercaseHex(value.dependencies_lock_sha256 || "", 32) ||
+      !validateTrainingManifest(value.manifest) || !value.manifest.outputs.includes("metrics.json") ||
+      !value.manifest.outputs.some((path) => /(^|\/)(checkpoint|checkpoints)(\/|$)/i.test(path)) ||
+      !value.manifest.gpu_profiles.includes(value.runtime_spec?.accelerator) ||
+      !Number.isSafeInteger(value.runtime_seconds) || value.runtime_seconds < 1 ||
+      value.runtime_seconds > 360 ||
+      !value.runtime_spec || value.runtime_spec.variant !== "VARIANT_GPU" ||
+      !["T4", "L4"].includes(value.runtime_spec.accelerator) || value.runtime_spec.shape !== "SHAPE_STANDARD" ||
+      value.cost_classification !== "QUOTA_UNKNOWN" || value.known_cost_usd !== null || value.max_cost_usd !== null ||
+      value.positive_compute_units_attestation_required !== true || value.positive_compute_units_verified !== false ||
+      value.paid_fallback_allowed !== false || value.automatic_top_up_allowed !== false ||
+      value.network_egress !== "unrestricted" || value.private_data_allowed !== false ||
+      value.provider_credentials_allowed !== false || value.runtime_deletion_authorized_by_submit !== true) return false;
+  return new TextEncoder().encode(canonicalJson(value)).byteLength <= 12 * 1024;
+}

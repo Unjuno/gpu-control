@@ -134,8 +134,21 @@ export async function callProviderAdapterTool(env, owner, tool, argumentsValue, 
       throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
     return value;
   } catch (error) {
-    if (error?.name === "AbortError") throw new Error("GATEWAY_DELEGATION_TIMEOUT");
-    if (typeof error?.message === "string" && error.message.startsWith("GATEWAY_DELEGATION_")) throw error;
+    if (error?.name === "AbortError") {
+      console.warn(JSON.stringify({ event: "provider_adapter_call_failed", tool, code: "GATEWAY_DELEGATION_TIMEOUT",
+        ...(typeof argumentsValue.run_id === "string" && /^[a-f0-9]{32}$/.test(argumentsValue.run_id)
+          ? { run_id: argumentsValue.run_id } : {}) }));
+      throw new Error("GATEWAY_DELEGATION_TIMEOUT");
+    }
+    if (typeof error?.message === "string" && error.message.startsWith("GATEWAY_DELEGATION_")) {
+      console.warn(JSON.stringify({ event: "provider_adapter_call_failed", tool,
+        code: error.message, ...(typeof argumentsValue.run_id === "string" && /^[a-f0-9]{32}$/.test(argumentsValue.run_id)
+          ? { run_id: argumentsValue.run_id } : {}) }));
+      throw error;
+    }
+    console.warn(JSON.stringify({ event: "provider_adapter_call_failed", tool, code: "GATEWAY_DELEGATION_FAILED",
+      ...(typeof argumentsValue.run_id === "string" && /^[a-f0-9]{32}$/.test(argumentsValue.run_id)
+        ? { run_id: argumentsValue.run_id } : {}) }));
     throw new Error("GATEWAY_DELEGATION_FAILED");
   } finally { clearTimeout(timeout); }
 }

@@ -238,7 +238,7 @@ test("MAP training plans preserve owner, budget, authorization, and cleanup inva
       second.plan_fingerprint, now, 200000, secondAuthorization));
     db.prepare("UPDATE training_plans SET cleanup_confirmed_at=? WHERE id=?").run(now, second.run_id);
     assert.equal((await call("test-owner", "training_cancel",
-      { run_id: fresh.run_id })).error, "GATEWAY_DELEGATION_FAILED");
+      { run_id: fresh.run_id })).error, "PROVIDER_ADAPTER_UNAVAILABLE");
     assert.equal(db.prepare("SELECT cancelled_at FROM training_plans WHERE id=?")
       .get(fresh.run_id).cancelled_at, null);
     const candidate = await call("test-owner", "training_prepare",

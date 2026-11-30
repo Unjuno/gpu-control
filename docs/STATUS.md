@@ -2,19 +2,46 @@
 
 ## Current source and release status — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at A242 source commit
-  `edfd4cf9`. Gateway OAuth scope IDs and descriptions now have one catalog
-  consumed by auth, protocol, authorization, and delegation owners. Local
-  Gateway suite (605 passed, 26 skipped), package-boundary tests (29 passed),
-  compilation, and graph checks pass. Exact-head CI, Gateway contracts, and
-  Project bridge pass (`46504946763`, `46504946841`, `46504947450`). PR #72 is
-  not deployed and remains `REVIEW_REQUIRED`; at A242 source `edfd4cf9`, it
-  spans 456 commits and 547 files (34,614 additions / 15,679 deletions). See
-  [A242 progress](architecture/refactoring-progress.md),
-  [ADR 0125](architecture/decisions/0125-gateway-scope-catalog.md),
-  [A241 progress](architecture/refactoring-progress.md),
-  [ADR 0124](architecture/decisions/0124-structured-gateway-required-scope.md),
-  and [PR #72](https://github.com/Unjuno/gpu-control/pull/72).
+### Colab retirement and owner-training lifecycle candidate — 2026-12-01
+
+- **Candidate branch:** `codex/colab-retirement-four-provider`, based on the
+  exact PR #72 head `eac60eaa6bfbf0088a5a9392ece840a17afa8810`. The work is
+  local and not merged or deployed. PR #72 remains open and targets
+  `codex/gpu-control-refactor-stack-07`; this follow-up must be a separate
+  draft PR stacked on the exact current #72 head.
+- **Live Colab state:** the connected GPU Control MCP reports Colab as
+  unconfigured/disabled. The owner-scoped Colab run listing returned zero
+  records. Google OAuth is not configured, so Google account sessions and
+  provider runtimes could not be inspected; those external resources remain
+  **UNKNOWN**, not confirmed absent. No credentials or external resources were
+  revoked or deleted.
+- **Live training state:** four existing Modal MAP training records were
+  checked by their existing run IDs. Two provider executions report success
+  and two report failure; all four report cleanup `unknown`. This confirms a
+  production inconsistency that this source candidate addresses by persisting
+  provider observation separately from a cleanup-confirmed terminal result.
+  No run was restarted, cancelled, or otherwise modified. Cleanup remains
+  **UNKNOWN** until the provider proves release.
+- **Candidate changes:** new Colab prepare/submit/capability/reconcile and
+  OAuth routes are removed from the active product path. Stale Colab calls
+  return `PROVIDER_RETIRED`; historical run and R2 artifact reads remain
+  owner-scoped. Existing Colab migrations and history are preserved. The
+  active catalog contains Modal, Kaggle, Hugging Face, and RunPod only.
+- **Validation:** Sites Worker suite passes 264/264; D1 forward-migration
+  checks pass; Worker architecture is acyclic across 97 runtime modules;
+  generated workload/MCP/provider contracts, build, artifact validation,
+  provider adapter Python tests (23), and `git diff --check` pass. These are
+  offline source checks, not live route acceptance. No provider execution,
+  secret change, D1 migration application, deploy, or production configuration
+  change was performed.
+
+- **Latest source candidate:** PR #72 is open at exact head
+  `eac60eaa6bfbf0088a5a9392ece840a17afa8810` (`codex/training-cleanup-reconcile`),
+  targeting `codex/gpu-control-refactor-stack-07`. This is source/CI evidence,
+  not a production deployment. The Colab-retirement and training-observation
+  changes on `codex/colab-retirement-four-provider` are a separate local
+  candidate based on that head; this branch has not yet been pushed or opened
+  as a PR. Check live GitHub for later changes before relying on this snapshot.
 
 - A225 `3090049d` separated OAuth client registration and metadata from consent
   and token exchange; all 296 Sites tests and exact-head checks pass. See

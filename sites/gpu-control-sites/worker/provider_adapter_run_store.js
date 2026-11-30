@@ -1,6 +1,6 @@
 import { canonicalJson } from "./canonical_json.js";
 import { WORKLOADS } from "./workload_registry.js";
-import { GOOGLE_COLAB_WORKLOAD } from "./google_colab_plan.js";
+import { GOOGLE_COLAB_WORKLOAD } from "./retired_colab_history.js";
 import { PUBLIC_CLEANUP_STATES, PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
 
 const DELEGATED_WORKLOADS = [WORKLOADS.kaggle_training.id,

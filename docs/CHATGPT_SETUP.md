@@ -69,8 +69,10 @@ Publishing a Site with the `mcp` capability creates its ChatGPT plugin. ChatGPT
 continues to use its trusted Sites owner identity. Other MCP clients are
 intended to use the same endpoint through the owner-bound OAuth flow described
 in [`MCP_CLIENTS.md`](MCP_CLIENTS.md); they do not get a separate run ledger.
-At this repository snapshot that OAuth flow is source-only in open PR #70, so
-it is not yet a verified live connection path.
+The OAuth implementation was merged by PR #70, but a matching migration and
+deployed Site handshake have not been verified here. The current source stack
+is tracked separately in PR #72; see the current release record above rather
+than relying on merge state as proof of deployment.
 
 1. In ChatGPT, open Plugins and select the personal plugin created by
    **GPU Control — ChatGPT実験管理**.
@@ -93,11 +95,10 @@ Use this prompt after all intended provider credentials have been connected:
 
 ```text
 GPU Controlのexperiment_capabilitiesを呼び出して、Modal、RunPod、Kaggle、
-Hugging Face、Google Colabについて、configured、enabled、blocker、予算・
+Hugging Faceについて、configured、enabled、blocker、予算・
 quotaの見える範囲、利用可能な登録済みworkloadを表にしてください。
-Google Colabについてはcolab_capabilitiesも呼び出して、接続状態、subscription
-tier、eligible GPU、実行lifecycleのready状態を区別してください。さらに
-owner_selected_trainingのready_to_prepareとblockerを報告してください。
+Google ColabはGPU Controlのproviderではないため、実行候補やfallbackに含めないでください。
+さらにowner_selected_trainingのready_to_prepareとblockerを報告してください。
 budget_policyの利用可能性とplan_budget_admissible（現在の実行profileが
 その予算に収まるか）を分けて報告してください。
 ソース実装の有無と現在のMCP release/admission状態を混同しないでください。

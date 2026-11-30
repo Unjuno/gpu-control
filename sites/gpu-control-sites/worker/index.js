@@ -3,7 +3,6 @@ import { normalizeTrainingArguments, validToolArguments } from "./experiment_inp
 import { executionOrigin } from "./execution_origin.js";
 import { authenticateMcpPrincipal, mcpAuthorizationChallenge } from "./mcp_request_auth.js";
 import { dispatchMcpTool, modalGpuProviderEvidence } from "./mcp_tool_dispatch.js";
-import { createGoogleColabOAuthRoutes } from "./google_colab_oauth_routes.js";
 import { createMcpOAuthRoutes } from "./mcp_oauth_routes.js";
 import { createGithubOAuthRoutes } from "./github_oauth_routes.js";
 import { mcpToolErrorCode } from "./mcp_tool_errors.js";
@@ -53,8 +52,6 @@ function htmlPage(title, content, status = 200) {
   } });
 }
 
-const { setup: handleGoogleColabSetup, callback: handleGoogleColabOAuthCallback } =
-  createGoogleColabOAuthRoutes({ htmlPage, escapeHtml });
 const mcpOAuthRoutes = createMcpOAuthRoutes({ htmlPage, escapeHtml });
 const githubOAuthRoutes = createGithubOAuthRoutes({ htmlPage, escapeHtml });
 
@@ -81,7 +78,13 @@ async function handleMcp(request, env, context = null, principal = null) {
   if (message.method === "tools/call") {
     try {
       const name = message.params?.name;
-      const args = normalizeTrainingArguments(name, message.params?.arguments ?? {}, env);
+      const rawArgs = message.params?.arguments ?? {};
+      if (typeof name === "string" && name.startsWith("colab_") ||
+          name === "experiment_prepare" && rawArgs?.provider === "google_colab" ||
+          name === "experiment_submit" && rawArgs?.provider_approved_plan?.provider === "google_colab") {
+        throw new Error("PROVIDER_RETIRED");
+      }
+      const args = normalizeTrainingArguments(name, rawArgs, env);
       if (!schemas[name] || !args || typeof args !== "object" || Array.isArray(args) || !validToolArguments(name, args, env)) throw new Error("INVALID_ARGUMENTS");
       const value = await dispatchMcpTool(name, args, request, env, context, principal, {
         modalGpuProviderEvidence, randomHex: secureRandomHex, authorizationUrl, submitSummary,
@@ -118,8 +121,8 @@ export default {
     if (url.pathname === "/health" && request.method === "GET") return json({ ok: true, service: "gpu-control-sites", storage: !!env.DB });
     if (url.pathname === "/github/setup") return githubOAuthRoutes.setup(request, env);
     if (url.pathname === "/github/oauth/callback") return githubOAuthRoutes.callback(request, env);
-    if (url.pathname === "/google/setup") return handleGoogleColabSetup(request, env);
-    if (url.pathname === "/google/oauth/callback") return handleGoogleColabOAuthCallback(request, env);
+    if (url.pathname === "/google/setup" || url.pathname === "/google/oauth/callback")
+      return json({ error: "PROVIDER_RETIRED" }, 410);
     if (url.pathname.startsWith("/runner/")) return json({ error: "NOT_FOUND" }, 404);
     if (url.pathname === "/authorize" || url.pathname === "/authorize-training") {
       try { return await trainingAuthorizationRoutes.handleAuthorizationRequest(request, env); }

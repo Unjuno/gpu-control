@@ -5,9 +5,6 @@ import { PROVIDERS, PROVIDER_ROUTES } from "./provider_catalog.js";
 import { MODAL_MAX_RUNTIME_SECONDS, MODAL_PRICING_CHECKED_AT, MODAL_PRICING_SOURCE,
   MODAL_SANDBOX_COST_CEILING_USD, MODAL_SANDBOX_RESOURCES, estimateModalSandboxCostUsd } from "./modal_cpu_policy.js";
 import { getOwnerTrainingCapability } from "./owner_training_capabilities.js";
-import { googleColabConnectionConfigured, googleColabConnectionStatus } from "./google_colab_connection.js";
-import { googleColabLifecycleConfigured } from "./google_colab_tools.js";
-import { googleColabAdmissionEnabled } from "./google_colab_policy.js";
 import { runpodAdmissionBlocker } from "./runpod_admission.js";
 import { inspectRunpodConfiguration } from "./runpod_configuration.js";
 import { modalCpuAdmissionEnabled } from "./modal_cpu_policy.js";
@@ -93,10 +90,6 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
   const providerBudgetPolicyReady = budgetPolicy.state === "ready";
   const authorizationStoreReady = await humanAuthorizationStoreReady(env);
   const providerConfigured = modalConfigured(env);
-  const colabOAuthConfigured = googleColabConnectionConfigured(env);
-  const colabConnected = colabOAuthConfigured && (await googleColabConnectionStatus(env.DB, owner)).connected;
-  const colabLifecycleReady = colabConnected && await googleColabLifecycleConfigured(env);
-  const colabAdmissionEnabled = googleColabAdmissionEnabled(env);
   const runpodConfiguration = inspectRunpodConfiguration(env);
   const runpodProviderConfigured = runpodConfiguration.configuration !== null;
   const runpodBlocker = runpodAdmissionBlocker(env);
@@ -124,18 +117,6 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
     blocker: runpodEnabled ? null : (!providerBudgetPolicyReady ? "PROVIDER_BUDGET_POLICY_UNAVAILABLE" :
       !runpodProviderConfigured ? (runpodConfiguration.blocker ?? "RUNPOD_PROVIDER_NOT_CONFIGURED") :
       runpodBlocker ?? "RUNPOD_WORKLOAD_ADMISSION_DISABLED"),
-  });
-  Object.assign(providerByRoute.get(PROVIDER_ROUTES.google_colab.id), {
-    configured: colabOAuthConfigured && await googleColabLifecycleConfigured(env),
-    connected: colabConnected,
-    admission_enabled: colabAdmissionEnabled,
-    enabled: colabLifecycleReady && colabAdmissionEnabled,
-    exact_run_cost_available: false,
-    compute_unit_balance_available_via_api: false,
-    paid_fallback_allowed: false,
-    blocker: colabLifecycleReady && colabAdmissionEnabled ? null : (!colabOAuthConfigured ? "GOOGLE_COLAB_OAUTH_NOT_CONFIGURED"
-      : !colabConnected ? "GOOGLE_COLAB_CONNECTION_REQUIRED" : !colabLifecycleReady ? "COLAB_RUN_STORAGE_NOT_CONFIGURED"
-        : "GOOGLE_COLAB_WORKLOAD_ADMISSION_DISABLED"),
   });
   for (const routeId of [PROVIDER_ROUTES.kaggle.id, PROVIDER_ROUTES.huggingface_space.id]) {
     Object.assign(providerByRoute.get(routeId), { blocker: "PROVIDER_ADAPTER_NOT_CONFIGURED" });

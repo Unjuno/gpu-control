@@ -1,5 +1,5 @@
 import { safeJson, validGatewayApprovedPlan } from "./experiment_input_contract.js";
-import { validGoogleColabApprovedPlan } from "./google_colab_plan.js";
+import { validGoogleColabApprovedPlan } from "./retired_colab_history.js";
 import { providerAdapterConfigured } from "./provider_adapter_client.js";
 import { executionOrigin } from "./execution_origin.js";
 

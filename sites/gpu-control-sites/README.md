@@ -284,7 +284,8 @@ per-run reservation, authenticated Modal adapter dispatch, trusted source
 staging, isolated GPU execution, bounded result retrieval and cleanup evidence.
 The source manifest contract is `.gpu-control/experiment.json`; the workload
 does not provide a Dockerfile or arbitrary shell command. Owner-selected
-repository execution is implemented in source for Modal GPU and Google Colab.
+repository execution is implemented in source for Modal GPU. Google Colab is
+retired from the active provider catalog and new-run operations are rejected.
 RunPod arbitrary-source execution is not implemented; fixed RunPod, Kaggle and
 Hugging Face workloads do not imply support for arbitrary repositories on
 those providers.

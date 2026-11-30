@@ -1,7 +1,7 @@
 import { prepareTrainingPlan } from "./training_prepare.js";
 import { previewTrainingPlan } from "./training_preview.js";
 import { submitTrainingPlan } from "./training_submit.js";
-import { loadApprovedTrainingPlan, persistTrainingTerminalResult, trainingPlanState } from "./training_plan_state.js";
+import { loadApprovedTrainingPlan, persistTrainingObservation, persistTrainingTerminalResult, trainingPlanState } from "./training_plan_state.js";
 import { ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { listTrainingSources, MAP_TRAINING_REPOSITORY, parseTrainingRepository, registerTrainingSource,
   resolvePublicDefaultBranchCommit, verifyGithubCommit } from "./training_source.js";
@@ -55,12 +55,24 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
   }
   if (name === "training_status" || name === "training_cancel") {
     const local = await trainingPlanState(env, owner, args.run_id, name === "training_cancel", isConfigured);
-    if (local.machine_state.state !== "dispatching") return local;
+    if (!["dispatching", "cleanup_pending", "staging", "running", "cancel_requested"].includes(local.machine_state.state)) return local;
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint);
-    const remote = await delegate(env, owner, name, {
-      run_id: args.run_id, plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan,
-    });
+    let remote;
+    try {
+      remote = await delegate(env, owner, name, {
+        run_id: args.run_id, plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan,
+      });
+    } catch (error) {
+      if (name === "training_status" && local.machine_state.state !== "dispatching") {
+        return { ...local,
+          human_summary: "保存済みのModal状態を返しました。providerへの再照合に失敗したため、同じrunの記録とcleanup状態は未変更です。",
+          machine_state: { ...local.machine_state, provider_refresh_error: "PROVIDER_STATUS_UNAVAILABLE" },
+          next_allowed_actions: ["training_status"],
+          blocking_reason: local.machine_state.state === "cleanup_pending" ? "CLEANUP_UNCONFIRMED" : "PROVIDER_STATUS_UNAVAILABLE" };
+      }
+      throw error;
+    }
     const adapterOutcomeUnknown = remote?.state === "not_found" || remote?.state === "uncertain";
     const providerState = adapterOutcomeUnknown ? "uncertain" : remote?.state;
     const terminalProviderState = ["succeeded", "failed", "cancelled"].includes(providerState);
@@ -81,10 +93,18 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     if (state === "succeeded" && Array.isArray(remote.artifacts) && remote.artifacts.length > 0) {
       nextActions.push("training_artifact");
     }
-    const persistedResult = cleanupConfirmed ? { ...remote,
-      execution_kind: local.machine_state.execution_kind || "map_training", cleanup: "confirmed" } : remote;
-    if (cleanupConfirmed && !await persistTrainingTerminalResult(env.DB, owner, args.run_id,
-      local.machine_state.plan_fingerprint, persistedResult, Math.floor(Date.now() / 1000))) {
+    const persistedResult = terminalProviderState ? { ...remote,
+      execution_kind: local.machine_state.execution_kind || "map_training",
+      ...(cleanupConfirmed ? { cleanup: "confirmed" }
+        : { cleanup_state: remote?.cleanup_state || remote?.cleanup || "unknown" }) } : remote;
+    const persisted = terminalProviderState
+      ? await persistTrainingTerminalResult(env.DB, owner, args.run_id,
+        local.machine_state.plan_fingerprint, persistedResult, Math.floor(Date.now() / 1000))
+      : ["staging", "running", "cancel_requested"].includes(state)
+        ? await persistTrainingObservation(env.DB, owner, args.run_id,
+          local.machine_state.plan_fingerprint, { ...remote, state }, Math.floor(Date.now() / 1000))
+        : true;
+    if ((cleanupConfirmed || cleanupUnconfirmed || ["staging", "running", "cancel_requested"].includes(state)) && !persisted) {
       throw new Error("TRAINING_RESULT_PERSIST_FAILED");
     }
     // Provider responses are untrusted and may contain checkpoint URLs,

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import { createTrainingPlanFixture } from "../test-support/training_plan_fixture.js";
 import { handleTrainingTool } from "./training_tools.js";
+import { listTrainingSources } from "./training_source.js";
 
 test("missing owner-training adapter journal stays uncertain and cannot resubmit", async () => {
   const runId = "a".repeat(32);
@@ -87,9 +89,11 @@ test("terminal provider execution with unconfirmed cleanup stays pending and can
   const { sqlite: db, DB } = createTrainingPlanFixture({ runId, fingerprint,
     plan: { execution_kind: "map_training" }, expiresAt: Math.floor(Date.now() / 1000) + 300 });
   try {
-    const result = { state: "succeeded", cleanup_state: "unknown", gpu_used: true,
+    const artifactId = createHash("sha256").update("artifacts/model.zip").digest("hex");
+    const result = { state: "succeeded", cleanup_state: "unknown", gpu_used: true, steps: 100,
       checkpoint: { filename: "step-000000100-abcdef12.pt", size_bytes: 2048, sha256: "e".repeat(64) },
-      artifacts: [{ artifact_id: "f".repeat(64), path: "artifacts/model.zip", size_bytes: 20, sha256: "d".repeat(64) }] };
+      artifacts: [{ artifact_id: artifactId,
+        path: "artifacts/model.zip", size_bytes: 20, sha256: "d".repeat(64) }] };
     const response = await handleTrainingTool("training_status", { run_id: runId }, {
       env: { DB }, owner: "owner", isConfigured: () => true,
       delegate: async (_env, _owner, name) => {
@@ -107,17 +111,30 @@ test("terminal provider execution with unconfirmed cleanup stays pending and can
     assert.equal(Object.hasOwn(response.machine_state, "checkpoint_download"), false);
     assert.equal(Object.hasOwn(response.machine_state, "artifacts"), false);
     assert.equal(Object.hasOwn(response.machine_state, "output"), false);
-    const stored = db.prepare("SELECT provider_result_json,cleanup_confirmed_at FROM training_plans WHERE id=?")
+    const stored = db.prepare("SELECT provider_result_json,provider_observation_json,cleanup_confirmed_at FROM training_plans WHERE id=?")
       .get(runId);
     assert.equal(stored.provider_result_json, null);
+    assert.deepEqual(JSON.parse(stored.provider_observation_json), { ...result,
+      execution_kind: "map_training", cleanup_state: "unknown" });
     assert.equal(stored.cleanup_confirmed_at, null);
+    const listed = await listTrainingSources(DB, "owner", {});
+    assert.equal(listed.machine_state.runs[0].state, "cleanup_pending");
+    assert.equal(listed.machine_state.runs[0].execution_state, "succeeded");
+    assert.equal(listed.machine_state.runs[0].cleanup_state, "unknown");
+    const afterWorkerRestart = await handleTrainingTool("training_status", { run_id: runId }, {
+      env: { DB }, owner: "owner", isConfigured: () => true,
+      delegate: async () => { throw new Error("adapter unavailable"); },
+    });
+    assert.equal(afterWorkerRestart.machine_state.state, "cleanup_pending");
+    assert.equal(afterWorkerRestart.machine_state.execution_state, "succeeded");
+    assert.equal(afterWorkerRestart.machine_state.cleanup_state, "unknown");
     await assert.rejects(() => handleTrainingTool("training_checkpoint", {
       run_id: runId, offset: 0, max_bytes: 1024,
     }, { env: { DB }, owner: "owner", delegate: async () => {
       throw new Error("checkpoint must not be delegated before cleanup confirmation");
     } }), { message: "RESULT_NOT_READY" });
     await assert.rejects(() => handleTrainingTool("training_artifact", {
-      run_id: runId, artifact_id: "f".repeat(64), path: "artifacts/model.zip", offset: 0, max_bytes: 1024,
+      run_id: runId, artifact_id: artifactId, path: "artifacts/model.zip", offset: 0, max_bytes: 1024,
     }, { env: { DB }, owner: "owner", delegate: async () => {
       throw new Error("artifact must not be delegated before cleanup confirmation");
     } }), { message: "RESULT_NOT_READY" });

@@ -1,9 +1,8 @@
 import { readDelegatedPlan as delegatedPlan, persistProviderAdapterObservation,
   publicProviderAdapterResponse } from "./provider_adapter_run_store.js";
 import { WORKLOADS } from "./workload_registry.js";
-import { GOOGLE_COLAB_WORKLOAD } from "./google_colab_plan.js";
-import { googleColabRunTool } from "./google_colab_lifecycle.js";
-import { readGoogleColabArtifact } from "./google_colab_artifacts.js";
+import { GOOGLE_COLAB_WORKLOAD } from "./retired_colab_history.js";
+import { readRetiredColabArtifact } from "./retired_colab_artifacts.js";
 import { callProviderAdapterTool } from "./provider_adapter_client.js";
 import { PROVIDER_ARTIFACT_ID, providerArtifactPath } from "./provider_artifact_contract.js";
 import { markModalGpuLeaseCancelPending, releaseCleanModalGpuLease } from "./modal_gpu_active_lease.js";
@@ -25,8 +24,8 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
     .bind(args.run_id, owner).first();
   if (nativeRunpodRun) return null;
   if (plan.workload === GOOGLE_COLAB_WORKLOAD) {
-    if (name === "experiment_artifact") return readGoogleColabArtifact(env, owner, args);
-    return googleColabRunTool(env, owner, name, args.run_id);
+    if (name === "experiment_artifact") return readRetiredColabArtifact(env, owner, args);
+    return readRetiredColabRun(plan, name);
   }
   if (plan.cancelled_at && plan.state === "prepared") {
     return { schema_version: 2, status: "ok", human_summary: "Prepared provider plan was cancelled before submission; no provider resource was created.",
@@ -134,4 +133,34 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
     await releaseCleanModalGpuLease(env, { runId: args.run_id, fingerprint: plan.fingerprint });
   }
   return publicProviderAdapterResponse(response);
+}
+
+/** Historical Colab runs are served from the owner-scoped D1/R2 ledger only. */
+function readRetiredColabRun(plan, name) {
+  const now = Math.floor(Date.now() / 1000);
+  const state = plan.cancelled_at && plan.state === "prepared" ? "cancelled"
+    : plan.state === "prepared" && plan.expires_at <= now ? "expired"
+      : plan.state === "prepared" ? "prepared" : plan.provider_state || "uncertain";
+  let saved = null;
+  try { saved = JSON.parse(plan.provider_response_json); } catch {}
+  const savedMachine = saved?.machine_state && typeof saved.machine_state === "object" ? saved.machine_state : {};
+  const cleanup = savedMachine.cleanup_state || savedMachine.cleanup || "unknown";
+  const result = savedMachine.result || saved?.result || null;
+  if (name === "experiment_cancel") return { schema_version: 2, status: "blocked",
+    human_summary: "この保存済みColab runは廃止済みproviderです。Google側の資源を操作せず、所有者がGoogle Colabで状態を確認してください。",
+    machine_state: { run_id: plan.id, state, provider: "google_colab", cleanup_state: cleanup },
+    next_allowed_actions: ["experiment_status"], blocking_reason: "PROVIDER_RETIRED" };
+  if (name === "experiment_result" && (cleanup !== "confirmed" || !result)) return {
+    schema_version: 2, status: "blocked", human_summary: "保存済み結果またはcleanup確認がありません。Colabへは接続せず、同じrunの保存記録だけを参照しています。",
+    machine_state: { run_id: plan.id, state, provider: "google_colab", cleanup_state: cleanup,
+      result_available: Boolean(result) }, next_allowed_actions: ["experiment_status"],
+    blocking_reason: cleanup === "confirmed" ? "RESULT_NOT_READY" : "CLEANUP_UNCONFIRMED" };
+  const machine = { run_id: plan.id, state, provider: "google_colab", workload: plan.workload,
+    cleanup_state: state === "prepared" || state === "expired" || state === "cancelled" && !plan.submit_attempted_at
+      ? "not_required" : cleanup,
+    result_available: Boolean(result), ...(name === "experiment_result" ? { result } : {}) };
+  return { schema_version: 2, status: state === "uncertain" ? "pending" : "ok",
+    human_summary: "廃止済みColab runの保存済み状態を読み取りました。Google providerへの接続やresource操作は行っていません。",
+    machine_state: machine, next_allowed_actions: state === "prepared" ? [] : [],
+    blocking_reason: state === "uncertain" ? "PROVIDER_RETIRED_STATE_UNVERIFIABLE" : null };
 }

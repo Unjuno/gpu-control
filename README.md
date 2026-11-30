@@ -19,13 +19,14 @@ objective
 
 ## Current status
 
-**Current source and hosted release status must be read separately.** This
-checkout is on the PR #70 candidate branch, which is open and blocked on
-required review. The owner-selected GitHub repository to
-Modal GPU lane is implemented in this source candidate, but its admission is
-off under `policies/repository-state.yaml` and it is not accepted as a live
-ChatGPT capability. Historical fixed-workload GPU acceptances below apply to
-their recorded source/deployment revisions only. See the
+**Current source and hosted release status must be read separately.** PR #72
+is the current open source stack; its exact head and base are recorded in
+`docs/STATUS.md`. The owner-selected GitHub repository to Modal GPU lane is
+implemented in source, but its admission is off under
+`policies/repository-state.yaml` and it is not accepted as a live ChatGPT
+capability. The current Colab retirement is a local draft candidate and is not
+deployed. Historical fixed-workload GPU acceptances below apply to their
+recorded source/deployment revisions only. See the
 [architecture map](docs/architecture/repository-map.md) and
 [refactoring backlog](docs/architecture/refactoring-backlog.md).
 
@@ -87,8 +88,8 @@ complete.
 See [docs/architecture/README.md](docs/architecture/README.md) for source
 ownership, current boundaries and ordered architecture work. See
 [docs/CHATGPT_SETUP.md](docs/CHATGPT_SETUP.md) for the ChatGPT integration,
-[docs/GOOGLE_COLAB_CLI.md](docs/GOOGLE_COLAB_CLI.md) for Colab CLI vs.
-GPU Control and CI usage,
+[docs/GOOGLE_COLAB_CLI.md](docs/GOOGLE_COLAB_CLI.md) for the retired Colab
+provider notice,
 [docs/RELEASE_MATRIX.md](docs/RELEASE_MATRIX.md) for current acceptance gates,
 [docs/STATUS.md](docs/STATUS.md) for current capability blockers, and
 [docs/SITES_MODAL_RUNPOD_DELIVERY.md](docs/SITES_MODAL_RUNPOD_DELIVERY.md) for
