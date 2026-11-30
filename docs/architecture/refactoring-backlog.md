@@ -52,6 +52,10 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A146 — Separate RunPod candidate authorization tests:** implemented.
+  The candidate lease and persisted-authorization tests now have a dedicated
+  module and Gateway CI selection; both original test ASTs are unchanged.
+  ADR 0069 records the test ownership boundary.
 - **A145 — Clarify provider capability authorities:** documentation decision
   recorded in ADR 0068. The catalog, mutable D1 budget, runtime readiness and
   Python price/quota evidence have separate owners and feed distinct contracts.
@@ -1196,7 +1200,9 @@ acceptance.
   suite and added a CI guard against recurrence. A94 separated Gateway
   experiment capability, admission, lifecycle and provider-cleanup contracts;
   A95 separated PostgreSQL lifecycle contracts and added a dedicated DB job.
-  Other Gateway store/worker test decomposition remains open; preserve runtime
+  A146 split RunPod candidate lease/authorization checks from the provider
+  cleanup integration module and kept the new module in Gateway CI. Other
+  Gateway store/worker test decomposition remains open; preserve runtime
   contracts and split only along a useful test owner.
 - **Work:** partition tests by domain and lifecycle; extract only stable test
   builders. Preserve explicit failure cases and avoid generic fixture engines.

@@ -19,6 +19,9 @@ conversations a reliable front end for external compute.
 - [ADR 0068](decisions/0068-provider-capability-read-model.md): compose the
   agent-facing provider capability from distinct catalog, budget, readiness
   and pricing-evidence authorities.
+- [ADR 0069](decisions/0069-runpod-candidate-authorization-test-boundary.md):
+  keep RunPod candidate lease/authorization contracts separate from provider
+  cleanup integration tests.
 - [ADR 0001](decisions/0001-agent-centered-experiment-lifecycle.md): the
   proposed product and control-plane boundary for agent-operated experiments.
 - [ADR 0002](decisions/0002-run-state-authority.md): which system owns each

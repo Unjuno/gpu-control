@@ -129,6 +129,15 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+**2026-11-30 — A146: isolate RunPod candidate authorization tests.** Moved
+the two RunPod candidate worker tests out of
+`test_experiment_api_provider_cleanup.py` into
+`test_experiment_api_runpod_authorization.py`. Their ASTs are unchanged and
+the new module is selected by Gateway CI. The original module now contains
+only free-candidate result/cleanup and provider-lease cleanup/recovery cases.
+Focused tests pass 8/8 including the test-module contract guard; both modules
+compile and `git diff --check` passes. Exact-head CI is required after push.
+
 **2026-11-30 — A145: clarify provider capability authorities.** Corrected the
 malformed A5 backlog entry and replaced its overly broad “one contract” framing
 with an evidence-backed boundary: the generated catalog owns stable
