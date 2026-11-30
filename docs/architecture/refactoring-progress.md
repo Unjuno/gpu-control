@@ -12,8 +12,9 @@ Validation: focused RunPod pricing and package-boundary tests pass; the full
 Python suite passes (725 passed, 1 skipped); core graph is acyclic at 53
 modules and 199 explicit edges; `git diff --check` passes. No provider,
 credential, budget, admission, deployment, or experiment changed. Source
-`65cc8c445b6cd6962a0485389f43a442d237a04e` is pushed to PR #72; exact-head
-checks are pending. See ADR 0100.
+`65cc8c445b6cd6962a0485389f43a442d237a04e` is pushed to PR #72 and passes
+exact-head CI `46462120917`, provider/Gateway `46462120845`, and Project bridge
+`46462120855`. See ADR 0100.
 
 # 2026-12-01 — A216: restore one current release-status authority in MCP docs
 

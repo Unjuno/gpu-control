@@ -6,7 +6,9 @@
   targets `main`, and is unmerged. Its latest architecture source batch is
   A217, which gives RunPod catalog offer parsing one owner while preserving the
   distinct GPU-wide and exact-datacenter availability policies. Local
-  verification passes (725 passed, 1 skipped); exact-head checks are pending.
+  verification passes (725 passed, 1 skipped), and source-head CI
+  `46462120917`, provider/Gateway `46462120845`, and Project bridge
+  `46462120855` pass.
   A216 is documentation-only and corrects merged-source versus hosted-release
   wording. A215 consolidates v1/v2 normalized inventory probes while retaining
   compatibility aliases and rejecting incomplete inventory. Its exact-head
