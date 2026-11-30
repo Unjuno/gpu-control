@@ -2,13 +2,18 @@
 
 ## Current source and release status — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at A221 commit
-  `bab6278be979f15dd939bc59698b0f7b7c4b9e4a`. It centralizes RunPod account
-  lease orchestration in `RunPodAccountLeaseCoordinator`. Local Python suite:
-  729 passed, 1 skipped, 5 subtests; all nine exact-head checks pass: CI
-  `46471352183`, Gateway `46471352164`, and Project bridge `46471352178`. No
-  runtime deployment or provider experiment was performed. See [A221 progress](architecture/refactoring-progress.md)
-  and [ADR 0104](architecture/decisions/0104-gateway-runpod-account-lease-coordinator.md).
+- **Latest source candidate:** PR #72 is open at A222 commit
+  `fa43faba5431a7cb3472282849d6e8c4be721c85`. It moves Gateway artifact
+  validation, persistence, TTL, and prune lifecycle into
+  `WorkerArtifactLifecycle`. Local Python suite: 730 passed, 1 skipped, 5
+  subtests; all nine exact-head checks pass: CI `46472618723`, Gateway
+  `46472618823`, and Project bridge `46472618839`. No runtime deployment or
+  provider experiment was performed. See [A222 progress](architecture/refactoring-progress.md)
+  and [ADR 0105](architecture/decisions/0105-gateway-worker-artifact-lifecycle.md).
+- A221 `bab6278b` centralized RunPod account lease orchestration. Its local
+  suite passed (729 passed, 1 skipped, 5 subtests) and all exact-head checks
+  passed: CI `46471352183`, Gateway `46471352164`, and Project bridge
+  `46471352178`. See [ADR 0104](architecture/decisions/0104-gateway-runpod-account-lease-coordinator.md).
 - A220 `9e13003e` moved provider evidence polling and signing out of Worker;
   its local suite passed (728 passed, 1 skipped, 5 subtests) and all exact-head
   checks passed: CI `46469775759`, Gateway `46469775622`, and Project bridge

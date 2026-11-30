@@ -1,3 +1,22 @@
+# 2026-12-01 — A222: give Gateway Worker artifacts one lifecycle owner
+
+Moved result artifact shape/size validation, private artifact persistence,
+TTL assignment, and periodic expired/orphan pruning into
+`WorkerArtifactLifecycle`. Worker scheduling calls `prune_due`; recovery calls
+`persist_result_artifacts`. `Worker` no longer imports artifact storage code.
+The underlying `ArtifactStore` remains the filesystem boundary, while the new
+module owns its Gateway lifecycle integration. Added a cadence test and an AST
+boundary test.
+
+Validation: full Python suite passed (730 passed, 1 skipped, 5 subtests); the
+focused artifact, recovery, lifecycle, and package-boundary suite passed (47
+passed, 1 skipped); Gateway graph is acyclic at 46 modules and 128 explicit
+runtime edges; `git diff --check` passes. Source
+`fa43faba5431a7cb3472282849d6e8c4be721c85` is pushed to PR #72; exact-head CI,
+Provider/Gateway, and Project bridge checks all pass: CI `46472618723`,
+Gateway `46472618823`, and Project bridge `46472618839`. No provider,
+credential, budget, admission, deployment, or experiment changed. See ADR 0105.
+
 # 2026-12-01 — A221: give RunPod account leases one coordinator
 
 Moved RunPod account lease preparation/reservation, claim-bound reads, ordinary

@@ -52,6 +52,14 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A222 — Give Gateway Worker artifacts one lifecycle owner:** centralize
+  result payload validation, private persistence, TTL, and periodic prune
+  behind `WorkerArtifactLifecycle`, with `ArtifactStore` remaining the storage
+  authority. Full Python suite passed (730 passed, 1 skipped); focused artifact,
+  recovery, and boundary suite passed (47 passed, 1 skipped); graph is acyclic
+  at 46 modules and 128 edges. Source `fa43faba` is pushed to PR #72; CI
+  `46472618723`, Gateway `46472618823`, and Project bridge `46472618839` all
+  pass. See ADR 0105.
 - **A221 — Give Gateway RunPod account leases one coordinator:** reservation,
   claim-bound load, lease transitions, provider-resource activation, and
   cleanup-context validation now have one provider-specific orchestration
