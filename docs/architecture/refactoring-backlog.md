@@ -135,6 +135,11 @@ acceptance.
   `MAP_IMAGE_SOURCE_SHA`, including the build-baked value. The app compares that
   checked identity with its source-bound plan, and the Modal AST contract guards
   against a duplicate direct reader.
+- **A113 — Guard Modal provider credential reader locations:** implemented for
+  the declared adapter credentials. The shared AST owner registry now covers
+  adapter signing, Kaggle, Hugging Face, and RunPod secrets with exact module
+  paths; the Kaggle token's route-readiness and subprocess-projection readers
+  remain an explicit two-reader contract.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

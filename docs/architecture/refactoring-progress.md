@@ -5,6 +5,26 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A113: guard Modal provider credential reader locations
+
+**Finding:** credential stages and their different consumers were documented,
+but the executable `SETTING_OWNERS` contract covered only MAP and owner-selected
+profile settings. Provider-adapter signing, Hugging Face, RunPod, and Kaggle
+credential reads could move or gain an unreviewed duplicate without failing
+that guard.
+
+**Change:** expanded the shared owner map to selected provider credentials and
+recorded exact module paths. The Kaggle token intentionally has two readers:
+adapter route-availability construction and subprocess credential projection.
+All other declared provider secrets have one reader. Updated the configuration
+inventory and ADR 0038.
+
+**Validation:** the exact Modal CI selection passes locally (27 tests),
+including the expanded reader-path contract. Exact-head CI is pending. The
+credential and profile tests are offline; no secret values or hosted settings
+were read. No provider call, admission/budget change, deployment, or experiment
+was performed.
+
 # 2026-11-30 — A112: give the baked MAP image source identity one parser
 
 **Finding:** `map_training_app.py` directly read and compared the Docker-baked

@@ -23,11 +23,13 @@ credentials, account evidence, or generated secret material. Missing optional
 provider settings make their route unavailable; admission gates require the
 literal string `true` and therefore fail closed when absent or malformed.
 The Modal Python `SETTING_OWNERS` registry in
-`modal/test_configuration_ownership.py` is the single test-time authority for
-the MAP fixed-profile/security settings and owner-selected profile/admission
-settings. The parser completeness test and the adapter packaging test both
-consume this registry: one requires every declared setting to have exactly one
-reader, while the other rejects direct adapter reads outside the domain owner.
+`modal/test_configuration_ownership.py` is the test-time authority for the MAP
+fixed-profile/security settings, owner-selected profile/admission settings,
+and selected provider credentials. It records exact relative module paths and
+permits the Kaggle token's two documented readers: adapter route-availability
+construction and the separate isolated-subprocess projection. The ownership
+test rejects unlisted readers and missing owners; the adapter packaging test
+continues to reject MAP/owner-profile direct reads outside their domain owner.
 The MAP profile and security settings belong to
 `modal/map_training_configuration.py`; owner-selected profile settings belong
 to `modal/custom_training_plan.py`. `MAP_IMAGE_SOURCE_SHA` remains a distinct
