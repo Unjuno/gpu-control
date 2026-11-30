@@ -4,17 +4,16 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. Immediately before this status/documentation
-  refresh, GitHub reported head `93628494985e0591d6b0f00739409356b8525d8d`,
-  with merge state `BLOCKED` and review decision `REVIEW_REQUIRED`. A105 remains
-  the latest runtime source batch; A107/A108 add executable Gateway
-  configuration-owner guards and inventory updates. A109 maps source-level
-  platform resource references without claiming hosted state. All nine
-  exact-head checks pass at `9362849`, including Python 3.11–3.13, Sites
+  refresh, GitHub reported head `2076da0fc008713200f40442d959bdcffa18944f`,
+  with merge state `BLOCKED` and review decision `REVIEW_REQUIRED`. A110 is the
+  latest runtime source batch: it consolidates direct RunPod HTTP transport
+  handling. A107/A108 add executable Gateway configuration-owner guards; A109
+  maps source-level platform resources without claiming hosted state. All nine
+  exact-head checks pass at `2076da0`, including Python 3.11–3.13, Sites
   Worker/D1, Gateway API, Gateway PostgreSQL, Project bridge, and
-  trusted-container jobs. The latest runtime source head remains `76a0696`.
-  GitHub shows no submitted PR reviews.
-  The existing Codex Review Summary applies to older commit `a8681b1`, not the
-  current head. Detailed architecture evidence lives in
+  trusted-container jobs. GitHub shows no submitted PR reviews. The existing
+  Codex Review Summary applies to older commit `a8681b1`, not the current head.
+  Detailed architecture evidence lives in
   [`refactoring-progress.md`](architecture/refactoring-progress.md).
 - **Validation:** A87 passes the Sites suite (267/267), the acyclic/reachable
   92-module Worker graph, Worker build, artifact validation, and all three
@@ -40,8 +39,8 @@
   pass at `76a0696`. A106's source-only provider environment inventory was
   cross-checked against current workload sources and documentation; no hosted
   provider settings were read. A107/A108's focused Gateway configuration
-  ownership suite passes 6/6 locally. All nine checks passed at A108 code head
-  `70caedb` and at the A109 documentation-only parent `9362849`.
+  ownership suite passes 6/6 locally. A110's RunPod provider suite passes
+  13/13 locally; all nine exact-head CI checks pass at `2076da0`.
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no
@@ -61,10 +60,10 @@
   these release conditions.
 - **Scope of these batches and this refresh:** A107/A108 changed Gateway
   architecture tests and ownership records; A109 added a source-level
-  platform-resource inventory. No provider health/prepare/submit, credential or
-  budget/admission change, hosted database mutation, or deployment occurred.
-  This accompanying status refresh is documentation-only and leaves runtime
-  behavior unchanged.
+  platform-resource inventory; A110 only consolidated the local HTTP handling
+  code for direct RunPod calls. No provider API was called, and no health,
+  prepare, submit, credentials, budget/admission, hosted database, or deployment
+  state changed. This accompanying status refresh is documentation-only.
 
 The dated checkpoints below are retained as historical evidence. Their PR,
 deployment, account, provider and billing observations are snapshots, not
