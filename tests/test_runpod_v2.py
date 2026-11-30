@@ -255,6 +255,7 @@ def test_created_pod_must_confirm_exact_network_volume_mount() -> None:
         dict(pod, mounts={"network": [{"volumeId": "volume-123", "path": "/wrong"}]}),
         dict(pod, dataCenterId="US-IL-1"),
         dict(pod, cloud="COMMUNITY"),
+        dict(pod, mounts=[]),
         {key: value for key, value in pod.items() if key != "mounts"},
     ]
     for response in invalid:

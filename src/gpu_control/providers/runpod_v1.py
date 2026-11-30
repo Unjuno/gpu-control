@@ -10,6 +10,7 @@ from ..execution import ApprovedExecutionPlan, ExecutionGateError
 from ..human_authorization import LiveExecutionPermit
 from ..http_security import open_no_redirect, read_bounded
 from ..json_object import JsonObjectError, load_json_value
+from ..object_contracts import require_mapping
 from ..pricing import parse_positive_decimal
 from .runpod_network_volume import RunPodNetworkVolumeEvidence
 from .runpod_live_gate import require_runpod_live_allocation_enabled, validate_runpod_create_authorization
@@ -22,12 +23,6 @@ RUNPOD_V1_BASE_URL = "https://rest.runpod.io/v1"
 _ALLOWED_CLOUDS = {"SECURE", "COMMUNITY"}
 _V1_STATUSES = {"RUNNING", "EXITED", "TERMINATED"}
 _MAX_API_RESPONSE_BYTES = 2 * 1024 * 1024
-
-
-def _require_mapping(value: object, label: str) -> Mapping[str, Any]:
-    if not isinstance(value, Mapping):
-        raise RunPodError(f"{label} must be a JSON object")
-    return value
 
 
 def build_create_pod_payload_v1(
@@ -96,12 +91,12 @@ def normalize_v1_pod(
 ) -> dict[str, object]:
     """Normalize the current REST v1 Pod schema to gpu-control's canonical view."""
 
-    pod = _require_mapping(payload, "RunPod REST v1 Pod")
+    pod = require_mapping(payload, "RunPod REST v1 Pod", error_type=RunPodError)
     pod_id = pod.get("id")
     name = pod.get("name")
     image = pod.get("image")
     status = pod.get("desiredStatus")
-    gpu = _require_mapping(pod.get("gpu"), "RunPod REST v1 Pod gpu")
+    gpu = require_mapping(pod.get("gpu"), "RunPod REST v1 Pod gpu", error_type=RunPodError)
     cost = parse_positive_decimal(
         pod.get("costPerHr"),
         "RunPod REST v1 Pod costPerHr",
@@ -127,7 +122,7 @@ def normalize_v1_pod(
     cloud: str | None = None
     data_center_id: str | None = None
     if machine is not None:
-        machine_map = _require_mapping(machine, "RunPod REST v1 Pod machine")
+        machine_map = require_mapping(machine, "RunPod REST v1 Pod machine", error_type=RunPodError)
         secure = machine_map.get("secureCloud")
         if not isinstance(secure, bool):
             raise RunPodError("RunPod REST v1 Pod machine.secureCloud must be a boolean")
@@ -143,7 +138,7 @@ def normalize_v1_pod(
     volume_id: str | None = None
     volume_data_center: str | None = None
     if pod.get("networkVolume") is not None:
-        volume = _require_mapping(pod.get("networkVolume"), "RunPod REST v1 Pod networkVolume")
+        volume = require_mapping(pod.get("networkVolume"), "RunPod REST v1 Pod networkVolume", error_type=RunPodError)
         raw_volume_id = volume.get("id")
         raw_volume_dc = volume.get("dataCenterId")
         if not isinstance(raw_volume_id, str) or not raw_volume_id.strip():
@@ -195,7 +190,7 @@ def normalize_v1_inventory(payload: object) -> dict[str, list[dict[str, str]]]:
     pods: list[dict[str, str]] = []
     seen_ids: set[str] = set()
     for entry in payload:
-        pod = _require_mapping(entry, "RunPod REST v1 List Pods entry")
+        pod = require_mapping(entry, "RunPod REST v1 List Pods entry", error_type=RunPodError)
         pod_id = pod.get("id")
         name = pod.get("name")
         status = pod.get("desiredStatus")
@@ -343,7 +338,7 @@ class RunPodV1HttpClient:
             plan=plan,
             live_permit=live_permit,
         )
-        raw = _require_mapping(result, "RunPod REST v1 create response")
+        raw = require_mapping(result, "RunPod REST v1 create response", error_type=RunPodError)
         normalized = normalize_v1_pod(
             raw,
             require_machine=True,
@@ -361,7 +356,7 @@ class RunPodV1HttpClient:
         encoded = encode_runpod_pod_id(pod_id, invalid_value=RunPodError)
         query = urlencode({"includeMachine": "true", "includeNetworkVolume": "true"})
         result = self._request("GET", f"/pods/{encoded}?{query}", expected_status=200)
-        raw = _require_mapping(result, "RunPod REST v1 get response")
+        raw = require_mapping(result, "RunPod REST v1 get response", error_type=RunPodError)
         return normalize_v1_pod(
             raw,
             require_machine=True,

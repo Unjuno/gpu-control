@@ -265,6 +265,33 @@ def test_runpod_error_consumers_do_not_import_versioned_exception() -> None:
     )
 
 
+def test_runpod_v1_and_v2_use_one_mapping_shape_validator() -> None:
+    for name in ("runpod_v1.py", "runpod_v2.py"):
+        path = CORE_PACKAGE / "providers" / name
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        local_validators = [
+            node.name for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == "_require_mapping"
+        ]
+        imports_shared_validator = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "object_contracts"
+            and any(alias.name == "require_mapping" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        calls_shared_validator = any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "require_mapping"
+            for node in ast.walk(tree)
+        )
+        assert not local_validators and imports_shared_validator and calls_shared_validator, (
+            f"{name} must use object_contracts.require_mapping and preserve its "
+            "RunPodError at the provider boundary"
+        )
+
+
 def test_shared_runpod_lifecycle_does_not_import_a_concrete_versioned_client() -> None:
     shared_adapter = CORE_PACKAGE / "providers" / "runpod_adapter.py"
     tree = ast.parse(shared_adapter.read_text(encoding="utf-8"), filename=str(shared_adapter))

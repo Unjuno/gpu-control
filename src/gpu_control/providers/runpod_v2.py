@@ -10,6 +10,7 @@ from urllib.request import Request
 from ..execution import ApprovedExecutionPlan, ExecutionGateError
 from ..human_authorization import LiveExecutionPermit
 from ..http_security import open_no_redirect, read_bounded
+from ..object_contracts import require_mapping
 from ..pricing import parse_positive_decimal
 from ..json_object import JsonObjectError, load_json_object
 from .runpod_live_gate import require_runpod_live_allocation_enabled, validate_runpod_create_authorization
@@ -77,12 +78,6 @@ def build_create_pod_payload(
     return payload
 
 
-def _require_mapping(payload: object, label: str) -> Mapping[str, Any]:
-    if not isinstance(payload, Mapping):
-        raise RunPodError(f"{label} must be a JSON object")
-    return payload
-
-
 def validate_created_pod(
     plan: ApprovedExecutionPlan,
     image: PublishedImageEvidence,
@@ -109,18 +104,18 @@ def validate_created_pod(
             raise RunPodError("RunPod Network Volume result transport requires SECURE cloud")
         if pod.get("dataCenterId") != expected_network_volume.data_center_id:
             raise RunPodError("RunPod Pod datacenter does not match the trusted network volume")
-        mounts = _require_mapping(pod.get("mounts"), "RunPod Pod mounts")
+        mounts = require_mapping(pod.get("mounts"), "RunPod Pod mounts", error_type=RunPodError)
         if "persistent" in mounts or "global" in mounts:
             raise RunPodError("RunPod Pod has conflicting storage mounts for the network volume")
         network_mounts = mounts.get("network")
         if not isinstance(network_mounts, list) or len(network_mounts) != 1:
             raise RunPodError("RunPod Pod network volume mount is missing or ambiguous")
-        network_mount = _require_mapping(network_mounts[0], "RunPod Pod network volume mount")
+        network_mount = require_mapping(network_mounts[0], "RunPod Pod network volume mount", error_type=RunPodError)
         if network_mount.get("volumeId") != expected_network_volume.network_volume_id:
             raise RunPodError("RunPod Pod network volume id does not match trusted evidence")
         if network_mount.get("path") != expected_network_volume.mount_path:
             raise RunPodError("RunPod Pod network volume mount path does not match trusted evidence")
-    gpu = _require_mapping(pod.get("gpu"), "RunPod create response gpu")
+    gpu = require_mapping(pod.get("gpu"), "RunPod create response gpu", error_type=RunPodError)
     if gpu.get("id") != plan.provider_resource_id or gpu.get("count") != plan.gpu_count:
         raise RunPodError("RunPod create response GPU identity does not match approved plan")
     hourly_cost = parse_positive_decimal(
@@ -303,8 +298,7 @@ class RunPodV2HttpClient:
             if len(raw_pods) > remaining:
                 raise RunPodError("RunPod List Pods page exceeds requested bound")
             for pod in raw_pods:
-                if not isinstance(pod, Mapping):
-                    raise RunPodError("RunPod List Pods entry must be a JSON object")
+                pod = require_mapping(pod, "RunPod List Pods entry", error_type=RunPodError)
                 pod_id = pod.get("id")
                 if not isinstance(pod_id, str) or not pod_id.strip() or pod_id != pod_id.strip():
                     raise RunPodError("RunPod List Pods id is invalid")
