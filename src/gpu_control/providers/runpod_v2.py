@@ -18,6 +18,7 @@ from ..pricing import parse_positive_decimal
 from ..json_object import JsonObjectError, load_json_object
 from ..lifecycle import JobState
 from .runpod_live_gate import require_runpod_live_allocation_enabled, validate_runpod_create_authorization
+from .runpod_pod_id import encode_runpod_pod_id
 from ..hex import (
     LOWERCASE_SHA256_FRAGMENT,
     LOWERCASE_SHA256_PATTERN,
@@ -465,13 +466,13 @@ class RunPodV2HttpClient:
         return result
 
     def get_pod(self, pod_id: str) -> dict[str, Any]:
-        encoded = self._pod_id(pod_id)
+        encoded = encode_runpod_pod_id(pod_id, invalid_value=RunPodV2Error)
         result = self._request("GET", f"/pods/{encoded}", expected_status=200)
         assert result is not None
         return result
 
     def terminate_pod(self, pod_id: str) -> None:
-        encoded = self._pod_id(pod_id)
+        encoded = encode_runpod_pod_id(pod_id, invalid_value=RunPodV2Error)
         self._request("DELETE", f"/pods/{encoded}", expected_status=204)
 
     def transition_pod(self, pod_id: str, action: str) -> dict[str, Any] | None:
@@ -481,7 +482,7 @@ class RunPodV2HttpClient:
             raise RunPodV2Error(
                 "RunPod start/restart is disabled until an authorized owned-Pod lifecycle path exists"
             )
-        encoded = self._pod_id(pod_id)
+        encoded = encode_runpod_pod_id(pod_id, invalid_value=RunPodV2Error)
         expected_status = 204 if action == "terminate" else 200
         return self._request(
             "POST",
@@ -489,11 +490,3 @@ class RunPodV2HttpClient:
             expected_status=expected_status,
             body={"action": action},
         )
-
-    @staticmethod
-    def _pod_id(value: str) -> str:
-        if not isinstance(value, str) or not value.strip():
-            raise RunPodV2Error("RunPod pod id is required")
-        if value != value.strip() or any(character.isspace() for character in value):
-            raise RunPodV2Error("RunPod pod id must not contain whitespace")
-        return quote(value, safe="")
