@@ -9002,3 +9002,20 @@ package graph. The first full-suite attempt omitted the Gateway CI `PYTHONPATH`
 and failed collection for two provider-runtime imports; rerunning with the
 workflow's configured import paths passed. No provider calls, credentials,
 budgets, admission, deployment, or experiment state changed. See ADR 0127.
+
+# 2026-12-01 — A245: give run-intent and provider-lease matching one owner
+
+Extracted the repeated persisted binding checks into
+`provider_account_lease_binding.py`. The helper verifies shared provider,
+account, run, owner, plan, authorization, attempt, phase, challenge digest,
+lease state and (when supplied) lease-token fields. Lease reads, fenced
+transitions, provider-cleanup completion, and pre-submission abort now call
+that same verifier. SQL row-lock order and the distinct cleanup/abort
+conditions remain in their transaction owners. Added a field-drift regression
+test against the pure contract. `provider_account_lease_store.py` is 683 lines,
+down from 741 before A244-A245; the two binding contracts are 74 and 70 lines.
+
+Validation: focused lease/intention tests pass (12); full Gateway suite passes
+(606 passed, 26 skipped); package-boundary/acyclic-import checks pass (29);
+compileall and `git diff --check` pass. No provider calls, credentials,
+budgets, admission, deployment, or experiment state changed. See ADR 0128.

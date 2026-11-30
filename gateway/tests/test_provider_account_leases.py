@@ -5,11 +5,94 @@ from uuid import uuid4
 
 from sqlalchemy import select
 
+from gpu_gateway.provider_account_lease_binding import (
+    ProviderLeaseIdentity,
+    submission_intent_matches_lease,
+)
+from gpu_gateway.provider_challenge import bind_provider_challenge
 from gpu_gateway.provider_account_lease_store import ProviderAccountLeaseStore
 from gpu_gateway.migrations import (
     SCHEMA_VERSION, migration_status, provider_account_leases,
 )
 from gpu_gateway.store import Store
+
+
+def test_submission_intent_binding_rejects_identity_and_state_drift():
+    identity = ProviderLeaseIdentity(
+        provider="runpod", account_scope="a" * 64, run_id="b" * 32,
+        owner="owner-a", plan_fingerprint="c" * 64,
+        core_plan_fingerprint="d" * 64, authorization_id="auth-1",
+    )
+    challenge = {"template_id": "template-a", "name": "gpu-control-test"}
+    binding = bind_provider_challenge(challenge)
+    assert binding is not None
+    intent = {
+        "provider": identity.provider,
+        "account_scope": identity.account_scope,
+        "run_id": identity.run_id,
+        "owner": identity.owner,
+        "plan_fingerprint": identity.plan_fingerprint,
+        "core_plan_fingerprint": identity.core_plan_fingerprint,
+        "authorization_id": identity.authorization_id,
+        "attempt": 1,
+        "phase": "dispatching",
+        "provider_challenge_sha256": binding.sha256,
+    }
+    lease = {
+        "provider": identity.provider,
+        "account_scope": identity.account_scope,
+        "run_id": identity.run_id,
+        "owner": identity.owner,
+        "plan_fingerprint": identity.plan_fingerprint,
+        "core_plan_fingerprint": identity.core_plan_fingerprint,
+        "authorization_id": identity.authorization_id,
+        "request_challenge": binding.payload,
+        "request_challenge_sha256": binding.sha256,
+        "state": "reserved",
+        "lease_token": "e" * 64,
+    }
+    run = {"attempt": 1}
+    common = {
+        "run": run,
+        "lease": lease,
+        "identity": identity,
+        "allowed_phases": frozenset({"dispatching"}),
+        "allowed_lease_states": frozenset({"reserved"}),
+        "lease_token": lease["lease_token"],
+    }
+
+    assert submission_intent_matches_lease(intent=intent, **common)
+    for field in (
+        "provider", "account_scope", "run_id", "owner", "plan_fingerprint",
+        "core_plan_fingerprint", "authorization_id", "provider_challenge_sha256",
+    ):
+        changed = dict(intent)
+        changed[field] = "mismatch"
+        assert not submission_intent_matches_lease(intent=changed, **common)
+
+    for field in (
+        "provider", "account_scope", "run_id", "owner", "plan_fingerprint",
+        "core_plan_fingerprint", "authorization_id", "request_challenge_sha256",
+        "lease_token",
+    ):
+        changed = dict(lease)
+        changed[field] = "mismatch"
+        assert not submission_intent_matches_lease(
+            intent=intent, **{**common, "lease": changed},
+        )
+
+    assert not submission_intent_matches_lease(
+        intent=intent, **{**common, "run": {"attempt": 2}},
+    )
+    assert not submission_intent_matches_lease(
+        intent={**intent, "phase": "unknown"}, **common,
+    )
+    assert not submission_intent_matches_lease(
+        intent=intent, **{**common, "allowed_lease_states": frozenset({"active"})},
+    )
+    assert not submission_intent_matches_lease(
+        intent=intent, **{**common, "lease_token": "f" * 64},
+    )
 
 
 def test_provider_account_lease_excludes_a_second_run_until_confirmed_release(tmp_path):

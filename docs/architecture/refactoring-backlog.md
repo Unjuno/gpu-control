@@ -52,6 +52,14 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A245 — Give run-intent and provider-lease matching one owner:** repeated
+  identity, attempt, phase, token, and challenge-digest checks in lease read,
+  transition, cleanup-finish, and pre-submission-abort operations now use the
+  pure `provider_account_lease_binding.py` verifier. SQL locks and each
+  lifecycle operation retain their distinct transaction semantics. Gateway
+  suite passes 606 tests with 26 skips, and package-boundary checks pass (29).
+  See ADR 0128 and A245 progress.
+
 - **A244 — Give provider challenge binding one owner:** the bounded canonical
   JSON, secret-key rejection, and SHA-256 binding for adapter-supplied
   allocation challenges now live in `gateway/gpu_gateway/provider_challenge.py`
