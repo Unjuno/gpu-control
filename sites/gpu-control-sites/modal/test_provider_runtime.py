@@ -14,6 +14,7 @@ from provider_runtime.provider_lifecycle_contract import (
 from provider_runtime.huggingface_artifacts import HuggingFaceArtifactStore
 from provider_runtime.orbitune_workload import (
     ORBITUNE_REPOSITORY, ORBITUNE_SOURCE_SHA, _pin_source_identity,
+    _require_registered_source_sha,
 )
 from provider_runtime import kaggle_backend
 from provider_runtime.kaggle_backend import KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS
@@ -46,10 +47,13 @@ def test_orbitune_source_pin_is_shared_and_rendered_for_standalone_workloads():
         f'SOURCE_REPOSITORY = "{ORBITUNE_REPOSITORY}"\n'
         f'SOURCE_SHA = "{ORBITUNE_SOURCE_SHA}"'
     )
-    with pytest.raises(ValueError, match="source pin is invalid"):
+    with pytest.raises(ValueError, match="registered Orbitune source SHA"):
         _pin_source_identity(f'SOURCE_SHA = "{marker}"', "0" * 40)
-    with pytest.raises(ValueError, match="source pin is invalid"):
+    with pytest.raises(ValueError, match="source identity template is invalid"):
         _pin_source_identity(f'SOURCE_SHA = "{marker}"; OTHER = "{marker}"', ORBITUNE_SOURCE_SHA)
+    with pytest.raises(ValueError, match="registered Orbitune source SHA"):
+        _require_registered_source_sha("0" * 40)
+    assert _require_registered_source_sha(ORBITUNE_SOURCE_SHA) == ORBITUNE_SOURCE_SHA
 
 
 def test_contracts_are_bounded_and_reject_unknown_states() -> None:
