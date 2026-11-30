@@ -30,7 +30,8 @@ from gpu_control.workloads import (
     WorkloadRequirements,
 )
 from gpu_gateway.config import Workload
-from gpu_gateway.experiment_api import _gpu_requirements, invoke
+from gpu_gateway.experiment_api import invoke
+from gpu_gateway.provider_selection import gpu_requirements as _gpu_requirements
 from gpu_gateway.provider_evidence import build_signed_observation
 from gpu_gateway.registry import ProviderRegistration
 from gpu_gateway.store import control

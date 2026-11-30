@@ -12,7 +12,7 @@ import binascii
 
 from .errors import GatewayError
 from .service import ExperimentService, Prepare, Principal, RunID
-from .experiment_api import ArtifactInput, EmptyInput, ListInput, PrepareInput, RunInput, SubmitInput
+from .experiment_api_contracts import ArtifactInput, EmptyInput, ListInput, PrepareInput, RunInput, SubmitInput
 
 LEGACY_VERSIONS = ("2025-03-26", "2025-06-18", "2025-11-25")
 MODERN = "2026-07-28"
