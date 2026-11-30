@@ -10,6 +10,17 @@ const workerRoot = join(projectRoot, "worker");
 const { graph, runtimeFiles: workerFiles, reachableFiles, entrypoint } = discoverWorkerModules(workerRoot);
 assertWorkerRuntimeReachable({ entrypoint, runtimeFiles: workerFiles, reachableFiles });
 
+const mcpDispatcher = readFileSync(join(workerRoot, "mcp_tool_dispatch.js"), "utf8");
+assert.match(mcpDispatcher, /dispatchExperimentTool\s*,\s*isExperimentTool\s*,\s*modalGpuProviderEvidence/,
+  "MCP transport dispatcher must delegate experiment tool routing to its feature boundary");
+assert.doesNotMatch(mcpDispatcher, /if\s*\(name\s*===\s*["']experiment_/,
+  "MCP transport dispatcher must not own individual experiment routing branches");
+const experimentDispatcher = readFileSync(join(workerRoot, "experiment_tool_dispatch.js"), "utf8");
+assert.match(experimentDispatcher, /const EXPERIMENT_TOOLS\s*=\s*new Set\(/,
+  "Experiment tool membership must have one feature-level owner");
+assert.match(experimentDispatcher, /submitRunpodExperiment[\s\S]*submitGoogleColabExperiment[\s\S]*submitDelegatedExperiment[\s\S]*submitModalCpuRun/,
+  "Experiment provider selection must stay inside the experiment feature boundary");
+
 // Hash/signature fixtures must exercise the production serializer so their
 // evidence cannot drift from the runtime's canonical JSON contract.
 const workerTestFiles = readdirSync(workerRoot)
