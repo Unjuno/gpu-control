@@ -9133,3 +9133,21 @@ before the final structural guard); full Gateway and package-boundary suites
 pass (647 passed, 26 skipped); Gateway graph is acyclic at 67 modules / 193
 edges; compileall and `git diff --check` pass. No provider calls, credentials,
 budgets, admission, deployment, or experiment state changed. See ADR 0134.
+
+# 2026-12-01 — A252: give Gateway Ed25519 signing keys one loader
+
+Moved Ed25519 private-key PEM loading and algorithm enforcement into
+`ed25519_key_config.load_ed25519_private_key`, the same key-format owner as
+the four trusted public-key maps. Candidate-receipt and provider-evidence
+Settings now share this loader. Their missing-key rules, purpose-specific error
+messages, key-ID namespaces, trusted public-key matching, provider scoping,
+and authorization policy remain at their existing owners. Renamed the
+public-key module to reflect its expanded key-parsing responsibility and
+updated its focused Gateway CI test path.
+
+Validation: focused key configuration, candidate receipt, and provider
+evidence suites pass (38 tests); full Gateway suite passes (617 passed, 26
+skipped); package-boundary tests pass (32); compileall and `git diff --check`
+pass. The Gateway graph remains acyclic at 67 modules / 193 edges. Exact-head
+CI is pending push. No provider calls, credentials, budgets, admission,
+deployment, or experiment state changed. See ADR 0135.

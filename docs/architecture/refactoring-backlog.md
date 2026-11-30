@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A252 — Give Gateway Ed25519 signing keys one loader:** use the same
+  purpose-labelled parser for candidate-receipt and provider-evidence private
+  keys. Keep key-ID scoping, trusted-key binding, and authorization policy at
+  their distinct owners. The focused contract suite guards both settings
+  paths. Gateway suite: 617 passed, 26 skipped; package boundaries: 32 passed;
+  graph: 67 modules / 193 edges, acyclic. See ADR 0135 and A252 progress.
+
 - **A251 — Give Gateway public-key maps one parser:** unify the repeated
   Ed25519 key-map JSON/PEM validation while retaining separate purpose-specific
   key-ID grammars and trust domains. A focused suite now guards validation
@@ -2011,8 +2018,9 @@ acceptance.
   magic fallback or stale configuration can advertise an unavailable route;
   architecture checks reject raw callback-setting reads in route modules.
 - **Current partial:** A251 gives the four Ed25519 public-key maps one bounded
-  parser while preserving their purpose-specific key-ID grammars. Broader
-  setting inventory and environment-consumer enforcement remain open.
+  parser while preserving their purpose-specific key-ID grammars. A252
+  centralizes Gateway signing-key PEM/algorithm parsing. Broader setting
+  inventory and environment-consumer enforcement remain open.
 
 ### A12. Add architecture checks only after rules have an owner
 

@@ -10,7 +10,7 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-01):** at PR #72 A251 source, the reusable
+**Runtime graph snapshot (2026-12-01):** at PR #72 A252 source, the reusable
 Python core graph contains 53 implementation modules and 203 explicit runtime
 import edges; the Gateway graph contains 67 modules and 193 edges; and the
 Sites Worker graph contains 110 modules and 409 edges.
@@ -28,8 +28,9 @@ OAuth grants, and external OIDC/JWKS/browser PKCE trust are separate service
 owners, sharing one opaque-token digest contract; browser cookie names have
 one authority (ADR 0130, ADR 0132). Provider behavior suites exercise the
 canonical Sites runtime, with legacy module paths isolated to compatibility
-coverage (ADR 0133). `public_key_config.py` owns bounded Ed25519 public-key
-map parsing for four purpose-specific settings (ADR 0134). The Gateway also
+coverage (ADR 0133). `ed25519_key_config.py` owns bounded Ed25519 public-key
+map parsing for four purpose-specific settings (ADR 0134) and purpose-labelled
+private-key parsing for Gateway signing settings (ADR 0135). The Gateway also
 contains
 `Worker.tick()` lifecycle stages, provider-evidence collection, RunPod account
 lease orchestration, and artifact lifecycle. The signed Sites HTTP adapter has
