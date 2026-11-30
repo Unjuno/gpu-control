@@ -3,12 +3,12 @@
 ## Current source and live status — 2026-11-30
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
-  unmerged, and targets `main`. At this status snapshot, GitHub reports head
-  `a5285c2844297298d6fa0b60bb9c66a3393f803f`, with merge state `BLOCKED` and
-  review decision `REVIEW_REQUIRED`. A102 is the latest runtime source batch;
-  A97/A98/A100/A102 include configuration ownership guard/documentation work.
-  All
-  nine exact-head checks pass, including Python 3.11–3.13,
+  unmerged, and targets `main`. Immediately before this status-only refresh,
+  GitHub reported head `76a0696138a59543254f3d3def9db17a24bbab94`, with merge
+  state `BLOCKED` and review decision `REVIEW_REQUIRED`. A105 is the latest
+  runtime source batch. A97/A98/A100/A102/A103 include configuration ownership
+  guard/documentation work. All nine exact-head checks pass at `76a0696`,
+  including Python 3.11–3.13,
   Sites Worker/D1, provider-runtime, Gateway API/PostgreSQL, Project bridge, and
   trusted-container jobs. GitHub shows no submitted PR reviews. The existing
   Codex Review Summary applies to older commit `a8681b1`, not the current head.
@@ -31,8 +31,11 @@
   exact-head checks pass at `0939b16`. A99's Modal selections also pass 19 and
   31 cases; A100's expanded settings guard passes the same selections. A102's
   focused Gateway configuration/local-admission tests pass 25 cases and its
-  Gateway API/ownership contract selection passes 29 cases; all nine exact-head
-  checks pass at `a5285c2`.
+  Gateway API/ownership contract selection passes 29 cases; all nine checks
+  pass at `a5285c2`. A103's unified Modal configuration owner registry, A104's
+  stage/GPU sandbox environment contract, and A105's fixed CPU environment
+  contract pass their focused local suites; all nine latest exact-head checks
+  pass at `76a0696`.
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no
@@ -52,6 +55,8 @@
   these release conditions.
 - **Scope of this refresh:** no provider health/prepare/submit, credential or
   budget/admission change, hosted database mutation, or deployment occurred.
+  The accompanying status refresh is documentation-only and leaves runtime
+  behavior unchanged.
 
 The dated checkpoints below are retained as historical evidence. Their PR,
 deployment, account, provider and billing observations are snapshots, not
