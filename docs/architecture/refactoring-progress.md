@@ -19,11 +19,13 @@ the two declared Kaggle token readers. ADR 0038 records this representation
 rule.
 
 **Validation:** the combined offline Modal configuration and adapter-package
-selection passes locally (40 tests). Exact-head CI is pending. The A113 commit's
-Gateway provider-contract job failed only at the shared-map representation
-consumer; its Python matrix, Sites Worker/D1 and Project bridge passed. No
-provider API, credentials, admission, budget, deployment, or experiment was
-touched.
+selection passes locally (40 tests). All nine exact-head checks pass at the
+follow-up commit `2b593e620b67270895c4c133d9854e2916c8ac69` (CI run
+`46342545471`, provider and Gateway contracts run `46342545453`, Project
+bridge run `46342545454`). The initial A113 commit's Gateway provider-contract
+job failed only at the shared-map representation consumer; the corrected
+follow-up passes the same contract. No provider API, credentials, admission,
+budget, deployment, or experiment was touched.
 
 # 2026-11-30 — A113: guard Modal provider credential reader locations
 
@@ -43,8 +45,9 @@ inventory and ADR 0038.
 including the expanded reader-path contract. On initial exact-head CI, the
 Python matrix and Project bridge passed, while the provider/Gateway workflow
 found a shared-map consumer expecting the previous string representation; A114
-records and fixes that compatibility issue. The credential and profile tests
-are offline; no secret values or hosted settings were read.
+records and fixes that compatibility issue, and its follow-up source commit
+passes all nine exact-head checks. The credential and profile tests are
+offline; no secret values or hosted settings were read.
 
 # 2026-11-30 — A112: give the baked MAP image source identity one parser
 
