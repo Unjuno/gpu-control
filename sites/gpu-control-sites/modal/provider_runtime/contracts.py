@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from .provider_lifecycle_contract import PROVIDER_OBSERVATION_STATES
+from .provider_lifecycle_contract import (
+    PROVIDER_OBSERVATION_STATES,
+    PUBLIC_CLEANUP_STATES,
+)
 
 
 @dataclass(frozen=True)
@@ -13,6 +16,12 @@ class Observation:
     def __post_init__(self) -> None:
         if self.state not in PROVIDER_OBSERVATION_STATES:
             raise ValueError("Provider returned an unsupported state")
+        if self.result is not None:
+            if not isinstance(self.result, dict):
+                raise ValueError("Provider returned an invalid observation result")
+            if ("cleanup_state" in self.result and
+                    self.result["cleanup_state"] not in PUBLIC_CLEANUP_STATES):
+                raise ValueError("Provider returned an unsupported cleanup state")
 
 
 def bounded_text(chunks, maximum: int) -> tuple[str, bool]:

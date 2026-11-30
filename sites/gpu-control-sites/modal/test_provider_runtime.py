@@ -7,7 +7,10 @@ import pytest
 from provider_runtime import (
     Observation, ProviderSettings, __all__ as provider_runtime_exports, bounded_text,
 )
-from provider_runtime.provider_lifecycle_contract import PROVIDER_OBSERVATION_STATES
+from provider_runtime.provider_lifecycle_contract import (
+    PROVIDER_OBSERVATION_STATES,
+    PUBLIC_CLEANUP_STATES,
+)
 from provider_runtime.huggingface_artifacts import HuggingFaceArtifactStore
 from provider_runtime import kaggle_backend
 from provider_runtime.kaggle_backend import KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS
@@ -17,9 +20,17 @@ def test_contracts_are_bounded_and_reject_unknown_states() -> None:
     assert bounded_text([b"abc", "def"], 4) == ("abcd", True)
     for state in PROVIDER_OBSERVATION_STATES:
         assert Observation(state, {"ok": True}).state == state
+    for state in PUBLIC_CLEANUP_STATES:
+        assert Observation("succeeded", {"cleanup_state": state}).result["cleanup_state"] == state
     assert provider_runtime_exports == ["Observation", "ProviderSettings", "bounded_text"]
     with pytest.raises(ValueError, match="unsupported state"):
         Observation("unknown")
+    with pytest.raises(ValueError, match="unsupported cleanup state"):
+        Observation("succeeded", {"cleanup_state": "cleaned"})
+    with pytest.raises(ValueError, match="unsupported cleanup state"):
+        Observation("succeeded", {"cleanup_state": None})
+    with pytest.raises(ValueError, match="invalid observation result"):
+        Observation("succeeded", [])
 
 
 def test_kaggle_runner_projects_only_its_token_and_explicit_process_environment(monkeypatch):
