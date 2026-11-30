@@ -91,6 +91,19 @@ returned by the authenticated adapter but is not sent into the workload
 process. `test_modal_sandbox_environment.py` enforces exact producer/consumer
 key equality in Python 3.12 CI.
 
+## Legacy Gateway local CPU workload environment
+
+The legacy local container backend is separate from Sites and Modal runtime
+configuration. `gateway/gpu_gateway/local_backend.py` projects exactly
+`GPU_CONTROL_RUN_ID`, `GPU_CONTROL_SOURCE_SHA`,
+`GPU_CONTROL_PLAN_FINGERPRINT`, `GPU_CONTROL_RUNTIME_SECONDS`, and
+`GPU_CONTROL_PARAMETERS_JSON` into the fixed CPU container. The container's
+`supervise.py` forwards only those five values to `smoke.py`; ambient GitHub,
+AWS, database, and other credentials are not inherited. The backend test and
+supervisor test now assert exact key sets at both boundaries. The separate
+`GATEWAY_LOCAL_CPU_POLICY_FILE` admission-policy path is owned by
+`admission.py` and guarded independently.
+
 ## Provider-runtime workload environments
 
 These values live inside the external provider workload or Space. They do not

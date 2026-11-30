@@ -159,6 +159,12 @@ acceptance.
   unprivileged GPU process's exact minimal environment, including the absence
   of inherited GitHub/AWS credentials. The ownership inventory records the two
   handoff stages and distinguishes argv-bound fingerprint/nonce values.
+- **A118 — Give the legacy local CPU container one explicit environment contract:**
+  implemented. The container-creation arguments and its deadline supervisor
+  are tested against the same exact five-key run environment; unrelated
+  inherited GitHub/database credentials are excluded from the smoke process.
+  The configuration inventory links both stages to the separate local policy
+  path owner.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

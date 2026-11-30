@@ -1,4 +1,6 @@
+import importlib.util
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -31,6 +33,58 @@ def test_local_container_constraints():
     assert "--log-driver" in args and args[args.index("--log-driver") + 1] == "local"
     assert "max-file=2" in args
     assert not any("docker.sock" in value for value in args)
+    projected = [
+        args[index + 1]
+        for index, option in enumerate(args[:-1])
+        if option == "--env"
+    ]
+    projected = dict(item.split("=", 1) for item in projected)
+    assert set(projected) == {
+        "GPU_CONTROL_RUN_ID",
+        "GPU_CONTROL_SOURCE_SHA",
+        "GPU_CONTROL_PLAN_FINGERPRINT",
+        "GPU_CONTROL_RUNTIME_SECONDS",
+        "GPU_CONTROL_PARAMETERS_JSON",
+    }
+
+
+def test_cpu_supervisor_passes_only_the_registered_run_environment(monkeypatch):
+    supervisor_path = (
+        Path(__file__).parents[1] / "workloads" / "cpu-smoke" / "supervise.py"
+    )
+    spec = importlib.util.spec_from_file_location("cpu_smoke_supervisor", supervisor_path)
+    assert spec is not None and spec.loader is not None
+    supervisor = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(supervisor)
+
+    expected_keys = {
+        "GPU_CONTROL_RUN_ID",
+        "GPU_CONTROL_SOURCE_SHA",
+        "GPU_CONTROL_PLAN_FINGERPRINT",
+        "GPU_CONTROL_PARAMETERS_JSON",
+        "GPU_CONTROL_RUNTIME_SECONDS",
+    }
+    for key in expected_keys:
+        monkeypatch.setenv(key, "30" if key == "GPU_CONTROL_RUNTIME_SECONDS" else "test")
+    monkeypatch.setenv("GITHUB_TOKEN", "must-not-reach-smoke")
+    monkeypatch.setenv("DATABASE_URL", "must-not-reach-smoke")
+    captured = {}
+
+    class FakeChild:
+        def wait(self, timeout):
+            captured["timeout"] = timeout
+            return 0
+
+    def fake_popen(argv, **kwargs):
+        captured.update(argv=argv, kwargs=kwargs)
+        return FakeChild()
+
+    monkeypatch.setattr(supervisor.subprocess, "Popen", fake_popen)
+    assert supervisor.main() == 0
+    assert captured["timeout"] == 30
+    assert set(captured["kwargs"]["env"]) == expected_keys
+    assert "GITHUB_TOKEN" not in captured["kwargs"]["env"]
+    assert "DATABASE_URL" not in captured["kwargs"]["env"]
 
 
 def test_missing_or_mutable_image_blocks_container_creation():

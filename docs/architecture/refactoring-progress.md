@@ -5,6 +5,24 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A118: give the local CPU container one environment contract
+
+**Finding:** the legacy Gateway local backend projected five run values into
+the CPU container and its supervisor rebuilt an allowlisted child environment,
+but tests did not verify either exact key set. An unrelated inherited
+credential could have reached the smoke program without a failing contract.
+
+**Change:** strengthened `gateway/tests/test_local_backend.py` to check the
+container's environment argument set and to execute the supervisor with a fake
+child process, asserting that only the same five run fields are passed onward.
+The configuration inventory and ADR 0042 document the two stages; the
+independently owned local admission-policy path remains distinct.
+
+**Validation:** the focused Gateway local-backend suite passes locally (12
+tests). Exact-head CI is pending. No provider API, credential value, hosted
+configuration, admission, budget, deployment, or experiment was accessed or
+changed.
+
 # 2026-11-30 — A117: lock the RunPod completion-key environment boundary
 
 **Finding:** the serverless handler and root-owned signer already constructed
