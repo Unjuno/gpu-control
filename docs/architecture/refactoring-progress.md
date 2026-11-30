@@ -5,6 +5,30 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-30 — A94: partition Gateway experiment API contracts by lifecycle
+
+**Finding:** `gateway/tests/test_experiment_api.py` combined 42 test functions
+across public tool/capability behavior, GPU admission evidence, prepare/submit
+authorization, owner-scoped status/results, and provider cleanup/lease recovery.
+The shared fixture-building helpers were embedded beside all these scenarios.
+
+**Change:** moved the original scenarios into four modules:
+`test_experiment_api_capabilities.py`, `test_experiment_api_admission.py`,
+`test_experiment_api_lifecycle.py`, and
+`test_experiment_api_provider_cleanup.py`. Moved the four evidence/artifact
+helpers and shared source constants once into
+`experiment_api_test_support.py`. Added a dedicated offline Gateway API
+contract job so the existing provider-runtime job can keep its intentionally
+disabled `conftest.py` setup. No production module changed.
+
+**Validation:** compared all 42 test function bodies, including their
+`pytest.mark.parametrize` decorators, and all four helper bodies byte-for-byte
+with the parent source. All 49 expanded parameterized test cases pass across
+the four suites. Exact-head CI and the broader Gateway offline selection are
+tracked separately. The extraction initially omitted decorators; the focused
+run caught five missing parameter fixtures, and the corrected migration now
+preserves and passes them.
+
 ## 2026-11-30 — A93: stop duplicate Gateway tests from shadowing coverage
 
 **Finding:** an AST inventory found three pairs of same-name, byte-identical

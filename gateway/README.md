@@ -22,7 +22,9 @@ This directory contains two separately owned pieces:
    wrap the canonical implementation under
    `sites/gpu-control-sites/modal/provider_runtime/`. The current
    `gateway-ci.yml` exercises those provider-runtime modules and packaging
-   contracts; it does not run or deploy the legacy FastAPI/PostgreSQL service.
+   contracts plus a separate offline job for selected in-process experiment
+   API contracts. It does not deploy the legacy FastAPI/PostgreSQL service or
+   run its PostgreSQL-backed integration suite.
 
 The retired comment-to-Gateway bridge was removed from the source tree. The
 separate Project Checks workflow is owned by `project_control/`; see

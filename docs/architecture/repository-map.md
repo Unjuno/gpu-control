@@ -309,6 +309,11 @@ These are investigation targets, not automatic deletion instructions.
    `gateway/gpu_gateway/store.py` (1,161 lines), Gateway `worker.py` (1,099),
    `modal/provider_adapter.py` (719), and `src/gpu_control/execution.py` (504).
    These are investigation targets, not automatic extraction instructions.
+   The formerly 1,625-line `gateway/tests/test_experiment_api.py` is now four
+   contract suites (443/343/287/524 lines) plus one 119-line shared test helper
+   module; the 42 original test functions and their parameter decorators were
+   preserved byte-for-byte. This reduces per-scenario navigation without
+   changing Gateway runtime code.
 6. **Documentation state drift:** `chatgpt-selected-repository-experiments.md`
    and `sites/README.md` have previously described source inspection as the end
    of the owner-selected lane. The candidate implements a larger owner-selected

@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A94 — Partition the legacy Gateway experiment API contract suite:**
+  implemented in this test-only batch. The former 1,625-line mixed module now
+  has focused capability, admission, lifecycle, and provider-cleanup suites;
+  shared evidence builders have one test-support owner. A dedicated offline
+  Gateway API contract CI job runs these suites with the test-module guard.
 - **A93 — Prevent duplicate Gateway test definitions from silently shadowing
   coverage:** implemented. Three byte-identical duplicate definitions in
   `test_postgresql.py` were removed, and the Gateway CI suite now runs an AST
@@ -910,10 +915,11 @@ acceptance.
   A91 split registered-plan preparation from submit/authorization coverage,
   and A92 split owner connections from read-only capability/status tests. The
   Sites integration cases now have domain-oriented files and a shared fixture
-  owner. A93 removes a concrete test-shadowing defect in the Gateway database
-  suite and adds a CI guard against recurrence. Remaining Gateway store/worker
-  test decomposition remains open; preserve runtime contracts and split only
-  along a useful test owner.
+  owner. A93 removed a concrete test-shadowing defect in the Gateway database
+  suite and added a CI guard against recurrence. A94 separated Gateway
+  experiment capability, admission, lifecycle and provider-cleanup contracts.
+  Other Gateway store/worker test decomposition remains open; preserve runtime
+  contracts and split only along a useful test owner.
 - **Work:** partition tests by domain and lifecycle; extract only stable test
   builders. Preserve explicit failure cases and avoid generic fixture engines.
 - **Done when:** a contributor can run one domain's tests and understand its
