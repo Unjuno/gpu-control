@@ -224,18 +224,38 @@ def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity(
             "run_id": "a" * 32, "provider_handle": {"provider": "kaggle", "run_id": "a" * 32},
         })
 
-    backend.observation = SimpleNamespace(state="running", result={"run_id": "b" * 32})
-    with pytest.raises(AdapterError, match="provider_result_run_id_invalid"):
-        adapter.observe("experiment_status", {
-            "run_id": "a" * 32, "provider_handle": {"provider": "kaggle", "run_id": "a" * 32},
-        })
 
-    backend.observation = SimpleNamespace(state="provider_created", result=None)
-    with pytest.raises(AdapterError, match="provider_observation_state_invalid"):
-        adapter.observe("experiment_status", {
-            "run_id": "a" * 32, "provider_handle": {"provider": "kaggle", "run_id": "a" * 32},
-        })
+def test_modal_provider_observation_matches_shared_conformance_cases():
+    from provider_adapter_core import AdapterError
 
+    cases = json.loads((Path(__file__).parents[1] / "contracts" / "provider-observation-cases.json").read_text(encoding="utf-8"))
+    assert cases["schema_version"] == 1
+    run_id = cases["expected_run_id"]
+    backend = FakeBackend("kaggle")
+    adapter = ProviderAdapter(backend, None)
+    arguments = {"run_id": run_id, "provider_handle": {"provider": "kaggle", "run_id": run_id}}
+
+    for example in cases["valid"]:
+        result = {}
+        if example["cleanup_state"] is not None:
+            result["cleanup_state"] = example["cleanup_state"]
+        if example["result_run_id"] is not None:
+            result["run_id"] = example["result_run_id"]
+        backend.observation = SimpleNamespace(state=example["state"], result=result or None)
+        observed = adapter.observe("experiment_status", arguments)
+        assert observed["machine_state"]["state"] == example["state"], example["name"]
+
+    for example in cases["invalid"]:
+        result = {}
+        if example["cleanup_state"] is not None:
+            result["cleanup_state"] = example["cleanup_state"]
+        if example["result_run_id"] is not None:
+            result["run_id"] = example["result_run_id"]
+        backend.observation = SimpleNamespace(state=example["state"], result=result or None)
+        error = {"state": "provider_observation_state_invalid", "cleanup": "provider_cleanup_state_invalid",
+                 "run_id": "provider_result_run_id_invalid"}[example["failure"]]
+        with pytest.raises(AdapterError, match=error):
+            adapter.observe("experiment_status", arguments)
 
 def test_modal_result_envelope_uses_shared_contract_and_rejects_unknown_status():
     from provider_adapter_core import AdapterError, _envelope

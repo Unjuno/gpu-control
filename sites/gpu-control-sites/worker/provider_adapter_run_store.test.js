@@ -8,6 +8,7 @@ import { WORKLOADS } from "./workload_registry.js";
 import { PUBLIC_CLEANUP_STATES, PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
 
 const stateContract = JSON.parse(readFileSync(new URL("../contracts/provider-lifecycle-states.json", import.meta.url), "utf8"));
+const observationCases = JSON.parse(readFileSync(new URL("../contracts/provider-observation-cases.json", import.meta.url), "utf8"));
 
 function database() {
   const { sqlite, DB, close } = createMigratedSitesDatabase();
@@ -90,4 +91,28 @@ test("provider observation identity and lifecycle states are bound before persis
       { machine_state: { run_id: "1".repeat(32), state: "provider_created" } }),
     { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" });
   } finally { close(); }
+});
+
+test("shared provider observation cases agree at the Worker persistence boundary", async () => {
+  assert.equal(observationCases.schema_version, 1);
+  for (const example of observationCases.valid) {
+    const { db, close } = database();
+    try {
+      const machine = { run_id: observationCases.expected_run_id, state: example.state };
+      if (example.cleanup_state !== null) machine.result = { cleanup_state: example.cleanup_state };
+      if (example.result_run_id !== null) machine.result = { ...machine.result, run_id: example.result_run_id };
+      await persistProviderAdapterObservation({ DB: db }, "owner-a", observationCases.expected_run_id,
+        { machine_state: machine });
+    } finally { close(); }
+  }
+  for (const example of observationCases.invalid) {
+    const { db, close } = database();
+    try {
+      const machine = { run_id: observationCases.expected_run_id, state: example.state };
+      if (example.cleanup_state !== null) machine.result = { cleanup_state: example.cleanup_state };
+      if (example.result_run_id !== null) machine.result = { ...machine.result, run_id: example.result_run_id };
+      await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", observationCases.expected_run_id,
+        { machine_state: machine }), { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" }, example.name);
+    } finally { close(); }
+  }
 });

@@ -1,3 +1,19 @@
+# 2026-11-30 — A167: share provider observation acceptance cases
+
+Added a shared fixture for valid provider states, all recognized cleanup
+claims, matching nested run identity, and rejection of unsupported state,
+unknown cleanup claim, and mismatched nested run identity. The Worker runs the
+cases before persistence; Modal runs them when translating provider results.
+Both retain their own boundary validation. Modal still owns the live cleanup
+operation and resource-absence confirmation; the shared cases do not treat a
+provider cleanup claim as proof of cleanup. ADR 0074 records these boundaries.
+
+Local validation: Sites suite 280/280; Modal provider adapter core 23/23;
+Worker architecture graph acyclic at 98 modules; Worker build and artifact
+validation pass; `git diff --check` passes. Complete Modal pytest collection is
+not available in this environment because the `modal` package is absent. No
+provider, credential, budget, admission, deployment, or experiment changed.
+
 # 2026-11-30 — A166: align Worker checks with registered plan policy
 
 Extended the shared plan conformance cases beyond object shape. Worker now

@@ -1337,9 +1337,11 @@ acceptance.
   adapters. A166 extends the same cases to registered provider/workload,
   source, manifest, image, owner-digest shape, budget classification, fallback,
   runtime and parameter invariants; Worker reuses its prepare validator for
-  fixed provider parameters. Live Modal account evidence remains adapter-owned.
-  Full observation, cleanup-receipt, and richer capability conformance remain
-  open.
+  fixed provider parameters. A167 adds shared provider observation acceptance
+  cases across Modal translation and Worker persistence boundaries while
+  preserving each layer's validation responsibility; live Modal account
+  evidence remains adapter-owned. Full observation schemas, cleanup-receipt,
+  and richer capability conformance remain open.
 
 ### A11. Inventory and normalize configuration
 
