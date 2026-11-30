@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A143 — Give asynchronous provider submission one lifecycle owner:**
+  implemented in source. `provider_adapter_submission.py` owns the durable
+  claim, Modal worker outcome, ambiguous-submit recovery and provider
+  observation transitions. The Modal/FastAPI module supplies the store,
+  service factory, worker and mounted volume. Its offline contracts run in both
+  provider CI workflows.
 - **A142 — Isolate delegated adapter authentication:** implemented in source.
   `provider_adapter_auth.py` owns key parsing, canonical envelope checks,
   HMAC verification and nonce claims; the Modal API composition root delegates

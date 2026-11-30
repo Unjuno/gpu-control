@@ -4,7 +4,7 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. The latest implementation/test commit is
-  `b25b1ee594b3acb937c2de4e894c0ac5210e162d` (A142). Recent batches generate
+  `086dc8ec35656337bd73319b18285ae0442a7ab2` (A143). Recent batches generate
   package policy resources from normative policy files (A119), normalize SPDX
   metadata (A120), consolidate host Docker environment construction (A121),
   remove an unreferenced Tiny-LM copy (A122), share CPU-container hardening
@@ -123,6 +123,12 @@
   `b25b1ee` (CI `46358372683`, Project bridge `46358372809`, provider/Gateway
   contracts `46358372770`). The security diff-scan launcher could not resolve
   the linked worktree HEAD; no tool-generated scan result is claimed.
+  A143 moves asynchronous provider submission, uncertainty recovery, and
+  lifecycle observation into a testable Modal-independent module. Nine focused
+  Modal suites pass locally (83 tests); all nine exact-head jobs pass at
+  `086dc8e` (CI `46359762153`, Project bridge `46359762081`, provider/Gateway
+  contracts `46359762133`). Its security diff-scan launcher likewise could not
+  resolve the linked worktree HEAD; no tool-generated scan result is claimed.
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no

@@ -129,6 +129,30 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A143: give asynchronous provider submission one owner
+
+**Finding:** `provider_adapter.py` combined the HTTP/Modal composition root
+with the durable asynchronous submission state machine. Claim idempotency,
+worker failure classification, ambiguous-outcome recovery, and provider
+observation had no direct unit contract independent of Modal initialization.
+
+**Change:** `ProviderSubmissionLifecycle` in
+`provider_adapter_submission.py` now owns submit claims, worker execution,
+timeout/uncertainty transitions, same-run reconciliation, and provider
+observation. The composition root injects its durable store, service factory,
+Modal worker, mounted volume, and clock. The adapter source shrank from 679 to
+443 lines, while the same lifecycle remains an explicit deep module (ADR 0066).
+
+**Validation:** nine focused Modal suites pass locally (83 tests); the import
+graph is acyclic and `git diff --check` passes. All nine exact-head GitHub jobs
+pass at source commit `086dc8e` (CI `46359762153`, Project bridge
+`46359762081`, provider/Gateway contracts `46359762133`). A Codex Security
+diff scan could not start because the launcher reported that it could not
+resolve the linked worktree HEAD;
+manual review covered the exact source change, but no tool-generated scan is
+claimed. No provider state, credential, admission, budget, deployment or
+experiment changed.
+
 # 2026-11-30 — A142: isolate delegated adapter authentication
 
 **Finding:** `provider_adapter.py` mixed Modal/FastAPI composition with HMAC
