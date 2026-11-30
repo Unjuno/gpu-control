@@ -14,10 +14,10 @@ from .workload_config import load_workloads
 from .errors import GatewayError
 from .http_inputs import RequestBodyReader
 from .readiness import gateway_readiness_response
-from .protocol import tools
 from .mcp_transport import handle_mcp_request
 from .auth_http import create_auth_router
 from .sites_http import create_sites_router
+from .tools_http import create_tools_router
 from .service import ExperimentService
 from .store import Store
 
@@ -92,29 +92,7 @@ def create_app(settings: Settings | None = None, *, service=None, auth=None) -> 
 
     app.include_router(create_auth_router(settings, auth, ready=ready, inputs=input_reader))
     app.include_router(create_sites_router(settings, service, ready=ready, inputs=input_reader))
-
-    @app.get("/api/tools")
-    def get_tools(request: Request):
-        ready()
-        return {"tools": tools(auth.authenticate(request))}
-
-    @app.post("/api/tools/{name}")
-    async def invoke(request: Request, name: str):
-        ready()
-        principal = await run_in_threadpool(auth.authenticate, request, mutation=True)
-        arguments = await input_reader.json_body(request)
-        if not isinstance(arguments, dict):
-            raise GatewayError("invalid_arguments", "An argument object is required")
-        return await run_in_threadpool(service.invoke, principal, name, arguments)
-
-    @app.post("/api/approvals/{run_id}")
-    async def approve(request: Request, run_id: str):
-        ready()
-        principal = await run_in_threadpool(auth.authenticate, request, mutation=True, browser_only=True)
-        arguments = await input_reader.json_body(request)
-        if not isinstance(arguments, dict) or set(arguments) != {"fingerprint"}:
-            raise GatewayError("invalid_arguments", "Provide only the exact plan fingerprint")
-        return await run_in_threadpool(service.approve, principal, run_id, arguments["fingerprint"])
+    app.include_router(create_tools_router(service, auth, ready=ready, inputs=input_reader))
 
     @app.api_route("/mcp", methods=["POST", "GET", "DELETE"])
     async def mcp(request: Request):

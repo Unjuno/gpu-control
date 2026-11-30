@@ -71,6 +71,22 @@ def _environment_reads(path, names):
     return reads
 
 
+def _route_paths(path):
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    return {
+        decorator.args[0].value
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        for decorator in node.decorator_list
+        if isinstance(decorator, ast.Call)
+        and isinstance(decorator.func, ast.Attribute)
+        and decorator.func.attr in {"get", "post", "put", "patch", "delete", "api_route"}
+        and decorator.args
+        and isinstance(decorator.args[0], ast.Constant)
+        and isinstance(decorator.args[0].value, str)
+    }
+
+
 def test_settings_environment_is_owned_by_the_settings_factory():
     names = _settings_environment_names()
     assert names
@@ -190,40 +206,14 @@ def test_auth_http_routes_have_one_router_owner():
         "/oauth/revoke",
     }
 
-    def route_paths(path):
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        return {
-            decorator.args[0].value
-            for node in ast.walk(tree)
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            for decorator in node.decorator_list
-            if isinstance(decorator, ast.Call)
-            and isinstance(decorator.func, ast.Attribute)
-            and decorator.func.attr in {"get", "post", "put", "patch", "delete"}
-            and decorator.args
-            and isinstance(decorator.args[0], ast.Constant)
-            and isinstance(decorator.args[0].value, str)
-        }
-
-    app_paths = route_paths(GATEWAY_ROOT / "app.py")
-    auth_owner_paths = route_paths(GATEWAY_ROOT / "auth_http.py")
+    app_paths = _route_paths(GATEWAY_ROOT / "app.py")
+    auth_owner_paths = _route_paths(GATEWAY_ROOT / "auth_http.py")
     assert not (app_paths & auth_paths)
     assert auth_owner_paths == auth_paths
 
 
 def test_sites_delegation_http_route_has_one_router_owner():
-    app_paths = {
-        decorator.args[0].value
-        for node in ast.walk(ast.parse((GATEWAY_ROOT / "app.py").read_text(encoding="utf-8")))
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        for decorator in node.decorator_list
-        if isinstance(decorator, ast.Call)
-        and isinstance(decorator.func, ast.Attribute)
-        and decorator.func.attr in {"get", "post", "put", "patch", "delete", "api_route"}
-        and decorator.args
-        and isinstance(decorator.args[0], ast.Constant)
-        and isinstance(decorator.args[0].value, str)
-    }
+    app_paths = _route_paths(GATEWAY_ROOT / "app.py")
     sites_path = "/internal/sites/v1/tools/{name}"
     sites_tree = ast.parse((GATEWAY_ROOT / "sites_http.py").read_text(encoding="utf-8"))
     route_owners = [
@@ -241,6 +231,14 @@ def test_sites_delegation_http_route_has_one_router_owner():
         and decorator.args[0].value == sites_path
         for decorator in route_owners[0].decorator_list
     )
+
+
+def test_browser_tool_and_approval_http_routes_have_one_owner():
+    browser_paths = {"/api/tools", "/api/tools/{name}", "/api/approvals/{run_id}"}
+    app_paths = _route_paths(GATEWAY_ROOT / "app.py")
+    owner_paths = _route_paths(GATEWAY_ROOT / "tools_http.py")
+    assert not (app_paths & browser_paths)
+    assert browser_paths <= owner_paths
 
 
 def test_workload_registry_environment_is_read_only_by_workload_config_owner():
