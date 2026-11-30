@@ -1,15 +1,24 @@
 import { sha256Bytes, sha256Hex as sha256 } from "./sha256.js";
-import { readBoundedResponseBytes } from "./http_response_body.js";
 import { encodeBase64Url } from "./base64url.js";
 import { secureRandomBase64Url, secureRandomHex } from "./secure_random.js";
 import { isValidOwnerId } from "./owner_identity.js";
 import { signGithubAppJwt } from "./github_app_jwt.js";
+import { githubJson } from "./github_json.js";
+import {
+  exchangeGithubOAuthCode as exchangeGithubUserOAuthCode,
+  githubApiWithUserToken,
+  githubUserOAuthClientSettings,
+  githubUserOAuthConfigured,
+  readGithubOAuthIdentity,
+  refreshGithubOAuthToken,
+} from "./github_user_oauth.js";
 import {
   githubTokenStorageConfigured as githubAppTokenStorageConfigured,
   openGithubUserToken,
   sealGithubUserToken,
 } from "./github_user_token_vault.js";
 export { githubAppTokenStorageConfigured };
+export { readGithubOAuthIdentity };
 
 const API_ORIGIN = "https://api.github.com";
 const API_VERSION = "2022-11-28";
@@ -36,22 +45,13 @@ export function githubAppConfigured(env) {
 }
 
 export function githubAppOAuthConfigured(env) {
-  if (!githubAppConfigured(env) || typeof env?.GITHUB_APP_CLIENT_ID !== "string" ||
-      !/^[A-Za-z0-9_.-]{1,128}$/.test(env.GITHUB_APP_CLIENT_ID) ||
-      typeof env?.GITHUB_APP_CLIENT_SECRET !== "string" ||
-      env.GITHUB_APP_CLIENT_SECRET.length < 16 || env.GITHUB_APP_CLIENT_SECRET.length > 512 ||
-      typeof env?.GITHUB_APP_OAUTH_CALLBACK_URL !== "string") return false;
-  try {
-    const callback = new URL(env.GITHUB_APP_OAUTH_CALLBACK_URL);
-    return callback.protocol === "https:" && !callback.username && !callback.password &&
-      !callback.search && !callback.hash && callback.pathname === "/github/oauth/callback";
-  } catch { return false; }
+  return githubAppConfigured(env) && githubUserOAuthConfigured(env);
 }
 
 /** Return only the public values needed to start or verify the OAuth redirect. */
 export function githubAppOAuthClientSettings(env) {
   if (!githubAppOAuthConfigured(env)) return null;
-  return { clientId: env.GITHUB_APP_CLIENT_ID, callbackUrl: env.GITHUB_APP_OAUTH_CALLBACK_URL };
+  return githubUserOAuthClientSettings(env);
 }
 
 /** Return the public app slug only after the full app identity is valid. */
@@ -66,6 +66,11 @@ export function githubAppOwnerConnectionConfigured(env) {
 export async function createGithubAppJwt(env, now = Math.floor(Date.now() / 1000)) {
   if (!githubAppConfigured(env) || !Number.isSafeInteger(now)) throw new Error("GITHUB_APP_NOT_CONFIGURED");
   return signGithubAppJwt(env.GITHUB_APP_ID, env.GITHUB_APP_PRIVATE_KEY, now);
+}
+
+export async function exchangeGithubOAuthCode(env, code, codeVerifier, options = {}) {
+  if (!githubAppOAuthConfigured(env)) throw new Error("GITHUB_USER_AUTHORIZATION_INVALID");
+  return exchangeGithubUserOAuthCode(env, code, codeVerifier, options);
 }
 
 async function pkceChallenge(verifier) {
@@ -101,8 +106,9 @@ function validReadOnlyPermissions(value) {
 
 export async function beginGithubInstallationOAuth(db, state, installationId, installation,
   env, now = Math.floor(Date.now() / 1000)) {
+  const oauth = githubAppOAuthClientSettings(env);
   if (typeof state !== "string" || !/^[a-f0-9]{64}$/.test(state) || !validInstallationId(installationId) ||
-      !githubAppOAuthConfigured(env) || !Number.isSafeInteger(now)) {
+      !oauth || !Number.isSafeInteger(now)) {
     throw new Error("GITHUB_CONNECTION_INVALID");
   }
   if (!validInstallation(installation, installationId)) throw new Error("GITHUB_INSTALLATION_SCOPE_INVALID");
@@ -116,90 +122,14 @@ export async function beginGithubInstallationOAuth(db, state, installationId, in
       stateHash, now).first();
   if (!claimed) throw new Error("GITHUB_INSTALLATION_STATE_REPLAYED");
   const url = new URL("https://github.com/login/oauth/authorize");
-  url.searchParams.set("client_id", env.GITHUB_APP_CLIENT_ID);
-  url.searchParams.set("redirect_uri", env.GITHUB_APP_OAUTH_CALLBACK_URL);
+  url.searchParams.set("client_id", oauth.clientId);
+  url.searchParams.set("redirect_uri", oauth.callbackUrl);
   url.searchParams.set("state", oauthState);
   url.searchParams.set("scope", "offline_access");
   url.searchParams.set("code_challenge", await pkceChallenge(verifier));
   url.searchParams.set("code_challenge_method", "S256");
   return { authorization_url: url.toString(),
     pkce_cookie: `__Host-gpu-control-oauth=${oauthState}.${verifier}; Max-Age=${INSTALL_STATE_TTL_SECONDS}; Path=/; Secure; HttpOnly; SameSite=Lax` };
-}
-
-async function githubApiWithUserToken(path, token, fetchImpl) {
-  if (!(path === "/user" || path.startsWith("/user/")) || path.includes("..") || typeof token !== "string" ||
-      token.length > 512 || !/^ghu_[A-Za-z0-9_]{16,508}$/.test(token)) {
-    throw new Error("GITHUB_USER_AUTHORIZATION_INVALID");
-  }
-  let response;
-  try {
-    response = await fetchImpl(`${API_ORIGIN}${path}`, { method: "GET", redirect: "error",
-      headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`,
-        "x-github-api-version": API_VERSION }, signal: AbortSignal.timeout(5_000) });
-  } catch { throw new Error("GITHUB_USER_AUTHORIZATION_FAILED"); }
-  if (response.status === 401 || response.status === 403) throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED");
-  return githubJson(response);
-}
-
-export async function readGithubOAuthIdentity(userToken, fetchImpl = fetch) {
-  const user = await githubApiWithUserToken("/user", userToken, fetchImpl);
-  if (!Number.isSafeInteger(user?.id) || user.id < 1 || typeof user.login !== "string" ||
-      !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}[A-Za-z0-9])?$/.test(user.login)) {
-    throw new Error("GITHUB_USER_IDENTITY_INVALID");
-  }
-  return { id: String(user.id), login: user.login };
-}
-
-export async function exchangeGithubOAuthCode(env, code, codeVerifier, options = {}) {
-  if (!githubAppOAuthConfigured(env) || typeof code !== "string" ||
-      !/^[A-Za-z0-9._-]{1,512}$/.test(code) || typeof codeVerifier !== "string" ||
-      !/^[A-Za-z0-9._~-]{43,128}$/.test(codeVerifier)) throw new Error("GITHUB_USER_AUTHORIZATION_INVALID");
-  const fetchImpl = options.fetchImpl || fetch;
-  let response;
-  try {
-    response = await fetchImpl("https://github.com/login/oauth/access_token", { method: "POST", redirect: "error",
-      headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ client_id: env.GITHUB_APP_CLIENT_ID,
-        client_secret: env.GITHUB_APP_CLIENT_SECRET, code, redirect_uri: env.GITHUB_APP_OAUTH_CALLBACK_URL,
-        code_verifier: codeVerifier }),
-      signal: AbortSignal.timeout(5_000) });
-  } catch { throw new Error("GITHUB_USER_AUTHORIZATION_FAILED"); }
-  const result = await githubJson(response);
-  if (typeof result.access_token !== "string" || !/^ghu_[A-Za-z0-9_]{16,508}$/.test(result.access_token) ||
-      typeof result.refresh_token !== "string" || !/^ghr_[A-Za-z0-9_]{16,508}$/.test(result.refresh_token) ||
-      result.token_type !== "bearer" || result.scope !== "" ||
-      !Number.isSafeInteger(result.expires_in) || result.expires_in < 60 || result.expires_in > 28_800 ||
-      !Number.isSafeInteger(result.refresh_token_expires_in) || result.refresh_token_expires_in < 60 ||
-      result.refresh_token_expires_in > 15_897_600) {
-    throw new Error("GITHUB_USER_AUTHORIZATION_FAILED");
-  }
-  return { access_token: result.access_token, refresh_token: result.refresh_token,
-    access_expires_in: result.expires_in, refresh_expires_in: result.refresh_token_expires_in };
-}
-
-async function refreshGithubOAuthToken(env, refreshToken, fetchImpl) {
-  let response;
-  try {
-    response = await fetchImpl("https://github.com/login/oauth/access_token", { method: "POST", redirect: "error",
-      headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ client_id: env.GITHUB_APP_CLIENT_ID,
-        client_secret: env.GITHUB_APP_CLIENT_SECRET, grant_type: "refresh_token", refresh_token: refreshToken }),
-      signal: AbortSignal.timeout(5_000) });
-  } catch { throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED"); }
-  if (!response.ok) throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED");
-  let result;
-  try {
-    const bytes = await readBoundedResponseBytes(response, { maxBytes: 16_384,
-      tooLargeCode: "GITHUB_USER_AUTHORIZATION_REQUIRED", missingBodyCode: "GITHUB_USER_AUTHORIZATION_REQUIRED" });
-    result = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-  } catch { throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED"); }
-  if (typeof result.access_token !== "string" || !/^ghu_[A-Za-z0-9_]{16,508}$/.test(result.access_token) ||
-      typeof result.refresh_token !== "string" || !/^ghr_[A-Za-z0-9_]{16,508}$/.test(result.refresh_token) ||
-      result.token_type !== "bearer" || !Number.isSafeInteger(result.expires_in) ||
-      result.expires_in < 60 || result.expires_in > 28_800 ||
-      !Number.isSafeInteger(result.refresh_token_expires_in) || result.refresh_token_expires_in < 60 ||
-      result.refresh_token_expires_in > 15_897_600) throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED");
-  return result;
 }
 
 async function currentGithubUserToken(env, db, owner, connection, githubUserId, options = {}) {
@@ -348,17 +278,6 @@ export async function disconnectGithubApp(db, owner) {
   if (!isValidOwnerId(owner)) throw new Error("GITHUB_CONNECTION_INVALID");
   await db.prepare(`DELETE FROM github_app_installations WHERE owner_id=?`).bind(owner).run();
   return { connected: false, disconnected: true };
-}
-
-async function githubJson(response) {
-  if (!response.ok || response.status >= 300) throw new Error("GITHUB_APP_API_FAILED");
-  const bytes = await readBoundedResponseBytes(response, {
-    maxBytes: 32_768,
-    tooLargeCode: "GITHUB_APP_API_RESPONSE_INVALID",
-    missingBodyCode: "GITHUB_APP_API_RESPONSE_INVALID",
-  });
-  try { return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
-  catch { throw new Error("GITHUB_APP_API_RESPONSE_INVALID"); }
 }
 
 async function appRequest(env, path, { method = "GET", body, fetchImpl = fetch, now } = {}) {
