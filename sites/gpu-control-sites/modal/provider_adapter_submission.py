@@ -31,6 +31,12 @@ def submission_owner_binding(owner: str) -> str:
     return hashlib.sha256(owner.encode("utf-8")).hexdigest()
 
 
+def public_submission_state(record: dict[str, Any]) -> Any:
+    """Keep the adapter's internal dispatch claim behind the public run contract."""
+    state = record.get("state", "queued")
+    return "queued" if state == "claimed" else state
+
+
 def queued_handle(run: dict[str, Any]) -> dict[str, Any]:
     return {
         "provider": run["plan"]["provider"],
@@ -235,7 +241,7 @@ class ProviderSubmissionLifecycle:
             return {
                 "schema_version": MCP_RESULT_SCHEMA_VERSION, "status": "blocked",
                 "human_summary": "provider投入処理中のため、状態確定後に取消を再試行してください。",
-                "machine_state": {"run_id": run_id, "state": record.get("state", "queued"),
+                "machine_state": {"run_id": run_id, "state": public_submission_state(record),
                                   "provider": record["provider"], "provider_handle": handle},
                 "next_allowed_actions": ["experiment_status"],
                 "blocking_reason": "SUBMISSION_IN_PROGRESS",
@@ -243,7 +249,7 @@ class ProviderSubmissionLifecycle:
         return {
             "schema_version": MCP_RESULT_SCHEMA_VERSION, "status": "pending",
             "human_summary": "provider投入処理中です。",
-            "machine_state": {"run_id": run_id, "state": record.get("state", "queued"),
+            "machine_state": {"run_id": run_id, "state": public_submission_state(record),
                               "provider": record["provider"], "provider_handle": handle},
             "next_allowed_actions": ["experiment_status", "experiment_cancel"],
             "blocking_reason": None,

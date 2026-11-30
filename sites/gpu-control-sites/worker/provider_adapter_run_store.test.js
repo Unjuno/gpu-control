@@ -108,6 +108,9 @@ test("provider observation identity and lifecycle states are bound before persis
     await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
       { machine_state: { run_id: "1".repeat(32), state: "provider_created" } }),
     { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" });
+    await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
+      { machine_state: { run_id: "1".repeat(32), state: "claimed" } }),
+    { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" });
   } finally { close(); }
 });
 
