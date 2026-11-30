@@ -1,10 +1,11 @@
-"""Guard selected security-sensitive Modal settings against duplicate reads."""
+"""Guard ownership of statically named Modal runtime environment reads."""
 import ast
 from pathlib import Path
 
 
 MODAL_ROOT = Path(__file__).parent
 SETTING_OWNERS = {
+    # Build-baked identity and deployment-owned MAP profile.
     "MAP_IMAGE_SOURCE_SHA": "map_training_configuration.py",
     "MAP_TRAINING_SOURCE_SHA": "map_training_configuration.py",
     "MAP_TRAINING_MODAL_IMAGE_ID": "map_training_configuration.py",
@@ -14,6 +15,7 @@ SETTING_OWNERS = {
     "MAP_TRAINING_QUOTE_EXPIRES_AT": "map_training_configuration.py",
     "MAP_TRAINING_ADMISSION_ENABLED": "map_training_configuration.py",
     "MAP_TRAINING_CONTROL_PLANE_SHA": "map_training_configuration.py",
+    # Deployment-owned owner-selected profile.
     "OWNER_TRAINING_ADMISSION_ENABLED": "custom_training_plan.py",
     "OWNER_TRAINING_RUNTIME_IMAGE_ID": "custom_training_plan.py",
     "OWNER_TRAINING_HOURLY_MICROUSD": "custom_training_plan.py",
@@ -22,6 +24,7 @@ SETTING_OWNERS = {
     "OWNER_TRAINING_MAX_RUNTIME_SECONDS": "custom_training_plan.py",
     "OWNER_TRAINING_MAX_COST_MICROUSD": "custom_training_plan.py",
     "OWNER_TRAINING_MONTHLY_MICROUSD": "custom_training_plan.py",
+    # Adapter credential boundary. Kaggle is also projected to its isolated CLI.
     "PROVIDER_ADAPTER_KEY_ID": "provider_adapter.py",
     "PROVIDER_ADAPTER_HMAC_KEY_B64": "provider_adapter.py",
     # One read decides route availability; the second projects only the token
@@ -30,8 +33,26 @@ SETTING_OWNERS = {
     "HF_ARTIFACT_WRITE_TOKEN": "provider_adapter.py",
     "HF_SPACE_READ_TOKEN": "provider_adapter.py",
     "RUNPOD_API_KEY": "provider_adapter.py",
+    # Trusted run-scoped staging and sandbox input contracts.
+    "GPU_CONTROL_REPOSITORY": "custom_training_stage_entrypoint.py",
+    "GPU_CONTROL_COMMIT": ("custom_training_stage_entrypoint.py", "custom_sandbox_entrypoint.py"),
+    "GPU_CONTROL_RUN_ID": ("custom_training_stage_entrypoint.py", "custom_sandbox_entrypoint.py"),
+    "GPU_CONTROL_SOURCE_TOKEN": "custom_training_stage_entrypoint.py",
+    "GPU_CONTROL_RUNTIME_SECONDS": "custom_sandbox_entrypoint.py",
+    "GPU_CONTROL_PYTHON_VERSION": "custom_sandbox_entrypoint.py",
+    "GPU_CONTROL_ENTRYPOINT": "custom_sandbox_entrypoint.py",
+    "GPU_CONTROL_MANIFEST_SHA256": "custom_sandbox_entrypoint.py",
+    "GPU_CONTROL_DEPENDENCIES_LOCK": "custom_sandbox_entrypoint.py",
+    "GPU_CONTROL_LOCK_SHA256": "custom_sandbox_entrypoint.py",
+    "GPU_CONTROL_GPU_PROFILE": "custom_sandbox_entrypoint.py",
+    "GPU_CONTROL_WHEELHOUSE": "custom_sandbox_entrypoint.py",
+    # Provider workload runtime inputs, separate from adapter configuration.
+    "GPU_CONTROL_HF_ARTIFACT_REPO": "provider_runtime/workloads/orbitune-zero-gpu-eval/app.py",
+    "HF_READ_TOKEN": "provider_runtime/workloads/orbitune-zero-gpu-eval/app.py",
+    "GPU_CONTROL_OUTPUT_DIR": "provider_runtime/workloads/orbitune-kaggle-100/train.py",
+    # The wheel downloader explicitly constructs its child PATH from this host value.
+    "PATH": "custom_training_dependencies.py",
 }
-OWNED_SETTINGS = frozenset(SETTING_OWNERS)
 
 
 def _environment_reads(path):
@@ -97,14 +118,16 @@ def _environment_reads(path):
                  (isinstance(target, ast.Attribute) and target.attr == "environ" and
                   isinstance(target.value, ast.Name) and target.value.id == "os"))
             )
-            if reads_environment and node.args[0].value in OWNED_SETTINGS:
+            if reads_environment and isinstance(node.args[0].value, str):
                 reads.add(node.args[0].value)
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                 and node.func.id == "integer" and node.args
-                and isinstance(node.args[0], ast.Constant) and node.args[0].value in OWNED_SETTINGS):
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+                and node.args[0].value.startswith("OWNER_TRAINING_")):
             reads.add(node.args[0].value)
         if isinstance(node, ast.Subscript):
-            if isinstance(node.slice, ast.Constant) and node.slice.value in OWNED_SETTINGS:
+            if isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str):
                 value = node.value
                 if isinstance(value, ast.Name) and value.id in environ_names:
                     reads.add(node.slice.value)
@@ -114,7 +137,7 @@ def _environment_reads(path):
     return reads
 
 
-def test_selected_security_sensitive_settings_have_declared_environment_readers():
+def test_all_statically_named_environment_reads_have_declared_owners():
     runtime_modules = [
         path for path in MODAL_ROOT.rglob("*.py")
         if not path.name.startswith("test_")
@@ -135,6 +158,7 @@ def test_environment_read_scanner_covers_direct_and_aliased_access_forms(tmp_pat
     source.write_text(
         "import os\n"
         "from os import getenv as read_env\n"
+        "unknown = os.environ.get('UNREGISTERED_RUNTIME_SETTING')\n"
         "direct = os.getenv('MAP_IMAGE_SOURCE_SHA')\n"
         "imported = read_env('KAGGLE_API_TOKEN')\n"
         "getenv_alias = os.getenv\n"
@@ -148,6 +172,6 @@ def test_environment_read_scanner_covers_direct_and_aliased_access_forms(tmp_pat
     )
 
     assert _environment_reads(source) == {
-        "MAP_IMAGE_SOURCE_SHA", "KAGGLE_API_TOKEN", "HF_SPACE_READ_TOKEN",
-        "RUNPOD_API_KEY", "PROVIDER_ADAPTER_KEY_ID",
+        "UNREGISTERED_RUNTIME_SETTING", "MAP_IMAGE_SOURCE_SHA", "KAGGLE_API_TOKEN",
+        "HF_SPACE_READ_TOKEN", "RUNPOD_API_KEY", "PROVIDER_ADAPTER_KEY_ID",
     }
