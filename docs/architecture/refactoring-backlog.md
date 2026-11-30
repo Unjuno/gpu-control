@@ -57,8 +57,9 @@ acceptance.
   `worker-crypto.env`, loaded by the normal worker only. Add the missing HMAC
   setting to the template and expose the default maximum job estimate and
   Modal app name in `gateway.env.example`. Guard placement and defaults in the
-  deployment contract. Local deployment tests pass; exact-head CI is pending.
-  See ADR 0139 and A256 progress.
+  deployment contract. Local tests and exact-head CI pass at `1102af9f` (CI
+  `46523596155`, Gateway `46523596108`, Project bridge `46523596221`). See
+  ADR 0139 and A256 progress.
 
 - **A255 — Keep Gateway process-environment reads in explicit owners:** extend
   configuration ownership tests so new direct or aliased `os.environ` and

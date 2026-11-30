@@ -9223,6 +9223,7 @@ contracts to enforce these placements.
 
 Validation: focused deployment and configuration-ownership suites pass
 (28 tests); full Gateway and package-boundary suites pass (32 package tests);
-compileall and `git diff --check` pass. Exact-head CI is pending. No provider
-calls, credentials, budgets, admission, deployments, or experiment state
-changed. See ADR 0139.
+compileall and `git diff --check` pass. Source `26423e38` is pushed; exact-head
+CI passes at `1102af9f` (CI `46523596155`, Gateway `46523596108`, Project
+bridge `46523596221`). No provider calls, credentials, budgets, admission,
+deployments, or experiment state changed. See ADR 0139.

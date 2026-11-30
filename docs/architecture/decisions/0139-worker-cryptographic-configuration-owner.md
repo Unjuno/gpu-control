@@ -46,4 +46,5 @@ provider-side billing hard stop.
 
 Focused Gateway deployment and configuration-ownership suites pass locally
 (28 tests); full Gateway and package-boundary suites, compileall, and
-`git diff --check` pass. Exact-head CI remains pending.
+`git diff --check` pass. Exact-head CI passes at `1102af9f`: CI
+`46523596155`, Gateway `46523596108`, and Project bridge `46523596221`.
