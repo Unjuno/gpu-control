@@ -4,17 +4,18 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. The latest source commit is
-  `5e99a8f014e17c608712f1a9b69836de624fe8df` (A117): RunPod wrapper tests lock
-  both signer and unprivileged-probe environment allowlists. A116 gives the
-  optional local CLI GitHub token one AST-guarded reader. A115's Modal scanner
-  recognizes direct and aliased `getenv` and `os.environ` access. A114
+  `d7b3d66b4511a2d8275c4050962ef4def235948f` (A118): legacy local CPU
+  container and supervisor environment contracts are exact-key tested and
+  included in Gateway CI. A117 locks the RunPod signer/probe allowlists; A116
+  gives the optional local CLI GitHub token one AST-guarded reader. A115's Modal
+  scanner recognizes direct and aliased `getenv` and `os.environ` access. A114
   preserves the existing owner-map consumer contract; A113 adds exact
   provider credential-reader ownership; A112 centralizes canonical parsing of
   the Docker-baked MAP image source identity; A111 gives architecture checks
   and packaging one static, acyclic Worker graph. A110 consolidated direct
   RunPod HTTP transport handling; A107/A108 add executable Gateway
   configuration-owner guards; A109 maps source-level platform resources
-  without claiming hosted state. All nine exact-head checks pass at `5e99a8f`,
+  without claiming hosted state. All nine exact-head checks pass at `d7b3d66`,
   including Python 3.11–3.13, Sites Worker/D1, Gateway API, Gateway PostgreSQL,
   Project bridge, and trusted-container jobs. GitHub currently reports
   `REVIEW_REQUIRED` and no submitted PR reviews. The existing Codex Review
@@ -63,7 +64,9 @@
   Gateway `46343676225`, Project bridge `46343676228`). A117's focused RunPod
   selection passes locally (42 tests); all nine exact-head checks pass at
   `5e99a8f` (CI `46344241812`, Gateway `46344241825`, Project bridge
-  `46344241839`).
+  `46344241839`). A118's focused Gateway local-backend suite passes locally
+  (12 tests); all nine exact-head checks pass at `d7b3d66` (CI `46344726143`,
+  Gateway `46344726196`, Project bridge `46344726126`).
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no
@@ -90,7 +93,8 @@
   retaining the adapter-package guard's owner-map contract; A115 expanded its
   scanner to common aliased environment access forms; A116 gives the optional
   local CLI GitHub token one guarded reader; A117 locks RunPod's signer/probe
-  environment boundary. No provider API was
+  environment boundary; A118 makes the Gateway CPU environment contract part
+  of CI. No provider API was
   called, and no health,
   prepare, submit, credentials, budget/admission, hosted database, or deployment
   state changed. This accompanying status refresh is documentation-only.

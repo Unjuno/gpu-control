@@ -19,9 +19,11 @@ The configuration inventory and ADR 0042 document the two stages; the
 independently owned local admission-policy path remains distinct.
 
 **Validation:** the focused Gateway local-backend suite passes locally (12
-tests). Exact-head CI is pending. No provider API, credential value, hosted
-configuration, admission, budget, deployment, or experiment was accessed or
-changed.
+tests); the Gateway test-module contract also passes locally. All nine
+exact-head checks pass at `d7b3d66b4511a2d8275c4050962ef4def235948f` (CI
+`46344726143`, Gateway `46344726196`, Project bridge `46344726126`). No
+provider API, credential value, hosted configuration, admission, budget,
+deployment, or experiment was accessed or changed.
 
 # 2026-11-30 — A117: lock the RunPod completion-key environment boundary
 
