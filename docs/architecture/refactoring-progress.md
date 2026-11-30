@@ -129,6 +129,20 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+**2026-11-30 — A145: clarify provider capability authorities.** Corrected the
+malformed A5 backlog entry and replaced its overly broad “one contract” framing
+with an evidence-backed boundary: the generated catalog owns stable
+provider/route metadata, Sites D1 owns mutable budget ledgers,
+`provider_capabilities.js` assembles current readiness into the agent read
+model, and Python's time-bounded pricing/quota evidence remains a distinct
+contract. ADR 0068 records this boundary; existing capability and budget
+contract tests enforce its main rules.
+No runtime behavior, provider settings, credentials, deployment or experiment
+was changed by this documentation batch. The existing capability and budget
+contracts already enforce the A5 boundary: full Sites suite 269/269, Worker
+graph acyclic across 92 modules, generated registry check and changed-document
+links pass locally. Exact-head GitHub checks are pending after push.
+
 # 2026-11-30 — A144: fix the owner-selected wheel-download environment
 
 **Finding:** `custom_training_dependencies.download_locked_wheels()` copied

@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A145 — Clarify provider capability authorities:** documentation decision
+  recorded in ADR 0068. The catalog, mutable D1 budget, runtime readiness and
+  Python price/quota evidence have separate owners and feed distinct contracts.
+  Focused read-model boundary tests remain open under A5; no cross-runtime
+  schema consolidation is assumed.
 - **A144 — Fix the owner-selected wheel-download environment:** implemented.
   `download_locked_wheels()` now passes a fixed `PATH` and exact PIP/runtime
   environment instead of inheriting the Modal process PATH. The test asserts
@@ -1018,13 +1023,47 @@ acceptance.
  each retained module has a
   caller or an explicit archival reason.
 
-### A5. Make provider capability and cost policy queryable from one contract
+### A5. Keep provider metadata, runtime capability and budget separate in one read model — implemented at source
 
-- **Evidence:** provider policy and capability semantics appear in Sites
-  JavaScript, Python control library, Gateway, registry JSON and prose. Modal
-  can be both compute provider and adapter host; these roles differ.
-; no
-  provider can be advertised just because an adapter host is configured.
+- **Status:** architecture boundary and existing enforcement audited at A145;
+  runtime code was already in place before this documentation batch.
+
+- **Evidence:** `workloads/provider-catalog.json` is the authority for the
+  Sites product's stable provider/route metadata and generates
+  `worker/provider_catalog.js`. `scripts/generate_workload_registry.mjs`
+  validates provider references, billing classifications, and workload-to-route
+  consistency. Mutable budget policies and reservations are owned by Sites D1
+  and projected by `worker/provider_budget_policy.js`; current configuration,
+  admission and provider readiness are combined by
+  `worker/provider_capabilities.js`. These values have different lifetimes and
+  cannot be collapsed into a static catalog. The Python
+  `src/gpu_control/capabilities.py` models time-bounded hardware, pricing and
+  quota evidence for the Python control library; it is not the Sites execution
+  capability contract. Modal's compute provider, per-route execution support,
+  and adapter-host role are also distinct facts. ADR 0004 is superseded by
+  ADR 0005 for Modal reservation authority.
+- **Decision:** expose one agent-facing capability read model assembled from
+  these separate authoritative inputs. Keep stable provider/route identity and
+  billing classification in the generated catalog; keep mutable budgets in
+  their owning D1 policy and reservation ledgers; keep readiness derived from
+  current configuration, admission and provider evidence. Never infer an
+  executable route from a configured adapter host, and never treat a Sites
+  reservation as a provider billing cap. Preserve Python's evidence model as a
+  separate contract unless a real cross-runtime consumer demonstrates shared
+  semantics.
+- **Work:** audited the generated provider catalog, D1 budget projection,
+  capability read model and existing contract tests. No duplicate test or
+  runtime refactor was needed for these boundaries. Keep the Python evidence
+  model separate; revisit only when a real cross-runtime consumer requires
+  shared semantics.
+- **Completion evidence:** the generator validates provider IDs, route
+  references, billing classifications and workload-to-route consistency;
+  `provider_budget_policy.test.js` checks D1 budget authority, scope and
+  fail-closed behavior; `capabilities_and_public_status.integration.test.js`
+  checks the composed route projection, admission blocker, adapter-configured
+  but disabled Modal GPU, and unconfigured free route. The complete Sites
+  suite passes 269/269, its Worker graph is acyclic across 92 modules, and the
+  generated registry is current (`npm test` in `sites/gpu-control-sites`).
 
 ### A6. Integrate the hosted Colab API MCP behind Sites
 

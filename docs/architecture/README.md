@@ -16,6 +16,9 @@ conversations a reliable front end for external compute.
 - [ADR 0067](decisions/0067-fixed-owner-training-wheel-download-environment.md):
   keep the owner-selected wheel-download subprocess independent of Modal's
   ambient environment while preserving Kaggle's separate allowlisted PATH.
+- [ADR 0068](decisions/0068-provider-capability-read-model.md): compose the
+  agent-facing provider capability from distinct catalog, budget, readiness
+  and pricing-evidence authorities.
 - [ADR 0001](decisions/0001-agent-centered-experiment-lifecycle.md): the
   proposed product and control-plane boundary for agent-operated experiments.
 - [ADR 0002](decisions/0002-run-state-authority.md): which system owns each
