@@ -291,6 +291,20 @@ def test_shared_runpod_evidence_does_not_import_versioned_compatibility_names() 
     assert violations == [], "Shared RunPod contracts must use their neutral owner:\n" + "\n".join(violations)
 
 
+def test_runpod_price_evidence_does_not_own_rest_v2_payload_operations() -> None:
+    pricing = CORE_PACKAGE / "providers" / "runpod_pricing.py"
+    tree = ast.parse(pricing.read_text(encoding="utf-8"), filename=str(pricing))
+    versioned_imports = [
+        node.module
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module == "runpod_v2"
+    ]
+    assert versioned_imports == [], (
+        "Catalog price evidence must not depend on REST v2 payload/response code; "
+        "compose those contracts in runpod_v2_pricing.py"
+    )
+
+
 def test_workload_payloads_do_not_import_control_plane_packages() -> None:
     violations = []
     for root in WORKLOAD_PAYLOAD_ROOTS:
