@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A253 — Give Gateway HMAC key decoding one owner:** share strict Base64
+  decoding and the 32–4096-byte bound for provider-account-scope and Sites
+  delegation keys while preserving purpose-specific errors and key-ID policy.
+  Gateway suite: 620 passed, 26 skipped; package boundaries: 32 passed; graph:
+  67 modules / 193 edges, acyclic. See ADR 0136 and A253 progress.
+
 - **A252 — Give Gateway Ed25519 signing keys one loader:** use the same
   purpose-labelled parser for candidate-receipt and provider-evidence private
   keys. Keep key-ID scoping, trusted-key binding, and authorization policy at
@@ -2019,8 +2025,9 @@ acceptance.
   architecture checks reject raw callback-setting reads in route modules.
 - **Current partial:** A251 gives the four Ed25519 public-key maps one bounded
   parser while preserving their purpose-specific key-ID grammars. A252
-  centralizes Gateway signing-key PEM/algorithm parsing. Broader setting
-  inventory and environment-consumer enforcement remain open.
+  centralizes Gateway signing-key PEM/algorithm parsing, and A253 centralizes
+  HMAC secret decoding and bounds. Broader setting inventory and
+  environment-consumer enforcement remain open.
 
 ### A12. Add architecture checks only after rules have an owner
 

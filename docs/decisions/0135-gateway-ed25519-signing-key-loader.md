@@ -13,7 +13,7 @@ identity binding and authorization rules are purpose-specific.
 
 ## Decision
 
-- Keep `ed25519_key_config.py` as the Gateway owner for Ed25519 key parsing.
+- Keep `key_config.py` as the Gateway owner for configured key parsing.
 - `load_ed25519_private_key` owns PEM decoding, unencrypted-key loading, and
   Ed25519 type enforcement. The caller supplies a purpose label so established
   error messages remain stable without exposing key material.

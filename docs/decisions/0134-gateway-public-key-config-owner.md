@@ -15,7 +15,7 @@ differ.
 
 ## Decision
 
-- `ed25519_key_config.load_ed25519_public_key_map` owns JSON parsing, the
+- `key_config.load_ed25519_public_key_map` owns JSON parsing, the
   16-entry limit, purpose-specific key-ID matching, 8192-character PEM bound,
   ASCII/PEM parsing, and Ed25519 enforcement.
 - Each `Settings` property supplies its own key-ID grammar and purpose label.

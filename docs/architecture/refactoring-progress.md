@@ -9151,3 +9151,21 @@ skipped); package-boundary tests pass (32); compileall and `git diff --check`
 pass. The Gateway graph remains acyclic at 67 modules / 193 edges. Exact-head
 CI is pending push. No provider calls, credentials, budgets, admission,
 deployment, or experiment state changed. See ADR 0135.
+
+# 2026-12-01 — A253: give Gateway HMAC key decoding one owner
+
+Moved strict Base64 decoding and the shared 32–4096-byte bound for
+provider-account-scope and Sites-delegation HMAC keys into
+`key_config.load_base64_hmac_key`. Both `Settings` properties delegate to
+this parser with their own purpose labels, preserving their established error
+messages. Missing-key behavior, delegation key-ID validation, provider account
+scope identity, and each HMAC protocol remain at their current owners. Renamed
+the module and focused CI suite to reflect the complete configuration boundary
+now owned there.
+
+Validation: focused key-config, account-scope, and Sites-delegation suites pass
+(34 tests); full Gateway suite passes (620 passed, 26 skipped); package
+boundaries pass (32 tests); compileall and `git diff --check` pass. Gateway
+graph remains acyclic at 67 modules / 193 edges. Exact-head CI is pending push.
+No provider calls, credentials, budgets, admission, deployment, or experiment
+state changed. See ADR 0136.
