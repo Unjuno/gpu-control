@@ -42,16 +42,53 @@ def _imported_modules(path: Path) -> set[str]:
 
 
 def _control_plane_imports(path: Path) -> set[str]:
+    """Return control-plane roots used by import statements or literal loaders."""
+    def imported_name_argument(call: ast.Call) -> ast.AST | None:
+        if call.args:
+            return call.args[0]
+        return next((keyword.value for keyword in call.keywords
+                     if keyword.arg == "name"), None)
+
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     modules = set()
+    importlib_names = {"importlib"}
+    builtin_names = {"builtins"}
+    dynamic_import_functions = {"__import__"}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            modules.update(alias.name.split(".", 1)[0] for alias in node.names)
+            for alias in node.names:
+                modules.add(alias.name.split(".", 1)[0])
+                if alias.name == "importlib":
+                    importlib_names.add(alias.asname or "importlib")
+                elif alias.name == "builtins":
+                    builtin_names.add(alias.asname or "builtins")
         elif isinstance(node, ast.ImportFrom):
             if node.module:
                 modules.add(node.module.split(".", 1)[0])
+                for alias in node.names:
+                    if node.module == "importlib" and alias.name == "import_module":
+                        dynamic_import_functions.add(alias.asname or "import_module")
+                    elif node.module == "builtins" and alias.name == "__import__":
+                        dynamic_import_functions.add(alias.asname or "__import__")
             elif node.level:
                 modules.update(alias.name.split(".", 1)[0] for alias in node.names)
+        elif isinstance(node, ast.Call):
+            imported_name = None
+            if isinstance(node.func, ast.Name) and node.func.id in dynamic_import_functions:
+                imported_name = imported_name_argument(node)
+            elif (isinstance(node.func, ast.Attribute) and
+                  node.func.attr == "__import__" and
+                  isinstance(node.func.value, ast.Name) and
+                  node.func.value.id in builtin_names):
+                imported_name = imported_name_argument(node)
+            elif (isinstance(node.func, ast.Attribute) and
+                  node.func.attr == "import_module" and
+                  isinstance(node.func.value, ast.Name) and
+                  node.func.value.id in importlib_names):
+                imported_name = imported_name_argument(node)
+
+            if isinstance(imported_name, ast.Constant) and isinstance(imported_name.value, str):
+                modules.add(imported_name.value.split(".", 1)[0])
     return modules & CONTROL_PLANE_IMPORT_ROOTS
 
 
@@ -196,6 +233,29 @@ def test_workload_import_guard_detects_control_plane_imports(tmp_path: Path) -> 
     )
 
     assert _control_plane_imports(payload) == {"gpu_control", "gpu_gateway"}
+
+
+def test_workload_import_guard_detects_literal_dynamic_control_plane_imports(tmp_path: Path) -> None:
+    payload = tmp_path / "payload.py"
+    payload.write_text(
+        "import importlib as loader\n"
+        "from importlib import import_module as load_module\n"
+        "import builtins as runtime\n"
+        "from builtins import __import__ as builtin_import\n"
+        "loader.import_module('torch')\n"
+        "loader.import_module('gpu_gateway.providers')\n"
+        "loader.import_module(name='gpu_control.dynamic')\n"
+        "load_module('gpu_control.policy')\n"
+        "runtime.__import__('gpu_control_sites.worker')\n"
+        "__import__('gpu_gateway.registry')\n"
+        "__import__(name='gpu_gateway.backends')\n"
+        "builtin_import('gpu_control.source')\n",
+        encoding="utf-8",
+    )
+
+    assert _control_plane_imports(payload) == {
+        "gpu_control", "gpu_control_sites", "gpu_gateway",
+    }
 
 
 def test_gateway_backend_contracts_and_factory_keep_dependency_direction() -> None:
