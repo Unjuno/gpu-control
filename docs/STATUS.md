@@ -4,13 +4,13 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. At this status snapshot, GitHub reports head
-  `d1424fed777f868777adfd6781a4e8bb0111db8f`, mergeable, with review decision
+  `7452186175b23910da785c320ffd6d8e8eff51aa`, mergeable, with review decision
   `REVIEW_REQUIRED`. The latest runtime source batch is A87
-  `f525e7d8e68d61167dc21a46698cb9993214102a`; A88, A91, A92, and A93 are
-  test/guard changes, while A89/A90 are documentation-only. All seven required
-  exact-head checks passed at `d1424fe`; A93's pushed exact-head state must be
-  read from GitHub.
-  GitHub remains authoritative for later head/check updates. Detailed
+  `f525e7d8e68d61167dc21a46698cb9993214102a`; A88 and A91–A94 are test/guard
+  changes, while A89/A90 are documentation-only. All eight required exact-head
+  checks passed at `7452186`, including the isolated Gateway API contract job.
+  This is the GitHub observation immediately before this documentation-only
+  commit; GitHub remains authoritative for later head/check updates. Detailed
   architecture evidence lives in
   [`refactoring-progress.md`](architecture/refactoring-progress.md).
 - **Validation:** A87 passes the Sites suite (267/267), the acyclic/reachable
@@ -20,11 +20,15 @@
   head, Project bridge and Sites provider runtime pass; CI is in progress as
   of the A88 refresh. A90 and A91's exact-head checks subsequently passed.
   A91/A92's full Sites suite passes locally (267/267) after test extraction;
-  check GitHub for the pushed head's exact status.
-- **Review:** GitHub reported zero submitted PR reviews and zero inline review
-  threads at this refresh. A83's read-only independent Security Review found
-  no concrete issue in that batch; it is not a full-PR review. Full-PR Security
-  Review and repository-required approval remain outstanding.
+  A94 preserves all 42 Gateway API test functions, decorators and shared helper
+  bodies byte-for-byte; its focused suites pass 50 tests and the provider
+  runtime selection passes. All eight GitHub checks passed at `7452186`.
+- **Review:** GitHub reports zero submitted PR reviews and zero inline review
+  threads at this refresh. The existing Code Review summary comment refers to
+  older commit `a8681b1`; it does not review the current head. A83's read-only
+  independent Security Review found no concrete issue in that batch; it is not
+  a full-PR review. Full-PR Security Review and repository-required approval
+  remain outstanding.
 - **Live product state:** the last recorded Sites/provider refresh is
   2026-11-29. It found the production Site active with MCP enabled, but the
   GitHub App was not configured, so owner-selected GitHub repositories were
