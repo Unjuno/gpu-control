@@ -15,11 +15,12 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** A159 exact-head run is in progress for
-  `0f5286b1d2a3ba4bdc9fd478bdd6b48a99dd429e`. Local Sites tests pass 276/276;
-  focused Modal packaging/core/submission tests pass 42/42; the 96-module Worker
-  graph is acyclic and reachable; Worker build, artifact validation, and
-  `git diff --check` pass. Full cross-runtime CI has not completed for A159.
+- **CI:** all nine checks pass on the exact A159 documentation head
+  `6baf9067e7d6651404fcdcf99c0baf2e42f29a14`: CI run `46377719205`, provider
+  and Gateway contracts run `46377719212`, and Project bridge run `46377719294`.
+  Local Sites tests pass 276/276; focused Modal packaging/core/submission tests
+  pass 42/42; the 96-module Worker graph is acyclic and reachable; Worker build,
+  artifact validation, and `git diff --check` pass.
 - **Review:** GitHub currently reports `REVIEW_REQUIRED`, with zero submitted
   reviews and zero requested reviewers. No independent review is claimed for
   A157-A158. The Codex Security diff-scan launcher
