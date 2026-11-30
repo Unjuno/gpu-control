@@ -57,6 +57,7 @@ class RunPodV2InventoryProbe:
 class RunPodV2CurrentAdapter(RunPodAdapter):
     """Canonical v2 adapter requiring current price and exact volume-DC stock proof."""
 
+    client: RunPodV2HttpClient
     current_pricing: RunPodCurrentPricingEvidence | None = None
 
     def __post_init__(self) -> None:
