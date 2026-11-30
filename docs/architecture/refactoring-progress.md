@@ -8280,9 +8280,11 @@ newlines. ADR 0091 records the cross-runtime conformance check.
 
 Validation: the focused Modal provider-runtime/packaging tests pass; the full
 Sites suite passes 295/295; Python compilation and `git diff --check` pass.
-Source `e52c972112b9a562ee83e7027e65400e2e3a7a39` is pushed to PR #72; exact-
-head CI is pending. No provider, credential, deployment, budget, admission,
-or experiment was used.
+Source `e52c972112b9a562ee83e7027e65400e2e3a7a39` is pushed to PR #72. All
+three exact-head checks pass at documentation candidate
+`77a728ceb8445fb4c86f724b83105fad24cffc21`: CI `46443938828`, provider/Gateway
+contracts `46443938865`, and Project bridge `46443938833`. No provider,
+credential, deployment, budget, admission, or experiment was used.
 
 ## 2026-12-04 — PR #78 review follow-up: normalize adapter observations
 

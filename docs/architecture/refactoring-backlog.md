@@ -56,7 +56,8 @@ acceptance.
   existing `lowercase-hex-vectors.json` conformance set to the Modal commit
   validator, including invalid lengths, uppercase, non-hex characters, and
   trailing newlines. Focused Modal tests and all 295 Sites tests pass locally;
-  exact-head CI is pending. No runtime behavior changes.
+  all exact-head checks pass at `77a728ce` (CI `46443938828`, provider/Gateway
+  `46443938865`, Project bridge `46443938833`). No runtime behavior changes.
 - **A206 — Give Modal Git commit syntax one owner:** moved repeated lowercase
   40-hex commit checks into `provider_runtime.git_commit.is_git_commit_sha`;
   retained provider-specific errors, generated cross-runtime artifact syntax,

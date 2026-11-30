@@ -7,8 +7,10 @@
   A207 (`e52c9721`), which checks Modal commit validation against the shared
   cross-runtime lowercase-hex vectors. The A206 implementation centralizes
   Modal Git commit-SHA syntax across control modules and provider runtime.
-  Targeted Modal tests and all 295 Sites tests pass locally; exact-head CI for
-  A207 is pending. All exact-head checks pass for A206 at `275d0668` (CI
+  Targeted Modal tests and all 295 Sites tests pass locally. All three
+  exact-head checks pass for A207 at `77a728ce` (CI `46443938828`,
+  provider/Gateway `46443938865`, Project bridge `46443938833`). All exact-head
+  checks also pass for A206 at `275d0668` (CI
   `46443111712`, provider/Gateway `46443111630`, Project bridge `46443111460`);
   no independent review is claimed for A206/A207. A205 gives registered
   Orbitune source-SHA
