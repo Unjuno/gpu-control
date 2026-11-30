@@ -21,14 +21,18 @@ This inventory records names and ownership only. It never records values,
 credentials, account evidence, or generated secret material. Missing optional
 provider settings make their route unavailable; admission gates require the
 literal string `true` and therefore fail closed when absent or malformed.
-The MAP Modal `MAP_TRAINING_ADMISSION_ENABLED` and
-`MAP_TRAINING_CONTROL_PLANE_SHA` settings are parsed by
-`modal/map_training_configuration.py`; the Python AST ownership test requires
-both reads to remain there. `modal/custom_training_plan.py` parses the
-owner-training image ID, quote, rates, runtime, budgets, monthly cap, and
-admission gate. Its AST contract requires these declared settings to stay in
-that parser and rejects duplicate static reads/declarations. Other MAP profile
-settings remain part of the wider normalization task.
+The Modal Python `SETTING_OWNERS` registry in
+`modal/test_configuration_ownership.py` is the single test-time authority for
+the MAP fixed-profile/security settings and owner-selected profile/admission
+settings. The parser completeness test and the adapter packaging test both
+consume this registry: one requires every declared setting to have exactly one
+reader, while the other rejects direct adapter reads outside the domain owner.
+The MAP profile and security settings belong to
+`modal/map_training_configuration.py`; owner-selected profile settings belong
+to `modal/custom_training_plan.py`. `MAP_IMAGE_SOURCE_SHA` is a separate
+build-time image value: `workloads/map-training/Dockerfile` embeds it from the
+immutable build argument, and `modal/map_training_app.py` checks that baked
+identity at execution. It is not a duplicate deployment-setting parser.
 
 ## Modal provider credential boundaries
 
@@ -75,11 +79,11 @@ projected into a bounded workload environment by the execution path.
 
 ## Remaining inventory work
 
-- **Modal Python adapter:** `PROVIDER_ADAPTER_*`, Kaggle/Hugging Face/RunPod
-  credentials, MAP profile, owner-training profile, and sandbox-only
-  `GPU_CONTROL_*` values cross different startup and request stages. Record
-  those with their Python owner/parser, defaults, and whether values are
-  secrets or per-run data. Audit cross-module reads before claiming one owner.
+- **Modal Python adapter:** the credential stages and MAP/owner-selected
+  profile-setting ownership are inventoried above. Finish tracing sandbox-only
+  `GPU_CONTROL_*` projections from plan construction through staging and
+  process launch, including defaults and secret exclusion. Keep these run-scoped
+  inputs separate from deployment credentials and profile configuration.
 - **Legacy Gateway:** `Settings.from_env()` in `gateway/gpu_gateway/config.py`
   is the main configuration parser. The workload source is owned by
   `WorkloadRegistrySource`/`workload_registry_source()` in the same module; the

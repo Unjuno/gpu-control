@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from test_configuration_ownership import SETTING_OWNERS
+
 
 ADAPTER = Path(__file__).with_name("provider_adapter.py")
 PROVIDER_RUNTIME_MODULES = {
@@ -17,17 +19,6 @@ PROVIDER_RUNTIME_MODULES = {
     "orbitune_workload.py",
     "settings.py",
 }
-CONFIG_ENV_OWNERS = {
-    "OWNER_TRAINING_ADMISSION_ENABLED": "custom_training_plan.py",
-    "MAP_TRAINING_SOURCE_SHA": "map_training_configuration.py",
-    "MAP_TRAINING_MODAL_IMAGE_ID": "map_training_configuration.py",
-    "MAP_TRAINING_IMAGE_DIGEST": "map_training_configuration.py",
-    "MAP_TRAINING_RUNTIME_SECONDS": "map_training_configuration.py",
-    "MAP_TRAINING_HOURLY_MICROUSD": "map_training_configuration.py",
-    "MAP_TRAINING_QUOTE_EXPIRES_AT": "map_training_configuration.py",
-}
-
-
 def _os_environ_read(node: ast.AST) -> str | None:
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get":
         target = node.func.value
@@ -48,9 +39,9 @@ def _os_environ_read(node: ast.AST) -> str | None:
 def _assert_config_owner_reads(path: str, tree: ast.AST) -> None:
     for node in ast.walk(tree):
         name = _os_environ_read(node)
-        if name in CONFIG_ENV_OWNERS:
-            assert path == CONFIG_ENV_OWNERS[name], (
-                f"{name} is owned by {CONFIG_ENV_OWNERS[name]}, read found in {path}"
+        if name in SETTING_OWNERS:
+            assert path == SETTING_OWNERS[name], (
+                f"{name} is owned by {SETTING_OWNERS[name]}, read found in {path}"
             )
 
 

@@ -106,6 +106,28 @@ contracts, and Project bridge. No external provider, credential, deployment,
 cloud-database, or paid-compute operations occurred. Other Gateway, Modal, CLI,
 and deployment settings remain in A11.
 
+# 2026-11-30 — A103: make Modal Python configuration ownership authoritative
+
+**Finding:** Modal's MAP profile/security settings and owner-selected training
+settings were represented in two independent test maps. The parser completeness
+guard and the adapter cross-module read guard could therefore disagree about
+which runtime settings were governed. The image-baked `MAP_IMAGE_SOURCE_SHA` is
+a different trust input, sourced from the workload Docker build argument, and
+must stay distinct from deployment environment configuration.
+
+**Change:** made `SETTING_OWNERS` in
+`sites/gpu-control-sites/modal/test_configuration_ownership.py` the shared
+test-time owner registry. The configuration completeness check derives its
+setting set from it, and the provider-adapter AST check consumes the same map.
+Updated the architecture inventory to document the baked image revision and
+the remaining per-run `GPU_CONTROL_*` projection audit.
+
+**Validation:** the focused Modal selection covering configuration ownership,
+adapter packaging, MAP training backend, and owner-training plan passes 31
+tests. `git diff --check` passes. This batch changes only test contracts and
+architecture records; it does not change runtime configuration or start an
+experiment. Exact-head CI is pending for commit.
+
 # 2026-11-30 — A97: give named Sites Worker settings one ownership map
 
 **Finding:** configuration ownership checks had accumulated as separate

@@ -83,6 +83,11 @@ acceptance.
   worker readiness passes that same snapshot to registry loading. The public
   no-argument `load_workloads()` call remains compatible. An AST contract
   prevents direct reads of these settings in other Gateway modules.
+- **A103 — Give Modal Python configuration ownership one registry:**
+  implemented. MAP fixed-profile/security fields and owner-selected profile
+  fields now appear in one declared owner map consumed by both Modal
+  configuration completeness and adapter read-boundary checks. The image-baked
+  MAP source revision remains an explicitly separate build-time input.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

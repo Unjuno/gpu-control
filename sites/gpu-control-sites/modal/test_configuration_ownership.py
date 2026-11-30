@@ -4,19 +4,13 @@ from pathlib import Path
 
 
 MODAL_ROOT = Path(__file__).parent
-OWNED_SETTINGS = {
-    "MAP_TRAINING_ADMISSION_ENABLED",
-    "MAP_TRAINING_CONTROL_PLANE_SHA",
-    "OWNER_TRAINING_ADMISSION_ENABLED",
-    "OWNER_TRAINING_RUNTIME_IMAGE_ID",
-    "OWNER_TRAINING_HOURLY_MICROUSD",
-    "OWNER_TRAINING_STAGING_HOURLY_MICROUSD",
-    "OWNER_TRAINING_QUOTE_EXPIRES_AT",
-    "OWNER_TRAINING_MAX_RUNTIME_SECONDS",
-    "OWNER_TRAINING_MAX_COST_MICROUSD",
-    "OWNER_TRAINING_MONTHLY_MICROUSD",
-}
 SETTING_OWNERS = {
+    "MAP_TRAINING_SOURCE_SHA": "map_training_configuration.py",
+    "MAP_TRAINING_MODAL_IMAGE_ID": "map_training_configuration.py",
+    "MAP_TRAINING_IMAGE_DIGEST": "map_training_configuration.py",
+    "MAP_TRAINING_RUNTIME_SECONDS": "map_training_configuration.py",
+    "MAP_TRAINING_HOURLY_MICROUSD": "map_training_configuration.py",
+    "MAP_TRAINING_QUOTE_EXPIRES_AT": "map_training_configuration.py",
     "MAP_TRAINING_ADMISSION_ENABLED": "map_training_configuration.py",
     "MAP_TRAINING_CONTROL_PLANE_SHA": "map_training_configuration.py",
     "OWNER_TRAINING_ADMISSION_ENABLED": "custom_training_plan.py",
@@ -28,6 +22,7 @@ SETTING_OWNERS = {
     "OWNER_TRAINING_MAX_COST_MICROUSD": "custom_training_plan.py",
     "OWNER_TRAINING_MONTHLY_MICROUSD": "custom_training_plan.py",
 }
+OWNED_SETTINGS = frozenset(SETTING_OWNERS)
 
 
 def _environment_reads(path):
