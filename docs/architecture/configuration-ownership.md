@@ -33,10 +33,10 @@ or misplaced readers, and missing owners; the adapter packaging test
 continues to reject protected configuration reads outside their domain owner.
 The scanner recognizes literal `get`, `pop`, and `setdefault` calls on
 `os.environ` aliases, literal environment subscripts, membership checks,
-`os.getenv(...)`, `from os import getenv/environ`, and aliases of `os` or
-`os.environ`. This static check does not claim data-flow coverage for
-dynamically computed keys or `os.environ.items()` allowlist projections; those
-boundaries are documented separately below.
+`os.getenv(...)`, `from os import getenv/environ`, aliases of `os` or
+`os.environ`, and literal key sets that filter `os.environ.items()` into a
+child-process dictionary. It does not claim data-flow coverage for dynamically
+computed keys or arbitrary copies of the environment.
 The MAP profile and security settings belong to
 `modal/map_training_configuration.py`; owner-selected profile settings belong
 to `modal/custom_training_plan.py`. `MAP_IMAGE_SOURCE_SHA` remains a distinct
@@ -149,6 +149,7 @@ refer to the same provider.
 | Runtime boundary | Setting | Owner and source | Consumer and meaning |
 | --- | --- | --- | --- |
 | Kaggle submission subprocess | `KAGGLE_API_TOKEN` | Modal `provider_runtime/kaggle_backend._default_runner()` projects the credential after `ProviderSettings` validation. | Kaggle CLI authenticates the submitted notebook/kernel. The subprocess receives only this credential and its explicit basic environment allowlist. |
+| Kaggle submission subprocess | `PATH`, `TMPDIR`, `LANG`, `LC_ALL`, `TZ`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `REQUESTS_CA_BUNDLE`, `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, and lowercase proxy equivalents | `KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS` in `provider_runtime/kaggle_backend.py` | `_default_runner()` forwards only present allowlisted process settings, then adds the Kaggle token and a fresh temporary `HOME`. Modal CI verifies the static allowlist's readers; Gateway CI checks the complete child environment key set. |
 | Kaggle kernel output | `GPU_CONTROL_OUTPUT_DIR` | Kaggle workload itself; defaults to `/kaggle/working/gpu-control-output`. | `provider_runtime/workloads/orbitune-kaggle-100/train.py` selects the output directory for checkpoint and result files; it is a per-run path, not a deployment secret. |
 | Hugging Face ZeroGPU Space | `GPU_CONTROL_HF_ARTIFACT_REPO` | The reviewed Space deployment's own environment; the app validates it against the immutable workload registry. | The Space app constrains which private artifact repository may be read. |
 | Hugging Face ZeroGPU Space | `HF_READ_TOKEN` | A read-only token configured on the Space itself, as documented in its README. | `hf_hub_download()` reads the exact immutable artifact reference. This is separate from adapter-side `HF_SPACE_READ_TOKEN` (Space API access) and `HF_ARTIFACT_WRITE_TOKEN` (artifact upload); the permissions and recipients differ, so the settings remain distinct. |

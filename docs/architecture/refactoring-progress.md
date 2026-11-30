@@ -129,6 +129,28 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A137: pin Kaggle subprocess environment projection
+
+**Finding:** the Kaggle runner had an explicit environment allowlist, but its
+runtime test only checked that selected secrets were absent. A change could
+silently broaden or narrow the inherited process keys without an exact
+contract failure. The Modal owner scanner also did not count static keys
+copied through `os.environ.items()`.
+
+**Change:** named the allowlist
+`KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS`, extended the Modal AST ownership scan to
+discover literal set members used to filter `os.environ.items()`, and added
+those readers to the owner registry. The Gateway runner test now isolates the
+ambient environment and asserts the child receives exactly the allowlist,
+`KAGGLE_API_TOKEN`, and a fresh `HOME` (ADR 0060).
+
+**Validation:** the six focused Modal suites pass locally (42 tests), and the
+Gateway Kaggle backend suite passes locally (27 tests). All nine exact-head CI
+jobs pass at `c3bf002180f9b91f7608e0e9c7d3407c5e783107` (CI `46355286023`,
+Project bridge `46355285999`, provider/Gateway contracts `46355286135`). No
+provider state, credential, admission, budget, deployment, or experiment
+changed.
+
 # 2026-11-30 — A136: move adapter profile projections to setting owners
 
 **Finding:** the Modal adapter decorator repeated the MAP and owner-selected

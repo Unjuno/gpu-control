@@ -4,7 +4,7 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. The latest implementation/test commit is
-  `555c78be4c9e95fa9e7ac88867224849bbbd9abc` (A136). Recent batches generate
+  `c3bf002180f9b91f7608e0e9c7d3407c5e783107` (A137). Recent batches generate
   package policy resources from normative policy files (A119), normalize SPDX
   metadata (A120), consolidate host Docker environment construction (A121),
   remove an unreferenced Tiny-LM copy (A122), share CPU-container hardening
@@ -15,8 +15,9 @@
   (A128), and partition capacity-event, provider-account lease, PostgreSQL
   role, OAuth, local-admission, and worker-recovery test contracts (A129-A134),
   guard all statically named Modal environment readers (A135), and move adapter
-  profile projections into their domain owners (A136). All nine exact-head
-  checks pass at A136,
+  profile projections into their domain owners (A136), and pin the Kaggle
+  child-process environment boundary (A137). All nine exact-head checks pass
+  at A137,
   including Python 3.11–3.13, Sites Worker/D1, Gateway API, Gateway PostgreSQL,
   Project bridge, and trusted-container jobs. GitHub reports
   `REVIEW_REQUIRED`, with no submitted reviews or review requests. The existing
@@ -97,7 +98,10 @@
   `46353807287`, provider/Gateway contracts `46353807324`). A136 passes its
   focused six-suite selection locally (42 tests) and all nine exact-head jobs
   at `555c78b` (CI `46354777823`, Project bridge `46354777799`, provider/
-  Gateway contracts `46354777753`).
+  Gateway contracts `46354777753`). A137 passes six Modal suites (42 tests)
+  and the Gateway Kaggle backend suite (27 tests); all nine exact-head jobs
+  pass at `c3bf002` (CI `46355286023`, Project bridge `46355285999`, provider/
+  Gateway contracts `46355286135`).
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no

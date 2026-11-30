@@ -238,6 +238,11 @@ acceptance.
   those outputs and no longer repeats both key lists. The ownership test checks
   the exact projection sets against its reader inventory and verifies adapter
   composition.
+- **A137 — Treat the Kaggle child environment as a complete contract:**
+  implemented. The explicit process-variable allowlist has one named runtime
+  constant, the Modal AST ownership guard includes its statically enumerated
+  keys, and Gateway's subprocess test asserts the full inherited-key set plus
+  the dedicated Kaggle token and temporary HOME.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot
