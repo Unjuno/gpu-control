@@ -1,3 +1,22 @@
+# 2026-12-01 — A235: isolate Gateway MCP HTTP transport
+
+Moved the Streamable HTTP `/mcp` request path out of `gpu_gateway.app` into
+`gpu_gateway.mcp_transport.handle_mcp_request`. The new owner contains origin,
+method and Accept checks, body-error mapping, bearer authentication,
+ChatGPT-specific tool-linking challenges, protocol-header validation,
+JSON-RPC dispatch and response projection. `app.py` now performs its shared
+readiness guard and delegates the request. `protocol.py` remains the authority
+for JSON-RPC and tool semantics. No public or external helper import changed.
+
+Validation: the full Gateway suite passes; package-boundary acyclicity and
+dependency-direction checks, compileall, and `git diff --check` pass. The
+Gateway graph is acyclic at 54 modules / 155 explicit runtime edges. Source
+`bc03fd892a642485373a5cd005025f4b09527430` is pushed to PR #72. After
+explicitly reloading the PR checks page, exact-head workflows pass: CI
+`46495952247`, Project bridge `46495952260`, and Gateway contracts
+`46495952291`. No provider, credential, budget, admission, deployment, or
+experiment state changed. See ADR 0118.
+
 # 2026-12-01 — A234: isolate Gateway readiness policy
 
 Moved the readiness decision and response projection out of the nested HTTP

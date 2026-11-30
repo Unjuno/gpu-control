@@ -2,14 +2,17 @@
 
 ## Current source and release status — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at A234 source commit
-  `035103ce`. Gateway readiness policy now has a dedicated `readiness.py`
-  owner; the `/readyz` route delegates to it. Full Gateway and focused
-  readiness/ownership tests, compilation, and package-boundary checks pass
-  locally; exact-head CI, Project bridge, and Gateway contract workflows pass
-  (`46494577484`, `46494577341`, `46494577561`). PR #72 remains open and is not
-  deployed; independent review is required and unresolved comments remain.
-  See [A234 progress](architecture/refactoring-progress.md),
+- **Latest source candidate:** PR #72 is open at A235 source commit
+  `bc03fd89`. Gateway MCP HTTP negotiation, bearer auth and ChatGPT linking
+  challenges, protocol validation, JSON-RPC dispatch, and response mapping
+  now have a dedicated `mcp_transport.py` owner. Full Gateway tests,
+  compilation, and package-boundary checks pass locally; exact-head CI,
+  Project bridge, and Gateway contract workflows pass (`46495952247`,
+  `46495952260`, `46495952291`). PR #72 remains open and is not deployed;
+  independent review is required and unresolved comments remain. See [A235
+  progress](architecture/refactoring-progress.md),
+  [ADR 0118](architecture/decisions/0118-gateway-mcp-http-transport-owner.md),
+  [A234 progress](architecture/refactoring-progress.md),
   [ADR 0117](architecture/decisions/0117-gateway-readiness-policy-owner.md),
   [A233 progress](architecture/refactoring-progress.md),
   [ADR 0116](architecture/decisions/0116-gateway-workload-configuration-owner.md),

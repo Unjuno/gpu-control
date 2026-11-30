@@ -52,6 +52,15 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A235 — Isolate Gateway MCP HTTP transport:** move HTTP negotiation,
+  bearer authentication and ChatGPT linking challenges, protocol validation,
+  JSON-RPC dispatch, and response projection out of `app.py` into one transport
+  owner. Completed at source `bc03fd89`; the full Gateway suite, compilation,
+  package-boundary checks, and whitespace validation pass. Gateway graph is
+  acyclic at 54 modules/155 edges. Exact-head CI `46495952247`, Project bridge
+  `46495952260`, and Gateway contracts `46495952291` pass. See ADR 0118 and
+  A235 progress.
+
 - **A234 — Isolate Gateway readiness policy:** move the readiness decision and
   stable response projection from the HTTP route into one policy owner while
   preserving the read-only contract and existing status/response behavior.
