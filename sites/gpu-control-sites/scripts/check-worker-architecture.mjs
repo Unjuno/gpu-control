@@ -195,12 +195,18 @@ const rawArtifactBucketAccess = workerFiles.filter((file) => file !== runArtifac
 assert.deepEqual(rawArtifactBucketAccess, [],
   "R2 binding capability checks and access must stay behind run_artifacts.js");
 
-const googleColabOperationStore = join(workerRoot, "google_colab_operation_store.js");
-const duplicateGoogleColabOperationWriters = workerFiles.filter((file) => file !== googleColabOperationStore &&
-  /\b(?:INSERT(?:\s+OR\s+IGNORE)?\s+INTO|UPDATE|DELETE\s+FROM)\s+google_colab_run_operations\b/i
-    .test(readFileSync(file, "utf8")));
-assert.deepEqual(duplicateGoogleColabOperationWriters, [],
-  "Colab operation journal writes must use google_colab_operation_store.js compare-and-set transitions");
+const providerJournalOwners = new Map([
+  ["provider_account_leases", "provider_account_lease.js"],
+  ["modal_gpu_active_lease", "delegated_experiment_lifecycle.js"],
+  ["google_colab_run_operations", "google_colab_operation_store.js"],
+]);
+for (const [table, owner] of providerJournalOwners) {
+  const ownerFile = join(workerRoot, owner);
+  const mutation = new RegExp(String.raw`\b(?:INSERT(?:\s+OR\s+(?:IGNORE|REPLACE))?\s+INTO|REPLACE\s+INTO|UPDATE|DELETE\s+FROM)\s+${table}\b`, "i");
+  const otherWriters = workerFiles.filter((file) => file !== ownerFile && mutation.test(readFileSync(file, "utf8")));
+  assert.deepEqual(otherWriters, [],
+    `${table} mutations must use its lifecycle owner ${owner}`);
+}
 
 // Colab runtime and artifact bounds cross the plan, generated-code, retrieval,
 // and receipt-validation boundaries. Keep the numeric source in one module so
