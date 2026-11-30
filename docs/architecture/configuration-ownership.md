@@ -1,0 +1,72 @@
+# Runtime configuration ownership
+
+**Status:** incremental inventory; Sites Worker binding ownership is covered
+by the architecture guard. Modal Python and legacy Gateway settings remain
+separate follow-up inventory work.
+
+## Scope and evidence
+
+`sites/gpu-control-sites/scripts/check-worker-architecture.mjs` contains the
+executable owner map for the 57 statically named Sites Worker settings. The
+guard scans reachable Worker modules for dot access, optional chaining,
+literal bracket access, and direct destructuring. A newly introduced setting
+must be assigned an owner, and existing settings cannot be read outside that
+owner. Two account-evidence setting names are deliberately accessed through a
+computed key so one parser can serve the T4 and MAP L4 lanes; their frozen
+allowlist is exported by `modal_account_evidence.js`, which is the only module
+allowed to read computed Worker environment keys. The guard is included in
+`npm test`.
+
+This inventory records names and ownership only. It never records values,
+credentials, account evidence, or generated secret material. Missing optional
+provider settings make their route unavailable; admission gates require the
+literal string `true` and therefore fail closed when absent or malformed.
+
+`DB` and `BUCKET` are platform-injected resource capabilities, not scalar
+configuration settings. D1 access remains distributed among domain modules;
+R2 reads, writes, and deletes are owned by `run_artifacts.js` and separately
+guarded. The current Worker scan does not claim to analyze aliased `env`
+objects or dynamic property names.
+
+## Sites Worker settings
+
+| Domain | Binding names | Kind / provider / stage | Default and validation owner |
+| --- | --- | --- | --- |
+| ChatGPT owner boundary | `GPU_CONTROL_ALLOWED_USER_IDS` | Owner allowlist; Sites request authentication | Missing or unmatched identity denies access; `mcp_request_auth.js` parses and checks it. |
+| GitHub App and repository access | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_OAUTH_CALLBACK_URL`, `GITHUB_APP_TOKEN_ENCRYPTION_KEY` | GitHub App identity, OAuth, signing and token-encryption settings; Sites deployment | No usable fallback; `github_app_connection.js` validates App identifiers, PEM, OAuth callback and client values, and the 32-byte encryption key. Incomplete configuration disables connection. |
+| Google Colab connection and admission | `GOOGLE_COLAB_OAUTH_CLIENT_ID`, `GOOGLE_COLAB_OAUTH_CLIENT_SECRET`, `GOOGLE_COLAB_OAUTH_CALLBACK_URL`, `GOOGLE_COLAB_TOKEN_ENCRYPTION_KEY`, `GOOGLE_COLAB_WORKLOAD_ADMISSION_ENABLED` | Google OAuth credentials and Colab admission; Sites deployment | OAuth settings are required for connection; `google_colab_connection.js` validates lengths, exact HTTPS callback, and encryption key. Admission is off unless `google_colab_policy.js` sees literal `true`. |
+| Modal CPU profile and transport | `CPU_WORKLOAD_ADMISSION_ENABLED`, `CPU_WORKLOAD_REPOSITORY`, `CPU_WORKLOAD_SOURCE_SHA`, `CPU_WORKLOAD_IMAGE_DIGEST`, `MODAL_WORKLOAD_IMAGE_FINGERPRINT`, `MODAL_API_URL`, `MODAL_PROXY_TOKEN_ID`, `MODAL_PROXY_TOKEN_SECRET` | Fixed CPU workload profile and authenticated Modal control API; Sites deployment | Admission is off unless `modal_cpu_policy.js` sees literal `true`. `modal_cpu_configuration.js` validates repository/source/image identity; `modal_http_client.js` requires the pinned HTTPS origin and well-formed proxy token identifiers. Missing configuration reports unavailable. |
+| Modal GPU account evidence and admission | `MODAL_GPU_WORKLOAD_ADMISSION_ENABLED`, `MODAL_GPU_ACCOUNT_EVIDENCE_JSON` | GPU admission gate and short-lived operator-observed Modal account evidence; Sites deployment | Admission is off unless `modal_gpu_policy.js` sees literal `true`. The fixed T4 evidence key is allowlisted by `modal_account_evidence.js`, which rejects absent, expired, mismatched, oversized, or malformed evidence; no evidence means unavailable. |
+| MAP fixed training profile and account evidence | `MAP_TRAINING_ADMISSION_ENABLED`, `MAP_TRAINING_SOURCE_SHA`, `MAP_TRAINING_MODAL_IMAGE_ID`, `MAP_TRAINING_IMAGE_DIGEST`, `MAP_TRAINING_HOURLY_MICROUSD`, `MAP_TRAINING_QUOTE_EXPIRES_AT`, `MAP_TRAINING_RUNTIME_SECONDS`, `MAP_TRAINING_MONTHLY_MICROUSD`, `MAP_TRAINING_CONTROL_PLANE_SHA`, `MAP_TRAINING_ACCOUNT_EVIDENCE_JSON` | Fixed MAP source/image/rate/runtime, admission, authorization identity, and short-lived Modal L4 evidence; Sites deployment | Admission requires literal `true`. `map_training_configuration.js` owns profile parsing, `training_security_configuration.js` owns the immutable control-plane identity, and `modal_account_evidence.js` owns the allowlisted computed evidence read. Plan and submission boundaries reject invalid or mismatched profile data. |
+| Owner-selected training profile | `OWNER_TRAINING_RUNTIME_IMAGE_ID`, `OWNER_TRAINING_HOURLY_MICROUSD`, `OWNER_TRAINING_STAGING_HOURLY_MICROUSD`, `OWNER_TRAINING_QUOTE_EXPIRES_AT`, `OWNER_TRAINING_MAX_RUNTIME_SECONDS`, `OWNER_TRAINING_MAX_COST_MICROUSD`, `OWNER_TRAINING_MONTHLY_MICROUSD`, `OWNER_TRAINING_ADMISSION_ENABLED` | Modal owner-selected training image, price, budget, runtime and admission; Sites deployment | No profile fallback; `training_runtime_profile.js` is the only binding reader. Admission requires literal `true`; capability and exact-plan validation enforce numeric bounds and quote expiry. |
+| Modal provider-adapter transport | `PROVIDER_ADAPTER_URL`, `PROVIDER_ADAPTER_HMAC_KEY_B64`, `PROVIDER_ADAPTER_KEY_ID`, `PROVIDER_ADAPTER_PROXY_TOKEN_ID`, `PROVIDER_ADAPTER_PROXY_TOKEN_SECRET` | Fixed authenticated Sites-to-Modal adapter transport; Sites deployment | No default credentials; `provider_adapter_client.js` pins the adapter host and validates key/token formats and HMAC key length. Invalid or incomplete configuration makes the adapter unavailable. |
+| RunPod profile and transport selection | `RUNPOD_API_KEY`, `RUNPOD_WORKLOAD_IMAGE`, `RUNPOD_SERVERLESS_ENDPOINT_ID`, `RUNPOD_GPU_ID`, `RUNPOD_SERVERLESS_HOURLY_PRICE_USD`, `RUNPOD_SERVERLESS_GPU_POOL_ID`, `RUNPOD_WORKLOAD_SOURCE_SHA`, `RUNPOD_USE_PROVIDER_ADAPTER` | RunPod fixed workload profile and direct-versus-relay selection; Sites deployment | `runpod_configuration.js` validates immutable image/source, endpoint, GPU, pool, price ceiling and credential/relay selection. Missing or malformed values do not produce a usable profile. |
+| RunPod admission and account state | `RUNPOD_LIVE_COMPLETION_TRANSPORT_VERIFIED`, `RUNPOD_WORKLOAD_ADMISSION_ENABLED`, `RUNPOD_ACCOUNT_SCOPE_ID`, `RUNPOD_ACCOUNT_SCOPE_HMAC_KEY_B64`, `RUNPOD_STATE_KEY_B64` | RunPod admission, provider-account lease identity, and encrypted completion-key state; Sites deployment | Admission requires literal `true` for both transport verification and workload gate in `runpod_admission.js`. `runpod_lifecycle.js` consumes account-scope and state keys; downstream cryptographic operations reject malformed key material. |
+
+All rows above are deployment-time Sites settings. Per-run plan fields are not
+deployment settings: they are validated against their immutable plan and
+projected into a bounded workload environment by the execution path.
+
+## Remaining inventory work
+
+- **Modal Python adapter:** `PROVIDER_ADAPTER_*`, Kaggle/Hugging Face/RunPod
+  credentials, MAP profile, owner-training profile, and sandbox-only
+  `GPU_CONTROL_*` values cross different startup and request stages. Record
+  those with their Python owner/parser, defaults, and whether values are
+  secrets or per-run data. Audit cross-module reads before claiming one owner.
+- **Legacy Gateway:** `Settings.from_env()` in `gateway/gpu_gateway/config.py`
+  is the main configuration parser. `load_workloads()` and the worker's
+  registry readiness check also read `GATEWAY_WORKLOADS_JSON` and
+  `GATEWAY_WORKLOADS_FILE`; assess whether this is duplicate interpretation.
+  This service is not the Sites runtime, and its retirement remains an open
+  external-consumer decision.
+- **Local CLI and workload processes:** classify `GITHUB_TOKEN`, local policy
+  file paths, and the constrained per-run `GPU_CONTROL_*` workload variables
+  separately from hosted deployment secrets.
+- **Deployment manifests and CI:** inventory Wrangler bindings, Modal Secret
+  declarations, and CI-only variables in a separate stage; do not infer
+  runtime defaults from test fixtures or secret-store state.
+
+Do not mark A11 complete until each of these runtime stages has a verified
+owner/default/validation/consumer record and any contradictory or orphaned
+settings have been resolved.

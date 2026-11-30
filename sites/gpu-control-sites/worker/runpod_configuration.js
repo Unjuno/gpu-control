@@ -13,6 +13,12 @@ function validApiKey(value) {
     !/[\s\x00-\x1f\x7f]/.test(value);
 }
 
+/** Read the pinned workload source even when provider transport is unconfigured. */
+export function readRunpodWorkloadSourceSha(env) {
+  return typeof env?.RUNPOD_WORKLOAD_SOURCE_SHA === "string" && SOURCE_SHA_RE.test(env.RUNPOD_WORKLOAD_SOURCE_SHA)
+    ? env.RUNPOD_WORKLOAD_SOURCE_SHA : null;
+}
+
 /** Parse RunPod's selected transport and pinned profile without returning secrets. */
 export function inspectRunpodConfiguration(env) {
   if (!env || typeof env !== "object") return Object.freeze({ configuration: null, blocker: null });
@@ -29,14 +35,14 @@ export function inspectRunpodConfiguration(env) {
   const gpuId = env.RUNPOD_GPU_ID;
   const hourlyPriceUsd = env.RUNPOD_SERVERLESS_HOURLY_PRICE_USD;
   const gpuPoolId = env.RUNPOD_SERVERLESS_GPU_POOL_ID;
-  const sourceSha = env.RUNPOD_WORKLOAD_SOURCE_SHA;
+  const sourceSha = readRunpodWorkloadSourceSha(env);
 
   if (!(directKey || relay) || typeof image !== "string" || !IMAGE_DIGEST_RE.test(image) ||
       typeof endpointId !== "string" || !ENDPOINT_ID_RE.test(endpointId) ||
       typeof gpuId !== "string" || !GPU_ID_RE.test(gpuId) ||
       typeof hourlyPriceUsd !== "string" || !PRICE_RE.test(hourlyPriceUsd) || Number(hourlyPriceUsd) <= 0 ||
       typeof gpuPoolId !== "string" || !GPU_POOL_RE.test(gpuPoolId) ||
-      typeof sourceSha !== "string" || !SOURCE_SHA_RE.test(sourceSha))
+      typeof sourceSha !== "string")
     return Object.freeze({ configuration: null, blocker: null });
 
   return Object.freeze({ configuration: Object.freeze({ image, endpointId, gpuId,

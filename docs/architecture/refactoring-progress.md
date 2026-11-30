@@ -5,6 +5,31 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A97: give named Sites Worker settings one ownership map
+
+**Finding:** configuration ownership checks had accumulated as separate
+binding lists. They did not make completeness obvious, and the Google Colab
+guard omitted its OAuth client ID and secret. Modal account evidence used a
+generic computed key without declaring the exact two permitted settings.
+
+**Change:** replaced the duplicated Worker configuration guard lists with one
+57-setting owner map. The architecture check now discovers statically named
+Worker reads and rejects both unowned settings and reads outside the declared
+owner across dot, optional-chain, bracket, and destructuring syntax. The two
+account-evidence names use one explicit allowlist and the sole computed-key
+reader. Registered RunPod preparation now consumes the profile parser instead
+of indexing the environment by a generated registry field. Added
+`configuration-ownership.md` to record setting type, provider/stage, default
+behavior, validation owner, and the remaining Modal Python, legacy Gateway,
+CLI, and run-scoped inventory scope. No credentials or configuration values
+were read or changed.
+
+**Validation:** the complete Sites suite passes (268/268), including the
+architecture owner scan, 92-module acyclic/reachable check, generated registry
+freshness, and the RunPod prepare/account-evidence regressions. Exact-head CI,
+review, and source/release status are tracked separately. No provider calls,
+admission changes, deployment, or experiment occurred.
+
 ## 2026-11-30 — A96: reconcile the architecture map with Gateway CI ownership
 
 **Finding:** after A94/A95 added Gateway API and PostgreSQL jobs,

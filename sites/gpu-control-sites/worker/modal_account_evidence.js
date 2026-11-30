@@ -3,6 +3,13 @@ import { sha256Hex as sha256 } from "./sha256.js";
 import { isLowercaseHex } from "./hex.js";
 
 const PRICE_SOURCE = "https://modal.com/pricing";
+export const MODAL_GPU_ACCOUNT_EVIDENCE_KEY = "MODAL_GPU_ACCOUNT_EVIDENCE_JSON";
+export const MAP_TRAINING_ACCOUNT_EVIDENCE_KEY = "MAP_TRAINING_ACCOUNT_EVIDENCE_JSON";
+export const MODAL_ACCOUNT_EVIDENCE_KEYS = Object.freeze([
+  MODAL_GPU_ACCOUNT_EVIDENCE_KEY,
+  MAP_TRAINING_ACCOUNT_EVIDENCE_KEY,
+]);
+const ACCOUNT_EVIDENCE_KEYS = new Set(MODAL_ACCOUNT_EVIDENCE_KEYS);
 const EVIDENCE_KEYS = ["charges_usd", "credits_used_usd", "environment", "evidence_id", "expires_at",
   "gpu", "hourly_price_usd", "price_source", "schema_version", "usage_limit_usd", "verified_at", "workspace"];
 
@@ -18,9 +25,10 @@ function ceilMicrousdToCents(value) {
 
 /** Validate short-lived, operator-observed Modal account evidence for one exact GPU lane. */
 export async function readModalGpuAccountEvidence(env, {
-  key = "MODAL_GPU_ACCOUNT_EVIDENCE_JSON", gpu, usageLimitUsd, expectedHourlyMicrousd = null,
+  key = MODAL_GPU_ACCOUNT_EVIDENCE_KEY, gpu, usageLimitUsd, expectedHourlyMicrousd = null,
   requiredHeadroomMicrousd = 10_000, now = Math.floor(Date.now() / 1000),
 } = {}) {
+  if (!ACCOUNT_EVIDENCE_KEYS.has(key)) return null;
   const raw = env?.[key];
   if (typeof raw !== "string" || raw.length < 2 || raw.length > 4096 ||
       !["T4", "L4"].includes(gpu) || typeof usageLimitUsd !== "string" ||

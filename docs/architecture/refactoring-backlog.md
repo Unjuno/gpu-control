@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A97 — Give Sites Worker settings one owner:** implemented for the Worker
+  runtime. One owner map covers all 57 statically named bindings; the two
+  computed account-evidence names share one allowlisted reader. Architecture
+  checks reject unowned names, duplicate readers and other computed reads.
+  Modal Python, legacy Gateway, local CLI, and run-scoped environment data
+  remain A11 work; A11 is not complete.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot
