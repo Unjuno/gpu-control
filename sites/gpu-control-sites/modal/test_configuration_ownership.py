@@ -7,12 +7,26 @@ MODAL_ROOT = Path(__file__).parent
 OWNED_SETTINGS = {
     "MAP_TRAINING_ADMISSION_ENABLED",
     "MAP_TRAINING_CONTROL_PLANE_SHA",
+    "OWNER_TRAINING_ADMISSION_ENABLED",
     "OWNER_TRAINING_RUNTIME_IMAGE_ID",
+    "OWNER_TRAINING_HOURLY_MICROUSD",
+    "OWNER_TRAINING_STAGING_HOURLY_MICROUSD",
+    "OWNER_TRAINING_QUOTE_EXPIRES_AT",
+    "OWNER_TRAINING_MAX_RUNTIME_SECONDS",
+    "OWNER_TRAINING_MAX_COST_MICROUSD",
+    "OWNER_TRAINING_MONTHLY_MICROUSD",
 }
 SETTING_OWNERS = {
     "MAP_TRAINING_ADMISSION_ENABLED": "map_training_configuration.py",
     "MAP_TRAINING_CONTROL_PLANE_SHA": "map_training_configuration.py",
+    "OWNER_TRAINING_ADMISSION_ENABLED": "custom_training_plan.py",
     "OWNER_TRAINING_RUNTIME_IMAGE_ID": "custom_training_plan.py",
+    "OWNER_TRAINING_HOURLY_MICROUSD": "custom_training_plan.py",
+    "OWNER_TRAINING_STAGING_HOURLY_MICROUSD": "custom_training_plan.py",
+    "OWNER_TRAINING_QUOTE_EXPIRES_AT": "custom_training_plan.py",
+    "OWNER_TRAINING_MAX_RUNTIME_SECONDS": "custom_training_plan.py",
+    "OWNER_TRAINING_MAX_COST_MICROUSD": "custom_training_plan.py",
+    "OWNER_TRAINING_MONTHLY_MICROUSD": "custom_training_plan.py",
 }
 
 
@@ -23,6 +37,10 @@ def _environment_reads(path):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get":
             if node.args and isinstance(node.args[0], ast.Constant) and node.args[0].value in OWNED_SETTINGS:
                 reads.add(node.args[0].value)
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "integer" and node.args
+                and isinstance(node.args[0], ast.Constant) and node.args[0].value in OWNED_SETTINGS):
+            reads.add(node.args[0].value)
         if isinstance(node, ast.Subscript):
             if isinstance(node.slice, ast.Constant) and node.slice.value in OWNED_SETTINGS:
                 value = node.value

@@ -46,6 +46,26 @@ needs exact-head CI after push. No provider calls, credential reads or changes,
 admission changes, deployment, or experiments occurred. This closes one field
 only; the rest of A11 remains open.
 
+# 2026-11-30 — A100: guard the full owner-training profile field set
+
+**Finding:** A99's guard covered the duplicate image read, but the remaining
+owner-training settings were declared as strings passed to a shared numeric
+parser and therefore were not in the ownership map. The admission and
+owner-selected quote/budget fields could still acquire duplicate readers.
+
+**Change:** expanded the AST ownership contract to cover every owner-training
+profile field and its admission gate. Numeric fields parsed through the local
+`integer` helper remain assigned to `custom_training_plan.py`. MAP's fixed
+training admission and control-plane identity retain their separate owner.
+
+**Validation:** the expanded Modal owner-profile and ownership selection passes
+(19 cases); offline adapter packaging/core and Modal GPU contracts pass (31
+cases). The previous PR head `7008ae5` passed all nine checks before A100; this
+test/documentation batch still needs exact-head CI after push. No provider
+calls, credential reads or changes, admission changes, deployment, or
+experiments occurred. A11 remains open for other Modal settings, Gateway, CLI,
+per-run environment and deployment manifests.
+
 # 2026-11-30 — A97: give named Sites Worker settings one ownership map
 
 **Finding:** configuration ownership checks had accumulated as separate

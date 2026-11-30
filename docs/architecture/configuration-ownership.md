@@ -24,10 +24,11 @@ literal string `true` and therefore fail closed when absent or malformed.
 The MAP Modal `MAP_TRAINING_ADMISSION_ENABLED` and
 `MAP_TRAINING_CONTROL_PLANE_SHA` settings are parsed by
 `modal/map_training_configuration.py`; the Python AST ownership test requires
-both reads to remain there. `OWNER_TRAINING_RUNTIME_IMAGE_ID` is parsed by
-`modal/custom_training_plan.py` and its AST contract rejects duplicate direct
-reads. Other MAP and owner-training profile settings remain part of the wider
-normalization task.
+both reads to remain there. `modal/custom_training_plan.py` parses the
+owner-training image ID, quote, rates, runtime, budgets, monthly cap, and
+admission gate. Its AST contract requires these declared settings to stay in
+that parser and rejects duplicate static reads/declarations. Other MAP profile
+settings remain part of the wider normalization task.
 
 `DB` and `BUCKET` are platform-injected resource capabilities, not scalar
 configuration settings. D1 access remains distributed among domain modules;

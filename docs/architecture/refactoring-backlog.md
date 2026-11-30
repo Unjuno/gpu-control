@@ -68,6 +68,11 @@ acceptance.
   instead of rereading the image ID, and the AST ownership test now enforces
   its single parser. The remaining owner-training profile settings still need
   their full A11 inventory and normalization.
+- **A100 — Guard the full Modal owner-training profile setting set:**
+  implemented. The AST contract assigns each owner-training profile field and
+  its admission gate to `custom_training_plan.py`, including numeric fields
+  parsed through its shared integer helper. It keeps the MAP fixed-workload
+  admission rule distinct from the owner-selected route.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot
