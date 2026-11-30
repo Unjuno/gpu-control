@@ -20,13 +20,6 @@ RUNPOD_PRICING_CONTRACT_REVISION = "runpod-v2-catalog-openapi-2026-10-26"
 _MAX_EVIDENCE_TTL_SECONDS = 300
 
 
-_utc = require_utc
-
-
-def _format_utc(value: datetime) -> str:
-    return format_utc(value, "verified_at_utc")
-
-
 def _parse_utc(value: str, field: str) -> datetime:
     return parse_utc(
         value,
@@ -154,7 +147,7 @@ class RunPodCurrentPricingEvidence:
         self.validate_shape()
         plan.validate_shape()
         network_volume.validate_shape()
-        now = _utc(now_utc, "now_utc")
+        now = require_utc(now_utc, "now_utc")
         valid_until = _parse_utc(self.valid_until_utc, "valid_until_utc")
         verified_at = _parse_utc(self.verified_at_utc, "verified_at_utc")
         if now < verified_at:
@@ -200,7 +193,7 @@ def build_current_pricing_evidence(
     """Bind v2 catalog price and exact Network Volume datacenter stock into evidence."""
 
     network_volume.validate_shape()
-    checked = _utc(verified_at_utc, "verified_at_utc")
+    checked = require_utc(verified_at_utc, "verified_at_utc")
     if isinstance(validity_seconds, bool) or not isinstance(validity_seconds, int) or not 1 <= validity_seconds <= _MAX_EVIDENCE_TTL_SECONDS:
         raise RunPodV2Error("validity_seconds must be between 1 and 300")
     if effective_policy.get("profile") != request.gpu_profile:
@@ -245,8 +238,11 @@ def build_current_pricing_evidence(
     if not isinstance(raw_stock, str) or raw_stock.strip().upper() != "HIGH":
         raise RunPodV2Error("current RunPod exact datacenter does not have HIGH stock")
 
-    verified = _format_utc(checked)
-    valid_until = _format_utc(checked + timedelta(seconds=validity_seconds))
+    verified = format_utc(checked, "verified_at_utc")
+    valid_until = format_utc(
+        checked + timedelta(seconds=validity_seconds),
+        "verified_at_utc",
+    )
     digest = _evidence_digest(
         gpu_profile=request.gpu_profile,
         gpu_type_id=gpu_type_id,

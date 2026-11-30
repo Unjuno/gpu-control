@@ -61,6 +61,41 @@ def test_runpod_clock_has_one_default_owner() -> None:
         ), path
 
 
+def test_runpod_time_callers_do_not_keep_fixed_argument_forwarders() -> None:
+    root = Path(__file__).resolve().parents[1] / "src/gpu_control/providers"
+    callers = (
+        "runpod_current_pricing.py",
+        "runpod_pricing.py",
+        "runpod_occupancy.py",
+        "runpod_reconciliation.py",
+    )
+    forbidden_functions = {"_format_utc", "_iso"}
+    forbidden_aliases = {"_utc", "_require_utc"}
+    for name in callers:
+        path = root / name
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        assert not any(
+            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name in forbidden_functions
+            for node in ast.walk(tree)
+        ), path
+        assert not any(
+            isinstance(node, ast.Assign)
+            and any(
+                isinstance(target, ast.Name) and target.id in forbidden_aliases
+                for target in node.targets
+            )
+            for node in ast.walk(tree)
+        ), path
+        imports = {
+            alias.name
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom) and node.module == "runpod_time"
+            for alias in node.names
+        }
+        assert {"format_utc", "parse_utc"} <= imports, path
+
+
 def test_runpod_time_rejects_non_utc_and_untrimmed_values() -> None:
     with pytest.raises(RunPodV2Error, match="observed_at_utc must be UTC"):
         require_utc(

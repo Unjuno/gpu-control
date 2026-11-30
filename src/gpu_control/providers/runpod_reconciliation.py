@@ -17,13 +17,6 @@ _MAX_EVIDENCE_TTL_SECONDS = 60
 _TERMINATED = "TERMINATED"
 
 
-_require_utc = require_utc
-
-
-def _format_utc(value: datetime) -> str:
-    return format_utc(value, "checked_at_utc")
-
-
 def _parse_utc(value: object, field: str) -> datetime:
     return parse_utc(
         value,
@@ -110,7 +103,7 @@ class RunPodPodInventoryEvidence:
             raise RunPodV2Error("RunPod inventory verification_reference does not match Pod contents")
         checked = _parse_utc(self.checked_at_utc, "checked_at_utc")
         valid_until = _parse_utc(self.valid_until_utc, "valid_until_utc")
-        now = _require_utc(now_utc, "now_utc")
+        now = require_utc(now_utc, "now_utc")
         if valid_until <= checked:
             raise RunPodV2Error("RunPod inventory validity window is invalid")
         if valid_until - checked > timedelta(seconds=_MAX_EVIDENCE_TTL_SECONDS):
@@ -136,7 +129,7 @@ def build_pod_inventory_evidence(
     """
 
     plan.validate_shape()
-    checked = _require_utc(checked_at_utc, "checked_at_utc")
+    checked = require_utc(checked_at_utc, "checked_at_utc")
     if isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, int) or not 1 <= ttl_seconds <= 60:
         raise RunPodV2Error("RunPod inventory ttl_seconds must be between 1 and 60")
     if not isinstance(list_response, Mapping):
@@ -168,8 +161,8 @@ def build_pod_inventory_evidence(
     evidence = RunPodPodInventoryEvidence(
         plan_fingerprint=plan.fingerprint(),
         pods=pods,
-        checked_at_utc=_format_utc(checked),
-        valid_until_utc=_format_utc(valid_until),
+        checked_at_utc=format_utc(checked, "checked_at_utc"),
+        valid_until_utc=format_utc(valid_until, "checked_at_utc"),
         verification_reference=f"runpod-v2-pods:sha256:{_inventory_digest(pods)}",
     )
     evidence.validate_against_plan(plan, now_utc=checked)

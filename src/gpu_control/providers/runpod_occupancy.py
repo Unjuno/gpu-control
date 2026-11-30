@@ -14,13 +14,6 @@ from .runpod_v2 import RunPodV2Error
 _TERMINATED = "TERMINATED"
 
 
-_utc = require_utc
-
-
-def _iso(value: datetime) -> str:
-    return format_utc(value, "checked_at_utc")
-
-
 @dataclass(frozen=True)
 class RunPodAccountOccupancyEvidence:
     """Short-lived account-wide Pod occupancy evidence.
@@ -59,7 +52,7 @@ class RunPodAccountOccupancyEvidence:
             whitespace_message=None,
             invalid_message="RunPod occupancy timestamps must be ISO 8601",
         )
-        now = _utc(now_utc, "now_utc")
+        now = require_utc(now_utc, "now_utc")
         if valid_until <= checked:
             raise RunPodV2Error("RunPod occupancy validity window is invalid")
         if (valid_until - checked).total_seconds() > 60:
@@ -100,7 +93,7 @@ def build_account_occupancy_evidence(
     """Normalize an account-level List Pods response into short-lived evidence."""
 
     plan.validate_shape()
-    checked = _utc(checked_at_utc, "checked_at_utc")
+    checked = require_utc(checked_at_utc, "checked_at_utc")
     if isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, int) or not 1 <= ttl_seconds <= 60:
         raise RunPodV2Error("RunPod occupancy ttl_seconds must be between 1 and 60")
 
@@ -129,7 +122,7 @@ def build_account_occupancy_evidence(
     return RunPodAccountOccupancyEvidence(
         plan_fingerprint=plan.fingerprint(),
         active_pod_ids=tuple(sorted(active)),
-        checked_at_utc=_iso(checked),
-        valid_until_utc=_iso(until),
+        checked_at_utc=format_utc(checked, "checked_at_utc"),
+        valid_until_utc=format_utc(until, "checked_at_utc"),
         verification_reference=f"runpod-account-pods:sha256:{digest}",
     )
