@@ -99,9 +99,12 @@ contract boundary.
 
 **Validation:** focused Gateway configuration/local-admission tests pass (25
 cases), and the Gateway API/ownership contract selection passes (29 cases). The
-previous PR head `c66a4a5` passed all nine checks before A102. No external
-provider, credential, deployment, cloud-database, or paid-compute operations
-occurred. Other Gateway, Modal, CLI, and deployment settings remain in A11.
+previous PR head `c66a4a5` passed all nine checks before A102. A102 head
+`a5285c2` now passes all nine exact-head checks: Python 3.11–3.13, Sites Worker
+and D1, trusted reference container, Gateway, Gateway API and PostgreSQL
+contracts, and Project bridge. No external provider, credential, deployment,
+cloud-database, or paid-compute operations occurred. Other Gateway, Modal, CLI,
+and deployment settings remain in A11.
 
 # 2026-11-30 — A97: give named Sites Worker settings one ownership map
 

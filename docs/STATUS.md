@@ -4,9 +4,10 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. At this status snapshot, GitHub reports head
-  `afe804208f58e5b2d144c17b726b3e5598c191bf`, with merge state `BLOCKED` and
-  review decision `REVIEW_REQUIRED`. A99 is the latest runtime source batch;
-  A97/A98/A100 are configuration ownership guard/documentation batches. All
+  `a5285c2844297298d6fa0b60bb9c66a3393f803f`, with merge state `BLOCKED` and
+  review decision `REVIEW_REQUIRED`. A102 is the latest runtime source batch;
+  A97/A98/A100/A102 include configuration ownership guard/documentation work.
+  All
   nine exact-head checks pass, including Python 3.11–3.13,
   Sites Worker/D1, provider-runtime, Gateway API/PostgreSQL, Project bridge, and
   trusted-container jobs. GitHub shows no submitted PR reviews. The existing
@@ -28,8 +29,10 @@
   (268/268). A98's focused Modal configuration/MAP selection passes 19 cases,
   its provider adapter/GPU offline selection passes 31 cases, and all nine
   exact-head checks pass at `0939b16`. A99's Modal selections also pass 19 and
-  31 cases; A100's expanded settings guard passes the same selections and all
-  nine exact-head checks pass at `afe8042`.
+  31 cases; A100's expanded settings guard passes the same selections. A102's
+  focused Gateway configuration/local-admission tests pass 25 cases and its
+  Gateway API/ownership contract selection passes 29 cases; all nine exact-head
+  checks pass at `a5285c2`.
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no
