@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 POLICY_RESOURCES = (
     ("policies/gpu-policy.yaml", "src/gpu_control/default_policy.yaml"),
+    ("policies/result-policy.yaml", "src/gpu_control/default_result_policy.yaml"),
     (
         "policies/paid-execution-policy.yaml",
         "src/gpu_control/default_paid_execution_policy.yaml",

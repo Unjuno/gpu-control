@@ -46,12 +46,15 @@ authorized plan source. It is not a deployment-time setting.
 The normative GPU resource limits live in `policies/gpu-policy.yaml`; the
 installable `gpu_control` package carries the generated resource
 `src/gpu_control/default_policy.yaml`, read by `policy.load_policy()`. The
+normative result and artifact limits live in `policies/result-policy.yaml`;
+`src/gpu_control/default_result_policy.yaml` is their generated resource,
+read by `results.load_result_policy()`. The
 normative paid-execution identity/security policy lives in
 `policies/paid-execution-policy.yaml`; its generated package resource is
 `src/gpu_control/default_paid_execution_policy.yaml`, read by
 `paid_authorization.load_paid_execution_policy()`. These policies remain
-separate because one bounds GPU requests and the other governs workflow identity
-and authorization. `scripts/sync_policy_resources.py` is the sole copier, and
+separate because they govern GPU request limits, result collection, and workflow
+identity/authorization respectively. `scripts/sync_policy_resources.py` is the sole copier, and
 `tests/test_policy_resource_sync.py` verifies exact byte freshness and sync
 behavior; domain tests continue to compare parsed policy semantics.
 

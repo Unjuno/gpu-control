@@ -280,6 +280,7 @@ When pricing, GPU availability, policy compliance, authorization, API-contract c
 - Machine-readable escalation policy: `policies/agent-policy.yaml`
 - Security boundaries: `SECURITY.md`
 - GPU resource limits: `policies/gpu-policy.yaml`
+- Result and artifact handling limits: `policies/result-policy.yaml`
 - Paid-execution identity and security policy: `policies/paid-execution-policy.yaml`
 - Container isolation policy: `policies/container-verification-policy.yaml`
 - Provider pricing boundary: `docs/PRICING_VERIFICATION.md`
@@ -288,7 +289,8 @@ When pricing, GPU availability, policy compliance, authorization, API-contract c
 
 When these documents conflict, first preserve non-bypassable safety/security/authorization boundaries, then apply the constitutional conflict-resolution order. Do not allocate paid resources until the conflict is resolved, but continue safe local or read-only progress when possible.
 
-The installable package copies `src/gpu_control/default_policy.yaml` and
+The installable package copies `src/gpu_control/default_policy.yaml`,
+`src/gpu_control/default_result_policy.yaml`, and
 `src/gpu_control/default_paid_execution_policy.yaml` are generated resources,
 not independent policy authorities. Edit the corresponding files under
 `policies/`, then run `python scripts/sync_policy_resources.py`; CI checks that

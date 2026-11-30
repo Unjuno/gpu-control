@@ -21,22 +21,25 @@ budget, deployment, or experiment was accessed or changed.
 
 # 2026-11-30 — A119: generate package policy resources from normative sources
 
-**Finding:** GPU request limits and paid-execution identity were each stored
-twice: once in normative `policies/` files and again as installable package
-resources. Existing tests compared parsed data but did not provide a clear
-edit-source declaration or a deterministic refresh command.
+**Finding:** GPU request limits, result/artifact handling limits, and
+paid-execution identity were each stored twice: once in normative `policies/`
+files and again as installable package resources. Existing tests compared
+parsed data but did not provide a clear edit-source declaration or a
+deterministic refresh command.
 
-**Change:** added one generator/checker with a fixed two-file mapping, a test
+**Change:** added one generator/checker with a fixed three-file mapping, a test
 for byte freshness and synchronization in a temporary tree, and guidance in
-the operating/contributor architecture docs. ADR 0043 distinguishes the two
+the operating/contributor architecture docs. ADR 0043 distinguishes the three
 policy meanings while making the root files the authority.
 
-**Validation:** the focused policy-resource, GPU policy, and paid-authorization
-selection passes locally (42 tests). The checker command
-`python scripts/sync_policy_resources.py --check` reports both package
-resources current. Exact-head CI is pending. No
-provider API, credential value, hosted configuration, admission, budget,
-deployment, or experiment was accessed or changed.
+**Validation:** the focused policy-resource, GPU policy, result-policy, and
+paid-authorization selection passes locally (55 tests). The sync checker reports
+all three package resources current; the pinned-constraint wheel build succeeds
+without the license deprecation warning, and all three resources are byte-equal
+to their normative sources inside the wheel. Exact-head CI is pending for the
+corrected three-resource mapping. No provider API, credential value, hosted
+configuration, admission, budget, deployment, or experiment was accessed or
+changed.
 
 # 2026-11-30 — A118: give the local CPU container one environment contract
 

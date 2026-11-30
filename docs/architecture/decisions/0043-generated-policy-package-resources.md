@@ -15,6 +15,9 @@ the mechanics for refreshing runtime resources were therefore implicit.
 
 - `policies/gpu-policy.yaml` is the normative source for GPU request limits;
   `src/gpu_control/default_policy.yaml` is its generated installable copy.
+- `policies/result-policy.yaml` is the normative source for result and artifact
+  handling limits; `src/gpu_control/default_result_policy.yaml` is its generated
+  installable copy.
 - `policies/paid-execution-policy.yaml` is the normative source for paid
   execution identity/security; `src/gpu_control/default_paid_execution_policy.yaml`
   is its generated installable copy.
@@ -22,8 +25,8 @@ the mechanics for refreshing runtime resources were therefore implicit.
   `--check` fails on any byte drift without writing files.
 - Root tests verify current freshness and exercise synchronization against a
   disposable temporary tree. Existing domain tests continue checking parsed
-  behavior. The two schemas remain separate because they govern different
-  concepts.
+  behavior. All three policy schemas remain separate because they govern
+  different concepts.
 
 ## Consequences
 

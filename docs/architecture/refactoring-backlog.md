@@ -167,9 +167,9 @@ acceptance.
   path owner.
 - **A119 — Generate installable policy resources from normative policy files:**
   implemented. The repository policies are the edit authority; one deterministic
-  copier updates the two package resources, and a test fails on stale bytes while
-  confirming synchronization behavior. The GPU-limit and paid-authorization
-  schemas remain distinct.
+  copier updates the three package resources, and a test fails on stale bytes
+  while confirming synchronization behavior. GPU limits, result handling, and
+  paid authorization remain distinct policies.
 - **A120 — Use current SPDX project license metadata:** implemented. The package
   declares the `MIT` SPDX expression and includes `LICENSE` through the current
   project metadata field, removing the setuptools deprecation path.
