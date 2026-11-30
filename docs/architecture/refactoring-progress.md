@@ -8000,5 +8000,8 @@ changed.
 
 **Validation:** authentication, readiness, and duplicate-module contract tests
 pass 34/34 locally. `git diff --check` passes. Source commit
-`d236b0d2a106b1aaab41035eea8ea648dcff2f6d` is ready for PR #72; exact PR-head CI
-is pending. No provider, credential, deployment, or experiment was involved.
+`d236b0d2a106b1aaab41035eea8ea648dcff2f6d` and architecture-record commit
+`c2a8207e632efd81b9ec2525736327abe3ac7405` are pushed to PR #72. All nine
+exact-head checks pass at `c2a8207e`: CI `46416297437`, provider/Gateway
+contracts `46416297459`, and Project bridge `46416297533`. No provider,
+credential, deployment, or experiment was involved.
