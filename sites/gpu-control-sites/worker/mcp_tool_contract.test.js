@@ -2,11 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { listMcpTools, OUTPUT_SCHEMA } from "./mcp_tool_contract.js";
-import { MCP_RESULT_STATUSES } from "./mcp_result_envelope.js";
+import { MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES } from "./mcp_result_envelope.js";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const resultContract = JSON.parse(readFileSync(new URL("../contracts/mcp-result-envelope.json", import.meta.url), "utf8"));
 import { validToolArguments } from "./experiment_input_contract.js";
 
 test("published output schema takes result status values from the envelope owner", () => {
   assert.deepEqual(OUTPUT_SCHEMA.properties.status.enum, MCP_RESULT_STATUSES);
+  assert.deepEqual(MCP_RESULT_STATUSES, resultContract.statuses);
+  assert.equal(OUTPUT_SCHEMA.properties.schema_version.const, resultContract.schema_version);
+  assert.deepEqual(OUTPUT_SCHEMA.required, resultContract.required_fields);
+  assert.equal(OUTPUT_SCHEMA.additionalProperties, resultContract.additional_properties);
 });
 
 test("advertises the bounded registered inference contract", async () => {

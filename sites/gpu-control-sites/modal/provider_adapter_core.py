@@ -7,13 +7,20 @@ persists.  It deliberately has no database or arbitrary execution API.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Mapping
 
 from workload_registry import WORKLOADS, KAGGLE_WORKLOAD, HF_WORKLOAD, MODAL_GPU_WORKLOAD
 from canonical_json import canonical_json_bytes
+
+_RESULT_CONTRACT_PATH = Path(__file__).parents[1] / "contracts" / "mcp-result-envelope.json"
+_RESULT_CONTRACT = json.loads(_RESULT_CONTRACT_PATH.read_text(encoding="utf-8"))
+_RESULT_SCHEMA_VERSION = _RESULT_CONTRACT["schema_version"]
+_RESULT_STATUSES = frozenset(_RESULT_CONTRACT["statuses"])
 
 
 MODAL_GPU_PROVIDER_USAGE_LIMIT_USD = "30.00"
@@ -92,8 +99,10 @@ def _fingerprint(value: Mapping[str, Any]) -> str:
 def _envelope(*, status: str, summary: str, state: Mapping[str, Any],
               next_actions: list[str], blocker: str | None = None,
               **extra: Any) -> dict[str, Any]:
+    if status not in _RESULT_STATUSES:
+        raise AdapterError("invalid_result_status")
     return {
-        "schema_version": 2, "status": status, "human_summary": summary,
+        "schema_version": _RESULT_SCHEMA_VERSION, "status": status, "human_summary": summary,
         "machine_state": dict(state), "next_allowed_actions": next_actions,
         "blocking_reason": blocker, **extra,
     }

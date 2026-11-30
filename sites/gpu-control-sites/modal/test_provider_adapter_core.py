@@ -35,6 +35,19 @@ def test_modal_canonical_json_matches_shared_cross_runtime_byte_vectors():
         assert canonical(vector["value"]).decode("utf-8") == vector["canonical"], vector["name"]
 
 
+def test_modal_result_envelope_uses_shared_contract_and_rejects_unknown_status():
+    from provider_adapter_core import AdapterError, _envelope
+
+    contract = json.loads((Path(__file__).parents[1] / "contracts" / "mcp-result-envelope.json").read_text(encoding="utf-8"))
+    for status in contract["statuses"]:
+        result = _envelope(status=status, summary="ok", state={}, next_actions=[])
+        assert result["schema_version"] == contract["schema_version"]
+        assert result["status"] == status
+        assert set(contract["required_fields"]).issubset(result)
+    with pytest.raises(AdapterError, match="invalid_result_status"):
+        _envelope(status="future", summary="bad", state={}, next_actions=[])
+
+
 class FakeBackend:
     def __init__(self, provider):
         self.provider = provider

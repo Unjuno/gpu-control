@@ -1,10 +1,11 @@
+export const MCP_RESULT_SCHEMA_VERSION = 2;
 export const MCP_RESULT_STATUSES = Object.freeze(["blocked", "pending", "ok", "error"]);
 const RESULT_STATUSES = new Set(MCP_RESULT_STATUSES);
 
 /** Validate the versioned result envelope; optionally accept fields the local normalizer fills. */
 export function isMcpResultEnvelope(value, { allowMissingDefaults = false } = {}) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
-      value.schema_version !== 2 || !RESULT_STATUSES.has(value.status) ||
+      value.schema_version !== MCP_RESULT_SCHEMA_VERSION || !RESULT_STATUSES.has(value.status) ||
       typeof value.human_summary !== "string" || !value.machine_state ||
       typeof value.machine_state !== "object" || Array.isArray(value.machine_state)) return false;
 
@@ -25,7 +26,7 @@ export function normalizeMcpToolResult(name, value) {
     return { next_allowed_actions: [], blocking_reason: null, ...value };
   }
   return {
-    schema_version: 2,
+    schema_version: MCP_RESULT_SCHEMA_VERSION,
     status: value?.status === "blocked" ? "blocked" : "ok",
     human_summary: typeof value?.human_summary === "string" ? value.human_summary : `${name} completed.`,
     machine_state: value && typeof value === "object" && !Array.isArray(value) ? value : { value },

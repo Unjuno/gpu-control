@@ -57,6 +57,12 @@ acceptance.
   Historical batch evidence stays in the architecture progress ledger; live
   Site/provider facts remain explicitly dated and were not inferred from GitHub
   source access.
+- **A152 — Share the MCP result envelope contract across runtimes:** implemented
+  a shared conformance fixture for envelope version, status set, required
+  fields and extension-field policy. Worker schema tests and Modal Python
+  envelope emission validate against it; Python rejects unknown statuses.
+  Focused and full Sites tests pass. Broader lifecycle/plan/artifact schemas
+  remain open under A10.
 - **A150 — Derive public result statuses from the envelope owner:** implemented
   at source. The immutable status list in `mcp_result_envelope.js` now feeds
   both runtime validation and the advertised MCP output JSON Schema; a contract
