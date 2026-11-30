@@ -1,5 +1,11 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
+  "sources": {
+    "orbitune": {
+      "repository": "Unjuno/orbitune",
+      "commit_sha": "44a1b806160ab5bc721a370d034a6dfcb28f27a8"
+    }
+  },
   "workloads": {
     "tiny_stories": {
       "capability_order": 10,
@@ -32,8 +38,7 @@
       "id": "orbitune-kaggle-100-step-v1",
       "display_name": "Orbitune 100-step Kaggle GPU training",
       "provider": "kaggle",
-      "repository": "Unjuno/orbitune",
-      "source_sha": "44a1b806160ab5bc721a370d034a6dfcb28f27a8",
+      "source_id": "orbitune",
       "runtime_seconds": 1800,
       "cost_ceiling_usd": "0",
       "requires_gpu": true,
@@ -41,8 +46,6 @@
       "adapter_manifest": {
         "provider": "kaggle",
         "image_digest": "sha256:09742cdf89ec6646e0a227bfd88252aed7b7a44a854899d8bd3eea8da6a9f8bd",
-        "source_repository": "Unjuno/orbitune",
-        "source_sha": "44a1b806160ab5bc721a370d034a6dfcb28f27a8",
         "provider_resource_id": "UnjunoOrg/orbitune-100-step",
         "gpu": "NvidiaTeslaT4",
         "gpu_count": 2
@@ -53,8 +56,7 @@
       "id": "orbitune-zero-gpu-eval-v1",
       "display_name": "Orbitune private-artifact Hugging Face ZeroGPU evaluation",
       "provider": "huggingface_space",
-      "repository": "Unjuno/orbitune",
-      "source_sha": "44a1b806160ab5bc721a370d034a6dfcb28f27a8",
+      "source_id": "orbitune",
       "source_revision": "2e9df7dcd8815cf3059ae94ce6504315e63a85ab",
       "artifact_repository": "Unjuno/gpu-control-orbitune-artifacts",
       "runtime_seconds": 60,
@@ -64,8 +66,6 @@
       "adapter_manifest": {
         "provider": "huggingface_space",
         "image_digest": "sha256:5d0757c0c6d35514bdd26618a11e028b635d766612c18404551007b2c168ac68",
-        "source_repository": "Unjuno/orbitune",
-        "source_sha": "44a1b806160ab5bc721a370d034a6dfcb28f27a8",
         "source_revision": "2e9df7dcd8815cf3059ae94ce6504315e63a85ab",
         "provider_resource_id": "Unjuno/gpu-control-orbitune-zero-gpu",
         "gpu": "zero-gpu-large"

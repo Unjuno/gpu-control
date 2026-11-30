@@ -44,9 +44,13 @@ def test_modal_prepare_validation_matches_shared_cross_runtime_cases():
     contracts = Path(__file__).parents[1] / "contracts"
     cases = json.loads((contracts / "provider-adapter-prepare-cases.json").read_text(encoding="utf-8"))
     artifacts = Path(__file__).parents[1]
-    workload_profiles = json.loads((artifacts / "workloads" / "registry.json").read_text(encoding="utf-8"))["workloads"]
+    workload_registry = json.loads((artifacts / "workloads" / "registry.json").read_text(encoding="utf-8"))
+    workload_profiles = workload_registry["workloads"]
     for case in cases:
-        profile = workload_profiles[case["profile"]]
+        profile = dict(workload_profiles[case["profile"]])
+        if "source_id" in profile:
+            source = workload_registry["sources"][profile.pop("source_id")]
+            profile.update(repository=source["repository"], source_sha=source["commit_sha"])
         parameters = {}
         if case["profile"] == "huggingface_evaluation":
             parameters = {

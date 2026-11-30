@@ -24,7 +24,7 @@ import torch
 from orbitune.model import OrbituneGPT
 
 
-SOURCE_SHA = "44a1b806160ab5bc721a370d034a6dfcb28f27a8"
+SOURCE_SHA = "__GPU_CONTROL_ORBITUNE_SOURCE_SHA__"
 REQUEST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}-[0-9a-f]{12}$")
 REVISION_RE = re.compile(r"^[0-9a-f]{40}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
