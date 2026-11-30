@@ -7962,6 +7962,29 @@ CI `46414360652`, provider/Gateway contracts `46414360718`, and Project bridge
 `46414360656`. `git diff --check` passes. No provider, credentials, deployment,
 or experiment was involved.
 
+## 2026-11-30 — A191: preserve the RunPod lease-loss boundary
+
+**Finding:** RunPod uses an account-scoped D1 lease as the authority for
+provider reconciliation and cleanup. If that row is lost while the owner-bound
+run still says `running`, reconstructing a lease from the provider job ID could
+race another allocation or claim cleanup without its generation and evidence.
+
+**Change:** added a SQLite-backed fault-injection case that removes the active
+lease row while retaining its run and provider job ID. It verifies the stable
+`RUNPOD_ACCOUNT_LEASE_MISSING` failure, no provider receipt/status/cancel call,
+no replacement submit, and no mutation of the still-running D1 record. Existing
+error mapping already exposes that bounded code. Recovery from actual journal
+loss remains an explicit manual reconciliation case; the test does not pretend
+to restore missing evidence.
+
+**Validation:** focused RunPod lifecycle and MCP error tests pass 19/19 locally;
+the full Sites suite passes 294/294; `git diff --check` passes. No provider
+request, credential, deployment or experiment was used. Source commit
+`2c73ee89` is pushed to PR #72. All nine exact-head checks pass at
+`2c73ee89683f0252c64b31f7c598c3259c4bec53`: CI `46415129073`, provider/Gateway
+contracts `46415128835`, and Project bridge `46415128911`. PR #72 remains open
+with review required; independent review is not claimed.
+
 ## 2026-12-04 — PR #78 review follow-up: normalize adapter observations
 
 **Finding:** the Gateway worker consumes the shared Sites provider runtime, but
