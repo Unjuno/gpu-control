@@ -8134,3 +8134,19 @@ nine exact-head checks: CI `46424663692`, provider/Gateway contracts
 `46424663664`, and Project bridge `46424663637`. Independent Codex review of
 that exact head found no major issues. No provider, credential, deployment, or
 experiment was used.
+
+# 2026-11-30 — A199: give RunPod's default clock one owner
+
+Five RunPod provider boundaries duplicated `datetime.now(timezone.utc)` for
+their default clock. Added dependency-free `providers.runpod_clock.utc_now` and
+migrated the v1/v2 adapters, S3 result client, and live-create authorization
+check. Explicitly injected clocks remain unchanged, and the leaf avoids the
+RunPod API error import cycle. ADR 0085 records the ownership boundary.
+
+Validation: all RunPod and Python package-boundary tests pass locally, as does
+`git diff --check`. Source `1cf71d6d0e54b2c67a0c9c98b1eb0b912a1e4d89` is pushed
+to PR #72. Provider/Gateway checks `46426112675` and Project bridge check
+`46426112190` pass. Four of five CI jobs pass in run `46426112061`; Python 3.12
+remains queued, so the exact-head matrix is not yet fully green. Independent
+Codex review of the exact source head found no major issues. No provider,
+credential, deployment, or experiment was used.

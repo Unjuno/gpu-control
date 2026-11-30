@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A199 — Give RunPod's default clock one owner:** five RunPod boundaries
+  duplicated `datetime.now(timezone.utc)`. They now use the dependency-free
+  `providers.runpod_clock.utc_now`; injected clocks remain supported. Focused
+  RunPod and package-boundary tests pass, the independent review found no major
+  issues, and eight of nine exact-head checks pass while the Python 3.12 job is
+  still queued. See ADR 0085.
 - **A198 — Give RunPod Pod ID validation one owner:** REST v1/v2 duplicated
   blank/whitespace rejection and URL-path encoding. Both clients now use
   `providers.runpod_pod_id.encode_runpod_pod_id`, while retaining their existing
