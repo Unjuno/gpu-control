@@ -3,6 +3,9 @@ import ast
 import json
 from pathlib import Path
 
+import pytest
+
+from gpu_gateway.config import Settings, _UNINTEGRATED_AUTHORIZATION_ENV
 from gpu_gateway.workload_config import load_workloads, workload_registry_source
 from gpu_gateway.scopes import (
     EXPERIMENTS_CANCEL,
@@ -162,6 +165,27 @@ def test_process_environment_owner_scan_covers_import_aliases(tmp_path):
         encoding="utf-8",
     )
     assert _reads_process_environment(module)
+
+
+def test_unintegrated_authorization_environment_fails_closed(monkeypatch):
+    expected = {
+        "GATEWAY_PAID_AUTHORIZATION_ISSUER",
+        "GATEWAY_PAID_AUTHORIZATION_POLICY_VERSION",
+        "GATEWAY_PAID_AUTHORIZATION_PUBLIC_KEYS_JSON",
+        "GATEWAY_CREDIT_AUTHORIZATION_ISSUER",
+        "GATEWAY_CREDIT_AUTHORIZATION_POLICY_VERSION",
+        "GATEWAY_CREDIT_AUTHORIZATION_PUBLIC_KEYS_JSON",
+    }
+    assert set(_UNINTEGRATED_AUTHORIZATION_ENV) == expected
+    for setting in expected:
+        monkeypatch.delenv(setting, raising=False)
+
+    for setting in expected:
+        monkeypatch.setenv(setting, "configured-value")
+        with pytest.raises(ValueError, match="not integrated into the Gateway runtime") as error:
+            Settings.from_env()
+        assert "configured-value" not in str(error.value)
+        monkeypatch.delenv(setting)
 
 
 def test_environment_read_scanner_covers_common_python_access_forms(tmp_path):

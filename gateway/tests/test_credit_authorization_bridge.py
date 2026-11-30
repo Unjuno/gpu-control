@@ -163,23 +163,3 @@ def test_rejects_plan_cost_ceiling_below_gross_credit_debit(credit_case):
     low_ceiling = args["gateway_plan"].model_copy(update={"max_cost_usd": Decimal("0.11")})
     with pytest.raises(CreditAuthorizationError, match="quota evidence"):
         verify_credit_authorization(envelope, **(args | {"gateway_plan": low_ceiling}))
-
-
-def test_credit_trust_settings_are_namespaced_and_require_matching_policy(credit_case, monkeypatch):
-    envelope, args, _ = credit_case
-    key_pem = args["trusted_keys"][envelope["key_id"]].decode("ascii")
-    settings = __import__("gpu_gateway.config", fromlist=["Settings"]).Settings(
-        credit_authorization_issuer="org-authority",
-        credit_authorization_policy_version="credit-v1",
-        credit_authorization_public_keys_json=json.dumps({envelope["key_id"]: key_pem}),
-    )
-    settings.validate()
-    assert settings.credit_authorization_trusted_keys == args["trusted_keys"]
-
-    broken = settings.__class__(
-        credit_authorization_issuer="other-authority",
-        credit_authorization_policy_version="credit-v1",
-        credit_authorization_public_keys_json=json.dumps({envelope["key_id"]: key_pem}),
-    )
-    with pytest.raises(ValueError, match="matching trusted keys"):
-        broken.validate()

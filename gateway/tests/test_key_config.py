@@ -29,8 +29,6 @@ def ed25519_pem():
 @pytest.mark.parametrize(("field", "property_name", "key_id"), [
     ("provider_evidence_public_keys_json", "provider_evidence_trusted_keys", "worker-test"),
     ("candidate_receipt_public_keys_json", "candidate_receipt_trusted_keys", "provider:runpod:receipt-v1"),
-    ("paid_authorization_public_keys_json", "paid_authorization_trusted_keys", "paid:org:policy-v1"),
-    ("credit_authorization_public_keys_json", "credit_authorization_trusted_keys", "credit:org:policy-v1"),
 ])
 def test_settings_key_rings_keep_purpose_specific_ids(field, property_name, key_id, ed25519_pem):
     settings = Settings(**{field: json.dumps({key_id: ed25519_pem})})
@@ -160,7 +158,6 @@ def test_settings_delegates_each_trusted_key_ring_to_the_shared_parser():
                     if isinstance(node, ast.ClassDef) and node.name == "Settings")
     properties = {
         "provider_evidence_trusted_keys", "candidate_receipt_trusted_keys",
-        "paid_authorization_trusted_keys", "credit_authorization_trusted_keys",
     }
     methods = {
         node.name: node

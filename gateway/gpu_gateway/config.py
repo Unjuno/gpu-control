@@ -18,6 +18,15 @@ from .key_config import (
     load_ed25519_public_key_map,
 )
 
+_UNINTEGRATED_AUTHORIZATION_ENV = (
+    "GATEWAY_PAID_AUTHORIZATION_ISSUER",
+    "GATEWAY_PAID_AUTHORIZATION_POLICY_VERSION",
+    "GATEWAY_PAID_AUTHORIZATION_PUBLIC_KEYS_JSON",
+    "GATEWAY_CREDIT_AUTHORIZATION_ISSUER",
+    "GATEWAY_CREDIT_AUTHORIZATION_POLICY_VERSION",
+    "GATEWAY_CREDIT_AUTHORIZATION_PUBLIC_KEYS_JSON",
+)
+
 @dataclass(frozen=True)
 class Settings:
     database_url: str = "sqlite:///./gateway-local.db"
@@ -67,12 +76,6 @@ class Settings:
     candidate_receipt_signing_key_id: str = ""
     candidate_receipt_signing_key_ids: tuple[str, ...] = ()
     candidate_receipt_signing_key_pem: bytes | None = field(default=None, repr=False, compare=False)
-    paid_authorization_issuer: str = ""
-    paid_authorization_policy_version: str = ""
-    paid_authorization_public_keys_json: str = "{}"
-    credit_authorization_issuer: str = ""
-    credit_authorization_policy_version: str = ""
-    credit_authorization_public_keys_json: str = "{}"
     provider_account_scope_hmac_key_b64: str = field(default="", repr=False, compare=False)
     sites_delegation_key_id: str = ""
     sites_delegation_hmac_key_b64: str = field(default="", repr=False, compare=False)
@@ -140,22 +143,6 @@ class Settings:
         if len(matches) != 1:
             raise ValueError("candidate receipt signing key is not scoped to this provider")
         return matches[0], self.candidate_receipt_signing_private_key
-
-    @property
-    def paid_authorization_trusted_keys(self) -> dict[str, bytes]:
-        return load_ed25519_public_key_map(
-            self.paid_authorization_public_keys_json,
-            purpose="paid authorization",
-            key_id_pattern=r"paid:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}",
-        )
-
-    @property
-    def credit_authorization_trusted_keys(self) -> dict[str, bytes]:
-        return load_ed25519_public_key_map(
-            self.credit_authorization_public_keys_json,
-            purpose="credit authorization",
-            key_id_pattern=r"credit:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}",
-        )
 
     def validate(self) -> None:
         if self.client_ip_mode not in {"direct", "trusted_proxy"}:
@@ -225,20 +212,6 @@ class Settings:
                 raise ValueError("Sites delegation key ID is required with the HMAC key")
         elif self.sites_delegation_key_id:
             raise ValueError("Sites delegation key ID is set without an HMAC key")
-        paid_keys = self.paid_authorization_trusted_keys
-        if paid_keys or self.paid_authorization_issuer or self.paid_authorization_policy_version:
-            if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", self.paid_authorization_issuer) or
-                    not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", self.paid_authorization_policy_version) or
-                    not paid_keys or any(not key_id.startswith(f"paid:{self.paid_authorization_issuer}:")
-                                         for key_id in paid_keys)):
-                raise ValueError("paid authorization issuer, policy version, and matching trusted keys are required together")
-        credit_keys = self.credit_authorization_trusted_keys
-        if credit_keys or self.credit_authorization_issuer or self.credit_authorization_policy_version:
-            if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", self.credit_authorization_issuer) or
-                    not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", self.credit_authorization_policy_version) or
-                    not credit_keys or any(not key_id.startswith(f"credit:{self.credit_authorization_issuer}:")
-                                           for key_id in credit_keys)):
-                raise ValueError("credit authorization issuer, policy version, and matching trusted keys are required together")
         if self.provider_evidence_signing_key_pem is not None:
             if not self.provider_evidence_signing_key_id or self.provider_evidence_signing_key_id not in trusted_keys:
                 raise ValueError("worker provider evidence signing key ID must be present in the trusted key set")
@@ -316,6 +289,9 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         e = os.environ
+        if any(e.get(name, "") for name in _UNINTEGRATED_AUTHORIZATION_ENV):
+            raise ValueError(
+                "Paid and provider-credit authorization configuration is not integrated into the Gateway runtime")
 
         database_url = e.get("GATEWAY_DATABASE_URL") or e.get("DATABASE_URL") or "sqlite:///./gateway-local.db"
         if database_url.startswith("postgresql://"):
@@ -389,12 +365,6 @@ class Settings:
                 item.strip() for item in e.get("GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_IDS", "").split(",")
                 if item.strip()),
             candidate_receipt_signing_key_pem=receipt_private_pem,
-            paid_authorization_issuer=e.get("GATEWAY_PAID_AUTHORIZATION_ISSUER", ""),
-            paid_authorization_policy_version=e.get("GATEWAY_PAID_AUTHORIZATION_POLICY_VERSION", ""),
-            paid_authorization_public_keys_json=e.get("GATEWAY_PAID_AUTHORIZATION_PUBLIC_KEYS_JSON", "{}"),
-            credit_authorization_issuer=e.get("GATEWAY_CREDIT_AUTHORIZATION_ISSUER", ""),
-            credit_authorization_policy_version=e.get("GATEWAY_CREDIT_AUTHORIZATION_POLICY_VERSION", ""),
-            credit_authorization_public_keys_json=e.get("GATEWAY_CREDIT_AUTHORIZATION_PUBLIC_KEYS_JSON", "{}"),
             provider_account_scope_hmac_key_b64=e.get("GATEWAY_PROVIDER_ACCOUNT_SCOPE_HMAC_KEY_B64", ""),
             sites_delegation_key_id=e.get("GATEWAY_SITES_DELEGATION_KEY_ID", ""),
             sites_delegation_hmac_key_b64=e.get("GATEWAY_SITES_DELEGATION_HMAC_KEY_B64", ""),
