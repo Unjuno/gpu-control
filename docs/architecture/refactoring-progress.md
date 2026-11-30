@@ -1,18 +1,21 @@
 # 2026-12-01 — A218: share RunPod object-shape validation
 
-Moved the identical mapping-type check used by REST v1 and v2 into
-`object_contracts.require_mapping`. Both adapters still supply their canonical
-`RunPodError`, preserving the established boundary error type and message.
-Added a package-boundary guard against restoring local validators and direct
-regressions for malformed Pod and mount objects.
+Moved the identical mapping-type check used by REST v1/v2, account inventory,
+and reconciliation into `object_contracts.require_mapping`. Each RunPod
+boundary still supplies its canonical `RunPodError`, preserving the
+established error type and message. Added a package-boundary guard against
+restoring local validators and regressions for malformed Pod, mount, and
+inventory objects.
 
 Validation: focused REST v1/v2 and package-boundary tests pass; full Python
 suite 726 passed, 1 skipped, 5 subtests passed; core graph is acyclic at 53
-modules and 201 explicit edges; `git diff --check` passes. No provider,
+modules and 203 explicit edges; `git diff --check` passes. No provider,
 credential, budget, admission, deployment, or experiment changed. Source
-`9a4d191d439fd98160e2713e8ebd5fc3b0d9afcf` is pushed to PR #72 and passes
-exact-head CI `46464758793`, provider/Gateway `46464759093`, and Project bridge
-`46464758824`. See ADR 0101.
+`9a4d191d439fd98160e2713e8ebd5fc3b0d9afcf` and follow-up
+`134150b4ed2a5e7c69a13dfad183ea07e2c6430b` are pushed to PR #72. The initial
+source passes CI `46464758793`, provider/Gateway `46464759093`, and Project
+bridge `46464758824`; the follow-up passes CI `46465654917`, provider/Gateway
+`46465654998`, and Project bridge `46465654930`. See ADR 0101.
 
 # 2026-12-01 — A217: give RunPod catalog offer normalization one owner
 

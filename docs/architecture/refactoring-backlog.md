@@ -52,13 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
-- **A218 — Share RunPod object-shape validation:** REST v1/v2 no longer carry
-  identical mapping validators. `object_contracts.require_mapping` owns the
-  structural rule; callers retain their `RunPodError` and message contracts.
-  Full Python suite 726 passed, 1 skipped, 5 subtests passed; core graph is
-  acyclic at 53 modules and 201 edges. Source `9a4d191d` passes exact-head CI
-  `46464758793`, provider/Gateway `46464759093`, and Project bridge
-  `46464758824`. See ADR 0101.
+- **A218 — Share RunPod object-shape validation:** REST v1/v2, account
+  inventory, and reconciliation use `object_contracts.require_mapping` rather
+  than local mapping checks; each boundary retains its `RunPodError` and
+  message contract. Full Python suite 726 passed, 1 skipped, 5 subtests passed;
+  core graph is acyclic at 53 modules and 203 edges. Source `9a4d191d` and
+  follow-up `134150b4` are pushed to PR #72. The initial source and follow-up
+  exact-head CI, Provider/Gateway, and Project bridge checks pass. See ADR 0101.
 - **A217 — Give RunPod catalog offer normalization one owner:** catalog and
   current-price lanes share profile, offer, VRAM, price, capacity and catalog
   shape validation, while retaining different global versus exact-datacenter
