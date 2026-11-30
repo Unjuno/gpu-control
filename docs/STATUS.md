@@ -15,9 +15,9 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** all nine checks pass on the exact A159 documentation head
-  `6baf9067e7d6651404fcdcf99c0baf2e42f29a14`: CI run `46377719205`, provider
-  and Gateway contracts run `46377719212`, and Project bridge run `46377719294`.
+- **CI:** all nine checks pass on exact A159 head
+  `011a77bdc4c5e7db45609d06c07ac57475532126`: CI run `46377945682`, provider
+  and Gateway contracts run `46377945664`, and Project bridge run `46377945668`.
   Local Sites tests pass 276/276; focused Modal packaging/core/submission tests
   pass 42/42; the 96-module Worker graph is acyclic and reachable; Worker build,
   artifact validation, and `git diff --check` pass.

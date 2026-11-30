@@ -11,8 +11,8 @@ literal adapter error callsite against the fixture. Sites tests pass 276/276;
 focused Modal packaging/core/submission tests pass 42/42; the 96-module graph is
 acyclic; build, artifact validation, and `git diff --check` pass. Exact-head CI
 passes all nine checks at documentation head
-`6baf9067e7d6651404fcdcf99c0baf2e42f29a14`: CI `46377719205`, provider and
-Gateway contracts `46377719212`, and Project bridge `46377719294`. No review is
+`011a77bdc4c5e7db45609d06c07ac57475532126`: CI `46377945682`, provider and
+Gateway contracts `46377945664`, and Project bridge `46377945668`. No review is
 claimed. No provider call, credential, budget, admission, or deployment changed.
 
 # 2026-11-30 — A158: bind cleanup evidence and provider results to lifecycle contracts
