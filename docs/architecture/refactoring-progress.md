@@ -1,3 +1,21 @@
+# 2026-12-01 — A220: give provider observations a collector owner
+
+Moved idle RunPod, Kaggle, and Hugging Face capability polling, signing, and
+provider-observation persistence into `ProviderEvidenceCollector`.
+`Worker` constructs the collector with its existing store, settings, clock, and
+role, then delegates observation work only when no job is available. This
+removes provider inventory and adapter imports from `worker.py`; it also
+removes the unused `Worker.persist_provider_observation` forwarding method.
+Supervisor publishing remains denied, and each provider retains its separate
+evidence contract.
+
+Validation: full Python suite passed (728 passed, 1 skipped, 5 subtests); the
+Gateway graph is acyclic at 44 modules and 120 explicit runtime edges;
+`git diff --check` passes. Source `9e13003e8e632b235403cdc268a13ccf1fde43fa`
+is pushed to PR #72 and all nine exact-head checks pass: CI run `46469775759`,
+Gateway run `46469775622`, and Project bridge run `46469775567`. No provider,
+credential, budget, admission, deployment, or experiment changed. See ADR 0103.
+
 # 2026-12-01 — A219: separate Gateway submission and recovery stages
 
 Moved the queued-plan validation and provider-dispatch path from

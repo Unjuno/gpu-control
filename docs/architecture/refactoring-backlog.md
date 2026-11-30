@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A220 — Give Gateway provider observations a collector owner:** move idle
+  RunPod, Kaggle, and Hugging Face evidence polling, signing, and persistence
+  behind `ProviderEvidenceCollector`; keep adapters out of `worker.py` and
+  supervisor publishing denied. Full Python suite passed (728 passed, 1
+  skipped); graph is acyclic at 44 modules and 120 edges. Source `9e13003e` is
+  pushed to PR #72; CI `46469775759`, Gateway `46469775622`, and Project bridge
+  `46469775567` all pass. See ADR 0103.
 - **A219 — Give Gateway worker lifecycle stages named owners:** `Worker.tick()`
   now composes distinct queued submission and claimed-run recovery modules;
   persistence-specific SQL NULL/JSON-null matching lives in `store.py`.
