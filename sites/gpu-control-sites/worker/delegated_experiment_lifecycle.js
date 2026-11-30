@@ -11,6 +11,7 @@ import { googleColabRunTool } from "./google_colab_lifecycle.js";
 import { readGoogleColabArtifact } from "./google_colab_artifacts.js";
 import { modalGpuWorkloadAdmissionEnabled } from "./modal_gpu_policy.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
+import { PROVIDER_ARTIFACT_ID, providerArtifactPath } from "./provider_artifact_contract.js";
 
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
 const ZERO_GPU_WORKLOAD = WORKLOADS.huggingface_evaluation.id;
@@ -351,9 +352,9 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
     const result = persistedResponse?.result || persistedResponse?.machine_state?.result;
     const references = Array.isArray(result?.external_artifacts) ? result.external_artifacts : [];
     externalArtifact = references.find((reference) => reference?.service === "huggingface_hub" &&
-      reference?.run_id === args.run_id && reference?.path_in_repo === `runs/${args.run_id}/orbitune-output.zip` &&
+      reference?.run_id === args.run_id && reference?.path_in_repo === providerArtifactPath(args.run_id) &&
       (reference?.artifact_id === undefined || reference.artifact_id === args.artifact_id));
-    if (!externalArtifact || args.artifact_id !== "orbitune-output.zip") {
+    if (!externalArtifact || args.artifact_id !== PROVIDER_ARTIFACT_ID) {
       return { schema_version: 2, status: "blocked",
         human_summary: "This run has no MCP-readable external artifact.",
         machine_state: { run_id: args.run_id, artifact_id: args.artifact_id },

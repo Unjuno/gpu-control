@@ -17,5 +17,33 @@
       "artifact_revision": "mutable-main",
       "artifact_path": "runs/cccccccccccccccccccccccccccccccc/orbitune-output.zip",
       "artifact_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    } } },
+  { "name": "hugging face rejects malformed artifact repository id", "profile": "huggingface_evaluation", "valid": false,
+    "overrides": { "parameters": {
+      "artifact_repo_id": "Unjuno/gpu-control-orbitune-artifacts\n",
+      "artifact_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "artifact_path": "runs/cccccccccccccccccccccccccccccccc/orbitune-output.zip",
+      "artifact_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    } } },
+  { "name": "hugging face rejects wrong artifact run id width", "profile": "huggingface_evaluation", "valid": false,
+    "overrides": { "parameters": {
+      "artifact_repo_id": "Unjuno/gpu-control-orbitune-artifacts",
+      "artifact_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "artifact_path": "runs/cccccccccccccccccccccccccccccccccccc/orbitune-output.zip",
+      "artifact_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    } } },
+  { "name": "hugging face rejects noncanonical artifact path", "profile": "huggingface_evaluation", "valid": false,
+    "overrides": { "parameters": {
+      "artifact_repo_id": "Unjuno/gpu-control-orbitune-artifacts",
+      "artifact_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "artifact_path": "runs/../cccccccccccccccccccccccccccccccc/orbitune-output.zip",
+      "artifact_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    } } },
+  { "name": "hugging face rejects uppercase artifact checksum", "profile": "huggingface_evaluation", "valid": false,
+    "overrides": { "parameters": {
+      "artifact_repo_id": "Unjuno/gpu-control-orbitune-artifacts",
+      "artifact_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "artifact_path": "runs/cccccccccccccccccccccccccccccccc/orbitune-output.zip",
+      "artifact_sha256": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD"
     } } }
 ]

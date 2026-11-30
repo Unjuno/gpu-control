@@ -4,6 +4,11 @@ import test from "node:test";
 import { listMcpTools, OUTPUT_SCHEMA } from "./mcp_tool_contract.js";
 import { MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES } from "./mcp_result_envelope.js";
 import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
+import {
+  PROVIDER_ARTIFACT_ID, PROVIDER_ARTIFACT_PATH_PATTERN, PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN,
+  providerArtifactPath,
+  PROVIDER_ARTIFACT_REVISION_PATTERN, PROVIDER_ARTIFACT_SHA256_PATTERN,
+} from "./provider_artifact_contract.js";
 import { readFileSync } from "node:fs";
 
 const resultContract = JSON.parse(readFileSync(new URL("../modal/contracts/mcp-result-envelope.json", import.meta.url), "utf8"));
@@ -77,6 +82,20 @@ test("advertises the bounded registered inference contract", async () => {
   const list = tools.find((tool) => tool.name === "experiment_list");
   assert.deepEqual(Object.keys(list.inputSchema.properties).sort(), ["cursor", "limit", "provider", "state", "workload"]);
   assert.match(list.description, /result_available, cleanup_state, stable terminal time/);
+});
+
+test("published ZeroGPU artifact parameter schema uses the shared artifact contract", () => {
+  const prepare = listMcpTools("2026-07-28", "2025-03-26")
+    .find((tool) => tool.name === "experiment_prepare");
+  const schema = prepare.inputSchema.properties.parameters.oneOf.find((candidate) =>
+    candidate.properties?.artifact_path !== undefined);
+  assert.deepEqual(schema.required,
+    ["artifact_repo_id", "artifact_revision", "artifact_path", "artifact_sha256"]);
+  assert.equal(schema.properties.artifact_repo_id.pattern, PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN);
+  assert.equal(schema.properties.artifact_revision.pattern, PROVIDER_ARTIFACT_REVISION_PATTERN);
+  assert.equal(schema.properties.artifact_path.pattern, PROVIDER_ARTIFACT_PATH_PATTERN);
+  assert.equal(providerArtifactPath("a".repeat(32)), `runs/${"a".repeat(32)}/${PROVIDER_ARTIFACT_ID}`);
+  assert.equal(schema.properties.artifact_sha256.pattern, PROVIDER_ARTIFACT_SHA256_PATTERN);
 });
 
 test("keeps MCP guidance and operation annotations client-neutral", () => {

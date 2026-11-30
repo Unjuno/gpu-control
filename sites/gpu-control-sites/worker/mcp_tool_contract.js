@@ -6,6 +6,10 @@ import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.
 import { lowercaseHexFragment, lowercaseHexPattern } from "./hex.js";
 import { MCP_RESULT_OUTPUT_SCHEMA } from "./mcp_result_contract.js";
 import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
+import {
+  PROVIDER_ARTIFACT_PARAMETER_FIELDS, PROVIDER_ARTIFACT_PATH_PATTERN, PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN,
+  PROVIDER_ARTIFACT_REVISION_PATTERN, PROVIDER_ARTIFACT_SHA256_PATTERN,
+} from "./provider_artifact_contract.js";
 
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
@@ -69,11 +73,11 @@ export const schemas = {
           }, required: ["max_new_tokens", "prompt", "seed"] },
           { type: "object", additionalProperties: false, properties: {}, maxProperties: 0 },
           { type: "object", additionalProperties: false, properties: {
-            artifact_repo_id: { type: "string", pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
-            artifact_revision: { type: "string", pattern: lowercaseHexPattern(20) },
-            artifact_path: { type: "string", pattern: `^runs/${lowercaseHexFragment(16)}/orbitune-output\\.zip$` },
-            artifact_sha256: { type: "string", pattern: lowercaseHexPattern(32) },
-          }, required: ["artifact_repo_id", "artifact_revision", "artifact_path", "artifact_sha256"] },
+            artifact_repo_id: { type: "string", pattern: PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN },
+            artifact_revision: { type: "string", pattern: PROVIDER_ARTIFACT_REVISION_PATTERN },
+            artifact_path: { type: "string", pattern: PROVIDER_ARTIFACT_PATH_PATTERN },
+            artifact_sha256: { type: "string", pattern: PROVIDER_ARTIFACT_SHA256_PATTERN },
+          }, required: [...PROVIDER_ARTIFACT_PARAMETER_FIELDS] },
         ],
       },
       runtime_seconds: { type: "integer", minimum: 1, maximum: 1800 },

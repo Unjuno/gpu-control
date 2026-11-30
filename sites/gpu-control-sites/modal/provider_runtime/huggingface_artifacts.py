@@ -8,11 +8,17 @@ from pathlib import Path, PurePosixPath
 import re
 from typing import Any, Callable
 
+from .artifact_contract import (
+    PROVIDER_ARTIFACT_ID, PROVIDER_ARTIFACT_PATH_PATTERN, provider_artifact_path,
+    PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN, PROVIDER_ARTIFACT_SHA256_PATTERN,
+)
 from .settings import ProviderSettings
 
 
 _SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
-_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+_REPO_RE = re.compile(PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN)
+_ARTIFACT_PATH_RE = re.compile(PROVIDER_ARTIFACT_PATH_PATTERN)
+_ARTIFACT_SHA256_RE = re.compile(PROVIDER_ARTIFACT_SHA256_PATTERN)
 _MAX_MCP_ARTIFACT_BYTES = 8 * 1024 * 1024
 
 
@@ -173,11 +179,12 @@ class HuggingFaceArtifactStore:
         if (reference["service"] != "huggingface_hub" or reference["repo_type"] != "model" or
                 reference["private"] is not True or repo_id not in self.settings.hf_artifact_repositories or
                 _REPO_RE.fullmatch(repo_id or "") is None or _SHA40_RE.fullmatch(revision or "") is None or
-                not isinstance(checksum, str) or re.fullmatch(r"[0-9a-f]{64}", checksum) is None or
+                not isinstance(checksum, str) or _ARTIFACT_SHA256_RE.fullmatch(checksum) is None or
                 not isinstance(run_id, str) or re.fullmatch(r"[0-9a-f]{32}", run_id) is None or
                 not isinstance(source_sha, str) or _SHA40_RE.fullmatch(source_sha) is None or
-                ("artifact_id" in reference and reference["artifact_id"] != "orbitune-output.zip") or
-                remote_path != f"runs/{run_id}/orbitune-output.zip" or
+                ("artifact_id" in reference and reference["artifact_id"] != PROVIDER_ARTIFACT_ID) or
+                _ARTIFACT_PATH_RE.fullmatch(remote_path) is None or
+                remote_path != provider_artifact_path(run_id) or
                 not isinstance(size, int) or isinstance(size, bool) or size < 1 or
                 size > min(self.max_bytes, _MAX_MCP_ARTIFACT_BYTES) or
                 not isinstance(offset, int) or isinstance(offset, bool) or offset < 0 or offset > size or
@@ -196,7 +203,7 @@ class HuggingFaceArtifactStore:
             chunk = stream.read(max_bytes)
         end = offset + len(chunk)
         return {
-            "artifact_id": "orbitune-output.zip", "sha256": checksum,
+            "artifact_id": PROVIDER_ARTIFACT_ID, "sha256": checksum,
             "size_bytes": size, "offset": offset, "next_offset": end,
             "eof": end == size, "encoding": "base64",
             "full_file_verified": True,

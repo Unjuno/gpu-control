@@ -12,6 +12,7 @@ from test_configuration_ownership import SETTING_OWNERS
 
 ADAPTER = Path(__file__).with_name("provider_adapter.py")
 PROVIDER_RUNTIME_MODULES = {
+    "artifact_contract.py",
     "contracts.py",
     "huggingface_artifacts.py",
     "huggingface_space_backend.py",

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from types import SimpleNamespace
 from pathlib import Path
 
@@ -64,6 +65,33 @@ def test_modal_prepare_validation_matches_shared_cross_runtime_cases():
         else:
             with pytest.raises(AdapterError):
                 _validate_prepare(arguments)
+
+
+def test_modal_provider_artifact_contract_binding_matches_the_authoritative_fixture():
+    from provider_runtime.artifact_contract import (
+        PROVIDER_ARTIFACT_ID, PROVIDER_ARTIFACT_PARAMETER_FIELDS,
+        PROVIDER_ARTIFACT_PATH_PATTERN, PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN,
+        PROVIDER_ARTIFACT_REVISION_PATTERN, PROVIDER_ARTIFACT_SHA256_PATTERN,
+        provider_artifact_path,
+    )
+
+    contract = json.loads((Path(__file__).parents[1] / "contracts" /
+        "provider-artifact-reference.json").read_text(encoding="utf-8"))
+    assert PROVIDER_ARTIFACT_PARAMETER_FIELDS == tuple(contract["parameter_fields"])
+    assert PROVIDER_ARTIFACT_ID == contract["artifact_id"]
+    assert provider_artifact_path("a" * (contract["run_id_hex_bytes"] * 2)) == (
+        f"{contract['path_prefix']}/{'a' * (contract['run_id_hex_bytes'] * 2)}/{contract['artifact_id']}"
+    )
+    assert PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN == contract["repository_id_pattern"]
+    exact_end = r"(?![\s\S])"
+    artifact_pattern_id = re.escape(contract["artifact_id"]).replace(r"\-", "-")
+    assert PROVIDER_ARTIFACT_REVISION_PATTERN == (
+        rf"^(?:[0-9a-f]{{{contract['revision_hex_bytes'] * 2}}}){exact_end}")
+    assert PROVIDER_ARTIFACT_PATH_PATTERN == (
+        rf"^(?:{re.escape(contract['path_prefix'])}/[0-9a-f]{{{contract['run_id_hex_bytes'] * 2}}}/"
+        rf"{artifact_pattern_id}){exact_end}")
+    assert PROVIDER_ARTIFACT_SHA256_PATTERN == (
+        rf"^(?:[0-9a-f]{{{contract['sha256_hex_bytes'] * 2}}}){exact_end}")
 
 
 def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity():

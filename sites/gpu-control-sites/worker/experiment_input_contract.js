@@ -8,6 +8,11 @@ import { validTrainingToolArguments } from "./training_input_contract.js";
 import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
+import {
+  PROVIDER_ARTIFACT_PARAMETER_FIELDS, PROVIDER_ARTIFACT_PATH_PATTERN,
+  PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN, PROVIDER_ARTIFACT_REVISION_PATTERN,
+  PROVIDER_ARTIFACT_SHA256_PATTERN,
+} from "./provider_artifact_contract.js";
 
 // Keep the established import contract while training argument defaults live
 // beside the training tool validators.
@@ -91,15 +96,15 @@ export function validGatewayPrepare(input) {
       Object.keys(input.parameters).length === 0;
   }
   if (input.workload !== ZERO_GPU_WORKLOAD || input.runtime_seconds < 1 || input.runtime_seconds > WORKLOADS.huggingface_evaluation.runtime_seconds ||
-      Object.keys(input.parameters).sort().join(",") !== "artifact_path,artifact_repo_id,artifact_revision,artifact_sha256") return false;
+      Object.keys(input.parameters).sort().join(",") !== [...PROVIDER_ARTIFACT_PARAMETER_FIELDS].sort().join(",")) return false;
   if (input.source_run_id !== undefined && (typeof input.source_run_id !== "string" || !isLowercaseHex(input.source_run_id, 16))) return false;
   const parameters = input.parameters;
   return parameters.artifact_repo_id === WORKLOADS.huggingface_evaluation.artifact_repository &&
-    /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(parameters.artifact_repo_id) &&
-    typeof parameters.artifact_revision === "string" && isLowercaseHex(parameters.artifact_revision, 20) &&
+    new RegExp(PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN).test(parameters.artifact_repo_id) &&
+    typeof parameters.artifact_revision === "string" && new RegExp(PROVIDER_ARTIFACT_REVISION_PATTERN).test(parameters.artifact_revision) &&
     typeof parameters.artifact_path === "string" &&
-      new RegExp(`^runs/${lowercaseHexFragment(16)}/orbitune-output\\.zip$`).test(parameters.artifact_path) &&
-    typeof parameters.artifact_sha256 === "string" && isLowercaseHex(parameters.artifact_sha256, 32);
+      new RegExp(PROVIDER_ARTIFACT_PATH_PATTERN).test(parameters.artifact_path) &&
+    typeof parameters.artifact_sha256 === "string" && new RegExp(PROVIDER_ARTIFACT_SHA256_PATTERN).test(parameters.artifact_sha256);
 }
 
 export function validGatewayApprovedPlan(value) {

@@ -522,7 +522,8 @@ class KaggleBackend:
             if store is None:
                 from .huggingface_artifacts import HuggingFaceArtifactStore
                 store = HuggingFaceArtifactStore(self.settings)
-            bundle = output_root / "orbitune-output.zip"
+            from .artifact_contract import PROVIDER_ARTIFACT_ID, provider_artifact_path
+            bundle = output_root / PROVIDER_ARTIFACT_ID
             with zipfile.ZipFile(bundle, "w", compression=zipfile.ZIP_STORED) as archive:
                 for name in sorted(expected):
                     info = zipfile.ZipInfo(f"gpu-control-output/{name}", (1980, 1, 1, 0, 0, 0))
@@ -530,7 +531,7 @@ class KaggleBackend:
                     archive.writestr(info, (directory / name).read_bytes())
             external_artifacts.append(store.publish(
                 bundle, repo_id=self.settings.hf_artifact_repositories[0],
-                path_in_repo=f'runs/{handle["run_id"]}/orbitune-output.zip',
+                path_in_repo=provider_artifact_path(handle["run_id"]),
                 run_id=handle["run_id"], source_sha=handle["source_sha"],
             ))
         result = {

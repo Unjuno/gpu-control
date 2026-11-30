@@ -9,12 +9,21 @@ import re
 from typing import Any, Callable, Mapping
 
 from .contracts import Observation
+from .artifact_contract import (
+    PROVIDER_ARTIFACT_PARAMETER_FIELDS, PROVIDER_ARTIFACT_PATH_PATTERN,
+    PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN, PROVIDER_ARTIFACT_REVISION_PATTERN,
+    PROVIDER_ARTIFACT_SHA256_PATTERN,
+)
 from .settings import ProviderSettings
 
 
 _RESOURCE_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _REQUEST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}-[0-9a-f]{12}$")
+_ARTIFACT_REPO_ID_RE = re.compile(PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN)
+_ARTIFACT_REVISION_RE = re.compile(PROVIDER_ARTIFACT_REVISION_PATTERN)
+_ARTIFACT_PATH_RE = re.compile(PROVIDER_ARTIFACT_PATH_PATTERN)
+_ARTIFACT_SHA256_RE = re.compile(PROVIDER_ARTIFACT_SHA256_PATTERN)
 
 
 class ZeroGpuQuotaError(RuntimeError):
@@ -90,15 +99,17 @@ class HuggingFaceSpaceBackend:
             raise ValueError("Hugging Face Space evaluation must be at most 60 seconds")
         if not isinstance(parameters, dict):
             raise ValueError("Hugging Face Space parameters must be an object")
-        if set(parameters) != {"artifact_repo_id", "artifact_revision", "artifact_path", "artifact_sha256"}:
+        if set(parameters) != set(PROVIDER_ARTIFACT_PARAMETER_FIELDS):
             raise ValueError("Hugging Face Space artifact reference is incomplete")
-        if (parameters.get("artifact_repo_id") not in self.settings.hf_artifact_repositories or
+        if (not isinstance(parameters.get("artifact_repo_id"), str) or
+                _ARTIFACT_REPO_ID_RE.fullmatch(parameters["artifact_repo_id"]) is None or
+                parameters.get("artifact_repo_id") not in self.settings.hf_artifact_repositories or
                 not isinstance(parameters.get("artifact_revision"), str) or
-                _SHA_RE.fullmatch(parameters["artifact_revision"]) is None or
+                _ARTIFACT_REVISION_RE.fullmatch(parameters["artifact_revision"]) is None or
                 not isinstance(parameters.get("artifact_path"), str) or
-                re.fullmatch(r"runs/[0-9a-f]{32}/orbitune-output\.zip", parameters["artifact_path"]) is None or
+                _ARTIFACT_PATH_RE.fullmatch(parameters["artifact_path"]) is None or
                 not isinstance(parameters.get("artifact_sha256"), str) or
-                re.fullmatch(r"[0-9a-f]{64}", parameters["artifact_sha256"]) is None):
+                _ARTIFACT_SHA256_RE.fullmatch(parameters["artifact_sha256"]) is None):
             raise ValueError("Hugging Face Space artifact reference is not allowlisted or immutable")
         encoded = json.dumps(parameters, allow_nan=False, sort_keys=True, separators=(",", ":"))
         if len(encoded.encode("utf-8")) > 16 * 1024:
