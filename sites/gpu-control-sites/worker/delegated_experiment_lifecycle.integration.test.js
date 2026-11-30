@@ -4,7 +4,7 @@ import { storedPlan, environment, worker } from "../test-support/worker_integrat
 import { callMcpTool } from "../test-support/mcp_tools_call.js";
 import { createHash } from "node:crypto";
 import { canonicalJson } from "./canonical_json.js";
-import { maybeDelegateRunTool } from "./delegated_experiment_lifecycle.js";
+import { maybeDelegateRunTool } from "./delegated_experiment_operations.js";
 import { providerAdapterTestPlan } from "./provider_adapter_plan.fixture.test.js";
 import { WORKLOADS } from "./workload_registry.js";
 

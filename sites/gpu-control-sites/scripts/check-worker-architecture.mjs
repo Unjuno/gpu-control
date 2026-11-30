@@ -197,7 +197,7 @@ assert.deepEqual(rawArtifactBucketAccess, [],
 
 const providerJournalOwners = new Map([
   ["provider_account_leases", "provider_account_lease.js"],
-  ["modal_gpu_active_lease", "delegated_experiment_lifecycle.js"],
+  ["modal_gpu_active_lease", "modal_gpu_active_lease.js"],
   ["google_colab_run_operations", "google_colab_operation_store.js"],
 ]);
 for (const [table, owner] of providerJournalOwners) {
