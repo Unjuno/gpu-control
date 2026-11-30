@@ -38,6 +38,37 @@ def _is_os_environ(node):
             isinstance(node.value, ast.Name) and node.value.id == "os")
 
 
+def _process_environment_aliases(tree):
+    os_modules = {"os"}
+    environ_names = set()
+    getenv_names = set()
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "os":
+                    os_modules.add(alias.asname or alias.name)
+        elif isinstance(node, ast.ImportFrom) and node.module == "os":
+            for alias in node.names:
+                if alias.name == "environ":
+                    environ_names.add(alias.asname or alias.name)
+                elif alias.name == "getenv":
+                    getenv_names.add(alias.asname or alias.name)
+    return os_modules, environ_names, getenv_names
+
+
+def _reads_process_environment(path):
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    os_modules, environ_names, getenv_names = _process_environment_aliases(tree)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            if ((node.attr == "environ" and node.value.id in os_modules) or
+                    (node.attr == "getenv" and node.value.id in os_modules)):
+                return True
+        if isinstance(node, ast.Name) and node.id in environ_names | getenv_names:
+            return True
+    return False
+
+
 def _is_environment_binding(node):
     if _is_os_environ(node):
         return True
@@ -103,6 +134,34 @@ def test_settings_environment_is_owned_by_the_settings_factory():
         for setting in _environment_reads(path, names):
             observed[setting].append(path.name)
     assert observed == {setting: ["config.py"] for setting in names}
+
+
+def test_process_environment_reads_stay_in_explicit_gateway_owners():
+    owners = {
+        "admission.py",
+        "config.py",
+        "local_backend.py",
+        "workload_config.py",
+    }
+    observed = {
+        path.relative_to(GATEWAY_ROOT).as_posix()
+        for path in GATEWAY_ROOT.rglob("*.py")
+        if _reads_process_environment(path)
+    }
+    assert observed == owners
+
+
+def test_process_environment_owner_scan_covers_import_aliases(tmp_path):
+    module = tmp_path / "environment_reader.py"
+    module.write_text(
+        "import os as operating_system\n"
+        "operating_system.environ.get('DIRECT')\n"
+        "from os import environ as environment, getenv as read_env\n"
+        "environment.get('IMPORTED')\n"
+        "read_env('FUNCTION')\n",
+        encoding="utf-8",
+    )
+    assert _reads_process_environment(module)
 
 
 def test_environment_read_scanner_covers_common_python_access_forms(tmp_path):
