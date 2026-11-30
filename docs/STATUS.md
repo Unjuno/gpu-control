@@ -2,18 +2,16 @@
 
 ## Current source and release status — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at A228 source commit
-  `ca1332c9`. Gateway signed provider-observation persistence and stored-row
-  integrity checks now have a dedicated repository composed by the general
-  `Store`; the collector and provider-selection paths use the focused interface.
-  Existing signature, storage, locking, and transaction behavior is preserved.
-  The Gateway suite passes (588 passed, 26 skipped); Python core/Gateway
-  package-boundary checks pass (29 passed); Gateway's AST graph is acyclic at
-  49 modules/139 edges. Exact-head checks pass: Gateway `46482093858`, Project
-  bridge `46482093893`, and CI `46482094285`. PR #72 remains open and is not
-  deployed. No provider, credential, budget, admission, deployment, or
-  experiment changed. See [A228 progress](architecture/refactoring-progress.md)
-  and [ADR 0111](architecture/decisions/0111-gateway-provider-observation-persistence.md).
+- **Latest source candidate:** PR #72 is open at A229 source commit
+  `9fac6c4e`. Gateway capability tests for provider/workload selection are
+  separated from CPU artifact-storage and control-store readiness tests; CI
+  explicitly runs both modules. No production behavior changed. The full
+  Gateway suite passes (588 passed, 26 skipped). Exact-head checks pass:
+  Gateway `46483799735`, Project bridge `46483799734`, and CI `46483800213`.
+  PR #72 remains open and is not deployed. A228's provider-observation
+  persistence owner remains described in [ADR 0111](architecture/decisions/0111-gateway-provider-observation-persistence.md).
+  See [A229 progress](architecture/refactoring-progress.md) and
+  [ADR 0112](architecture/decisions/0112-gateway-capability-artifact-readiness-tests.md).
 - A225 `3090049d` separated OAuth client registration and metadata from consent
   and token exchange; all 296 Sites tests and exact-head checks pass. See
   [ADR 0108](architecture/decisions/0108-sites-mcp-oauth-client-registry.md).

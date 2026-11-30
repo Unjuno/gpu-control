@@ -52,6 +52,15 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A229 — Separate Gateway capability and artifact-readiness test owners:**
+  move CPU artifact-capacity and control-store failure cases into a focused
+  test module and keep it in the explicit Gateway API CI invocation. Test
+  behavior and runtime code are unchanged. Completed at source `9fac6c4e`;
+  Gateway suite 588 passed, 26 skipped; source exact-head CI, Gateway, and
+  Project bridge all pass. See ADR 0112. Continue with remaining Gateway test
+  decomposition under A8 only where distinct setup or failure ownership makes
+  focused execution clearer.
+
 - **A228 — Give Gateway provider-observation persistence one owner:** move
   signed snapshot storage, monotonic replacement, stored-row integrity checks,
   and verified reads out of the general `Store` into
@@ -1713,7 +1722,9 @@ acceptance.
   A95 separated PostgreSQL lifecycle contracts and added a dedicated DB job.
   A146 split RunPod candidate lease/authorization checks from the provider
   cleanup integration module and kept the new module in Gateway CI. Other
-  Gateway store/worker test decomposition remains open; preserve runtime
+  Gateway store/worker test decomposition remains open; A229 split Gateway
+  capability selection from artifact-storage readiness without changing the
+  assertions. Preserve runtime
   contracts and split only along a useful test owner.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their

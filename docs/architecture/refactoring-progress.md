@@ -1,3 +1,22 @@
+# 2026-12-01 — A229: give Gateway artifact readiness tests a focused owner
+
+Moved capability cases for CPU artifact-storage configuration, free-space
+headroom, capacity-probe failure, and control-store unavailability from
+`test_experiment_api_capabilities.py` into
+`test_experiment_api_artifact_readiness.py`. The original module now focuses on
+provider/workload capability projection and candidate selection. Kept the
+existing cases and assertions intact, and added the new module to the explicit
+Gateway API contract CI command. No production code changed.
+
+Validation: full Gateway suite 588 passed, 26 skipped; focused capability and
+artifact-readiness modules pass; `git diff --check` passes. Source
+`9fac6c4e938baf252a3909f25f4e9e58148f152c` is pushed to PR #72. Its exact-head
+GitHub Actions runs pass: Gateway `46483799735`, Project bridge `46483799734`,
+and CI `46483800213`. Independent read-only review found no findings in the
+test move or CI inclusion. Repository package-boundary checks pass (29 passed).
+No provider, credential, budget, admission, deployment, or experiment state
+changed. See ADR 0112.
+
 # 2026-12-01 — A222: give Gateway Worker artifacts one lifecycle owner
 
 Moved result artifact shape/size validation, private artifact persistence,
