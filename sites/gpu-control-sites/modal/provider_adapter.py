@@ -23,12 +23,14 @@ import modal
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from canonical_json import canonical_json_bytes
-from custom_training_plan import owner_training_adapter_environment
+from custom_training_plan import (
+    OWNER_TRAINING_PROVIDER_RESOURCE_ID, owner_training_adapter_environment,
+)
 from custom_training_tool_args import uses_custom_training_lane
 from map_training_configuration import map_training_adapter_environment
 
 
-APP_NAME = "gpu-control-provider-adapter"
+APP_NAME = OWNER_TRAINING_PROVIDER_RESOURCE_ID.split("/", 1)[0]
 SOURCE_SHA = "44a1b806160ab5bc721a370d034a6dfcb28f27a8"
 MAX_BODY_BYTES = 64 * 1024
 MAX_CLOCK_SKEW_SECONDS = 60

@@ -9,6 +9,9 @@ import re
 import time
 
 
+OWNER_TRAINING_PROVIDER_RESOURCE_ID = "gpu-control-provider-adapter/owner_training"
+
+
 _ADAPTER_ENVIRONMENT_KEYS = (
     "OWNER_TRAINING_RUNTIME_IMAGE_ID", "OWNER_TRAINING_HOURLY_MICROUSD",
     "OWNER_TRAINING_QUOTE_EXPIRES_AT", "OWNER_TRAINING_STAGING_HOURLY_MICROUSD",
@@ -172,7 +175,7 @@ def validate_custom_plan(plan, *, image_id, hourly_microusd, quote_expires_at, g
     if (not isinstance(image_id, str) or re.fullmatch(r"im-[A-Za-z0-9]{8,128}", image_id) is None or
             plan["image_id"] != image_id or plan["image_digest"] != image_id or
             plan["provider"] != "modal" or
-            plan["provider_resource_id"] != "gpu-control-provider-adapter/owner_training" or
+            plan["provider_resource_id"] != OWNER_TRAINING_PROVIDER_RESOURCE_ID or
             gpu not in {"L4", "T4"} or plan["gpu"] != gpu or
             type(plan["gpu_count"]) is not int or plan["gpu_count"] != 1):
         raise ValueError("training_profile_mismatch")
