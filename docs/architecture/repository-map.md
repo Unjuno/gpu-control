@@ -10,15 +10,16 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Current structural snapshot at runtime candidate `1e58f48` (2026-11-30):** the
+**Runtime graph snapshot measured at candidate `1e58f48` (2026-11-30):** the
 reusable Python core graph contains 42 implementation modules and 158 explicit
 runtime import edges; the Gateway graph contains 41 modules and 105 edges; and
 the Sites Worker graph contains 92 modules and 355 edges, all acyclic under
 their respective static guards. All 92 Worker modules are reachable from
-`worker/index.js`. The Python guard omits `__init__.py` aggregators and
-`TYPE_CHECKING` imports; the Worker guard covers its statically discovered
-relative imports. Dynamic imports, runtime plugin loading, and provider
-behavior are outside these graph checks. See [ADR 0026](decisions/0026-python-provider-contract-error-owner.md)
+`worker/index.js`. A94/A95 changed tests, CI, and documentation only, so they
+did not alter this runtime graph snapshot. The Python guard omits
+`__init__.py` aggregators and `TYPE_CHECKING` imports; the Worker guard covers
+its statically discovered relative imports. Dynamic imports, runtime plugin
+loading, and provider behavior are outside these graph checks. See [ADR 0026](decisions/0026-python-provider-contract-error-owner.md)
 and the A90 measurement in [`refactoring-progress.md`](refactoring-progress.md).
 The A44 architecture guard and package builder share one check requiring every
 runtime module to be reachable from `worker/index.js`; the current inventory
@@ -263,7 +264,7 @@ Sites Worker.
 | Sites control plane | JavaScript ES modules, Cloudflare Worker | D1/Drizzle forward-only SQL, R2; npm; Node test runner; registry generator |
 | Modal adapter and workloads | Python, Modal | Modal Dict/Volumes and provider APIs; pinned requirements; pytest; custom packaging checks |
 | Generic control library | Python 3.11+ | `pyproject.toml`, `uv.lock`, pytest; package exposes `gpu-control` CLI |
-| Gateway compatibility/service area | Python 3.11+, FastAPI/SQLAlchemy modules retained in source | `gateway/pyproject.toml`; current Gateway CI tests only the Sites-owned provider runtime and compatibility imports, not the FastAPI/PostgreSQL service |
+| Gateway compatibility/service area | Python 3.11+, FastAPI/SQLAlchemy modules retained in source | `gateway/pyproject.toml`; Gateway CI tests selected provider-runtime compatibility imports, in-process experiment API contracts, and PostgreSQL-backed migration/concurrency/OAuth suites. It does not deploy the legacy FastAPI service. |
 | Project bridge | Python/GitHub Actions | Separate workflow and Docker-based check |
 | External contracts | MCP JSON schemas, D1 schema, GitHub App API, Modal adapter HMAC envelope, provider APIs | MCP schemas/descriptions/annotations are canonical in `worker/mcp_tool_contract.js`; plan/lifecycle and cross-runtime provider semantics remain distributed across JavaScript, Python and docs. |
 

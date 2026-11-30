@@ -5,6 +5,41 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-30 — A96: reconcile the architecture map with Gateway CI ownership
+
+**Finding:** after A94/A95 added Gateway API and PostgreSQL jobs,
+`repository-map.md` still said Gateway CI only exercised provider-runtime
+compatibility code. Its graph counts also lacked an explicit note that A94/A95
+left runtime modules unchanged.
+
+**Change:** updated the CI ownership row and labeled the graph counts as the A90
+runtime snapshot, stating the later test/CI batches did not change that graph.
+No code or runtime contract changed.
+
+**Validation:** cross-checked the statements against the current
+`gateway-ci.yml`, the A94/A95 exact-head workflow results, and their recorded
+diff scopes. This entry changes documentation only.
+
+## 2026-11-30 — A95: give PostgreSQL integration contracts explicit owners
+
+**Finding:** `gateway/tests/test_postgresql.py` mixed four transaction and
+lease-concurrency cases, four schema-migration cases, and four OAuth refresh
+rotation race/rollback cases in one module. All 12 cases skipped whenever the
+Gateway PostgreSQL URL was not configured, and the current CI workflow no
+longer provisioned the database this module's docstring described.
+
+**Change:** split the cases into coordination, migrations, and OAuth refresh
+rotation suites. Added a dedicated Gateway CI job using a digest-pinned
+PostgreSQL 16 service and the existing database URL contract. Updated Gateway
+CI documentation. No production module or test assertion changed.
+
+**Validation:** the 12 test functions and one process helper match the parent
+source byte-for-byte. All 12 tests passed against a new local PostgreSQL 16
+container pinned to the same image digest as CI; the container was removed
+after the run. Exact-head GitHub workflow `46328959349` passed both Gateway
+jobs and all nine required PR checks at `656c800`.
+
+
 ## 2026-11-30 — A94: partition Gateway experiment API contracts by lifecycle
 
 **Finding:** `gateway/tests/test_experiment_api.py` combined 42 test functions
@@ -29,28 +64,10 @@ tracked separately. The extraction initially omitted decorators; the focused
 run caught five missing parameter fixtures, and the corrected migration now
 preserves and passes them. The first exact-head CI attempt also caught that
 `requirements-test.txt` must be installed from `gateway/` so its editable root
-  dependency resolves to this repository; the dedicated job now uses that
-  working directory. At exact head `7452186`, both Gateway jobs and all other
-  required PR checks passed; the isolated API job was run in workflow
-  `46328006228`.
-
-## 2026-11-30 — A95: give PostgreSQL integration contracts explicit owners
-
-**Finding:** `gateway/tests/test_postgresql.py` mixed four transaction and
-lease-concurrency cases, four schema-migration cases, and four OAuth refresh
-rotation race/rollback cases in one module. All 12 cases skipped whenever the
-Gateway PostgreSQL URL was not configured, and the current CI workflow no
-longer provisioned the database this module's docstring described.
-
-**Change:** split the cases into coordination, migrations, and OAuth refresh
-rotation suites. Added a dedicated Gateway CI job using a digest-pinned
-PostgreSQL 16 service and the existing database URL contract. Updated Gateway
-CI documentation. No production module or test assertion changed.
-
-**Validation:** the 12 test functions and one process helper match the parent
-source byte-for-byte. All 12 tests passed against a new local PostgreSQL 16
-container pinned to the same image digest as CI; the container was removed
-after the run. Exact-head GitHub CI will verify both Gateway contract jobs.
+dependency resolves to this repository; the dedicated job now uses that
+working directory. At exact head `7452186`, both Gateway jobs and all other
+required PR checks passed; the isolated API job was run in workflow
+`46328006228`.
 
 ## 2026-11-30 — A93: stop duplicate Gateway tests from shadowing coverage
 

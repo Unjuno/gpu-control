@@ -52,6 +52,10 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A96 — Keep the architecture map aligned with CI coverage:** implemented.
+  The Gateway CI ownership row now includes provider-runtime, in-process API,
+  and PostgreSQL integration jobs; the documented runtime graph snapshot
+  remains at A90 because A94/A95 did not change runtime modules.
 - **A94 — Partition the legacy Gateway experiment API contract suite:**
   implemented in this test-only batch. The former 1,625-line mixed module now
   has focused capability, admission, lifecycle, and provider-cleanup suites;
