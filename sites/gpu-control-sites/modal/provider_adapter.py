@@ -23,7 +23,9 @@ import modal
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from canonical_json import canonical_json_bytes
+from custom_training_plan import owner_training_adapter_environment
 from custom_training_tool_args import uses_custom_training_lane
+from map_training_configuration import map_training_adapter_environment
 
 
 APP_NAME = "gpu-control-provider-adapter"
@@ -31,6 +33,10 @@ SOURCE_SHA = "44a1b806160ab5bc721a370d034a6dfcb28f27a8"
 MAX_BODY_BYTES = 64 * 1024
 MAX_CLOCK_SKEW_SECONDS = 60
 MAX_LIFETIME_SECONDS = 120
+ADAPTER_ENVIRONMENT = {
+    **map_training_adapter_environment(os.environ),
+    **owner_training_adapter_environment(os.environ),
+}
 TOOLS = re.compile(r"^(?:experiment_(?:capabilities|prepare|submit|status|result|artifact|cancel|list)|runpod_queue_request|training_(?:submit|status|cancel|checkpoint|artifact))$")
 OWNER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$")
 NONCE = re.compile(r"^[0-9a-f]{32}$")
@@ -709,17 +715,7 @@ async def invoke(tool: str, request: Request):
 
 @app.function(
     image=adapter_image, secrets=[provider_secret, adapter_auth_secret],
-    env={key: os.environ[key] for key in (
-        "MAP_TRAINING_SOURCE_SHA", "MAP_TRAINING_MODAL_IMAGE_ID", "MAP_TRAINING_IMAGE_DIGEST",
-        "MAP_TRAINING_RUNTIME_SECONDS", "MAP_TRAINING_HOURLY_MICROUSD",
-        "MAP_TRAINING_QUOTE_EXPIRES_AT", "MAP_TRAINING_ADMISSION_ENABLED",
-        "MAP_TRAINING_CONTROL_PLANE_SHA", "OWNER_TRAINING_RUNTIME_IMAGE_ID",
-        "OWNER_TRAINING_HOURLY_MICROUSD", "OWNER_TRAINING_QUOTE_EXPIRES_AT",
-        "OWNER_TRAINING_STAGING_HOURLY_MICROUSD",
-        "OWNER_TRAINING_MAX_RUNTIME_SECONDS", "OWNER_TRAINING_MAX_COST_MICROUSD",
-        "OWNER_TRAINING_MONTHLY_MICROUSD",
-        "OWNER_TRAINING_ADMISSION_ENABLED",
-    ) if key in os.environ},
+    env=ADAPTER_ENVIRONMENT,
     volumes={"/data": data_volume, "/source-store": custom_source_volume,
              "/checkpoint-store": custom_checkpoint_volume}, timeout=120, cpu=1, memory=1024,
     max_containers=1,

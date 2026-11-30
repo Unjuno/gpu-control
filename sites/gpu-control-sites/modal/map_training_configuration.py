@@ -11,6 +11,16 @@ _RUNTIME_KEYS = (
     "MAP_TRAINING_RUNTIME_SECONDS", "MAP_TRAINING_HOURLY_MICROUSD",
     "MAP_TRAINING_QUOTE_EXPIRES_AT",
 )
+_ADAPTER_ENVIRONMENT_KEYS = (
+    *_RUNTIME_KEYS,
+    "MAP_TRAINING_ADMISSION_ENABLED", "MAP_TRAINING_CONTROL_PLANE_SHA",
+)
+
+
+def map_training_adapter_environment(environ=None):
+    """Project only MAP profile settings required by the adapter function."""
+    environ = os.environ if environ is None else environ
+    return {key: environ[key] for key in _ADAPTER_ENVIRONMENT_KEYS if key in environ}
 
 
 def map_training_profile_settings(environ=None):

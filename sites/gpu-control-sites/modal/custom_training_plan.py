@@ -9,6 +9,19 @@ import re
 import time
 
 
+_ADAPTER_ENVIRONMENT_KEYS = (
+    "OWNER_TRAINING_RUNTIME_IMAGE_ID", "OWNER_TRAINING_HOURLY_MICROUSD",
+    "OWNER_TRAINING_QUOTE_EXPIRES_AT", "OWNER_TRAINING_STAGING_HOURLY_MICROUSD",
+    "OWNER_TRAINING_MAX_RUNTIME_SECONDS", "OWNER_TRAINING_MAX_COST_MICROUSD",
+    "OWNER_TRAINING_MONTHLY_MICROUSD", "OWNER_TRAINING_ADMISSION_ENABLED",
+)
+
+
+def owner_training_adapter_environment(environ):
+    """Project the owner-selected profile fields into the adapter function."""
+    return {key: environ[key] for key in _ADAPTER_ENVIRONMENT_KEYS if key in environ}
+
+
 def owner_training_admission_enabled(environ):
     """Use one fail-closed parser for the owner-selected execution gate."""
     return environ.get("OWNER_TRAINING_ADMISSION_ENABLED") == "true"

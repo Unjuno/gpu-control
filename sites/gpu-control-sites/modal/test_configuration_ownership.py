@@ -2,6 +2,9 @@
 import ast
 from pathlib import Path
 
+from custom_training_plan import owner_training_adapter_environment
+from map_training_configuration import map_training_adapter_environment
+
 
 MODAL_ROOT = Path(__file__).parent
 SETTING_OWNERS = {
@@ -174,6 +177,42 @@ def test_all_statically_named_environment_reads_have_declared_owners():
         for setting, readers in SETTING_OWNERS.items()
     }
     assert observed == expected
+
+
+def test_adapter_environment_projection_uses_domain_profile_owners():
+    map_settings = {
+        name for name, owner in SETTING_OWNERS.items()
+        if owner == "map_training_configuration.py" and name != "MAP_IMAGE_SOURCE_SHA"
+    }
+    owner_settings = {
+        name for name, owner in SETTING_OWNERS.items()
+        if owner == "custom_training_plan.py"
+    }
+    sample = {name: "configured" for name in map_settings | owner_settings}
+    assert set(map_training_adapter_environment(sample)) == map_settings
+    assert set(owner_training_adapter_environment(sample)) == owner_settings
+
+    tree = ast.parse((MODAL_ROOT / "provider_adapter.py").read_text(encoding="utf-8"))
+    projection = next(
+        node.value for node in tree.body
+        if isinstance(node, ast.Assign) and
+        any(isinstance(target, ast.Name) and target.id == "ADAPTER_ENVIRONMENT"
+            for target in node.targets)
+    )
+    assert isinstance(projection, ast.Dict)
+    assert {
+        value.func.id for value in projection.values
+        if isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
+    } == {"map_training_adapter_environment", "owner_training_adapter_environment"}
+    assert any(
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and
+        node.func.attr == "function" and any(
+            keyword.arg == "env" and isinstance(keyword.value, ast.Name) and
+            keyword.value.id == "ADAPTER_ENVIRONMENT"
+            for keyword in node.keywords
+        )
+        for node in ast.walk(tree)
+    )
 
 
 def test_environment_read_scanner_covers_direct_and_aliased_access_forms(tmp_path):
