@@ -5,6 +5,20 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A120: normalize SPDX package license metadata
+
+**Finding:** the verified wheel build emitted setuptools' deprecation warning
+for the table form of `project.license`, with a stated 2027 removal timeline.
+The repository uses the standard MIT license.
+
+**Change:** replaced the deprecated table with the `MIT` SPDX expression and
+declared `LICENSE` through `project.license-files`.
+
+**Validation:** the pinned-constraint sdist and wheel build succeeds; captured
+build output contains no `project.license` deprecation warning. Exact-head CI is
+pending. No provider API, credential value, hosted configuration, admission,
+budget, deployment, or experiment was accessed or changed.
+
 # 2026-11-30 — A119: generate package policy resources from normative sources
 
 **Finding:** GPU request limits and paid-execution identity were each stored
