@@ -56,8 +56,8 @@ acceptance.
   environment settings through one `true`/`false` parser. Unset values keep
   their declared defaults; malformed or empty values fail startup without
   echoing input. A focused AST/runtime contract protects complete usage.
-  Gateway and package-boundary suites pass locally; exact-head CI pending. See
-  ADR 0141 and A258 progress.
+  Completed at source `6d67991`; local Gateway and package-boundary suites and
+  all exact-head CI checks pass. See ADR 0141 and A258 progress.
 
 - **A257 — Reject dormant Gateway PAID/CREDIT authorization settings:** remove
   the unconsumed trust-map fields from `Settings`; fail startup when their

@@ -9257,5 +9257,7 @@ inputs.
 
 Validation: focused configuration ownership and key suites pass; full Gateway
 tests, package-boundary tests, compileall, and `git diff --check` pass. Exact-
-head CI pending. No provider calls, credentials, budgets, admission,
-deployments, or experiment state changed. See ADR 0141.
+head checks pass at `6d67991` (Gateway `46526533066`, Project bridge
+`46526532924`, CI `46526533078`). Source `5f12eff7` and documentation
+`6d67991f` are pushed to PR #72. No provider calls, credentials, budgets,
+admission, deployments, or experiment state changed. See ADR 0141.
