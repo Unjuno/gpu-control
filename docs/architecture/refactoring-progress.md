@@ -18,9 +18,12 @@ unprivileged GPU process receives only `PATH` and the two Python controls, with
 neither HMAC material nor inherited GitHub/AWS credentials. The ownership
 inventory and ADR 0041 record the two distinct stages.
 
-**Validation:** pending broader local RunPod checks and exact-head CI. No
-provider API, credential value, hosted configuration, admission, budget,
-deployment, or experiment was accessed or changed.
+**Validation:** the focused RunPod handler, v2, pricing and policy selection
+passes locally (42 tests). All nine exact-head checks pass at
+`5e99a8f014e17c608712f1a9b69836de624fe8df` (CI `46344241812`, Gateway
+`46344241825`, Project bridge `46344241839`). No provider API, credential
+value, hosted configuration, admission, budget, deployment, or experiment was
+accessed or changed.
 
 # 2026-11-30 — A116: assign one local CLI GitHub-token reader
 
