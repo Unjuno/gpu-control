@@ -88,7 +88,7 @@ class RunPodV1Adapter(RunPodAdapter):
             if self.catalog_pricing != self.current_pricing.to_catalog_evidence():
                 raise RunPodError("legacy pricing view does not exactly match current RunPod pricing evidence")
         except (RunPodError, ValueError) as exc:
-            raise RunPodError(str(exc)) from exc
+            raise RunPodV1AdapterError(str(exc)) from exc
 
     def _require_plan_identity(self, plan: ApprovedExecutionPlan, *, now_utc: datetime | None = None) -> None:
         super()._require_plan_identity(plan, now_utc=now_utc)
@@ -134,7 +134,7 @@ class RunPodV1Adapter(RunPodAdapter):
                     raise RunPodError("RunPod Pod network volume mount path does not match trusted evidence")
             return pod_id
         except (RunPodError, ValueError) as exc:
-            raise RunPodV1AdapterError(str(exc)) from exc
+            raise RunPodError(str(exc)) from exc
 
     def submit(self, plan: ApprovedExecutionPlan) -> ProviderSubmission:
         """Submit exactly once through current REST v1 after fresh price/stock checks."""
