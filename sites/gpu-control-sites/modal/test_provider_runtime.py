@@ -13,7 +13,7 @@ from provider_runtime.provider_lifecycle_contract import (
 )
 from provider_runtime.huggingface_artifacts import HuggingFaceArtifactStore
 from provider_runtime.orbitune_workload import (
-    ORBITUNE_REPOSITORY, ORBITUNE_SOURCE_SHA, _pin_source_sha,
+    ORBITUNE_REPOSITORY, ORBITUNE_SOURCE_SHA, _pin_source_identity,
 )
 from provider_runtime import kaggle_backend
 from provider_runtime.kaggle_backend import KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS
@@ -29,6 +29,7 @@ def test_orbitune_source_pin_is_shared_and_rendered_for_standalone_workloads():
     assert evaluation["adapter_manifest"]["source_sha"] == ORBITUNE_SOURCE_SHA
 
     marker = "__GPU_CONTROL_ORBITUNE_SOURCE_SHA__"
+    repository_marker = "__GPU_CONTROL_ORBITUNE_SOURCE_REPOSITORY__"
     modal_root = Path(__file__).parent
     templates = (
         modal_root / "provider_runtime/workloads/orbitune-kaggle-100/train.py",
@@ -38,13 +39,17 @@ def test_orbitune_source_pin_is_shared_and_rendered_for_standalone_workloads():
         source = path.read_text(encoding="utf-8")
         assert source.count(marker) == 1
         assert ORBITUNE_SOURCE_SHA not in source
-    assert _pin_source_sha(f'SOURCE_SHA = "{marker}"', ORBITUNE_SOURCE_SHA) == (
+    assert _pin_source_identity(
+        f'SOURCE_REPOSITORY = "{repository_marker}"\nSOURCE_SHA = "{marker}"',
+        ORBITUNE_SOURCE_SHA,
+    ) == (
+        f'SOURCE_REPOSITORY = "{ORBITUNE_REPOSITORY}"\n'
         f'SOURCE_SHA = "{ORBITUNE_SOURCE_SHA}"'
     )
-    with pytest.raises(ValueError, match="registered Orbitune source pin"):
-        _pin_source_sha(f'SOURCE_SHA = "{marker}"', "0" * 40)
-    with pytest.raises(ValueError, match="registered Orbitune source pin"):
-        _pin_source_sha(f'SOURCE_SHA = "{marker}"; OTHER = "{marker}"', ORBITUNE_SOURCE_SHA)
+    with pytest.raises(ValueError, match="source pin is invalid"):
+        _pin_source_identity(f'SOURCE_SHA = "{marker}"', "0" * 40)
+    with pytest.raises(ValueError, match="source pin is invalid"):
+        _pin_source_identity(f'SOURCE_SHA = "{marker}"; OTHER = "{marker}"', ORBITUNE_SOURCE_SHA)
 
 
 def test_contracts_are_bounded_and_reject_unknown_states() -> None:
