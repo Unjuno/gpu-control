@@ -84,6 +84,22 @@ returned by the authenticated adapter but is not sent into the workload
 process. `test_modal_sandbox_environment.py` enforces exact producer/consumer
 key equality in Python 3.12 CI.
 
+## Provider-runtime workload environments
+
+These values live inside the external provider workload or Space. They do not
+share the Modal adapter's deployment environment merely because their names
+refer to the same provider.
+
+| Runtime boundary | Setting | Owner and source | Consumer and meaning |
+| --- | --- | --- | --- |
+| Kaggle submission subprocess | `KAGGLE_API_TOKEN` | Modal `provider_runtime/kaggle_backend._default_runner()` projects the credential after `ProviderSettings` validation. | Kaggle CLI authenticates the submitted notebook/kernel. The subprocess receives only this credential and its explicit basic environment allowlist. |
+| Kaggle kernel output | `GPU_CONTROL_OUTPUT_DIR` | Kaggle workload itself; defaults to `/kaggle/working/gpu-control-output`. | `provider_runtime/workloads/orbitune-kaggle-100/train.py` selects the output directory for checkpoint and result files; it is a per-run path, not a deployment secret. |
+| Hugging Face ZeroGPU Space | `GPU_CONTROL_HF_ARTIFACT_REPO` | The reviewed Space deployment's own environment; the app validates it against the immutable workload registry. | The Space app constrains which private artifact repository may be read. |
+| Hugging Face ZeroGPU Space | `HF_READ_TOKEN` | A read-only token configured on the Space itself, as documented in its README. | `hf_hub_download()` reads the exact immutable artifact reference. This is separate from adapter-side `HF_SPACE_READ_TOKEN` (Space API access) and `HF_ARTIFACT_WRITE_TOKEN` (artifact upload); the permissions and recipients differ, so the settings remain distinct. |
+
+This is a source-level ownership inventory only. It does not verify whether any
+external Kaggle or Hugging Face setting/token is currently configured.
+
 `DB` and `BUCKET` are platform-injected resource capabilities, not scalar
 configuration settings. D1 access remains distributed among domain modules;
 R2 reads, writes, and deletes are owned by `run_artifacts.js` and separately
@@ -112,10 +128,10 @@ projected into a bounded workload environment by the execution path.
 ## Remaining inventory work
 
 - **Modal Python adapter:** the credential stages, MAP/owner-selected
-  profile-setting ownership, owner-selected stage/GPU sandbox projections, and
-  fixed Modal CPU workload projection are inventoried above. Remaining
-  provider-runtime container environments need their own source and consumer
-  records; preserve their distinct trust and network boundaries.
+  profile-setting ownership, owner-selected stage/GPU sandbox projections,
+  fixed Modal CPU workload projection, and current Kaggle/ZeroGPU workload
+  environments are inventoried above. Continue verifying integration and
+  deployment-manifest ownership without inferring hosted credential state.
 - **Legacy Gateway:** `Settings.from_env()` in `gateway/gpu_gateway/config.py`
   is the main configuration parser. The workload source is owned by
   `WorkloadRegistrySource`/`workload_registry_source()` in the same module; the

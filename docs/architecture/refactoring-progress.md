@@ -126,7 +126,8 @@ the remaining per-run `GPU_CONTROL_*` projection audit.
 adapter packaging, MAP training backend, and owner-training plan passes 31
 tests. `git diff --check` passes. This batch changes only test contracts and
 architecture records; it does not change runtime configuration or start an
-experiment. Exact-head CI is pending for commit.
+experiment. The combined A103–A105 source head `76a0696` passes all nine
+exact-head checks.
 
 # 2026-11-30 — A104: align owner-training sandbox environment contracts
 
@@ -146,8 +147,9 @@ the Python 3.12 Modal configuration job.
 
 **Validation:** the focused Modal sandbox, staging, and custom-job selection
 passes 15 tests. `git diff --check` passes. No runtime code, credentials,
-provider configuration, or experiments changed. Exact-head CI is pending for
-the combined source/docs batch.
+provider configuration, or experiments changed. The combined A103–A105 source
+head `76a0696` passes all nine exact-head checks, including the new Python 3.12
+contract-test selection.
 
 # 2026-11-30 — A105: stop projecting unused Modal CPU image metadata
 
@@ -165,7 +167,26 @@ job. Updated the environment ownership inventory.
 **Validation:** the combined Modal configuration, adapter packaging, MAP and
 owner-training plan, sandbox, staging, custom-job, and fixed-CPU environment
 selection passes 47 tests locally. Exact-head CI for the combined latest head is
-pending. `git diff --check` passes.
+green at `76a0696` across all nine jobs. `git diff --check` passes.
+
+# 2026-11-30 — A106: inventory provider-workload environment ownership
+
+**Finding:** provider credentials and artifact settings cross distinct
+runtime boundaries. The Kaggle CLI subprocess, Kaggle kernel filesystem, and
+Hugging Face ZeroGPU Space do not share the Modal adapter's deployment
+environment. In particular, the Space's `HF_READ_TOKEN` serves artifact reads
+inside the Space, while `HF_SPACE_READ_TOKEN` is used by the adapter to call
+the Space API.
+
+**Change:** documented the source and consumer of the Kaggle subprocess token,
+the Kaggle output directory, and the ZeroGPU Space artifact repository/read
+token. Kept similarly named but differently scoped HF credentials separate,
+and marked the record as source-level evidence rather than hosted account
+state.
+
+**Validation:** cross-checked the table against the adapter's token projection,
+Kaggle workload source, ZeroGPU Space source and README. No hosted provider
+settings or secrets were read. `git diff --check` passes.
 
 # 2026-11-30 — A97: give named Sites Worker settings one ownership map
 

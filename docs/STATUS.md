@@ -3,11 +3,12 @@
 ## Current source and live status — 2026-11-30
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
-  unmerged, and targets `main`. Immediately before this status-only refresh,
-  GitHub reported head `76a0696138a59543254f3d3def9db17a24bbab94`, with merge
-  state `BLOCKED` and review decision `REVIEW_REQUIRED`. A105 is the latest
-  runtime source batch. A97/A98/A100/A102/A103 include configuration ownership
-  guard/documentation work. All nine exact-head checks pass at `76a0696`,
+  unmerged, and targets `main`. Immediately before this status/documentation
+  refresh, GitHub reported head `ea062d3679dd17f7b8d7c6874145edb49601c104`,
+  with merge state `BLOCKED` and review decision `REVIEW_REQUIRED`. A105 is the
+  latest runtime source batch. A97/A98/A100/A102/A103 include configuration
+  ownership guard/documentation work. All nine exact-head checks pass at
+  `ea062d3` and at the latest runtime source head `76a0696`,
   including Python 3.11–3.13,
   Sites Worker/D1, provider-runtime, Gateway API/PostgreSQL, Project bridge, and
   trusted-container jobs. GitHub shows no submitted PR reviews. The existing
@@ -34,8 +35,10 @@
   Gateway API/ownership contract selection passes 29 cases; all nine checks
   pass at `a5285c2`. A103's unified Modal configuration owner registry, A104's
   stage/GPU sandbox environment contract, and A105's fixed CPU environment
-  contract pass their focused local suites; all nine latest exact-head checks
-  pass at `76a0696`.
+  contract pass their focused local suites; all nine latest code-head checks
+  pass at `76a0696`. A106's source-only provider environment inventory was
+  cross-checked against current workload sources and documentation; no hosted
+  provider settings were read.
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no
