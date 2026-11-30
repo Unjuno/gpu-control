@@ -465,6 +465,41 @@ def test_gateway_worker_tick_delegates_submission_and_recovery_stages() -> None:
     )
 
 
+def test_gateway_worker_delegates_provider_observation_collection() -> None:
+    worker_path = GATEWAY_PACKAGE / "worker.py"
+    tree = ast.parse(worker_path.read_text(encoding="utf-8"), filename=str(worker_path))
+    worker_class = next(
+        node for node in tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "Worker"
+    )
+    tick = next(
+        node for node in worker_class.body
+        if isinstance(node, ast.FunctionDef) and node.name == "tick"
+    )
+    imported_owners = {
+        (node.module, alias.name)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    worker_provider_imports = {
+        node.module for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module
+    }
+    collector_calls = {
+        node.func.attr for node in ast.walk(tick)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+    }
+    assert ("worker_provider_evidence", "ProviderEvidenceCollector") in imported_owners
+    assert {"collect_due_runpod", "collect_due_free_providers"} <= collector_calls
+    assert not any(
+        module.endswith("free_provider_inventory") or
+        module.endswith("runpod_inventory") or
+        module.startswith("gpu_gateway._provider_runtime")
+        for module in worker_provider_imports
+    ), "Worker must not own provider-specific observation adapters"
+
+
 def test_import_cycle_detector_reports_a_concrete_path() -> None:
     graph = {"a": {"b"}, "b": {"c"}, "c": {"a"}}
     assert _find_import_cycle(graph) == ["a", "b", "c", "a"]

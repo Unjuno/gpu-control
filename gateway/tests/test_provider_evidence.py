@@ -124,7 +124,7 @@ def test_worker_role_signs_and_persists_but_supervisor_cannot_publish(tmp_path):
     store.initialize()
     worker = Worker(store, settings, {}, clock=lambda: 10_000, registry={})
 
-    assert worker.persist_provider_observation(
+    assert worker.provider_evidence.persist(
         provider="runpod", source="runpod-graphql",
         source_revision="51ca7f02ab5cb57c09ad917172af36c29a58790c",
         version=1, expires_at=10_120, payload={"candidates": []},
@@ -136,7 +136,7 @@ def test_worker_role_signs_and_persists_but_supervisor_cannot_publish(tmp_path):
     supervisor = Worker(store, settings, {}, clock=lambda: 10_000,
                         registry={}, role="supervisor")
     with pytest.raises(RuntimeError, match="only be published by the worker"):
-        supervisor.persist_provider_observation(
+        supervisor.provider_evidence.persist(
             provider="runpod", source="runpod-graphql", source_revision="r",
             version=2, expires_at=10_120, payload={},
         )
