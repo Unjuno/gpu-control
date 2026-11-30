@@ -148,6 +148,7 @@ refer to the same provider.
 
 | Runtime boundary | Setting | Owner and source | Consumer and meaning |
 | --- | --- | --- | --- |
+| Owner-selected dependency wheel download | `PATH`, `HOME`, `PIP_CONFIG_FILE`, `PIP_NO_INPUT`, `PIP_DISABLE_PIP_VERSION_CHECK`, `PIP_NO_CACHE_DIR`, `PYTHONNOUSERSITE`, `LC_ALL` | Exact dictionary in `custom_training_dependencies.download_locked_wheels()`; `PATH` is fixed to `/usr/local/bin:/usr/bin:/bin`, and no ambient process environment is copied. | `pip download` retrieves only hash-pinned binary wheels; `test_custom_training_dependencies.py` asserts the complete environment and rejects ambient `PATH`/credential inheritance. |
 | Kaggle submission subprocess | `KAGGLE_API_TOKEN` | Modal `provider_runtime/kaggle_backend._default_runner()` projects the credential after `ProviderSettings` validation. | Kaggle CLI authenticates the submitted notebook/kernel. The subprocess receives only this credential and its explicit basic environment allowlist. |
 | Kaggle submission subprocess | `PATH`, `TMPDIR`, `LANG`, `LC_ALL`, `TZ`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `REQUESTS_CA_BUNDLE`, `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, and lowercase proxy equivalents | `KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS` in `provider_runtime/kaggle_backend.py` | `_default_runner()` forwards only present allowlisted process settings, then adds the Kaggle token and a fresh temporary `HOME`. Modal CI verifies the static allowlist's readers; Gateway CI checks the complete child environment key set. |
 | Kaggle kernel output | `GPU_CONTROL_OUTPUT_DIR` | Kaggle workload itself; defaults to `/kaggle/working/gpu-control-output`. | `provider_runtime/workloads/orbitune-kaggle-100/train.py` selects the output directory for checkpoint and result files; it is a per-run path, not a deployment secret. |
@@ -211,7 +212,8 @@ projected into a bounded workload environment by the execution path.
   by the `SETTING_OWNERS` registry. MAP and owner-selected adapter profile
   projections now come from their domain owners. Adapter HMAC key reads and
   signed-envelope/replay validation belong to `provider_adapter_auth.py`;
-  remaining work covers dynamic allowlist projections, Modal
+  the owner-selected wheel-download subprocess now receives a fixed exact
+  environment. Remaining work covers dynamic allowlist projections, Modal
   Secret/Volume/Dict declarations, and deployment ownership without inferring
   hosted credential state.
 - **Legacy Gateway:** `Settings.from_env()` in `gateway/gpu_gateway/config.py`

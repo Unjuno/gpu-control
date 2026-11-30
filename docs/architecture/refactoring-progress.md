@@ -129,6 +129,25 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A144: fix the owner-selected wheel-download environment
+
+**Finding:** `custom_training_dependencies.download_locked_wheels()` copied
+`PATH` from Modal's ambient process into its pip child environment, although
+the dependency-download boundary had no need to depend on deployment PATH.
+This was an unowned dynamic projection that weakened reproducibility.
+
+**Change:** the download subprocess now receives a fixed `PATH` and the exact
+existing PIP/runtime controls; no ambient environment is copied. The ownership
+registry now assigns `PATH` only to the Kaggle subprocess, where inherited
+PATH is an explicit allowlisted behavior. The exact-environment test runs in
+both Python provider CI workflows (ADR 0067).
+
+**Validation:** eight focused Modal suites pass locally (57 tests); compilation
+and `git diff --check` pass. All nine exact-head jobs pass at source commit
+`86700a7435940216cb742e9387a1d58cf327bc33` (CI `46360861086`, Project bridge
+`46360861131`, provider/Gateway contracts `46360861109`). No provider API,
+credential, admission, budget, deployment or experiment changed.
+
 # 2026-11-30 — A143: give asynchronous provider submission one owner
 
 **Finding:** `provider_adapter.py` combined the HTTP/Modal composition root

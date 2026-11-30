@@ -4,7 +4,7 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. The latest implementation/test commit is
-  `086dc8ec35656337bd73319b18285ae0442a7ab2` (A143). Recent batches generate
+  `86700a7435940216cb742e9387a1d58cf327bc33` (A144). Recent batches generate
   package policy resources from normative policy files (A119), normalize SPDX
   metadata (A120), consolidate host Docker environment construction (A121),
   remove an unreferenced Tiny-LM copy (A122), share CPU-container hardening
@@ -15,9 +15,11 @@
   (A128), and partition capacity-event, provider-account lease, PostgreSQL
   role, OAuth, local-admission, and worker-recovery test contracts (A129-A134),
   guard all statically named Modal environment readers (A135), and move adapter
-  profile projections into their domain owners (A136), and pin the Kaggle
-  child-process environment boundary (A137). All nine exact-head checks pass
-  at A137,
+  profile projections into their domain owners (A136), pin the Kaggle
+  child-process environment boundary (A137), isolate adapter authentication
+  and submission lifecycle (A142-A143), and remove ambient PATH inheritance
+  from owner-selected wheel downloads (A144). All nine exact-head checks pass
+  at A144,
   including Python 3.11–3.13, Sites Worker/D1, Gateway API, Gateway PostgreSQL,
   Project bridge, and trusted-container jobs. GitHub reports
   `REVIEW_REQUIRED`, with no submitted reviews or review requests. The existing
@@ -129,6 +131,12 @@
   `086dc8e` (CI `46359762153`, Project bridge `46359762081`, provider/Gateway
   contracts `46359762133`). Its security diff-scan launcher likewise could not
   resolve the linked worktree HEAD; no tool-generated scan result is claimed.
+  A144 removes ambient Modal `PATH` inheritance from the owner-selected wheel
+  download subprocess, asserts its exact environment, and runs the focused
+  boundary in both Python provider CI workflows. Eight focused Modal suites
+  pass locally (57 tests); all nine exact-head jobs pass at
+  `86700a7435940216cb742e9387a1d58cf327bc33` (CI `46360861086`, Project bridge
+  `46360861131`, provider/Gateway contracts `46360861109`).
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no

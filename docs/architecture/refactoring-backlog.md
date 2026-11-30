@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A144 — Fix the owner-selected wheel-download environment:** implemented.
+  `download_locked_wheels()` now passes a fixed `PATH` and exact PIP/runtime
+  environment instead of inheriting the Modal process PATH. The test asserts
+  the full child environment while hostile ambient PATH and a dummy credential
+  are set; the focused contract runs in both Python provider CI workflows.
+  This closes one dynamic environment projection; the broader Modal/Gateway/
+  deployment-resource A11 inventory remains open.
 - **A143 — Give asynchronous provider submission one lifecycle owner:**
   implemented in source. `provider_adapter_submission.py` owns the durable
   claim, Modal worker outcome, ambiguous-submit recovery and provider
