@@ -297,6 +297,21 @@ test("Colab identity mismatches fail closed before provider access", async (t) =
         assert.equal(operation.state, scenario.state, "identity mismatch must not advance the journal");
         assert.equal((await db.prepare("SELECT provider_state FROM gateway_delegated_plans WHERE id=?")
           .bind(scenario.runId).first()).provider_state, "running");
+
+        if (scenario.name === "runtime") {
+          const cancelled = await googleColabRunTool({ DB: db }, owner, "experiment_cancel", scenario.runId, {
+            fetchImpl: async () => { providerCalls += 1; throw new Error("foreign runtime must not be deleted"); },
+            now: 202,
+          });
+          assert.equal(cancelled.blocking_reason, scenario.expectedBlocker);
+          assert.equal(cancelled.machine_state.state, "uncertain");
+          assert.equal(cancelled.machine_state.cleanup_state, "unknown");
+          assert.equal(providerCalls, 0, "cancel must never delete a runtime whose identity does not match this run");
+          assert.equal((await readGoogleColabOperation(db, owner, scenario.runId, scenario.fingerprint)).state,
+            "cleanup_pending", "cancel intent remains durable while foreign resource cleanup is fenced");
+          assert.equal((await db.prepare("SELECT cancelled_at FROM gateway_delegated_plans WHERE id=?")
+            .bind(scenario.runId).first()).cancelled_at, 202);
+        }
       } finally {
         close();
       }
