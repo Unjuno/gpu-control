@@ -2,14 +2,17 @@
 
 ## Current source and release status — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at A236 source commit
-  `4ccadeca`. Bounded JSON/form request reading and validation now have one
-  `RequestBodyReader` owner shared by Gateway routes, MCP transport and signed
-  Sites delegation. Full Gateway tests, compilation, and package-boundary
-  checks pass locally; exact-head CI, Project bridge, and Gateway contract
-  workflows pass (`46497243939`, `46497243934`, `46497243960`). PR #72 remains
+- **Latest source candidate:** PR #72 is open at A237 source commit
+  `f7433e15`. Authentication, session, and local OAuth HTTP routes now have
+  one `auth_http` router owner, delegating protocol decisions to `Auth` and
+  request parsing to `RequestBodyReader`. The full Gateway suite (599 passed,
+  26 skipped), compilation, and package-boundary checks pass locally; exact-head
+  CI, Project bridge, and Gateway contract workflows pass (`46498729491`,
+  `46498730065`, `46498729563`). PR #72 remains
   open and is not deployed; independent review is required and unresolved
-  comments remain. See [A236 progress](architecture/refactoring-progress.md),
+  comments remain. See [A237 progress](architecture/refactoring-progress.md),
+  [ADR 0120](architecture/decisions/0120-gateway-auth-http-router.md),
+  [A236 progress](architecture/refactoring-progress.md),
   [ADR 0119](architecture/decisions/0119-gateway-request-body-reader.md),
   [A235 progress](architecture/refactoring-progress.md),
   [ADR 0118](architecture/decisions/0118-gateway-mcp-http-transport-owner.md),

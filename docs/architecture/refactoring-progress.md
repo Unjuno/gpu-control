@@ -1,3 +1,22 @@
+# 2026-12-01 — A237: give Gateway authentication HTTP routes one owner
+
+Moved protected-resource metadata, login/setup/callback, local OAuth
+discovery/registration/consent/token/revocation, browser session reads, and
+logout from application composition into `gpu_gateway.auth_http`. The router
+delegates protocol decisions to `Auth` and request decoding to the shared
+`RequestBodyReader`; `app.py` composes it and keeps middleware, readiness,
+health, MCP, tool, and Sites routes. Existing URL/method/response behavior is
+preserved. Added a CI architecture contract requiring the complete auth route
+set to have exactly this owner.
+
+Validation: Gateway suite 599 passed, 26 skipped; Python package-boundary tests
+pass; compileall and `git diff --check` pass. The Gateway graph is acyclic at
+56 modules / 161 explicit runtime edges. Source
+`f7433e150fd23ae0e8c597d30295e03c95db40a0` is pushed to PR #72. Exact-head
+checks pass: CI `46498729491`, Project bridge `46498730065`, and Gateway
+contracts `46498729563`. No provider, credential, budget, admission,
+deployment, or experiment state changed. See ADR 0120.
+
 # 2026-12-01 — A236: give Gateway request decoding one owner
 
 Moved bounded request streaming, strict JSON decoding, JSON and form

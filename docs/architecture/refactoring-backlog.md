@@ -52,6 +52,15 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A237 — Give Gateway authentication HTTP routes one owner:** completed at
+  source `f7433e15`. Moved the OAuth, login/setup, session and logout HTTP
+  adapters into `auth_http.py`, preserving paths and behavior while delegating
+  authentication protocol and request parsing to their existing owners. The
+  full Gateway suite (599 passed, 26 skipped), package-boundary tests,
+  compilation and whitespace checks pass; the Gateway graph is acyclic at 56
+  modules/161 edges. All three exact-head workflows pass. See ADR 0120 and
+  A237 progress.
+
 - **A236 — Give Gateway request decoding one owner:** centralize bounded body
   reads, strict JSON/form decoding and content-type/error rules; use the same
   reader from app routes, MCP transport and signed Sites delegation. Completed
