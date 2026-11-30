@@ -4,26 +4,30 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. The current head is
-  `d4ac8f9200ebf87a3866a56b7d1289eeb0d9f4f9`. The latest source change is A152:
-  Worker and Modal Python validate the MCP result envelope against a shared
-  cross-runtime conformance fixture packaged with the Modal adapter. A148-A150
-  also fail closed on malformed delegated experiment envelopes and centralize
-  Worker envelope validation.
+  The latest architecture implementation is A153 at
+  `f3bb8616eac3a262b43d1d8d51259d4df18a90c9`; A152's fixture is now the
+  single input used to generate Worker and Modal Python contract bindings.
+  A148-A150 also fail closed on malformed delegated experiment envelopes and
+  centralize Worker envelope validation.
   See
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** all nine exact-head jobs pass at `d4ac8f9200ebf87a3866a56b7d1289eeb0d9f4f9`:
-  CI run `46369718683`, Project bridge run `46369718742`, and provider runtime
-  run `46369718671`. Local Sites validation passes 272/272; the 93-module
-  Worker graph is acyclic and fully reachable; Worker build and artifact
-  validation pass. Focused Modal core, packaging and submission tests pass
-  39/39. Full local Python
+- **CI:** all nine jobs pass for implementation commit
+  `f3bb8616eac3a262b43d1d8d51259d4df18a90c9`: CI run `46370312003`, Project
+  bridge run `46370311957`, and provider runtime run `46370311972`. Local Sites
+  validation passes 272/272; the 94-module Worker graph is acyclic and fully
+  reachable; Worker build and artifact validation pass. Focused Modal core,
+  packaging and submission tests pass 39/39. Full local Python
   test collection is blocked because this environment's installed Modal SDK
   lacks `modal.exception`, imported by `test_map_training_backend.py`; exact
   head Python CI passes.
 - **Review:** GitHub currently reports `REVIEW_REQUIRED`, with zero submitted
-  reviews and zero requested reviewers. Independent read-only Security Reviews
+  reviews and zero requested reviewers. The Codex Security diff-scan launcher
+  could not bind to this worktree (`Review changes requires a non-bare Git
+  worktree with a resolvable HEAD`), although local Git resolves the non-bare
+  worktree and exact commit range. No independent review is claimed for A153.
+  Earlier independent read-only Security Reviews
   of A148, A149, and A150 found no actionable findings; these batch reviews are
   not a GitHub PR approval or a full-PR review.
 - **Deployment and provider state:** PR #72 has not been merged or deployed.
