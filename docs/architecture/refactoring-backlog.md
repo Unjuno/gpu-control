@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A155 — Share provider-prepare conformance cases:** implemented a single
+  JSON test-vector set for Worker and Modal Python's duplicate Kaggle/Hugging
+  Face prepare validators. Both runtime checks remain independent; the vectors
+  guard their shared adapter-boundary acceptance behavior without collapsing
+  distinct provider evidence policies.
 - **A154 — Publish the generated result envelope schema:** implemented. The
   shared fixture now defines the full MCP output JSON Schema; the generator
   validates its version, status set, required fields and extension policy.

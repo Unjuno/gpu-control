@@ -1,3 +1,15 @@
+# 2026-11-30 — A155: share provider-prepare conformance cases
+
+Added `contracts/provider-adapter-prepare-cases.json` and run the same
+Kaggle/Hugging Face valid and invalid payloads through the Sites Worker
+`validGatewayPrepare` and Modal Python `_validate_prepare`. The independent
+validators remain at both trust boundaries; the common cases now reveal
+contract drift without coupling runtimes or weakening adapter-side checks.
+Sites tests pass 273/273; Modal core tests pass 17/17; the 94-module Worker
+graph is acyclic; build and artifact validation pass. Exact-head CI is pending.
+Modal account-evidence rules and provider-specific plan schemas are not part of
+these free-route cases and remain separate follow-up work.
+
 # 2026-11-30 — A154: publish the generated result envelope schema
 
 The complete MCP result envelope JSON Schema now lives in the shared fixture

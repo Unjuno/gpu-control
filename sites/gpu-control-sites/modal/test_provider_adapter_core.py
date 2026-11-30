@@ -35,6 +35,37 @@ def test_modal_canonical_json_matches_shared_cross_runtime_byte_vectors():
         assert canonical(vector["value"]).decode("utf-8") == vector["canonical"], vector["name"]
 
 
+def test_modal_prepare_validation_matches_shared_cross_runtime_cases():
+    from provider_adapter_core import _validate_prepare
+
+    contracts = Path(__file__).parents[1] / "contracts"
+    cases = json.loads((contracts / "provider-adapter-prepare-cases.json").read_text(encoding="utf-8"))
+    artifacts = Path(__file__).parents[1]
+    workload_profiles = json.loads((artifacts / "workloads" / "registry.json").read_text(encoding="utf-8"))["workloads"]
+    for case in cases:
+        profile = workload_profiles[case["profile"]]
+        parameters = {}
+        if case["profile"] == "huggingface_evaluation":
+            parameters = {
+                "artifact_repo_id": profile["artifact_repository"],
+                "artifact_revision": "b" * 40,
+                "artifact_path": f"runs/{'c' * 32}/orbitune-output.zip",
+                "artifact_sha256": "d" * 64,
+            }
+        arguments = {
+            "workload": profile["id"], "repository": profile["repository"],
+            "commit": profile["source_sha"], "parameters": parameters,
+            "runtime_seconds": min(30, profile["runtime_seconds"]),
+            "max_cost_usd": "0", "idempotency_key": "shared-contract-case-01",
+            **case.get("overrides", {}),
+        }
+        if case["valid"]:
+            assert _validate_prepare(arguments) == arguments, case["name"]
+        else:
+            with pytest.raises(AdapterError):
+                _validate_prepare(arguments)
+
+
 def test_modal_result_envelope_uses_shared_contract_and_rejects_unknown_status():
     from provider_adapter_core import AdapterError, _envelope
     from mcp_result_contract import MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES
