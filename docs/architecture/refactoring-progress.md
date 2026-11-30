@@ -8,7 +8,10 @@ deployment and to refer changing route/migration/acceptance facts to
 
 Validation: checked the changed source-status statements against merged PR #70,
 open PR #72, `policies/repository-state.yaml`, and the current release section
-of `docs/STATUS.md`; `git diff --check` passes. Exact-head checks pending push.
+of `docs/STATUS.md`; `git diff --check` passes. Documentation commit
+`522eaa6a73c5a41d52f0af144d0daee4b9d7f845` passes exact-head CI `46460776947`,
+provider/Gateway `46460776864`, and Project bridge `46460776834`. No hosted Site
+or provider state was read or changed.
 
 # 2026-12-01 — A215: give normalized RunPod inventory probes one owner
 

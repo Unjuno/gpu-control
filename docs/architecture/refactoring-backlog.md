@@ -56,9 +56,10 @@ acceptance.
   PR #70 is merged, but client/setup docs still described it as an unmerged
   source-only candidate and named an outdated migration boundary. They now
   distinguish merged source from deployed readiness and link to `docs/STATUS.md`
-  as the single authority for changing hosted facts. Local link/text review and
-  `git diff --check` pass; exact-head checks pending. No hosted state was read
-  or changed.
+  as the single authority for changing hosted facts. Source `522eaa6a` passes
+  exact-head CI `46460776947`, provider/Gateway `46460776864`, and Project
+  bridge `46460776834`. Local link/text review and `git diff --check` pass. No
+  hosted Site or provider state was read or changed.
 - **A215 — Give normalized RunPod inventory probes one owner:** consolidate
   duplicated v1/v2 occupancy and reconciliation probe implementations behind
   the shared normalized `{"pods": [...]}` client contract. Preserve all four
