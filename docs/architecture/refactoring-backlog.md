@@ -181,6 +181,10 @@ acceptance.
   The active source tree contains the canonical `workloads/tiny-lm/`; the old
   three-file `gateway/workloads/tiny-lm/` copy had no active callers and only an
   archived workflow reference.
+- **A123 — Give repository-owned CPU containers one hardening policy:**
+  implemented. Gateway and Project CI now import the immutable Docker isolation
+  flags from `gpu_control.container_runtime`; duplicate host-package copies
+  were removed. An architecture test guards the single owner and both callers.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

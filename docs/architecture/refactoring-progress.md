@@ -5,6 +5,25 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A123: share the repository-owned CPU container hardening policy
+
+**Finding:** the Legacy Gateway and Project CI lanes carried identical
+`container_hardening_args()` implementations in separate host packages, so
+their security baselines could drift independently.
+
+**Change:** moved the single implementation to `gpu_control.container_runtime`,
+updated both callers, made the directly invoked Project runner add the
+repository `src` path, deleted the duplicate host modules, and added an
+architecture guard requiring both callers to use the canonical owner. ADR
+0046 records why the core module owns this dependency-free policy. The trusted
+container CI fixture and lane-specific lifecycle/admission rules remain
+separate.
+
+**Validation:** package-boundary and Project runner tests pass locally (29
+tests, 38 subtests); Gateway local-backend tests pass locally (13 tests). Exact-
+head CI is pending. No provider API, credential value, hosted configuration,
+admission, budget, deployment, or experiment was accessed or changed.
+
 # 2026-11-30 — A122: remove the unreferenced legacy Tiny-LM copy
 
 **Finding:** the three files under `gateway/workloads/tiny-lm/` duplicated the

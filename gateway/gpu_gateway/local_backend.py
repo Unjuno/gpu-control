@@ -14,7 +14,7 @@ from decimal import Decimal
 from .artifacts import MAX_ARTIFACT_BYTES
 from .backend_contracts import ArtifactPayload, Observation
 from .contracts import ResultV2, plan_fingerprint
-from .container_runtime import container_hardening_args
+from gpu_control.container_runtime import container_hardening_args
 from gpu_control.hex import (
     LOWERCASE_HEX_12_64_FRAGMENT,
     LOWERCASE_HEX_32_PATTERN,

@@ -11,6 +11,7 @@ GATEWAY_PACKAGE = REPOSITORY_ROOT / "gateway" / "gpu_gateway"
 HEX_SYNTAX_OWNER = CORE_PACKAGE / "hex.py"
 UTC_TIMESTAMP_OWNER = CORE_PACKAGE / "utc_timestamp.py"
 JSON_OBJECT_OWNER = CORE_PACKAGE / "json_object.py"
+CONTAINER_RUNTIME_OWNER = CORE_PACKAGE / "container_runtime.py"
 JSON_OBJECT_CONTRACT_MODULES = {
     CORE_PACKAGE / "execution.py",
     CORE_PACKAGE / "lifecycle.py",
@@ -238,3 +239,32 @@ def test_control_plane_json_decoder_has_one_owner() -> None:
         "use gpu_control.json_object; duplicate decoders found in:\n"
         + "\n".join(map(str, direct_loads))
     )
+
+
+def test_repository_owned_cpu_lanes_share_one_container_hardening_policy() -> None:
+    runtime_sources = [
+        *CORE_PACKAGE.rglob("*.py"),
+        *GATEWAY_PACKAGE.rglob("*.py"),
+        *(REPOSITORY_ROOT / "project_control").rglob("*.py"),
+    ]
+    duplicates = []
+    for path in sorted(runtime_sources):
+        if path == CONTAINER_RUNTIME_OWNER:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        if any(
+            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == "container_hardening_args"
+            for node in ast.walk(tree)
+        ):
+            duplicates.append(path.relative_to(REPOSITORY_ROOT))
+
+    assert duplicates == [], (
+        "Repository-owned CPU container isolation must use "
+        "gpu_control.container_runtime:\n" + "\n".join(map(str, duplicates))
+    )
+
+    runner = (REPOSITORY_ROOT / "project_control" / "runner.py").read_text(encoding="utf-8")
+    backend = (GATEWAY_PACKAGE / "local_backend.py").read_text(encoding="utf-8")
+    assert "from gpu_control.container_runtime import container_hardening_args" in runner
+    assert "from gpu_control.container_runtime import container_hardening_args" in backend

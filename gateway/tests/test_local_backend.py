@@ -10,7 +10,7 @@ from gpu_gateway.local_backend import (LocalContainerBackend, container_create_a
                                       validate_image_architecture,
                                       _timestamp)
 from gpu_gateway.registry import default_registry
-from gpu_gateway.container_runtime import container_hardening_args
+from gpu_control.container_runtime import container_hardening_args
 
 
 def test_local_backend_timestamp_codec_preserves_explicit_offsets():
@@ -24,6 +24,7 @@ def test_local_container_constraints():
             "runtime_seconds": 30, "max_cost_usd": "0",
             "device_requirement": {"requires_gpu": False}, "parameters": {"seed": 1}}
     args = container_create_args(plan, run_id="d" * 32, owner="owner-a", fingerprint="c" * 64)
+    assert args[3:3 + len(container_hardening_args())] == container_hardening_args()
     assert "--network" in args and args[args.index("--network") + 1] == "none"
     assert "--read-only" in args and "--cap-drop" in args and args[args.index("--cap-drop") + 1] == "ALL"
     assert "--security-opt" in args and args[args.index("--security-opt") + 1] == "no-new-privileges"
