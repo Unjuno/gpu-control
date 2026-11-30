@@ -37,11 +37,8 @@ from .runpod_live_gate import require_runpod_live_allocation_enabled
 from .runpod_clock import utc_now
 from .runpod_client import RunPodClient
 from .runpod_errors import RunPodError
-from .runpod_v2 import (
-    PublishedImageEvidence,
-    RunPodCompletionLaunch,
-    translate_pod_status,
-)
+from .runpod_contracts import PublishedImageEvidence, RunPodCompletionLaunch
+from .runpod_status import translate_runpod_status
 
 
 class RunPodAdapterError(RuntimeError):
@@ -354,7 +351,7 @@ class RunPodAdapter:
                     completion=self.completion_launch,
                     expected_network_volume=self.network_volume,
                 )
-                state = translate_pod_status(pod)
+                state = translate_runpod_status(pod)
                 status_reference = f"runpod-v2:pod:{receipt.provider_job_id}:status"
         except RunPodError as exc:
             raise RunPodAdapterError(str(exc)) from exc

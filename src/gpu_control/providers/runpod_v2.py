@@ -1,29 +1,22 @@
 from __future__ import annotations
 
-import base64
-from dataclasses import dataclass, field
 from decimal import Decimal
 import json
-import re
 from typing import Any, Callable, Mapping, TYPE_CHECKING
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request
 
-from ..completion import CompletionChallenge, CompletionEvidenceError
 from ..execution import ApprovedExecutionPlan, ExecutionGateError
 from ..human_authorization import LiveExecutionPermit
 from ..http_security import open_no_redirect, read_bounded
 from ..pricing import parse_positive_decimal
 from ..json_object import JsonObjectError, load_json_object
-from ..lifecycle import JobState
 from .runpod_live_gate import require_runpod_live_allocation_enabled, validate_runpod_create_authorization
 from .runpod_pod_id import encode_runpod_pod_id
 from .runpod_errors import RunPodError
-from ..hex import (
-    LOWERCASE_SHA256_FRAGMENT,
-    LOWERCASE_SHA256_PATTERN,
-)
+from .runpod_contracts import PublishedImageEvidence, RunPodCompletionLaunch
+from .runpod_status import translate_runpod_status
 
 
 if TYPE_CHECKING:
@@ -31,98 +24,13 @@ if TYPE_CHECKING:
 
 
 RUNPOD_V2_BASE_URL = "https://api.runpod.io/v2"
-_SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
-_IMAGE_REFERENCE_RE = re.compile(
-    rf"^[a-z0-9.-]+(?::[0-9]+)?(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)+@{LOWERCASE_SHA256_FRAGMENT}$"
-)
 _ALLOWED_CLOUDS = {"SECURE", "COMMUNITY"}
 _MAX_API_RESPONSE_BYTES = 2 * 1024 * 1024
 _MAX_ACCOUNT_PODS = 256
 _MAX_LIST_POD_PAGES = 32
 
-
 RunPodV2Error = RunPodError
 # Compatibility alias for the shared RunPod provider error.
-
-
-@dataclass(frozen=True)
-class PublishedImageEvidence:
-    """Trusted publication evidence for the immutable image submitted to RunPod.
-
-    The approved plan binds the image content by digest. This evidence adds the
-    pullable registry location and binds it back to the exact approved-plan
-    fingerprint. It is intentionally not accepted as arbitrary workflow input.
-    """
-
-    plan_fingerprint: str
-    image_reference: str
-    image_digest: str
-    verification_reference: str
-    schema_version: int = 1
-
-    def validate_against_plan(self, plan: ApprovedExecutionPlan) -> None:
-        plan.validate_shape()
-        if self.schema_version != 1:
-            raise RunPodError("unsupported published image evidence schema_version")
-        if not isinstance(self.plan_fingerprint, str) or not _SHA256_RE.fullmatch(self.plan_fingerprint):
-            raise RunPodError("published image plan_fingerprint must be a lowercase sha256 fingerprint")
-        if self.plan_fingerprint != plan.fingerprint():
-            raise RunPodError("published image evidence does not match the approved plan fingerprint")
-        if not isinstance(self.image_digest, str) or not _SHA256_RE.fullmatch(self.image_digest):
-            raise RunPodError("published image digest must be a lowercase sha256 digest")
-        if self.image_digest != plan.image_digest:
-            raise RunPodError("published image digest does not match the approved plan")
-        if not isinstance(self.image_reference, str) or not _IMAGE_REFERENCE_RE.fullmatch(self.image_reference):
-            raise RunPodError("image_reference must be an explicit registry/repository@sha256:digest reference")
-        if not self.image_reference.endswith(f"@{self.image_digest}"):
-            raise RunPodError("image_reference digest does not match published image digest")
-        if not isinstance(self.verification_reference, str) or not self.verification_reference.strip():
-            raise RunPodError("published image verification_reference is required")
-        if self.verification_reference != self.verification_reference.strip():
-            raise RunPodError("published image verification_reference must not contain surrounding whitespace")
-
-
-@dataclass(frozen=True)
-class RunPodCompletionLaunch:
-    """Ephemeral trusted completion material used only while creating one Pod.
-
-    The challenge is safe to persist separately. The secret key is intentionally
-    excluded from repr/serialization and must be supplied from protected
-    control-plane state. It is sent only to the digest-pinned image's root-owned
-    completion wrapper. That wrapper must remove it from its own environment
-    before starting the fixed unprivileged training process. This authenticates
-    the boundary between the trusted wrapper and training code; it does not
-    attest the RunPod host or an account administrator.
-    """
-
-    challenge: CompletionChallenge
-    secret_key: bytes = field(repr=False)
-
-    def validate_against_plan(self, plan: ApprovedExecutionPlan) -> None:
-        try:
-            self.challenge.validate_shape()
-        except CompletionEvidenceError as exc:
-            raise RunPodError(str(exc)) from exc
-        plan.validate_shape()
-        if self.challenge.plan_fingerprint != plan.fingerprint():
-            raise RunPodError("completion challenge does not match approved plan fingerprint")
-        if self.challenge.source_sha != plan.target_sha:
-            raise RunPodError("completion challenge source_sha does not match approved plan")
-        if self.challenge.image_digest != plan.image_digest:
-            raise RunPodError("completion challenge image_digest does not match approved plan")
-        if not isinstance(self.secret_key, bytes) or len(self.secret_key) < 32:
-            raise RunPodError("completion secret key must contain at least 32 bytes")
-
-    def provider_environment(self, plan: ApprovedExecutionPlan) -> dict[str, str]:
-        self.validate_against_plan(plan)
-        return {
-            "GPU_CONTROL_COMPLETION_KEY_B64": base64.b64encode(self.secret_key).decode("ascii"),
-            "GPU_CONTROL_COMPLETION_KEY_ID": self.challenge.key_id,
-            "GPU_CONTROL_COMPLETION_NONCE": self.challenge.nonce,
-            "GPU_CONTROL_EXECUTION_NAME": self.challenge.execution_name,
-            "GPU_CONTROL_PLAN_FINGERPRINT": self.challenge.plan_fingerprint,
-            "GPU_CONTROL_IMAGE_DIGEST": self.challenge.image_digest,
-        }
 
 
 def build_create_pod_payload(
@@ -222,28 +130,12 @@ def validate_created_pod(
     )
     if hourly_cost > plan.verified_hourly_price_usd:
         raise RunPodError("RunPod create response cost exceeds verified approved price")
-    translate_pod_status(pod)
+    translate_runpod_status(pod)
     return pod_id.strip()
 
 
-def translate_pod_status(pod: Mapping[str, Any]) -> JobState:
-    """Translate only unambiguous RunPod v2 states into control-plane states."""
-
-    status = pod.get("status")
-    if status in {"PROVISIONING", "STARTING"}:
-        return JobState.SUBMITTED
-    if status == "RUNNING":
-        return JobState.RUNNING
-    if status == "ERROR":
-        return JobState.FAILED
-    if status == "TERMINATED":
-        return JobState.CANCELLED
-    if status == "EXITED":
-        raise RunPodError(
-            "RunPod EXITED is ambiguous; workload completion evidence is required before assigning a terminal outcome"
-        )
-    raise RunPodError("RunPod pod status is unknown or missing")
-
+# Public compatibility name; the normalized status contract is version-neutral.
+translate_pod_status = translate_runpod_status
 
 class RunPodV2HttpClient:
     """Small fixed-origin HTTP client for RunPod REST API v2.

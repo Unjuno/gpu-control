@@ -60,13 +60,13 @@ from .runpod_v1_adapter import (
 )
 from .runpod_v2 import (
     RUNPOD_V2_BASE_URL,
-    PublishedImageEvidence,
     RunPodV2Error,
     RunPodV2HttpClient,
     build_create_pod_payload,
     translate_pod_status,
     validate_created_pod,
 )
+from .runpod_contracts import PublishedImageEvidence, RunPodCompletionLaunch
 from .runpod_errors import RunPodError
 from .runpod_client import RunPodClient
 from .runpod_v2_current_adapter import (
@@ -87,6 +87,7 @@ __all__ = [
     "ProviderStatusSnapshot",
     "ProviderSubmission",
     "PublishedImageEvidence",
+    "RunPodCompletionLaunch",
     "RUNPOD_PRICING_CONTRACT_REVISION",
     "RUNPOD_V1_BASE_URL",
     "RUNPOD_V2_BASE_URL",
