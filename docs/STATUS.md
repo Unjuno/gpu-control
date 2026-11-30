@@ -2,14 +2,16 @@
 
 ## Current source and release status — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at A239 source commit
-  `1efc4070`. Browser-console tool discovery/invocation and exact-plan approval
-  routes now have one router, retaining their live static UI caller. The full
-  Gateway suite (601 passed, 26 skipped), compilation, and package-boundary
-  checks pass locally; exact-head CI, Gateway contracts, and Project bridge
-  workflows pass (`46500828939`, `46500828980`, `46500829074`). PR #72 remains
+- **Latest source candidate:** PR #72 is open at A240 source commit
+  `ce5cfddf`. Shared Gateway HTTP security/cache policies and framework error
+  projections now have one installer. The full Gateway suite (603 passed, 26
+  skipped), compilation, and package-boundary checks pass locally; exact-head
+  CI, Gateway contracts, and Project bridge workflows are running
+  (`46502053802`, `46502053358`, `46502053786`). PR #72 remains
   open and is not deployed; independent review is required and unresolved
-  comments remain. See [A239 progress](architecture/refactoring-progress.md),
+  comments remain. See [A240 progress](architecture/refactoring-progress.md),
+  [ADR 0123](architecture/decisions/0123-gateway-http-policy-owner.md),
+  [A239 progress](architecture/refactoring-progress.md),
   [ADR 0122](architecture/decisions/0122-gateway-browser-tool-http-router.md),
   [A238 progress](architecture/refactoring-progress.md),
   [ADR 0121](architecture/decisions/0121-gateway-sites-delegation-http-route.md),

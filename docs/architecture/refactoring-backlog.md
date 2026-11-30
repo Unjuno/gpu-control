@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A240 — Give shared Gateway HTTP policies one owner:** completed at source
+  `ce5cfddf`. Security headers, no-store rules, database exception projection,
+  and OAuth challenges now have one installer in `http_policy.py`; app
+  composition delegates to it. Gateway suite: 603 passed, 26 skipped;
+  package-boundary tests: 29 passed; graph acyclic at 59 modules/169 edges.
+  Exact-head CI is running. See ADR 0123 and A240 progress.
+
 - **A239 — Give the authenticated browser tool HTTP routes one owner:**
   completed at source `1efc4070`. The routes remain available to the current
   static browser UI and now delegate auth, parsing, tool registry and service

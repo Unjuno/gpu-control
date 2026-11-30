@@ -1,3 +1,19 @@
+# 2026-12-01 — A240: give shared Gateway HTTP policies one owner
+
+Moved cross-route security headers, no-store behavior, SQLAlchemy failure
+projection, and OAuth protected-resource challenges from `app.py` into
+`gpu_gateway.http_policy.install_http_policies`. Application composition now
+installs the single policy owner; route and domain error ownership is
+unchanged. Added response regressions and an architecture contract.
+
+Validation: Gateway suite 603 passed, 26 skipped; Python package-boundary
+tests 29 passed; compileall, Gateway graph and `git diff --check` pass. The
+Gateway graph is acyclic at 59 modules / 169 explicit runtime edges. Source
+`ce5cfddfabf4092c29fbef1bb80dd16c50026f9a` is pushed to PR #72; exact-head CI
+is running (CI `46502053802`, Project bridge `46502053786`, Gateway contracts
+`46502053358`). No provider, credential, budget, admission, deployment, or
+experiment state changed. See ADR 0123.
+
 # 2026-12-01 — A239: give browser tool HTTP routes one owner
 
 Moved the local authenticated browser console's tool discovery, tool
