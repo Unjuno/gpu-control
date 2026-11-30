@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A205 — Give registered source SHA validation one owner:** Kaggle staging,
+  ZeroGPU staging, and source marker rendering now call the same
+  `orbitune_workload` validator for the registered commit. Checkout integrity
+  checks remain in their staging workflow. Focused Modal and Gateway tests pass;
+  all three exact-head checks pass at `caf67468`, and exact-head Codex review
+  found no major issues. See ADR 0090.
 - **A204 — Normalize shared workload source identity:** one source record now
   owns the shared Orbitune repository and immutable commit used by Kaggle and
   Hugging Face workloads. The generator expands that record into the existing
