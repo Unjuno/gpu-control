@@ -11,7 +11,8 @@ from .runpod_pricing import RunPodCatalogPricingEvidence
 from .runpod_reconciliation import RunPodPodInventoryEvidence, build_pod_inventory_evidence
 from .runpod_clock import utc_now
 from .runpod_adapter import RunPodAdapter, RunPodAdapterError
-from .runpod_v2 import RunPodV2Error, RunPodV2HttpClient
+from .runpod_v2 import RunPodV2HttpClient
+from .runpod_errors import RunPodError
 
 
 RunPodV2CurrentAdapterError = RunPodAdapterError
@@ -73,8 +74,8 @@ class RunPodV2CurrentAdapter(RunPodAdapter):
                 now_utc=self.clock(),
             )
             if self.catalog_pricing != self.current_pricing.to_catalog_evidence():
-                raise RunPodV2Error("catalog pricing does not match exact current v2 evidence")
-        except (RunPodV2Error, ValueError) as exc:
+                raise RunPodError("catalog pricing does not match exact current v2 evidence")
+        except (RunPodError, ValueError) as exc:
             raise RunPodV2CurrentAdapterError(str(exc)) from exc
 
     def _require_plan_identity(self, plan: ApprovedExecutionPlan, *, now_utc: datetime | None = None) -> None:
@@ -87,5 +88,5 @@ class RunPodV2CurrentAdapter(RunPodAdapter):
                 network_volume=self.network_volume,
                 now_utc=self.clock() if now_utc is None else now_utc,
             )
-        except (RunPodV2Error, ValueError) as exc:
+        except (RunPodError, ValueError) as exc:
             raise RunPodV2CurrentAdapterError(str(exc)) from exc

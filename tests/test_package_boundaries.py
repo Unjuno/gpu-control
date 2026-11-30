@@ -13,6 +13,7 @@ UTC_TIMESTAMP_OWNER = CORE_PACKAGE / "utc_timestamp.py"
 JSON_OBJECT_OWNER = CORE_PACKAGE / "json_object.py"
 CONTAINER_RUNTIME_OWNER = CORE_PACKAGE / "container_runtime.py"
 PRICING_OWNER = CORE_PACKAGE / "pricing.py"
+RUNPOD_PROVIDER_ROOT = CORE_PACKAGE / "providers"
 JSON_OBJECT_CONTRACT_MODULES = {
     CORE_PACKAGE / "execution.py",
     CORE_PACKAGE / "lifecycle.py",
@@ -244,6 +245,24 @@ def test_reusable_core_does_not_depend_on_gateway_or_site_hosts() -> None:
 def test_reusable_core_implementation_imports_are_acyclic() -> None:
     graph = _python_module_graph(CORE_PACKAGE, "gpu_control")
     assert _find_import_cycle(graph) is None
+
+
+def test_runpod_error_consumers_do_not_import_versioned_exception() -> None:
+    violations = []
+    for path in sorted(RUNPOD_PROVIDER_ROOT.glob("*.py")):
+        if path.name in {"__init__.py", "runpod_v2.py"}:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom) or node.module != "runpod_v2":
+                continue
+            if any(alias.name == "RunPodV2Error" for alias in node.names):
+                violations.append(f"{path.relative_to(REPOSITORY_ROOT)} imports RunPodV2Error from runpod_v2")
+
+    assert violations == [], (
+        "Shared RunPod error consumers must import the provider-neutral error owner:\n"
+        + "\n".join(violations)
+    )
 
 
 def test_workload_payloads_do_not_import_control_plane_packages() -> None:

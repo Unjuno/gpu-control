@@ -14,7 +14,7 @@ from .runpod_reconciliation import RunPodPodInventoryEvidence, build_pod_invento
 from .runpod_v1 import RunPodV1HttpClient, build_create_pod_payload_v1
 from .runpod_live_gate import require_runpod_live_allocation_enabled
 from .runpod_clock import utc_now
-from .runpod_v2 import RunPodV2Error
+from .runpod_errors import RunPodError
 
 
 RunPodV1AdapterError = RunPodAdapterError
@@ -32,7 +32,7 @@ class RunPodV1OccupancyProbe:
         inventory = self.client.list_pods()
         pods = inventory.get("pods")
         if not isinstance(pods, list):
-            raise RunPodV2Error("RunPod REST v1 normalized inventory is missing pods")
+            raise RunPodError("RunPod REST v1 normalized inventory is missing pods")
         return build_account_occupancy_evidence(
             plan,
             pods,
@@ -85,8 +85,8 @@ class RunPodV1Adapter(RunPodAdapter):
                 now_utc=self.clock(),
             )
             if self.catalog_pricing != self.current_pricing.to_catalog_evidence():
-                raise RunPodV2Error("legacy pricing view does not exactly match current RunPod pricing evidence")
-        except (RunPodV2Error, ValueError) as exc:
+                raise RunPodError("legacy pricing view does not exactly match current RunPod pricing evidence")
+        except (RunPodError, ValueError) as exc:
             raise RunPodV1AdapterError(str(exc)) from exc
 
     def _require_plan_identity(self, plan: ApprovedExecutionPlan, *, now_utc: datetime | None = None) -> None:
@@ -99,7 +99,7 @@ class RunPodV1Adapter(RunPodAdapter):
                 network_volume=self.network_volume,
                 now_utc=self.clock() if now_utc is None else now_utc,
             )
-        except (RunPodV2Error, ValueError) as exc:
+        except (RunPodError, ValueError) as exc:
             raise RunPodV1AdapterError(str(exc)) from exc
 
     def submit(self, plan: ApprovedExecutionPlan) -> ProviderSubmission:
@@ -123,12 +123,12 @@ class RunPodV1Adapter(RunPodAdapter):
         self._require_plan_identity(plan, now_utc=create_checked_at)
         try:
             occupancy_evidence.validate_before_create(plan, now_utc=create_checked_at)
-        except (RunPodV2Error, ValueError) as exc:
+        except (RunPodError, ValueError) as exc:
             raise RunPodV1AdapterError(str(exc)) from exc
 
         try:
             pod = self.client.create_pod(payload, plan=plan, live_permit=self.live_permit)
-        except RunPodV2Error as create_error:
+        except RunPodError as create_error:
             return self._reconcile_create_failure(plan, create_error)
 
         pod_id = pod.get("id") if isinstance(pod, dict) else None
@@ -140,7 +140,7 @@ class RunPodV1Adapter(RunPodAdapter):
                 pod,
                 completion=self.completion_launch,
             )
-        except RunPodV2Error as validation_error:
+        except RunPodError as validation_error:
             if isinstance(pod_id, str) and pod_id.strip():
                 self._terminate_invalid_created_pod(pod_id.strip(), validation_error)
             raise RunPodV1AdapterError(
