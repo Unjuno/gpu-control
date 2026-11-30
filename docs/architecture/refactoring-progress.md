@@ -8201,6 +8201,26 @@ pushed to PR #72. All three exact-head checks pass: CI `46450906694`,
 provider/Gateway `46450905865`, and Project bridge `46450905916`. No provider,
 credential, deployment, budget, admission, or experiment was used.
 
+Documentation commit `381738a528e66b8a1eee859eeeb0ba8f00108c37` also passes all
+three exact-head checks: CI `46451587710`, provider/Gateway `46451587702`, and
+Project bridge `46451587653`.
+
+# 2026-12-01 — A211: type the shared RunPod lifecycle against a neutral client
+
+Added the structural `RunPodClient` protocol for the create/get/terminate
+operations consumed by the common lifecycle. The shared base now depends on
+that normalized interface; the V1 and V2-current adapters retain their
+concrete client types. Runtime conformance tests cover both clients and an AST
+guard prevents the shared base from importing the V2 HTTP client directly.
+ADR 0095 records the boundary.
+
+Validation: `uv run --locked pytest` passes (716 passed, 1 skipped, five
+subtests); focused RunPod and package-boundary tests pass, as do provider
+compilation and `git diff --check`. Source `be69342be778fae6aebc385cb0a9cde1d193a860` is
+pushed to PR #72. All three exact-head checks pass: CI `46452251615`,
+provider/Gateway `46452251549`, and Project bridge `46452251489`. No provider,
+credential, deployment, budget, admission, or experiment was used.
+
 # 2026-11-30 — A201: start the Colab execution lease at dispatch
 
 **Finding:** exact-head Codex review of A200 found that the Colab execution
