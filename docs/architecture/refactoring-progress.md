@@ -8116,3 +8116,21 @@ CI `46422873986`, provider/Gateway contracts `46422873844`, and Project bridge
 `46422874020`. Independent Codex review of this exact head reports no findings;
 the prior P2 is resolved. PR #72 remains open and unmerged. No provider,
 credential, deployment, or experiment was used.
+
+# 2026-11-30 — A198: give RunPod Pod ID validation one owner
+
+The REST v1 and v2 clients each rejected empty or whitespace-containing Pod
+IDs and URL-encoded valid IDs before placing them in a request path. Added
+`providers.runpod_pod_id.encode_runpod_pod_id` as the sole owner of those
+shared mechanics. Both clients provide the existing `RunPodV2Error` factory,
+preserving the public error contract while keeping API-version behavior local.
+An AST regression test guards against restoring local parsers; ADR 0084 records
+the boundary.
+
+Validation: package-boundary, Pod ID owner, RunPod v1/v2, and reconciliation
+tests pass locally; `git diff --check` passes. Source commit
+`0f99ca9cc33fca9ffa3c48abde16b1905b90c166` is pushed to PR #72 and passes all
+nine exact-head checks: CI `46424663692`, provider/Gateway contracts
+`46424663664`, and Project bridge `46424663637`. Independent Codex review of
+that exact head found no major issues. No provider, credential, deployment, or
+experiment was used.

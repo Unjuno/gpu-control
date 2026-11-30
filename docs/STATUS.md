@@ -4,11 +4,17 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A196/A197, which centralize owner-selected Sandbox handle validation and keep
-  the Modal worker's private `claimed` journal state behind the public `queued`
+  A198, which gives RunPod REST v1/v2 Pod ID validation and path encoding one
+  owner while preserving the existing provider error contract. Focused local
+  RunPod and package-boundary tests pass; all nine exact-head CI checks pass.
+  Independent Codex review of `0f99ca9cc33fca9ffa3c48abde16b1905b90c166`
+  found no major issues.
+  No provider, credential, budget, admission, or deployment state changed.
+  A196/A197 centralize owner-selected Sandbox handle validation and keep the
+  Modal worker's private `claimed` journal state behind the public `queued`
   run contract. Their focused tests pass, and the follow-up independent Codex
-  review found no remaining issue. Latest source is
-  `e457987efc7803bf721e3d6c908d392b08cfe81d`; all nine exact-head checks pass:
+  review found no remaining issue. Latest prior source was
+  `e457987efc7803bf721e3d6c908d392b08cfe81d`; all nine exact-head checks passed:
   CI `46422873986`, provider/Gateway contracts `46422873844`, and Project
   bridge `46422874020`. A195 centralized shared signed-envelope canonicalization
   and Ed25519 verification while leaving paid authorization and provider-credit
@@ -81,7 +87,11 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** A196 source `9815931b1d6d3f28bc0f4a018570ed3074fb17c7` passed all
+- **CI:** A198 source `0f99ca9cc33fca9ffa3c48abde16b1905b90c166` passed all nine
+  exact-head checks: CI run `46424663692`, provider/Gateway contracts run
+  `46424663664`, and Project bridge run `46424663637`. The focused package
+  boundary, Pod ID owner, RunPod v1/v2, and reconciliation tests pass locally.
+  A196 source `9815931b1d6d3f28bc0f4a018570ed3074fb17c7` passed all
   nine exact-head checks: CI `46422166309`, provider and Gateway contracts
   `46422166380`, and Project bridge `46422166473`. A197 source
   `e457987efc7803bf721e3d6c908d392b08cfe81d` passes all nine: CI `46422873986`,
@@ -135,7 +145,9 @@
   suite could not be collected locally because `jwt` and `pydantic` are absent;
   its exact-head Gateway CI job passed. Worker build, artifact validation, and
   `git diff --check` pass.
-- **Review:** PR #72 remains open and unmerged. Independent Codex review of
+- **Review:** PR #72 remains open and unmerged. A198 independent Codex review
+  found no major issues for exact source head
+  `0f99ca9cc33fca9ffa3c48abde16b1905b90c166`. Independent Codex review of
   A196 found one P2 public-state contract mismatch; A197 fixed it, and review
   of `e457987e` reports no remaining findings. This is a code review result,
   not a full-PR Security Review or GitHub approval.

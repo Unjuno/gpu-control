@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A198 — Give RunPod Pod ID validation one owner:** REST v1/v2 duplicated
+  blank/whitespace rejection and URL-path encoding. Both clients now use
+  `providers.runpod_pod_id.encode_runpod_pod_id`, while retaining their existing
+  `RunPodV2Error` contract. A focused AST test guards against restoring local
+  validators; local RunPod and package-boundary tests pass. Source
+  `0f99ca9c` passes all nine exact-head CI checks, and independent Codex review
+  found no major issues. See ADR 0084.
 - **A197 — Keep Modal dispatch claims inside the public lifecycle contract:**
   an independent review found that an in-flight private `claimed` record was
   leaked as a public run state and rejected by Sites. Modal now projects that
