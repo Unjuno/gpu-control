@@ -1,3 +1,20 @@
+# 2026-12-01 — A213: separate catalog price evidence from REST v2 operations
+
+`runpod_pricing.py` no longer imports or owns REST v2 Pod creation and response
+validation. `runpod_v2_pricing.py` composes the catalog evidence with the v2
+wire contract, and the shared adapter calls that explicit transport boundary.
+The existing pricing-module function imports remain as lazy compatibility
+entry points. A package-boundary guard prevents the versioned dependency from
+returning; parity checks preserve the public behavior.
+
+Validation: full Python suite 720 passed, 1 skipped (the existing Python 3.11
+decoder-recursion case); core import graph acyclic at 51 modules and 193
+explicit edges; `git diff --check` passes. No provider, credential, budget,
+admission, deployment, or experiment changed. Source commit
+`2df9edb5fb31d329e8f518e13acd271db7cc38d1` is pushed to PR #72; exact-head CI,
+provider/Gateway, and Project bridge checks were queued at record time. See ADR
+0097.
+
 # 2026-11-30 — A186: verify RunPod terminal evidence and job identity
 
 Added SQLite-backed lifecycle cases for a provider-reported `FAILED` job and a
