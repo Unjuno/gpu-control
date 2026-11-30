@@ -52,6 +52,27 @@ references, not environment values. This table describes source-level
 consumers only; it does not establish which named Modal Secrets or provider
 credentials are currently configured in the account.
 
+## Owner-selected training sandbox environment
+
+These are per-run values, projected only after the owner-selected plan has
+passed validation. They are not deployment configuration. The stage process
+has bounded GitHub/PyPI egress and may receive a short-lived repository token;
+the user-code GPU sandbox has network access blocked and receives no provider
+or GitHub credential.
+
+| Sandbox boundary | Projected values | Source | Consumer |
+| --- | --- | --- | --- |
+| Trusted CPU source staging | `GPU_CONTROL_REPOSITORY`, `GPU_CONTROL_COMMIT`, `GPU_CONTROL_RUN_ID` | Validated owner plan; `custom_training_sandbox.create_training_stage_sandbox()` | `custom_training_stage_entrypoint.py` validates identity and calls the fixed staging flow. |
+| Trusted CPU source staging only | Optional `GPU_CONTROL_SOURCE_TOKEN` | Short-lived repository-scoped GitHub App token supplied to the staging call | `custom_training_stage_entrypoint.py` passes it to `custom_training_stage.stage_to_mounts()`; it is omitted from the GPU sandbox. |
+| Network-isolated GPU sandbox | `GPU_CONTROL_COMMIT`, `GPU_CONTROL_RUN_ID`, `GPU_CONTROL_ENTRYPOINT`, `GPU_CONTROL_PYTHON_VERSION`, `GPU_CONTROL_MANIFEST_SHA256`, `GPU_CONTROL_LOCK_SHA256`, `GPU_CONTROL_DEPENDENCIES_LOCK`, `GPU_CONTROL_WHEELHOUSE`, `GPU_CONTROL_GPU_PROFILE`, `GPU_CONTROL_RUNTIME_SECONDS` | Validated plan plus the verified staged manifest/lock; `custom_training_sandbox.create_training_sandbox()` | `custom_sandbox_entrypoint.py` checks runtime/Python identity and passes only the fixed values to `custom_training_job.run_custom_training()`. |
+
+`test_custom_training_sandbox.py` checks that both projected key sets exactly
+match their entrypoint readers and preserves an explicit allowlist for each
+boundary. It also asserts that `GPU_CONTROL_SOURCE_TOKEN` never enters the GPU
+sandbox. This check covers the owner-selected training stage and sandbox; it
+does not describe the distinct fixed Modal CPU workload or provider-runtime
+container environments.
+
 `DB` and `BUCKET` are platform-injected resource capabilities, not scalar
 configuration settings. D1 access remains distributed among domain modules;
 R2 reads, writes, and deletes are owned by `run_artifacts.js` and separately
@@ -79,11 +100,11 @@ projected into a bounded workload environment by the execution path.
 
 ## Remaining inventory work
 
-- **Modal Python adapter:** the credential stages and MAP/owner-selected
-  profile-setting ownership are inventoried above. Finish tracing sandbox-only
-  `GPU_CONTROL_*` projections from plan construction through staging and
-  process launch, including defaults and secret exclusion. Keep these run-scoped
-  inputs separate from deployment credentials and profile configuration.
+- **Modal Python adapter:** the credential stages, MAP/owner-selected
+  profile-setting ownership, and owner-selected stage/GPU sandbox projections
+  are inventoried above. Remaining `GPU_CONTROL_*` projections for the fixed
+  Modal CPU workload and provider-runtime containers need their own source and
+  consumer records; preserve their distinct trust and network boundaries.
 - **Legacy Gateway:** `Settings.from_env()` in `gateway/gpu_gateway/config.py`
   is the main configuration parser. The workload source is owned by
   `WorkloadRegistrySource`/`workload_registry_source()` in the same module; the

@@ -88,6 +88,11 @@ acceptance.
   fields now appear in one declared owner map consumed by both Modal
   configuration completeness and adapter read-boundary checks. The image-baked
   MAP source revision remains an explicitly separate build-time input.
+- **A104 — Verify owner-training sandbox environment boundaries:**
+  implemented. The stage and user-code GPU sandbox projections each have an
+  explicit allowlist, their entrypoint reads must exactly match the projected
+  keys, and the repository token is asserted absent from the network-isolated
+  GPU sandbox. Other Modal workloads remain separate inventory work.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

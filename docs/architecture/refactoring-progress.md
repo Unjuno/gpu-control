@@ -128,6 +128,26 @@ tests. `git diff --check` passes. This batch changes only test contracts and
 architecture records; it does not change runtime configuration or start an
 experiment. Exact-head CI is pending for commit.
 
+# 2026-11-30 — A104: align owner-training sandbox environment contracts
+
+**Finding:** source staging and user-code execution have intentionally different
+Modal trust boundaries: only the bounded CPU staging sandbox can receive the
+short-lived repository token, while the GPU sandbox runs with network access
+blocked. The producer's explicit environment allowlists were tested, but the
+entrypoint reader sets were not mechanically compared with those projections.
+
+**Change:** added AST-backed contract checks requiring the exact stage and GPU
+sandbox projected keys to match their respective entrypoint readers. Retained
+explicit expected key sets and the assertion that no source token is projected
+to user code. Updated the configuration inventory with the source and
+consumer of each group, and kept the fixed CPU workload/provider-runtime
+containers distinct.
+
+**Validation:** the focused Modal sandbox, staging, and custom-job selection
+passes 15 tests. `git diff --check` passes. No runtime code, credentials,
+provider configuration, or experiments changed. Exact-head CI is pending for
+the combined source/docs batch.
+
 # 2026-11-30 — A97: give named Sites Worker settings one ownership map
 
 **Finding:** configuration ownership checks had accumulated as separate

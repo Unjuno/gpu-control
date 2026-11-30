@@ -1,8 +1,33 @@
+import ast
 import json
+from pathlib import Path
 
 import pytest
 
 from custom_training_sandbox import create_training_sandbox, create_training_stage_sandbox
+
+
+MODAL_ROOT = Path(__file__).parent
+
+
+def _entrypoint_environment_reads(name):
+    tree = ast.parse((MODAL_ROOT / name).read_text(encoding="utf-8"))
+    keys = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant):
+            target = node.value
+            if (isinstance(target, ast.Attribute) and target.attr == "environ" and
+                    isinstance(target.value, ast.Name) and target.value.id == "os" and
+                    isinstance(node.slice.value, str)):
+                keys.add(node.slice.value)
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and
+                node.func.attr == "get" and node.args and isinstance(node.args[0], ast.Constant) and
+                isinstance(node.args[0].value, str)):
+            target = node.func.value
+            if (isinstance(target, ast.Attribute) and target.attr == "environ" and
+                    isinstance(target.value, ast.Name) and target.value.id == "os"):
+                keys.add(node.args[0].value)
+    return keys
 
 
 class Volume:
@@ -33,6 +58,7 @@ def test_sandbox_is_network_blocked_and_mounts_only_its_run():
     assert set(options["env"]) == {"GPU_CONTROL_COMMIT", "GPU_CONTROL_RUN_ID", "GPU_CONTROL_ENTRYPOINT", "GPU_CONTROL_PYTHON_VERSION", "GPU_CONTROL_MANIFEST_SHA256",
                                     "GPU_CONTROL_LOCK_SHA256", "GPU_CONTROL_DEPENDENCIES_LOCK",
                                     "GPU_CONTROL_WHEELHOUSE", "GPU_CONTROL_GPU_PROFILE", "GPU_CONTROL_RUNTIME_SECONDS"}
+    assert set(options["env"]) == _entrypoint_environment_reads("custom_sandbox_entrypoint.py")
 
 
 def test_rejects_unbounded_or_unexpected_plan():
@@ -73,6 +99,10 @@ def test_stage_sandbox_is_cpu_bounded_and_keeps_token_out_of_gpu_plan():
         "github.com", "pypi.org", "files.pythonhosted.org"]
     assert "block_network" not in options
     assert options["env"]["GPU_CONTROL_SOURCE_TOKEN"] == "x" * 32
+    assert set(options["env"]) == _entrypoint_environment_reads("custom_training_stage_entrypoint.py")
+    assert set(options["env"]) == {
+        "GPU_CONTROL_REPOSITORY", "GPU_CONTROL_COMMIT", "GPU_CONTROL_RUN_ID", "GPU_CONTROL_SOURCE_TOKEN",
+    }
     gpu_plan = {"run_id": "a" * 32, "commit": "b" * 40, "command": ["python", "train.py"],
                 "runtime_seconds": 120, "gpu": "L4", "python_version": "3.12", "manifest_sha256": "c" * 64,
                 "lock_sha256": "d" * 64, "dependencies_lock": "requirements.lock"}
