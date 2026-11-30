@@ -57,6 +57,7 @@ acceptance.
   identity while v2 retains its `mounts.network` wire contract. Submit,
   ambiguous-create recovery, and status observation all pass through the
   active adapter's validator. Full Python suite 722 passed, 1 skipped; exact
+  source plus compatibility follow-up `087cce4c` is pushed; the initial A214
   source `c56cfdd3` checks pass (CI `46457281083`, provider/Gateway
   `46457280554`, Project bridge `46457280535`); documentation `deeecf77`
   checks pass (CI `46457298351`, provider/Gateway `46457298488`, Project

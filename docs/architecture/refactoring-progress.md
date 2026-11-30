@@ -15,6 +15,10 @@ Documentation `deeecf77f1a8aa36e6ca70aa9f7f30f593bb95bb` passes CI
 `46457298351`, provider/Gateway `46457298488`, and Project bridge `46457298475`.
 See ADR 0098.
 
+Follow-up `087cce4c537ac4ae92cdc046c02b5b5e391ef199` preserves the provider
+error mapping at the new hook boundary. The full Python suite remains 722
+passed, 1 skipped; exact-head checks are pending.
+
 # 2026-12-01 — A213: separate catalog price evidence from REST v2 operations
 
 `runpod_pricing.py` no longer imports or owns REST v2 Pod creation and response

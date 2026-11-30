@@ -4,7 +4,7 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A214, which validates normalized Pod evidence through the active RunPod
+  A214 (`087cce4c`), which validates normalized Pod evidence through the active RunPod
   adapter so v1 and v2 network-volume shapes remain distinct. Local
 verification passes (722 passed, 1 skipped), and its source/documentation
 exact-head checks pass. A213 (`2df9edb5`) separates catalog price evidence
