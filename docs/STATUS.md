@@ -4,7 +4,7 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. The latest implementation/test commit is
-  `c3bf002180f9b91f7608e0e9c7d3407c5e783107` (A137). Recent batches generate
+  `84eab03a5a187f0570fb8c1239fa2a39291a7ea0` (A138). Recent batches generate
   package policy resources from normative policy files (A119), normalize SPDX
   metadata (A120), consolidate host Docker environment construction (A121),
   remove an unreferenced Tiny-LM copy (A122), share CPU-container hardening
@@ -101,7 +101,10 @@
   Gateway contracts `46354777753`). A137 passes six Modal suites (42 tests)
   and the Gateway Kaggle backend suite (27 tests); all nine exact-head jobs
   pass at `c3bf002` (CI `46355286023`, Project bridge `46355285999`, provider/
-  Gateway contracts `46355286135`).
+  Gateway contracts `46355286135`). A138 centralizes the MAP checkpoint
+  Volume identity and passes five focused Modal suites locally (30 tests).
+  All nine exact-head jobs pass at `84eab03` (CI `46355900605`, Project bridge
+  `46355900796`, provider/Gateway contracts `46355900612`).
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no

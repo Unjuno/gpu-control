@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A138 — Give the MAP checkpoint Volume identity one source:** implemented.
+  `map_training_configuration.py` now owns the Volume name used by both the
+  Modal app attachment and checkpoint-download backend. A focused source
+  contract prevents either consumer from reintroducing the literal. Other
+  Modal named resources and hosted resource state remain separate inventory.
+
 - **A97 — Give Sites Worker settings one owner:** implemented for the Worker
   runtime. One owner map covers all 57 statically named bindings; the two
   computed account-evidence names share one allowlisted reader. Architecture

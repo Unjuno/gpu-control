@@ -129,6 +129,23 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A138: centralize the MAP checkpoint Volume identity
+
+**Finding:** the MAP Modal app attached the checkpoint Volume by a literal,
+while the backend independently repeated that name when resolving a download
+URL. A future rename could split the write and read paths.
+
+**Change:** `map_training_configuration.py` now owns
+`MAP_CHECKPOINT_VOLUME_NAME`; both the app and backend consume it. A focused
+regression contract checks the single source. The corpus Volume remains local
+to its only consumer (ADR 0061).
+
+**Validation:** the five focused Modal suites pass locally (30 tests), and
+`git diff --check` passes. All nine exact-head GitHub CI jobs pass at
+`84eab03a5a187f0570fb8c1239fa2a39291a7ea0` (CI `46355900605`, Project bridge
+`46355900796`, provider/Gateway contracts `46355900612`). No provider state,
+credential, admission, budget, deployment, or experiment changed.
+
 # 2026-11-30 — A137: pin Kaggle subprocess environment projection
 
 **Finding:** the Kaggle runner had an explicit environment allowlist, but its
