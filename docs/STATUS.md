@@ -4,16 +4,15 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. Immediately before this status/documentation
-  refresh, GitHub reported head `ea062d3679dd17f7b8d7c6874145edb49601c104`,
-  with merge state `BLOCKED` and review decision `REVIEW_REQUIRED`. A105 is the
-  latest runtime source batch. A97/A98/A100/A102/A103 include configuration
-  ownership guard/documentation work. All nine exact-head checks pass at
-  `ea062d3` and at the latest runtime source head `76a0696`,
-  including Python 3.11–3.13,
-  Sites Worker/D1, provider-runtime, Gateway API/PostgreSQL, Project bridge, and
-  trusted-container jobs. GitHub shows no submitted PR reviews. The existing
-  Codex Review Summary applies to older commit `a8681b1`, not the current head.
-  Detailed architecture evidence lives in
+  refresh, GitHub reported head `70caedb0e38435b067dcd9428d1ee48fa01535fe`,
+  with merge state `BLOCKED` and review decision `REVIEW_REQUIRED`. A105 remains
+  the latest runtime source batch; A107/A108 add executable Gateway
+  configuration-owner guards and inventory updates. All nine exact-head checks
+  pass at `70caedb`, including Python 3.11–3.13, Sites Worker/D1, Gateway API,
+  Gateway PostgreSQL, Project bridge, and trusted-container jobs. The latest
+  runtime source head remains `76a0696`. GitHub shows no submitted PR reviews.
+  The existing Codex Review Summary applies to older commit `a8681b1`, not the
+  current head. Detailed architecture evidence lives in
   [`refactoring-progress.md`](architecture/refactoring-progress.md).
 - **Validation:** A87 passes the Sites suite (267/267), the acyclic/reachable
   92-module Worker graph, Worker build, artifact validation, and all three
@@ -38,7 +37,9 @@
   contract pass their focused local suites; all nine latest code-head checks
   pass at `76a0696`. A106's source-only provider environment inventory was
   cross-checked against current workload sources and documentation; no hosted
-  provider settings were read.
+  provider settings were read. A107/A108's focused Gateway configuration
+  ownership suite passes 6/6 locally, and all nine exact-head checks pass at
+  `70caedb`.
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no
@@ -56,10 +57,11 @@
   a genuinely separate-account denial check and an owner-selected run through
   confirmed cleanup. PR source, passing CI, and prior canaries do not prove
   these release conditions.
-- **Scope of this refresh:** no provider health/prepare/submit, credential or
-  budget/admission change, hosted database mutation, or deployment occurred.
-  The accompanying status refresh is documentation-only and leaves runtime
-  behavior unchanged.
+- **Scope of these batches and this refresh:** A107/A108 changed Gateway
+  architecture tests and ownership records only; no provider health/prepare/
+  submit, credential or budget/admission change, hosted database mutation, or
+  deployment occurred. This accompanying status refresh is documentation-only
+  and leaves runtime behavior unchanged.
 
 The dated checkpoints below are retained as historical evidence. Their PR,
 deployment, account, provider and billing observations are snapshots, not
