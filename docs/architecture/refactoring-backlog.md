@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A190 — Isolate Gateway artifact-capacity test contracts:** split filesystem
+  capacity probing, CLI event, and schema tests out of the systemd deployment
+  unit module. CI invokes the new domain-focused module explicitly; the existing
+  duplicate-test-name guard covers it. The focused suite passes 18/18 and all
+  nine exact-head PR checks pass. No runtime behavior changed.
 - **A189 — Journal Colab execution claims and terminal receipts:** close a
   duplicate-execution hazard at the provider boundary. A D1 lease serializes
   concurrent `execute_code` calls and fences stale responses. If Google returns
@@ -1414,6 +1419,10 @@ acceptance.
   cleanup integration module and kept the new module in Gateway CI. Other
   Gateway store/worker test decomposition remains open; preserve runtime
   contracts and split only along a useful test owner.
+- **A190:** split `test_capacity_monitor.py` from `test_deploy_units.py` so
+  probe filesystem behavior, machine-readable CLI events, and the event schema
+  have an independently runnable test owner. The systemd timer remains in the
+  deployment module because it verifies installation and service wiring.
 - **Work:** partition tests by domain and lifecycle; extract only stable test
   builders. Preserve explicit failure cases and avoid generic fixture engines.
 - **Done when:** a contributor can run one domain's tests and understand its

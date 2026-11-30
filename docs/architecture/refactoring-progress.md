@@ -7942,6 +7942,26 @@ checks pass at `cfd25bcb`: CI `46413158530`, provider/Gateway contracts
 `46413158523`, and Project bridge `46413158815`. PR #72 remains open with review
 required; independent review is not claimed.
 
+## 2026-11-30 — A190: give artifact capacity checks a focused test owner
+
+**Finding:** `gateway/tests/test_deploy_units.py` mixed systemd deployment
+contracts with filesystem-capacity behavior, machine-readable CLI output, and
+capacity-event schema validation. The latter form one separately runnable
+contract around `deploy/check_artifact_capacity.py`.
+
+**Change:** moved those five tests and their schema/probe imports to
+`gateway/tests/test_capacity_monitor.py`. Kept the systemd timer and service
+wiring check in `test_deploy_units.py`; added the new file to the existing
+provider/Gateway CI job. The duplicate top-level test-name guard includes all
+`test_*.py` modules automatically. Runtime code and service configuration did
+not change.
+
+**Validation:** deployment-unit, capacity-monitor, and duplicate-module tests
+pass 18/18 locally. All nine exact-head checks pass at PR #72 head `479169c6`:
+CI `46414360652`, provider/Gateway contracts `46414360718`, and Project bridge
+`46414360656`. `git diff --check` passes. No provider, credentials, deployment,
+or experiment was involved.
+
 ## 2026-12-04 — PR #78 review follow-up: normalize adapter observations
 
 **Finding:** the Gateway worker consumes the shared Sites provider runtime, but
