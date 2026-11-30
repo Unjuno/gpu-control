@@ -129,6 +129,35 @@ def test_readiness_http_route_delegates_to_one_policy_owner():
     assert len(owners) == 1
 
 
+def test_mcp_http_route_delegates_transport_policy_to_one_owner():
+    app_path = GATEWAY_ROOT / "app.py"
+    app_tree = ast.parse(app_path.read_text(encoding="utf-8"), filename=str(app_path))
+    create_app = next(node for node in app_tree.body
+                      if isinstance(node, ast.FunctionDef) and node.name == "create_app")
+    mcp_route = next(node for node in ast.walk(create_app)
+                     if isinstance(node, ast.AsyncFunctionDef) and node.name == "mcp")
+    route_calls = [node for node in ast.walk(mcp_route)
+                   if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                   and node.func.id == "handle_mcp_request"]
+    assert len(route_calls) == 1
+    assert len(mcp_route.body) == 2
+    assert isinstance(mcp_route.body[0], ast.Expr)
+    assert isinstance(mcp_route.body[1], ast.Return)
+
+    transport_path = GATEWAY_ROOT / "mcp_transport.py"
+    transport_tree = ast.parse(transport_path.read_text(encoding="utf-8"), filename=str(transport_path))
+    owners = [node for node in transport_tree.body
+              if isinstance(node, ast.AsyncFunctionDef) and node.name == "handle_mcp_request"]
+    assert len(owners) == 1
+    owner_calls = {node.func.id for node in ast.walk(owners[0])
+                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
+    owner_references = {node.id for node in ast.walk(owners[0]) if isinstance(node, ast.Name)}
+    assert {"validate_headers", "required_chatgpt_scope", "_oauth_tool_auth_error"} <= owner_calls
+    assert "dispatch" in owner_references
+    assert not any(isinstance(node, ast.FunctionDef) and node.name == "_oauth_tool_auth_error"
+                   for node in app_tree.body)
+
+
 def test_workload_registry_environment_is_read_only_by_workload_config_owner():
     observed = {setting: [] for setting in REGISTRY_SETTINGS}
     for path in GATEWAY_ROOT.rglob("*.py"):
