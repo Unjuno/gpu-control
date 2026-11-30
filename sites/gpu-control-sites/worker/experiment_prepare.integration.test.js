@@ -8,6 +8,7 @@ import {
   worker
 } from "../test-support/worker_integration_fixtures.js";
 import { callMcpTool } from "../test-support/mcp_tools_call.js";
+import { providerAdapterTestPlan } from "./provider_adapter_plan.fixture.test.js";
 
 test("rejects legacy checksum parameters from the inference tool", async () => {
   const response = await callMcpTool(worker, environment(), "test-owner", "experiment_prepare", {
@@ -130,8 +131,7 @@ test("registered ZeroGPU workload resolves only an owned completed Kaggle artifa
     return new Response(JSON.stringify({ schema_version: 2, status: "ok", human_summary: "prepared",
       machine_state: { run_id: "4".repeat(32), plan_fingerprint: "5".repeat(64), state: "prepared" },
       next_allowed_actions: [], blocking_reason: null,
-      approved_plan: { schema_version: 2, workload: "orbitune-zero-gpu-eval-v1", repository: "Unjuno/orbitune",
-        source_sha: "44a1b806160ab5bc721a370d034a6dfcb28f27a8", provider: "huggingface_space", max_cost_usd: "0", paid_fallback_allowed: false } }));
+      approved_plan: providerAdapterTestPlan("huggingface_evaluation") }));
   };
 
   try {

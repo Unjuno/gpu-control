@@ -13,8 +13,8 @@ behavior from them.
 **Runtime graph snapshot measured at source `ab38df0a` (2026-11-30):** the
 reusable Python core graph contains 44 implementation modules and 166 explicit
 runtime import edges; the Gateway graph contains 40 modules and 104 edges; and
-the Sites Worker graph contains 97 modules and 371 edges. All three graphs are
-acyclic under their respective static guards, and all 97 Worker modules are
+the Sites Worker graph contains 98 modules and 372 edges. All three graphs are
+acyclic under their respective static guards, and all 98 Worker modules are
 reachable from `worker/index.js`. The Python measurements use
 `tests/test_package_boundaries.py`'s AST graph builder; the Worker measurement
 uses `scripts/worker-module-graph.mjs`. The Python guard omits

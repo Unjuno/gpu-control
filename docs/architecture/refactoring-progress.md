@@ -1,3 +1,19 @@
+# 2026-11-30 — A164: give the provider-adapter plan envelope one owner
+
+Added `contracts/provider-adapter-plan.json` as the authority for the
+version-2 owner-bound adapter-plan field set. The generator emits Worker and
+Modal bindings; both boundaries now reject a plan with a missing or unknown
+top-level field. Added strict Worker regression coverage and replaced partial
+test-only plan objects with one canonical-shape test fixture. ADR 0073 records
+why the field envelope is shared while runtime-specific value validation stays
+with each runtime. This does not complete nested/provider-specific plan parity;
+that work remains in A10.
+
+Local validation: Sites suite 279/279; focused Modal adapter/runtime/packaging/
+submission tests 54/54; Worker graph acyclic/reachable at 98 modules/372 edges;
+Worker build and artifact validation pass; `git diff --check` passes. No live
+provider, credentials, budget, admission, deployment, or experiment changed.
+
 # 2026-11-30 — A163: refresh the measured architecture map and A10 status
 
 Recomputed implementation import graphs at source `ab38df0a` using the same

@@ -68,6 +68,16 @@ def test_modal_prepare_validation_matches_shared_cross_runtime_cases():
                 _validate_prepare(arguments)
 
 
+def test_modal_approved_plan_fields_match_shared_contract():
+    from provider_adapter_plan_contract import (
+        PROVIDER_ADAPTER_PLAN_FIELDS, PROVIDER_ADAPTER_PLAN_SCHEMA_VERSION,
+    )
+
+    contract = json.loads((Path(__file__).parents[1] / "contracts" / "provider-adapter-plan.json").read_text())
+    assert PROVIDER_ADAPTER_PLAN_SCHEMA_VERSION == contract["schema_version"]
+    assert list(PROVIDER_ADAPTER_PLAN_FIELDS) == contract["fields"]
+
+
 def test_modal_provider_artifact_contract_binding_matches_the_authoritative_fixture():
     from provider_runtime.artifact_contract import (
         PROVIDER_ARTIFACT_ID, PROVIDER_ARTIFACT_PARAMETER_FIELDS,

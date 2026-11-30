@@ -1330,8 +1330,11 @@ acceptance.
     Worker and Modal, and Modal capabilities derive provider/workload entries
     from that authority. A161-A162 generate and conformance-test the private
     ZeroGPU artifact reference across Sites, Modal, Gateway config and the
-    pinned Space boundary. Cross-runtime plan, full observation,
-    cleanup-receipt, and richer capability conformance remain open.
+  pinned Space boundary. A164 now owns the version-2 provider-adapter plan's
+  top-level field set in one generated Worker/Modal contract and rejects
+  unknown or missing fields on both sides. Nested and provider-specific plan
+  value parity, full observation, cleanup-receipt, and richer capability
+  conformance remain open.
 
 ### A11. Inventory and normalize configuration
 

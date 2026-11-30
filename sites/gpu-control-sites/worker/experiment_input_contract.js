@@ -8,6 +8,7 @@ import { validTrainingToolArguments } from "./training_input_contract.js";
 import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
+import { PROVIDER_ADAPTER_PLAN_FIELDS, PROVIDER_ADAPTER_PLAN_SCHEMA_VERSION } from "./provider_adapter_plan_contract.js";
 import {
   PROVIDER_ARTIFACT_PARAMETER_FIELDS, PROVIDER_ARTIFACT_PATH_PATTERN,
   PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN, PROVIDER_ARTIFACT_REVISION_PATTERN,
@@ -109,7 +110,9 @@ export function validGatewayPrepare(input) {
 
 export function validGatewayApprovedPlan(value) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
-      value.schema_version !== 2 || ![KAGGLE_WORKLOAD, ZERO_GPU_WORKLOAD, MODAL_GPU_WORKLOAD].includes(value.workload)) return false;
+      Object.keys(value).sort().join(",") !== [...PROVIDER_ADAPTER_PLAN_FIELDS].sort().join(",") ||
+      value.schema_version !== PROVIDER_ADAPTER_PLAN_SCHEMA_VERSION ||
+      ![KAGGLE_WORKLOAD, ZERO_GPU_WORKLOAD, MODAL_GPU_WORKLOAD].includes(value.workload)) return false;
   if (value.workload === MODAL_GPU_WORKLOAD) {
     if (value.repository !== GPU_CONTROL_REPOSITORY || value.source_sha !== MODAL_GPU_SOURCE_SHA ||
         value.provider !== PROVIDER_ROUTES.modal_gpu.id || value.max_cost_usd !== WORKLOADS.modal_gpu_canary.cost_ceiling_usd ||

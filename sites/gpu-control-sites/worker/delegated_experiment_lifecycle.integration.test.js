@@ -5,6 +5,7 @@ import { callMcpTool } from "../test-support/mcp_tools_call.js";
 import { createHash } from "node:crypto";
 import { canonicalJson } from "./canonical_json.js";
 import { maybeDelegateRunTool } from "./delegated_experiment_lifecycle.js";
+import { providerAdapterTestPlan } from "./provider_adapter_plan.fixture.test.js";
 
 test("prepared delegated plans answer lifecycle reads locally without contacting a provider", async () => {
   const runId = "8".repeat(32);
@@ -87,11 +88,7 @@ test("prepared delegated cancellation uses a durable marker compatible with the 
 
 test("lost delegated submit response remains uncertain when the adapter has no recorded claim", async () => {
   const runId = "5".repeat(32);
-  const approved = { schema_version: 2, workload: "orbitune-kaggle-100-step-v1", provider: "kaggle",
-    repository: "Unjuno/orbitune", source_sha: "44a1b806160ab5bc721a370d034a6dfcb28f27a8",
-    parameters: {}, runtime_seconds: 300, max_cost_usd: "0", known_cost_usd: "0",
-    cost_classification: "FREE_QUOTA", paid_fallback_allowed: false,
-    image_digest: "sha256:09742cdf89ec6646e0a227bfd88252aed7b7a44a854899d8bd3eea8da6a9f8bd" };
+  const approved = providerAdapterTestPlan();
   const plan = { id: runId, owner_id: "test-owner", fingerprint: "a".repeat(64), workload: approved.workload,
     approved_plan_json: JSON.stringify(approved), state: "submitted", created_at: 1, expires_at: 9999999999,
     provider_handle_json: null, provider_state: null, provider_response_json: null, updated_at: 2,
@@ -301,12 +298,7 @@ test("provider adapter submit retries reuse one owner-bound ChatGPT authorizatio
   const freePolicyAuthorizations = new Map();
   const delegatedBodies = [];
   const runId = "9".repeat(32);
-  const gatewayPlan = {
-    schema_version: 2, workload: "orbitune-kaggle-100-step-v1", provider: "kaggle",
-    repository: "Unjuno/orbitune", source_sha: "44a1b806160ab5bc721a370d034a6dfcb28f27a8",
-    parameters: {}, runtime_seconds: 300, max_cost_usd: "0", known_cost_usd: "0",
-    cost_classification: "FREE_QUOTA", paid_fallback_allowed: false,
-  };
+  const gatewayPlan = providerAdapterTestPlan();
   const fingerprint = createHash("sha256").update(canonicalJson(gatewayPlan)).digest("hex");
   const env = environment();
   env.PROVIDER_ADAPTER_URL = "https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run";

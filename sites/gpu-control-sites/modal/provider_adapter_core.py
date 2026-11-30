@@ -22,6 +22,9 @@ from provider_runtime.artifact_contract import (
 from canonical_json import canonical_json_bytes
 from mcp_result_contract import MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES
 from provider_lifecycle_contract import PUBLIC_CLEANUP_STATES, PROVIDER_OBSERVATION_STATES
+from provider_adapter_plan_contract import (
+    PROVIDER_ADAPTER_PLAN_FIELDS, PROVIDER_ADAPTER_PLAN_SCHEMA_VERSION,
+)
 
 _RESULT_STATUSES = frozenset(MCP_RESULT_STATUSES)
 
@@ -220,10 +223,7 @@ def _validated_run(owner: str, arguments: object, now: int) -> dict[str, Any]:
         raise AdapterError("invalid_arguments")
     run_id, fingerprint = arguments["run_id"], arguments["plan_fingerprint"]
     plan, authorization = arguments["approved_plan"], arguments["authorization"]
-    expected_keys = {"schema_version", "workload", "provider", "repository", "source_sha",
-                     "parameters", "runtime_seconds", "max_cost_usd", "known_cost_usd",
-                     "cost_classification", "paid_fallback_allowed", "image_digest",
-                     "provider_evidence", "workload_manifest", "owner_binding_sha256"}
+    expected_keys = set(PROVIDER_ADAPTER_PLAN_FIELDS)
     if (not isinstance(run_id, str) or _RUN_ID.fullmatch(run_id) is None or
             not isinstance(fingerprint, str) or _FINGERPRINT.fullmatch(fingerprint) is None or
             not isinstance(plan, dict) or set(plan) != expected_keys or _fingerprint(plan) != fingerprint or
@@ -231,7 +231,7 @@ def _validated_run(owner: str, arguments: object, now: int) -> dict[str, Any]:
             plan.get("workload_manifest") != _manifest(plan.get("workload")) or
             plan.get("provider") != plan["workload_manifest"]["provider"] or
             plan.get("image_digest") != plan["workload_manifest"].get("image_digest") or
-            plan.get("schema_version") != 2 or plan.get("paid_fallback_allowed") is not False or
+            plan.get("schema_version") != PROVIDER_ADAPTER_PLAN_SCHEMA_VERSION or plan.get("paid_fallback_allowed") is not False or
             ((plan.get("provider") == "modal_gpu" and (plan.get("max_cost_usd") != WORKLOADS["modal_gpu_canary"]["cost_ceiling_usd"] or
               plan.get("known_cost_usd") is not None or plan.get("cost_classification") != "PAID_BOUNDED")) or
              (plan.get("provider") != "modal_gpu" and (plan.get("max_cost_usd") != "0" or
