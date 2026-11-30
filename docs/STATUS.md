@@ -3,8 +3,8 @@
 ## Current source and live status — 2026-11-30
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
-  unmerged, and targets `main`. The latest source commit is
-  `dd167ce9413e4f85e9c7f0da7b1f105336f88afd` (A128). Recent batches generate
+  unmerged, and targets `main`. The latest implementation/test commit is
+  `62addb45e19559dd10ba443678703d0e200cd3e8` (A129). Recent batches generate
   package policy resources from normative policy files (A119), normalize SPDX
   metadata (A120), consolidate host Docker environment construction (A121),
   remove an unreferenced Tiny-LM copy (A122), share CPU-container hardening
@@ -77,8 +77,11 @@
   Provider/Gateway `46348837371`, Project bridge `46348837377`).
   A128's provider-contract, result-finalization and package-boundary selection
   passes 75 tests; the full root suite passes (689 passed, 1 skipped, 5
-  subtests). All nine exact-head checks pass at `dd167ce` (CI `46349279261`,
-  Provider/Gateway `46349279391`, Project bridge `46349279188`).
+  subtests). A129 preserves all 36 original capacity-event test ASTs across
+  state, journal, delivery and CLI suites; those suites plus the duplicate-test
+  guard pass locally (41 cases). The exact-head CI, Project bridge, and Gateway
+  workflows all pass at `62addb4` (CI `46350439698`, Project bridge
+  `46350439759`, Gateway `46350439785`; nine jobs total).
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no
@@ -104,7 +107,8 @@
   validation; A125 centralized RunPod positive-decimal parsing; A126 unified
   exact-key validation across versioned objects; and A127 unified strict
   decimal-string parsing for plans and receipts; A128 centralized provider
-  timestamp error mapping. Earlier
+  timestamp error mapping; A129 partitioned and enabled the capacity-event
+  test contracts in Gateway CI. Earlier
   work A107/A108 changed Gateway architecture tests and ownership records;
   A109 added a source-level
   platform-resource inventory; A110 consolidated direct RunPod HTTP handling;

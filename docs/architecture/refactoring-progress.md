@@ -13,10 +13,11 @@ all four suites. ADR 0052 records the contract boundary.
 bodies) match exactly across the four new modules. The four suites and the
 Gateway duplicate-test guard pass locally (41 cases). Full Gateway collection
 could not run in this checkout because its virtualenv lacks Gateway runtime
-dependencies (`sqlalchemy`, `fastapi`, `pydantic`, `cryptography`, and others);
-CI installs `gateway/requirements-test.txt` before the selected contract job.
-No provider API, credentials, hosted configuration, admission, budget,
-deployment, or experiment was accessed or changed.
+dependencies. At exact head `62addb45e19559dd10ba443678703d0e200cd3e8`, all
+nine CI jobs pass: CI `46350439698`, Project bridge `46350439759`, and Gateway
+contracts `46350439785`, including the new dependency-installed API contract
+selection. No provider API, credentials, hosted configuration, admission,
+budget, deployment, or experiment was accessed or changed.
 
 # Architecture refactoring progress
 
