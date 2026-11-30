@@ -148,6 +148,13 @@ acceptance.
   The connection module preserves `createGithubAppJwt` as its app-configuration
   boundary and passes the app ID and private key explicitly; the signing module
   does not read environment settings.
+- **A181 — Give GitHub user OAuth protocol one owner:** implemented. OAuth client
+  settings, authorization-code exchange, token refresh and authenticated user
+  identity reads now live in `github_user_oauth.js`. Bounded GitHub JSON response
+  decoding is shared through `github_json.js`. The connection module retains
+  owner/installation lifecycle orchestration and its existing exports; the
+  architecture guard assigns client ID, secret and callback settings to the
+  OAuth module.
 - **A154 — Publish the generated result envelope schema:** implemented. The
   shared fixture now defines the full MCP output JSON Schema; the generator
   validates its version, status set, required fields and extension policy.

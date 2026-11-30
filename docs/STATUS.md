@@ -4,8 +4,10 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A180 at `a991cde059cbfc59499f4d3bccbaf036a408eaf3`. A180 isolates GitHub App
-  RSA PEM parsing and bounded JWT signing behind the existing connection API.
+  A181 at `7592da84d67c3e37ffb20b3599dc5f9f8edf77f1`. A181 isolates the GitHub
+  user OAuth protocol and its client configuration from owner/installation
+  lifecycle orchestration. A180 isolates GitHub App RSA PEM parsing and
+  bounded JWT signing behind the existing connection API.
   A179 gives GitHub user-token encryption one module owner while preserving its
   ciphertext and storage contract. A178 extends the workload
   package-boundary guard through one level of simple loader aliases. A177
@@ -58,9 +60,17 @@
   All nine checks also pass at documentation head
   `19fa305542f5bbf7bb4df4c7076dcf963424077b` containing A180: CI
   `46401455077`, provider/Gateway contracts `46401455038`, and Project bridge
-  `46401455065`. A180's full Sites suite passes 285/285 locally; Worker
+  `46401455065`. All nine checks also pass for A181 source commit
+  `7592da84d67c3e37ffb20b3599dc5f9f8edf77f1`: CI `46402881235`,
+  provider/Gateway contracts `46402881197`, and Project bridge `46402881339`.
+  A180's full Sites suite passes 285/285 locally; Worker
   graph is acyclic and reachable across 101 modules/380 edges, build copies all
-  modules, and artifact validation and migration replay pass. A178's
+  modules, and artifact validation and migration replay pass. A181 has been
+  pushed at `7592da84d67c3e37ffb20b3599dc5f9f8edf77f1`; its exact-head CI
+  passes all nine checks. Its full Sites suite passes 285/285 locally; Worker
+  graph is acyclic and
+  reachable across 103 modules/384 edges, build copies all modules, and
+  artifact validation and migration replay pass. A178's
   package-boundary suite passes 18/18 locally. A175's provider-runtime
   and packaging tests pass 28/28; the full Sites suite passes 282/282.
   Complete Modal pytest collection is not available locally because the
@@ -68,7 +78,7 @@
   suite could not be collected locally because `jwt` and `pydantic` are absent;
   its exact-head Gateway CI job passed. Worker build, artifact validation, and
   `git diff --check` pass.
-- **Review:** latest GitHub reads at A180 show zero submitted PR reviews and zero
+- **Review:** latest GitHub reads at A181 show zero submitted PR reviews and zero
   requested reviewers; PR state is open and blocked pending required review.
   The Codex Security diff-scan launcher
   could not bind to this worktree (`Review changes requires a non-bare Git
@@ -76,7 +86,7 @@
   worktree and exact commit range. Earlier independent read-only Security Reviews
   of A148, A149, and A150 found no actionable findings; these batch reviews are
   not a GitHub PR approval or a full-PR review. No independent review is
-  claimed for A153-A180.
+  claimed for A153-A181.
 - **Deployment and provider state:** PR #72 has not been merged or deployed.
   The last recorded live Site/provider refresh is dated 2026-11-29: production
   Sites was active with MCP enabled, but the GitHub App was not configured for
@@ -89,8 +99,8 @@
   release claim follows from these source and CI checks alone.
 - **Scope of this refresh:** GitHub CLI authentication, PR source-control,
   architecture, local test/build, exact-head CI, and PR review state were
-  checked. The architecture graph map was re-measured at A180 source
-  `a991cde0`; its 44/166 core, 40/101 Gateway, and 101/380 Worker
+  checked. The architecture graph map was re-measured at A181 source
+  `7592da84`; its 44/166 core, 40/101 Gateway, and 103/384 Worker
   module/edge counts are recorded in the map.
   No provider API, credentials, admission, budget, deployment, or experiment
   was accessed or changed.

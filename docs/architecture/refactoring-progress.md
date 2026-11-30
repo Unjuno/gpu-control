@@ -1,3 +1,26 @@
+# 2026-11-30 — A181: give GitHub user OAuth protocol one owner
+
+Moved validation and projection of the GitHub App user-OAuth client settings,
+authorization-code exchange, refresh-token flow, and authenticated user
+identity reads into `github_user_oauth.js`. The owner/installation connection
+module continues to own OAuth state binding and database lifecycle, using the
+new client module through its existing public exports. Shared bounded GitHub
+JSON response decoding now has one implementation in `github_json.js`; the
+refresh path retains its smaller 16 KiB response ceiling and existing failure
+mapping. The architecture guard now assigns client ID, client secret and
+callback environment bindings to the OAuth module.
+
+Validation: full Sites suite 285/285; focused GitHub connection, OAuth routes,
+MCP OAuth, and owner-selected source tests pass; Worker graph is acyclic and all
+103 runtime modules are reachable across 384 edges; Worker build, artifact
+validation, D1 migration replay, and `git diff --check` pass. No provider,
+credential, budget, admission, deployment, or experiment changed.
+
+Source commit `7592da84d67c3e37ffb20b3599dc5f9f8edf77f1` is pushed to PR #72.
+All nine exact-head checks pass: CI `46402881235`, provider/Gateway contracts
+`46402881197`, and Project bridge `46402881339`. No independent review is
+claimed for this batch.
+
 # 2026-11-30 — A180: give GitHub App JWT signing one owner
 
 Moved DER length/wrapping, PEM parsing for PKCS#8 and PKCS#1 keys, and bounded
