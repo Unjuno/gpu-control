@@ -197,6 +197,56 @@ class FakeRunpod {
   async getSubmissionReceipt() { return null; }
 }
 
+test("provider-reported RunPod failure writes terminal evidence before releasing its lease", async () => {
+  const { raw, env } = environment(); const client = new FakeRunpod();
+  client.getJob = async () => ({ id: client.jobId, status: "FAILED" });
+  try {
+    const prepared = await prepareRunpodExperiment(env, "site-owner", { repository: RUNPOD_REPOSITORY,
+      commit: SOURCE, workload: RUNPOD_WORKLOAD, parameters: {}, runtime_seconds: 30,
+      max_cost_usd: "1.00", idempotency_key: "runpod-terminal-failure" }, { client, now: 100 });
+    const args = { run_id: prepared.run_id, plan_fingerprint: prepared.plan_fingerprint,
+      provider_approved_plan: prepared.provider_approved_plan };
+    await submitRunpodExperiment(env, "site-owner", args,
+      { client, now: 101, reserveBudget: async () => true });
+
+    const terminal = await synchronizeRunpodExperiment(env, "site-owner", prepared.run_id, { client, now: 102 });
+    assert.equal(terminal.state, "failed");
+    assert.equal(terminal.failure_code, "RUNPOD_FAILED");
+    assert.equal(terminal.cleanup_state, "confirmed");
+    assert.equal(JSON.parse(terminal.cleanup_receipt_json).provider_status, "FAILED");
+    assert.equal(raw.prepare("SELECT state FROM provider_account_leases WHERE run_id=?")
+      .get(prepared.run_id).state, "released");
+    assert.equal(client.creates, 1);
+    assert.equal(client.terminated, 0, "provider terminal observation must not issue another cancel");
+  } finally { raw.close(); }
+});
+
+test("mismatched RunPod job identity does not terminalize the run or release its lease", async () => {
+  const { raw, env } = environment(); const client = new FakeRunpod();
+  client.getJob = async () => ({ id: "job-for-another-run", status: "FAILED" });
+  try {
+    const prepared = await prepareRunpodExperiment(env, "site-owner", { repository: RUNPOD_REPOSITORY,
+      commit: SOURCE, workload: RUNPOD_WORKLOAD, parameters: {}, runtime_seconds: 30,
+      max_cost_usd: "1.00", idempotency_key: "runpod-terminal-job-mismatch" }, { client, now: 100 });
+    const args = { run_id: prepared.run_id, plan_fingerprint: prepared.plan_fingerprint,
+      provider_approved_plan: prepared.provider_approved_plan };
+    await submitRunpodExperiment(env, "site-owner", args,
+      { client, now: 101, reserveBudget: async () => true });
+
+    await assert.rejects(synchronizeRunpodExperiment(env, "site-owner", prepared.run_id, { client, now: 102 }),
+      (error) => error.code === "RUNPOD_INVALID_JOB_STATUS");
+    const run = raw.prepare("SELECT state, provider_phase, cleanup_state FROM runs WHERE id=?")
+      .get(prepared.run_id);
+    assert.equal(run.state, "running");
+    assert.equal(run.provider_phase, "provisioning");
+    assert.equal(run.cleanup_state, "pending");
+    assert.equal(raw.prepare("SELECT state FROM provider_account_leases WHERE run_id=?")
+      .get(prepared.run_id).state, "active");
+    assert.equal(client.creates, 1, "status mismatch must not allocate a replacement job");
+    assert.equal(client.terminated, 0);
+  } finally { raw.close(); }
+});
+
 test("an ambiguous relay response recovers the one claimed provider job without resubmitting", async () => {
   const { raw, env } = environment(); const client = new FakeRunpod();
   let receiptReady = false;
