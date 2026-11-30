@@ -155,6 +155,11 @@ acceptance.
   owner/installation lifecycle orchestration and its existing exports; the
   architecture guard assigns client ID, secret and callback settings to the
   OAuth module.
+- **A182 — Give GitHub App installation API one owner:** implemented. Installation
+  verification, contents-read token minting and bounded repository pagination
+  now live in `github_app_installation_api.js`. App identity/JWT configuration
+  belongs to `github_app_jwt.js`; the connection module retains installation
+  state, owner binding and repository-selection orchestration.
 - **A154 — Publish the generated result envelope schema:** implemented. The
   shared fixture now defines the full MCP output JSON Schema; the generator
   validates its version, status set, required fields and extension policy.

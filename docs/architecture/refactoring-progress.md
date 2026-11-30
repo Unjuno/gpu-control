@@ -1,3 +1,26 @@
+# 2026-11-30 — A182: give GitHub App installation API one owner
+
+Moved App installation verification, contents-read installation-token minting,
+and bounded repository pagination into `github_app_installation_api.js`. The
+module consumes the validated JWT authority and shared bounded GitHub JSON
+decoder. Owner-bound installation-state transitions and the intersection of
+GitHub-user access with App-selected repositories remain in
+`github_app_connection.js`. GitHub App ID, slug and private-key configuration
+now have a single guarded reader in `github_app_jwt.js`; connection and API
+modules consume its validated functions. Existing exported connection methods
+are preserved as re-exports.
+
+Validation: full Sites suite 285/285; focused GitHub connection, OAuth routes,
+MCP OAuth and owner-selected source tests pass; Worker graph is acyclic and all
+104 runtime modules are reachable across 388 edges; Worker build, artifact
+validation, D1 migration replay and `git diff --check` pass. No provider,
+credential, budget, admission, deployment, or experiment changed.
+
+Source commit `8265a292d41bd3121463ea5339b227a5b7d61179` is pushed to PR #72.
+All nine exact-head checks pass: CI `46403909328`, provider/Gateway contracts
+`46403909331`, and Project bridge `46403909353`. No independent review is
+claimed for this batch.
+
 # 2026-11-30 — A181: give GitHub user OAuth protocol one owner
 
 Moved validation and projection of the GitHub App user-OAuth client settings,
