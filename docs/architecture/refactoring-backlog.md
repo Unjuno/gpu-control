@@ -143,6 +143,11 @@ acceptance.
   GitHub connection lifecycle code consumes its narrow seal/open interface;
   the architecture guard assigns the encryption-key binding to the vault.
   Ciphertext format and D1 columns are unchanged.
+- **A180 — Give GitHub App JWT signing one owner:** implemented. RSA PEM parsing,
+  PKCS#1 key wrapping and bounded RS256 signing now live in `github_app_jwt.js`.
+  The connection module preserves `createGithubAppJwt` as its app-configuration
+  boundary and passes the app ID and private key explicitly; the signing module
+  does not read environment settings.
 - **A154 — Publish the generated result envelope schema:** implemented. The
   shared fixture now defines the full MCP output JSON Schema; the generator
   validates its version, status set, required fields and extension policy.

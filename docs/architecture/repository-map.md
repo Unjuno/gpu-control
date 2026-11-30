@@ -10,11 +10,11 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot measured at source `fba1c4ba` (2026-11-30):** the
+**Runtime graph snapshot measured at source `a991cde0` (2026-11-30):** the
 reusable Python core graph contains 44 implementation modules and 166 explicit
 runtime import edges; the Gateway graph contains 40 modules and 101 edges; and
-the Sites Worker graph contains 100 modules and 378 edges. All three graphs are
-acyclic under their respective static guards, and all 100 Worker modules are
+the Sites Worker graph contains 101 modules and 380 edges. All three graphs are
+acyclic under their respective static guards, and all 101 Worker modules are
 reachable from `worker/index.js`. The Python measurements use
 `tests/test_package_boundaries.py`'s AST graph builder; the Worker measurement
 uses `scripts/worker-module-graph.mjs`. The Python guard omits

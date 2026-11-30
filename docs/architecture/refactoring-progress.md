@@ -1,3 +1,21 @@
+# 2026-11-30 — A180: give GitHub App JWT signing one owner
+
+Moved DER length/wrapping, PEM parsing for PKCS#8 and PKCS#1 keys, and bounded
+RS256 JWT construction into `github_app_jwt.js`. The established
+`createGithubAppJwt(env, now)` boundary remains responsible for validating the
+app configuration and supplies app ID/private key explicitly to the signer;
+the new module does not read environment bindings. JWT claims, signing
+algorithm, key formats and lifetime remain unchanged.
+
+Validation: full Sites suite 285/285; focused GitHub App, OAuth route, and
+owner-selected source integration tests pass; Worker graph acyclic and all 101
+runtime modules reachable across 380 edges; Worker build copies the complete
+graph; artifact validation, D1 migration replay and `git diff --check` pass.
+No provider, credential, budget, admission, deployment, or experiment changed.
+
+Source commit `a991cde059cbfc59499f4d3bccbaf036a408eaf3` is pushed to PR #72.
+Exact-head CI is running. No independent review is claimed for this batch.
+
 # 2026-11-30 — A179: give GitHub user-token encryption one owner
 
 Moved GitHub user-token key parsing, AES-GCM seal/open operations, owner and
