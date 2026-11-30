@@ -302,9 +302,10 @@ These are investigation targets, not automatic deletion instructions.
    `worker/google_colab_lifecycle.js` (390 lines). Split only when a cohesive
    operation or policy can move behind an interface, not to satisfy a size
    threshold. Worker integration coverage has dedicated owner-selected source
-   (244 lines), plan-authorization (366 lines), prepare (233 lines), and
-   execution/authorization (130 lines) suites; the registration entry file is
-   39 lines. Other substantial modules are
+   (244 lines), plan-authorization (366 lines), prepare (233 lines),
+   execution/authorization (130 lines), owner-connections (85 lines), and
+   capability/public-status (205 lines) suites; the registration entry file
+   is 39 lines. Other substantial modules are
    `gateway/gpu_gateway/store.py` (1,161 lines), Gateway `worker.py` (1,099),
    `modal/provider_adapter.py` (719), and `src/gpu_control/execution.py` (504).
    These are investigation targets, not automatic extraction instructions.
@@ -367,7 +368,9 @@ wc -l sites/gpu-control-sites/worker/index.js \
   sites/gpu-control-sites/worker/owner_selected_training_source.integration.test.js \
   sites/gpu-control-sites/worker/training_plan_authorization.integration.test.js \
   sites/gpu-control-sites/worker/experiment_prepare.integration.test.js \
-  sites/gpu-control-sites/worker/experiment_execution_tools.integration.test.js
+  sites/gpu-control-sites/worker/experiment_execution_tools.integration.test.js \
+  sites/gpu-control-sites/worker/owner_connections.integration.test.js \
+  sites/gpu-control-sites/worker/capabilities_and_public_status.integration.test.js
 rg --files src/gpu_control gateway/gpu_gateway sites/gpu-control-sites/worker \
   sites/gpu-control-sites/modal
 ```

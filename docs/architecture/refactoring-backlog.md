@@ -52,6 +52,10 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A92 — Separate owner-connection contracts from capability/read-only status
+  tests:** implemented in this test-only batch. Two connection cases and five
+  public/read-only projection cases now have focused suite owners; all seven
+  original test bodies remain unchanged.
 - **A91 — Give prepare and execution MCP integration scenarios separate test
   owners:** implemented in this test-only batch. The 12 scenarios formerly in
   `experiment_tools.integration.test.js` now live in a prepare suite (8) and
@@ -899,10 +903,11 @@ acceptance.
 
 - **Evidence:** the former monolithic Sites `index.test.js` has been retired;
   A88 separated owner-selected source selection and training authorization,
-  and A91 separated registered-plan preparation from submit/authorization
-  integration coverage. Remaining focused suites still group several related
-  lifecycle cases; Gateway store/worker tests are also large. Preserve the
-  valuable runtime contracts while splitting only along a useful test owner.
+  A91 split registered-plan preparation from submit/authorization coverage,
+  and A92 split owner connections from read-only capability/status tests. The
+  Sites integration cases now have domain-oriented files and a shared fixture
+  owner. Gateway store/worker test decomposition remains open; preserve its
+  runtime contracts and split only along a useful test owner.
 - **Work:** partition tests by domain and lifecycle; extract only stable test
   builders. Preserve explicit failure cases and avoid generic fixture engines.
 - **Done when:** a contributor can run one domain's tests and understand its

@@ -5,6 +5,27 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-30 — A92: separate owner connections from read-only projections
+
+**Finding:** `index_auth_capabilities.integration.test.js` combined GitHub App
+and Colab account-connection routes with public status, provider-call budget,
+owner-profile, and capability projections. These tests exercise two distinct
+contracts: owner-scoped connection state and read-only product-state
+projection.
+
+**Change:** moved the original two connection cases to
+`owner_connections.integration.test.js` and the other five cases to
+`capabilities_and_public_status.integration.test.js`. Both suites continue to
+use the existing `test-support` fixture, MCP call helper, and migrated D1
+database setup. Removed the mixed suite after migrating every test body.
+
+**Validation:** compared all seven test bodies byte-for-byte with the parent
+source and ran both new suites (7/7 pass). The full Sites `npm test` command
+passes 267/267 tests, the Worker graph guard reports 92 acyclic/reachable
+modules, and the generated workload registry is current. This test-only batch
+does not alter runtime behavior, schemas, migrations, or provider policy.
+Exact-head CI and review are recorded separately from local test evidence.
+
 ## 2026-11-30 — A91: split prepare and execution tool contract suites
 
 **Finding:** `experiment_tools.integration.test.js` mixed eight
