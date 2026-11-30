@@ -2,7 +2,8 @@ import { canonicalJson } from "./canonical_json.js";
 import { googleColabStructuredResult, callGoogleColabMcpTool } from "./google_colab_mcp_client.js";
 import { validGoogleColabApprovedPlan, GOOGLE_COLAB_WORKLOAD } from "./google_colab_plan.js";
 import { googleColabAdmissionEnabled } from "./google_colab_policy.js";
-import { createGoogleColabOperation, readGoogleColabOperation, transitionGoogleColabOperation } from "./google_colab_operation_store.js";
+import { claimGoogleColabExecution, completeGoogleColabExecution, createGoogleColabOperation,
+  readGoogleColabOperation, transitionGoogleColabOperation } from "./google_colab_operation_store.js";
 import { encryptGoogleColabOperationData, decryptGoogleColabOperationData } from "./google_colab_connection.js";
 import { buildGoogleColabExecutionCode } from "./google_colab_execution_code.js";
 import { parseGoogleColabExecutionReceipt } from "./google_colab_result.js";
@@ -18,6 +19,24 @@ function result(status, summary, runId, state, cleanup, actions, blocker = null,
   return { schema_version: 2, status, human_summary: summary,
     machine_state: { run_id: runId, provider: "google_colab", workload: GOOGLE_COLAB_WORKLOAD,
       state, cleanup_state: cleanup, ...details }, next_allowed_actions: actions, blocking_reason: blocker };
+}
+
+function untrustedExecutionOutcome(errorCode) {
+  return { schema_version: 1, outcome: "untrusted", error_code: errorCode };
+}
+
+function isUntrustedExecutionOutcome(value) {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value) &&
+    value.schema_version === 1 && value.outcome === "untrusted" &&
+    ["GOOGLE_COLAB_EXECUTION_RESULT_INVALID", "GOOGLE_COLAB_GPU_EVIDENCE_MISSING"].includes(value.error_code));
+}
+
+function storedUntrustedExecutionOutcome(operation) {
+  try {
+    const value = typeof operation.execution_result_json === "string"
+      ? JSON.parse(operation.execution_result_json) : operation.execution_result_json;
+    return isUntrustedExecutionOutcome(value) ? value : null;
+  } catch { return null; }
 }
 
 function missingOperationRecord(runId) {
@@ -43,7 +62,34 @@ function validResultJson(value) {
 }
 
 async function call(env, owner, name, args, options = {}) {
-  return googleColabStructuredResult(await callGoogleColabMcpTool(env, owner, name, args, options));
+  const response = await callGoogleColabMcpTool(env, owner, name, args, options);
+  try { return googleColabStructuredResult(response); }
+  catch (error) {
+    error.providerResponseReceived = true;
+    throw error;
+  }
+}
+
+async function finishUntrustedExecution(env, owner, planRow, plan, operation, outcome, now) {
+  const output = { state: "uncertain", repository: plan.repository, source_sha: plan.source_sha,
+    runtime_spec: plan.runtime_spec, cost_classification: "QUOTA_UNKNOWN", known_cost_usd: null,
+    max_cost_usd: null, compute_units_verified: false, positive_compute_units_verified: false,
+    gpu_evidence: null, metrics: null, exit_code: null, error_code: outcome.error_code,
+    elapsed_seconds: null, artifacts: [], cleanup_state: "confirmed", runtime_deleted: true,
+    network_egress: "unrestricted", private_data_allowed: false, provider_credentials_allowed: false };
+  const response = result("pending",
+    "Colabから実行応答は返りましたが、run/sourceに結び付くreceiptを検証できませんでした。コードの再実行を止め、runtime削除を確認しました。実行結果は不確定です。",
+    planRow.id, "uncertain", "confirmed", ["experiment_status"],
+    "GOOGLE_COLAB_EXECUTION_OUTCOME_UNCONFIRMED", output);
+  const json = validResultJson(response);
+  await env.DB.prepare(`UPDATE gateway_delegated_plans SET provider_state='uncertain',
+    provider_response_json=?, terminal_at=?, updated_at=?
+    WHERE owner_id=? AND id=? AND fingerprint=? AND state='submitted'`)
+    .bind(json, now, now, owner, planRow.id, planRow.fingerprint).run();
+  await transitionGoogleColabOperation(env.DB, { owner, runId: planRow.id, fingerprint: planRow.fingerprint,
+    fromState: "cleanup_pending", toState: "terminal", now,
+    patch: { execution_result_json: storedUntrustedExecutionOutcome(operation) || outcome } });
+  return response;
 }
 
 async function finish(env, owner, plan, operation, receipt, artifacts, state, now) {
@@ -223,42 +269,90 @@ async function advanceGoogleColabRun(env, owner, planRow, plan, operation, optio
         visibility: "public", manifest: plan.manifest, runtimeSeconds: plan.runtime_seconds,
         accelerator: plan.runtime_spec.accelerator });
       if (await sha256Hex(code) !== operation.execution_code_sha256) throw new Error("GOOGLE_COLAB_EXECUTION_CODE_MISMATCH");
-      const execution = await call(env, owner, "execute_code", { code, executionId: operation.execution_id,
-        session: operation.session_name }, { expectedSessionName: operation.session_name,
-        expectedExecutionId: operation.execution_id, fetchImpl });
-      if (!validGoogleColabExecution(execution, operation.session_name, operation.execution_id) || execution.outputTruncated) {
-        throw new Error("GOOGLE_COLAB_EXECUTION_RESULT_INVALID");
+      const claim = await claimGoogleColabExecution(env.DB, { owner, runId, fingerprint, now: options.now });
+      if (!claim.claimed) {
+        operation = await readGoogleColabOperation(env.DB, owner, runId, fingerprint);
+        if (operation?.state === "execution_pending" && Number.isSafeInteger(operation.execution_claimed_until) &&
+            operation.execution_claimed_until <= options.now) {
+          const outcome = untrustedExecutionOutcome("GOOGLE_COLAB_EXECUTION_RESULT_INVALID");
+          await transitionGoogleColabOperation(env.DB, { owner, runId, fingerprint,
+            fromState: "execution_pending", toState: "cleanup_pending", now: options.now,
+            patch: { execution_result_json: outcome } });
+          operation = await readGoogleColabOperation(env.DB, owner, runId, fingerprint);
+        } else if (operation?.state === "execution_pending") {
+          return result("pending", "同じColab executionが進行中です。二重実行を避け、leaseの期限内に状態を再確認してください。",
+            runId, "uncertain", "unknown", ["experiment_status", "experiment_cancel"],
+            "COLAB_EXECUTION_IN_PROGRESS", { operation_state: operation.state,
+              provider_resource_created: Boolean(operation.runtime_name) });
+        }
       }
-      receipt = parseGoogleColabExecutionReceipt(execution.stdout, { runId, repository: plan.repository,
-        commit: plan.source_sha, outputs: plan.manifest.outputs, accelerator: plan.runtime_spec.accelerator });
-      await transitionGoogleColabOperation(env.DB, { owner, runId, fingerprint,
-        fromState: "execution_pending", toState: "execution_complete", now: options.now,
-        patch: { execution_result_json: receipt } });
-      operation = await readGoogleColabOperation(env.DB, owner, runId, fingerprint);
+      if (claim.claimed) {
+        let executionOutcome;
+        try {
+          const execution = await call(env, owner, "execute_code", { code, executionId: operation.execution_id,
+            session: operation.session_name }, { expectedSessionName: operation.session_name,
+            expectedExecutionId: operation.execution_id, fetchImpl });
+          if (!validGoogleColabExecution(execution, operation.session_name, operation.execution_id) || execution.outputTruncated) {
+            executionOutcome = untrustedExecutionOutcome("GOOGLE_COLAB_EXECUTION_RESULT_INVALID");
+          } else {
+            try {
+              executionOutcome = parseGoogleColabExecutionReceipt(execution.stdout, { runId, repository: plan.repository,
+                commit: plan.source_sha, outputs: plan.manifest.outputs, accelerator: plan.runtime_spec.accelerator });
+            } catch (error) {
+              executionOutcome = untrustedExecutionOutcome(error?.message === "GOOGLE_COLAB_GPU_EVIDENCE_MISSING"
+                ? "GOOGLE_COLAB_GPU_EVIDENCE_MISSING" : "GOOGLE_COLAB_EXECUTION_RESULT_INVALID");
+            }
+          }
+        } catch (error) {
+          if (!error?.providerResponseReceived) throw error;
+          executionOutcome = untrustedExecutionOutcome("GOOGLE_COLAB_EXECUTION_RESULT_INVALID");
+        }
+        const saved = await completeGoogleColabExecution(env.DB, { owner, runId, fingerprint,
+          claimedUntil: claim.claimedUntil, result: executionOutcome, now: options.now });
+        operation = await readGoogleColabOperation(env.DB, owner, runId, fingerprint);
+        if (!saved) return result("pending", "Colab executionの応答を保存するclaimが失効しました。再実行せず、cleanupを確認します。",
+          runId, "uncertain", "unknown", ["experiment_status", "experiment_cancel"],
+          "COLAB_EXECUTION_CLAIM_LOST", { operation_state: operation?.state || "unknown",
+            provider_resource_created: Boolean(operation?.runtime_name) });
+      }
     }
     if (operation.state === "execution_complete") {
       const stored = typeof operation.execution_result_json === "string"
         ? JSON.parse(operation.execution_result_json) : operation.execution_result_json;
-      receipt = stored?.run_id === runId ? stored : null;
-      if (!receipt) throw new Error("GOOGLE_COLAB_EXECUTION_RESULT_INVALID");
-      artifacts = await persistGoogleColabArtifacts(env, owner, runId, fingerprint, runtime, receipt,
-        fetchImpl, options.now);
-      await transitionGoogleColabOperation(env.DB, { owner, runId, fingerprint,
-        fromState: "execution_complete", toState: "cleanup_pending", now: options.now });
-      operation = await readGoogleColabOperation(env.DB, owner, runId, fingerprint);
+      if (isUntrustedExecutionOutcome(stored)) {
+        receipt = null;
+        await transitionGoogleColabOperation(env.DB, { owner, runId, fingerprint,
+          fromState: "execution_complete", toState: "cleanup_pending", now: options.now });
+        operation = await readGoogleColabOperation(env.DB, owner, runId, fingerprint);
+      } else {
+        receipt = stored?.run_id === runId ? stored : null;
+        if (!receipt) throw new Error("GOOGLE_COLAB_EXECUTION_RESULT_INVALID");
+        artifacts = await persistGoogleColabArtifacts(env, owner, runId, fingerprint, runtime, receipt,
+          fetchImpl, options.now);
+        await transitionGoogleColabOperation(env.DB, { owner, runId, fingerprint,
+          fromState: "execution_complete", toState: "cleanup_pending", now: options.now });
+        operation = await readGoogleColabOperation(env.DB, owner, runId, fingerprint);
+      }
     }
     if (operation.state === "cleanup_pending" && !receipt) {
-      try { receipt = JSON.parse(operation.execution_result_json); } catch { receipt = null; }
-      if (!receipt || receipt.run_id !== runId) throw new Error("GOOGLE_COLAB_EXECUTION_RESULT_INVALID");
-      const { results = [] } = await env.DB.prepare(`SELECT artifact_id, path, sha256, size_bytes
-        FROM google_colab_run_artifacts WHERE owner_id=? AND run_id=? AND plan_fingerprint=? ORDER BY artifact_id`)
-        .bind(owner, runId, fingerprint).all();
-      artifacts = results;
+      if (storedUntrustedExecutionOutcome(operation)) {
+        artifacts = [];
+      } else {
+        try { receipt = JSON.parse(operation.execution_result_json); } catch { receipt = null; }
+        if (!receipt || receipt.run_id !== runId) throw new Error("GOOGLE_COLAB_EXECUTION_RESULT_INVALID");
+        const { results = [] } = await env.DB.prepare(`SELECT artifact_id, path, sha256, size_bytes
+          FROM google_colab_run_artifacts WHERE owner_id=? AND run_id=? AND plan_fingerprint=? ORDER BY artifact_id`)
+          .bind(owner, runId, fingerprint).all();
+        artifacts = results;
+      }
     }
     if (operation.state === "cleanup_pending") {
       const cleanup = await call(env, owner, "delete_runtime", { name: operation.runtime_name, allowMissing: true },
         { expectedRuntimeName: operation.runtime_name, fetchImpl });
       if (!validGoogleColabRuntimeDeletion(cleanup)) throw new Error("GOOGLE_COLAB_CLEANUP_UNCONFIRMED");
+      const untrustedOutcome = storedUntrustedExecutionOutcome(operation);
+      if (untrustedOutcome) return finishUntrustedExecution(env, owner, planRow, plan, operation,
+        untrustedOutcome, options.now);
       const finalState = receipt?.state === "succeeded" ? "succeeded" : "failed";
       return finish(env, owner, planRow, operation, receipt, artifacts, finalState, options.now);
     }

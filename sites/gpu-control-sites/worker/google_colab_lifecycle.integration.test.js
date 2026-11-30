@@ -5,6 +5,9 @@ import { createMigratedSitesDatabase } from "../test-support/migrated_sites_data
 import { canonicalJson } from "./canonical_json.js";
 import { createGoogleColabOperation, readGoogleColabOperation } from "./google_colab_operation_store.js";
 import { googleColabRunTool, submitGoogleColabExperiment } from "./google_colab_lifecycle.js";
+import { encryptGoogleColabOperationData } from "./google_colab_connection.js";
+import { buildGoogleColabExecutionCode } from "./google_colab_execution_code.js";
+import { sha256Hex } from "./sha256.js";
 
 const owner = "colab-lifecycle-owner";
 const runId = "a".repeat(32);
@@ -316,5 +319,169 @@ test("Colab identity mismatches fail closed before provider access", async (t) =
         close();
       }
     });
+  }
+});
+
+test("Colab does not replay code after receiving an untrusted terminal receipt", async () => {
+  const { DB: db, sqlite, close } = createMigratedSitesDatabase();
+  const runId = "7".repeat(32);
+  const planFingerprint = "8".repeat(64);
+  const executionId = "62345678-1234-4234-8234-123456789abc";
+  const executionRuntimeName = `runtimes/gpu-control-${runId.slice(0, 24)}`;
+  const executionSessionName = `${executionRuntimeName}/sessions/gpu-control-${runId.slice(0, 24)}`;
+  try {
+    insertPlan(sqlite, runId, owner, planFingerprint, plan);
+    const encryptionKey = crypto.getRandomValues(new Uint8Array(32));
+    const sealedToken = await encryptedRefreshToken(encryptionKey);
+    await db.prepare(`INSERT INTO google_colab_accounts
+      (owner_id,google_subject_id,account_email,refresh_token_ciphertext,refresh_token_iv,connected_at,updated_at)
+      VALUES (?,?,?,?,?,1,1)`)
+      .bind(owner, "google-subject", "owner@example.com", sealedToken.refresh_token_ciphertext,
+        sealedToken.refresh_token_iv).run();
+    const env = { DB: db,
+      GOOGLE_COLAB_OAUTH_CLIENT_ID: "client-id-for-test",
+      GOOGLE_COLAB_OAUTH_CLIENT_SECRET: "client-secret-for-test-only",
+      GOOGLE_COLAB_OAUTH_CALLBACK_URL: "https://gpu-control-sites.unjuno.chatgpt.site/google/oauth/callback",
+      GOOGLE_COLAB_TOKEN_ENCRYPTION_KEY: base64url(encryptionKey) };
+    await createGoogleColabOperation(db, { owner, runId, fingerprint: planFingerprint,
+      runtimeRequestId: "72345678-1234-4234-8234-123456789abc", now: 100 });
+    await db.prepare(`UPDATE gateway_delegated_plans SET state='submitted', submit_attempted_at=100
+      WHERE owner_id=? AND id=?`).bind(owner, runId).run();
+    const executionCode = buildGoogleColabExecutionCode({ runId, repository: plan.repository,
+      commit: plan.source_sha, visibility: "public", manifest: plan.manifest,
+      runtimeSeconds: plan.runtime_seconds, accelerator: plan.runtime_spec.accelerator });
+    const sealedConnection = await encryptGoogleColabOperationData(env, owner, runId, planFingerprint, {
+      token: "runtime-token-for-test", expireTime: "2099-01-01T00:00:00Z",
+      url: "https://colab.googleusercontent.com/runtime" });
+    await db.prepare(`UPDATE google_colab_run_operations SET state='execution_pending', runtime_name=?,
+      session_name=?, connection_ciphertext=?, connection_iv=?, execution_id=?, execution_code_sha256=?
+      WHERE run_id=?`).bind(executionRuntimeName, executionSessionName,
+      sealedConnection.ciphertext, sealedConnection.iv, executionId, await sha256Hex(executionCode), runId).run();
+
+    let executeCalls = 0;
+    let deleteCalls = 0;
+    let signalExecutionStarted;
+    let releaseExecution;
+    const executionStarted = new Promise((resolve) => { signalExecutionStarted = resolve; });
+    const executionGate = new Promise((resolve) => { releaseExecution = resolve; });
+    const fetchImpl = async (url, init = {}) => {
+      if (new URL(url).hostname === "oauth2.googleapis.com") {
+        return Response.json({ access_token: "access-token-for-test", expires_in: 3600 });
+      }
+      const request = JSON.parse(init.body);
+      const { name, arguments: args } = request.params;
+      if (name === "execute_code") {
+        executeCalls += 1;
+        signalExecutionStarted();
+        await executionGate;
+        const untrustedReceipt = { run_id: "9".repeat(32), repository: plan.repository,
+          commit: plan.source_sha, state: "failed", elapsed_seconds: 1, artifacts: [],
+          metrics: null, gpu: null, exit_code: 1, error_code: "COLAB_EXECUTION_FAILED" };
+        return mcpResponse(request.id, { session: args.session, executionId: args.executionId,
+          executionCount: executeCalls, stdout: `GPU_CONTROL_RECEIPT:${JSON.stringify(untrustedReceipt)}`,
+          stderr: "", result: "", outputTruncated: false });
+      }
+      if (name === "delete_runtime") {
+        deleteCalls += 1;
+        return mcpResponse(request.id, {});
+      }
+      throw new Error(`unexpected Colab tool: ${name}`);
+    };
+
+    const firstPromise = googleColabRunTool(env, owner, "experiment_status", runId,
+      { fetchImpl, now: 101 });
+    await executionStarted;
+    const concurrent = await googleColabRunTool(env, owner, "experiment_status", runId,
+      { fetchImpl, now: 102 });
+    assert.equal(concurrent.blocking_reason, "COLAB_EXECUTION_IN_PROGRESS");
+    assert.equal(executeCalls, 1, "a concurrent status request cannot queue a second non-idempotent execution");
+    releaseExecution();
+    const first = await firstPromise;
+    const repeated = await googleColabRunTool(env, owner, "experiment_status", runId,
+      { fetchImpl, now: 103 });
+
+    assert.equal(first.machine_state.state, "uncertain");
+    assert.equal(first.machine_state.cleanup_state, "confirmed");
+    assert.equal(first.blocking_reason, "GOOGLE_COLAB_EXECUTION_OUTCOME_UNCONFIRMED");
+    assert.deepEqual(repeated, first, "the persisted uncertain outcome is stable on later status reads");
+    assert.equal(executeCalls, 1, "a completed but untrusted execution response must never replay user code");
+    assert.equal(deleteCalls, 1, "the run-owned runtime is cleaned once before the uncertain result is final");
+    assert.equal((await readGoogleColabOperation(db, owner, runId, planFingerprint)).state, "terminal");
+  } finally {
+    close();
+  }
+});
+
+test("Colab cleans up an expired ambiguous execution without submitting it again", async () => {
+  const { DB: db, sqlite, close } = createMigratedSitesDatabase();
+  const runId = "6".repeat(32);
+  const planFingerprint = "5".repeat(64);
+  const executionId = "52345678-1234-4234-8234-123456789abc";
+  const expiredAt = 730;
+  const executionRuntimeName = `runtimes/gpu-control-${runId.slice(0, 24)}`;
+  const executionSessionName = `${executionRuntimeName}/sessions/gpu-control-${runId.slice(0, 24)}`;
+  try {
+    insertPlan(sqlite, runId, owner, planFingerprint, plan);
+    const encryptionKey = crypto.getRandomValues(new Uint8Array(32));
+    const sealedToken = await encryptedRefreshToken(encryptionKey);
+    await db.prepare(`INSERT INTO google_colab_accounts
+      (owner_id,google_subject_id,account_email,refresh_token_ciphertext,refresh_token_iv,connected_at,updated_at)
+      VALUES (?,?,?,?,?,1,1)`)
+      .bind(owner, "google-subject", "owner@example.com", sealedToken.refresh_token_ciphertext,
+        sealedToken.refresh_token_iv).run();
+    const env = { DB: db,
+      GOOGLE_COLAB_OAUTH_CLIENT_ID: "client-id-for-test",
+      GOOGLE_COLAB_OAUTH_CLIENT_SECRET: "client-secret-for-test-only",
+      GOOGLE_COLAB_OAUTH_CALLBACK_URL: "https://gpu-control-sites.unjuno.chatgpt.site/google/oauth/callback",
+      GOOGLE_COLAB_TOKEN_ENCRYPTION_KEY: base64url(encryptionKey) };
+    await createGoogleColabOperation(db, { owner, runId, fingerprint: planFingerprint,
+      runtimeRequestId: "52345678-1234-4234-8234-123456789abd", now: 100 });
+    await db.prepare(`UPDATE gateway_delegated_plans SET state='submitted', submit_attempted_at=100
+      WHERE owner_id=? AND id=?`).bind(owner, runId).run();
+    const executionCode = buildGoogleColabExecutionCode({ runId, repository: plan.repository,
+      commit: plan.source_sha, visibility: "public", manifest: plan.manifest,
+      runtimeSeconds: plan.runtime_seconds, accelerator: plan.runtime_spec.accelerator });
+    const sealedConnection = await encryptGoogleColabOperationData(env, owner, runId, planFingerprint, {
+      token: "runtime-token-for-test", expireTime: "2099-01-01T00:00:00Z",
+      url: "https://colab.googleusercontent.com/runtime" });
+    await db.prepare(`UPDATE google_colab_run_operations SET state='execution_pending', runtime_name=?,
+      session_name=?, connection_ciphertext=?, connection_iv=?, execution_id=?, execution_code_sha256=?,
+      execution_claimed_until=? WHERE run_id=?`)
+      .bind(executionRuntimeName, executionSessionName, sealedConnection.ciphertext, sealedConnection.iv,
+        executionId, await sha256Hex(executionCode), expiredAt, runId).run();
+
+    let executeCalls = 0;
+    let deleteCalls = 0;
+    const fetchImpl = async (url, init = {}) => {
+      if (new URL(url).hostname === "oauth2.googleapis.com") {
+        return Response.json({ access_token: "access-token-for-test", expires_in: 3600 });
+      }
+      const request = JSON.parse(init.body);
+      const { name, arguments: args } = request.params;
+      if (name === "execute_code") {
+        executeCalls += 1;
+        throw new Error("expired execution must not be resubmitted");
+      }
+      if (name === "delete_runtime") {
+        deleteCalls += 1;
+        assert.equal(args.name, executionRuntimeName, "cleanup stays bound to this run's runtime");
+        return mcpResponse(request.id, {});
+      }
+      throw new Error(`unexpected Colab tool: ${name}`);
+    };
+
+    const first = await googleColabRunTool(env, owner, "experiment_status", runId,
+      { fetchImpl, now: expiredAt + 1 });
+    const repeated = await googleColabRunTool(env, owner, "experiment_status", runId,
+      { fetchImpl, now: expiredAt + 2 });
+    assert.equal(first.machine_state.state, "uncertain");
+    assert.equal(first.machine_state.cleanup_state, "confirmed");
+    assert.equal(first.blocking_reason, "GOOGLE_COLAB_EXECUTION_OUTCOME_UNCONFIRMED");
+    assert.deepEqual(repeated, first, "the untrusted terminal result remains stable");
+    assert.equal(executeCalls, 0, "an expired ambiguous provider call is never submitted again");
+    assert.equal(deleteCalls, 1, "the exact runtime is cleaned before the uncertain result is finalized");
+    assert.equal((await readGoogleColabOperation(db, owner, runId, planFingerprint)).state, "terminal");
+  } finally {
+    close();
   }
 });
