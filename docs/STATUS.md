@@ -4,8 +4,12 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A160 at `ba9dd48a858854a5f6eb2c1277187937fb6772ee`. A160 generates the
-  provider catalog into Modal as well as Worker, derives Modal capability
+  A162 at `ab38df0ac3279b7b12cffb1805fc015b2ad81ffb`. A161 defines one
+  generated private-artifact reference contract consumed by the Worker,
+  Modal adapter, and provider runtime. A162 generates the legacy Gateway
+  workload schemas from that contract and guards the separately pinned
+  ZeroGPU Space copy with conformance tests. A160 generates the provider
+  catalog into Modal as well as Worker, derives Modal capability
   projections from the shared provider/workload sources, and routes provider
   operations through one backend resolver. A159 defines one versioned HTTP
   error/status contract and rejects undocumented remote errors. A157-A158 generate shared run and cleanup-state vocabularies; A156 makes
@@ -16,22 +20,23 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** all nine checks pass for A160 documentation head
-  `49634c9bc5bb671a357b73548a07050e882f5df8`: CI run `46378860311`, provider
-  and Gateway contracts run `46378860641`, and Project bridge run `46378860302`.
-  Local Sites tests pass 276/276;
-  focused Modal packaging/core/submission tests pass 43/43; the 96-module Worker
-  graph is acyclic and reachable; Worker build, artifact validation, and
+- **CI:** all three workflow runs pass for A162 source head
+  `ab38df0ac3279b7b12cffb1805fc015b2ad81ffb`: CI run `46382406071`, provider
+  and Gateway contracts run `46382406033`, and Project bridge run `46382406067`.
+  Local Sites tests pass 277/277; focused Modal adapter/runtime/packaging/
+  submission tests pass 53/53; Gateway provider-runtime compatibility tests
+  pass 46/46; the 97-module Worker graph is acyclic and reachable; Worker
+  build, artifact validation, and
   `git diff --check` pass.
-- **Review:** GitHub currently reports `REVIEW_REQUIRED`, with zero submitted
-  reviews and zero requested reviewers. No independent review is claimed for
-  A157-A158. The Codex Security diff-scan launcher
+- **Review:** latest GitHub reads show zero submitted PR reviews and zero
+  requested reviewers. No independent review is claimed for A157-A158. The
+  Codex Security diff-scan launcher
   could not bind to this worktree (`Review changes requires a non-bare Git
   worktree with a resolvable HEAD`), although local Git resolves the non-bare
   worktree and exact commit range. Earlier independent read-only Security Reviews
   of A148, A149, and A150 found no actionable findings; these batch reviews are
   not a GitHub PR approval or a full-PR review. No independent review is
-  claimed for A153-A160.
+  claimed for A153-A162.
 - **Deployment and provider state:** PR #72 has not been merged or deployed.
   The last recorded live Site/provider refresh is dated 2026-11-29: production
   Sites was active with MCP enabled, but the GitHub App was not configured for
@@ -42,8 +47,8 @@
   and verify a fresh authenticated client journey through owner isolation,
   result retrieval, artifact integrity, and confirmed cleanup. No current
   release claim follows from these source and CI checks alone.
-- **Scope of this refresh:** only source-control, architecture, local test/build,
-  and exact-head CI evidence was refreshed. No provider API, credentials,
+- **Scope of this refresh:** source-control, architecture, local test/build,
+  exact-head CI, and PR review state were refreshed. No provider API, credentials,
   admission, budget, deployment, or experiment was accessed or changed.
 
 The dated checkpoints below are retained as historical evidence. Their PR,

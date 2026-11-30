@@ -1,3 +1,47 @@
+# 2026-11-30 — A162: bind separately deployed artifact-contract copies
+
+Extended A161's generator to emit the private ZeroGPU `parameter_schema` into
+both legacy Gateway workload manifests, preserving their unrelated deployment
+settings. The normal Sites freshness check now detects drift in those files.
+Added a conformance test that compares both Gateway schemas and the separately
+pinned ZeroGPU Space's local validation patterns/field names with the shared
+contract, including newline, case, width, and traversal inputs. The Space
+source remains self-contained because it is deployed at an independent
+immutable revision; it is not silently changed by this repository build.
+
+Sites tests pass 277/277; focused Modal adapter/runtime/packaging/submission
+tests pass 53/53; Gateway provider-runtime compatibility tests pass 46/46. The
+Worker graph is acyclic/reachable across 97 modules; build, packaged-artifact
+validation, and `git diff --check` pass. Exact-head checks pass at
+`ab38df0ac3279b7b12cffb1805fc015b2ad81ffb`: CI `46382406071`, provider and
+Gateway contracts `46382406033`, and Project bridge `46382406067`. No
+independent review is claimed. No provider call, credential, budget, admission,
+deployment, or experiment changed.
+
+# 2026-11-30 — A161: make the private artifact reference one contract
+
+Added `sites/gpu-control-sites/contracts/provider-artifact-reference.json` as
+the authority for the ZeroGPU artifact parameter names, immutable revision,
+run-scoped path, repository ID, and SHA-256 shapes. A generator emits Worker
+and Modal Python bindings and is checked by normal Sites tests/builds. The
+published MCP schema, prepare validation, Kaggle artifact publication, private
+Hub artifact reading, ZeroGPU request validation, and delegated result/artifact
+selection now consume those generated bindings. Shared Worker/Modal prepare
+vectors cover newline, malformed width, traversal, and uppercase digest cases.
+The generic Hub `publish()` path remains generic; the fixed ZeroGPU contract is
+enforced only at its read/consumer boundary.
+
+Sites tests pass 277/277; focused Modal adapter/runtime/packaging/submission
+tests pass 52/52; Gateway provider-runtime compatibility tests pass 46/46. The
+Worker graph is acyclic/reachable across 97 modules; build, packaged-artifact
+validation, and `git diff --check` pass. Exact-head checks pass at source head
+`c74616fb33d09c6b29a7aa9db1163afc0d0fa942`: CI `46381255677`, provider and
+Gateway contracts `46381255706`, and Project bridge `46381255782`. No
+independent review is claimed. No provider call, credential, budget, admission,
+deployment, or experiment changed. At the time of A161, the separately pinned
+ZeroGPU Space and legacy Gateway workload schema still contained corresponding
+boundary copies; A162 records how those boundaries were resolved.
+
 # 2026-11-30 — A160: use one provider catalog across Worker and Modal
 
 Extended the workload/catalog generator to emit the provider catalog for Modal

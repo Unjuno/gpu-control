@@ -52,6 +52,19 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A161 — Make the private artifact reference one contract:** implemented
+  for Sites Worker, Modal adapter, and the reusable provider runtime. One
+  versioned fixture generates runtime bindings for the MCP schema and
+  validation, Kaggle publication, immutable Hub artifact reads, and
+  ZeroGPU request routing. Exact-head CI passes at source `c74616fb`. The
+  Gateway manifests now receive their schema from the same generator, and the
+  separately pinned Space is guarded by conformance tests; see A162.
+- **A162 — Bind separately deployed artifact-contract copies:** implemented.
+  The generator updates only the ZeroGPU `parameter_schema` in both Gateway
+  workload manifests, preserving unrelated settings. A freshness check and
+  conformance test cover those schemas and the pinned Hugging Face Space source.
+  The Space remains a self-contained deployment boundary at its immutable
+  revision; builds verify it without silently modifying or redeploying it.
 - **A158 — Bind cleanup evidence and provider results to lifecycle contracts:**
   implemented at the adapter boundary. One generated public cleanup vocabulary
   is checked by Modal and Sites; nested result run IDs must match the requested
