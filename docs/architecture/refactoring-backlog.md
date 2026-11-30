@@ -123,6 +123,11 @@ acceptance.
   the same generated lifecycle contract and rejects malformed result containers
   and unknown or null cleanup claims. Provider-specific evidence construction
   remains with each adapter.
+- **A176 — Keep the architecture map tied to measured source:** implemented.
+  Re-measured the reusable Python core, Gateway and Sites Worker graphs at the
+  current PR head and updated the map's source attribution. The counts remain
+  44/166, 40/101 and 99/374 modules/edges; all graphs are acyclic and all Worker
+  modules are reachable.
 - **A154 — Publish the generated result envelope schema:** implemented. The
   shared fixture now defines the full MCP output JSON Schema; the generator
   validates its version, status set, required fields and extension policy.

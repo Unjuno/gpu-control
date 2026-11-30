@@ -76,7 +76,9 @@
   release claim follows from these source and CI checks alone.
 - **Scope of this refresh:** GitHub CLI authentication, PR source-control,
   architecture, local test/build, exact-head CI, and PR review state were
-  checked. The architecture graph map was measured at A164 source `5c3c2e01`.
+  checked. The architecture graph map was re-measured at A176 source
+  `d23eb3b2`; its 44/166 core, 40/101 Gateway, and 99/374 Worker
+  module/edge counts are recorded in the map.
   No provider API, credentials, admission, budget, deployment, or experiment
   was accessed or changed.
 

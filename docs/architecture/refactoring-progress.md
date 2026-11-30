@@ -1,3 +1,18 @@
+# 2026-11-30 — A176: refresh the measured runtime dependency graph
+
+Re-measured the reusable Python core, Gateway, and Sites Worker graphs at PR
+head `d23eb3b2` using the existing package-boundary AST graph builder and
+`worker-module-graph.mjs`. Counts remain 44/166, 40/101, and 99/374
+modules/edges, respectively; the Worker graph is fully reachable. All three
+graphs remain acyclic. Updated the repository map's source attribution so its
+structural snapshot points at the current verified tree rather than the older
+`b79e6fbc` snapshot.
+
+Validation: the graph builder reports no cycle for either Python package, the
+Worker graph reports 99/99 reachable modules, the Sites suite passes 282/282,
+and `git diff --check` passes. This documentation refresh does not assert live
+deployment or provider readiness.
+
 # 2026-11-30 — A175: validate cleanup claims at the provider boundary
 
 `Observation` now verifies that non-null results are dictionaries and that any
