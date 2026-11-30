@@ -265,20 +265,4 @@ for (const [file, dependencies] of graph) {
       `${file}: training use-case dependencies must flow from preview to prepare to submit`);
   }
 }
-
-const visiting = new Set();
-const visited = new Set();
-function visit(file, chain = []) {
-  if (visiting.has(file)) {
-    const cycle = [...chain, file].map((item) => item.slice(workerRoot.length + 1)).join(" -> ");
-    assert.fail(`Worker module cycle: ${cycle}`);
-  }
-  if (visited.has(file)) return;
-  visiting.add(file);
-  for (const dependency of graph.get(file) || []) visit(dependency, [...chain, file]);
-  visiting.delete(file);
-  visited.add(file);
-}
-
-for (const file of workerFiles) visit(file);
 console.log(`Worker architecture is acyclic across ${workerFiles.length} runtime modules.`);

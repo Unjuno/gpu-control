@@ -5,6 +5,25 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A111: make Worker module discovery enforce graph integrity
+
+**Finding:** the architecture check had its own cycle-detection traversal, but
+the shared module discovery used by the packager did not reject cycles. The
+dependency parser also did not reject CommonJS `require()` or classic
+`importScripts()` loaders, which are outside its static ESM graph.
+
+**Change:** moved cycle validation into `discoverWorkerModules()`, the shared
+graph owner used by both the architecture guard and runtime packager. Discovery
+now fails closed on dynamic imports, CommonJS/classic loaders, external or
+unresolved imports, and cycles. Expanded focused tests from three to seven and
+recorded the boundary in ADR 0036 and the repository map.
+
+**Validation:** the graph test suite passes 7/7, the production architecture
+guard confirms an acyclic 92-module Worker graph, the Sites suite passes
+269/269, and Worker packaging copies the expected 92-module closure.
+`git diff --check` passes. No provider API, credentials, admission, budget,
+deployment, or experiment was touched.
+
 # 2026-11-30 — A110: give RunPod direct REST calls one bounded transport owner
 
 **Finding:** `RunpodV2Client.request()` and `managementRequest()` duplicated the

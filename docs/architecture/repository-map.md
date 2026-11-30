@@ -119,8 +119,10 @@ flowchart TD
   GH[GitHub Actions issue bridge] -. separate interface .-> PC[project_control]
 ```
 
-A static import graph is the single runtime module inventory: the architecture
-check enforces acyclic imports and the build copies the reachable closure from
+A static ESM import graph is the single runtime module inventory. Shared
+discovery rejects dynamic, CommonJS and classic-script loaders, external or
+unresolved imports, and cycles. Both the architecture check and build use this
+discovery; each also enforces that every production module is reachable from
 `worker/index.js`, rejecting orphan runtime modules. The architecture check
 reports the current module count. `experiment_input_contract.js` owns exact
 MCP argument validation and environment-bound plan normalization separately

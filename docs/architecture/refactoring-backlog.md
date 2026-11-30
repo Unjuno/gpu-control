@@ -125,6 +125,11 @@ acceptance.
   normalization boundary. Call sites retain their path, method, body and
   expected status; the signed relay remains separate. A direct-origin parity
   test guards both routes.
+- **A111 — Make Worker dependency discovery enforce graph integrity:**
+  implemented in the shared graph scanner. The architecture check and package
+  builder now receive the same cycle-checked static ESM graph; dynamic imports,
+  CommonJS/classic loaders, external imports, unresolved imports and cycles are
+  rejected with focused regression coverage.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot
