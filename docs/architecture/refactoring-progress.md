@@ -129,6 +129,25 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A140: derive Modal canary route from workload registry
+
+**Finding:** the Modal GPU canary's provider resource ID appeared in the
+workload registry and was repeated as App/function literals in the adapter
+backend. The separately packaged canary source also declares the actual Modal
+App and function name.
+
+**Change:** the adapter core now exposes the registered provider resource ID;
+the backend derives its lookup from that value. A source-level regression
+contract checks the isolated canary deployment declaration against it. The
+canary image remains free of control-plane registry imports (ADR 0063).
+
+**Validation:** the focused Modal GPU backend, provider core and packaging
+suites pass locally (33 tests), and `git diff --check` passes. All nine
+exact-head GitHub CI jobs pass at
+`7f2a4fd40d14519500289a3eb204eca00e686f7b` (CI `46356950283`, Project bridge
+`46356950227`, provider/Gateway contracts `46356950206`). No provider state,
+credential, admission, budget, deployment or experiment changed.
+
 # 2026-11-30 — A139: centralize MAP Modal provider identity
 
 **Finding:** the MAP App name and training function identity were repeated in

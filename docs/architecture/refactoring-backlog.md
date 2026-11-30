@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A140 — Derive the Modal canary route from workload registration:**
+  implemented. The adapter backend now derives its App and function lookup from
+  the registry's `provider_resource_id`. A regression contract verifies that
+  this route still matches the function declaration in the isolated Modal
+  deployment source.
 - **A139 — Give MAP Modal provider identity one source:** implemented.
   `map_training_configuration.py` owns the app name, training and checkpoint
   reader function names, and the derived training provider resource ID. The
