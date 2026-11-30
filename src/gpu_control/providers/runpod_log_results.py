@@ -11,7 +11,7 @@ from typing import Any, Iterable, Mapping
 from ..completion import CompletionChallenge, CompletionEvidence, CompletionEvidenceError, verify_completion
 from ..json_object import JsonObjectError, load_json_object
 from ..lifecycle import JobState
-from .runpod_v2 import RunPodV2Error
+from .runpod_errors import RunPodError
 from ..hex import (
     LOWERCASE_SHA256_PATTERN,
 )
@@ -95,61 +95,61 @@ def _select_markers(lines: Iterable[str]) -> tuple[str, str]:
 
     for line in lines:
         if not isinstance(line, str):
-            raise RunPodV2Error("RunPod container log line must be a string")
+            raise RunPodError("RunPod container log line must be a string")
         scanned_lines += 1
         if scanned_lines > MAX_SCAN_LINES:
-            raise RunPodV2Error("RunPod container log scan exceeded bounded line count")
+            raise RunPodError("RunPod container log scan exceeded bounded line count")
 
         remaining_bytes = MAX_SCAN_BYTES - scanned_bytes
         # UTF-8 uses at least one byte per Unicode code point. Reject an obviously
         # oversized provider line before materializing an encoded copy.
         if len(line) > remaining_bytes:
-            raise RunPodV2Error("RunPod container log scan exceeded bounded byte count")
+            raise RunPodError("RunPod container log scan exceeded bounded byte count")
         try:
             encoded_line = line.encode("utf-8")
         except UnicodeEncodeError as exc:
-            raise RunPodV2Error("RunPod container log line is not valid UTF-8 text") from exc
+            raise RunPodError("RunPod container log line is not valid UTF-8 text") from exc
         if len(encoded_line) > remaining_bytes:
-            raise RunPodV2Error("RunPod container log scan exceeded bounded byte count")
+            raise RunPodError("RunPod container log scan exceeded bounded byte count")
         scanned_bytes += len(encoded_line)
 
         if line.startswith(RESULT_MARKER):
             if result_line is not None:
-                raise RunPodV2Error(f"expected exactly one {RESULT_MARKER[:-1]} log marker")
+                raise RunPodError(f"expected exactly one {RESULT_MARKER[:-1]} log marker")
             result_line = line
         elif line.startswith(COMPLETION_MARKER):
             if completion_line is not None:
-                raise RunPodV2Error(f"expected exactly one {COMPLETION_MARKER[:-1]} log marker")
+                raise RunPodError(f"expected exactly one {COMPLETION_MARKER[:-1]} log marker")
             completion_line = line
 
     if result_line is None:
-        raise RunPodV2Error(f"expected exactly one {RESULT_MARKER[:-1]} log marker")
+        raise RunPodError(f"expected exactly one {RESULT_MARKER[:-1]} log marker")
     if completion_line is None:
-        raise RunPodV2Error(f"expected exactly one {COMPLETION_MARKER[:-1]} log marker")
+        raise RunPodError(f"expected exactly one {COMPLETION_MARKER[:-1]} log marker")
     return result_line, completion_line
 
 
 def _decode_marker(line: str, marker: str) -> bytes:
     if not line.startswith(marker):
-        raise RunPodV2Error(f"expected {marker[:-1]} log marker")
+        raise RunPodError(f"expected {marker[:-1]} log marker")
     try:
         line_bytes = line.encode("ascii")
     except UnicodeEncodeError as exc:
-        raise RunPodV2Error(f"{marker[:-1]} log marker must be ASCII") from exc
+        raise RunPodError(f"{marker[:-1]} log marker must be ASCII") from exc
     if len(line_bytes) > MAX_MARKER_BYTES:
-        raise RunPodV2Error(f"{marker[:-1]} log marker exceeds bounded encoded size")
+        raise RunPodError(f"{marker[:-1]} log marker exceeds bounded encoded size")
 
     encoded = line[len(marker):]
     if not encoded:
-        raise RunPodV2Error(f"{marker[:-1]} log marker payload is empty")
+        raise RunPodError(f"{marker[:-1]} log marker payload is empty")
     if not _BASE64URL_RE.fullmatch(encoded):
-        raise RunPodV2Error(f"{marker[:-1]} log marker is not valid base64url")
+        raise RunPodError(f"{marker[:-1]} log marker is not valid base64url")
     try:
         raw = base64.b64decode(encoded.encode("ascii"), altchars=b"-_", validate=True)
     except Exception as exc:
-        raise RunPodV2Error(f"{marker[:-1]} log marker is not valid base64url") from exc
+        raise RunPodError(f"{marker[:-1]} log marker is not valid base64url") from exc
     if base64.urlsafe_b64encode(raw).decode("ascii") != encoded:
-        raise RunPodV2Error(f"{marker[:-1]} log marker is not valid base64url")
+        raise RunPodError(f"{marker[:-1]} log marker is not valid base64url")
     return raw
 
 
@@ -163,45 +163,45 @@ def _json_object(raw: bytes, label: str) -> dict[str, Any]:
             message = f"{label} marker must contain a JSON object"
         else:
             message = f"{label} marker is not valid bounded UTF-8 JSON"
-        raise RunPodV2Error(message) from exc
+        raise RunPodError(message) from exc
 
 
 def _validated_process_exit_code(value: object) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
-        raise RunPodV2Error("trusted process_exit_code must be an integer")
+        raise RunPodError("trusted process_exit_code must be an integer")
     if not 0 <= value <= 255:
-        raise RunPodV2Error("trusted process_exit_code must be between 0 and 255")
+        raise RunPodError("trusted process_exit_code must be between 0 and 255")
     return value
 
 
 def _validated_expected_workload_id(value: object) -> str:
     if not isinstance(value, str) or not _WORKLOAD_ID_RE.fullmatch(value):
-        raise RunPodV2Error("trusted expected_workload_id is invalid")
+        raise RunPodError("trusted expected_workload_id is invalid")
     return value
 
 
 def _require_actual_int(value: object, label: str, *, minimum: int = 0) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
-        raise RunPodV2Error(f"authenticated result {label} must be an integer >= {minimum}")
+        raise RunPodError(f"authenticated result {label} must be an integer >= {minimum}")
     return value
 
 
 def _require_finite_number(value: object, label: str, *, positive: bool = False) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise RunPodV2Error(f"authenticated result {label} must be a finite number")
+        raise RunPodError(f"authenticated result {label} must be a finite number")
     try:
         parsed = float(value)
     except (OverflowError, ValueError) as exc:
-        raise RunPodV2Error(f"authenticated result {label} must be a finite number") from exc
+        raise RunPodError(f"authenticated result {label} must be a finite number") from exc
     if not math.isfinite(parsed) or (positive and parsed <= 0):
         qualifier = "positive finite" if positive else "finite"
-        raise RunPodV2Error(f"authenticated result {label} must be a {qualifier} number")
+        raise RunPodError(f"authenticated result {label} must be a {qualifier} number")
     return parsed
 
 
 def _require_trimmed_string(value: object, label: str) -> str:
     if not isinstance(value, str) or not value or value != value.strip():
-        raise RunPodV2Error(f"authenticated result {label} must be a non-empty trimmed string")
+        raise RunPodError(f"authenticated result {label} must be a non-empty trimmed string")
     return value
 
 
@@ -213,54 +213,54 @@ def _validate_common_result_identity(
 ) -> str:
     schema_version = payload.get("schema_version")
     if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != 1:
-        raise RunPodV2Error("authenticated result schema_version must be integer 1")
+        raise RunPodError("authenticated result schema_version must be integer 1")
     if payload.get("workload_id") != expected_workload_id:
-        raise RunPodV2Error("authenticated result workload_id does not match trusted expected workload")
+        raise RunPodError("authenticated result workload_id does not match trusted expected workload")
     if payload.get("source_sha") != challenge.source_sha:
-        raise RunPodV2Error("authenticated result source_sha does not match completion challenge")
+        raise RunPodError("authenticated result source_sha does not match completion challenge")
     status = payload.get("status")
     if not isinstance(status, str) or status not in {"pass", "fail"}:
-        raise RunPodV2Error("authenticated result status must be pass or fail")
+        raise RunPodError("authenticated result status must be pass or fail")
     return status
 
 
 def _validate_validation_history(value: object, *, steps: int) -> None:
     if not isinstance(value, list) or not value:
-        raise RunPodV2Error("authenticated result validation_history must be a non-empty array")
+        raise RunPodError("authenticated result validation_history must be a non-empty array")
     previous_step = 0
     for item in value:
         if not isinstance(item, Mapping) or set(item) != _VALIDATION_POINT_KEYS:
-            raise RunPodV2Error("authenticated result validation_history entry fields are invalid")
+            raise RunPodError("authenticated result validation_history entry fields are invalid")
         step = _require_actual_int(item.get("step"), "validation_history.step", minimum=1)
         _require_finite_number(item.get("loss"), "validation_history.loss")
         if step <= previous_step or step > steps:
-            raise RunPodV2Error("authenticated result validation_history steps are not strictly increasing within training")
+            raise RunPodError("authenticated result validation_history steps are not strictly increasing within training")
         previous_step = step
     if previous_step != steps:
-        raise RunPodV2Error("authenticated result validation_history must end at the final training step")
+        raise RunPodError("authenticated result validation_history must end at the final training step")
 
 
 def _validate_artifacts(value: object) -> None:
     if not isinstance(value, list) or len(value) != 1:
-        raise RunPodV2Error("authenticated result artifacts must contain exactly one checkpoint metadata entry")
+        raise RunPodError("authenticated result artifacts must contain exactly one checkpoint metadata entry")
     artifact = value[0]
     if not isinstance(artifact, Mapping) or set(artifact) != _ARTIFACT_KEYS:
-        raise RunPodV2Error("authenticated result checkpoint metadata fields are invalid")
+        raise RunPodError("authenticated result checkpoint metadata fields are invalid")
     if artifact.get("name") != "canary-base.pt":
-        raise RunPodV2Error("authenticated result checkpoint name is invalid")
+        raise RunPodError("authenticated result checkpoint name is invalid")
     _require_actual_int(artifact.get("bytes"), "artifacts.bytes", minimum=1)
     digest = artifact.get("sha256")
     if not isinstance(digest, str) or not _SHA256_RE.fullmatch(digest):
-        raise RunPodV2Error("authenticated result checkpoint sha256 is invalid")
+        raise RunPodError("authenticated result checkpoint sha256 is invalid")
     if artifact.get("media_type") != "application/x-pytorch-checkpoint":
-        raise RunPodV2Error("authenticated result checkpoint media_type is invalid")
+        raise RunPodError("authenticated result checkpoint media_type is invalid")
     if artifact.get("transport") != "container-local-only":
-        raise RunPodV2Error("authenticated result checkpoint transport must remain container-local-only")
+        raise RunPodError("authenticated result checkpoint transport must remain container-local-only")
 
 
 def _validate_training_result(payload: Mapping[str, Any]) -> None:
     if set(payload) != _TRAINING_RESULT_KEYS:
-        raise RunPodV2Error("authenticated training result fields do not match Orbitune result schema v1")
+        raise RunPodError("authenticated training result fields do not match Orbitune result schema v1")
 
     _require_trimmed_string(payload.get("purpose"), "purpose")
     _require_trimmed_string(payload.get("architecture"), "architecture")
@@ -273,14 +273,14 @@ def _validate_training_result(payload: Mapping[str, Any]) -> None:
     seq_len = _require_actual_int(payload.get("seq_len"), "seq_len", minimum=2)
     tokens_processed = _require_actual_int(payload.get("tokens_processed"), "tokens_processed", minimum=1)
     if tokens_processed != steps * batch_size * seq_len:
-        raise RunPodV2Error("authenticated result tokens_processed does not match steps * batch_size * seq_len")
+        raise RunPodError("authenticated result tokens_processed does not match steps * batch_size * seq_len")
     _require_actual_int(payload.get("peak_vram_bytes"), "peak_vram_bytes", minimum=0)
 
     if not isinstance(payload.get("cuda_available"), bool):
-        raise RunPodV2Error("authenticated result cuda_available must be a boolean")
+        raise RunPodError("authenticated result cuda_available must be a boolean")
     device_type = payload.get("device_type")
     if not isinstance(device_type, str) or device_type not in {"cpu", "cuda"}:
-        raise RunPodV2Error("authenticated result device_type must be cpu or cuda")
+        raise RunPodError("authenticated result device_type must be cpu or cuda")
     gpu_name = payload.get("gpu_name")
     if gpu_name is not None:
         _require_trimmed_string(gpu_name, "gpu_name")
@@ -288,14 +288,14 @@ def _validate_training_result(payload: Mapping[str, Any]) -> None:
     if cuda_version is not None:
         _require_trimmed_string(cuda_version, "cuda_version")
     if device_type == "cuda" and payload.get("cuda_available") is not True:
-        raise RunPodV2Error("authenticated CUDA result requires cuda_available true")
+        raise RunPodError("authenticated CUDA result requires cuda_available true")
     if device_type == "cuda" and gpu_name is None:
-        raise RunPodV2Error("authenticated CUDA result requires gpu_name")
+        raise RunPodError("authenticated CUDA result requires gpu_name")
 
     _require_finite_number(payload.get("elapsed_seconds"), "elapsed_seconds", positive=True)
     throughput = _require_finite_number(payload.get("tokens_per_second"), "tokens_per_second")
     if throughput < 0:
-        raise RunPodV2Error("authenticated result tokens_per_second must be non-negative")
+        raise RunPodError("authenticated result tokens_per_second must be non-negative")
     _require_finite_number(payload.get("first_training_loss"), "first_training_loss")
     _require_finite_number(payload.get("final_training_loss"), "final_training_loss")
     _validate_validation_history(payload.get("validation_history"), steps=steps)
@@ -304,14 +304,14 @@ def _validate_training_result(payload: Mapping[str, Any]) -> None:
 
 def _validate_wrapper_failure_result(payload: Mapping[str, Any]) -> None:
     if set(payload) != _WRAPPER_FAILURE_KEYS:
-        raise RunPodV2Error("authenticated wrapper failure fields do not match Orbitune result schema v1")
+        raise RunPodError("authenticated wrapper failure fields do not match Orbitune result schema v1")
     if payload.get("status") != "fail":
-        raise RunPodV2Error("authenticated wrapper failure must have fail status")
+        raise RunPodError("authenticated wrapper failure must have fail status")
     if payload.get("failure_kind") != "runner-exited-without-result":
-        raise RunPodV2Error("authenticated wrapper failure_kind is invalid")
+        raise RunPodError("authenticated wrapper failure_kind is invalid")
     runner_exit_code = payload.get("runner_exit_code")
     if isinstance(runner_exit_code, bool) or not isinstance(runner_exit_code, int) or not -255 <= runner_exit_code <= 255:
-        raise RunPodV2Error("authenticated wrapper runner_exit_code must be an integer between -255 and 255")
+        raise RunPodError("authenticated wrapper runner_exit_code must be an integer between -255 and 255")
 
 
 def _validate_result_schema(payload: Mapping[str, Any]) -> None:
@@ -322,7 +322,7 @@ def _validate_result_schema(payload: Mapping[str, Any]) -> None:
     if keys == _WRAPPER_FAILURE_KEYS:
         _validate_wrapper_failure_result(payload)
         return
-    raise RunPodV2Error("authenticated result fields do not match a supported Orbitune result schema v1 variant")
+    raise RunPodError("authenticated result fields do not match a supported Orbitune result schema v1 variant")
 
 
 def _freeze_json(value: Any) -> Any:
@@ -369,7 +369,7 @@ def authenticate_runpod_log_result(
             expected_result_sha256=result_sha256,
         )
     except CompletionEvidenceError as exc:
-        raise RunPodV2Error(str(exc)) from exc
+        raise RunPodError(str(exc)) from exc
 
     status = _validate_common_result_identity(
         result_payload,
@@ -380,11 +380,11 @@ def authenticate_runpod_log_result(
 
     if status == "pass":
         if trusted_exit_code != 0:
-            raise RunPodV2Error("authenticated pass result disagrees with nonzero process exit code")
+            raise RunPodError("authenticated pass result disagrees with nonzero process exit code")
         state = JobState.SUCCEEDED
     else:
         if trusted_exit_code == 0:
-            raise RunPodV2Error("authenticated fail result disagrees with zero process exit code")
+            raise RunPodError("authenticated fail result disagrees with zero process exit code")
         state = JobState.FAILED
 
     frozen_payload = _freeze_json(result_payload)

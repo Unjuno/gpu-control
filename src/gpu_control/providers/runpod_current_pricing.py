@@ -12,7 +12,8 @@ from ..validation import WorkloadRequest
 from .runpod_network_volume import RunPodNetworkVolumeEvidence
 from .runpod_pricing import RunPodCatalogPricingEvidence
 from .runpod_time import format_utc, parse_utc, require_utc
-from .runpod_v2 import RunPodV2Error, RunPodV2HttpClient
+from .runpod_v2 import RunPodV2HttpClient
+from .runpod_errors import RunPodError
 from ..pricing import parse_positive_decimal
 
 
@@ -32,13 +33,13 @@ def _parse_utc(value: str, field: str) -> datetime:
 
 def _mapping(value: object, field: str) -> Mapping[str, Any]:
     if not isinstance(value, Mapping):
-        raise RunPodV2Error(f"{field} must be a JSON object")
+        raise RunPodError(f"{field} must be a JSON object")
     return value
 
 
 def _list(value: object, field: str) -> list[Any]:
     if not isinstance(value, list):
-        raise RunPodV2Error(f"{field} must be a JSON array")
+        raise RunPodError(f"{field} must be a JSON array")
     return value
 
 
@@ -88,27 +89,27 @@ class RunPodCurrentPricingEvidence:
 
     def validate_shape(self) -> None:
         if self.schema_version != 1:
-            raise RunPodV2Error("unsupported current RunPod pricing evidence schema_version")
+            raise RunPodError("unsupported current RunPod pricing evidence schema_version")
         if not isinstance(self.gpu_profile, str) or not self.gpu_profile.strip() or self.gpu_profile != self.gpu_profile.strip():
-            raise RunPodV2Error("current RunPod pricing gpu_profile is invalid")
+            raise RunPodError("current RunPod pricing gpu_profile is invalid")
         if not isinstance(self.gpu_type_id, str) or not self.gpu_type_id.strip() or self.gpu_type_id != self.gpu_type_id.strip():
-            raise RunPodV2Error("current RunPod pricing gpu_type_id is invalid")
+            raise RunPodError("current RunPod pricing gpu_type_id is invalid")
         if not isinstance(self.data_center_id, str) or not self.data_center_id.strip() or self.data_center_id != self.data_center_id.strip():
-            raise RunPodV2Error("current RunPod pricing data_center_id is invalid")
+            raise RunPodError("current RunPod pricing data_center_id is invalid")
         if isinstance(self.memory_gb, bool) or not isinstance(self.memory_gb, int) or self.memory_gb <= 0:
-            raise RunPodV2Error("current RunPod pricing memory_gb must be a positive integer")
+            raise RunPodError("current RunPod pricing memory_gb must be a positive integer")
         if not isinstance(self.hourly_price_usd, Decimal) or not self.hourly_price_usd.is_finite() or self.hourly_price_usd <= 0:
-            raise RunPodV2Error("current RunPod pricing hourly_price_usd must be a finite positive Decimal")
+            raise RunPodError("current RunPod pricing hourly_price_usd must be a finite positive Decimal")
         if self.stock_status != "HIGH":
-            raise RunPodV2Error("current RunPod pricing requires HIGH stock in the exact datacenter")
+            raise RunPodError("current RunPod pricing requires HIGH stock in the exact datacenter")
         if self.contract_revision != RUNPOD_PRICING_CONTRACT_REVISION:
-            raise RunPodV2Error("current RunPod pricing contract revision is not the pinned reviewed contract")
+            raise RunPodError("current RunPod pricing contract revision is not the pinned reviewed contract")
         checked = _parse_utc(self.verified_at_utc, "verified_at_utc")
         valid_until = _parse_utc(self.valid_until_utc, "valid_until_utc")
         if valid_until <= checked:
-            raise RunPodV2Error("current RunPod pricing validity window is invalid")
+            raise RunPodError("current RunPod pricing validity window is invalid")
         if valid_until - checked > timedelta(seconds=_MAX_EVIDENCE_TTL_SECONDS):
-            raise RunPodV2Error("current RunPod pricing evidence TTL exceeds 300 seconds")
+            raise RunPodError("current RunPod pricing evidence TTL exceeds 300 seconds")
         expected = "runpod-v2-catalog-pricing:sha256:" + _evidence_digest(
             gpu_profile=self.gpu_profile,
             gpu_type_id=self.gpu_type_id,
@@ -121,7 +122,7 @@ class RunPodCurrentPricingEvidence:
             contract_revision=self.contract_revision,
         )
         if self.verification_reference != expected:
-            raise RunPodV2Error("current RunPod pricing verification_reference does not match evidence contents")
+            raise RunPodError("current RunPod pricing verification_reference does not match evidence contents")
 
     def to_catalog_evidence(self) -> RunPodCatalogPricingEvidence:
         self.validate_shape()
@@ -151,23 +152,23 @@ class RunPodCurrentPricingEvidence:
         valid_until = _parse_utc(self.valid_until_utc, "valid_until_utc")
         verified_at = _parse_utc(self.verified_at_utc, "verified_at_utc")
         if now < verified_at:
-            raise RunPodV2Error("current RunPod pricing evidence is newer than execution time")
+            raise RunPodError("current RunPod pricing evidence is newer than execution time")
         if now >= valid_until:
-            raise RunPodV2Error("current RunPod pricing evidence expired before provider submission")
+            raise RunPodError("current RunPod pricing evidence expired before provider submission")
         if plan.provider != "runpod":
-            raise RunPodV2Error("current RunPod pricing evidence requires a runpod plan")
+            raise RunPodError("current RunPod pricing evidence requires a runpod plan")
         if self.gpu_profile != plan.gpu_profile:
-            raise RunPodV2Error("current RunPod pricing gpu_profile does not match approved plan")
+            raise RunPodError("current RunPod pricing gpu_profile does not match approved plan")
         if self.gpu_type_id != plan.provider_resource_id:
-            raise RunPodV2Error("current RunPod pricing GPU does not match approved plan")
+            raise RunPodError("current RunPod pricing GPU does not match approved plan")
         if self.hourly_price_usd != plan.verified_hourly_price_usd:
-            raise RunPodV2Error("current RunPod price does not match approved plan")
+            raise RunPodError("current RunPod price does not match approved plan")
         if self.verification_reference != plan.pricing_verification_reference:
-            raise RunPodV2Error("current RunPod pricing reference does not match approved plan")
+            raise RunPodError("current RunPod pricing reference does not match approved plan")
         if self.verified_at_utc != plan.pricing_verified_at_utc or self.valid_until_utc != plan.pricing_valid_until_utc:
-            raise RunPodV2Error("current RunPod pricing validity does not match approved plan")
+            raise RunPodError("current RunPod pricing validity does not match approved plan")
         if self.data_center_id != network_volume.data_center_id:
-            raise RunPodV2Error("current RunPod pricing datacenter does not match trusted network volume")
+            raise RunPodError("current RunPod pricing datacenter does not match trusted network volume")
 
 
 class RunPodPricingCatalogClient:
@@ -195,48 +196,48 @@ def build_current_pricing_evidence(
     network_volume.validate_shape()
     checked = require_utc(verified_at_utc, "verified_at_utc")
     if isinstance(validity_seconds, bool) or not isinstance(validity_seconds, int) or not 1 <= validity_seconds <= _MAX_EVIDENCE_TTL_SECONDS:
-        raise RunPodV2Error("validity_seconds must be between 1 and 300")
+        raise RunPodError("validity_seconds must be between 1 and 300")
     if effective_policy.get("profile") != request.gpu_profile:
-        raise RunPodV2Error("effective policy profile does not match workload request")
+        raise RunPodError("effective policy profile does not match workload request")
     if effective_policy.get("gpu_count") != 1:
-        raise RunPodV2Error("current RunPod pricing requires exactly one GPU")
+        raise RunPodError("current RunPod pricing requires exactly one GPU")
     try:
         min_vram_gb = int(effective_policy.get("min_vram_gb", 0))
     except (TypeError, ValueError) as exc:
-        raise RunPodV2Error("effective policy min_vram_gb is invalid") from exc
+        raise RunPodError("effective policy min_vram_gb is invalid") from exc
     if min_vram_gb <= 0:
-        raise RunPodV2Error("effective policy min_vram_gb must be positive")
+        raise RunPodError("effective policy min_vram_gb must be positive")
     if not isinstance(gpu_type_id, str) or not gpu_type_id.strip() or gpu_type_id != gpu_type_id.strip():
-        raise RunPodV2Error("gpu_type_id is invalid")
+        raise RunPodError("gpu_type_id is invalid")
 
     gpus = _list(catalog.get("gpus"), "RunPod v2 GPU catalog gpus")
     gpu_matches = [item for item in gpus if isinstance(item, Mapping) and item.get("id") == gpu_type_id]
     if len(gpu_matches) != 1:
-        raise RunPodV2Error("current RunPod GPU response must contain exactly one requested GPU type")
+        raise RunPodError("current RunPod GPU response must contain exactly one requested GPU type")
     gpu = gpu_matches[0]
     memory = gpu.get("memory")
     if isinstance(memory, bool) or not isinstance(memory, int) or memory < min_vram_gb:
-        raise RunPodV2Error("current RunPod GPU memory does not satisfy selected profile")
+        raise RunPodError("current RunPod GPU memory does not satisfy selected profile")
     if gpu.get("secure") is not True:
-        raise RunPodV2Error("current RunPod GPU is not offered in Secure Cloud")
+        raise RunPodError("current RunPod GPU is not offered in Secure Cloud")
     prices = _mapping(gpu.get("price"), "RunPod v2 GPU price")
     price = parse_positive_decimal(
         prices.get("secure"),
         "current RunPod secure price",
-        error_type=RunPodV2Error,
+        error_type=RunPodError,
     )
     capacity = _mapping(gpu.get("maxCount"), "RunPod v2 GPU maxCount")
     max_count = capacity.get("secure")
     if isinstance(max_count, bool) or not isinstance(max_count, int) or max_count < 1:
-        raise RunPodV2Error("current RunPod GPU has no one-GPU Secure Cloud capacity")
+        raise RunPodError("current RunPod GPU has no one-GPU Secure Cloud capacity")
 
     data_centers = _list(gpu.get("dataCenters"), "RunPod v2 GPU dataCenters")
     dc_matches = [item for item in data_centers if isinstance(item, Mapping) and item.get("id") == network_volume.data_center_id]
     if len(dc_matches) != 1:
-        raise RunPodV2Error("current RunPod datacenter response must contain the exact Network Volume datacenter once")
+        raise RunPodError("current RunPod datacenter response must contain the exact Network Volume datacenter once")
     raw_stock = dc_matches[0].get("availability")
     if not isinstance(raw_stock, str) or raw_stock.strip().upper() != "HIGH":
-        raise RunPodV2Error("current RunPod exact datacenter does not have HIGH stock")
+        raise RunPodError("current RunPod exact datacenter does not have HIGH stock")
 
     verified = format_utc(checked, "verified_at_utc")
     valid_until = format_utc(

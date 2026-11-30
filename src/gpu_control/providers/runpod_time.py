@@ -10,7 +10,7 @@ from ..utc_timestamp import (
     parse_utc_timestamp,
     require_utc_datetime,
 )
-from .runpod_v2 import RunPodV2Error
+from .runpod_errors import RunPodError
 
 
 def require_utc(value: object, field: str) -> datetime:
@@ -18,8 +18,8 @@ def require_utc(value: object, field: str) -> datetime:
         return require_utc_datetime(value)
     except UtcTimestampError as exc:
         if exc.reason == "not_utc":
-            raise RunPodV2Error(f"{field} must be UTC") from exc
-        raise RunPodV2Error(f"{field} must be timezone-aware UTC") from exc
+            raise RunPodError(f"{field} must be UTC") from exc
+        raise RunPodError(f"{field} must be timezone-aware UTC") from exc
 
 
 def format_utc(value: datetime, field: str) -> str:
@@ -27,8 +27,8 @@ def format_utc(value: datetime, field: str) -> str:
         return format_utc_timestamp(value)
     except UtcTimestampError as exc:
         if exc.reason == "not_utc":
-            raise RunPodV2Error(f"{field} must be UTC") from exc
-        raise RunPodV2Error(f"{field} must be timezone-aware UTC") from exc
+            raise RunPodError(f"{field} must be UTC") from exc
+        raise RunPodError(f"{field} must be timezone-aware UTC") from exc
 
 
 def parse_utc(
@@ -47,14 +47,14 @@ def parse_utc(
     """
 
     if not isinstance(value, str) or not value.strip():
-        raise RunPodV2Error(empty_message.format(field=field))
+        raise RunPodError(empty_message.format(field=field))
     if whitespace_message is not None and value != value.strip():
-        raise RunPodV2Error(whitespace_message.format(field=field))
+        raise RunPodError(whitespace_message.format(field=field))
     try:
         return parse_utc_timestamp(value)
     except UtcTimestampError as exc:
         if exc.reason == "not_aware":
-            raise RunPodV2Error(f"{field} must be timezone-aware UTC") from exc
+            raise RunPodError(f"{field} must be timezone-aware UTC") from exc
         if exc.reason == "not_utc":
-            raise RunPodV2Error(f"{field} must be UTC") from exc
-        raise RunPodV2Error(invalid_message.format(field=field)) from exc
+            raise RunPodError(f"{field} must be UTC") from exc
+        raise RunPodError(invalid_message.format(field=field)) from exc

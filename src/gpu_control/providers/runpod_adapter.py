@@ -35,10 +35,10 @@ from .runpod_reconciliation import (
 )
 from .runpod_live_gate import require_runpod_live_allocation_enabled
 from .runpod_clock import utc_now
+from .runpod_errors import RunPodError
 from .runpod_v2 import (
     PublishedImageEvidence,
     RunPodCompletionLaunch,
-    RunPodV2Error,
     RunPodV2HttpClient,
     translate_pod_status,
 )
@@ -88,8 +88,8 @@ class RunPodAdapter:
             if self.network_volume is not None:
                 self.network_volume.validate_shape()
                 if self.catalog_pricing.cloud != "SECURE":
-                    raise RunPodV2Error("RunPod Network Volume result transport requires SECURE cloud")
-        except (ValueError, RunPodV2Error, HumanAuthorizationError) as exc:
+                    raise RunPodError("RunPod Network Volume result transport requires SECURE cloud")
+        except (ValueError, RunPodError, HumanAuthorizationError) as exc:
             raise RunPodAdapterError(str(exc)) from exc
         if self.approved_plan.provider != "runpod":
             raise RunPodAdapterError("RunPod adapter requires a runpod approved plan")
@@ -121,7 +121,7 @@ class RunPodAdapter:
             checked_at = self.clock() if now_utc is None else now_utc
             self.live_permit.validate_for_plan(plan, now_utc=checked_at)
             self.catalog_pricing.validate_fresh(now_utc=checked_at)
-        except (ValueError, HumanAuthorizationError, RunPodV2Error) as exc:
+        except (ValueError, HumanAuthorizationError, RunPodError) as exc:
             raise RunPodAdapterError(str(exc)) from exc
         if plan.fingerprint() != self.approved_plan.fingerprint():
             raise RunPodAdapterError("RunPod adapter received a different approved plan")
@@ -144,16 +144,16 @@ class RunPodAdapter:
         try:
             evidence = self.occupancy_probe(plan)
             if not isinstance(evidence, RunPodAccountOccupancyEvidence):
-                raise RunPodV2Error("RunPod occupancy probe returned an invalid evidence type")
+                raise RunPodError("RunPod occupancy probe returned an invalid evidence type")
             evidence.validate_before_create(plan, now_utc=self.clock())
             return evidence
-        except (RunPodV2Error, ValueError) as exc:
+        except (RunPodError, ValueError) as exc:
             raise RunPodAdapterError(str(exc)) from exc
 
     def _probe_after_create(self, plan: ApprovedExecutionPlan, pod_id: str) -> None:
         evidence = self.occupancy_probe(plan)
         if not isinstance(evidence, RunPodAccountOccupancyEvidence):
-            raise RunPodV2Error("RunPod occupancy probe returned an invalid evidence type")
+            raise RunPodError("RunPod occupancy probe returned an invalid evidence type")
         evidence.validate_after_create(plan, expected_pod_id=pod_id, now_utc=self.clock())
 
     def _probe_inventory(self, plan: ApprovedExecutionPlan) -> RunPodPodInventoryEvidence:
@@ -162,10 +162,10 @@ class RunPodAdapter:
         try:
             evidence = self.inventory_probe(plan)
             if not isinstance(evidence, RunPodPodInventoryEvidence):
-                raise RunPodV2Error("RunPod inventory probe returned an invalid evidence type")
+                raise RunPodError("RunPod inventory probe returned an invalid evidence type")
             evidence.validate_against_plan(plan, now_utc=self.clock())
             return evidence
-        except (RunPodV2Error, ValueError) as exc:
+        except (RunPodError, ValueError) as exc:
             raise RunPodAdapterError(str(exc)) from exc
 
     def _collect_authenticated_volume_result(self) -> AuthenticatedRunPodVolumeResult:
@@ -180,7 +180,7 @@ class RunPodAdapter:
                 secret_key=self.completion_launch.secret_key,
                 expected_workload_id=self.expected_workload_id,
             )
-        except (RunPodV2Error, ValueError) as exc:
+        except (RunPodError, ValueError) as exc:
             raise RunPodAdapterError(str(exc)) from exc
 
     def _require_authenticated_result_transport(self) -> None:
@@ -207,7 +207,7 @@ class RunPodAdapter:
                 pod_id,
                 now_utc=self.clock(),
             )
-        except (RunPodV2Error, ValueError) as exc:
+        except (RunPodError, ValueError) as exc:
             raise RunPodAdapterError("RunPod Pod release reconciliation evidence is invalid") from exc
         if not released:
             raise RunPodAdapterError("RunPod Pod remains active after ambiguous terminate request")
@@ -215,7 +215,7 @@ class RunPodAdapter:
     def _terminate_invalid_created_pod(self, pod_id: str, cause: Exception) -> None:
         try:
             self.client.terminate_pod(pod_id)
-        except RunPodV2Error as cleanup_error:
+        except RunPodError as cleanup_error:
             if self.inventory_probe is None:
                 raise RunPodAdapterError(
                     "RunPod post-create validation failed and compensating termination also failed"
@@ -233,7 +233,7 @@ class RunPodAdapter:
             "RunPod post-create validation failed; the returned Pod was terminated"
         ) from cause
 
-    def _reconcile_create_failure(self, plan: ApprovedExecutionPlan, create_error: RunPodV2Error) -> ProviderSubmission:
+    def _reconcile_create_failure(self, plan: ApprovedExecutionPlan, create_error: RunPodError) -> ProviderSubmission:
         if self.completion_launch is None or self.inventory_probe is None:
             raise create_error
         try:
@@ -254,11 +254,11 @@ class RunPodAdapter:
                 expected_network_volume=self.network_volume,
             )
             if validated_id != candidate_id:
-                raise RunPodV2Error("RunPod reconciled Pod id changed during validation")
+                raise RunPodError("RunPod reconciled Pod id changed during validation")
             self._probe_after_create(plan, validated_id)
         except RunPodAdapterError:
             raise
-        except (RunPodV2Error, ValueError) as reconciliation_error:
+        except (RunPodError, ValueError) as reconciliation_error:
             raise RunPodAdapterError(
                 "RunPod create outcome is ambiguous and could not be reconciled to one trusted execution"
             ) from reconciliation_error
@@ -287,12 +287,12 @@ class RunPodAdapter:
         self._require_plan_identity(plan, now_utc=create_checked_at)
         try:
             occupancy_evidence.validate_before_create(plan, now_utc=create_checked_at)
-        except (RunPodV2Error, ValueError) as exc:
+        except (RunPodError, ValueError) as exc:
             raise RunPodAdapterError(str(exc)) from exc
 
         try:
             pod = self.client.create_pod(payload, plan=plan, live_permit=self.live_permit)
-        except RunPodV2Error as create_error:
+        except RunPodError as create_error:
             return self._reconcile_create_failure(plan, create_error)
 
         pod_id = pod.get("id") if isinstance(pod, dict) else None
@@ -305,7 +305,7 @@ class RunPodAdapter:
                 completion=self.completion_launch,
                 expected_network_volume=self.network_volume,
             )
-        except RunPodV2Error as validation_error:
+        except RunPodError as validation_error:
             if isinstance(pod_id, str) and pod_id.strip():
                 self._terminate_invalid_created_pod(pod_id.strip(), validation_error)
             raise RunPodAdapterError(
@@ -356,7 +356,7 @@ class RunPodAdapter:
                 )
                 state = translate_pod_status(pod)
                 status_reference = f"runpod-v2:pod:{receipt.provider_job_id}:status"
-        except RunPodV2Error as exc:
+        except RunPodError as exc:
             raise RunPodAdapterError(str(exc)) from exc
         return ProviderStatusSnapshot(
             provider_job_id=receipt.provider_job_id,
@@ -379,7 +379,7 @@ class RunPodAdapter:
         try:
             self.client.terminate_pod(receipt.provider_job_id)
             cleanup_reference = f"runpod-v2:pod:{receipt.provider_job_id}:terminated"
-        except RunPodV2Error as cleanup_error:
+        except RunPodError as cleanup_error:
             if self.inventory_probe is None:
                 raise cleanup_error
             try:

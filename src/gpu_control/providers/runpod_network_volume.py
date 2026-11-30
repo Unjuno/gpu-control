@@ -27,7 +27,7 @@ from .runpod_log_results import (
     _validate_common_result_identity,
     _validate_result_schema,
 )
-from .runpod_v2 import RunPodV2Error
+from .runpod_errors import RunPodError
 from .runpod_clock import utc_now
 
 
@@ -75,17 +75,17 @@ class RunPodNetworkVolumeEvidence:
 
     def validate_shape(self) -> None:
         if self.schema_version != 1:
-            raise RunPodV2Error("unsupported RunPod network-volume evidence schema_version")
+            raise RunPodError("unsupported RunPod network-volume evidence schema_version")
         if not isinstance(self.network_volume_id, str) or not _VOLUME_ID_RE.fullmatch(self.network_volume_id):
-            raise RunPodV2Error("RunPod network_volume_id is invalid")
+            raise RunPodError("RunPod network_volume_id is invalid")
         if self.data_center_id not in _SUPPORTED_S3_DATACENTERS:
-            raise RunPodV2Error("RunPod network volume is not in a supported S3 datacenter")
+            raise RunPodError("RunPod network volume is not in a supported S3 datacenter")
         if self.mount_path != RUNPOD_NETWORK_VOLUME_MOUNT_PATH:
-            raise RunPodV2Error("RunPod network volume mount path must be /outputs")
+            raise RunPodError("RunPod network volume mount path must be /outputs")
         if not isinstance(self.verification_reference, str) or not self.verification_reference.strip():
-            raise RunPodV2Error("RunPod network-volume verification_reference is required")
+            raise RunPodError("RunPod network-volume verification_reference is required")
         if self.verification_reference != self.verification_reference.strip():
-            raise RunPodV2Error("RunPod network-volume verification_reference must be trimmed")
+            raise RunPodError("RunPod network-volume verification_reference must be trimmed")
 
     @property
     def s3_endpoint(self) -> str:
@@ -102,13 +102,13 @@ class RunPodS3Credentials:
 
     def validate_shape(self) -> None:
         if not isinstance(self.access_key_id, str) or not self.access_key_id.strip():
-            raise RunPodV2Error("RunPod S3 access key is required")
+            raise RunPodError("RunPod S3 access key is required")
         if self.access_key_id != self.access_key_id.strip() or any(c.isspace() for c in self.access_key_id):
-            raise RunPodV2Error("RunPod S3 access key must not contain whitespace")
+            raise RunPodError("RunPod S3 access key must not contain whitespace")
         if not isinstance(self.secret_access_key, str) or not self.secret_access_key.strip():
-            raise RunPodV2Error("RunPod S3 secret key is required")
+            raise RunPodError("RunPod S3 secret key is required")
         if self.secret_access_key != self.secret_access_key.strip() or any(c.isspace() for c in self.secret_access_key):
-            raise RunPodV2Error("RunPod S3 secret key must not contain whitespace")
+            raise RunPodError("RunPod S3 secret key must not contain whitespace")
 
 
 @dataclass(frozen=True)
@@ -139,9 +139,9 @@ def _signing_key(secret: str, date: str, region: str) -> bytes:
 
 def _validate_object_key(value: str) -> str:
     if not isinstance(value, str) or not _OBJECT_KEY_RE.fullmatch(value):
-        raise RunPodV2Error("RunPod S3 object key is invalid")
+        raise RunPodError("RunPod S3 object key is invalid")
     if value.startswith("/") or value.endswith("/") or "//" in value or any(part in {".", ".."} for part in value.split("/")):
-        raise RunPodV2Error("RunPod S3 object key must be a canonical relative path")
+        raise RunPodError("RunPod S3 object key must be a canonical relative path")
     return value
 
 
@@ -160,9 +160,9 @@ class RunPodNetworkVolumeS3Client:
         evidence.validate_shape()
         credentials.validate_shape()
         if timeout <= 0:
-            raise RunPodV2Error("RunPod S3 timeout must be positive")
+            raise RunPodError("RunPod S3 timeout must be positive")
         if (opener is not None and not callable(opener)) or not callable(clock):
-            raise RunPodV2Error("RunPod S3 opener and clock must be callable")
+            raise RunPodError("RunPod S3 opener and clock must be callable")
         self._evidence = evidence
         self._credentials = credentials
         self._timeout = timeout
@@ -175,7 +175,7 @@ class RunPodNetworkVolumeS3Client:
         try:
             now = require_utc_datetime(now)
         except UtcTimestampError as exc:
-            raise RunPodV2Error(
+            raise RunPodError(
                 "RunPod S3 clock must return timezone-aware UTC"
             ) from exc
         amz_date = now.strftime("%Y%m%dT%H%M%SZ")
@@ -224,13 +224,13 @@ class RunPodNetworkVolumeS3Client:
 
     def get_object(self, object_key: str, *, max_bytes: int = MAX_RESULT_FILE_BYTES) -> bytes:
         if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or not 1 <= max_bytes <= MAX_RESULT_FILE_BYTES:
-            raise RunPodV2Error("RunPod S3 max_bytes must be between 1 and 16384")
+            raise RunPodError("RunPod S3 max_bytes must be between 1 and 16384")
         request = self._request(object_key)
         try:
             with self._opener(request, timeout=self._timeout) as response:
                 status = getattr(response, "status", 200)
                 if status != 200:
-                    raise RunPodV2Error("RunPod S3 object read returned an unexpected status")
+                    raise RunPodError("RunPod S3 object read returned an unexpected status")
                 content_length = None
                 headers = getattr(response, "headers", None)
                 if headers is not None:
@@ -239,24 +239,24 @@ class RunPodNetworkVolumeS3Client:
                     try:
                         length = int(content_length)
                     except (TypeError, ValueError) as exc:
-                        raise RunPodV2Error("RunPod S3 Content-Length is invalid") from exc
+                        raise RunPodError("RunPod S3 Content-Length is invalid") from exc
                     if length < 0 or length > max_bytes:
-                        raise RunPodV2Error("RunPod S3 object exceeds bounded result size")
+                        raise RunPodError("RunPod S3 object exceeds bounded result size")
                 payload = read_bounded(response, max_bytes=max_bytes)
         except HTTPError as exc:
             if exc.code == 404:
-                raise RunPodV2Error("RunPod S3 result object is missing") from exc
-            raise RunPodV2Error(f"RunPod S3 object read failed with HTTP {exc.code}") from exc
+                raise RunPodError("RunPod S3 result object is missing") from exc
+            raise RunPodError(f"RunPod S3 object read failed with HTTP {exc.code}") from exc
         except URLError as exc:
-            raise RunPodV2Error("RunPod S3 API could not be reached") from exc
+            raise RunPodError("RunPod S3 API could not be reached") from exc
         except ValueError as exc:
-            raise RunPodV2Error(f"RunPod S3 result response was rejected: {exc}") from exc
+            raise RunPodError(f"RunPod S3 result response was rejected: {exc}") from exc
         if not isinstance(payload, bytes):
-            raise RunPodV2Error("RunPod S3 object body must be bytes")
+            raise RunPodError("RunPod S3 object body must be bytes")
         if len(payload) > max_bytes:
-            raise RunPodV2Error("RunPod S3 object exceeds bounded result size")
+            raise RunPodError("RunPod S3 object exceeds bounded result size")
         if not payload:
-            raise RunPodV2Error("RunPod S3 result object is empty")
+            raise RunPodError("RunPod S3 result object is empty")
         return payload
 
 
@@ -272,11 +272,11 @@ def authenticate_runpod_volume_result(
     """Authenticate exact durable result bytes without trusting provider exit status."""
 
     if not isinstance(result_bytes, bytes) or not result_bytes or len(result_bytes) > MAX_RESULT_FILE_BYTES:
-        raise RunPodV2Error("RunPod network-volume result bytes are invalid or oversized")
+        raise RunPodError("RunPod network-volume result bytes are invalid or oversized")
     if not isinstance(completion_bytes, bytes) or not completion_bytes or len(completion_bytes) > MAX_RESULT_FILE_BYTES:
-        raise RunPodV2Error("RunPod network-volume completion bytes are invalid or oversized")
+        raise RunPodError("RunPod network-volume completion bytes are invalid or oversized")
     if not isinstance(collection_reference, str) or not collection_reference.strip():
-        raise RunPodV2Error("RunPod network-volume collection_reference is required")
+        raise RunPodError("RunPod network-volume collection_reference is required")
 
     result_payload = _json_object(result_bytes, "result")
     completion_payload = _json_object(completion_bytes, "completion v3")
@@ -290,7 +290,7 @@ def authenticate_runpod_volume_result(
             expected_result_sha256=result_digest,
         )
     except CompletionEvidenceError as exc:
-        raise RunPodV2Error(str(exc)) from exc
+        raise RunPodError(str(exc)) from exc
 
     status = _validate_common_result_identity(
         result_payload,
@@ -300,11 +300,11 @@ def authenticate_runpod_volume_result(
     _validate_result_schema(result_payload)
     if status == "pass":
         if evidence.process_exit_code != 0:
-            raise RunPodV2Error("authenticated pass result disagrees with signed nonzero process exit code")
+            raise RunPodError("authenticated pass result disagrees with signed nonzero process exit code")
         state = JobState.SUCCEEDED
     else:
         if evidence.process_exit_code == 0:
-            raise RunPodV2Error("authenticated fail result disagrees with signed zero process exit code")
+            raise RunPodError("authenticated fail result disagrees with signed zero process exit code")
         state = JobState.FAILED
 
     frozen_payload = _freeze_json(result_payload)
@@ -328,7 +328,7 @@ def collect_runpod_network_volume_result(
     expected_workload_id: str,
 ) -> AuthenticatedRunPodVolumeResult:
     if not isinstance(client, RunPodNetworkVolumeS3Client):
-        raise RunPodV2Error("RunPod network-volume collector requires the fixed-origin S3 client")
+        raise RunPodError("RunPod network-volume collector requires the fixed-origin S3 client")
     result_bytes = client.get_object(RESULT_OBJECT_KEY)
     completion_bytes = client.get_object(COMPLETION_V3_OBJECT_KEY)
     evidence = client._evidence
