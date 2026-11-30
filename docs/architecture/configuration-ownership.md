@@ -1,9 +1,9 @@
 # Runtime configuration ownership
 
-**Status:** incremental inventory; Sites Worker bindings, Modal Python
-deployment settings, and legacy Gateway parser ownership have executable
-guards. Other Modal Python and legacy Gateway runtime settings remain follow-up
-inventory work.
+**Status:** incremental inventory; Sites Worker bindings, every statically
+named Modal Python environment read, and legacy Gateway parser ownership have
+executable guards. Deployment-resource declarations and dynamic environment
+projections remain separate inventory work.
 
 ## Scope and evidence
 
@@ -23,16 +23,20 @@ credentials, account evidence, or generated secret material. Missing optional
 provider settings make their route unavailable; admission gates require the
 literal string `true` and therefore fail closed when absent or malformed.
 The Modal Python `SETTING_OWNERS` registry in
-`modal/test_configuration_ownership.py` is the test-time authority for the MAP
-fixed-profile/security settings, owner-selected profile/admission settings,
-and selected provider credentials. It records exact relative module paths and
-permits the Kaggle token's two documented readers: adapter route-availability
-construction and the separate isolated-subprocess projection. The ownership
-test rejects unlisted readers and missing owners; the adapter packaging test
-continues to reject MAP/owner-profile direct reads outside their domain owner.
-The credential owner scanner recognizes literal `os.environ.get(...)`,
-`environ.get(...)`, literal environment subscripts, direct `os.getenv(...)`,
-`from os import getenv`, and local aliases of `os.environ` or `os.getenv`.
+`modal/test_configuration_ownership.py` is the test-time authority for every
+statically named runtime environment read: deployment profiles, credentials,
+run-scoped staging/sandbox inputs, and provider-workload inputs. It records
+exact relative module paths and permits the Kaggle token's two documented
+readers: adapter route-availability construction and the separate isolated
+subprocess projection. The ownership test rejects unlisted names, duplicate
+or misplaced readers, and missing owners; the adapter packaging test
+continues to reject protected configuration reads outside their domain owner.
+The scanner recognizes literal `get`, `pop`, and `setdefault` calls on
+`os.environ` aliases, literal environment subscripts, membership checks,
+`os.getenv(...)`, `from os import getenv/environ`, and aliases of `os` or
+`os.environ`. This static check does not claim data-flow coverage for
+dynamically computed keys or `os.environ.items()` allowlist projections; those
+boundaries are documented separately below.
 The MAP profile and security settings belong to
 `modal/map_training_configuration.py`; owner-selected profile settings belong
 to `modal/custom_training_plan.py`. `MAP_IMAGE_SOURCE_SHA` remains a distinct
@@ -193,11 +197,10 @@ projected into a bounded workload environment by the execution path.
 
 ## Remaining inventory work
 
-- **Modal Python adapter:** the credential stages, MAP/owner-selected
-  profile-setting ownership, owner-selected stage/GPU sandbox projections,
-  fixed Modal CPU workload projection, and current Kaggle/ZeroGPU workload
-  environments are inventoried above. Continue verifying integration and
-  deployment-manifest ownership without inferring hosted credential state.
+- **Modal Python adapter:** every statically named environment read is guarded
+  by the `SETTING_OWNERS` registry. Continue inventorying Modal Secret/Volume/
+  Dict declarations, values projected through dynamic allowlists, and their
+  deployment ownership without inferring hosted credential state.
 - **Legacy Gateway:** `Settings.from_env()` in `gateway/gpu_gateway/config.py`
   is the single parser for its deployment settings. The workload source is
   owned by `WorkloadRegistrySource`/`workload_registry_source()` in the same

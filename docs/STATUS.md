@@ -4,7 +4,7 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. The latest implementation/test commit is
-  `ce9f7b8929fd0cc80558421795d0a40af958b931` (A134). Recent batches generate
+  `0455c679c2bbacfdbaa6b49674946f523035511e` (A135). Recent batches generate
   package policy resources from normative policy files (A119), normalize SPDX
   metadata (A120), consolidate host Docker environment construction (A121),
   remove an unreferenced Tiny-LM copy (A122), share CPU-container hardening
@@ -13,8 +13,9 @@
   objects (A126), share strict decimal-string parsing between plans and
   lifecycle receipts (A127), consolidate provider timestamp error mapping
   (A128), and partition capacity-event, provider-account lease, PostgreSQL
-  role, OAuth, local-admission, and worker-recovery test contracts (A129-A134).
-  All nine exact-head checks pass at A134,
+  role, OAuth, local-admission, and worker-recovery test contracts (A129-A134),
+  and guard all statically named Modal environment readers (A135). All nine
+  exact-head checks pass at A135,
   including Python 3.11–3.13, Sites Worker/D1, Gateway API, Gateway PostgreSQL,
   Project bridge, and trusted-container jobs. GitHub reports
   `REVIEW_REQUIRED`, with no submitted reviews or review requests. The existing
@@ -88,7 +89,11 @@
   head jobs pass at each recorded candidate. A134 preserves all seven worker
   recovery test functions and passes its targeted local selection (8 cases).
   At exact head `ce9f7b8`, all nine jobs pass: CI `46352535336`, Project bridge
-  `46352535268`, and Gateway contracts `46352535394`.
+  `46352535268`, and Gateway contracts `46352535394`. A135 makes the Modal
+  environment owner registry exhaustive for supported static access forms;
+  its focused five-suite selection passes locally (28 tests), and all nine
+  exact-head checks pass at `0455c67` (CI `46353807216`, Project bridge
+  `46353807287`, provider/Gateway contracts `46353807324`).
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no

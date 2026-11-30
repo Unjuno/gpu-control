@@ -129,6 +129,31 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A135: guard all statically named Modal environment reads
+
+**Finding:** the Modal owner test covered only selected deployment and
+credential settings. Run-scoped staging/sandbox inputs and Kaggle/Hugging Face
+workload settings could gain new direct readers without appearing in the owner
+map.
+
+**Change:** expanded `SETTING_OWNERS` to all statically named environment reads
+found in Modal runtime Python modules, including per-run and provider-workload
+inputs. The AST scanner reports literal keys independently of the owner map,
+so a new key fails the exact observed-versus-declared comparison. The Kaggle
+credential's two intentional readers remain explicit. Dynamic keys and
+`os.environ.items()` allowlist projections remain distinct documented
+boundaries (ADR 0058).
+
+**Validation:** the focused Modal ownership, adapter packaging, owner-training,
+sandbox, and environment suites pass locally (28 tests). The first exact-head
+run exposed filesystem traversal-order dependence; the follow-up canonicalized
+both observed and declared reader paths. A later scanner follow-up added
+coverage for imported/assigned OS aliases, `pop`, `setdefault`, and membership
+checks. All nine exact-head jobs pass at `0455c679c2bbacfdbaa6b49674946f523035511e`
+(CI `46353807216`, Project bridge `46353807287`, provider/Gateway contracts
+`46353807324`). No runtime behavior, provider state, credentials, admission,
+budget, deployment, or experiment changed.
+
 # 2026-11-30 — A123: share the repository-owned CPU container hardening policy
 
 **Finding:** the Legacy Gateway and Project CI lanes carried identical

@@ -225,6 +225,13 @@ acceptance.
 - **A134 — Partition worker recovery tests by lifecycle contract:** implemented.
   Result/cleanup, worker fencing, and timeout/cancellation now have separate
   suites; the shared plan builder is imported directly, and all suites run in CI.
+- **A135 — Give every literal Modal runtime environment read an owner:**
+  implemented in the Modal configuration test contract. The owner map covers
+  deployment profile, credential, run-scoped, and provider-workload reads; the
+  scanner reports previously unregistered literal keys across `get`, `getenv`,
+  `pop`, `setdefault`, subscripts, membership checks, and imported/assigned OS
+  aliases. Dynamic projections remain separately documented rather than folded
+  into the literal-reader contract.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot
