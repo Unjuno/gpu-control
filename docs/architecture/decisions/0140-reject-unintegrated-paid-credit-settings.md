@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted in PR #72; exact-head CI pending.
+Implemented at source `2d7d09c4`; exact-head CI passes. PR #72 remains open
+and unmerged.
 
 ## Context
 
@@ -43,4 +44,5 @@ runtime support.
 
 Focused configuration, key parsing, PAID, and CREDIT suites pass locally.
 The full Gateway suite, package-boundary tests, compileall, and
-`git diff --check` pass locally. Exact-head CI remains pending.
+`git diff --check` pass locally. Exact-head CI passes: Gateway
+`46525403403`, Project bridge `46525403416`, and CI `46525403494`.

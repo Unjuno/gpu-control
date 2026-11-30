@@ -9240,5 +9240,7 @@ clearly documented as non-production integration pieces.
 
 Validation: focused configuration/key/PAID/CREDIT suites pass (78 tests); full
 Gateway tests, package-boundary tests, compileall, and `git diff --check` pass.
-Exact-head CI is pending. No provider calls, credentials, budgets, admission,
-deployments, or experiment state changed. See ADR 0140.
+Source `10cfc59a` and documentation `2d7d09c4` are pushed to PR #72; exact-head
+CI passes (Gateway `46525403403`, Project bridge `46525403416`, CI
+`46525403494`). No provider calls, credentials, budgets, admission, deployments,
+or experiment state changed. See ADR 0140.

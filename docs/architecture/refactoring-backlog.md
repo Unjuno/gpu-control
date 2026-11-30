@@ -55,9 +55,9 @@ acceptance.
 - **A257 — Reject dormant Gateway PAID/CREDIT authorization settings:** remove
   the unconsumed trust-map fields from `Settings`; fail startup when their
   legacy environment variables are present. Retain the pure PAID/CREDIT
-  verifiers as injected utilities, not runtime capabilities. Focused suites
-  pass (78 tests); full Gateway and exact-head CI are pending. See ADR 0140 and
-  A257 progress.
+  verifiers as injected utilities, not runtime capabilities. Completed at
+  source `2d7d09c4`; full Gateway, package-boundary, compileall, whitespace,
+  and exact-head CI pass. See ADR 0140 and A257 progress.
 
 - **A256 — Put Gateway worker cryptographic keys in one worker-only file:**
   keep Ed25519 private keys and the RunPod account-scope HMAC key in
