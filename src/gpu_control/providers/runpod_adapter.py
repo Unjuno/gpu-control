@@ -162,6 +162,24 @@ class RunPodAdapter:
         except (RunPodError, ValueError) as exc:
             raise RunPodAdapterError(str(exc)) from exc
 
+    def _validate_pod_with_pricing(
+        self,
+        plan: ApprovedExecutionPlan,
+        pod: dict[str, object],
+        *,
+        expected_network_volume: RunPodNetworkVolumeEvidence | None = None,
+    ) -> str:
+        """Validate the normalized client response using the active API contract."""
+
+        return validate_created_pod_with_pricing(
+            plan,
+            self.published_image,
+            self.catalog_pricing,
+            pod,
+            completion=self.completion_launch,
+            expected_network_volume=expected_network_volume,
+        )
+
     def _collect_authenticated_volume_result(self) -> AuthenticatedRunPodVolumeResult:
         if self.result_client is None or self.completion_launch is None or self.expected_workload_id is None:
             raise RunPodAdapterError(
@@ -239,13 +257,8 @@ class RunPodAdapter:
                 now_utc=self.clock(),
             )
             candidate = self.client.get_pod(candidate_id)
-            validated_id = validate_created_pod_with_pricing(
-                plan,
-                self.published_image,
-                self.catalog_pricing,
-                candidate,
-                completion=self.completion_launch,
-                expected_network_volume=self.network_volume,
+            validated_id = self._validate_pod_with_pricing(
+                plan, candidate, expected_network_volume=self.network_volume
             )
             if validated_id != candidate_id:
                 raise RunPodError("RunPod reconciled Pod id changed during validation")
@@ -291,13 +304,8 @@ class RunPodAdapter:
 
         pod_id = pod.get("id") if isinstance(pod, dict) else None
         try:
-            validated_id = validate_created_pod_with_pricing(
-                plan,
-                self.published_image,
-                self.catalog_pricing,
-                pod,
-                completion=self.completion_launch,
-                expected_network_volume=self.network_volume,
+            validated_id = self._validate_pod_with_pricing(
+                plan, pod, expected_network_volume=self.network_volume
             )
         except RunPodError as validation_error:
             if isinstance(pod_id, str) and pod_id.strip():
@@ -325,12 +333,9 @@ class RunPodAdapter:
                 # after exact durable completion evidence is authenticated below.
                 identity_view = dict(pod)
                 identity_view["status"] = "RUNNING"
-                validate_created_pod_with_pricing(
+                self._validate_pod_with_pricing(
                     self.approved_plan,
-                    self.published_image,
-                    self.catalog_pricing,
                     identity_view,
-                    completion=self.completion_launch,
                     expected_network_volume=self.network_volume,
                 )
                 authenticated = self._collect_authenticated_volume_result()
@@ -340,12 +345,9 @@ class RunPodAdapter:
                     f"{authenticated.completion_evidence.result_sha256}"
                 )
             else:
-                validate_created_pod_with_pricing(
+                self._validate_pod_with_pricing(
                     self.approved_plan,
-                    self.published_image,
-                    self.catalog_pricing,
                     pod,
-                    completion=self.completion_launch,
                     expected_network_volume=self.network_volume,
                 )
                 state = translate_runpod_status(pod)

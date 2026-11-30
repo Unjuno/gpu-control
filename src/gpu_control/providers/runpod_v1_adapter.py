@@ -10,6 +10,7 @@ from .runpod_adapter import RunPodAdapter, RunPodAdapterError
 from .runpod_current_pricing import RunPodCurrentPricingEvidence
 from .runpod_occupancy import RunPodAccountOccupancyEvidence, build_account_occupancy_evidence
 from .runpod_pricing import validate_created_pod_with_pricing
+from .runpod_network_volume import RunPodNetworkVolumeEvidence
 from .runpod_reconciliation import RunPodPodInventoryEvidence, build_pod_inventory_evidence
 from .runpod_v1 import RunPodV1HttpClient, build_create_pod_payload_v1
 from .runpod_live_gate import require_runpod_live_allocation_enabled
@@ -87,7 +88,7 @@ class RunPodV1Adapter(RunPodAdapter):
             if self.catalog_pricing != self.current_pricing.to_catalog_evidence():
                 raise RunPodError("legacy pricing view does not exactly match current RunPod pricing evidence")
         except (RunPodError, ValueError) as exc:
-            raise RunPodV1AdapterError(str(exc)) from exc
+            raise RunPodError(str(exc)) from exc
 
     def _require_plan_identity(self, plan: ApprovedExecutionPlan, *, now_utc: datetime | None = None) -> None:
         super()._require_plan_identity(plan, now_utc=now_utc)
@@ -99,6 +100,39 @@ class RunPodV1Adapter(RunPodAdapter):
                 network_volume=self.network_volume,
                 now_utc=self.clock() if now_utc is None else now_utc,
             )
+        except (RunPodError, ValueError) as exc:
+            raise RunPodV1AdapterError(str(exc)) from exc
+
+    def _validate_pod_with_pricing(
+        self,
+        plan: ApprovedExecutionPlan,
+        pod: dict[str, object],
+        *,
+        expected_network_volume: RunPodNetworkVolumeEvidence | None = None,
+    ) -> str:
+        """Validate the normalized v1 Pod shape and its trusted volume binding."""
+
+        try:
+            pod_id = validate_created_pod_with_pricing(
+                plan,
+                self.published_image,
+                self.catalog_pricing,
+                pod,
+                completion=self.completion_launch,
+            )
+            if expected_network_volume is not None:
+                expected_network_volume.validate_shape()
+                if pod.get("cloud") != "SECURE":
+                    raise RunPodError("RunPod Network Volume result transport requires SECURE cloud")
+                if pod.get("dataCenterId") != expected_network_volume.data_center_id:
+                    raise RunPodError("RunPod Pod datacenter does not match the trusted network volume")
+                if pod.get("networkVolumeId") != expected_network_volume.network_volume_id:
+                    raise RunPodError("RunPod Pod network volume id does not match trusted evidence")
+                if pod.get("networkVolumeDataCenterId") != expected_network_volume.data_center_id:
+                    raise RunPodError("RunPod Pod network volume data center does not match trusted evidence")
+                if pod.get("volumeMountPath") != expected_network_volume.mount_path:
+                    raise RunPodError("RunPod Pod network volume mount path does not match trusted evidence")
+            return pod_id
         except (RunPodError, ValueError) as exc:
             raise RunPodV1AdapterError(str(exc)) from exc
 
@@ -133,12 +167,8 @@ class RunPodV1Adapter(RunPodAdapter):
 
         pod_id = pod.get("id") if isinstance(pod, dict) else None
         try:
-            validated_id = validate_created_pod_with_pricing(
-                plan,
-                self.published_image,
-                self.catalog_pricing,
-                pod,
-                completion=self.completion_launch,
+            validated_id = self._validate_pod_with_pricing(
+                plan, pod, expected_network_volume=self.network_volume
             )
         except RunPodError as validation_error:
             if isinstance(pod_id, str) and pod_id.strip():
