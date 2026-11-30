@@ -130,6 +130,11 @@ acceptance.
   builder now receive the same cycle-checked static ESM graph; dynamic imports,
   CommonJS/classic loaders, external imports, unresolved imports and cycles are
   rejected with focused regression coverage.
+- **A112 — Give the baked MAP image source identity one parser:** implemented.
+  `map_training_configuration.py` now owns canonical validation of
+  `MAP_IMAGE_SOURCE_SHA`, including the build-baked value. The app compares that
+  checked identity with its source-bound plan, and the Modal AST contract guards
+  against a duplicate direct reader.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

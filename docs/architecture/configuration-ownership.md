@@ -30,10 +30,11 @@ consume this registry: one requires every declared setting to have exactly one
 reader, while the other rejects direct adapter reads outside the domain owner.
 The MAP profile and security settings belong to
 `modal/map_training_configuration.py`; owner-selected profile settings belong
-to `modal/custom_training_plan.py`. `MAP_IMAGE_SOURCE_SHA` is a separate
-build-time image value: `workloads/map-training/Dockerfile` embeds it from the
-immutable build argument, and `modal/map_training_app.py` checks that baked
-identity at execution. It is not a duplicate deployment-setting parser.
+to `modal/custom_training_plan.py`. `MAP_IMAGE_SOURCE_SHA` remains a distinct
+build-time image identity: `workloads/map-training/Dockerfile` embeds it from
+the immutable build argument, and `modal/map_training_configuration.py` owns
+its canonical parsing before `modal/map_training_app.py` compares it with the
+authorized plan source. It is not a deployment-time setting.
 
 ## Modal provider credential boundaries
 

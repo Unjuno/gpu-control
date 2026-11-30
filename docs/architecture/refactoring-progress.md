@@ -5,6 +5,24 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A112: give the baked MAP image source identity one parser
+
+**Finding:** `map_training_app.py` directly read and compared the Docker-baked
+`MAP_IMAGE_SOURCE_SHA`, while the MAP training profile and control-plane
+identity already flowed through `map_training_configuration.py`. This left one
+MAP runtime value outside the configuration ownership guard.
+
+**Change:** added a fail-closed canonical source-SHA reader to
+`map_training_configuration.py`, routed the app check through it, and extended
+the shared Modal AST owner map. Added coverage for valid, missing, malformed,
+and noncanonical values. Updated the configuration inventory and ADR 0037; the
+Docker build argument and runtime equality check remain unchanged.
+
+**Validation:** the exact Modal CI selection passes locally (27 tests),
+including the single-reader AST contract and MAP profile failure cases. Exact-
+head CI is pending. No hosted configuration, provider API, credentials,
+admission, budget, deployment, or experiment was touched.
+
 # 2026-11-30 — A111: make Worker module discovery enforce graph integrity
 
 **Finding:** the architecture check had its own cycle-detection traversal, but

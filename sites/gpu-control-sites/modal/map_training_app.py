@@ -1,10 +1,9 @@
 """Private Modal entry point for the reviewed MAP training image."""
 import json
-import os
 from pathlib import Path
 
 import modal
-from map_training_configuration import map_training_profile_settings
+from map_training_configuration import map_image_source_sha, map_training_profile_settings
 
 _PROFILE = map_training_profile_settings()
 SOURCE_SHA = _PROFILE["source_sha"]
@@ -38,7 +37,7 @@ def train_map(plan: dict) -> dict:
         from map_training_job import run_map_training
         from model_as_a_paper.training import train
 
-        if os.environ.get("MAP_IMAGE_SOURCE_SHA") != SOURCE_SHA:
+        if map_image_source_sha() != SOURCE_SHA:
             raise ValueError("training_image_revision_mismatch")
         if plan["runtime_seconds"] != RUNTIME_LIMIT:
             raise ValueError("training_runtime_mismatch")

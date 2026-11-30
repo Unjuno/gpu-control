@@ -6,7 +6,7 @@ import pytest
 
 from map_training_backend import MapTrainingBackend, dispatch_training_tool
 from map_training_configuration import (map_training_admission_enabled, map_training_control_plane_sha,
-                                        map_training_profile_settings)
+                                        map_image_source_sha, map_training_profile_settings)
 
 
 class Store(dict):
@@ -280,3 +280,11 @@ def test_map_control_plane_and_admission_configuration_fail_closed():
     for value in (None, "", "A" * 40, "f" * 39, "f" * 41, 123):
         assert map_training_control_plane_sha({"MAP_TRAINING_CONTROL_PLANE_SHA": value}) == ""
     assert map_training_control_plane_sha({}) == ""
+
+
+def test_map_image_source_revision_is_canonical_and_fail_closed():
+    source_sha = "a" * 40
+    assert map_image_source_sha({"MAP_IMAGE_SOURCE_SHA": source_sha}) == source_sha
+    for value in ("", "A" * 40, "g" * 40, "a" * 39, "a" * 41, None):
+        assert map_image_source_sha({"MAP_IMAGE_SOURCE_SHA": value}) == ""
+    assert map_image_source_sha({}) == ""

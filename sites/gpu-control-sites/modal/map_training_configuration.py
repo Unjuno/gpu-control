@@ -51,3 +51,10 @@ def map_training_control_plane_sha(environ=None):
     environ = os.environ if environ is None else environ
     value = environ.get("MAP_TRAINING_CONTROL_PLANE_SHA", "")
     return value if isinstance(value, str) and _CONTROL_PLANE_SHA.fullmatch(value) else ""
+
+
+def map_image_source_sha(environ=None):
+    """Read the immutable source identity baked into the MAP image."""
+    environ = os.environ if environ is None else environ
+    value = environ.get("MAP_IMAGE_SOURCE_SHA", "")
+    return value if isinstance(value, str) and _CONTROL_PLANE_SHA.fullmatch(value) else ""

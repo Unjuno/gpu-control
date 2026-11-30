@@ -45,10 +45,11 @@ conversations a reliable front end for external compute.
   owner's current GitHub identity and repository IDs before source discovery
   or read-token issuance.
 - [ADR 0026](decisions/0026-python-provider-contract-error-owner.md) through
-  [ADR 0036](decisions/0036-static-worker-graph-integrity.md): Python provider
+  [ADR 0037](decisions/0037-map-image-source-identity-owner.md): Python provider
   contract ownership, Gateway boundaries, canonical codecs, the current
   release-status versus architecture-history documentation boundary, shared
-  direct RunPod REST transport, and static Worker graph integrity.
+  direct RunPod REST transport, static Worker graph integrity, and MAP image
+  source identity ownership.
 - [Colab provider specification](google-colab-provider.md): OAuth, runtime,
   idempotency, quota, artifact and cleanup contracts for the integration.
 - [Google Colab CLI guide](../GOOGLE_COLAB_CLI.md): what the official CLI can

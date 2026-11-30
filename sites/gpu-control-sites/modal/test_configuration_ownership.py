@@ -5,6 +5,7 @@ from pathlib import Path
 
 MODAL_ROOT = Path(__file__).parent
 SETTING_OWNERS = {
+    "MAP_IMAGE_SOURCE_SHA": "map_training_configuration.py",
     "MAP_TRAINING_SOURCE_SHA": "map_training_configuration.py",
     "MAP_TRAINING_MODAL_IMAGE_ID": "map_training_configuration.py",
     "MAP_TRAINING_IMAGE_DIGEST": "map_training_configuration.py",
