@@ -29,6 +29,12 @@ from .settings import ProviderSettings
 _KERNEL_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_-]{0,49})/([a-z0-9][a-z0-9-]{0,49})$")
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _PROVIDER_STARTUP_GRACE_SECONDS = 15 * 60
+KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS = frozenset({
+    "PATH", "TMPDIR", "LANG", "LC_ALL", "TZ",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE",
+    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
+    "http_proxy", "https_proxy", "no_proxy",
+})
 
 
 class KaggleQuotaError(RuntimeError):
@@ -49,13 +55,10 @@ def _default_runner(argv: tuple[str, ...]) -> KaggleCommandResult:
     token = os.environ.get("KAGGLE_API_TOKEN", "")
     if not token or token != token.strip() or any(character.isspace() for character in token):
         raise RuntimeError("Kaggle worker token is not configured")
-    allowed = {
-        "PATH", "TMPDIR", "LANG", "LC_ALL", "TZ",
-        "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE",
-        "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
-        "http_proxy", "https_proxy", "no_proxy",
+    environment = {
+        key: value for key, value in os.environ.items()
+        if key in KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS
     }
-    environment = {key: value for key, value in os.environ.items() if key in allowed}
     environment["KAGGLE_API_TOKEN"] = token
     # Kaggle also supports the legacy ~/.kaggle/kaggle.json credential.  Give
     # every invocation a fresh empty HOME so a host or service-account file can

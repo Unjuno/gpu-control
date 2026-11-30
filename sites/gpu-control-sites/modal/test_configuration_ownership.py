@@ -53,8 +53,21 @@ SETTING_OWNERS = {
     "GPU_CONTROL_HF_ARTIFACT_REPO": "provider_runtime/workloads/orbitune-zero-gpu-eval/app.py",
     "HF_READ_TOKEN": "provider_runtime/workloads/orbitune-zero-gpu-eval/app.py",
     "GPU_CONTROL_OUTPUT_DIR": "provider_runtime/workloads/orbitune-kaggle-100/train.py",
-    # The wheel downloader explicitly constructs its child PATH from this host value.
-    "PATH": "custom_training_dependencies.py",
+    # Explicit inherited environment for the Kaggle CLI child process.
+    "PATH": ("custom_training_dependencies.py", "provider_runtime/kaggle_backend.py"),
+    "TMPDIR": "provider_runtime/kaggle_backend.py",
+    "LANG": "provider_runtime/kaggle_backend.py",
+    "LC_ALL": "provider_runtime/kaggle_backend.py",
+    "TZ": "provider_runtime/kaggle_backend.py",
+    "SSL_CERT_FILE": "provider_runtime/kaggle_backend.py",
+    "SSL_CERT_DIR": "provider_runtime/kaggle_backend.py",
+    "REQUESTS_CA_BUNDLE": "provider_runtime/kaggle_backend.py",
+    "HTTP_PROXY": "provider_runtime/kaggle_backend.py",
+    "HTTPS_PROXY": "provider_runtime/kaggle_backend.py",
+    "NO_PROXY": "provider_runtime/kaggle_backend.py",
+    "http_proxy": "provider_runtime/kaggle_backend.py",
+    "https_proxy": "provider_runtime/kaggle_backend.py",
+    "no_proxy": "provider_runtime/kaggle_backend.py",
 }
 
 
@@ -93,6 +106,25 @@ def _environment_reads(path):
         if isinstance(target, (ast.Tuple, ast.List)):
             return set().union(*(names(item) for item in target.elts))
         return set()
+
+    def string_collection(value):
+        if (isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and
+                value.func.id in {"set", "frozenset"} and len(value.args) == 1):
+            value = value.args[0]
+        if isinstance(value, (ast.Set, ast.Tuple, ast.List)):
+            return {
+                item.value for item in value.elts
+                if isinstance(item, ast.Constant) and isinstance(item.value, str)
+            }
+        return set()
+
+    constant_collections = {}
+    for assignment in assignments:
+        values = string_collection(assignment.value)
+        if values:
+            for target in targets(assignment):
+                for name in names(target):
+                    constant_collections[name] = values
 
     changed = True
     while changed:
@@ -158,6 +190,35 @@ def _environment_reads(path):
             )
             if isinstance(left, ast.Constant) and isinstance(left.value, str) and right_is_environment:
                 reads.add(left.value)
+        if isinstance(node, ast.DictComp) and len(node.generators) == 1:
+            generator = node.generators[0]
+            if not (isinstance(generator.target, (ast.Tuple, ast.List)) and
+                    len(generator.target.elts) == 2 and
+                    isinstance(generator.target.elts[0], ast.Name)):
+                continue
+            key_name = generator.target.elts[0].id
+            source = generator.iter
+            reads_environment_items = (
+                isinstance(source, ast.Call) and isinstance(source.func, ast.Attribute) and
+                source.func.attr == "items" and not source.args and
+                isinstance(source.func.value, ast.Attribute) and
+                source.func.value.attr == "environ" and
+                isinstance(source.func.value.value, ast.Name) and
+                source.func.value.value.id in os_names
+            ) or (
+                isinstance(source, ast.Call) and isinstance(source.func, ast.Attribute) and
+                source.func.attr == "items" and not source.args and
+                isinstance(source.func.value, ast.Name) and source.func.value.id in environ_names
+            )
+            if not reads_environment_items:
+                continue
+            for condition in generator.ifs:
+                if (isinstance(condition, ast.Compare) and len(condition.ops) == 1 and
+                        isinstance(condition.ops[0], ast.In) and
+                        isinstance(condition.left, ast.Name) and condition.left.id == key_name and
+                        len(condition.comparators) == 1 and
+                        isinstance(condition.comparators[0], ast.Name)):
+                    reads.update(constant_collections.get(condition.comparators[0].id, ()))
     return reads
 
 
@@ -223,6 +284,8 @@ def test_environment_read_scanner_covers_direct_and_aliased_access_forms(tmp_pat
         "from os import environ as process_environment\n"
         "from os import getenv as read_env\n"
         "unknown = os.environ.get('UNREGISTERED_RUNTIME_SETTING')\n"
+        "allowed = frozenset({'TMPDIR', 'PATH'})\n"
+        "child = {key: value for key, value in process_environment.items() if key in allowed}\n"
         "removed = process_environment.pop('HF_READ_TOKEN')\n"
         "present = 'UNREGISTERED_MEMBERSHIP_SETTING' in operating_system.environ\n"
         "direct = operating_system.getenv('MAP_IMAGE_SOURCE_SHA')\n"
@@ -239,6 +302,7 @@ def test_environment_read_scanner_covers_direct_and_aliased_access_forms(tmp_pat
 
     assert _environment_reads(source) == {
         "UNREGISTERED_RUNTIME_SETTING", "UNREGISTERED_MEMBERSHIP_SETTING", "MAP_IMAGE_SOURCE_SHA",
+        "TMPDIR", "PATH",
         "KAGGLE_API_TOKEN", "HF_READ_TOKEN", "HF_SPACE_READ_TOKEN", "RUNPOD_API_KEY",
         "PROVIDER_ADAPTER_KEY_ID",
     }

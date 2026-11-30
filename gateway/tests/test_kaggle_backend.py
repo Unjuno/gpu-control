@@ -11,7 +11,8 @@ import pytest
 from gpu_gateway.config import Settings
 from gpu_gateway import kaggle_backend
 from gpu_gateway.kaggle_backend import (
-    KaggleBackend, KaggleCommandResult, KaggleQuotaError, _remaining_gpu_seconds,
+    KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS, KaggleBackend, KaggleCommandResult,
+    KaggleQuotaError, _remaining_gpu_seconds,
 )
 from gpu_gateway.orbitune_workload import staged_bundle_digest
 
@@ -101,6 +102,9 @@ def test_default_runner_passes_only_kaggle_and_process_environment(monkeypatch):
         captured.update(kwargs)
         return SimpleNamespace(returncode=0, stdout="{}", stderr="")
 
+    for key in KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS:
+        monkeypatch.delenv(key, raising=False)
+        monkeypatch.setenv(key, f"allowed-{key.lower()}")
     monkeypatch.setenv("KAGGLE_API_TOKEN", "kaggle-token")
     monkeypatch.setenv("HF_ARTIFACT_WRITE_TOKEN", "hub-write-token")
     monkeypatch.setenv("HF_SPACE_READ_TOKEN", "hub-read-token")
@@ -116,6 +120,10 @@ def test_default_runner_passes_only_kaggle_and_process_environment(monkeypatch):
     assert captured["env"]["KAGGLE_API_TOKEN"] == "kaggle-token"
     assert captured["env"]["HOME"] != str(Path.home())
     assert not Path(captured["env"]["HOME"]).exists()
+    assert set(captured["env"]) == KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS | {"KAGGLE_API_TOKEN", "HOME"}
+    assert "KAGGLE_API_TOKEN" not in KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS
+    for key in KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS:
+        assert captured["env"][key] == f"allowed-{key.lower()}"
     for key in ("HF_ARTIFACT_WRITE_TOKEN", "HF_SPACE_READ_TOKEN", "RUNPOD_API_KEY", "MODAL_TOKEN_SECRET",
                 "GATEWAY_DATABASE_URL", "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64"):
         assert key not in captured["env"]
