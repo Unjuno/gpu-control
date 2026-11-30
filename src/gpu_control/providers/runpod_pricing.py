@@ -98,7 +98,7 @@ class RunPodCatalogPricingEvidence:
 
     def validate_fresh(self, *, now_utc: datetime) -> None:
         self.validate_shape()
-        now = _parse_utc(_format_utc(now_utc), "now_utc")
+        now = _parse_utc(format_utc(now_utc, "verified_at_utc"), "now_utc")
         valid_until = _parse_utc(self.valid_until_utc, "valid_until_utc")
         if now >= valid_until:
             raise RunPodV2Error("RunPod catalog pricing evidence expired before provider submission")
@@ -112,10 +112,6 @@ def _parse_utc(value: str, field: str) -> datetime:
         whitespace_message=None,
         invalid_message="{field} must be an ISO 8601 timestamp",
     )
-
-
-def _format_utc(value: datetime) -> str:
-    return format_utc(value, "verified_at_utc")
 
 
 def _require_mapping(value: object, field: str) -> Mapping[str, Any]:
@@ -182,8 +178,11 @@ def build_catalog_pricing_evidence(
     ):
         raise RunPodV2Error("RunPod GPU has no HIGH-availability data center")
 
-    verified_at = _format_utc(verified_at_utc)
-    valid_until = _format_utc(verified_at_utc + timedelta(seconds=validity_seconds))
+    verified_at = format_utc(verified_at_utc, "verified_at_utc")
+    valid_until = format_utc(
+        verified_at_utc + timedelta(seconds=validity_seconds),
+        "verified_at_utc",
+    )
     normalized = {
         "gpu_profile": request.gpu_profile,
         "gpu_type_id": gpu_type_id,
