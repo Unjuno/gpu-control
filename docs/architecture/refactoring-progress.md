@@ -8244,6 +8244,28 @@ exact-head checks pass: CI `46436150930`, provider/Gateway contracts
 no major issues. No provider, credential, deployment, budget, admission, or
 experiment was used.
 
+# 2026-11-30 — A206: give Modal Git commit SHA syntax one owner
+
+Moved repeated lowercase 40-hex Git commit checks into
+`provider_runtime.git_commit.is_git_commit_sha`. The Modal control endpoint,
+MAP and owner-selected training path, Kaggle/Hugging Face runtime, and canary
+now share this syntax owner while retaining their provider-specific errors and
+independent authorization, registry membership, and checkout-integrity checks.
+The MAP training image explicitly packages the helper with
+`map_training_configuration`. The generated cross-runtime artifact contract
+and isolated ZeroGPU payload retain their own required representations. ADR
+0091 records these boundaries.
+
+Validation: the focused Modal test selection covering training plan/fetch/
+staging, canary, provider runtime, adapter core and packaging passes; the full
+Sites suite passes 295/295; Worker architecture is acyclic across 105 modules;
+Worker build, artifact validation, Python compilation and `git diff --check`
+pass. The entire Modal Python test directory could not be collected locally
+because the Modal SDK is not installed (`test_map_training_backend.py` imports
+it). Source `6b7e7bebe65ed5e65c4e584b0504f3bde4512397` is pushed to PR #72.
+Exact-head CI and Codex review are pending. No provider, credential,
+deployment, budget, admission, or experiment was used.
+
 ## 2026-12-04 — PR #78 review follow-up: normalize adapter observations
 
 **Finding:** the Gateway worker consumes the shared Sites provider runtime, but
