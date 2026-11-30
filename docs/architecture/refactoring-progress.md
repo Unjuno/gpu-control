@@ -1,3 +1,18 @@
+# 2026-12-01 — A230: guard computed Modal environment reads
+
+Added `_computed_environment_reader_functions()` to the Modal configuration
+ownership contracts. It identifies nonliteral subscripts and `get`/`pop`/
+`setdefault` calls on an `environ` function parameter and asserts that the only
+readers are the MAP and owner-selected profile projection/parsing functions.
+A scanner test distinguishes computed environment reads from literal keys and
+unrelated mappings. Updated the configuration ownership inventory with the
+remaining deployment-resource gap. No runtime code or secret value changed.
+
+Validation: the focused Modal configuration contract test passes (including
+the new ownership and scanner cases); the full Modal provider/training CI
+selection passes on Python 3.12; `git diff --check` passes. Exact-head GitHub
+checks are pending the push for this batch. See ADR 0113.
+
 # 2026-12-01 — A226: split Python architecture guards by contract
 
 The 835-line `tests/test_package_boundaries.py` mixed four independently

@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A230 — Guard computed Modal environment reads:** a narrow AST check now
+  confines nonliteral reads through an `environ` parameter to the MAP and
+  owner-selected profile owners. Profile projection outputs remain checked
+  against the static owner registry. Modal configuration contract suite passes;
+  this closes the dynamic-read gap for these sources, while deployment resource
+  declarations remain open. See ADR 0113 and the progress ledger.
+
 - **A229 — Record the live review-stack topology:** `docs/STATUS.md` now
   distinguishes the sequential PR #74–#80 stack from parallel PR #72/#81 and
   PR #82, and states which candidates do not include one another. GitHub state

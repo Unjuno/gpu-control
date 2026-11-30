@@ -1,9 +1,9 @@
 # Runtime configuration ownership
 
-**Status:** incremental inventory; Sites Worker bindings, every statically
-named Modal Python environment read, and legacy Gateway parser ownership have
-executable guards. Deployment-resource declarations and dynamic environment
-projections remain separate inventory work.
+**Status:** incremental inventory; Sites Worker settings, statically named
+Modal Python environment reads, approved computed-key profile projections,
+and legacy Gateway parser ownership have executable guards.
+Deployment-resource declarations remain separate inventory work.
 
 ## Scope and evidence
 
@@ -35,8 +35,12 @@ The scanner recognizes literal `get`, `pop`, and `setdefault` calls on
 `os.environ` aliases, literal environment subscripts, membership checks,
 `os.getenv(...)`, `from os import getenv/environ`, aliases of `os` or
 `os.environ`, and literal key sets that filter `os.environ.items()` into a
-child-process dictionary. It does not claim data-flow coverage for dynamically
-computed keys or arbitrary copies of the environment.
+child-process dictionary. It does not claim data-flow coverage for arbitrary
+copies of the environment. A separate AST guard confines dynamic reads through
+the `environ` parameter to the MAP and owner-selected profile projection and
+parsing functions. Their output key sets are checked against `SETTING_OWNERS`
+and exact profile tests; adding a dynamic environment reader requires changing
+the explicit owner map and its tests.
 The MAP profile and security settings belong to
 `modal/map_training_configuration.py`; owner-selected profile settings belong
 to `modal/custom_training_plan.py`. `MAP_IMAGE_SOURCE_SHA` remains a distinct
@@ -210,11 +214,12 @@ projected into a bounded workload environment by the execution path.
 
 - **Modal Python adapter:** every statically named environment read is guarded
   by the `SETTING_OWNERS` registry. MAP and owner-selected adapter profile
-  projections now come from their domain owners. Adapter HMAC key reads and
-  signed-envelope/replay validation belong to `provider_adapter_auth.py`;
-  the owner-selected wheel-download subprocess now receives a fixed exact
-  environment. Remaining work covers dynamic allowlist projections, Modal
-  Secret/Volume/Dict declarations, and deployment ownership without inferring
+  projections now come from their domain owners, and computed reads through
+  the `environ` parameter are confined to those profile owner functions.
+  Adapter HMAC key reads and signed-envelope/replay validation belong to
+  `provider_adapter_auth.py`; the owner-selected wheel-download subprocess now
+  receives a fixed exact environment. Remaining work covers Modal
+  Secret/Volume/Dict declarations and deployment ownership without inferring
   hosted credential state.
 - **Legacy Gateway:** `Settings.from_env()` in `gateway/gpu_gateway/config.py`
   is the single parser for its deployment settings. The workload source is

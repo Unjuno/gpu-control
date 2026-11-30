@@ -222,6 +222,36 @@ def _environment_reads(path):
     return reads
 
 
+def _computed_environment_reader_functions(path):
+    """Return functions that read a mapping parameter with a computed key."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    readers = set()
+    for function in tree.body:
+        if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        environment_parameters = {
+            argument.arg for argument in (
+                *function.args.posonlyargs, *function.args.args, *function.args.kwonlyargs
+            ) if argument.arg == "environ"
+        }
+        if not environment_parameters:
+            continue
+        for node in ast.walk(function):
+            if (isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and
+                    node.value.id in environment_parameters and
+                    not (isinstance(node.slice, ast.Constant) and
+                         isinstance(node.slice.value, str))):
+                readers.add(function.name)
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and
+                    node.func.attr in {"get", "pop", "setdefault"} and
+                    isinstance(node.func.value, ast.Name) and
+                    node.func.value.id in environment_parameters and node.args and
+                    not (isinstance(node.args[0], ast.Constant) and
+                         isinstance(node.args[0].value, str))):
+                readers.add(function.name)
+    return readers
+
+
 def test_all_statically_named_environment_reads_have_declared_owners():
     runtime_modules = sorted(
         path for path in MODAL_ROOT.rglob("*.py")
@@ -238,6 +268,42 @@ def test_all_statically_named_environment_reads_have_declared_owners():
         for setting, readers in SETTING_OWNERS.items()
     }
     assert observed == expected
+
+
+def test_computed_environment_reads_are_limited_to_profile_projections():
+    expected = {
+        "custom_training_plan.py": {
+            "owner_training_adapter_environment",
+            "owner_training_profile_settings",
+        },
+        "map_training_configuration.py": {
+            "map_training_adapter_environment",
+            "map_training_profile_settings",
+        },
+    }
+    observed = {
+        path.relative_to(MODAL_ROOT).as_posix(): _computed_environment_reader_functions(path)
+        for path in MODAL_ROOT.rglob("*.py") if not path.name.startswith("test_")
+    }
+    observed = {path: functions for path, functions in observed.items() if functions}
+    assert observed == expected
+
+
+def test_computed_environment_reader_scanner_ignores_literal_and_unrelated_mappings(tmp_path):
+    source = tmp_path / "computed_environment.py"
+    source.write_text(
+        "def literal(environ):\n"
+        "    return environ['KNOWN_SETTING']\n"
+        "def subscript(environ, key):\n"
+        "    return environ[key]\n"
+        "def getter(environ, name):\n"
+        "    return environ.get(name)\n"
+        "def unrelated(mapping, key):\n"
+        "    return mapping[key]\n",
+        encoding="utf-8",
+    )
+
+    assert _computed_environment_reader_functions(source) == {"subscript", "getter"}
 
 
 def test_adapter_environment_projection_uses_domain_profile_owners():
