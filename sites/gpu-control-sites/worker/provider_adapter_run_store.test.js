@@ -5,7 +5,7 @@ import { createMigratedSitesDatabase } from "../test-support/migrated_sites_data
 
 import { readDelegatedPlan, persistProviderAdapterObservation, publicProviderAdapterResponse } from "./provider_adapter_run_store.js";
 import { WORKLOADS } from "./workload_registry.js";
-import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
+import { PUBLIC_CLEANUP_STATES, PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
 
 const stateContract = JSON.parse(readFileSync(new URL("../contracts/provider-lifecycle-states.json", import.meta.url), "utf8"));
 
@@ -61,14 +61,30 @@ test("provider observation identity and lifecycle states are bound before persis
   const { db, close } = database();
   try {
     assert.deepEqual(PUBLIC_RUN_STATES, stateContract.public_run_states);
+    assert.deepEqual(PUBLIC_CLEANUP_STATES, stateContract.public_cleanup_states);
     for (const state of PUBLIC_RUN_STATES) {
       await persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
         { machine_state: { run_id: "1".repeat(32), state } });
       const stored = await readDelegatedPlan({ DB: db }, "owner-a", "1".repeat(32));
       assert.equal(stored.provider_state, state, state);
     }
+    for (const cleanupState of PUBLIC_CLEANUP_STATES) {
+      await persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
+        { machine_state: { run_id: "1".repeat(32), state: "running", cleanup_state: cleanupState } });
+    }
     await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
       { machine_state: { run_id: "2".repeat(32), state: "running" } }),
+    { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" });
+    await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
+      { machine_state: { run_id: "1".repeat(32), state: "running", cleanup_state: "provider_gone" } }),
+    { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" });
+    await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
+      { machine_state: { run_id: "1".repeat(32), state: "running", result: {
+        run_id: "2".repeat(32), cleanup_state: "confirmed" } } }),
+    { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" });
+    await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
+      { machine_state: { run_id: "1".repeat(32), state: "running", result: {
+        run_id: "1".repeat(32), cleanup_state: "provider_gone" } } }),
     { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" });
     await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
       { machine_state: { run_id: "1".repeat(32), state: "provider_created" } }),

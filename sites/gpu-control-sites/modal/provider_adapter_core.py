@@ -15,7 +15,7 @@ from typing import Any, Mapping
 from workload_registry import WORKLOADS, KAGGLE_WORKLOAD, HF_WORKLOAD, MODAL_GPU_WORKLOAD
 from canonical_json import canonical_json_bytes
 from mcp_result_contract import MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES
-from provider_lifecycle_contract import PROVIDER_OBSERVATION_STATES
+from provider_lifecycle_contract import PUBLIC_CLEANUP_STATES, PROVIDER_OBSERVATION_STATES
 
 _RESULT_STATUSES = frozenset(MCP_RESULT_STATUSES)
 
@@ -382,6 +382,12 @@ class ProviderAdapter:
         if not isinstance(state, str) or state not in PROVIDER_OBSERVATION_STATES:
             raise AdapterError("provider_observation_state_invalid", 502)
         result = observation.result if isinstance(observation.result, dict) else None
+        if result is not None and "run_id" in result and result["run_id"] != arguments["run_id"]:
+            raise AdapterError("provider_result_run_id_invalid", 502)
+        if (result is not None and "cleanup_state" in result and
+                (not isinstance(result["cleanup_state"], str) or
+                 result["cleanup_state"] not in PUBLIC_CLEANUP_STATES)):
+            raise AdapterError("provider_cleanup_state_invalid", 502)
         stalled = (state == "running" and result is not None and
                    result.get("lifecycle_condition") == "provider_deadline_exceeded")
         if state != "running":

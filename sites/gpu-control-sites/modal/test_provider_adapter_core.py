@@ -66,14 +66,15 @@ def test_modal_prepare_validation_matches_shared_cross_runtime_cases():
                 _validate_prepare(arguments)
 
 
-def test_modal_provider_observation_states_match_shared_contract():
+def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity():
     from mcp_result_contract import MCP_RESULT_STATUSES
     from provider_adapter_core import AdapterError
-    from provider_lifecycle_contract import PROVIDER_OBSERVATION_STATES
+    from provider_lifecycle_contract import PUBLIC_CLEANUP_STATES, PROVIDER_OBSERVATION_STATES
 
     contract = json.loads((Path(__file__).parents[1] / "contracts" / "provider-lifecycle-states.json").read_text(encoding="utf-8"))
     assert list(PROVIDER_OBSERVATION_STATES) == contract["provider_observation_states"]
     assert set(PROVIDER_OBSERVATION_STATES).issubset(contract["public_run_states"])
+    assert list(PUBLIC_CLEANUP_STATES) == contract["public_cleanup_states"]
     backend = FakeBackend("kaggle")
     adapter = ProviderAdapter(backend, None)
     for state in PROVIDER_OBSERVATION_STATES:
@@ -83,6 +84,25 @@ def test_modal_provider_observation_states_match_shared_contract():
         })
         assert observed["machine_state"]["state"] == state
         assert observed["status"] in MCP_RESULT_STATUSES
+
+    for cleanup_state in PUBLIC_CLEANUP_STATES:
+        backend.observation = SimpleNamespace(state="running", result={"cleanup_state": cleanup_state})
+        observed = adapter.observe("experiment_status", {
+            "run_id": "a" * 32, "provider_handle": {"provider": "kaggle", "run_id": "a" * 32},
+        })
+        assert observed["machine_state"]["result"]["cleanup_state"] == cleanup_state
+
+    backend.observation = SimpleNamespace(state="running", result={"cleanup_state": "provider_gone"})
+    with pytest.raises(AdapterError, match="provider_cleanup_state_invalid"):
+        adapter.observe("experiment_status", {
+            "run_id": "a" * 32, "provider_handle": {"provider": "kaggle", "run_id": "a" * 32},
+        })
+
+    backend.observation = SimpleNamespace(state="running", result={"run_id": "b" * 32})
+    with pytest.raises(AdapterError, match="provider_result_run_id_invalid"):
+        adapter.observe("experiment_status", {
+            "run_id": "a" * 32, "provider_handle": {"provider": "kaggle", "run_id": "a" * 32},
+        })
 
     backend.observation = SimpleNamespace(state="provider_created", result=None)
     with pytest.raises(AdapterError, match="provider_observation_state_invalid"):

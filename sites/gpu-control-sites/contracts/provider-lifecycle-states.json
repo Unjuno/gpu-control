@@ -10,5 +10,6 @@
     "expired",
     "uncertain"
   ],
-  "provider_observation_states": ["running", "succeeded", "failed", "cancelled"]
+  "provider_observation_states": ["running", "succeeded", "failed", "cancelled"],
+  "public_cleanup_states": ["pending", "confirmed", "unknown", "unconfirmed", "not_required"]
 }

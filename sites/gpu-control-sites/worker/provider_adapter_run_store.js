@@ -1,7 +1,7 @@
 import { canonicalJson } from "./canonical_json.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { GOOGLE_COLAB_WORKLOAD } from "./google_colab_plan.js";
-import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
+import { PUBLIC_CLEANUP_STATES, PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
 
 const DELEGATED_WORKLOADS = [WORKLOADS.kaggle_training.id,
   WORKLOADS.huggingface_evaluation.id, WORKLOADS.modal_gpu_canary.id, GOOGLE_COLAB_WORKLOAD];
@@ -31,6 +31,18 @@ export async function persistProviderAdapterObservation(env, owner, runId, respo
   if (machine.state !== undefined &&
       (typeof machine.state !== "string" || !PUBLIC_RUN_STATES.includes(machine.state) || machine.run_id !== runId)) {
     throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
+  }
+  if (machine.cleanup_state !== undefined &&
+      (typeof machine.cleanup_state !== "string" || !PUBLIC_CLEANUP_STATES.includes(machine.cleanup_state))) {
+    throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
+  }
+  const result = machine.result;
+  if (result && typeof result === "object" && !Array.isArray(result)) {
+    if ((result.run_id !== undefined && result.run_id !== runId) ||
+        (result.cleanup_state !== undefined &&
+          (typeof result.cleanup_state !== "string" || !PUBLIC_CLEANUP_STATES.includes(result.cleanup_state)))) {
+      throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
+    }
   }
   const handleJson = machine.provider_handle === undefined ? null : boundedProviderHandle(machine.provider_handle);
   if (machine.provider_handle !== undefined &&
