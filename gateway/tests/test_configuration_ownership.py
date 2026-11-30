@@ -211,6 +211,38 @@ def test_auth_http_routes_have_one_router_owner():
     assert auth_owner_paths == auth_paths
 
 
+def test_sites_delegation_http_route_has_one_router_owner():
+    app_paths = {
+        decorator.args[0].value
+        for node in ast.walk(ast.parse((GATEWAY_ROOT / "app.py").read_text(encoding="utf-8")))
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        for decorator in node.decorator_list
+        if isinstance(decorator, ast.Call)
+        and isinstance(decorator.func, ast.Attribute)
+        and decorator.func.attr in {"get", "post", "put", "patch", "delete", "api_route"}
+        and decorator.args
+        and isinstance(decorator.args[0], ast.Constant)
+        and isinstance(decorator.args[0].value, str)
+    }
+    sites_path = "/internal/sites/v1/tools/{name}"
+    sites_tree = ast.parse((GATEWAY_ROOT / "sites_http.py").read_text(encoding="utf-8"))
+    route_owners = [
+        node for node in ast.walk(sites_tree)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "invoke_from_sites"
+    ]
+    assert sites_path not in app_paths
+    assert len(route_owners) == 1
+    assert any(
+        isinstance(decorator, ast.Call)
+        and isinstance(decorator.func, ast.Attribute)
+        and decorator.func.attr == "post"
+        and decorator.args
+        and isinstance(decorator.args[0], ast.Constant)
+        and decorator.args[0].value == sites_path
+        for decorator in route_owners[0].decorator_list
+    )
+
+
 def test_workload_registry_environment_is_read_only_by_workload_config_owner():
     observed = {setting: [] for setting in REGISTRY_SETTINGS}
     for path in GATEWAY_ROOT.rglob("*.py"):

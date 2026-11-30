@@ -17,7 +17,7 @@ from .readiness import gateway_readiness_response
 from .protocol import tools
 from .mcp_transport import handle_mcp_request
 from .auth_http import create_auth_router
-from .sites_delegation import consume_submit_authorization, principal_for, verify_and_claim
+from .sites_http import create_sites_router
 from .service import ExperimentService
 from .store import Store
 
@@ -91,6 +91,7 @@ def create_app(settings: Settings | None = None, *, service=None, auth=None) -> 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
     app.include_router(create_auth_router(settings, auth, ready=ready, inputs=input_reader))
+    app.include_router(create_sites_router(settings, service, ready=ready, inputs=input_reader))
 
     @app.get("/api/tools")
     def get_tools(request: Request):
@@ -105,35 +106,6 @@ def create_app(settings: Settings | None = None, *, service=None, auth=None) -> 
         if not isinstance(arguments, dict):
             raise GatewayError("invalid_arguments", "An argument object is required")
         return await run_in_threadpool(service.invoke, principal, name, arguments)
-
-    @app.post("/internal/sites/v1/tools/{name}")
-    async def invoke_from_sites(request: Request, name: str):
-        """Invoke one canonical tool from the authenticated Sites boundary.
-
-        This endpoint does not trust forwarded identity headers.  The exact
-        owner, tool and arguments are signed, time-bounded and replay-claimed
-        in PostgreSQL before dispatch.
-        """
-        ready()
-        signed_body, payload = await input_reader.raw_json_body(request)
-        delegated = await run_in_threadpool(
-            verify_and_claim,
-            payload=payload,
-            signed_body=signed_body,
-            signature=request.headers.get("x-gpu-control-sites-signature"),
-            settings=settings,
-            engine=service.store.engine,
-            expected_tool=name,
-        )
-        if name == "experiment_submit":
-            principal, arguments = await run_in_threadpool(
-                consume_submit_authorization, request=delegated, service=service)
-        else:
-            principal, arguments = principal_for(delegated), delegated.arguments
-        from .experiment_api import invoke as invoke_experiment
-        return await run_in_threadpool(
-            invoke_experiment, service, principal, name, arguments,
-        )
 
     @app.post("/api/approvals/{run_id}")
     async def approve(request: Request, run_id: str):
