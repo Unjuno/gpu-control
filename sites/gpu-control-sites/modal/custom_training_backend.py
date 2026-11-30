@@ -7,13 +7,8 @@ import os
 import re
 import stat
 
+from custom_training_handles import require_custom_training_handle
 from custom_training_sandbox import create_training_sandbox, create_training_stage_sandbox
-
-
-def _handle(value):
-    if not isinstance(value, str) or re.fullmatch(r"custom-training-[a-f0-9]{32}", value) is None:
-        raise ValueError("invalid_sandbox_handle")
-    return value
 
 
 class CustomTrainingBackend:
@@ -35,7 +30,7 @@ class CustomTrainingBackend:
         create_training_stage_sandbox(plan, app=self.app, image=self.stage_image,
             source_volume=self.source_volume, checkpoint_volume=self.checkpoint_volume,
             create=self.create, source_token=source_token)
-        return _handle(f"custom-training-{plan['run_id']}")
+        return require_custom_training_handle(f"custom-training-{plan['run_id']}")
 
     @staticmethod
     def _valid_stage_binding(staged, plan):
@@ -164,7 +159,7 @@ class CustomTrainingBackend:
             return False
 
     def inspect(self, handle, plan, cancel_requested=False):
-        handle = _handle(handle)
+        handle = require_custom_training_handle(handle)
         sandbox = self.lookup(handle)
         if sandbox is None:
             stage = self.lookup(f"custom-training-stage-{plan['run_id']}")
@@ -296,13 +291,13 @@ class CustomTrainingBackend:
 
     def recover(self, plan):
         """Recover this run's deterministic handle or durable result without allocation."""
-        handle = _handle(f"custom-training-{plan['run_id']}")
+        handle = require_custom_training_handle(f"custom-training-{plan['run_id']}")
         return handle if (self.lookup(handle) is not None or
                           self.lookup(f"custom-training-stage-{plan['run_id']}") is not None or
                           self._read_saved_result(plan) is not None) else None
 
     def cancel(self, handle):
-        handle = _handle(handle)
+        handle = require_custom_training_handle(handle)
         sandbox = self.lookup(handle)
         if sandbox is not None:
             sandbox.terminate(wait=True)
