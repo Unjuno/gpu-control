@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import base64
 from dataclasses import dataclass, field
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 import json
 import re
 from typing import Any, Callable, Mapping, TYPE_CHECKING
@@ -14,6 +14,7 @@ from ..completion import CompletionChallenge, CompletionEvidenceError
 from ..execution import ApprovedExecutionPlan, ExecutionGateError
 from ..human_authorization import LiveExecutionPermit
 from ..http_security import open_no_redirect, read_bounded
+from ..pricing import parse_positive_decimal
 from ..json_object import JsonObjectError, load_json_object
 from ..lifecycle import JobState
 from .runpod_live_gate import require_runpod_live_allocation_enabled, validate_runpod_create_authorization
@@ -172,16 +173,6 @@ def _require_mapping(payload: object, label: str) -> Mapping[str, Any]:
     return payload
 
 
-def _parse_positive_decimal(value: object, field: str) -> Decimal:
-    try:
-        parsed = Decimal(str(value))
-    except (InvalidOperation, ValueError) as exc:
-        raise RunPodV2Error(f"{field} must be a decimal number") from exc
-    if not parsed.is_finite() or parsed <= 0:
-        raise RunPodV2Error(f"{field} must be finite and positive")
-    return parsed
-
-
 def validate_created_pod(
     plan: ApprovedExecutionPlan,
     image: PublishedImageEvidence,
@@ -222,7 +213,11 @@ def validate_created_pod(
     gpu = _require_mapping(pod.get("gpu"), "RunPod create response gpu")
     if gpu.get("id") != plan.provider_resource_id or gpu.get("count") != plan.gpu_count:
         raise RunPodV2Error("RunPod create response GPU identity does not match approved plan")
-    hourly_cost = _parse_positive_decimal(pod.get("cost"), "RunPod create response cost")
+    hourly_cost = parse_positive_decimal(
+        pod.get("cost"),
+        "RunPod create response cost",
+        error_type=RunPodV2Error,
+    )
     if hourly_cost > plan.verified_hourly_price_usd:
         raise RunPodV2Error("RunPod create response cost exceeds verified approved price")
     translate_pod_status(pod)

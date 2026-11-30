@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from .utc_timestamp import (
     UtcTimestampError,
     parse_utc_timestamp as decode_utc_timestamp,
@@ -11,6 +11,22 @@ from .utc_timestamp import (
 
 class PricingVerificationError(ValueError):
     """Raised when provider pricing evidence is malformed or unusable."""
+
+
+def parse_positive_decimal(
+    value: object,
+    field: str,
+    *,
+    error_type: type[ValueError] = PricingVerificationError,
+) -> Decimal:
+    """Parse a finite positive decimal while preserving the caller's error type."""
+    try:
+        parsed = Decimal(str(value))
+    except (InvalidOperation, ValueError) as exc:
+        raise error_type(f"{field} must be a decimal number") from exc
+    if not parsed.is_finite() or parsed <= 0:
+        raise error_type(f"{field} must be finite and positive")
+    return parsed
 
 
 def parse_utc_timestamp(value: str, field: str) -> datetime:

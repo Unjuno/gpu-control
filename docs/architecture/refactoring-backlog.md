@@ -189,6 +189,10 @@ acceptance.
   Provider result captures and result manifests now use the shared validators
   in `gpu_control.results`; duplicate exact-key and bounded-text implementations
   were removed from provider finalization.
+- **A125 — Give RunPod positive-decimal parsing one owner:** implemented.
+  REST v1/v2 costs and catalog/current pricing now use
+  `gpu_control.pricing.parse_positive_decimal`, preserving RunPod-specific error
+  types and messages while removing four duplicate parsers.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

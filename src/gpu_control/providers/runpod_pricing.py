@@ -2,13 +2,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 import hashlib
 import json
 from typing import Any, Mapping
 
 from ..execution import ApprovedExecutionPlan
-from ..pricing import PricingVerificationResult
+from ..pricing import PricingVerificationResult, parse_positive_decimal
 from ..validation import WorkloadRequest
 from .runpod_time import format_utc, parse_utc
 from .runpod_v2 import (
@@ -118,16 +118,6 @@ def _format_utc(value: datetime) -> str:
     return format_utc(value, "verified_at_utc")
 
 
-def _positive_decimal(value: object, field: str) -> Decimal:
-    try:
-        parsed = Decimal(str(value))
-    except (InvalidOperation, ValueError) as exc:
-        raise RunPodV2Error(f"{field} must be a decimal number") from exc
-    if not parsed.is_finite() or parsed <= 0:
-        raise RunPodV2Error(f"{field} must be finite and positive")
-    return parsed
-
-
 def _require_mapping(value: object, field: str) -> Mapping[str, Any]:
     if not isinstance(value, Mapping):
         raise RunPodV2Error(f"{field} must be an object")
@@ -176,7 +166,11 @@ def build_catalog_pricing_evidence(
     if gpu.get(cloud_key) is not True:
         raise RunPodV2Error(f"RunPod GPU is not offered in {cloud} cloud")
 
-    price = _positive_decimal(_require_mapping(gpu.get("price"), "RunPod GPU price").get(cloud_key), "RunPod GPU price")
+    price = parse_positive_decimal(
+        _require_mapping(gpu.get("price"), "RunPod GPU price").get(cloud_key),
+        "RunPod GPU price",
+        error_type=RunPodV2Error,
+    )
     max_count = _require_mapping(gpu.get("maxCount"), "RunPod GPU maxCount").get(cloud_key)
     if isinstance(max_count, bool) or not isinstance(max_count, int) or max_count < 1:
         raise RunPodV2Error("RunPod GPU has no one-GPU capacity in the selected cloud")

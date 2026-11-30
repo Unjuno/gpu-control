@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from decimal import Decimal, InvalidOperation
 from typing import Any, Callable, Mapping
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
@@ -11,6 +10,7 @@ from ..execution import ApprovedExecutionPlan, ExecutionGateError
 from ..human_authorization import LiveExecutionPermit
 from ..http_security import open_no_redirect, read_bounded
 from ..json_object import JsonObjectError, load_json_value
+from ..pricing import parse_positive_decimal
 from .runpod_network_volume import RunPodNetworkVolumeEvidence
 from .runpod_live_gate import require_runpod_live_allocation_enabled, validate_runpod_create_authorization
 from .runpod_v2 import PublishedImageEvidence, RunPodCompletionLaunch, RunPodV2Error
@@ -26,16 +26,6 @@ def _require_mapping(value: object, label: str) -> Mapping[str, Any]:
     if not isinstance(value, Mapping):
         raise RunPodV2Error(f"{label} must be a JSON object")
     return value
-
-
-def _positive_decimal(value: object, label: str) -> Decimal:
-    try:
-        parsed = Decimal(str(value))
-    except (InvalidOperation, ValueError) as exc:
-        raise RunPodV2Error(f"{label} must be a decimal number") from exc
-    if not parsed.is_finite() or parsed <= 0:
-        raise RunPodV2Error(f"{label} must be finite and positive")
-    return parsed
 
 
 def build_create_pod_payload_v1(
@@ -110,7 +100,11 @@ def normalize_v1_pod(
     image = pod.get("image")
     status = pod.get("desiredStatus")
     gpu = _require_mapping(pod.get("gpu"), "RunPod REST v1 Pod gpu")
-    cost = _positive_decimal(pod.get("costPerHr"), "RunPod REST v1 Pod costPerHr")
+    cost = parse_positive_decimal(
+        pod.get("costPerHr"),
+        "RunPod REST v1 Pod costPerHr",
+        error_type=RunPodV2Error,
+    )
 
     if not isinstance(pod_id, str) or not pod_id.strip():
         raise RunPodV2Error("RunPod REST v1 Pod id is required")

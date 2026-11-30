@@ -12,6 +12,7 @@ HEX_SYNTAX_OWNER = CORE_PACKAGE / "hex.py"
 UTC_TIMESTAMP_OWNER = CORE_PACKAGE / "utc_timestamp.py"
 JSON_OBJECT_OWNER = CORE_PACKAGE / "json_object.py"
 CONTAINER_RUNTIME_OWNER = CORE_PACKAGE / "container_runtime.py"
+PRICING_OWNER = CORE_PACKAGE / "pricing.py"
 JSON_OBJECT_CONTRACT_MODULES = {
     CORE_PACKAGE / "execution.py",
     CORE_PACKAGE / "lifecycle.py",
@@ -286,3 +287,36 @@ def test_provider_finalization_uses_the_core_result_payload_validators() -> None
         for alias in node.names
     }
     assert {"require_exact_result_keys", "validate_result_text"} <= imported_from_results
+
+
+def test_runpod_positive_decimal_parsing_has_one_owner() -> None:
+    provider_sources = sorted((CORE_PACKAGE / "providers").glob("runpod*.py"))
+    direct_decimal_parsers = []
+    for path in provider_sources:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
+                continue
+            if (
+                node.func.id == "Decimal"
+                and node.args
+                and isinstance(node.args[0], ast.Call)
+                and isinstance(node.args[0].func, ast.Name)
+                and node.args[0].func.id == "str"
+            ):
+                direct_decimal_parsers.append(path)
+
+    assert direct_decimal_parsers == [], (
+        "RunPod decimal conversion must use gpu_control.pricing.parse_positive_decimal; "
+        "local Decimal(str(...)) found in:\n"
+        + "\n".join(path.relative_to(REPOSITORY_ROOT).as_posix() for path in direct_decimal_parsers)
+    )
+
+    tree = ast.parse(PRICING_OWNER.read_text(encoding="utf-8"), filename=str(PRICING_OWNER))
+    parser_owners = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name == "parse_positive_decimal"
+    ]
+    assert len(parser_owners) == 1

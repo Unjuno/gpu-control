@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 import hashlib
 import json
 from typing import Any, Mapping
@@ -13,6 +13,7 @@ from .runpod_network_volume import RunPodNetworkVolumeEvidence
 from .runpod_pricing import RunPodCatalogPricingEvidence
 from .runpod_time import format_utc, parse_utc, require_utc
 from .runpod_v2 import RunPodV2Error, RunPodV2HttpClient
+from ..pricing import parse_positive_decimal
 
 
 RUNPOD_PRICING_CONTRACT_REVISION = "runpod-v2-catalog-openapi-2026-10-26"
@@ -34,16 +35,6 @@ def _parse_utc(value: str, field: str) -> datetime:
         whitespace_message="{field} must be a non-empty trimmed UTC timestamp",
         invalid_message="{field} must be ISO 8601",
     )
-
-
-def _positive_decimal(value: object, field: str) -> Decimal:
-    try:
-        parsed = Decimal(str(value))
-    except (InvalidOperation, ValueError) as exc:
-        raise RunPodV2Error(f"{field} must be a decimal number") from exc
-    if not parsed.is_finite() or parsed <= 0:
-        raise RunPodV2Error(f"{field} must be finite and positive")
-    return parsed
 
 
 def _mapping(value: object, field: str) -> Mapping[str, Any]:
@@ -236,7 +227,11 @@ def build_current_pricing_evidence(
     if gpu.get("secure") is not True:
         raise RunPodV2Error("current RunPod GPU is not offered in Secure Cloud")
     prices = _mapping(gpu.get("price"), "RunPod v2 GPU price")
-    price = _positive_decimal(prices.get("secure"), "current RunPod secure price")
+    price = parse_positive_decimal(
+        prices.get("secure"),
+        "current RunPod secure price",
+        error_type=RunPodV2Error,
+    )
     capacity = _mapping(gpu.get("maxCount"), "RunPod v2 GPU maxCount")
     max_count = capacity.get("secure")
     if isinstance(max_count, bool) or not isinstance(max_count, int) or max_count < 1:

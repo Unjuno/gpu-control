@@ -40,9 +40,27 @@ and outer payload-size/JSON validation remain intact. ADR 0047 records the
 ownership boundary.
 
 **Validation:** focused result, provider-finalization and package-boundary
-tests pass locally (34 tests). Exact-head CI is pending. No provider API,
-credential value, hosted configuration, admission, budget, deployment, or
-experiment was accessed or changed.
+tests pass locally (34 tests). All nine exact-head CI checks pass at `6ddc092`
+(CI `46347737478`, provider and Gateway `46347737493`, Project bridge
+`46347737595`). No provider API, credential value, hosted configuration,
+admission, budget, deployment, or experiment was accessed or changed.
+
+# 2026-11-30 — A125: give RunPod positive-decimal parsing one owner
+
+**Finding:** RunPod REST v1, REST v2, catalog pricing, and current pricing each
+converted values with identical `Decimal(str(value))` parsing and positivity
+checks. All four paths use the same `RunPodV2Error` contract.
+
+**Change:** added `parse_positive_decimal()` to the provider-independent core
+pricing module and migrated all four RunPod paths. Callers supply the existing
+RunPod error class, preserving public failure types and field-specific text.
+An architecture test rejects new direct `Decimal(str(...))` parsers in RunPod
+provider modules; ADR 0048 records the owner.
+
+**Validation:** focused pricing, four RunPod routes, and package-boundary tests
+pass locally (73 tests). Exact-head CI is pending. No provider API, credential
+value, hosted configuration, admission, budget, deployment, or experiment was
+accessed or changed.
 
 # 2026-11-30 — A122: remove the unreferenced legacy Tiny-LM copy
 
