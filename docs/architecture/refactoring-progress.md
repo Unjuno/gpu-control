@@ -5,9 +5,13 @@ Extracted the common envelope rule and local defaulting behavior into
 `provider_adapter_client.js` now consume the same validator; remote delegated
 `experiment_*` responses require the complete shape, while local domain
 results can still omit action/blocker defaults. Array values are wrapped so
-`machine_state` conforms to the public object schema. Focused tests pass 10/10
-and the static Worker graph remains acyclic with all 93 runtime modules
-reachable. ADR 0071 records the boundary. Python adapter parity is still open.
+`machine_state` conforms to the public object schema. The full Sites suite
+passes 271/271; Worker build and artifact validation pass; the static graph is
+acyclic with all 93 runtime modules reachable. Read-only Security Review found
+no actionable issue. All nine exact-head CI checks pass at source commit
+`5bc99049922440048a7c186fabc779747ac54849`: CI `46366705736`, Project bridge
+`46366705696`, and provider runtime `46366705666`. ADR 0071 records the
+boundary. Python adapter parity remains open.
 
 # 2026-11-30 — A148: validate authenticated adapter success envelopes
 
