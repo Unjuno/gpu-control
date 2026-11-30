@@ -2,15 +2,16 @@
 
 ## Current source and release status — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at A238 source commit
-  `ad07e5c1`. The signed Sites-to-Gateway HTTP invocation now has one router
-  owner; signature/replay verification and submit authorization remain in
-  `sites_delegation`. The full Gateway suite (600 passed, 26 skipped),
-  compilation, and package-boundary checks pass locally; exact-head CI,
-  Project bridge, and Gateway contract workflows pass (`46499826537`,
-  `46499825529`, `46499825735`). PR #72 remains
+- **Latest source candidate:** PR #72 is open at A239 source commit
+  `1efc4070`. Browser-console tool discovery/invocation and exact-plan approval
+  routes now have one router, retaining their live static UI caller. The full
+  Gateway suite (601 passed, 26 skipped), compilation, and package-boundary
+  checks pass locally; exact-head CI, Gateway contracts, and Project bridge
+  workflows pass (`46500828939`, `46500828980`, `46500829074`). PR #72 remains
   open and is not deployed; independent review is required and unresolved
-  comments remain. See [A238 progress](architecture/refactoring-progress.md),
+  comments remain. See [A239 progress](architecture/refactoring-progress.md),
+  [ADR 0122](architecture/decisions/0122-gateway-browser-tool-http-router.md),
+  [A238 progress](architecture/refactoring-progress.md),
   [ADR 0121](architecture/decisions/0121-gateway-sites-delegation-http-route.md),
   [A237 progress](architecture/refactoring-progress.md),
   [ADR 0120](architecture/decisions/0120-gateway-auth-http-router.md),

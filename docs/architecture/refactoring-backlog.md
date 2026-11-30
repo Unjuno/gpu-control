@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A239 — Give the authenticated browser tool HTTP routes one owner:**
+  completed at source `1efc4070`. The routes remain available to the current
+  static browser UI and now delegate auth, parsing, tool registry and service
+  behavior to their existing owners. Gateway suite: 601 passed, 26 skipped;
+  package-boundary tests: 29 passed; graph acyclic at 58 modules/166 edges.
+  All three exact-head workflows pass. See ADR 0122 and A239 progress.
+
 - **A238 — Give Gateway Sites delegation HTTP its own route owner:** completed
   at source `ad07e5c1`. The signed Sites endpoint now has a dedicated router;
   HMAC verification, replay claims, owner mapping and submit authorization

@@ -1,3 +1,21 @@
+# 2026-12-01 — A239: give browser tool HTTP routes one owner
+
+Moved the local authenticated browser console's tool discovery, tool
+invocation, and exact-plan approval endpoints from `app.py` into
+`gpu_gateway.tools_http`. This is a real caller boundary:
+`gateway/gpu_gateway/static/app.js` uses all three routes. The router delegates
+authentication, bounded JSON decoding, canonical tool discovery, and service
+operations to their existing owners. Added a route-owner architecture test and
+shared the AST route-path scanner across the HTTP ownership checks.
+
+Validation: Gateway suite 601 passed, 26 skipped; Python package-boundary tests
+29 passed; compileall and `git diff --check` pass. The Gateway graph is acyclic
+at 58 modules / 166 explicit runtime edges. Source
+`1efc407013605880be2b5c8e8a805c209d4f1c9e` is pushed to PR #72. Exact-head
+checks pass: CI `46500828939`, Gateway contracts `46500828980`, and Project
+bridge `46500829074`. No provider, credential, budget, admission, deployment,
+or experiment state changed. See ADR 0122.
+
 # 2026-12-01 — A238: give Gateway Sites delegation HTTP one route owner
 
 Moved the signed internal Sites tool endpoint from `app.py` into
