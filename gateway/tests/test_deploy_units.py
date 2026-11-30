@@ -80,7 +80,8 @@ def test_only_worker_and_recovery_supervisor_join_docker_group():
                             if line.startswith("EnvironmentFile=")]
     assert worker_env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/worker-db.env",
                                 "/etc/gpu-control/worker-secrets.env",
-                                "/etc/gpu-control/provider-evidence.env"]
+                                "/etc/gpu-control/provider-evidence.env",
+                                "/etc/gpu-control/worker-signing.env"]
     assert supervisor_env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/worker-db.env",
                                     "/etc/gpu-control/worker-secrets.env"]
     assert worker["StateDirectory"] == supervisor["StateDirectory"] == "gpu-control"
@@ -281,17 +282,30 @@ def test_authentication_and_capacity_settings_are_environment_isolated():
     assert "HF_ARTIFACT_WRITE_TOKEN" in secret_example
     assert "HF_SPACE_READ_TOKEN" in secret_example
     assert "HF_TOKEN" not in secret_example
+    assert "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64" not in secret_example
     assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" not in secret_example
     evidence_example = (DEPLOY / "provider-evidence.env.example").read_text(encoding="utf-8")
-    assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" in evidence_example
+    assert "root:root mode 0600" in evidence_example
+    assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" not in evidence_example
     assert "RUNPOD_API_KEY" in evidence_example
     assert "GATEWAY_ENABLE_RUNPOD_EVIDENCE" in evidence_example
     assert "GATEWAY_ENABLE_KAGGLE_EVIDENCE" in evidence_example
     assert "GATEWAY_ENABLE_HUGGINGFACE_SPACE_EVIDENCE" in evidence_example
     assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" not in api_example
+    assert "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64" not in api_example
     common_example = (DEPLOY / "gateway.env.example").read_text(encoding="utf-8")
     assert "GATEWAY_PROVIDER_EVIDENCE_PUBLIC_KEYS_JSON" in common_example
     assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" not in common_example
+    assert "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64" not in common_example
+    signing_example = (DEPLOY / "worker-signing.env.example").read_text(encoding="utf-8")
+    assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" in signing_example
+    assert "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64" in signing_example
+    assert "root:root mode 0600" in signing_example
+    assert all(line.lstrip().startswith("#") for line in signing_example.splitlines() if line.strip())
+    for name in ("gpu-control-api.service", "gpu-control-supervisor.service",
+                 "gpu-control-db-migrate.service", "gpu-control-db-check.service"):
+        text = (DEPLOY / name).read_text(encoding="utf-8")
+        assert "worker-signing.env" not in text
     assert "/etc/gpu-control/provider-evidence.env" not in (DEPLOY / "gpu-control-supervisor.service").read_text(encoding="utf-8")
     assert all(line.lstrip().startswith("#") for line in secret_example.splitlines() if line.strip())
 
