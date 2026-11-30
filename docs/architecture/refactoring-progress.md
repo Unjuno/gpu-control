@@ -8221,6 +8221,27 @@ pushed to PR #72. All three exact-head checks pass: CI `46452251615`,
 provider/Gateway `46452251549`, and Project bridge `46452251489`. No provider,
 credential, deployment, budget, admission, or experiment was used.
 
+Documentation commit `1a64f4113b8044c119a5e28a32bc33432a9560da` also passes all
+three exact-head checks: CI `46452617792`, provider/Gateway `46452619142`, and
+Project bridge `46452617648`.
+
+# 2026-12-01 — A212: move shared RunPod evidence and status out of REST v2
+
+Moved the shared `PublishedImageEvidence` and `RunPodCompletionLaunch` values
+to `runpod_contracts.py` and normalized Pod status translation to
+`runpod_status.py`. REST v1 and the shared lifecycle now import those neutral
+owners directly. `runpod_v2` retains identity-preserving class and function
+aliases for existing imports. Added static boundary and identity regression
+checks. ADR 0096 records the scope.
+
+Validation: `uv run --locked pytest` passes (718 passed, 1 skipped, five
+subtests); focused RunPod and package-boundary tests, provider compilation,
+and `git diff --check` pass. The reusable core graph is acyclic at 50 modules
+and 189 edges. Source `1e41e0f7bb5a1235e2af406e7f4143ca7c97de46` is pushed to
+PR #72. All three exact-head checks pass: CI `46453253479`, provider/Gateway
+`46453253492`, and Project bridge `46453253440`. No provider, credential,
+deployment, budget, admission, or experiment was used.
+
 # 2026-11-30 — A201: start the Colab execution lease at dispatch
 
 **Finding:** exact-head Codex review of A200 found that the Colab execution

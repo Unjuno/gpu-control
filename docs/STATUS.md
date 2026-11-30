@@ -4,14 +4,16 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A211 (`be69342b`), which gives the shared RunPod lifecycle a normalized
-  create/get/terminate client contract while keeping concrete REST clients on
-  their versioned adapters. The full Python suite passes locally (716 passed,
-  1 skipped, five subtests). Exact-head CI `46452251615`, provider/Gateway
-  contracts `46452251549`, and Project bridge `46452251489` all pass. A210
+  A212 (`1e41e0f7`), which moves shared image/completion evidence and
+  normalized status translation out of the REST v2 module while preserving
+  identity-compatible v2 import paths. The full Python suite passes locally
+  (718 passed, 1 skipped, five subtests). Exact-head CI `46453253479`,
+  provider/Gateway contracts `46453253492`, and Project bridge `46453253440`
+  all pass. A211 (`be69342b`) gives the shared lifecycle a normalized client
+  contract; its source and documentation exact-head checks pass. A210
   (`5b9541e1`) moves the shared RunPod exception to a provider-neutral owner
-  while retaining `RunPodV2Error` as an identity-preserving alias; all three
-  exact-head checks pass. A209 (`975b44c4`)
+  while retaining `RunPodV2Error` as an identity-preserving alias; all source
+  and documentation exact-head checks pass. A209 (`975b44c4`)
   gives the shared RunPod lifecycle a version-neutral `RunPodAdapter` owner;
   its full Python suite and exact-head checks pass. A208 (`e2621304`)
   centralizes Colab run-owned runtime/session resource naming and validates
