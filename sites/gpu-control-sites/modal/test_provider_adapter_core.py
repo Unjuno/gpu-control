@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import re
@@ -92,6 +93,63 @@ def test_modal_provider_artifact_contract_binding_matches_the_authoritative_fixt
         rf"{artifact_pattern_id}){exact_end}")
     assert PROVIDER_ARTIFACT_SHA256_PATTERN == (
         rf"^(?:[0-9a-f]{{{contract['sha256_hex_bytes'] * 2}}}){exact_end}")
+
+
+def test_gateway_manifests_and_pinned_space_bundle_bind_the_shared_artifact_contract():
+    from provider_runtime.artifact_contract import (
+        PROVIDER_ARTIFACT_PARAMETER_FIELDS, PROVIDER_ARTIFACT_PATH_PATTERN,
+        PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN, PROVIDER_ARTIFACT_REVISION_PATTERN,
+        PROVIDER_ARTIFACT_SHA256_PATTERN,
+    )
+
+    repository_root = Path(__file__).resolve().parents[3]
+    schema_patterns = {
+        "artifact_repo_id": PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN,
+        "artifact_revision": PROVIDER_ARTIFACT_REVISION_PATTERN,
+        "artifact_path": PROVIDER_ARTIFACT_PATH_PATTERN,
+        "artifact_sha256": PROVIDER_ARTIFACT_SHA256_PATTERN,
+    }
+    for relative_path in (
+        "gateway/deploy/workloads.json",
+        "gateway/examples/kaggle-hf-workloads.template.json",
+    ):
+        registry = json.loads((repository_root / relative_path).read_text(encoding="utf-8"))
+        schema = registry["orbitune-zero-gpu-eval-v1"]["parameter_schema"]
+        assert set(schema["required"]) == set(PROVIDER_ARTIFACT_PARAMETER_FIELDS)
+        assert {name: field["pattern"] for name, field in schema["properties"].items()} == schema_patterns
+
+    space_app = repository_root / "sites/gpu-control-sites/modal/provider_runtime/workloads/orbitune-zero-gpu-eval/app.py"
+    tree = ast.parse(space_app.read_text(encoding="utf-8"), filename=str(space_app))
+    space_patterns = {}
+    space_fields = None
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Assign):
+            continue
+        names = {target.id for target in node.targets if isinstance(target, ast.Name)}
+        if names & {"REVISION_RE", "PATH_RE", "SHA256_RE"}:
+            assert isinstance(node.value, ast.Call) and node.value.args
+            pattern = ast.literal_eval(node.value.args[0])
+            for name in names & {"REVISION_RE", "PATH_RE", "SHA256_RE"}:
+                space_patterns[name] = pattern
+        if "expected" in names and isinstance(node.value, ast.Set):
+            candidate = {ast.literal_eval(item) for item in node.value.elts}
+            if "artifact_repo_id" in candidate:
+                space_fields = candidate
+
+    assert space_fields == set(PROVIDER_ARTIFACT_PARAMETER_FIELDS)
+    comparisons = (
+        ("REVISION_RE", PROVIDER_ARTIFACT_REVISION_PATTERN,
+         ["a" * 40, "A" * 40, "a" * 39, "a" * 40 + "\n"]),
+        ("PATH_RE", PROVIDER_ARTIFACT_PATH_PATTERN,
+         ["runs/" + "a" * 32 + "/orbitune-output.zip", "runs/" + "A" * 32 + "/orbitune-output.zip",
+          "runs/../" + "a" * 32 + "/orbitune-output.zip", "runs/" + "a" * 32 + "/orbitune-output.zip\n"]),
+        ("SHA256_RE", PROVIDER_ARTIFACT_SHA256_PATTERN,
+         ["a" * 64, "A" * 64, "a" * 63, "a" * 64 + "\n"]),
+    )
+    for name, canonical_pattern, values in comparisons:
+        assert name in space_patterns
+        for value in values:
+            assert bool(re.fullmatch(space_patterns[name], value)) == bool(re.fullmatch(canonical_pattern, value))
 
 
 def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity():

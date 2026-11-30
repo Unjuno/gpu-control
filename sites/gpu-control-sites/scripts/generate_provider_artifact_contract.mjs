@@ -42,8 +42,60 @@ const py = `# Generated from contracts/provider-artifact-reference.json.\n` +
   `PROVIDER_ARTIFACT_REVISION_PATTERN = ${JSON.stringify(patterns.revision)}\n` +
   `PROVIDER_ARTIFACT_PATH_PATTERN = ${JSON.stringify(patterns.path)}\n` +
   `PROVIDER_ARTIFACT_SHA256_PATTERN = ${JSON.stringify(patterns.sha256)}\n`;
+const parameterSchema = {
+  type: "object",
+  properties: {
+    artifact_repo_id: { type: "string", pattern: patterns.repository_id },
+    artifact_revision: { type: "string", pattern: patterns.revision },
+    artifact_path: { type: "string", pattern: patterns.path },
+    artifact_sha256: { type: "string", pattern: patterns.sha256 },
+  },
+  required: contract.parameter_fields,
+  additionalProperties: false,
+};
+const replaceObjectValue = (source, key, value, after = 0) => {
+  const keyStart = source.indexOf(`"${key}"`, after);
+  if (keyStart < 0) throw new Error(`Could not find ${key} in generated workload config`);
+  const colon = source.indexOf(":", keyStart);
+  const start = source.indexOf("{", colon);
+  if (colon < 0 || start < 0) throw new Error(`Malformed ${key} in generated workload config`);
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let end = -1;
+  for (let index = start; index < source.length; index += 1) {
+    const character = source[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (character === "\\") escaped = true;
+      else if (character === '"') inString = false;
+      continue;
+    }
+    if (character === '"') inString = true;
+    else if (character === "{") depth += 1;
+    else if (character === "}" && --depth === 0) { end = index + 1; break; }
+  }
+  if (end < 0) throw new Error(`Unterminated ${key} in generated workload config`);
+  const lineStart = source.lastIndexOf("\n", keyStart) + 1;
+  const indent = source.slice(lineStart, keyStart).match(/^\s*/)?.[0] ?? "";
+  const formatted = JSON.stringify(value, null, 2).split("\n")
+    .map((line, index) => index === 0 ? line : `${indent}${line}`)
+    .join("\n");
+  return source.slice(0, start) + formatted + source.slice(end);
+};
+const updateLegacyWorkloadSchema = (relativePath) => {
+  const path = `${root}/../../${relativePath}`;
+  const source = readFileSync(path, "utf8");
+  const artifactField = source.indexOf('"artifact_repo_id"');
+  if (artifactField < 0) throw new Error(`Missing ZeroGPU artifact schema in ${relativePath}`);
+  const schemaKey = source.lastIndexOf('"parameter_schema"', artifactField);
+  const updated = replaceObjectValue(source, "parameter_schema", parameterSchema, schemaKey);
+  return [path, updated];
+};
 const outputs = [[`${root}/worker/provider_artifact_contract.js`, js],
-  [`${root}/modal/provider_runtime/artifact_contract.py`, py]];
+  [`${root}/modal/provider_runtime/artifact_contract.py`, py],
+  updateLegacyWorkloadSchema("gateway/examples/kaggle-hf-workloads.template.json"),
+  updateLegacyWorkloadSchema("gateway/deploy/workloads.json")];
 const check = process.argv.includes("--check");
 let stale = false;
 for (const [path, content] of outputs) {
@@ -57,4 +109,4 @@ for (const [path, content] of outputs) {
 if (check && stale) {
   console.error("Generated provider artifact contract is stale. Run npm run generate:provider-artifact-contract.");
   process.exitCode = 1;
-} else if (!check) console.log("Generated Worker and Modal provider-runtime artifact contract modules.");
+} else if (!check) console.log("Generated Worker, Modal, and Gateway artifact-reference contracts.");
