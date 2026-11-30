@@ -28,6 +28,24 @@ head. No provider calls, credential reads or changes, admission changes,
 deployment, or experiments occurred. This closes only two settings in A11's
 Modal inventory.
 
+# 2026-11-30 — A99: remove the duplicate owner-training image read
+
+**Finding:** the Modal owner-training profile parser owned the runtime image ID,
+but the backend factory independently read the same environment setting. Its
+readiness and construction paths could therefore drift.
+
+**Change:** the backend factory now consumes `owner_training_profile_settings`
+instead of reading the image ID directly. The Python AST ownership test
+requires the image ID read to stay in that parser. Existing owner-training
+admission and MAP control-plane identity remain separate inputs.
+
+**Validation:** the focused Modal ownership and owner-profile tests plus offline
+adapter contracts pass (19 and 31 cases, respectively). The previous PR head
+`85101be` had all nine required checks passing before A99; this source batch
+needs exact-head CI after push. No provider calls, credential reads or changes,
+admission changes, deployment, or experiments occurred. This closes one field
+only; the rest of A11 remains open.
+
 # 2026-11-30 — A97: give named Sites Worker settings one ownership map
 
 **Finding:** configuration ownership checks had accumulated as separate

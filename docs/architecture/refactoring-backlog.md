@@ -63,6 +63,11 @@ acceptance.
   owns both reads, consumers receive parsed values, and a Python AST contract
   prevents duplicate direct reads. Other MAP profile fields and the wider
   Modal Python/Gateway/CLI inventory remain open under A11.
+- **A99 — Remove duplicate owner-training image configuration reads:**
+  implemented. The backend factory consumes `owner_training_profile_settings`
+  instead of rereading the image ID, and the AST ownership test now enforces
+  its single parser. The remaining owner-training profile settings still need
+  their full A11 inventory and normalization.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

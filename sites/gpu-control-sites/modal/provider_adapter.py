@@ -179,7 +179,12 @@ def _service():
 
 def _custom_training_backend():
     """Build the owner-selected lane only from control-plane-pinned runtime config."""
-    image_id = os.environ.get("OWNER_TRAINING_RUNTIME_IMAGE_ID", "")
+    from custom_training_plan import owner_training_profile_settings
+    from map_training_configuration import map_training_control_plane_sha
+
+    profile = owner_training_profile_settings(
+        os.environ, control_plane_sha=map_training_control_plane_sha(os.environ))
+    image_id = profile["image_id"]
     image = modal.Image.from_id(image_id) if re.fullmatch(r"im-[A-Za-z0-9]{8,128}", image_id) else None
     if not Path("/source-store").is_dir() or not Path("/checkpoint-store").is_dir():
         raise ValueError("custom_training_source_volume_unavailable")
