@@ -6,7 +6,7 @@ from typing import Callable
 
 from ..execution import ApprovedExecutionPlan
 from .base import ProviderSubmission
-from .runpod_adapter import RunPodV2Adapter, RunPodV2AdapterError
+from .runpod_adapter import RunPodAdapter, RunPodAdapterError
 from .runpod_current_pricing import RunPodCurrentPricingEvidence
 from .runpod_occupancy import RunPodAccountOccupancyEvidence, build_account_occupancy_evidence
 from .runpod_pricing import validate_created_pod_with_pricing
@@ -17,7 +17,7 @@ from .runpod_clock import utc_now
 from .runpod_v2 import RunPodV2Error
 
 
-RunPodV1AdapterError = RunPodV2AdapterError
+RunPodV1AdapterError = RunPodAdapterError
 
 
 @dataclass(frozen=True)
@@ -60,7 +60,7 @@ class RunPodV1InventoryProbe:
 
 
 @dataclass(frozen=True)
-class RunPodV1Adapter(RunPodV2Adapter):
+class RunPodV1Adapter(RunPodAdapter):
     """Canonical paid-canary adapter on current REST v1 and current pricing evidence.
 
     The parent class retains authorization, lifecycle, reconciliation, durable-result,

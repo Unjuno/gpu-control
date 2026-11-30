@@ -25,7 +25,12 @@ from .finalization import (
     finalize_captured_provider_results,
     validate_result_capture_against_lifecycle,
 )
-from .runpod_adapter import RunPodV2Adapter, RunPodV2AdapterError
+from .runpod_adapter import (
+    RunPodAdapter,
+    RunPodAdapterError,
+    RunPodV2Adapter,
+    RunPodV2AdapterError,
+)
 from .runpod_current_pricing import (
     RUNPOD_PRICING_CONTRACT_REVISION,
     RunPodCurrentPricingEvidence,
@@ -84,6 +89,8 @@ __all__ = [
     "RUNPOD_V1_BASE_URL",
     "RUNPOD_V2_BASE_URL",
     "RunPodAccountOccupancyEvidence",
+    "RunPodAdapter",
+    "RunPodAdapterError",
     "RunPodCatalogPricingEvidence",
     "RunPodCurrentPricingEvidence",
     "RunPodPodInventoryEntry",

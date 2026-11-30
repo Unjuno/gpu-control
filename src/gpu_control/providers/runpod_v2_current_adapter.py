@@ -10,11 +10,11 @@ from .runpod_occupancy import RunPodAccountOccupancyEvidence, build_account_occu
 from .runpod_pricing import RunPodCatalogPricingEvidence
 from .runpod_reconciliation import RunPodPodInventoryEvidence, build_pod_inventory_evidence
 from .runpod_clock import utc_now
-from .runpod_adapter import RunPodV2Adapter, RunPodV2AdapterError
+from .runpod_adapter import RunPodAdapter, RunPodAdapterError
 from .runpod_v2 import RunPodV2Error, RunPodV2HttpClient
 
 
-RunPodV2CurrentAdapterError = RunPodV2AdapterError
+RunPodV2CurrentAdapterError = RunPodAdapterError
 
 
 @dataclass(frozen=True)
@@ -53,7 +53,7 @@ class RunPodV2InventoryProbe:
 
 
 @dataclass(frozen=True)
-class RunPodV2CurrentAdapter(RunPodV2Adapter):
+class RunPodV2CurrentAdapter(RunPodAdapter):
     """Canonical v2 adapter requiring current price and exact volume-DC stock proof."""
 
     current_pricing: RunPodCurrentPricingEvidence | None = None
