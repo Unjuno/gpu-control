@@ -61,11 +61,16 @@ const py = `# Generated from workloads/registry.json by scripts/generate_workloa
     WORKLOAD: "tiny_stories", RUNPOD_WORKLOAD: "runpod_canary", KAGGLE_WORKLOAD: "kaggle_training",
     HF_WORKLOAD: "huggingface_evaluation", MODAL_GPU_WORKLOAD: "modal_gpu_canary",
   }).map(([constant, name]) => `${constant} = WORKLOADS[${JSON.stringify(name)}]["id"]`).join("\n") + "\n";
+const pyProviderCatalogLiteral = JSON.stringify(JSON.stringify(providerCatalog));
+const pyProviderCatalog = `# Generated from workloads/provider-catalog.json by scripts/generate_workload_registry.mjs.\nimport json\n\nPROVIDER_CATALOG = json.loads(${pyProviderCatalogLiteral})\n` +
+  `PROVIDERS = {key: {"id": key, **value} for key, value in PROVIDER_CATALOG["providers"].items()}\n` +
+  `PROVIDER_ROUTES = {key: {"id": key, **value} for key, value in PROVIDER_CATALOG["routes"].items()}\n`;
 
 const outputs = [
   [`${root}/worker/workload_registry.js`, js],
   [`${root}/worker/provider_catalog.js`, providerJs],
   [`${root}/modal/workload_registry.py`, py],
+  [`${root}/modal/provider_catalog.py`, pyProviderCatalog],
 ];
 const check = process.argv.includes("--check");
 let stale = false;

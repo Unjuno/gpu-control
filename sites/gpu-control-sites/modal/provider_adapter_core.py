@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 from workload_registry import WORKLOADS, KAGGLE_WORKLOAD, HF_WORKLOAD, MODAL_GPU_WORKLOAD
+from provider_catalog import PROVIDERS, PROVIDER_ROUTES
 from canonical_json import canonical_json_bytes
 from mcp_result_contract import MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES
 from provider_lifecycle_contract import PUBLIC_CLEANUP_STATES, PROVIDER_OBSERVATION_STATES
@@ -270,18 +271,39 @@ class ProviderAdapter:
     artifact_store: Any = None
     owner_training: Mapping[str, Any] | None = None
 
+    def _backend(self, provider: str) -> Any:
+        """Resolve a catalog route to this adapter's explicitly wired backend."""
+        return {
+            "kaggle": self.kaggle,
+            "huggingface_space": self.huggingface,
+            "modal_gpu": self.modal_gpu,
+        }.get(provider)
+
     def capabilities(self) -> dict[str, Any]:
         owner_training = dict(self.owner_training or {
             "profile_configured": False, "admission_enabled": False,
             "ready": False, "blocker": "OWNER_TRAINING_PROFILE_NOT_CONFIGURED",
         })
+        adapter_workloads = [workload for workload in WORKLOADS.values()
+            if workload.get("adapter_manifest") is not None and
+            PROVIDER_ROUTES[workload["provider"]]["adapter_hosted"]]
+        providers = []
+        seen_providers = set()
+        for workload in adapter_workloads:
+            route_id = workload["provider"]
+            if route_id in seen_providers:
+                continue
+            seen_providers.add(route_id)
+            provider = PROVIDERS[PROVIDER_ROUTES[route_id]["provider"]]
+            providers.append({
+                "id": route_id,
+                "configured": self._backend(route_id) is not None,
+                "paid_fallback": provider.get("paid_fallback_allowed", False),
+            })
         return _envelope(
             status="ok", summary="KaggleとHugging Faceの登録済み無料経路を確認しました。",
-            state={"providers": [
-                {"id": "kaggle", "configured": self.kaggle is not None, "paid_fallback": False},
-                {"id": "huggingface_space", "configured": self.huggingface is not None, "paid_fallback": False},
-                {"id": "modal_gpu", "configured": self.modal_gpu is not None, "paid_fallback": False},
-            ], "workloads": [KAGGLE_WORKLOAD, HF_WORKLOAD, MODAL_GPU_WORKLOAD],
+            state={"providers": providers,
+                "workloads": [workload["id"] for workload in adapter_workloads],
                 "owner_selected_training": owner_training},
             next_actions=["experiment_prepare"],
         )
@@ -299,8 +321,7 @@ class ProviderAdapter:
         bounded queued handle before Kaggle or Hugging Face CLI work begins.
         """
         provider = run["plan"]["provider"]
-        backend = (self.kaggle if provider == "kaggle" else self.huggingface
-                   if provider == "huggingface_space" else self.modal_gpu if provider == "modal_gpu" else None)
+        backend = self._backend(provider)
         if backend is None:
             raise AdapterError("provider_not_configured", 503)
         handle = None
@@ -324,9 +345,7 @@ class ProviderAdapter:
         cannot silently create a second provider job.
         """
         provider = run.get("plan", {}).get("provider")
-        backend = (self.kaggle if provider == "kaggle" else
-                   self.huggingface if provider == "huggingface_space" else
-                   self.modal_gpu if provider == "modal_gpu" else None)
+        backend = self._backend(provider)
         reconcile = getattr(backend, "reconcile", None)
         if not callable(reconcile):
             return None
@@ -354,8 +373,7 @@ class ProviderAdapter:
             raise AdapterError("invalid_arguments")
         handle = arguments["provider_handle"]
         provider = handle.get("provider")
-        backend = (self.kaggle if provider == "kaggle" else self.huggingface
-                   if provider == "huggingface_space" else self.modal_gpu if provider == "modal_gpu" else None)
+        backend = self._backend(provider)
         if backend is None:
             raise AdapterError("provider_not_configured", 503)
         if provider == "kaggle" and "runtime_seconds" in arguments:

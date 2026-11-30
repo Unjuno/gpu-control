@@ -326,6 +326,31 @@ def test_capabilities_includes_owner_training_adapter_readiness_without_secrets(
     assert "image_id" not in result["machine_state"]["owner_selected_training"]
 
 
+def test_capabilities_provider_and_workload_projection_comes_from_shared_catalogs():
+    from provider_catalog import PROVIDER_CATALOG, PROVIDERS, PROVIDER_ROUTES
+    from workload_registry import WORKLOADS
+
+    result = ProviderAdapter(FakeBackend("kaggle"), FakeBackend("huggingface_space"),
+        FakeBackend("modal_gpu")).capabilities()
+    adapter_workloads = [workload for workload in WORKLOADS.values()
+        if workload.get("adapter_manifest") is not None and
+        PROVIDER_ROUTES[workload["provider"]]["adapter_hosted"]]
+    expected_providers = []
+    seen = set()
+    for workload in adapter_workloads:
+        route_id = workload["provider"]
+        if route_id in seen:
+            continue
+        seen.add(route_id)
+        provider = PROVIDERS[PROVIDER_ROUTES[route_id]["provider"]]
+        expected_providers.append({"id": route_id, "configured": True,
+            "paid_fallback": provider.get("paid_fallback_allowed", False)})
+    state = result["machine_state"]
+    assert state["providers"] == expected_providers
+    assert state["workloads"] == [workload["id"] for workload in adapter_workloads]
+    assert set(PROVIDER_ROUTES) == set(PROVIDER_CATALOG["routes"])
+
+
 def test_stalled_kaggle_is_blocked_without_cleanup_or_replacement():
     backend = FakeBackend("kaggle")
     backend.capture = lambda _handle: SimpleNamespace(state="running", result={
