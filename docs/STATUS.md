@@ -4,7 +4,9 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A171 at `80f8d58c73b577415e31b1918f5651475a85ad26`. A171 moves MCP tool
+  A172 at `b79e6fbc01ee5515663857d02a291de72ceb9ba7`. A172 moves Gateway
+  registry, worker, and quota inventory imports to the canonical Sites-owned
+  provider runtime, retaining identity-preserving legacy import shims. A171 moves MCP tool
   listing, scope visibility, compatibility aliases, and protocol-version
   negotiation tests into a protocol-focused module without changing runtime
   behavior. A170 centralizes the
@@ -37,9 +39,9 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** all nine exact-head checks pass for A171 source commit
-  `80f8d58c73b577415e31b1918f5651475a85ad26`: CI `46391864302`, provider and
-  Gateway contracts `46391864375`, and Project bridge `46391864445`.
+- **CI:** all nine exact-head checks pass for A172 source commit
+  `b79e6fbc01ee5515663857d02a291de72ceb9ba7`: CI `46393422027`, provider and
+  Gateway contracts `46393421652`, and Project bridge `46393421557`.
   Local Sites tests pass 282/282; focused Modal provider runtime, adapter core
   and packaging tests pass 51/51. Complete Modal pytest collection is not
   available locally because the `modal` package is absent. The Gateway Kaggle
@@ -47,7 +49,7 @@
   its exact-head Gateway CI job passed. The 99-module/374-edge Worker graph is
   acyclic and reachable; Worker build, artifact validation, and
   `git diff --check` pass.
-- **Review:** latest GitHub reads at A171 show zero submitted PR reviews and zero
+- **Review:** latest GitHub reads at A172 show zero submitted PR reviews and zero
   requested reviewers; PR state is open and blocked pending required review.
   The Codex Security diff-scan launcher
   could not bind to this worktree (`Review changes requires a non-bare Git
@@ -55,7 +57,7 @@
   worktree and exact commit range. Earlier independent read-only Security Reviews
   of A148, A149, and A150 found no actionable findings; these batch reviews are
   not a GitHub PR approval or a full-PR review. No independent review is
-  claimed for A153-A171.
+  claimed for A153-A172.
 - **Deployment and provider state:** PR #72 has not been merged or deployed.
   The last recorded live Site/provider refresh is dated 2026-11-29: production
   Sites was active with MCP enabled, but the GitHub App was not configured for

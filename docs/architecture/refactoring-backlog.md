@@ -102,6 +102,12 @@ acceptance.
   and protocol-version output negotiation out of the provider capability
   behavior suite. The same CI job selects the new protocol-focused module;
   runtime behavior and assertions are unchanged.
+- **A172 — Keep Gateway consumers on the canonical Sites provider runtime:**
+  implemented for the Gateway registry, worker, and quota inventory. Those
+  internal modules now import `gpu_gateway._provider_runtime` directly. The
+  five historical module paths remain identity-preserving compatibility shims;
+  tests enforce both shim identity and the absence of production imports through
+  those paths.
 - **A154 — Publish the generated result envelope schema:** implemented. The
   shared fixture now defines the full MCP output JSON Schema; the generator
   validates its version, status set, required fields and extension policy.
@@ -1307,9 +1313,11 @@ acceptance.
   canonical owner under `sites/gpu-control-sites/modal/provider_runtime/`.
   Five Gateway import paths (`kaggle_backend`, `huggingface_space_backend`,
   `huggingface_artifacts`, `kaggle_bridge`, and `orbitune_workload`) alias those
-  exact module objects through `_sites_provider_runtime.py`. Gateway registry,
-  worker, inventory code and existing tests still call those import paths;
-  Docker images package the shared runtime. Root `src/gpu_control` remains a
+  exact module objects through `_sites_provider_runtime.py`. The Gateway
+  registry, worker, and free-provider inventory now import the canonical
+  namespace; repository tests still exercise the compatibility paths, which
+  remain for external callers not observable from this checkout. Docker images
+  package the shared runtime. Root `src/gpu_control` remains a
   separate reusable control library rather than a second implementation of
   these provider adapters. It has no reverse imports from Gateway or the Sites
   provider runtime; Gateway consumes its capability, selection, pricing, and

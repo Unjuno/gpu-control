@@ -1,3 +1,21 @@
+# 2026-11-30 — A172: route Gateway consumers to the canonical provider runtime
+
+Migrated the Gateway registry, quota inventory, and worker from historical
+`gpu_gateway.*` Kaggle/Hugging Face import paths to the canonical
+`gpu_gateway._provider_runtime.*` namespace. The five identity-preserving
+compatibility shims remain because external importers cannot be observed from
+this repository. Extended the provider-runtime compatibility contract to fail
+if production Gateway modules regress to those shims; existing tests continue
+to prove the compatibility paths resolve to the exact canonical module objects.
+ADR 0078 records this boundary. Source commit:
+`b79e6fbc01ee5515663857d02a291de72ceb9ba7`.
+
+Local validation: provider-runtime compatibility, registry, quota inventory,
+and capability suites pass 30/30; changed modules compile; Gateway's AST import
+graph remains acyclic and falls from 104 to 101 explicit edges across 40
+modules; `git diff --check` passes. No provider, credential, budget, admission,
+deployment, or experiment changed.
+
 # 2026-11-30 — A171: give MCP tool-surface tests a protocol owner
 
 Moved the canonical tool listing/legacy alias contract, scope-based tool

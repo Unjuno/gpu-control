@@ -76,6 +76,9 @@ conversations a reliable front end for external compute.
 - [ADR 0077](decisions/0077-mcp-tool-surface-test-owner.md): MCP discovery,
   scope visibility, compatibility aliases, and protocol-version tests have a
   focused contract owner separate from provider capability behavior.
+- [ADR 0078](decisions/0078-gateway-canonical-provider-runtime-imports.md):
+  Gateway internals import the Sites-owned provider runtime directly while
+  preserving historical Gateway import shims for outside callers.
 - [Colab provider specification](google-colab-provider.md): OAuth, runtime,
   idempotency, quota, artifact and cleanup contracts for the integration.
 - [Google Colab CLI guide](../GOOGLE_COLAB_CLI.md): what the official CLI can
