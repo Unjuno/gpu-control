@@ -2,14 +2,16 @@
 
 ## Current source and release status — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at A233 source commit
-  `8d80869d`. Gateway workload manifests and operator registry loading now
-  have a dedicated `workload_config.py` owner; general `Settings` no longer
-  exports workload types or loaders. Full Gateway tests and package-boundary
-  checks pass locally; exact-head CI, Project bridge, and Gateway contract
-  workflows pass (`46492692625`, `46492692634`, `46492692787`). PR #72 remains
-  open and is not deployed; independent review is required and unresolved
-  comments remain. See [A233 progress](architecture/refactoring-progress.md),
+- **Latest source candidate:** PR #72 is open at A234 source commit
+  `035103ce`. Gateway readiness policy now has a dedicated `readiness.py`
+  owner; the `/readyz` route delegates to it. Full Gateway and focused
+  readiness/ownership tests, compilation, and package-boundary checks pass
+  locally; exact-head CI, Project bridge, and Gateway contract workflows pass
+  (`46494577484`, `46494577341`, `46494577561`). PR #72 remains open and is not
+  deployed; independent review is required and unresolved comments remain.
+  See [A234 progress](architecture/refactoring-progress.md),
+  [ADR 0117](architecture/decisions/0117-gateway-readiness-policy-owner.md),
+  [A233 progress](architecture/refactoring-progress.md),
   [ADR 0116](architecture/decisions/0116-gateway-workload-configuration-owner.md),
   [ADR 0114](architecture/decisions/0114-gateway-paid-authorization-storage-owner.md),
   and [ADR 0115](architecture/decisions/0115-gateway-provider-account-lease-storage-owner.md).

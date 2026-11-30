@@ -1,3 +1,23 @@
+# 2026-12-01 — A234: isolate Gateway readiness policy
+
+Moved the readiness decision and response projection out of the nested HTTP
+route in `gpu_gateway.app` into `gpu_gateway.readiness`. The new owner performs
+the same database migration and heartbeat reads, provider/workload validation,
+local CPU artifact-storage and admission checks, authentication check, and
+response projection. The `/readyz` handler now delegates in one call. Existing
+response keys, status codes, heartbeat boundary, error behavior, and
+read-only/no-compute semantics are preserved. Tests patch dependencies at the
+policy owner, and an AST regression keeps the route as a thin adapter.
+
+Validation: full Gateway tests, focused readiness/ownership tests, compileall,
+Gateway/core acyclicity and dependency-direction checks, and `git diff --check`
+pass. The Gateway graph is acyclic at 53 modules / 150 explicit runtime edges.
+Source `035103ceaf582e22859551d81a451a56587ddeb6` is pushed to PR #72. After
+explicitly reloading the PR checks page, exact-head workflows pass: CI
+`46494577484`, Project bridge `46494577341`, and Gateway contracts
+`46494577561`. No provider, credential, budget, admission, deployment, or
+experiment state changed. See ADR 0117.
+
 # 2026-12-01 — A233: give Gateway workload configuration one owner
 
 Moved the operator-owned `Workload` manifest, registry-source snapshot and

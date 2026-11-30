@@ -52,6 +52,15 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A234 — Isolate Gateway readiness policy:** move the readiness decision and
+  stable response projection from the HTTP route into one policy owner while
+  preserving the read-only contract and existing status/response behavior.
+  Completed at source `035103ce`; full Gateway and focused readiness/ownership
+  tests, compilation, package-boundary checks, and whitespace validation pass.
+  Gateway graph is acyclic at 53 modules/150 edges. Exact-head CI
+  `46494577484`, Project bridge `46494577341`, and Gateway contracts
+  `46494577561` pass. See ADR 0117 and A234 progress.
+
 - **A233 — Give Gateway workload configuration one owner:** move the operator
   workload model, registry-source selection and loading out of general
   `Settings`; migrate callers and remove the old definitions without a
