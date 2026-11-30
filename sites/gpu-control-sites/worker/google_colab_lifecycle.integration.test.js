@@ -412,6 +412,94 @@ test("Colab does not replay code after receiving an untrusted terminal receipt",
   }
 });
 
+test("Colab execution lease starts after slow runtime provisioning and remains valid during execution", async () => {
+  const { DB: db, sqlite, close } = createMigratedSitesDatabase();
+  const runId = "2".repeat(32);
+  const planFingerprint = "3".repeat(64);
+  const executionRuntimeName = `runtimes/gpu-control-${runId.slice(0, 24)}`;
+  const executionSessionName = `${executionRuntimeName}/sessions/gpu-control-${runId.slice(0, 24)}`;
+  let now = 100;
+  try {
+    insertPlan(sqlite, runId, owner, planFingerprint, plan);
+    const encryptionKey = crypto.getRandomValues(new Uint8Array(32));
+    const sealedToken = await encryptedRefreshToken(encryptionKey);
+    await db.prepare(`INSERT INTO google_colab_accounts
+      (owner_id,google_subject_id,account_email,refresh_token_ciphertext,refresh_token_iv,connected_at,updated_at)
+      VALUES (?,?,?,?,?,1,1)`)
+      .bind(owner, "google-subject", "owner@example.com", sealedToken.refresh_token_ciphertext,
+        sealedToken.refresh_token_iv).run();
+    const env = { DB: db,
+      GOOGLE_COLAB_OAUTH_CLIENT_ID: "client-id-for-test",
+      GOOGLE_COLAB_OAUTH_CLIENT_SECRET: "client-secret-for-test-only",
+      GOOGLE_COLAB_OAUTH_CALLBACK_URL: "https://gpu-control-sites.unjuno.chatgpt.site/google/oauth/callback",
+      GOOGLE_COLAB_TOKEN_ENCRYPTION_KEY: base64url(encryptionKey) };
+    await createGoogleColabOperation(db, { owner, runId, fingerprint: planFingerprint,
+      runtimeRequestId: "82345678-1234-4234-8234-123456789abc", now });
+    await db.prepare(`UPDATE gateway_delegated_plans SET state='submitted', submit_attempted_at=100
+      WHERE owner_id=? AND id=?`).bind(owner, runId).run();
+
+    let executeCalls = 0;
+    let deleteCalls = 0;
+    let signalExecutionStarted;
+    let releaseExecution;
+    const executionStarted = new Promise((resolve) => { signalExecutionStarted = resolve; });
+    const executionGate = new Promise((resolve) => { releaseExecution = resolve; });
+    const fetchImpl = async (url, init = {}) => {
+      if (new URL(url).hostname === "oauth2.googleapis.com") {
+        return Response.json({ access_token: "access-token-for-test", expires_in: 3600 });
+      }
+      const request = JSON.parse(init.body);
+      const { name, arguments: args } = request.params;
+      if (name === "create_runtime") {
+        now += 500;
+        return mcpResponse(request.id, { runtime: { name: executionRuntimeName,
+          runtimeSpec: plan.runtime_spec, connectionInfo: { token: "runtime-token-for-test",
+            expireTime: "2099-01-01T00:00:00Z", url: "https://colab.googleusercontent.com/runtime" } } });
+      }
+      if (name === "create_session") return mcpResponse(request.id, {
+        session: { name: executionSessionName },
+      });
+      if (name === "execute_code") {
+        executeCalls += 1;
+        now += 131;
+        signalExecutionStarted();
+        await executionGate;
+        const receipt = { run_id: runId, repository: plan.repository, commit: plan.source_sha,
+          state: "failed", elapsed_seconds: 1, artifacts: [], metrics: null, gpu: null,
+          exit_code: 1, error_code: "COLAB_EXECUTION_FAILED" };
+        return mcpResponse(request.id, { session: args.session, executionId: args.executionId,
+          executionCount: 1, stdout: `GPU_CONTROL_RECEIPT:${JSON.stringify(receipt)}`,
+          stderr: "", result: "", outputTruncated: false });
+      }
+      if (name === "delete_runtime") {
+        deleteCalls += 1;
+        return mcpResponse(request.id, {});
+      }
+      throw new Error(`unexpected Colab tool: ${name}`);
+    };
+
+    const firstPromise = googleColabRunTool(env, owner, "experiment_status", runId,
+      { fetchImpl, clock: () => now });
+    await executionStarted;
+    const concurrent = await googleColabRunTool(env, owner, "experiment_status", runId,
+      { fetchImpl, clock: () => now });
+    assert.equal(now, 731, "the simulated execution follows 500 seconds of runtime provisioning");
+    assert.equal(concurrent.blocking_reason, "COLAB_EXECUTION_IN_PROGRESS");
+    assert.equal((await readGoogleColabOperation(db, owner, runId, planFingerprint)).state,
+      "execution_pending", "slow startup must not expire the execution lease");
+    assert.equal(deleteCalls, 0, "status must not delete the runtime while execution remains inside its lease");
+
+    releaseExecution();
+    const completed = await firstPromise;
+    assert.equal(completed.machine_state.state, "failed");
+    assert.equal(completed.machine_state.cleanup_state, "confirmed");
+    assert.equal(executeCalls, 1, "execution remains single-submit");
+    assert.equal(deleteCalls, 1, "cleanup follows the completed provider response");
+  } finally {
+    close();
+  }
+});
+
 test("Colab cleans up an expired ambiguous execution without submitting it again", async () => {
   const { DB: db, sqlite, close } = createMigratedSitesDatabase();
   const runId = "6".repeat(32);

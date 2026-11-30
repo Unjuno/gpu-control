@@ -15,6 +15,10 @@ import { runArtifactStorageAvailable } from "./run_artifacts.js";
 
 const MAX_RESULT_BYTES = 64 * 1024;
 
+function currentTime(options = {}) {
+  return options.clock ? options.clock() : options.now ?? Math.floor(Date.now() / 1000);
+}
+
 function result(status, summary, runId, state, cleanup, actions, blocker = null, details = {}) {
   return { schema_version: 2, status, human_summary: summary,
     machine_state: { run_id: runId, provider: "google_colab", workload: GOOGLE_COLAB_WORKLOAD,
@@ -119,7 +123,7 @@ async function finish(env, owner, plan, operation, receipt, artifacts, state, no
 
 /** Execute one exact confirmed Colab plan; all provider identities are run-owned and persisted. */
 export async function submitGoogleColabExperiment(env, owner, args, options = {}) {
-  const now = options.now ?? Math.floor(Date.now() / 1000);
+  const now = currentTime(options);
   const planRow = await readPlan(env, owner, args.run_id);
   let plan;
   try { plan = JSON.parse(planRow?.approved_plan_json); } catch { plan = null; }
@@ -197,7 +201,7 @@ export async function submitGoogleColabExperiment(env, owner, args, options = {}
       .bind(owner, args.run_id).first();
     try { return JSON.parse(prior?.provider_response_json); } catch { return result("pending", "Colab runの保存済み結果を読めません。", args.run_id, "uncertain", "unknown", ["experiment_status"], "GOOGLE_COLAB_RESULT_UNAVAILABLE"); }
   }
-  return advanceGoogleColabRun(env, owner, planRow, plan, operation, { ...options, now });
+  return advanceGoogleColabRun(env, owner, planRow, plan, operation, options);
 }
 
 async function advanceGoogleColabRun(env, owner, planRow, plan, operation, options) {
@@ -227,7 +231,7 @@ async function advanceGoogleColabRun(env, owner, planRow, plan, operation, optio
       }
       const sealed = await encryptGoogleColabOperationData(env, owner, runId, fingerprint, runtime.connectionInfo);
       const changed = await transitionGoogleColabOperation(env.DB, { owner, runId, fingerprint,
-        fromState: "runtime_create_pending", toState: "runtime_ready", now: options.now,
+        fromState: "runtime_create_pending", toState: "runtime_ready", now: currentTime(options),
         patch: { runtime_name: runtime.name, connection_ciphertext: sealed.ciphertext, connection_iv: sealed.iv } });
       if (!changed) operation = await readGoogleColabOperation(env.DB, owner, runId, fingerprint);
       else operation = await readGoogleColabOperation(env.DB, owner, runId, fingerprint);
@@ -240,7 +244,7 @@ async function advanceGoogleColabRun(env, owner, planRow, plan, operation, optio
     }
     if (operation.state === "runtime_ready") {
       await transitionGoogleColabOperation(env.DB, { owner, runId, fingerprint,
-        fromState: "runtime_ready", toState: "session_create_pending", now: options.now });
+        fromState: "runtime_ready", toState: "session_create_pending", now: currentTime(options) });
       operation = await readGoogleColabOperation(env.DB, owner, runId, fingerprint);
     }
     if (operation.state === "session_create_pending") {
@@ -259,7 +263,7 @@ async function advanceGoogleColabRun(env, owner, planRow, plan, operation, optio
       const codeHash = await sha256Hex(code);
       const executionId = crypto.randomUUID();
       await transitionGoogleColabOperation(env.DB, { owner, runId, fingerprint,
-        fromState: "session_create_pending", toState: "execution_pending", now: options.now,
+        fromState: "session_create_pending", toState: "execution_pending", now: currentTime(options),
         patch: { session_name: sessionValue.name, execution_id: executionId,
           execution_code_sha256: codeHash } });
       operation = await readGoogleColabOperation(env.DB, owner, runId, fingerprint);
@@ -269,14 +273,15 @@ async function advanceGoogleColabRun(env, owner, planRow, plan, operation, optio
         visibility: "public", manifest: plan.manifest, runtimeSeconds: plan.runtime_seconds,
         accelerator: plan.runtime_spec.accelerator });
       if (await sha256Hex(code) !== operation.execution_code_sha256) throw new Error("GOOGLE_COLAB_EXECUTION_CODE_MISMATCH");
-      const claim = await claimGoogleColabExecution(env.DB, { owner, runId, fingerprint, now: options.now });
+      const claimTime = currentTime(options);
+      const claim = await claimGoogleColabExecution(env.DB, { owner, runId, fingerprint, now: claimTime });
       if (!claim.claimed) {
         operation = await readGoogleColabOperation(env.DB, owner, runId, fingerprint);
         if (operation?.state === "execution_pending" && Number.isSafeInteger(operation.execution_claimed_until) &&
-            operation.execution_claimed_until <= options.now) {
+            operation.execution_claimed_until <= currentTime(options)) {
           const outcome = untrustedExecutionOutcome("GOOGLE_COLAB_EXECUTION_RESULT_INVALID");
           await transitionGoogleColabOperation(env.DB, { owner, runId, fingerprint,
-            fromState: "execution_pending", toState: "cleanup_pending", now: options.now,
+            fromState: "execution_pending", toState: "cleanup_pending", now: currentTime(options),
             patch: { execution_result_json: outcome } });
           operation = await readGoogleColabOperation(env.DB, owner, runId, fingerprint);
         } else if (operation?.state === "execution_pending") {
@@ -308,7 +313,7 @@ async function advanceGoogleColabRun(env, owner, planRow, plan, operation, optio
           executionOutcome = untrustedExecutionOutcome("GOOGLE_COLAB_EXECUTION_RESULT_INVALID");
         }
         const saved = await completeGoogleColabExecution(env.DB, { owner, runId, fingerprint,
-          claimedUntil: claim.claimedUntil, result: executionOutcome, now: options.now });
+          claimedUntil: claim.claimedUntil, result: executionOutcome, now: currentTime(options) });
         operation = await readGoogleColabOperation(env.DB, owner, runId, fingerprint);
         if (!saved) return result("pending", "Colab executionの応答を保存するclaimが失効しました。再実行せず、cleanupを確認します。",
           runId, "uncertain", "unknown", ["experiment_status", "experiment_cancel"],
@@ -322,15 +327,15 @@ async function advanceGoogleColabRun(env, owner, planRow, plan, operation, optio
       if (isUntrustedExecutionOutcome(stored)) {
         receipt = null;
         await transitionGoogleColabOperation(env.DB, { owner, runId, fingerprint,
-          fromState: "execution_complete", toState: "cleanup_pending", now: options.now });
+          fromState: "execution_complete", toState: "cleanup_pending", now: currentTime(options) });
         operation = await readGoogleColabOperation(env.DB, owner, runId, fingerprint);
       } else {
         receipt = stored?.run_id === runId ? stored : null;
         if (!receipt) throw new Error("GOOGLE_COLAB_EXECUTION_RESULT_INVALID");
         artifacts = await persistGoogleColabArtifacts(env, owner, runId, fingerprint, runtime, receipt,
-          fetchImpl, options.now);
+          fetchImpl, currentTime(options));
         await transitionGoogleColabOperation(env.DB, { owner, runId, fingerprint,
-          fromState: "execution_complete", toState: "cleanup_pending", now: options.now });
+          fromState: "execution_complete", toState: "cleanup_pending", now: currentTime(options) });
         operation = await readGoogleColabOperation(env.DB, owner, runId, fingerprint);
       }
     }
@@ -352,9 +357,9 @@ async function advanceGoogleColabRun(env, owner, planRow, plan, operation, optio
       if (!validGoogleColabRuntimeDeletion(cleanup)) throw new Error("GOOGLE_COLAB_CLEANUP_UNCONFIRMED");
       const untrustedOutcome = storedUntrustedExecutionOutcome(operation);
       if (untrustedOutcome) return finishUntrustedExecution(env, owner, planRow, plan, operation,
-        untrustedOutcome, options.now);
+        untrustedOutcome, currentTime(options));
       const finalState = receipt?.state === "succeeded" ? "succeeded" : "failed";
-      return finish(env, owner, planRow, operation, receipt, artifacts, finalState, options.now);
+      return finish(env, owner, planRow, operation, receipt, artifacts, finalState, currentTime(options));
     }
     return result("pending", "Colab実行を再開できる状態で保存しました。新しいruntimeやrunは作成せず、同じrunを照合してください。",
       runId, "uncertain", "unknown", ["experiment_status", "experiment_cancel"], "COLAB_RUN_IN_PROGRESS");
@@ -473,9 +478,7 @@ export async function googleColabRunTool(env, owner, name, runId, options = {}) 
       return missingOperationRecord(runId);
     }
     if (row.cancelled_at) return googleColabRunTool(env, owner, "experiment_cancel", runId, options);
-    if (operation.state !== "terminal") return advanceGoogleColabRun(env, owner, row, plan, operation, {
-      ...options, now: options.now ?? Math.floor(Date.now() / 1000),
-    });
+    if (operation.state !== "terminal") return advanceGoogleColabRun(env, owner, row, plan, operation, options);
     return result("pending", "Colab runのterminal結果がありません。runtime削除状態を確認してください。",
       runId, row.provider_state || "uncertain", "unknown", ["experiment_status", "experiment_cancel"],
       "COLAB_RUN_OUTCOME_UNCONFIRMED", { operation_state: operation.state, provider_resource_created: Boolean(operation.runtime_name) });
