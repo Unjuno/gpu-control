@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A249 — Give external OIDC its own Gateway owner:** move remote JWT/JWKS
+  verification, bounded OAuth responses, PKCE browser callback, and encrypted
+  sessions behind `ExternalOIDC`; keep `Auth` as the mode/request composition
+  facade and put Gateway cookie names in one owner. No external auth behavior
+  or contract changes. Gateway suite: 638 passed, 26 skipped; package graph:
+  66 modules/192 edges, acyclic. See ADR 0132 and A249 progress.
+
 - **A248 — Align Gateway login-limit tests with owner-auth responsibility:**
   move the source/global password-login abuse tests to
   `test_local_owner_auth.py`, patch the owner-auth clock directly, remove

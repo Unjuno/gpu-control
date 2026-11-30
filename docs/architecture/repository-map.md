@@ -10,10 +10,10 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-01):** at PR #72 A247 source
-`fa623e2c`, the reusable Python core graph contains 53 implementation modules
-and 203 explicit runtime import edges; the Gateway graph contains 64 modules
-and 184 edges; and the Sites Worker graph contains 110 modules and 409 edges.
+**Runtime graph snapshot (2026-12-01):** at PR #72 A249 source, the reusable
+Python core graph contains 53 implementation modules and 203 explicit runtime
+import edges; the Gateway graph contains 66 modules and 192 edges; and the
+Sites Worker graph contains 110 modules and 409 edges.
 All three graphs are acyclic under their respective static guards, and all 110
 Worker modules are reachable from `worker/index.js`. The Gateway separates
 strict experiment input contracts and response construction from its
@@ -23,9 +23,10 @@ persistence (ADR 0111), paid-authorization envelope persistence (ADR 0114),
 provider-account lease persistence (ADR 0115), and workload manifest/registry
 loading in `workload_config.py` (ADR 0116). Request-body parsing has one
 `RequestBodyReader` owner (ADR 0119), and browser authentication and local
-OAuth HTTP routing have one owner (ADR 0120). Local owner login/session and
-OAuth grant state are separate service owners, sharing one opaque-token digest
-contract (ADR 0130). The Gateway also contains
+OAuth HTTP routing have one owner (ADR 0120). Local owner login/session, local
+OAuth grants, and external OIDC/JWKS/browser PKCE trust are separate service
+owners, sharing one opaque-token digest contract; browser cookie names have
+one authority (ADR 0130, ADR 0132). The Gateway also contains
 `Worker.tick()` lifecycle stages, provider-evidence collection, RunPod account
 lease orchestration, and artifact lifecycle. The signed Sites HTTP adapter has
 its own router (ADR 0121), separate from delegation signature and authorization
@@ -47,7 +48,8 @@ policy. The local browser tool and approval endpoints have one HTTP adapter
 [ADR 0123](decisions/0123-gateway-http-policy-owner.md),
 [ADR 0124](decisions/0124-structured-gateway-required-scope.md), and
 [ADR 0125](decisions/0125-gateway-scope-catalog.md), and
-[ADR 0130](../decisions/0130-separate-gateway-owner-auth-from-oauth.md).
+[ADR 0130](../decisions/0130-separate-gateway-owner-auth-from-oauth.md), and
+[ADR 0132](../decisions/0132-gateway-external-oidc-owner.md).
 The Sites Worker
 separates experiment tool dispatch from transport composition and delegated
 prepare/submit from status/cancel/artifact routing, and owns Modal GPU

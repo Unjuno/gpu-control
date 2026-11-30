@@ -9076,3 +9076,22 @@ Validation: focused owner-auth and OAuth suites pass (11 tests); compileall and
 selection; runtime code and behavior are unchanged. No provider calls,
 credentials, budgets, admission, deployment, or experiment state changed. See
 ADR 0131.
+
+# 2026-12-01 — A249: give external OIDC its own Gateway owner
+
+Moved bounded OAuth JSON parsing, bounded JWKS retrieval, configured-issuer
+JWT validation and owner allowlisting, PKCE browser login/callback, and
+encrypted external browser sessions from the `Auth` facade to
+`ExternalOIDC`. `Auth` now composes the local owner-auth/OAuth services with
+the external OIDC owner and retains request-level bearer, origin, CSRF, and
+mode selection. Centralized the session and OIDC login-state cookie names in
+`auth_cookies.py`, migrated the HTTP routes and tests, and added architecture
+guards that keep OIDC transport/crypto imports out of `Auth` and reject
+duplicate cookie literals. No authentication rules, URLs, cookies, token
+formats, or persistence changed.
+
+Validation: the full Gateway suite and package-boundary suite pass (638
+passed, 26 skipped); compileall and `git diff --check` pass. The Gateway graph
+is acyclic at 66 modules / 192 explicit edges. Hosted CI is recorded after the
+candidate push. No provider calls, credentials, budgets,
+admission, deployment, or experiment state changed. See ADR 0132.
