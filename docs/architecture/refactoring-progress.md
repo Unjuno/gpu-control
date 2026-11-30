@@ -141,7 +141,9 @@ No runtime behavior, provider settings, credentials, deployment or experiment
 was changed by this documentation batch. The existing capability and budget
 contracts already enforce the A5 boundary: full Sites suite 269/269, Worker
 graph acyclic across 92 modules, generated registry check and changed-document
-links pass locally. Exact-head GitHub checks are pending after push.
+links pass locally. At exact head `65129ab7d205b6d0c208df35321061bcbf79a439`,
+all nine GitHub checks pass: CI `46362786330`, provider/Gateway contracts
+`46362786314`, and Project bridge `46362786378`.
 
 # 2026-11-30 — A144: fix the owner-selected wheel-download environment
 
