@@ -174,9 +174,15 @@ projected into a bounded workload environment by the execution path.
   these runtime inputs are not deployment settings parsed by
   `Settings.from_env()`. This service is not the Sites runtime, and its
   retirement remains an open external-consumer decision.
-- **Local CLI and workload processes:** classify `GITHUB_TOKEN`, local policy
-  file paths, and the constrained per-run `GPU_CONTROL_*` workload variables
-  separately from hosted deployment secrets.
+- **Local CLI:** `GITHUB_TOKEN` is an optional credential read only by
+  `src/gpu_control/source.py` to improve GitHub API rate limits while verifying
+  public sources. It does not grant private-repository access or relax the
+  exact-commit checks. `tests/test_configuration_ownership.py` guards this
+  single-reader boundary. CI scopes its GitHub token to the source-verification
+  step (`tests/test_workflow_security.py`). Local policy-file paths and the
+  constrained per-run `GPU_CONTROL_*` workload variables are separate runtime
+  inputs, not hosted deployment secrets; their ownership inventory remains
+  open.
 - **Deployment manifests and CI:** inventory Wrangler bindings, Modal Secret
   declarations, and CI-only variables in a separate stage; do not infer
   runtime defaults from test fixtures or secret-store state.

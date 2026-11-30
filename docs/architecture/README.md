@@ -45,12 +45,12 @@ conversations a reliable front end for external compute.
   owner's current GitHub identity and repository IDs before source discovery
   or read-token issuance.
 - [ADR 0026](decisions/0026-python-provider-contract-error-owner.md) through
-  [ADR 0039](decisions/0039-modal-environment-reader-syntax.md): Python provider
+  [ADR 0040](decisions/0040-local-cli-github-token-owner.md): Python provider
   contract ownership, Gateway boundaries, canonical codecs, the current
   release-status versus architecture-history documentation boundary, shared
   direct RunPod REST transport, static Worker graph integrity, and MAP image
   source identity, provider credential reader ownership, and Modal environment
-  access syntax.
+  access syntax, and the optional local CLI GitHub-token owner.
 - [Colab provider specification](google-colab-provider.md): OAuth, runtime,
   idempotency, quota, artifact and cleanup contracts for the integration.
 - [Google Colab CLI guide](../GOOGLE_COLAB_CLI.md): what the official CLI can

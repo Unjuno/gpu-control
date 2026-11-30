@@ -5,6 +5,24 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A116: assign one local CLI GitHub-token reader
+
+**Finding:** the remaining local CLI inventory named `GITHUB_TOKEN` without
+recording its exact owner or its limited purpose. That obscured the boundary
+between optional public-source API rate-limit relief and credentials that
+could change repository access.
+
+**Change:** recorded `src/gpu_control/source.py` as the sole reader, documented
+that it only improves public GitHub API rate limits without enabling private
+repository access or weakening exact-commit validation, and added an AST
+ownership regression test for common literal environment access forms. ADR
+0040 records the boundary; the existing workflow-security contract continues
+to enforce that CI injects the token only into source verification.
+
+**Validation:** pending focused local checks and exact-head CI for the A116
+source commit. No provider API, credential value, hosted configuration,
+admission, budget, deployment, or experiment was accessed or changed.
+
 # 2026-11-30 — A115: cover common Modal environment access syntax
 
 **Finding:** the Modal owner scanner recognized `.get()` and literal

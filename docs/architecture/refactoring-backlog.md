@@ -149,6 +149,11 @@ acceptance.
   configuration-owner scanner now captures direct/imported/aliased `getenv`,
   aliases of `os.environ`, environment `.get()` calls and literal subscripts so
   credential owner checks cannot be bypassed by changing access syntax.
+- **A116 — Give the optional local CLI GitHub token one reader:** implemented.
+  The CLI inventory records `source.py` as the sole reader, documents that the
+  token only improves public GitHub API rate limits, and adds an AST guard for
+  literal environment access forms. CI's narrow token injection remains
+  covered by the workflow-security contract.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot
