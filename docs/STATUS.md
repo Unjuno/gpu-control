@@ -140,8 +140,11 @@
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no
-  concrete issue in that batch; it is not a full-PR review. Full-PR Security
-  Review and repository-required approval remain outstanding.
+  concrete issue in that batch; A144's independent read-only review found no
+  issue in that source batch. The Codex Security diff-scan launcher could not
+  resolve the linked worktree HEAD for A144, so no tool-generated scan result
+  is claimed. Neither batch review is a full-PR review. Full-PR Security Review
+  and repository-required approval remain outstanding.
 - **Live product state:** the last recorded Sites/provider refresh is
   2026-11-29. It found the production Site active with MCP enabled, but the
   GitHub App was not configured, so owner-selected GitHub repositories were

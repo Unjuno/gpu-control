@@ -148,6 +148,10 @@ and `git diff --check` pass. All nine exact-head jobs pass at source commit
 `46360861131`, provider/Gateway contracts `46360861109`). No provider API,
 credential, admission, budget, deployment or experiment changed.
 
+**Review:** an independent read-only Security Review found no issue in this
+source batch. The Codex Security diff-scan launcher still cannot resolve the
+linked worktree HEAD, so no tool-generated scan result is claimed.
+
 # 2026-11-30 — A143: give asynchronous provider submission one owner
 
 **Finding:** `provider_adapter.py` combined the HTTP/Modal composition root
