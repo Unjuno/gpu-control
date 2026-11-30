@@ -135,8 +135,9 @@ def stage_orbitune_checkout(
     receives a clean checkout whose exact commit was fetched and reviewed by an
     operator-controlled source-cache process.
     """
-    if re.fullmatch(r"[0-9a-f]{40}", expected_sha or "") is None:
-        raise ValueError("expected Orbitune source SHA is invalid")
+    if (not isinstance(expected_sha, str) or expected_sha != ORBITUNE_SOURCE_SHA or
+            re.fullmatch(r"[0-9a-f]{40}", expected_sha) is None):
+        raise ValueError("expected Orbitune source SHA is not registered")
     source = Path(checkout).resolve()
     package = source / "orbitune"
     if not package.is_dir() or package.is_symlink():
@@ -197,8 +198,9 @@ def stage_orbitune_zero_gpu_space(
     This function is offline and never creates or updates a Hub repository. The
     resulting directory can be reviewed before a separately authorized upload.
     """
-    if re.fullmatch(r"[0-9a-f]{40}", expected_sha or "") is None:
-        raise ValueError("expected Orbitune source SHA is invalid")
+    if (not isinstance(expected_sha, str) or expected_sha != ORBITUNE_SOURCE_SHA or
+            re.fullmatch(r"[0-9a-f]{40}", expected_sha) is None):
+        raise ValueError("expected Orbitune source SHA is not registered")
     source = Path(checkout).resolve()
     package = source / "orbitune"
     if not package.is_dir() or package.is_symlink():
