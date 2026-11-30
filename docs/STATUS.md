@@ -4,7 +4,7 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. The latest implementation/test commit is
-  `7f2a4fd40d14519500289a3eb204eca00e686f7b` (A140). Recent batches generate
+  `dee07bd4d244536c67dc2fabf11a6080b9adf15b` (A141). Recent batches generate
   package policy resources from normative policy files (A119), normalize SPDX
   metadata (A120), consolidate host Docker environment construction (A121),
   remove an unreferenced Tiny-LM copy (A122), share CPU-container hardening
@@ -113,6 +113,10 @@
   three focused Modal suites locally (33 tests). All nine exact-head jobs pass
   at `7f2a4fd` (CI `46356950283`, Project bridge `46356950227`, provider/
   Gateway contracts `46356950206`).
+  A141 derives the owner-training adapter App name from its provider resource
+  ID and passes five focused Modal suites locally (32 tests). All nine exact-
+  head jobs pass at `dee07bd` (CI `46357469864`, Project bridge `46357469815`,
+  provider/Gateway contracts `46357469797`).
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no

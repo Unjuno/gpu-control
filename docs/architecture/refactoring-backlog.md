@@ -52,6 +52,10 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A141 — Derive the owner-training adapter App from its resource ID:**
+  implemented. `custom_training_plan.py` owns the fixed provider resource ID;
+  `provider_adapter.py` derives its Modal App name from that ID, aligning plan
+  validation, app registration, and Sandbox lookup.
 - **A140 — Derive the Modal canary route from workload registration:**
   implemented. The adapter backend now derives its App and function lookup from
   the registry's `provider_resource_id`. A regression contract verifies that

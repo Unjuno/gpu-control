@@ -129,6 +129,23 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A141: derive owner-training App name from provider identity
+
+**Finding:** owner-training plan validation owned the full provider resource
+ID, but the Modal adapter repeated its App-name prefix for App registration
+and Sandbox recovery.
+
+**Change:** `custom_training_plan.py` now exposes the canonical resource ID;
+`provider_adapter.py` derives its App name from that ID. The contract test
+ties the configured value to plan validation, App registration and Sandbox
+lookup (ADR 0064).
+
+**Validation:** five focused Modal suites pass locally (32 tests), and
+`git diff --check` passes. All nine exact-head GitHub CI jobs pass at
+`dee07bd4d244536c67dc2fabf11a6080b9adf15b` (CI `46357469864`, Project bridge
+`46357469815`, provider/Gateway contracts `46357469797`). No provider state,
+credential, admission, budget, deployment or experiment changed.
+
 # 2026-11-30 — A140: derive Modal canary route from workload registry
 
 **Finding:** the Modal GPU canary's provider resource ID appeared in the
