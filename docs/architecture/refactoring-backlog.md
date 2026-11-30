@@ -52,6 +52,15 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A204 — Normalize shared workload source identity:** one source record now
+  owns the shared Orbitune repository and immutable commit used by Kaggle and
+  Hugging Face workloads. The generator expands that record into the existing
+  Worker/Modal runtime shape; the adapter and staged provider payloads consume
+  the generated authority, while exact registered-SHA and checkout checks
+  remain fail-closed. Provider-specific manifests and runtime policies remain
+  distinct. Local Sites, Modal and Gateway tests pass; all three exact-head CI
+  checks pass at `09e400d0`; exact-head Codex review found no major issues.
+  See ADR 0089.
 - **A203 — Remove the duplicate Modal lifecycle-state module:** the generator
   emitted identical Python copies at the Modal root and in `provider_runtime`.
   The adapter core already packages and imports the `provider_runtime` package;
@@ -78,8 +87,9 @@ acceptance.
   timestamp codec. Their call sites now use `format_utc`, `parse_utc`, and
   `require_utc` directly; provider-specific parse errors remain local. The
   full Python suite passes locally. Its exact-head review found the Colab lease
-  defect, fixed and re-reviewed in A201; exact-head CI remains queued. See ADR
-  0086.
+  defect, fixed and re-reviewed in A201. Exact-head checks pass (CI
+  `46428047580`, provider/Gateway `46428047594`, Project bridge `46428047559`).
+  See ADR 0086.
 - **A199 — Give RunPod's default clock one owner:** five RunPod boundaries
   duplicated `datetime.now(timezone.utc)`. They now use the dependency-free
   `providers.runpod_clock.utc_now`; injected clocks remain supported. Focused

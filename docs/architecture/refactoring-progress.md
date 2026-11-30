@@ -8203,6 +8203,30 @@ build (105 reachable runtime modules), artifact validation, and
 queued and exact-source Codex review is pending. No provider, credential,
 deployment, budget, admission, or experiment was used.
 
+# 2026-11-30 — A204: normalize shared workload source identity
+
+The Kaggle training and Hugging Face evaluation workloads share one Orbitune
+repository and immutable commit. Added a canonical `sources.orbitune` record
+to the workload registry and changed both workloads to reference it by ID.
+The registry generator validates references and source syntax, then expands
+the record into the existing Worker and Modal runtime contract. The Modal
+adapter derives its pin from the generated registry, and standalone provider
+templates render source identity markers during trusted staging. The staging
+boundary rejects unregistered SHAs and verifies the exact checkout commit.
+Gateway compatibility tests resolve the normalized record before comparing
+the expanded provider contract. ADR 0089 records the authority and
+compatibility boundary.
+
+Validation: focused Modal runtime/adapter/packaging tests pass (52 tests); the
+focused Gateway workload suite passes (10 tests); the full Sites suite passes
+(295/295), Worker graph is acyclic across 105 reachable modules, Worker build
+and artifact validation pass, and `git diff --check` passes. Source
+`09e400d0441d1710255cceac0a056a6c89ddbf6b` is pushed to PR #72. All three
+exact-head checks pass: CI `46436150930`, provider/Gateway contracts
+`46436150910`, and Project bridge `46436150939`. Exact-head Codex review found
+no major issues. No provider, credential, deployment, budget, admission, or
+experiment was used.
+
 # 2026-11-30 — A203: remove the duplicate Modal lifecycle-state module
 
 The shared lifecycle-state JSON generator emitted identical Python modules at
