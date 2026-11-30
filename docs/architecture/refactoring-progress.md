@@ -1,3 +1,21 @@
+# 2026-12-01 — A226: split Python architecture guards by contract
+
+The 835-line `tests/test_package_boundaries.py` mixed four independently
+owned areas: Python import graphs/workload boundaries, Gateway composition,
+provider-specific package boundaries, and reusable-core contract ownership.
+Moved the existing 29 test functions without changing their ASTs into
+`test_import_graph_boundaries.py`, `test_gateway_architecture.py`,
+`test_provider_architecture.py`, and `test_core_contract_ownership.py`.
+Shared source scanners and the Python import-graph builder now live in
+`tests/_architecture_support.py`. Removed the old monolithic module after all
+tests had a new owner. No production code or external contract changed.
+
+Validation: original and moved test function AST dumps match exactly (29/29);
+focused suite passes 29 tests; full Python suite passes 730 tests, 1 skipped,
+and 5 subtests. `git diff --check` passes. Source is an isolated candidate
+based on PR #80's exact head; no remote branch, PR, merge, deployment,
+provider, credential, or budget setting changed. See ADR 0109.
+
 # 2026-12-01 — A222: give Gateway Worker artifacts one lifecycle owner
 
 Moved result artifact shape/size validation, private artifact persistence,

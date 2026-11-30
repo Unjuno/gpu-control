@@ -52,6 +52,14 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A226 — Split Python architecture guards by bounded context:** the former
+  835-line `tests/test_package_boundaries.py` mixed import-graph, Gateway
+  lifecycle, provider-boundary, and core contract-ownership rules. Moved its
+  29 tests unchanged into four contract-focused modules and put shared AST
+  scanners in `tests/_architecture_support.py`. Completed in the current
+  isolated worktree; full Python suite: 730 passed, 1 skipped, 5 subtests.
+  See ADR 0109 and the progress ledger. Production behavior is unchanged.
+
 - **A225 — Separate Sites MCP OAuth client registration:** give public client
   metadata validation, redirect/client identity rules, registration quotas,
   persistence, and discovery metadata one owner apart from authorization and

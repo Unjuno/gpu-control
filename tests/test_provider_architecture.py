@@ -1,0 +1,126 @@
+from __future__ import annotations
+
+import ast
+
+from _architecture_support import CORE_PACKAGE, REPOSITORY_ROOT, RUNPOD_PROVIDER_ROOT
+
+
+def test_runpod_error_consumers_do_not_import_versioned_exception() -> None:
+    violations = []
+    for path in sorted(RUNPOD_PROVIDER_ROOT.glob("*.py")):
+        if path.name in {"__init__.py", "runpod_v2.py"}:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom) or node.module != "runpod_v2":
+                continue
+            if any(alias.name == "RunPodV2Error" for alias in node.names):
+                violations.append(f"{path.relative_to(REPOSITORY_ROOT)} imports RunPodV2Error from runpod_v2")
+
+    assert violations == [], (
+        "Shared RunPod error consumers must import the provider-neutral error owner:\n"
+        + "\n".join(violations)
+    )
+
+def test_runpod_v1_and_v2_use_one_mapping_shape_validator() -> None:
+    for name in (
+        "runpod_v1.py",
+        "runpod_v2.py",
+        "runpod_inventory_probe.py",
+        "runpod_reconciliation.py",
+    ):
+        path = CORE_PACKAGE / "providers" / name
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        local_validators = [
+            node.name for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == "_require_mapping"
+        ]
+        imports_shared_validator = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "object_contracts"
+            and any(alias.name == "require_mapping" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        calls_shared_validator = any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "require_mapping"
+            for node in ast.walk(tree)
+        )
+        assert not local_validators and imports_shared_validator and calls_shared_validator, (
+            f"{name} must use object_contracts.require_mapping and preserve its "
+            "RunPodError at the provider boundary"
+        )
+
+def test_shared_runpod_lifecycle_does_not_import_a_concrete_versioned_client() -> None:
+    shared_adapter = CORE_PACKAGE / "providers" / "runpod_adapter.py"
+    tree = ast.parse(shared_adapter.read_text(encoding="utf-8"), filename=str(shared_adapter))
+    imported_v2 = [node.module for node in ast.walk(tree)
+                   if isinstance(node, ast.ImportFrom) and node.module == "runpod_v2"]
+    assert imported_v2 == [], "Shared lifecycle must not depend on the REST v2 module"
+
+def test_shared_runpod_evidence_does_not_import_versioned_compatibility_names() -> None:
+    shared_modules = {
+        CORE_PACKAGE / "providers" / "runpod_adapter.py",
+        CORE_PACKAGE / "providers" / "runpod_pricing.py",
+        CORE_PACKAGE / "providers" / "runpod_v1.py",
+    }
+    versioned_names = {"PublishedImageEvidence", "RunPodCompletionLaunch", "translate_pod_status"}
+    violations = []
+    for path in sorted(shared_modules):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom) or node.module != "runpod_v2":
+                continue
+            if versioned_names.intersection(alias.name for alias in node.names):
+                violations.append(f"{path.relative_to(REPOSITORY_ROOT)} imports versioned shared contracts")
+    assert violations == [], "Shared RunPod contracts must use their neutral owner:\n" + "\n".join(violations)
+
+def test_runpod_price_evidence_does_not_own_rest_v2_payload_operations() -> None:
+    pricing = CORE_PACKAGE / "providers" / "runpod_pricing.py"
+    tree = ast.parse(pricing.read_text(encoding="utf-8"), filename=str(pricing))
+    versioned_imports = [
+        node.module
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module == "runpod_v2"
+    ]
+    assert versioned_imports == [], (
+        "Catalog price evidence must not depend on REST v2 payload/response code; "
+        "compose those contracts in runpod_v2_pricing.py"
+    )
+
+def test_runpod_pricing_lanes_share_catalog_offer_normalization() -> None:
+    for name in ("runpod_pricing.py", "runpod_current_pricing.py"):
+        path = CORE_PACKAGE / "providers" / name
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_shared_selector = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "runpod_catalog_offer"
+            and any(alias.name == "select_runpod_catalog_offer" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        calls_shared_selector = any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "select_runpod_catalog_offer"
+            for node in ast.walk(tree)
+        )
+        assert imports_shared_selector and calls_shared_selector, (
+            f"{name} must use the shared RunPod catalog offer normalizer; "
+            "caller-specific availability and datacenter policies stay local"
+        )
+
+def test_runpod_v1_and_v2_inventory_probe_names_share_one_implementation() -> None:
+    from gpu_control.providers.runpod_inventory_probe import RunPodInventoryProbe, RunPodOccupancyProbe
+    from gpu_control.providers.runpod_v1_adapter import RunPodV1InventoryProbe, RunPodV1OccupancyProbe
+    from gpu_control.providers.runpod_v2_current_adapter import RunPodV2InventoryProbe, RunPodV2OccupancyProbe
+
+    assert RunPodV1InventoryProbe is RunPodV2InventoryProbe is RunPodInventoryProbe
+    assert RunPodV1OccupancyProbe is RunPodV2OccupancyProbe is RunPodOccupancyProbe
+
+def test_provider_controller_keeps_the_contract_error_import_compatible() -> None:
+    from gpu_control.providers.base import ProviderContractError as ContractError
+    from gpu_control.providers.controller import ProviderContractError as ControllerError
+
+    assert ControllerError is ContractError
