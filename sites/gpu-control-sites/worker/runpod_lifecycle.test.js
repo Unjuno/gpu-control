@@ -247,6 +247,41 @@ test("mismatched RunPod job identity does not terminalize the run or release its
   } finally { raw.close(); }
 });
 
+test("missing RunPod account lease fails closed without querying or reallocating", async () => {
+  const { raw, env } = environment(); const client = new FakeRunpod();
+  let providerReads = 0;
+  client.getJob = async () => { providerReads += 1; return { id: client.jobId, status: "IN_PROGRESS" }; };
+  client.getSubmissionReceipt = async () => { providerReads += 1; return null; };
+  try {
+    const prepared = await prepareRunpodExperiment(env, "site-owner", { repository: RUNPOD_REPOSITORY,
+      commit: SOURCE, workload: RUNPOD_WORKLOAD, parameters: {}, runtime_seconds: 30,
+      max_cost_usd: "1.00", idempotency_key: "runpod-missing-account-lease" }, { client, now: 100 });
+    const args = { run_id: prepared.run_id, plan_fingerprint: prepared.plan_fingerprint,
+      provider_approved_plan: prepared.provider_approved_plan };
+    await submitRunpodExperiment(env, "site-owner", args,
+      { client, now: 101, reserveBudget: async () => true });
+    assert.equal(client.creates, 1);
+    assert.equal(raw.prepare("SELECT provider_job_id, state, cleanup_state FROM runs WHERE id=?")
+      .get(prepared.run_id).provider_job_id, client.jobId);
+
+    raw.exec("PRAGMA foreign_keys=OFF");
+    raw.prepare("DELETE FROM provider_account_leases WHERE provider='runpod' AND run_id=?")
+      .run(prepared.run_id);
+    await assert.rejects(synchronizeRunpodExperiment(env, "site-owner", prepared.run_id, { client, now: 102 }),
+      (error) => error.message === "RUNPOD_ACCOUNT_LEASE_MISSING");
+
+    const run = raw.prepare("SELECT provider_job_id, state, provider_phase, cleanup_state FROM runs WHERE id=?")
+      .get(prepared.run_id);
+    assert.equal(run.provider_job_id, client.jobId);
+    assert.equal(run.state, "running");
+    assert.equal(run.provider_phase, "provisioning");
+    assert.equal(run.cleanup_state, "pending");
+    assert.equal(client.creates, 1, "missing journal state cannot allocate a replacement job");
+    assert.equal(providerReads, 0, "provider reads require the missing account-scope fence");
+    assert.equal(client.terminated, 0, "missing journal state cannot claim cleanup");
+  } finally { raw.close(); }
+});
+
 test("an ambiguous relay response recovers the one claimed provider job without resubmitting", async () => {
   const { raw, env } = environment(); const client = new FakeRunpod();
   let receiptReady = false;
