@@ -136,7 +136,10 @@ the two RunPod candidate worker tests out of
 the new module is selected by Gateway CI. The original module now contains
 only free-candidate result/cleanup and provider-lease cleanup/recovery cases.
 Focused tests pass 8/8 including the test-module contract guard; both modules
-compile and `git diff --check` passes. Exact-head CI is required after push.
+compile and `git diff --check` passes. At exact implementation head
+`9d666af0836971824d99dc4448c882f615f0a0fe`, all nine GitHub checks pass:
+CI `46363621023`, provider/Gateway contracts `46363621082`, and Project bridge
+`46363621022`.
 
 **2026-11-30 — A145: clarify provider capability authorities.** Corrected the
 malformed A5 backlog entry and replaced its overly broad “one contract” framing
