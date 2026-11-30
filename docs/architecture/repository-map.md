@@ -31,7 +31,8 @@ canonical Sites runtime, with legacy module paths isolated to compatibility
 coverage (ADR 0133). `key_config.py` owns bounded Ed25519 public-key map
 parsing for four purpose-specific settings (ADR 0134) and purpose-labelled
 private-key parsing for Gateway signing settings (ADR 0135), plus bounded
-Base64 decoding for Gateway HMAC settings (ADR 0136). The Gateway also
+Base64 decoding for Gateway HMAC settings (ADR 0136). Signing private-key
+environment values are isolated to the normal Worker service (ADR 0137). The Gateway also
 contains
 `Worker.tick()` lifecycle stages, provider-evidence collection, RunPod account
 lease orchestration, and artifact lifecycle. The signed Sites HTTP adapter has

@@ -52,6 +52,15 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A254 — Isolate Gateway signing keys to the worker environment:** move
+  candidate-receipt and provider-evidence private keys out of broad worker
+  secret files into an optional root-owned `worker-signing.env` loaded only by
+  the normal worker. Keep the recovery supervisor, API, and one-shot units
+  outside this environment boundary; preserve separate trust maps and key
+  purposes. Local deployment/Gateway/package checks pass; exact-head CI is
+  pending. The shared Docker socket means this is routine environment
+  minimization, not hard compromise isolation. See ADR 0137 and A254 progress.
+
 - **A253 — Give Gateway HMAC key decoding one owner:** share strict Base64
   decoding and the 32–4096-byte bound for provider-account-scope and Sites
   delegation keys while preserving purpose-specific errors and key-ID policy.

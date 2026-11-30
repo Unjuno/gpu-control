@@ -9169,3 +9169,24 @@ boundaries pass (32 tests); compileall and `git diff --check` pass. Gateway
 graph remains acyclic at 67 modules / 193 edges. Exact-head CI is pending push.
 No provider calls, credentials, budgets, admission, deployment, or experiment
 state changed. See ADR 0136.
+
+# 2026-12-01 — A254: isolate Gateway signing keys to the worker environment
+
+Moved candidate-receipt and provider-evidence Ed25519 private keys into the
+dedicated optional `worker-signing.env`, loaded only by
+`gpu-control-worker.service`. Removed those values from the broad
+`worker-secrets.env` and evidence-switch/credential file. Public trust maps,
+key IDs, provider switches, and provider credentials retain their existing
+owners. Deployment-unit tests enforce which units load the private-key file
+and which example files contain signing settings. Corrected the evidence
+example's installation mode to `root:root` 0600.
+
+Validation: focused deployment/config ownership checks pass (26 tests); full
+Gateway suite passes (620 passed, 26 skipped); Python package-boundary tests
+pass (32); compileall and `git diff --check` pass. The Gateway graph remains
+acyclic at 67 modules / 193 edges. Local `systemd-analyze` is unavailable;
+the Gateway CI workflow runs the repository's systemd unit verifier. Source
+commit and exact-head CI are pending. No provider calls, credentials, budgets,
+admission, deployments, or experiment state changed. This limits routine
+process environment exposure but is not a hard compromise boundary because
+Worker and Supervisor share Docker socket authority. See ADR 0137.

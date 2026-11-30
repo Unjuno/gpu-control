@@ -140,6 +140,30 @@ passes only `PATH`, `HOME`, fixed `LANG=C`, and the explicitly supported
 environment instead of maintaining a second fallback copy. Its test rejects
 ambient GitHub, AWS, and database credentials.
 
+### Gateway signing-key process boundary
+
+The normal worker signs provider-evidence and candidate-receipt envelopes.
+Their Ed25519 private keys are held in the dedicated
+`gateway/deploy/worker-signing.env.example` boundary; this file is loaded only
+by `gpu-control-worker.service`. The separate
+`gateway/deploy/provider-evidence.env.example` contains evidence-lane switches
+and its optional provider credential, and is also loaded only by that worker.
+Both secret files are installed as `root:root` mode `0600`. The systemd
+manager reads the optional signing file only for the normal worker unit. The
+recovery supervisor does not load it. This limits routine environment
+exposure, but it is not a hard compromise boundary because Worker and
+Supervisor both join Docker's host-root-equivalent socket group. A future hard
+boundary requires distinct host identities or a restricted cleanup broker.
+The public trust maps remain non-secret settings in `gateway.env`.
+
+`Settings.from_env()` performs one Base64 decode for each private signing-key
+environment variable; `key_config.load_ed25519_private_key` owns PEM and
+Ed25519 validation. The candidate receipt and provider evidence settings keep
+distinct key IDs and public trust maps. `worker_recovery.py` consumes the
+candidate-receipt signer; provider-evidence collection consumes its separate
+signer. The deployment-unit contract verifies the file, group, and environment
+boundaries.
+
 ## Provider-runtime workload environments
 
 These values live inside the external provider workload or Space. They do not
