@@ -195,6 +195,13 @@ const rawArtifactBucketAccess = workerFiles.filter((file) => file !== runArtifac
 assert.deepEqual(rawArtifactBucketAccess, [],
   "R2 binding capability checks and access must stay behind run_artifacts.js");
 
+const googleColabOperationStore = join(workerRoot, "google_colab_operation_store.js");
+const duplicateGoogleColabOperationWriters = workerFiles.filter((file) => file !== googleColabOperationStore &&
+  /\b(?:INSERT(?:\s+OR\s+IGNORE)?\s+INTO|UPDATE|DELETE\s+FROM)\s+google_colab_run_operations\b/i
+    .test(readFileSync(file, "utf8")));
+assert.deepEqual(duplicateGoogleColabOperationWriters, [],
+  "Colab operation journal writes must use google_colab_operation_store.js compare-and-set transitions");
+
 // Colab runtime and artifact bounds cross the plan, generated-code, retrieval,
 // and receipt-validation boundaries. Keep the numeric source in one module so
 // the remote runner and the control plane cannot silently drift apart.
