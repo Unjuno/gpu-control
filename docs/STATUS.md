@@ -2,14 +2,14 @@
 
 ## Current source and release status — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at documentation head `28afed79`;
-  its latest source change is A230 test commit `3139cdad`. Gateway
-  owner-scoped status/result/list/cancel read tests now have a focused module
-  that CI runs explicitly. No runtime code or test assertions changed. The
-  full Gateway suite passes. Exact-head checks for `28afed79` pass: Gateway
-  `46486024206`, Project bridge `46486024091`, and CI `46486024133`. PR #72
-  remains open and is not deployed; independent review is required and
-  unresolved comments remain. See [A230 progress](architecture/refactoring-progress.md),
+- **Latest source candidate:** PR #72 is open at A231 source commit
+  `5c2ebb10`. Paid authorization envelope persistence now has a dedicated
+  storage owner, and its coordinator depends only on that narrow interface.
+  Run approval locking, database roles and envelope format remain unchanged.
+  The full Gateway suite and acyclic module-graph check pass. Exact-head checks
+  for `5c2ebb10` pass: Gateway `46488324096`, Project bridge `46488324147`,
+  and CI `46488324437`. PR #72 remains open and is not deployed; independent
+  review is required and unresolved comments remain. See [A231 progress](architecture/refactoring-progress.md),
   [ADR 0113](architecture/decisions/0113-gateway-owner-read-test-owner.md),
   and prior Gateway ownership records [ADR 0111](architecture/decisions/0111-gateway-provider-observation-persistence.md)
   and [ADR 0112](architecture/decisions/0112-gateway-capability-artifact-readiness-tests.md).

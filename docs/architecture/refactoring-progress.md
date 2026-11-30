@@ -1,3 +1,25 @@
+# 2026-12-01 — A231: give paid authorization persistence a dedicated owner
+
+Moved paid authorization envelope identity validation, serialization and
+digesting, exact approval-locked persistence, and verified reload from generic
+`Store` into `PaidAuthorizationStore`. `PaidAuthorizationCoordinator` now
+depends on the two-operation storage contract. The dedicated module receives
+the shared transaction factory and run-table definition by injection, avoiding
+an import cycle. Existing database schema, role privileges, envelope format,
+and run-row locking behavior remain unchanged. Migrated all callers and
+removed the old `Store` methods; repository search finds no remaining usage.
+Added a boundary regression and included the storage and coordinator test files
+in the explicit Gateway CI invocation.
+
+Validation: paid-authorization storage, coordinator, bridge, PostgreSQL-lock,
+and database-role tests pass; full Gateway suite passes with CI's provider
+runtime `PYTHONPATH`; the repository package-boundary suite passes and reports
+an acyclic Gateway graph at 50 modules / 141 explicit runtime edges;
+`git diff --check` passes. Source `5c2ebb10` is pushed to PR #72. Exact-head
+checks pass: Gateway `46488324096`, Project bridge `46488324147`, and CI
+`46488324437`. No provider, credential, budget, admission, deployment, or
+experiment state changed. See ADR 0114.
+
 # 2026-12-01 — A230: give Gateway owner-scoped reads a test owner
 
 Moved the tests for owner-isolated status/result/list/cancel, last backend

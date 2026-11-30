@@ -52,6 +52,14 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A231 — Give paid authorization persistence a dedicated owner:** remove
+  verified envelope serialization, binding checks, and approval-locked
+  persistence/readback from the generic Gateway `Store`. The coordinator now
+  depends on `PaidAuthorizationStore`'s narrow contract; the shared run-row
+  lock and database privileges remain unchanged. Completed at source
+  `5c2ebb10`; full Gateway suite and package-boundary graph checks pass. All
+  exact-head CI workflows pass. See ADR 0114 and A231 progress.
+
 - **A230 — Separate Gateway owner-scoped read tests:** move the run-owned
   status/result/list/cancel isolation cases, bounded status logs, cursor binding,
   and observation projection tests into a focused test owner; keep it in the
