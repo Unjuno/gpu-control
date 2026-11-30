@@ -13,6 +13,13 @@ GitHub Actions pass: Gateway `46485506336`, Project bridge `46485506347`, and
 CI `46485507092`. No provider, credential, budget, admission, deployment, or
 experiment state changed. See ADR 0113.
 
+Documentation follow-up: commit `28afed790c8b73416186902991e0d424491a0c65`
+records ADR 0113 and the A230 repository-map/status update. After an explicit
+page reload, PR #72 showed that exact head and all three exact-head workflows
+passed: Gateway `46486024206`, Project bridge `46486024091`, and CI
+`46486024133`. The PR remains open, undeployed, and subject to its review and
+comment-resolution gates. No hosted or provider state changed.
+
 # 2026-12-01 — A229: give Gateway artifact readiness tests a focused owner
 
 Moved capability cases for CPU artifact-storage configuration, free-space
