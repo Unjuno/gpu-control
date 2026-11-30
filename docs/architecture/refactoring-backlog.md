@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A188 — Preserve Colab cancel intent while fencing a foreign runtime:**
+  implemented in the same migrated-SQLite lifecycle fixture. When a corrupted
+  runtime identity is cancelled, the test verifies that cancel intent is saved,
+  the operation remains `cleanup_pending`, and no foreign runtime deletion is
+  attempted. Focused tests pass 4/4 and the full Sites suite passes 290/290.
+  Source commit `0c04dc75`; exact-head CI pending.
 - **A187 — Verify Colab rejects cross-run runtime and session identities:**
   implemented in `worker/google_colab_lifecycle.integration.test.js`. The
   migrated-SQLite lifecycle test corrupts each persisted identity in turn and
@@ -59,7 +65,8 @@ acceptance.
   operation journal does not advance. Sites suite passes 290/290 and the
   105-module Worker graph remains acyclic. Existing fail-closed behavior is
   unchanged; this is deterministic source evidence, not live Google behavior.
-  Source commit `fe45d2d1`; independent review and exact-head CI are pending.
+  Source commit `fe45d2d1`; all nine checks pass on exact PR head
+  `666faa6f`. Independent review is not claimed.
 - **A186 — Cover RunPod terminal evidence and cross-run job mismatch:**
   implemented in `worker/runpod_lifecycle.test.js`. SQLite-backed lifecycle
   tests prove that a matching provider `FAILED` status stores its cleanup

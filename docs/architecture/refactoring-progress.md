@@ -7892,4 +7892,25 @@ needed. Source commit: `fe45d2d1`.
 Sites suite passes 290/290, including the Worker architecture check (105 modules,
 acyclic), generated contract freshness checks and workload registry checks.
 `git diff --check` passes. No live Colab request, credential, admission,
-deployment or compute was used. Exact-head CI and independent review are pending.
+deployment or compute was used. All nine exact-head CI checks pass on PR head
+`666faa6f`; independent review is not claimed.
+
+## 2026-11-30 — A188: preserve Colab cancellation while fencing a foreign runtime
+
+**Finding:** the status path correctly stopped on a persisted runtime ID that
+did not match the run, but the cancellation path has a separate cleanup guard.
+It must retain the owner's cancellation intent without ever deleting a runtime
+belonging to another run.
+
+**Change:** extended the migrated-SQLite lifecycle case to cancel the same
+corrupted runtime record. It verifies `cancelled_at` is persisted, the operation
+stays `cleanup_pending`, the response remains uncertain with unknown cleanup,
+and no provider call is made. This exercises a distinct entry point without
+changing the runtime implementation or public lifecycle contract; no new ADR is
+needed. Source commit: `0c04dc75`.
+
+**Validation:** the focused Colab lifecycle integration passes 4/4 tests and
+the full Sites suite passes 290/290; the Worker graph is acyclic across 105
+modules and generated contract/registry freshness checks pass. `git diff --check`
+passes. No Google request, credential, admission, deployment or compute was
+used. Exact-head CI is pending.
