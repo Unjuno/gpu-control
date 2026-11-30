@@ -8304,6 +8304,22 @@ CI `46445184082`, provider/Gateway contracts `46445184132`, and Project bridge
 `46445184401` all pass. No provider, credential, deployment, budget, admission,
 or experiment was used.
 
+# 2026-12-01 — A209: give the shared RunPod lifecycle a version-neutral owner
+
+Renamed the shared lifecycle base to `RunPodAdapter` and its common exception
+to `RunPodAdapterError`. REST v1 and V2-current adapters now inherit the
+provider-neutral base directly. Preserved `RunPodV2Adapter`, the V1/V2 error
+names, and their identity/compatibility relationships at the public package
+boundary. REST-specific clients, payloads, and price evidence remain
+version-owned. ADR 0093 records the boundary and compatibility requirement.
+
+Validation: `uv run --locked pytest` passes (712 passed, 1 skipped, 5 subtests);
+targeted RunPod adapter/reconciliation/listing and Python package-boundary tests
+pass. `git diff --check` passes. Source
+`975b44c462dfdac5e551567738e3ee8185f7e6a6` is pushed to PR #72; exact-head
+CI is in progress. No provider, credential, deployment, budget, admission, or
+experiment was used.
+
 ## 2026-12-04 — PR #78 review follow-up: normalize adapter observations
 
 **Finding:** the Gateway worker consumes the shared Sites provider runtime, but
