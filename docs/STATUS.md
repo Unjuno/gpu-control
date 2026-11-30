@@ -4,11 +4,14 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A198, which gives RunPod REST v1/v2 Pod ID validation and path encoding one
-  owner while preserving the existing provider error contract. Focused local
-  RunPod and package-boundary tests pass; all nine exact-head CI checks pass.
-  Independent Codex review of `0f99ca9cc33fca9ffa3c48abde16b1905b90c166`
-  found no major issues.
+  A199, which gives default RunPod wall-clock access one owner while preserving
+  injected clocks and existing error behavior. Focused RunPod and package
+  boundary tests pass. Independent Codex review of
+  `1cf71d6d0e54b2c67a0c9c98b1eb0b912a1e4d89` found no major issues. Eight of
+  nine exact-head checks pass; Python 3.12 is still queued.
+  A198 gives RunPod REST v1/v2 Pod ID validation and path encoding one owner
+  while preserving the provider error contract. Focused local tests pass and
+  its exact-head CI and review are green.
   No provider, credential, budget, admission, or deployment state changed.
   A196/A197 centralize owner-selected Sandbox handle validation and keep the
   Modal worker's private `claimed` journal state behind the public `queued`
@@ -87,7 +90,10 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** A198 source `0f99ca9cc33fca9ffa3c48abde16b1905b90c166` passed all nine
+- **CI:** A199 source `1cf71d6d0e54b2c67a0c9c98b1eb0b912a1e4d89` has passing
+  provider/Gateway checks `46426112675` and Project bridge check `46426112190`.
+  Four of five jobs in CI run `46426112061` pass; its Python 3.12 job remains
+  queued. A198 source `0f99ca9cc33fca9ffa3c48abde16b1905b90c166` passed all nine
   exact-head checks: CI run `46424663692`, provider/Gateway contracts run
   `46424663664`, and Project bridge run `46424663637`. The focused package
   boundary, Pod ID owner, RunPod v1/v2, and reconciliation tests pass locally.
@@ -145,7 +151,9 @@
   suite could not be collected locally because `jwt` and `pydantic` are absent;
   its exact-head Gateway CI job passed. Worker build, artifact validation, and
   `git diff --check` pass.
-- **Review:** PR #72 remains open and unmerged. A198 independent Codex review
+- **Review:** PR #72 remains open and unmerged. A199 independent Codex review
+  found no major issues for exact source head
+  `1cf71d6d0e54b2c67a0c9c98b1eb0b912a1e4d89`. A198 independent Codex review
   found no major issues for exact source head
   `0f99ca9cc33fca9ffa3c48abde16b1905b90c166`. Independent Codex review of
   A196 found one P2 public-state contract mismatch; A197 fixed it, and review
