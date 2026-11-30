@@ -8303,3 +8303,21 @@ three exact-head checks pass at documentation candidate
 `77a728ceb8445fb4c86f724b83105fad24cffc21`: CI `46443938828`, provider/Gateway
 contracts `46443938865`, and Project bridge `46443938833`. No provider,
 credential, deployment, budget, admission, or experiment was used.
+
+# 2026-12-01 — A208: give Colab run-owned resource naming one authority
+
+Moved the deterministic runtime/session ID and resource-name builders into
+`google_colab_mcp_contract.js`, beside the provider's accepted-name validators.
+Colab create, recovery, persisted-identity checks, and cleanup now use that
+single source. Added a static architecture guard against reintroducing the
+formatting in the lifecycle module and literal expected-value tests that also
+pass the existing provider validators. ADR 0092 records the boundary and
+unchanged persisted names.
+
+Validation: focused Colab lifecycle and contract tests pass 11/11; all Sites
+tests pass 296/296; Worker architecture remains acyclic across 105 modules;
+Worker build, artifact validation, and `git diff --check` pass. Source
+`e2621304c4e07805f5a375a43e6ef5d45b52d665` is pushed to PR #72. Exact-head
+CI `46445184082`, provider/Gateway contracts `46445184132`, and Project bridge
+`46445184401` all pass. No provider, credential, deployment, budget, admission,
+or experiment was used.

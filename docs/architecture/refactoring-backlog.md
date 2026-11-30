@@ -52,6 +52,16 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A208 — Give Colab run-owned resource naming one authority:** put the
+  deterministic runtime/session IDs and complete names beside the provider
+  resource contract validators, use those builders in create/recovery/cleanup,
+  and guard lifecycle against restoring local formatting. Keep the exact
+  externally persisted names unchanged. Focused Colab lifecycle and contract
+  tests pass (11/11); all Sites tests pass (296/296), the Worker graph remains
+  acyclic across 105 modules, build and artifact validation pass. Source
+  `e2621304` is pushed to PR #72; all three exact-head checks pass (CI
+  `46445184082`, provider/Gateway `46445184132`, Project bridge `46445184401`).
+  See ADR 0092.
 - **A207 — Check Modal commit syntax against shared vectors:** extend the
   existing `lowercase-hex-vectors.json` conformance set to the Modal commit
   validator, including invalid lengths, uppercase, non-hex characters, and

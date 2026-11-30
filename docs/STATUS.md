@@ -1,10 +1,15 @@
 # Project status
 
-## Current source and release status — 2026-11-30
+## Current source and release status — 2026-12-01
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A207 (`e52c9721`), which checks Modal commit validation against the shared
+  A208 (`e2621304`), which centralizes Colab run-owned runtime/session resource
+  naming and validates unchanged names against the provider contract. All 296
+  Sites tests, Worker build, and artifact validation pass locally. Exact-head
+  CI `46445184082`, provider/Gateway contracts `46445184132`, and Project
+  bridge `46445184401` pass for `e2621304c4e07805f5a375a43e6ef5d45b52d665`.
+  A207 (`e52c9721`) checks Modal commit validation against the shared
   cross-runtime lowercase-hex vectors. The A206 implementation centralizes
   Modal Git commit-SHA syntax across control modules and provider runtime.
   Targeted Modal tests and all 295 Sites tests pass locally. All three
