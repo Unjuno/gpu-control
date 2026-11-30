@@ -8,8 +8,10 @@
   read-model module. `invoke` and the existing MCP schemas/response shape are
   preserved. The Gateway suite passes (587 passed, 26 skipped); Python
   package-boundary checks pass (29 passed); Gateway's AST graph is acyclic at
-  48 modules/137 edges. Exact-head GitHub checks are pending. No provider,
-  credential, budget, admission, deployment, or experiment changed. See
+  48 modules/137 edges. The source commit passed all 9/9 exact-head checks;
+  GitHub started 9 checks for documentation commit `02a69cb8` after the
+  recorded status refresh, so those checks are not yet claimed here. No
+  provider, credential, budget, admission, deployment, or experiment changed. See
   [A227 progress](architecture/refactoring-progress.md) and
   [ADR 0110](architecture/decisions/0110-gateway-experiment-api-read-model.md).
 - A225 `3090049d` separated OAuth client registration and metadata from consent

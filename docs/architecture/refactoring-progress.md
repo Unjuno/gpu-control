@@ -8670,6 +8670,7 @@ module.
 Validation: Gateway tests pass (587 passed, 26 skipped); Python core/Gateway
 package-boundary tests pass (29 passed); compileall and `git diff --check`
 pass. Gateway's statically imported graph remains acyclic at 48 modules and
-137 edges. Source `8b077789` is pushed to PR #72; exact-head GitHub checks are
-pending. No provider, credential, budget, admission, deployment, or experiment
-changed. See ADR 0110.
+137 edges. Source `8b077789` is pushed to PR #72 and passed 9/9 exact-head
+checks. The GitHub page showed 0/9 checks started on documentation commit
+`02a69cb8` when refreshed. No provider, credential, budget, admission,
+deployment, or experiment changed. See ADR 0110.

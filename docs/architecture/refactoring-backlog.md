@@ -57,7 +57,9 @@ acceptance.
   envelope have one contract module, and current capability projection has a
   dedicated read-model owner. `invoke` and the MCP response contract remain
   unchanged. Gateway suite passes (587 passed, 26 skipped); package-boundary
-  checks pass (29 passed); exact-head GitHub checks are pending. See ADR 0110.
+  checks pass (29 passed); source exact-head checks pass (9/9). The
+  documentation-head checks were 0/9 and running at the last refreshed GitHub
+  view. See ADR 0110.
 
 - **A226 — Give GitHub installation access one verifier:** use one bounded,
   complete and identity-validated user-token repository listing for both
