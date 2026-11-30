@@ -8028,6 +8028,26 @@ CI `46417077225`, provider/Gateway contracts `46417077035`, and Project bridge
 `46417077068`. PR #72 is open and still requires review. No provider,
 credential, deployment, or experiment was involved.
 
+## 2026-11-30 — A194: cover signed run evidence and free inventory in CI
+
+**Finding:** the Gateway had contract tests for verifying signed candidate
+receipts, detecting tampered persisted run results, signing/freshness-checking
+provider observations, and withholding free-provider candidates when quota is
+unknown or over quota. None were part of the explicit Gateway CI test list.
+These boundaries determine which results and resource options agents may trust.
+
+**Change:** added `test_candidate_receipts.py`,
+`test_candidate_result_read.py`, `test_provider_evidence.py`, and
+`test_free_provider_inventory.py` to the in-process Gateway API contract job.
+No runtime code or external behavior changed.
+
+**Validation:** the four focused modules and duplicate-module guard pass 36/36
+locally; `git diff --check` passes. Source commit
+`791268da83f95ed07993e4167121dc4683a90555` passes all nine exact-head PR checks:
+CI `46417850307`, provider/Gateway contracts `46417850022`, and Project bridge
+`46417850066`. PR #72 remains open and requires review. No provider,
+credential, deployment, or experiment was involved.
+
 ## 2026-12-04 — PR #78 review follow-up: normalize adapter observations
 
 **Finding:** the Gateway worker consumes the shared Sites provider runtime, but

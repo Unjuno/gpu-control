@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A194 — Verify signed execution evidence in Gateway CI:** select the
+  candidate-receipt signature verifier, persisted-result integrity check,
+  provider-evidence signer, and free-provider inventory tests in the Gateway
+  API contract job. These establish whether agent-visible run results and free
+  provider choices are cryptographically and economically trustworthy. The
+  focused set passes locally at 36/36; all nine exact-head checks pass at
+  `791268da`.
 - **A193 — Cover core Gateway boundary contracts in CI:** add the dedicated
   heartbeat, trusted-client-IP, provider-registry, and extension-composition
   test modules to the Gateway API contract job. These safety and extension
@@ -1254,7 +1261,7 @@ acceptance.
   `gateway-ci.yml` selects separate Sites-owned provider-runtime, in-process
   Gateway API, and PostgreSQL contract groups; it does not run all Gateway
   integration, deployment, local-provider, or packaging modules. At this
-  snapshot 52 of 81 `test_*.py` modules are explicitly selected by that
+  snapshot 56 of 81 `test_*.py` modules are explicitly selected by that
   workflow; selection is intentional and should be reviewed by contract.
   `.github/workflows/project-checks-ci.yml` uses only `project_control/`.
   The retired comment-to-Gateway bridge had no active workflow and its disabled
@@ -1450,6 +1457,11 @@ acceptance.
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
   lifecycle-extension assertions now run on every matching Gateway CI change.
+- **A194:** added `test_candidate_receipts.py`,
+  `test_candidate_result_read.py`, `test_provider_evidence.py`, and
+  `test_free_provider_inventory.py` to the same job. Signature verification,
+  tamper detection, evidence freshness, and fail-closed free-quota inventory
+  selection are now explicit CI contracts.
 - **A192:** moved liveness/readiness, local CPU admission, and artifact-storage
   readiness checks from `test_http_auth.py` into `test_readiness.py`. Both
   focused modules are now explicit inputs to provider/Gateway CI.
