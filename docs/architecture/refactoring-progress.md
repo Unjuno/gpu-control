@@ -8244,3 +8244,20 @@ pass; generator check and `git diff --check` pass. Exact-head CI `46432449046`,
 provider/Gateway contracts `46432449176`, and Project bridge `46432449061` all
 pass; exact-source Codex review found no issues. No provider, credential,
 deployment, budget, admission, or experiment was used.
+
+# 2026-11-30 — A205: give registered source SHA validation one owner
+
+Centralized the registered Orbitune commit check in
+`_require_registered_source_sha` inside the existing staging module. Kaggle
+staging, ZeroGPU staging, and standalone source-marker rendering all use the
+same validator; checkout cleanliness, exact Git HEAD, and tracked-file checks
+remain in staging because they answer separate integrity questions. ADR 0090
+records the boundary.
+
+Validation: focused Modal runtime/adapter/packaging tests pass (52 tests),
+focused Gateway workload tests pass (10 tests), and `git diff --check` passes.
+Source `caf6746838cda332b6e918c76913bf8da4771c3f` is pushed to PR #72. All
+three exact-head checks pass: CI `46437743877`, provider/Gateway contracts
+`46437743741`, and Project bridge `46437743801`. Exact-head Codex review found
+no major issues. No provider, credential, deployment, budget, admission, or
+experiment was used.

@@ -4,13 +4,16 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A204, which normalizes shared Kaggle/Hugging Face source identity in the
-  workload registry while preserving generated runtime contracts and the
-  registered-source staging boundary. Focused Modal/Gateway tests, the full
-  295-test Sites suite, Worker build and artifact validation pass locally. All
-  three exact-head checks pass (CI `46436150930`, provider/Gateway
-  `46436150910`, Project bridge `46436150939`); exact-source Codex review is
-  complete with no major issues. A203 removes the duplicate Modal Python lifecycle-state module.
+  A205, which gives registered Orbitune source-SHA validation one owner across
+  Kaggle staging, ZeroGPU staging and standalone template rendering. Focused
+  Modal/Gateway tests pass; all three exact-head checks pass (CI `46437743877`,
+  provider/Gateway `46437743741`, Project bridge `46437743801`) and exact-source
+  Codex review found no major issues. A204 normalizes shared Kaggle/Hugging Face
+  source identity in the workload registry while preserving generated runtime
+  contracts. Its focused tests, full 295-test Sites suite, Worker build and
+  artifact validation pass locally; all three exact-head checks pass at source
+  `09e400d0`, and exact-source review found no major issues. A203 removes the
+  duplicate Modal Python lifecycle-state module.
   All three exact-head checks pass (CI `46432449046`, provider/Gateway
   `46432449176`, Project bridge `46432449061`), and exact-source Codex review
   found no issues for `d40207d5f9fd80f3613d4fa69f60d35ab5fecf78`. A202
@@ -106,10 +109,10 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** all three exact-head checks pass for A204 source
-  `09e400d0441d1710255cceac0a056a6c89ddbf6b`: CI `46436150930`,
-  provider/Gateway contracts `46436150910`, and Project bridge `46436150939`.
-  Exact-source Codex review found no major issues. All three exact-head checks pass for A203 source
+- **CI:** all three exact-head checks pass for A205 source
+  `caf6746838cda332b6e918c76913bf8da4771c3f`: CI `46437743877`,
+  provider/Gateway contracts `46437743741`, and Project bridge `46437743801`.
+  Exact-source Codex review found no major issues. All three exact-head checks pass for A204 source
   `d40207d5f9fd80f3613d4fa69f60d35ab5fecf78`: CI `46432449046`,
   provider/Gateway contracts `46432449176`, and Project bridge `46432449061`.
   All three exact-head checks pass for A202 source
