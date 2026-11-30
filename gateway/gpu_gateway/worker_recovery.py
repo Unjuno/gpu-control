@@ -220,7 +220,8 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
                     state = "failed"
             else:
                 try:
-                    observation_result = worker._persist_artifacts(job, observation)
+                    observation_result = worker.artifact_lifecycle.persist_result_artifacts(
+                        job, observation)
                 except Exception:
                     # A full/unavailable artifact volume must not pin a
                     # terminal container and admission slot forever. Do not

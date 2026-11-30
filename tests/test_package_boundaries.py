@@ -526,6 +526,45 @@ def test_gateway_runpod_account_lease_transitions_have_one_owner() -> None:
     assert "cleanup_context" in coordinator_methods
 
 
+def test_gateway_worker_delegates_artifact_lifecycle() -> None:
+    worker_path = GATEWAY_PACKAGE / "worker.py"
+    worker_tree = ast.parse(worker_path.read_text(encoding="utf-8"), filename=str(worker_path))
+    recovery_path = GATEWAY_PACKAGE / "worker_recovery.py"
+    recovery_tree = ast.parse(
+        recovery_path.read_text(encoding="utf-8"), filename=str(recovery_path))
+    imported_owners = {
+        (node.module, alias.name)
+        for node in ast.walk(worker_tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    worker_imports_artifacts = any(
+        isinstance(node, ast.ImportFrom) and node.module and
+        node.module.endswith("artifacts")
+        for node in ast.walk(worker_tree)
+    )
+    worker_class = next(
+        node for node in worker_tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "Worker"
+    )
+    tick = next(
+        node for node in worker_class.body
+        if isinstance(node, ast.FunctionDef) and node.name == "tick"
+    )
+    tick_calls = {
+        node.func.attr for node in ast.walk(tick)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+    }
+    recovery_calls = {
+        node.func.attr for node in ast.walk(recovery_tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+    }
+    assert ("worker_artifact_lifecycle", "WorkerArtifactLifecycle") in imported_owners
+    assert "prune_due" in tick_calls
+    assert "persist_result_artifacts" in recovery_calls
+    assert not worker_imports_artifacts, "Worker must not own artifact-storage policy"
+
+
 def test_import_cycle_detector_reports_a_concrete_path() -> None:
     graph = {"a": {"b"}, "b": {"c"}, "c": {"a"}}
     assert _find_import_cycle(graph) == ["a", "b", "c", "a"]
