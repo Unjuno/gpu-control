@@ -8189,6 +8189,8 @@ execution; architecture graph, contract generation checks, and `git diff
 complete with no findings for the exact source head. A200's exact-head CI also
 remains queued. No provider, credential, deployment, budget, admission, or
 experiment was used.
+# 2026-11-30 — A201: start the Colab execution lease at dispatch
+
 # 2026-11-30 — A202: remove identical Colab operation reread branches
 
 The runtime-create transition selected between two identical reads of the

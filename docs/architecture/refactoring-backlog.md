@@ -58,7 +58,12 @@ acceptance.
   v2 import names as identity aliases and test the dependency boundary. The
   full Python suite passes (718 passed, 1 skipped); all exact-head checks pass
   for source `1e41e0f7bb5a1235e2af406e7f4143ca7c97de46` (CI `46453253479`,
-  provider/Gateway `46453253492`, Project bridge `46453253440`). See ADR 0096.
+  provider/Gateway `46453253492`, Project bridge `46453253440`). Documentation
+  `871e6f85ca56c3b5d05fe593db7279168fe88d32` also passes all three exact-head
+  checks. Follow-up `285d6777a4235cdf293312ab910bebe8728650c3` preserves the
+  prior validation error text, adds a regression, and passes the full suite
+  (719 passed, 1 skipped); exact-head CI `46454228181`, provider/Gateway
+  `46454228290`, and Project bridge `46454228315` pass. See ADR 0096.
 - **A211 — Type the shared RunPod lifecycle against a normalized client:**
   define the minimal create/get/terminate `RunPodClient` protocol and make the
   shared base depend on it. Keep concrete REST client types on each versioned

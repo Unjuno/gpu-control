@@ -6,11 +6,13 @@
   targets `main`, and is unmerged. Its latest architecture source batch is
   A212 (`1e41e0f7`), which moves shared image/completion evidence and
   normalized status translation out of the REST v2 module while preserving
-  identity-compatible v2 import paths. The full Python suite passes locally
-  (718 passed, 1 skipped, five subtests). Exact-head CI `46453253479`,
-  provider/Gateway contracts `46453253492`, and Project bridge `46453253440`
-  all pass. A211 (`be69342b`) gives the shared lifecycle a normalized client
-  contract; its source and documentation exact-head checks pass. A210
+  identity-compatible v2 import paths. Its source and documentation checks
+  pass. Follow-up `285d6777` restores the existing validation error text and
+  adds an exact regression; the full Python suite passes locally (719 passed,
+  1 skipped, five subtests). Exact-head CI `46454228181`, provider/Gateway
+  `46454228290`, and Project bridge `46454228315` all pass. A211 (`be69342b`)
+  gives the shared lifecycle a normalized client contract; its source and
+  documentation exact-head checks pass. A210
   (`5b9541e1`) moves the shared RunPod exception to a provider-neutral owner
   while retaining `RunPodV2Error` as an identity-preserving alias; all source
   and documentation exact-head checks pass. A209 (`975b44c4`)
