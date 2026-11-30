@@ -9244,3 +9244,18 @@ Source `10cfc59a` and documentation `2d7d09c4` are pushed to PR #72; exact-head
 CI passes (Gateway `46525403403`, Project bridge `46525403416`, CI
 `46525403494`). No provider calls, credentials, budgets, admission, deployments,
 or experiment state changed. See ADR 0140.
+
+# 2026-12-01 — A258: parse Gateway boolean settings strictly
+
+Added one boolean environment parser for all eight Gateway feature/hosted
+switches. Unset values retain the default; case and surrounding whitespace are
+normalized for explicit `true`/`false`; empty and unknown values raise a
+value-free configuration error instead of silently disabling a feature.
+An AST contract requires every boolean setting in `Settings.from_env()` to use
+the parser, while runtime tests cover defaults, accepted values, and malformed
+inputs.
+
+Validation: focused configuration ownership and key suites pass; full Gateway
+tests, package-boundary tests, compileall, and `git diff --check` pass. Exact-
+head CI pending. No provider calls, credentials, budgets, admission,
+deployments, or experiment state changed. See ADR 0141.

@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A258 — Parse Gateway boolean settings strictly:** route all eight boolean
+  environment settings through one `true`/`false` parser. Unset values keep
+  their declared defaults; malformed or empty values fail startup without
+  echoing input. A focused AST/runtime contract protects complete usage.
+  Gateway and package-boundary suites pass locally; exact-head CI pending. See
+  ADR 0141 and A258 progress.
+
 - **A257 — Reject dormant Gateway PAID/CREDIT authorization settings:** remove
   the unconsumed trust-map fields from `Settings`; fail startup when their
   legacy environment variables are present. Retain the pure PAID/CREDIT
@@ -2063,9 +2070,10 @@ acceptance.
   HMAC secret decoding and bounds. A255 guards the set of modules allowed to
   read the process environment, including imported aliases. A257 removes
   dormant paid/credit runtime settings and rejects their stale environment
-  variables while retaining the pure verifier utilities. Broader setting
-  inventory, per-setting metadata, and deployment-template coverage remain
-  open.
+  variables while retaining the pure verifier utilities. A258 gives all eight
+  Gateway boolean settings one strict parser and a coverage contract. Broader
+  setting inventory, per-setting metadata, and deployment-template coverage
+  remain open.
 
 ### A12. Add architecture checks only after rules have an owner
 
