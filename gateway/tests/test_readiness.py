@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
+from gpu_gateway import readiness as readiness_module
 from gpu_gateway.app import create_app
 from gpu_gateway.config import Settings
 from gpu_gateway.workload_config import Workload
@@ -76,7 +77,6 @@ def test_readiness_requires_current_database_migration_worker_and_registry(web):
 def test_readiness_checks_artifact_storage_for_enabled_local_cpu(
         web, tmp_path, monkeypatch, storage_available, expected_status):
     from sqlalchemy import update
-    from gpu_gateway import app as gateway_app
     from gpu_gateway.registry import ProviderRegistration
     from gpu_gateway.store import control
 
@@ -109,7 +109,7 @@ def test_readiness_checks_artifact_storage_for_enabled_local_cpu(
         calls.append((root, minimum_free_bytes))
         return probe
 
-    monkeypatch.setattr(gateway_app, "inspect_artifact_storage", inspect)
+    monkeypatch.setattr(readiness_module, "inspect_artifact_storage", inspect)
     response = web.client.get("/readyz")
 
     assert response.status_code == expected_status
@@ -128,7 +128,6 @@ def test_readiness_checks_artifact_storage_for_enabled_local_cpu(
 def test_readiness_probes_configured_artifact_path_for_enabled_local_cpu(
         web, tmp_path, monkeypatch, path_exists, separate_filesystem):
     from sqlalchemy import update
-    from gpu_gateway.app import create_app
     from gpu_gateway.registry import ProviderRegistration
     from gpu_gateway.store import control
 
@@ -186,7 +185,6 @@ def test_readiness_probes_configured_artifact_path_for_enabled_local_cpu(
 def test_readiness_fails_when_enabled_cpu_workload_is_not_admissible(
         web, tmp_path, monkeypatch, allowed_workloads, source_repository, source_sha, expected_blocker):
     from sqlalchemy import update
-    from gpu_gateway import app as gateway_app
     from gpu_gateway.registry import ProviderRegistration
     from gpu_gateway.store import control
 
@@ -208,7 +206,7 @@ def test_readiness_fails_when_enabled_cpu_workload_is_not_admissible(
     web.service.registry["local_cpu"] = ProviderRegistration(
         name="local_cpu", execution="local_worker_container",
         enabled=lambda _settings: True, factory=lambda _settings: None)
-    monkeypatch.setattr(gateway_app, "inspect_artifact_storage", lambda *_: {
+    monkeypatch.setattr(readiness_module, "inspect_artifact_storage", lambda *_: {
         "configured": True, "available": True, "free_bytes": 1024,
         "minimum_free_bytes": 0, "reason": None,
     })
@@ -225,11 +223,10 @@ def test_readiness_fails_when_enabled_cpu_workload_is_not_admissible(
 
 def test_readiness_uses_stale_boundary_at_exactly_fifteen_seconds(web, monkeypatch):
     from sqlalchemy import update
-    from gpu_gateway import app as gateway_app
     from gpu_gateway.store import control
 
     now = 1_800_000_000
-    monkeypatch.setattr(gateway_app, "time", SimpleNamespace(time=lambda: now))
+    monkeypatch.setattr(readiness_module, "time", SimpleNamespace(time=lambda: now))
     with web.service.store.transaction() as connection:
         connection.execute(update(control).where(control.c.id == 1).values(
             worker_seen_at=now - 15, supervisor_seen_at=now - 15))

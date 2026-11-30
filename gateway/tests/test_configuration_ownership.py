@@ -108,6 +108,27 @@ def test_workload_model_and_registry_have_one_module_owner():
     assert workload_config.load_workloads.__module__ == "gpu_gateway.workload_config"
 
 
+def test_readiness_http_route_delegates_to_one_policy_owner():
+    app_path = GATEWAY_ROOT / "app.py"
+    app_tree = ast.parse(app_path.read_text(encoding="utf-8"), filename=str(app_path))
+    create_app = next(node for node in app_tree.body
+                      if isinstance(node, ast.FunctionDef) and node.name == "create_app")
+    readiness = next(node for node in ast.walk(create_app)
+                     if isinstance(node, ast.FunctionDef) and node.name == "readiness")
+    calls = [node for node in ast.walk(readiness)
+             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+             and node.func.id == "gateway_readiness_response"]
+    assert len(calls) == 1
+    assert len(readiness.body) == 1
+    assert isinstance(readiness.body[0], ast.Return)
+
+    policy_path = GATEWAY_ROOT / "readiness.py"
+    policy_tree = ast.parse(policy_path.read_text(encoding="utf-8"), filename=str(policy_path))
+    owners = [node for node in policy_tree.body
+              if isinstance(node, ast.FunctionDef) and node.name == "gateway_readiness_response"]
+    assert len(owners) == 1
+
+
 def test_workload_registry_environment_is_read_only_by_workload_config_owner():
     observed = {setting: [] for setting in REGISTRY_SETTINGS}
     for path in GATEWAY_ROOT.rglob("*.py"):
