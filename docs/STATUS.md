@@ -4,12 +4,14 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. The latest source commit is
-  `f18793e043ad6d006d5af480479897edbd107128` (A125). Recent batches generate
+  `a4aeb9ceb01c872e0748831b484b71f7cd0c4986` (A127). Recent batches generate
   package policy resources from normative policy files (A119), normalize SPDX
   metadata (A120), consolidate host Docker environment construction (A121),
   remove an unreferenced Tiny-LM copy (A122), share CPU-container hardening
   flags (A123), share result payload validators (A124), and centralize RunPod
-  positive-decimal parsing (A125). All nine exact-head checks pass at A125,
+  positive-decimal parsing (A125), unify exact-key validation across versioned
+  objects (A126), and share strict decimal-string parsing between plans and
+  lifecycle receipts (A127). All nine exact-head checks pass at A127,
   including Python 3.11–3.13, Sites Worker/D1, Gateway API, Gateway PostgreSQL,
   Project bridge, and trusted-container jobs. GitHub reports
   `REVIEW_REQUIRED`, with no submitted reviews or review requests. The existing
@@ -66,7 +68,12 @@
   `6ddc092`; A125's RunPod decimal parser passes its focused 73-test selection
   and the full root suite (684 passed, 1 skipped, 5 subtests), with all nine
   exact-head checks passing at `f18793e` (CI `46348022079`, Provider/Gateway
-  `46348022229`, Project bridge `46348022105`).
+  `46348022229`, Project bridge `46348022105`). A126 passes all nine checks at
+  `7fd294b` (CI `46348602647`, Provider/Gateway `46348602618`, Project bridge
+  `46348602634`). A127's pricing/execution/lifecycle/package-boundary selection
+  passes 88 tests and the full root suite passes (687 passed, 1 skipped, 5
+  subtests); all nine exact-head checks pass at `a4aeb9c` (CI `46348837535`,
+  Provider/Gateway `46348837371`, Project bridge `46348837377`).
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no
@@ -89,7 +96,9 @@
   metadata; A121 consolidated host Docker environment construction; A122
   removed the unreferenced legacy Tiny-LM copy; A123 centralized Gateway and
   Project CI CPU-container hardening flags; A124 centralized result payload
-  validation; and A125 centralized RunPod positive-decimal parsing. Earlier
+  validation; A125 centralized RunPod positive-decimal parsing; A126 unified
+  exact-key validation across versioned objects; and A127 unified strict
+  decimal-string parsing for plans and receipts. Earlier
   work A107/A108 changed Gateway architecture tests and ownership records;
   A109 added a source-level
   platform-resource inventory; A110 consolidated direct RunPod HTTP handling;
