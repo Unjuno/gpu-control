@@ -28,6 +28,10 @@ conversations a reliable front end for external compute.
   result-envelope contract between local normalization and delegated replies.
 - [ADR 0072](decisions/0072-mcp-result-status-enum-owner.md): derive the
   advertised status enum from the result-envelope owner.
+- [ADR 0073](decisions/0073-provider-adapter-plan-shape-owner.md) through
+  [ADR 0076](decisions/0076-runpod-cleanup-receipt-owner.md): own the adapter
+  plan shape, cross-runtime observation conformance cases, removal of an
+  unused Modal provider payload, and RunPod cleanup receipt construction.
 - [ADR 0001](decisions/0001-agent-centered-experiment-lifecycle.md): the
   proposed product and control-plane boundary for agent-operated experiments.
 - [ADR 0002](decisions/0002-run-state-authority.md): which system owns each

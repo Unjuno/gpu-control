@@ -94,6 +94,9 @@ acceptance.
   implemented by moving the existing environment projection and token rejection
   cases from the Gateway compatibility suite to the canonical Modal provider
   runtime suite already selected by the same CI job.
+- **A170 — Give RunPod cleanup receipt construction one owner:** implemented
+  for the RunPod-specific no-job, known-job termination, and terminal-status
+  variants. Other provider cleanup receipts remain semantically distinct.
 - **A154 — Publish the generated result envelope schema:** implemented. The
   shared fixture now defines the full MCP output JSON Schema; the generator
   validates its version, status set, required fields and extension policy.
@@ -1347,9 +1350,11 @@ acceptance.
   runtime and parameter invariants; Worker reuses its prepare validator for
   fixed provider parameters. A167 adds shared provider observation acceptance
   cases across Modal translation and Worker persistence boundaries while
-  preserving each layer's validation responsibility; live Modal account
-  evidence remains adapter-owned. Full observation schemas, cleanup-receipt,
-  and richer capability conformance remain open.
+  preserving each layer's validation responsibility. A170 centralizes RunPod
+  receipt variants without merging provider-specific cleanup evidence; live
+  Modal account evidence remains adapter-owned. Full observation schemas,
+  cross-provider cleanup-receipt, and richer capability conformance remain
+  open.
 
 ### A11. Inventory and normalize configuration
 

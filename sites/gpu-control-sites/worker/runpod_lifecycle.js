@@ -9,6 +9,7 @@ import { runpodAdmissionBlocker } from "./runpod_admission.js";
 import { readRunpodConfiguration } from "./runpod_configuration.js";
 import { releaseCancelledRunpodReservation } from "./provider_budget_policy.js";
 import { secureRandomHex, secureRandomBytes } from "./secure_random.js";
+import { runpodManagedStatusReceipt, runpodNoJobReceipt, runpodTerminationReceipt } from "./runpod_cleanup_receipt.js";
 
 const JOB_ID = /^[A-Za-z0-9_-]{4,128}$/;
 
@@ -49,7 +50,8 @@ async function cancelAndRelease(env, client, row, lease, terminal) {
       termination = "already_expired";
     }
   }
-  const receipt = { provider: "runpod_gpu", serverless_job_id: row.provider_job_id, provider_managed: true, termination, observed_at: now };
+  const receipt = row.provider_job_id ? runpodTerminationReceipt(row.provider_job_id, termination, now) :
+    runpodNoJobReceipt(termination, now);
   await recordTerminal(env, { runId: row.id, owner: row.owner_id, ...terminal, receipt, now });
   const cleanup = lease.state === "cleanup_pending" ? lease : await transitionProviderAccountLease(env.DB, {
     accountScopeSha256: lease.account_scope_sha256, leaseToken: lease.lease_token,
@@ -65,8 +67,7 @@ async function cancelAndRelease(env, client, row, lease, terminal) {
 
 async function releaseManagedTerminal(env, row, lease, terminal, providerStatus) {
   const now = Math.floor(Date.now() / 1000);
-  const receipt = { provider: "runpod_gpu", serverless_job_id: row.provider_job_id,
-    provider_managed: true, provider_status: providerStatus, observed_at: now };
+  const receipt = runpodManagedStatusReceipt(row.provider_job_id, providerStatus, now);
   await recordTerminal(env, { runId: row.id, owner: row.owner_id, ...terminal, receipt, now });
   const cleanup = lease.state === "cleanup_pending" ? lease : await transitionProviderAccountLease(env.DB, {
     accountScopeSha256: lease.account_scope_sha256, leaseToken: lease.lease_token, generation: lease.generation,
@@ -252,7 +253,7 @@ export async function submitRunpodExperiment(env, owner, args, { reserveBudget, 
     const failureCode = error?.code || (error?.message === "RUNPOD_RUNTIME_STATE_PERSISTENCE_FAILED"
       ? error.message : "RUNPOD_PRECREATE_FAILED");
     await recordTerminal(env, { runId: row.id, owner, state: "failed", failureCode,
-      receipt: { provider: "runpod_gpu", serverless_job_id: null, termination: "not_submitted", observed_at: timestamp }, now: timestamp });
+      receipt: runpodNoJobReceipt("not_submitted", timestamp), now: timestamp });
     await transitionProviderAccountLease(env.DB, { accountScopeSha256, leaseToken: lease.lease_token,
       generation: lease.generation, revision: lease.revision, toState: "released",
       evidenceType: "provider_create_not_started", evidenceSha256: await sha256Hex(failureCode), now: timestamp });
@@ -265,7 +266,7 @@ export async function submitRunpodExperiment(env, owner, args, { reserveBudget, 
       currentOffer.checkedAt > plan.pricing_valid_until) {
     completionKey.fill(0);
     await recordTerminal(env, { runId: row.id, owner, state: "failed", failureCode: "RUNPOD_PRICE_OR_CAPACITY_CHANGED",
-      receipt: { provider: "runpod_gpu", serverless_job_id: null, termination: "not_submitted", observed_at: timestamp }, now: timestamp });
+      receipt: runpodNoJobReceipt("not_submitted", timestamp), now: timestamp });
     await transitionProviderAccountLease(env.DB, { accountScopeSha256, leaseToken: lease.lease_token, generation: lease.generation,
       revision: lease.revision, toState: "released", evidenceType: "provider_create_not_started", evidenceSha256: challenge, now: timestamp });
     return { schema_version: 2, status: "blocked", human_summary: "Runpod endpoint or price changed; no Serverless job was submitted.",
@@ -281,8 +282,7 @@ export async function submitRunpodExperiment(env, owner, args, { reserveBudget, 
       .bind(row.id, owner).first();
     if (current?.state === "running" && current.cancel_requested === 1) {
       completionKey.fill(0);
-      const receipt = { provider: "runpod_gpu", serverless_job_id: null, provider_managed: true,
-        termination: "not_submitted", observed_at: timestamp };
+      const receipt = runpodNoJobReceipt("not_submitted", timestamp);
       await recordTerminal(env, { runId: row.id, owner, state: "cancelled", failureCode: "CALLER_CANCELLED",
         receipt, now: timestamp });
       await transitionProviderAccountLease(env.DB, { accountScopeSha256, leaseToken: lease.lease_token,
@@ -312,7 +312,7 @@ export async function submitRunpodExperiment(env, owner, args, { reserveBudget, 
     const definitive = error instanceof RunpodProviderError && Number.isInteger(error.status) && error.status >= 400 && error.status < 500 && error.status !== 429;
     if (definitive) {
       await recordTerminal(env, { runId: row.id, owner, state: "failed", failureCode: error.code,
-        receipt: { provider: "runpod_gpu", serverless_job_id: null, termination: "submit_rejected", observed_at: timestamp }, now: timestamp });
+        receipt: runpodNoJobReceipt("submit_rejected", timestamp), now: timestamp });
       await transitionProviderAccountLease(env.DB, { accountScopeSha256, leaseToken: lease.lease_token, generation: lease.generation,
         revision: lease.revision, toState: "released", evidenceType: "provider_create_rejected", evidenceSha256: await sha256Hex(error.code), now: timestamp });
     } else if (lease.state !== "active") {
@@ -390,8 +390,7 @@ export async function synchronizeRunpodExperiment(env, owner, runId, { client = 
       row.provider_phase = "provisioning";
     } else if (now <= row.provider_started_at + 300) return row;
     else {
-    const receipt = { provider: "runpod_gpu", serverless_job_id: null, provider_managed: true,
-      termination: "job_ttl_elapsed_after_ambiguous_submit", observed_at: now };
+    const receipt = runpodNoJobReceipt("job_ttl_elapsed_after_ambiguous_submit", now);
     await recordTerminal(env, { runId, owner, state: "failed", failureCode: "RUNPOD_AMBIGUOUS_SUBMIT_TTL_ELAPSED",
       receipt, now });
     const cleanup = await transitionProviderAccountLease(env.DB, { accountScopeSha256,

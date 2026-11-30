@@ -1,3 +1,18 @@
+# 2026-11-30 — A170: centralize RunPod cleanup receipt construction
+
+Added `worker/runpod_cleanup_receipt.js` as the one owner of RunPod cleanup
+receipt variants and migrated RunPod lifecycle plus pre-submit/queued
+cancellation paths to it. The helper validates outcome type, job identity, and
+timestamp; newly created RunPod receipts now share provider identity and the
+`provider_managed` marker. Existing receipt JSON stays readable; there is no
+data migration. Modal, Colab, and D1 cleanup semantics remain distinct. ADR
+0076 records this boundary.
+
+Local validation: focused RunPod lifecycle, local cancellation, and receipt
+tests pass 22/22; full Sites suite passes 282/282; Worker graph is acyclic and
+reachable at 99 modules/374 edges; `git diff --check` passes. No provider,
+credential, budget, admission, deployment, or experiment changed.
+
 # 2026-11-30 — A169: colocate Kaggle subprocess boundary tests
 
 Moved the Kaggle runner's exact child-environment projection, credential
