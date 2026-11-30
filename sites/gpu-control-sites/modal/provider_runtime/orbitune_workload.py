@@ -20,12 +20,18 @@ _SOURCE_SHA_MARKER = "__GPU_CONTROL_ORBITUNE_SOURCE_SHA__"
 _SOURCE_REPOSITORY_MARKER = "__GPU_CONTROL_ORBITUNE_SOURCE_REPOSITORY__"
 
 
-def _pin_source_identity(template: str, expected_sha: str) -> str:
+def _require_registered_source_sha(expected_sha: str) -> str:
     if (not isinstance(expected_sha, str) or expected_sha != ORBITUNE_SOURCE_SHA or
-            re.fullmatch(r"[0-9a-f]{40}", expected_sha) is None or
-            template.count(_SOURCE_SHA_MARKER) != 1 or
+            re.fullmatch(r"[0-9a-f]{40}", expected_sha) is None):
+        raise ValueError("registered Orbitune source SHA is invalid")
+    return expected_sha
+
+
+def _pin_source_identity(template: str, expected_sha: str) -> str:
+    _require_registered_source_sha(expected_sha)
+    if (template.count(_SOURCE_SHA_MARKER) != 1 or
             template.count(_SOURCE_REPOSITORY_MARKER) > 1):
-        raise ValueError("registered Orbitune source pin is invalid")
+        raise ValueError("Orbitune source identity template is invalid")
     rendered = template.replace(_SOURCE_SHA_MARKER, expected_sha)
     return rendered.replace(_SOURCE_REPOSITORY_MARKER, ORBITUNE_REPOSITORY)
 
@@ -138,9 +144,7 @@ def stage_orbitune_checkout(
     receives a clean checkout whose exact commit was fetched and reviewed by an
     operator-controlled source-cache process.
     """
-    if (not isinstance(expected_sha, str) or expected_sha != ORBITUNE_SOURCE_SHA or
-            re.fullmatch(r"[0-9a-f]{40}", expected_sha) is None):
-        raise ValueError("expected Orbitune source SHA is not registered")
+    _require_registered_source_sha(expected_sha)
     source = Path(checkout).resolve()
     package = source / "orbitune"
     if not package.is_dir() or package.is_symlink():
@@ -201,9 +205,7 @@ def stage_orbitune_zero_gpu_space(
     This function is offline and never creates or updates a Hub repository. The
     resulting directory can be reviewed before a separately authorized upload.
     """
-    if (not isinstance(expected_sha, str) or expected_sha != ORBITUNE_SOURCE_SHA or
-            re.fullmatch(r"[0-9a-f]{40}", expected_sha) is None):
-        raise ValueError("expected Orbitune source SHA is not registered")
+    _require_registered_source_sha(expected_sha)
     source = Path(checkout).resolve()
     package = source / "orbitune"
     if not package.is_dir() or package.is_symlink():
