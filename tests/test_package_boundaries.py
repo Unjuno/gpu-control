@@ -286,7 +286,51 @@ def test_provider_finalization_uses_the_core_result_payload_validators() -> None
         if isinstance(node, ast.ImportFrom) and node.level == 2 and node.module == "results"
         for alias in node.names
     }
-    assert {"require_exact_result_keys", "validate_result_text"} <= imported_from_results
+    assert {"ResultContractError", "validate_result_text"} <= imported_from_results
+
+
+def test_versioned_object_contracts_share_exact_key_validation() -> None:
+    contract_modules = [
+        CORE_PACKAGE / "execution.py",
+        CORE_PACKAGE / "lifecycle.py",
+        CORE_PACKAGE / "results.py",
+        CORE_PACKAGE / "providers" / "finalization.py",
+    ]
+    owners = []
+    missing_imports = []
+    for path in contract_modules:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        owners.extend(
+            path.relative_to(REPOSITORY_ROOT).as_posix()
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name in {"_require_exact_keys", "require_exact_result_keys"}
+        )
+        imports = {
+            alias.name
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom)
+            and node.module == "object_contracts"
+            and node.level in {1, 2}
+            for alias in node.names
+        }
+        if "require_exact_keys" not in imports:
+            missing_imports.append(path.relative_to(REPOSITORY_ROOT).as_posix())
+
+    assert owners == [], "Exact-key validator copies remain in: " + ", ".join(owners)
+    assert missing_imports == [], (
+        "Versioned object contracts must import gpu_control.object_contracts: "
+        + ", ".join(missing_imports)
+    )
+
+    owner_tree = ast.parse(
+        (CORE_PACKAGE / "object_contracts.py").read_text(encoding="utf-8")
+    )
+    assert sum(
+        isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name == "require_exact_keys"
+        for node in ast.walk(owner_tree)
+    ) == 1
 
 
 def test_runpod_positive_decimal_parsing_has_one_owner() -> None:

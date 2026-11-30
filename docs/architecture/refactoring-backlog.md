@@ -186,13 +186,17 @@ acceptance.
   flags from `gpu_control.container_runtime`; duplicate host-package copies
   were removed. An architecture test guards the single owner and both callers.
 - **A124 — Give result payload shape/text validation one owner:** implemented.
-  Provider result captures and result manifests now use the shared validators
-  in `gpu_control.results`; duplicate exact-key and bounded-text implementations
-  were removed from provider finalization.
+  Provider result captures and result manifests share bounded-text validation
+  in `gpu_control.results`; provider finalization's parallel implementation
+  was removed. Exact-key validation was later generalized in A126.
 - **A125 — Give RunPod positive-decimal parsing one owner:** implemented.
   REST v1/v2 costs and catalog/current pricing now use
   `gpu_control.pricing.parse_positive_decimal`, preserving RunPod-specific error
   types and messages while removing four duplicate parsers.
+- **A126 — Give versioned objects one exact-key validator:** implemented.
+  Execution plans, lifecycle receipts/observations, and result payloads now use
+  `gpu_control.object_contracts.require_exact_keys`, while each caller retains
+  its own error type and schema label.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

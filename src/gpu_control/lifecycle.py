@@ -14,6 +14,7 @@ from .hex import (
     LOWERCASE_SHA256_PATTERN,
 )
 from .json_object import JsonObjectError, load_json_object
+from .object_contracts import require_exact_keys
 from .utc_timestamp import (
     UtcTimestampError,
     format_utc_timestamp,
@@ -145,16 +146,6 @@ def _validate_identity(provider: str, provider_job_id: str, plan_fingerprint: st
         raise LifecycleError("plan_fingerprint must be a lowercase sha256 fingerprint")
 
 
-def _require_exact_keys(payload: Mapping[str, Any], expected: set[str], label: str) -> None:
-    actual = set(payload)
-    missing = expected - actual
-    unknown = actual - expected
-    if missing:
-        raise LifecycleError(f"{label} is missing fields: {', '.join(sorted(missing))}")
-    if unknown:
-        raise LifecycleError(f"{label} contains unknown fields: {', '.join(sorted(unknown))}")
-
-
 def _load_json_object(value: str, label: str) -> dict[str, Any]:
     try:
         return load_json_object(value, label, max_bytes=_MAX_LIFECYCLE_JSON_BYTES)
@@ -255,7 +246,12 @@ class SubmissionReceipt:
     def from_dict(cls, payload: Mapping[str, Any]) -> SubmissionReceipt:
         if not isinstance(payload, Mapping):
             raise LifecycleError("submission receipt must be an object")
-        _require_exact_keys(payload, _SUBMISSION_RECEIPT_KEYS, "submission receipt")
+        require_exact_keys(
+            payload,
+            _SUBMISSION_RECEIPT_KEYS,
+            "submission receipt",
+            error_type=LifecycleError,
+        )
         schema_version = _parse_schema_version(payload["schema_version"], "submission receipt")
         max_runtime = payload["max_runtime_minutes"]
         if isinstance(max_runtime, bool) or not isinstance(max_runtime, int):
@@ -336,7 +332,12 @@ class JobObservation:
     def from_dict(cls, payload: Mapping[str, Any]) -> JobObservation:
         if not isinstance(payload, Mapping):
             raise LifecycleError("job observation must be an object")
-        _require_exact_keys(payload, _JOB_OBSERVATION_KEYS, "job observation")
+        require_exact_keys(
+            payload,
+            _JOB_OBSERVATION_KEYS,
+            "job observation",
+            error_type=LifecycleError,
+        )
         schema_version = _parse_schema_version(payload["schema_version"], "job observation")
         try:
             state = JobState(payload["state"])

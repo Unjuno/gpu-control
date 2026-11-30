@@ -34,10 +34,12 @@ The provider finalization module already depended on `gpu_control.results` for
 the shared result error and data contracts.
 
 **Change:** promoted those helpers to named result-contract functions in
-`gpu_control.results`; provider finalization now imports them, and its duplicate
-implementations are removed. Existing field-specific limits, error messages,
-and outer payload-size/JSON validation remain intact. ADR 0047 records the
-ownership boundary.
+`gpu_control.results`; provider finalization now imports the shared text
+validator, and its duplicate text/key implementations are removed. A126 later
+moved exact-key validation into `gpu_control.object_contracts` after the same
+rule was identified in execution and lifecycle payloads. Existing
+field-specific limits, error messages, and outer payload-size/JSON validation
+remain intact. ADRs 0047 and 0049 record the ownership boundary.
 
 **Validation:** focused result, provider-finalization and package-boundary
 tests pass locally (34 tests). All nine exact-head CI checks pass at `6ddc092`
@@ -61,6 +63,24 @@ provider modules; ADR 0048 records the owner.
 pass locally (73 tests). Exact-head CI is pending. No provider API, credential
 value, hosted configuration, admission, budget, deployment, or experiment was
 accessed or changed.
+
+# 2026-11-30 — A126: give versioned object contracts one exact-key validator
+
+**Finding:** approved execution plans, lifecycle receipts/observations, result
+manifests/artifacts, and provider result captures duplicated the same
+missing/unknown-key comparison and error formatting.
+
+**Change:** added `gpu_control.object_contracts.require_exact_keys()` and
+migrated all four domains. Callers pass their existing exception class and
+retain domain labels; schema key sets, serialized shapes, and public exception
+types remain unchanged. Result-specific bounded-text validation stays in
+`gpu_control.results`. ADR 0049 records the cross-domain boundary.
+
+**Validation:** exact-key, execution, lifecycle, result, provider-finalization,
+and package-boundary selection passes locally (95 tests); the full root suite
+passes (685 passed, 1 skipped, 5 subtests). Exact-head CI is pending. No
+provider API, credential value, hosted configuration, admission, budget,
+deployment, or experiment was accessed or changed.
 
 # 2026-11-30 — A122: remove the unreferenced legacy Tiny-LM copy
 

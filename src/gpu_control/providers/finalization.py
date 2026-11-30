@@ -16,6 +16,7 @@ from ..lifecycle import (
     validate_observation,
     validate_observation_transition,
 )
+from ..object_contracts import require_exact_keys
 from ..results import (
     ArtifactDisposition,
     OutputArtifact,
@@ -24,7 +25,6 @@ from ..results import (
     ResultPolicy,
     build_result_manifest,
     load_result_policy,
-    require_exact_result_keys,
     validate_result_text,
     validate_manifest_against_lifecycle,
 )
@@ -238,7 +238,12 @@ class ProviderResultCapture:
     ) -> ProviderResultCapture:
         if not isinstance(payload, Mapping):
             raise ResultContractError("provider result capture must be an object")
-        require_exact_result_keys(payload, _CAPTURE_KEYS, "provider result capture")
+        require_exact_keys(
+            payload,
+            _CAPTURE_KEYS,
+            "provider result capture",
+            error_type=ResultContractError,
+        )
         schema_version = payload["schema_version"]
         if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != 1:
             raise ResultContractError("unsupported provider result capture schema_version")

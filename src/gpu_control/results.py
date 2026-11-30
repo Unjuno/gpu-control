@@ -17,6 +17,7 @@ from .hex import (
     LOWERCASE_SHA256_PATTERN,
 )
 from .json_object import JsonObjectError, load_json_object
+from .object_contracts import require_exact_keys
 from .utc_timestamp import (
     UtcTimestampError,
     format_utc_timestamp,
@@ -186,19 +187,6 @@ def _format_utc(value: datetime, field: str) -> str:
         raise ResultContractError(f"{field} must be timezone-aware UTC")
 
 
-def require_exact_result_keys(
-    payload: Mapping[str, Any], expected: set[str], label: str
-) -> None:
-    """Reject missing or unknown keys across result-contract payloads."""
-    actual = set(payload)
-    missing = expected - actual
-    unknown = actual - expected
-    if missing:
-        raise ResultContractError(f"{label} is missing fields: {', '.join(sorted(missing))}")
-    if unknown:
-        raise ResultContractError(f"{label} contains unknown fields: {', '.join(sorted(unknown))}")
-
-
 def _load_json_object(value: str, label: str) -> dict[str, Any]:
     try:
         return load_json_object(value, label, max_bytes=_MAX_RESULT_MANIFEST_JSON_BYTES)
@@ -269,7 +257,9 @@ class OutputArtifact:
     def from_dict(cls, payload: Mapping[str, Any], policy: ResultPolicy) -> OutputArtifact:
         if not isinstance(payload, Mapping):
             raise ResultContractError("artifact entry must be an object")
-        require_exact_result_keys(payload, _ARTIFACT_KEYS, "artifact entry")
+        require_exact_keys(
+            payload, _ARTIFACT_KEYS, "artifact entry", error_type=ResultContractError
+        )
         try:
             disposition = ArtifactDisposition(payload["disposition"])
         except (TypeError, ValueError) as exc:
@@ -371,7 +361,9 @@ class ResultManifest:
     def from_dict(cls, payload: Mapping[str, Any], policy: ResultPolicy) -> ResultManifest:
         if not isinstance(payload, Mapping):
             raise ResultContractError("result manifest must be an object")
-        require_exact_result_keys(payload, _MANIFEST_KEYS, "result manifest")
+        require_exact_keys(
+            payload, _MANIFEST_KEYS, "result manifest", error_type=ResultContractError
+        )
         schema_version = payload["schema_version"]
         if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != 1:
             raise ResultContractError("unsupported result manifest schema_version")

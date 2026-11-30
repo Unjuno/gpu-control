@@ -24,6 +24,7 @@ from .hex import (
     LOWERCASE_SHA256_PATTERN,
 )
 from .json_object import JsonObjectError, load_json_object
+from .object_contracts import require_exact_keys
 from .utc_timestamp import (
     UtcTimestampError,
     parse_utc_timestamp,
@@ -101,16 +102,6 @@ def _parse_decimal_string(value: object, field: str) -> Decimal:
     if not parsed.is_finite() or parsed <= 0:
         raise ExecutionGateError(f"{field} must be finite and positive")
     return parsed
-
-
-def _require_exact_keys(payload: Mapping[str, Any], expected: set[str], label: str) -> None:
-    actual = set(payload)
-    missing = expected - actual
-    unknown = actual - expected
-    if missing:
-        raise ExecutionGateError(f"{label} is missing fields: {', '.join(sorted(missing))}")
-    if unknown:
-        raise ExecutionGateError(f"{label} contains unknown fields: {', '.join(sorted(unknown))}")
 
 
 def _load_json_object(value: str, label: str) -> dict[str, Any]:
@@ -261,7 +252,12 @@ class ApprovedExecutionPlan:
     ) -> ApprovedExecutionPlan:
         if not isinstance(payload, Mapping):
             raise ExecutionGateError("approved execution plan must be an object")
-        _require_exact_keys(payload, _PLAN_KEYS, "approved execution plan")
+        require_exact_keys(
+            payload,
+            _PLAN_KEYS,
+            "approved execution plan",
+            error_type=ExecutionGateError,
+        )
 
         schema_version = payload["schema_version"]
         if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != 1:
