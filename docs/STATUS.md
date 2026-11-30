@@ -4,19 +4,21 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. The current head is
-  `4a662ed2e7487e82cd83bcdefe59b7dd099b8117`. The latest source change is A152:
-  Worker and Modal Python now validate the MCP result envelope against a shared
-  cross-runtime conformance fixture. A148-A150 also fail closed on malformed
-  delegated experiment envelopes and centralize Worker envelope validation.
+  `d4ac8f9200ebf87a3866a56b7d1289eeb0d9f4f9`. The latest source change is A152:
+  Worker and Modal Python validate the MCP result envelope against a shared
+  cross-runtime conformance fixture packaged with the Modal adapter. A148-A150
+  also fail closed on malformed delegated experiment envelopes and centralize
+  Worker envelope validation.
   See
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** all nine exact-head jobs pass at `4a662ed2e7487e82cd83bcdefe59b7dd099b8117`:
-  CI run `46369074144`, Project bridge run `46369074186`, and provider runtime
-  run `46369074181`. Local Sites validation passes 272/272; the 93-module
+- **CI:** all nine exact-head jobs pass at `d4ac8f9200ebf87a3866a56b7d1289eeb0d9f4f9`:
+  CI run `46369718683`, Project bridge run `46369718742`, and provider runtime
+  run `46369718671`. Local Sites validation passes 272/272; the 93-module
   Worker graph is acyclic and fully reachable; Worker build and artifact
-  validation pass. Focused Modal adapter tests pass 16/16. Full local Python
+  validation pass. Focused Modal core, packaging and submission tests pass
+  39/39. Full local Python
   test collection is blocked because this environment's installed Modal SDK
   lacks `modal.exception`, imported by `test_map_training_backend.py`; exact
   head Python CI passes.
