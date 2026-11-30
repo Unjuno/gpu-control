@@ -5,6 +5,25 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A119: generate package policy resources from normative sources
+
+**Finding:** GPU request limits and paid-execution identity were each stored
+twice: once in normative `policies/` files and again as installable package
+resources. Existing tests compared parsed data but did not provide a clear
+edit-source declaration or a deterministic refresh command.
+
+**Change:** added one generator/checker with a fixed two-file mapping, a test
+for byte freshness and synchronization in a temporary tree, and guidance in
+the operating/contributor architecture docs. ADR 0043 distinguishes the two
+policy meanings while making the root files the authority.
+
+**Validation:** the focused policy-resource, GPU policy, and paid-authorization
+selection passes locally (42 tests). The checker command
+`python scripts/sync_policy_resources.py --check` reports both package
+resources current. Exact-head CI is pending. No
+provider API, credential value, hosted configuration, admission, budget,
+deployment, or experiment was accessed or changed.
+
 # 2026-11-30 — A118: give the local CPU container one environment contract
 
 **Finding:** the legacy Gateway local backend projected five run values into

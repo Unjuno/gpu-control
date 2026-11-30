@@ -26,6 +26,10 @@ uv run pytest
 
 Keep `uv.lock` synchronized with `pyproject.toml`.
 
+The canonical GPU-limit and paid-execution policies live in `policies/`.
+After changing either, run `python scripts/sync_policy_resources.py` to refresh
+the installable `gpu_control` package copies; CI rejects stale copies.
+
 ## Design expectations
 
 Prefer changes that are:

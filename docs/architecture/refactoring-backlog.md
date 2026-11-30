@@ -165,6 +165,11 @@ acceptance.
   inherited GitHub/database credentials are excluded from the smoke process.
   The configuration inventory links both stages to the separate local policy
   path owner.
+- **A119 — Generate installable policy resources from normative policy files:**
+  implemented. The repository policies are the edit authority; one deterministic
+  copier updates the two package resources, and a test fails on stale bytes while
+  confirming synchronization behavior. The GPU-limit and paid-authorization
+  schemas remain distinct.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot
