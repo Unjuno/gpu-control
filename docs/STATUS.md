@@ -2,19 +2,19 @@
 
 ## Current source and release status — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at A241 source commit
-  `60ce031f`. OAuth scope challenges now read structured authorization metadata
-  instead of parsing a display message. Local Gateway suite (604 passed, 26
-  skipped), package-boundary tests (29 passed), compilation, and graph checks
-  pass. Exact-head CI, Gateway contracts, and Project bridge all pass
-  (`46503326581`, `46503326625`, `46503326660`). PR #72 is not deployed and is
-  marked `REVIEW_REQUIRED`; its current candidate includes 454 commits and 545
-  changed files (34,493 additions / 15,638 deletions). See [A241 progress](architecture/refactoring-progress.md),
+- **Latest source candidate:** PR #72 is open at A242 source commit
+  `edfd4cf9`. Gateway OAuth scope IDs and descriptions now have one catalog
+  consumed by auth, protocol, authorization, and delegation owners. Local
+  Gateway suite (605 passed, 26 skipped), package-boundary tests (29 passed),
+  compilation, and graph checks pass. Exact-head CI, Gateway contracts, and
+  Project bridge pass (`46504946763`, `46504946841`, `46504947450`). PR #72 is
+  not deployed and remains `REVIEW_REQUIRED`; at A242 source `edfd4cf9`, it
+  spans 456 commits and 547 files (34,614 additions / 15,679 deletions). See
+  [A242 progress](architecture/refactoring-progress.md),
+  [ADR 0125](architecture/decisions/0125-gateway-scope-catalog.md),
+  [A241 progress](architecture/refactoring-progress.md),
   [ADR 0124](architecture/decisions/0124-structured-gateway-required-scope.md),
-  and [PR #72](https://github.com/Unjuno/gpu-control/pull/72). A240's exact
-  source-head checks pass (CI `46502053802`, Gateway contracts `46502053358`,
-  Project bridge `46502053786`). See [A240 progress](architecture/refactoring-progress.md)
-  and [ADR 0123](architecture/decisions/0123-gateway-http-policy-owner.md).
+  and [PR #72](https://github.com/Unjuno/gpu-control/pull/72).
 
 - A225 `3090049d` separated OAuth client registration and metadata from consent
   and token exchange; all 296 Sites tests and exact-head checks pass. See

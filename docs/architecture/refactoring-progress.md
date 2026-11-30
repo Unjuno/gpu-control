@@ -1,3 +1,21 @@
+# 2026-12-01 — A242: give Gateway OAuth scopes one owner
+
+Added `gpu_gateway.scopes` as the canonical Python Gateway scope catalog for
+read, run, cancel, local `offline_access`, and consent descriptions. OIDC
+discovery, local OAuth, MCP tool security metadata, HTTP consent, Sites
+delegation, tool/service authorization and API checks now import those values.
+A Gateway architecture test rejects duplicate scope literals. Existing OAuth,
+MCP and delegated permission contracts are unchanged; the Sites Worker
+`experiments:execute` persisted scope remains distinct.
+
+Validation: Gateway suite 605 passed, 26 skipped; Python package-boundary
+tests 29 passed; compileall and `git diff --check` pass. The Gateway graph is
+acyclic at 60 modules / 176 explicit runtime edges. Source
+`edfd4cf9` is pushed to PR #72; exact-head checks pass: CI `46504946763`,
+Gateway contracts `46504946841`, Project bridge `46504947450`. No provider,
+credential, budget, admission, deployment, or experiment state changed. See
+ADR 0125.
+
 # 2026-12-01 — A241: carry required OAuth scope as structured error data
 
 `GatewayError` now carries optional `required_scope` metadata. The principal
