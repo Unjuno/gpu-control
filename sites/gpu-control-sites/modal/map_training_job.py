@@ -5,6 +5,7 @@ import re
 import time
 
 from map_checkpoint import checkpoint_manifest
+from map_training_configuration import MAP_TRAINING_PROVIDER_RESOURCE_ID
 
 
 MAX_PRICING_AGE_SECONDS = 30 * 24 * 60 * 60
@@ -21,7 +22,7 @@ def validate_map_plan(plan, *, source_sha, image_digest, hourly_microusd, quote_
             or plan["repository"] != "unjuno/model-as-a-paper"
             or plan["gpu"] != "L4" or plan["gpu_count"] != 1
             or plan.get("provider") != "modal"
-            or plan.get("provider_resource_id") != "gpu-control-map-training/train_map"):
+            or plan.get("provider_resource_id") != MAP_TRAINING_PROVIDER_RESOURCE_ID):
         raise ValueError("training_profile_mismatch")
     dataset, run_name, steps = plan.get("dataset"), plan.get("run_name"), plan.get("steps")
     if (not isinstance(dataset, str) or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", dataset) is None

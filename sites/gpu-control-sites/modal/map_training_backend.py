@@ -5,13 +5,13 @@ import time
 import modal
 
 from map_training_configuration import (
-    MAP_CHECKPOINT_VOLUME_NAME, map_training_control_plane_sha, map_training_profile_settings,
+    MAP_CHECKPOINT_READER_FUNCTION_NAME, MAP_CHECKPOINT_VOLUME_NAME,
+    MAP_TRAINING_APP_NAME, MAP_TRAINING_FUNCTION_NAME,
+    map_training_control_plane_sha, map_training_profile_settings,
 )
 from map_training_job import validate_map_plan
 
 
-APP_NAME = "gpu-control-map-training"
-FUNCTION_NAME = "train_map"
 CALL_ID = re.compile(r"^fc-[A-Za-z0-9]{8,128}$")
 
 
@@ -62,7 +62,8 @@ class MapTrainingBackend:
 
     def __init__(self, function_lookup=None, call_lookup=None):
         self._function_lookup = function_lookup or (
-            lambda: modal.Function.from_name(APP_NAME, FUNCTION_NAME, environment_name="main")
+            lambda: modal.Function.from_name(
+                MAP_TRAINING_APP_NAME, MAP_TRAINING_FUNCTION_NAME, environment_name="main")
         )
         self._call_lookup = call_lookup or modal.FunctionCall.from_id
 
@@ -130,14 +131,16 @@ class MapTrainingBackend:
         }
 
     def recover_checkpoint(self, run_id):
-        reader = modal.Function.from_name(APP_NAME, "read_map_checkpoint", environment_name="main")
+        reader = modal.Function.from_name(
+            MAP_TRAINING_APP_NAME, MAP_CHECKPOINT_READER_FUNCTION_NAME, environment_name="main")
         return reader.remote(run_id, None, 0, 0)
 
     def checkpoint(self, run_id, manifest, offset, max_bytes):
         if (type(offset) is not int or not 0 <= offset < manifest["size_bytes"]
                 or type(max_bytes) is not int or not 1 <= max_bytes <= 24576):
             raise ValueError("invalid_checkpoint_range")
-        reader = modal.Function.from_name(APP_NAME, "read_map_checkpoint", environment_name="main")
+        reader = modal.Function.from_name(
+            MAP_TRAINING_APP_NAME, MAP_CHECKPOINT_READER_FUNCTION_NAME, environment_name="main")
         return reader.remote(run_id, manifest, offset, max_bytes)
 
     def cancel(self, call_id):
