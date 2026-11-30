@@ -74,3 +74,30 @@ test("delegation returns only bounded stable remote error codes", async () => {
     /GATEWAY_DELEGATION_DELEGATION_REPLAYED/,
   );
 });
+
+test("delegation rejects malformed 2xx envelopes before MCP success normalization", async () => {
+  const invalid = [
+    {},
+    { schema_version: 3, status: "ok", human_summary: "ready", machine_state: {}, next_allowed_actions: [], blocking_reason: null },
+    { schema_version: 2, status: "complete", human_summary: "ready", machine_state: {}, next_allowed_actions: [], blocking_reason: null },
+    { schema_version: 2, status: "ok", human_summary: "ready", machine_state: [], next_allowed_actions: [], blocking_reason: null },
+    { schema_version: 2, status: "ok", human_summary: "ready", machine_state: {}, next_allowed_actions: [1], blocking_reason: null },
+    { schema_version: 2, status: "ok", human_summary: "ready", machine_state: {}, next_allowed_actions: [], blocking_reason: false },
+  ];
+  for (const value of invalid) {
+    await assert.rejects(
+      callProviderAdapterTool(env, "owner-123", "experiment_capabilities", {}, async () => new Response(
+        JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } }), 1000),
+      /GATEWAY_DELEGATION_INVALID_RESPONSE/,
+    );
+  }
+});
+
+test("delegation accepts provider-specific state inside the shared envelope", async () => {
+  const result = await callProviderAdapterTool(env, "owner-123", "experiment_status", {}, async () => new Response(
+    JSON.stringify({ schema_version: 2, status: "pending", human_summary: "running",
+      machine_state: { provider_status: "RUNNING", cleanup: { status: "pending" } },
+      next_allowed_actions: ["experiment_status"], blocking_reason: null, provider: "kaggle" }),
+    { status: 200, headers: { "content-type": "application/json" } }), 1000);
+  assert.equal(result.machine_state.provider_status, "RUNNING");
+});

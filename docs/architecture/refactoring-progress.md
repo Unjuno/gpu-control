@@ -1,3 +1,16 @@
+# 2026-11-30 — A148: validate authenticated adapter success envelopes
+
+`worker/provider_adapter_client.js` now rejects malformed HTTP 2xx responses
+for delegated `experiment_*` tools before the permissive local MCP result
+normalizer can convert them into apparent success. The boundary checks only
+the shared versioned outer envelope; provider-specific state remains inside
+`machine_state`. RunPod relay receipts and training provider-state results keep
+their distinct contracts. Added malformed-envelope and provider-state
+preservation cases. The full Sites suite passes 271/271; the Worker graph check
+is acyclic across 92 runtime modules; registry freshness and `git diff --check`
+pass. This is a partial A10 step, not cross-runtime schema parity or deployed
+service proof.
+
 # 2026-11-30 — A134: partition worker recovery tests by lifecycle contract
 
 **Finding:** `gateway/tests/test_worker_recovery.py` combined result/cleanup

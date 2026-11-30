@@ -64,6 +64,16 @@ async function boundedJson(response) {
   });
 }
 
+function isExperimentResultEnvelope(value) {
+  return value && typeof value === "object" && !Array.isArray(value) &&
+    value.schema_version === 2 && ["blocked", "pending", "ok", "error"].includes(value.status) &&
+    typeof value.human_summary === "string" &&
+    value.machine_state && typeof value.machine_state === "object" && !Array.isArray(value.machine_state) &&
+    Array.isArray(value.next_allowed_actions) &&
+    value.next_allowed_actions.every((action) => typeof action === "string") &&
+    (value.blocking_reason === null || typeof value.blocking_reason === "string");
+}
+
 export function providerAdapterConfigured(env) {
   try {
     // This is the authenticated Modal provider adapter, not the legacy
@@ -121,6 +131,14 @@ export async function callProviderAdapterTool(env, owner, tool, argumentsValue, 
         ? value.code : "gateway_delegation_failed";
       throw new Error(`GATEWAY_DELEGATION_${code.toUpperCase()}`);
     }
+    // The public MCP normalizer is deliberately forgiving for local domain
+    // values. At this authenticated remote boundary, malformed success data
+    // must fail closed instead of being projected as a successful tool result.
+    // The experiment_* tools return the shared MCP envelope. Other adapter
+    // routes have intentionally different contracts (RunPod's relay receipt
+    // and training's provider state) and are validated by their domain owners.
+    if (tool.startsWith("experiment_") && !isExperimentResultEnvelope(value))
+      throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
     return value;
   } catch (error) {
     if (error?.name === "AbortError") throw new Error("GATEWAY_DELEGATION_TIMEOUT");

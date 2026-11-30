@@ -1163,8 +1163,6 @@ acceptance.
   wrong-audience, expired, revoked, replayed-refresh, and insufficient-scope
   requests fail at the HTTP boundary; and existing ChatGPT auth/schema remains
   compatible. No provider execution is enabled by OAuth itself.
- handshake. The
-  independent client connection and release check remain gates.
 
 ## P2 — reduce module entropy without moving complexity to callers
 
@@ -1213,9 +1211,6 @@ acceptance.
 - **Done when:** a contributor can run one domain's tests and understand its
   setup; full CI still covers public schemas, migrations, replay and cleanup.
 
-e script tests pass 3/3;
-  exact-head CI 1179 and Project bridge 975 pass.
-
 ### A9. Consolidate Python/Gateway provider runtime duplication by consumer
 
 - **Evidence:** Kaggle and Hugging Face provider implementation has one
@@ -1236,9 +1231,7 @@ e script tests pass 3/3;
   services.
 - **Done when:** one implementation owns each provider protocol, with
   intentional compatibility facades only where a real external caller needs
-  them.
-he service-level Gateway retirement decision remains
-  open under A4.
+  them. The service-level Gateway retirement decision remains open under A4.
 
 ## P3 — standards that prevent regression
 
@@ -1250,8 +1243,12 @@ he service-level Gateway retirement decision remains
   rules.
 - **Done when:** Worker, adapter and any retained Gateway pass identical
   contract fixtures and fail closed on unknown versions/fields.
-omain module, with a guard
-  against reintroducing direct decoders.
+- **Current partial:** the Sites authenticated adapter boundary validates the
+  delegated experiment versioned outer success envelope and preserves
+  provider-specific state. RunPod relay and training routes retain distinct
+  result contracts.
+  Cross-runtime plan, observation, cleanup, artifact and capability conformance
+  remains open.
 
 ### A11. Inventory and normalize configuration
 
@@ -1259,9 +1256,8 @@ omain module, with a guard
   default, validation, and current consumers. Centralize parse/validation by
   domain; reject contradictory or orphaned settings. Never print secret values.
 - **Done when:** every runtime setting has one owner and test; no undocumented
-  magic fallback or stale configuration can advertise an unavailable route.
-rchitecture check rejects raw
-  callback-setting reads in route modules.
+  magic fallback or stale configuration can advertise an unavailable route;
+  architecture checks reject raw callback-setting reads in route modules.
 
 ### A12. Add architecture checks only after rules have an owner
 
