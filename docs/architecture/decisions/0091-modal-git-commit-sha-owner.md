@@ -34,5 +34,7 @@ import from the control runtime.
 - Provider-specific errors, registered-source membership, repository access,
   and checkout integrity remain owned by their existing domain modules.
 - The MAP function image includes every explicit local module dependency.
+- The Modal validator is checked against the shared commit-SHA boundary vectors
+  also used by the Worker and Python control plane.
 - Generated wire contracts and isolated provider payloads retain their
   required runtime boundaries.

@@ -8286,3 +8286,18 @@ provider/Gateway contracts `46441489705`, and Project bridge `46441489647` all
 pass. Source `6b7e7bebe65ed5e65c4e584b0504f3bde4512397` is pushed to PR #72. No
 independent review is claimed. No provider, credential, deployment, budget,
 admission, or experiment was used.
+
+# 2026-11-30 — A207: check Modal commit syntax against shared vectors
+
+Extended the Modal provider-runtime regression to consume the existing
+`lowercase-hex-vectors.json` `commit-sha-20-bytes` cases. The same accepted and
+rejected commit boundary inputs now exercise the Worker schema, Python control
+plane, and isolated Modal validator, so separate deployment packages cannot
+silently diverge on width, uppercase hex, non-hex characters, or trailing
+newlines. ADR 0091 records the cross-runtime conformance check.
+
+Validation: the focused Modal provider-runtime/packaging tests pass; the full
+Sites suite passes 295/295; Python compilation and `git diff --check` pass.
+Source `e52c972112b9a562ee83e7027e65400e2e3a7a39` is pushed to PR #72; exact-
+head CI is pending. No provider, credential, deployment, budget, admission,
+or experiment was used.
