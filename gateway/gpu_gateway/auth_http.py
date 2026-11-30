@@ -8,7 +8,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from .auth import Auth, SESSION
+from .auth import Auth
+from .auth_cookies import SESSION
 from .client_ip import resolve_login_source
 from .errors import GatewayError
 from .scopes import GATEWAY_SCOPES, SCOPE_DESCRIPTIONS

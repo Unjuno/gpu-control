@@ -477,6 +477,56 @@ def test_gateway_local_owner_auth_and_oauth_have_separate_owners() -> None:
         )
 
 
+def test_gateway_external_oidc_owns_remote_token_and_browser_flow() -> None:
+    auth_path = GATEWAY_PACKAGE / "auth.py"
+    oidc_path = GATEWAY_PACKAGE / "external_oidc.py"
+    cookies_path = GATEWAY_PACKAGE / "auth_cookies.py"
+    auth_tree = ast.parse(auth_path.read_text(encoding="utf-8"), filename=str(auth_path))
+    oidc_tree = ast.parse(oidc_path.read_text(encoding="utf-8"), filename=str(oidc_path))
+    cookie_tree = ast.parse(cookies_path.read_text(encoding="utf-8"), filename=str(cookies_path))
+
+    def methods(tree: ast.Module, class_name: str) -> set[str]:
+        owner = next(node for node in tree.body
+                     if isinstance(node, ast.ClassDef) and node.name == class_name)
+        return {node.name for node in owner.body if isinstance(node, ast.FunctionDef)}
+
+    oidc_methods = methods(oidc_tree, "ExternalOIDC")
+    assert {"decode", "verify", "session", "login", "callback"} <= oidc_methods
+    auth_imports = {
+        alias.name
+        for node in ast.walk(auth_tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+    }
+    auth_imports.update(
+        node.module or ""
+        for node in ast.walk(auth_tree)
+        if isinstance(node, ast.ImportFrom)
+    )
+    assert not {"httpx", "jwt", "cryptography.fernet"} & auth_imports
+    assert any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == "external_oidc"
+        and any(alias.name == "ExternalOIDC" for alias in node.names)
+        for node in ast.walk(auth_tree)
+    )
+    cookie_values = {
+        node.targets[0].id: ast.literal_eval(node.value)
+        for node in cookie_tree.body
+        if isinstance(node, ast.Assign)
+        and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name)
+    }
+    assert cookie_values == {
+        "SESSION": "gpu_gateway_session",
+        "OIDC_LOGIN_STATE": "gpu_gateway_login",
+    }
+    for path in (auth_path, oidc_path, GATEWAY_PACKAGE / "auth_http.py"):
+        text = path.read_text(encoding="utf-8")
+        assert '"gpu_gateway_session"' not in text
+        assert '"gpu_gateway_login"' not in text
+
+
 def test_gateway_worker_tick_delegates_submission_and_recovery_stages() -> None:
     worker_path = GATEWAY_PACKAGE / "worker.py"
     tree = ast.parse(worker_path.read_text(encoding="utf-8"), filename=str(worker_path))
