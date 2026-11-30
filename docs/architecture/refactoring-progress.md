@@ -1,3 +1,20 @@
+# 2026-12-01 — A217: give RunPod catalog offer normalization one owner
+
+Moved repeated request/profile validation and RunPod GPU-row selection,
+VRAM, cloud offer, positive price, one-GPU capacity, and catalog datacenter
+shape parsing into `runpod_catalog_offer.py`. The catalog-pricing lane retains
+its GPU-wide HIGH and any-HIGH-datacenter checks; current pricing retains its
+exact Network Volume datacenter HIGH-stock check. Those evidence policies
+remain separate. Added a package-boundary regression requiring both pricing
+lanes to use the shared normalizer.
+
+Validation: focused RunPod pricing and package-boundary tests pass; the full
+Python suite passes (725 passed, 1 skipped); core graph is acyclic at 53
+modules and 199 explicit edges; `git diff --check` passes. No provider,
+credential, budget, admission, deployment, or experiment changed. Source
+`65cc8c445b6cd6962a0485389f43a442d237a04e` is pushed to PR #72; exact-head
+checks are pending. See ADR 0100.
+
 # 2026-12-01 — A216: restore one current release-status authority in MCP docs
 
 GitHub confirms PR #70 is merged, while the public Sites README and client

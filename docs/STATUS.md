@@ -4,9 +4,12 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A215, which consolidates v1/v2 normalized inventory probes while retaining
-  compatibility aliases and rejecting incomplete inventory. Local verification
-  passes (724 passed, 1 skipped), and its source/documentation exact-head
+  A217, which gives RunPod catalog offer parsing one owner while preserving the
+  distinct GPU-wide and exact-datacenter availability policies. Local
+  verification passes (725 passed, 1 skipped); exact-head checks are pending.
+  A216 is documentation-only and corrects merged-source versus hosted-release
+  wording. A215 consolidates v1/v2 normalized inventory probes while retaining
+  compatibility aliases and rejecting incomplete inventory. Its exact-head
   checks pass. A214 (`087cce4c`) validates normalized Pod evidence through the
   active adapter so v1 and v2 network-volume shapes remain distinct. Its source and
   documentation checks pass (722 passed, 1 skipped). A213 (`2df9edb5`)
