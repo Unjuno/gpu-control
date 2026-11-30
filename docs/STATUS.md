@@ -16,8 +16,10 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** A160 exact-head CI is pending for
-  `ba9dd48a858854a5f6eb2c1277187937fb6772ee`. Local Sites tests pass 276/276;
+- **CI:** all nine checks pass for A160 documentation head
+  `49634c9bc5bb671a357b73548a07050e882f5df8`: CI run `46378860311`, provider
+  and Gateway contracts run `46378860641`, and Project bridge run `46378860302`.
+  Local Sites tests pass 276/276;
   focused Modal packaging/core/submission tests pass 43/43; the 96-module Worker
   graph is acyclic and reachable; Worker build, artifact validation, and
   `git diff --check` pass.

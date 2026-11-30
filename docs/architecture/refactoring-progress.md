@@ -8,8 +8,11 @@ Worker. Consolidated Modal submit, ambiguous-submit reconciliation, and observe
 backend selection behind one adapter method. Response ordering and fields stay
 compatible. Sites tests pass 276/276; focused Modal core/submission/packaging
 tests pass 43/43; the 96-module Worker graph is acyclic; build, artifact
-validation, and `git diff --check` pass. Exact-head CI is pending; no review is
-claimed. No provider call, credential, budget, admission, or deployment changed.
+validation, and `git diff --check` pass. Exact-head CI passes all nine checks
+at documentation head `49634c9bc5bb671a357b73548a07050e882f5df8`: CI
+`46378860311`, provider and Gateway contracts `46378860641`, and Project bridge
+`46378860302`. No review is claimed. No provider call, credential, budget,
+admission, or deployment changed.
 
 # 2026-11-30 — A159: bind provider-adapter HTTP errors across runtimes
 
