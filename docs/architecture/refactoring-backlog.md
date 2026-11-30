@@ -57,8 +57,10 @@ acceptance.
   retained provider-specific errors, generated cross-runtime artifact syntax,
   and the standalone ZeroGPU validator. The MAP function image explicitly
   packages the helper. Local Modal-targeted tests, all 295 Sites tests, Worker
-  build and artifact validation pass. Exact-head CI and Codex review are
-  pending on source `6b7e7beb`. See ADR 0091.
+  build and artifact validation pass. The repository-defined Modal and
+  provider/Gateway test selections pass; all exact-head checks pass at
+  `2a32f348` (CI `46441489773`, provider/Gateway `46441489705`, Project bridge
+  `46441489647`). No independent review is claimed. See ADR 0091.
 - **A205 — Give registered source SHA validation one owner:** Kaggle staging,
   ZeroGPU staging, and source marker rendering now call the same
   `orbitune_workload` validator for the registered commit. Checkout integrity
