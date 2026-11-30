@@ -7913,4 +7913,4 @@ needed. Source commit: `0c04dc75`.
 the full Sites suite passes 290/290; the Worker graph is acyclic across 105
 modules and generated contract/registry freshness checks pass. `git diff --check`
 passes. No Google request, credential, admission, deployment or compute was
-used. Exact-head CI is pending.
+used. All nine exact-head CI checks pass on PR head `4341dfa8`.

@@ -57,7 +57,8 @@ acceptance.
   runtime identity is cancelled, the test verifies that cancel intent is saved,
   the operation remains `cleanup_pending`, and no foreign runtime deletion is
   attempted. Focused tests pass 4/4 and the full Sites suite passes 290/290.
-  Source commit `0c04dc75`; exact-head CI pending.
+  Source commit `0c04dc75`; all nine exact-head CI checks pass on PR head
+  `4341dfa8`. Independent review is not claimed.
 - **A187 — Verify Colab rejects cross-run runtime and session identities:**
   implemented in `worker/google_colab_lifecycle.integration.test.js`. The
   migrated-SQLite lifecycle test corrupts each persisted identity in turn and
