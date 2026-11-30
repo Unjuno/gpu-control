@@ -4,7 +4,11 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A166 at `9f6f609439da099d28ff3dbb92324bddc2e24dfd`. A164 gives the
+  A168 at `d564cc0af24417d39114177f59e528eb71993128`. A167 shares provider
+  observation acceptance cases between Modal translation and Worker
+  persistence while retaining independent trust-boundary checks. A168 removes
+  an unused Modal provider artifact payload type; the Gateway's used byte
+  payload type remains. A164 gives the
   version-2 provider-adapter plan's top-level field set one generated authority
   shared by Worker and Modal; both reject missing or unknown fields. Nested
   provider-specific live evidence remains adapter-owned. A165/A166 run shared
@@ -26,22 +30,24 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** all exact-head checks pass for A166 source commit
-  `9f6f609439da099d28ff3dbb92324bddc2e24dfd`: CI `46386948229`, provider and
-  Gateway contracts `46386948239`, and Project bridge `46386948249`.
-  Local Sites tests pass 279/279; focused Modal adapter/runtime/packaging/
-  submission tests pass 54/54; the 98-module/372-edge Worker graph is acyclic
-  and reachable; Worker build, artifact validation, and `git diff --check`
-  pass.
+- **CI:** all nine exact-head checks pass for A168 source commit
+  `d564cc0af24417d39114177f59e528eb71993128`: CI `46388240330`, provider and
+  Gateway contracts `46388240197`, and Project bridge `46388240228`.
+  Local Sites tests pass 280/280; focused Modal provider runtime, adapter core
+  and packaging tests pass 45/45; complete Modal pytest collection is not
+  available locally because the `modal` package is absent. The 98-module/
+  372-edge Worker graph is acyclic and reachable; Worker build, artifact
+  validation, and `git diff --check` pass.
 - **Review:** latest GitHub reads show zero submitted PR reviews and zero
-  requested reviewers. No independent review is claimed for A157-A158. The
+  requested reviewers; PR state is open and mergeable. No independent review
+  is claimed for A157-A158. The
   Codex Security diff-scan launcher
   could not bind to this worktree (`Review changes requires a non-bare Git
   worktree with a resolvable HEAD`), although local Git resolves the non-bare
   worktree and exact commit range. Earlier independent read-only Security Reviews
   of A148, A149, and A150 found no actionable findings; these batch reviews are
   not a GitHub PR approval or a full-PR review. No independent review is
-  claimed for A153-A166.
+  claimed for A153-A168.
 - **Deployment and provider state:** PR #72 has not been merged or deployed.
   The last recorded live Site/provider refresh is dated 2026-11-29: production
   Sites was active with MCP enabled, but the GitHub App was not configured for
@@ -52,7 +58,7 @@
   and verify a fresh authenticated client journey through owner isolation,
   result retrieval, artifact integrity, and confirmed cleanup. No current
   release claim follows from these source and CI checks alone.
-- **Scope of this refresh:** GitHub MCP authentication, PR source-control,
+- **Scope of this refresh:** GitHub CLI authentication, PR source-control,
   architecture, local test/build, exact-head CI, and PR review state were
   checked. The architecture graph map was measured at A164 source `5c3c2e01`.
   No provider API, credentials, admission, budget, deployment, or experiment
