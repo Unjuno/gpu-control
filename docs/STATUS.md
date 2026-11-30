@@ -2,15 +2,17 @@
 
 ## Current source and release status — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at A237 source commit
-  `f7433e15`. Authentication, session, and local OAuth HTTP routes now have
-  one `auth_http` router owner, delegating protocol decisions to `Auth` and
-  request parsing to `RequestBodyReader`. The full Gateway suite (599 passed,
-  26 skipped), compilation, and package-boundary checks pass locally; exact-head
-  CI, Project bridge, and Gateway contract workflows pass (`46498729491`,
-  `46498730065`, `46498729563`). PR #72 remains
+- **Latest source candidate:** PR #72 is open at A238 source commit
+  `ad07e5c1`. The signed Sites-to-Gateway HTTP invocation now has one router
+  owner; signature/replay verification and submit authorization remain in
+  `sites_delegation`. The full Gateway suite (600 passed, 26 skipped),
+  compilation, and package-boundary checks pass locally; exact-head CI,
+  Project bridge, and Gateway contract workflows pass (`46499826537`,
+  `46499825529`, `46499825735`). PR #72 remains
   open and is not deployed; independent review is required and unresolved
-  comments remain. See [A237 progress](architecture/refactoring-progress.md),
+  comments remain. See [A238 progress](architecture/refactoring-progress.md),
+  [ADR 0121](architecture/decisions/0121-gateway-sites-delegation-http-route.md),
+  [A237 progress](architecture/refactoring-progress.md),
   [ADR 0120](architecture/decisions/0120-gateway-auth-http-router.md),
   [A236 progress](architecture/refactoring-progress.md),
   [ADR 0119](architecture/decisions/0119-gateway-request-body-reader.md),

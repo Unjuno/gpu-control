@@ -52,6 +52,14 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A238 — Give Gateway Sites delegation HTTP its own route owner:** completed
+  at source `ad07e5c1`. The signed Sites endpoint now has a dedicated router;
+  HMAC verification, replay claims, owner mapping and submit authorization
+  remain in their domain owner. The Gateway suite (600 passed, 26 skipped), all
+  29 package-boundary tests, compilation and whitespace checks pass; the graph
+  is acyclic at 57 modules/163 edges. All three exact-head workflows pass. See
+  ADR 0121 and A238 progress.
+
 - **A237 — Give Gateway authentication HTTP routes one owner:** completed at
   source `f7433e15`. Moved the OAuth, login/setup, session and logout HTTP
   adapters into `auth_http.py`, preserving paths and behavior while delegating

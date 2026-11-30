@@ -10,10 +10,10 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-01):** at PR #72 A237 source
-`f7433e15`, the reusable Python core graph contains 53 implementation modules
-and 203 explicit runtime import edges; the Gateway graph contains 56 modules
-and 161 edges; and the Sites Worker graph contains 110 modules and 409 edges.
+**Runtime graph snapshot (2026-12-01):** at PR #72 A238 source
+`ad07e5c1`, the reusable Python core graph contains 53 implementation modules
+and 203 explicit runtime import edges; the Gateway graph contains 57 modules
+and 163 edges; and the Sites Worker graph contains 110 modules and 409 edges.
 All three graphs are acyclic under their respective static guards, and all 110
 Worker modules are reachable from `worker/index.js`. The Gateway separates
 strict experiment input contracts and response construction from its
@@ -25,7 +25,9 @@ loading in `workload_config.py` (ADR 0116). Request-body parsing has one
 `RequestBodyReader` owner (ADR 0119), and browser authentication and local
 OAuth HTTP routing have one owner (ADR 0120). The Gateway also contains
 `Worker.tick()` lifecycle stages, provider-evidence collection, RunPod account
-lease orchestration, and artifact lifecycle. See
+lease orchestration, and artifact lifecycle. The signed Sites HTTP adapter has
+its own router (ADR 0121), separate from delegation signature and authorization
+policy. See
 [ADR 0102](decisions/0102-gateway-worker-lifecycle-stages.md),
 [ADR 0103](decisions/0103-gateway-provider-evidence-collector.md),
 [ADR 0104](decisions/0104-gateway-runpod-account-lease-coordinator.md),
@@ -35,8 +37,9 @@ lease orchestration, and artifact lifecycle. See
 [ADR 0116](decisions/0116-gateway-workload-configuration-owner.md),
 [ADR 0117](decisions/0117-gateway-readiness-policy-owner.md),
 [ADR 0118](decisions/0118-gateway-mcp-http-transport-owner.md),
-[ADR 0119](decisions/0119-gateway-request-body-reader.md), and
-[ADR 0120](decisions/0120-gateway-auth-http-router.md).
+[ADR 0119](decisions/0119-gateway-request-body-reader.md),
+[ADR 0120](decisions/0120-gateway-auth-http-router.md), and
+[ADR 0121](decisions/0121-gateway-sites-delegation-http-route.md).
 The Sites Worker
 separates experiment tool dispatch from transport composition and delegated
 prepare/submit from status/cancel/artifact routing, and owns Modal GPU

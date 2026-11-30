@@ -1,3 +1,22 @@
+# 2026-12-01 — A238: give Gateway Sites delegation HTTP one route owner
+
+Moved the signed internal Sites tool endpoint from `app.py` into
+`gpu_gateway.sites_http.create_sites_router`. The router owns the ordered HTTP
+flow from bounded raw-body decoding through delegation verification,
+submit-authorization consumption, principal selection and experiment API
+dispatch. Cryptographic signature checks, replay-safe nonce persistence,
+owner projection, and exact-plan authorization remain in
+`sites_delegation.py`. Added an architecture contract that prevents duplicate
+or misplaced route declarations.
+
+Validation: Gateway suite 600 passed, 26 skipped; Python package-boundary tests
+29 passed; compileall and `git diff --check` pass. The Gateway graph is acyclic
+at 57 modules / 163 explicit runtime edges. Source
+`ad07e5c1ef42501a89cb412467f11893b633fa98` is pushed to PR #72. Exact-head
+checks pass: CI `46499826537`, Project bridge `46499825529`, and Gateway
+contracts `46499825735`. No provider, credential, budget, admission,
+deployment, or experiment state changed. See ADR 0121.
+
 # 2026-12-01 — A237: give Gateway authentication HTTP routes one owner
 
 Moved protected-resource metadata, login/setup/callback, local OAuth
