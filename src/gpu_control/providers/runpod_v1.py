@@ -15,7 +15,7 @@ from .runpod_network_volume import RunPodNetworkVolumeEvidence
 from .runpod_live_gate import require_runpod_live_allocation_enabled, validate_runpod_create_authorization
 from .runpod_pod_id import encode_runpod_pod_id
 from .runpod_errors import RunPodError
-from .runpod_v2 import PublishedImageEvidence, RunPodCompletionLaunch
+from .runpod_contracts import PublishedImageEvidence, RunPodCompletionLaunch
 
 
 RUNPOD_V1_BASE_URL = "https://rest.runpod.io/v1"
