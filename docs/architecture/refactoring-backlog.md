@@ -52,13 +52,21 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A255 — Keep Gateway process-environment reads in explicit owners:** extend
+  configuration ownership tests so new direct or aliased `os.environ` and
+  `os.getenv` reads cannot appear outside the existing Settings, workload,
+  admission, and local subprocess environment owners. This closes the gap where
+  only names already present in `Settings.from_env()` were protected. Full
+  Gateway and package-boundary suites pass; focused ownership suite: 16 tests.
+  Exact-head CI is pending. See ADR 0138 and A255 progress.
+
 - **A254 — Isolate Gateway signing keys to the worker environment:** move
   candidate-receipt and provider-evidence private keys out of broad worker
   secret files into an optional root-owned `worker-signing.env` loaded only by
   the normal worker. Keep the recovery supervisor, API, and one-shot units
   outside this environment boundary; preserve separate trust maps and key
-  purposes. Local deployment/Gateway/package checks pass; exact-head CI is
-  pending. The shared Docker socket means this is routine environment
+  purposes. Gateway and package suites pass; exact-head CI passed at
+  `dc1a063b`. The shared Docker socket means this is routine environment
   minimization, not hard compromise isolation. See ADR 0137 and A254 progress.
 
 - **A253 — Give Gateway HMAC key decoding one owner:** share strict Base64
@@ -2035,8 +2043,10 @@ acceptance.
 - **Current partial:** A251 gives the four Ed25519 public-key maps one bounded
   parser while preserving their purpose-specific key-ID grammars. A252
   centralizes Gateway signing-key PEM/algorithm parsing, and A253 centralizes
-  HMAC secret decoding and bounds. Broader setting inventory and
-  environment-consumer enforcement remain open.
+  HMAC secret decoding and bounds. A255 guards the set of modules allowed to
+  read the process environment, including imported aliases. Broader setting
+  inventory, per-setting metadata, and deployment-template coverage remain
+  open.
 
 ### A12. Add architecture checks only after rules have an owner
 

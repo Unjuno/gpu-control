@@ -9186,7 +9186,25 @@ Gateway suite passes (620 passed, 26 skipped); Python package-boundary tests
 pass (32); compileall and `git diff --check` pass. The Gateway graph remains
 acyclic at 67 modules / 193 edges. Local `systemd-analyze` is unavailable;
 the Gateway CI workflow runs the repository's systemd unit verifier. Source
-commit and exact-head CI are pending. No provider calls, credentials, budgets,
-admission, deployments, or experiment state changed. This limits routine
-process environment exposure but is not a hard compromise boundary because
-Worker and Supervisor share Docker socket authority. See ADR 0137.
+commits `819bbe96` and `dc1a063b` are pushed to PR #72; exact-head CI passes
+(CI `46521313235`, Gateway `46521313266`, Project bridge `46521313220`). No
+provider calls, credentials, budgets, admission, deployments, or experiment
+state changed. This limits routine process environment exposure but is not a
+hard compromise boundary because Worker and Supervisor share Docker socket
+authority. See ADR 0137.
+
+# 2026-12-01 — A255: keep Gateway environment reads in explicit owners
+
+Extended the Gateway configuration ownership guard beyond environment names
+already present in `Settings.from_env()`. The test now rejects process
+environment reads in newly introduced Gateway modules and recognizes direct
+and aliased `os.environ` / `os.getenv` imports. The existing four owners stay
+separate: general Settings, workload registry input, local CPU policy, and the
+minimal local subprocess environment. A fixture verifies module and function
+aliases are included in the scan.
+
+Validation: Gateway configuration ownership suite passes (16 tests); full
+Gateway and package-boundary suites pass (32 package tests); compileall and
+`git diff --check` pass. Exact-head CI is pending. No provider calls,
+credentials, budgets, admission, deployments, or experiment state changed. See
+ADR 0138.
