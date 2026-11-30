@@ -9060,3 +9060,19 @@ Gateway graph is acyclic at 64 modules / 184 explicit edges. Source commit
 schema, migrations, or external OIDC behavior changed. No provider calls,
 credentials, budgets, admission, deployment, or experiment state changed. See
 ADR 0130.
+
+# 2026-12-01 — A248: align Gateway login-limit tests with owner-auth responsibility
+
+Moved the two source/global password-login abuse-limit contracts from
+`test_local_oauth_limits.py` to `test_local_owner_auth.py`. The new module has
+only owner-auth dependencies, names both tests for that owner, and patches the
+clock in `local_owner_auth`. Existing OAuth registration expiry tests continue
+to patch the OAuth module; the integrated reauthorization journey patches both
+owners because it exercises both clocks. Gateway CI now explicitly runs the
+new owner-auth module beside the OAuth protocol suites.
+
+Validation: focused owner-auth and OAuth suites pass (11 tests); compileall and
+`git diff --check` pass. This batch changes only test organization and its CI
+selection; runtime code and behavior are unchanged. No provider calls,
+credentials, budgets, admission, deployment, or experiment state changed. See
+ADR 0131.

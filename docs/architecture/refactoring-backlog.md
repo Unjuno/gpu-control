@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A248 — Align Gateway login-limit tests with owner-auth responsibility:**
+  move the source/global password-login abuse tests to
+  `test_local_owner_auth.py`, patch the owner-auth clock directly, remove
+  unrelated OAuth imports, and include the new owner suite in Gateway CI.
+  OAuth registration/grant tests remain with the protocol owner. Focused
+  owner-auth/OAuth suites pass (11 tests); see ADR 0131 and A248 progress.
+
 - **A247 — Separate Gateway owner authentication from OAuth protocol:**
   `LocalOwnerAuth` now owns bootstrap, password login limits and browser
   sessions; `LocalOAuth` owns public client registration, consent, PKCE and
