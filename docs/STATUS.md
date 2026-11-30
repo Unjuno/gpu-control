@@ -5,8 +5,8 @@
 ### Colab retirement and owner-training lifecycle candidate — 2026-12-01
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
-  `codex/colab-retirement-four-provider`, head
-  `926ef2c150e2f7b6763dd68dbec9bdbee73c8d1e`. It is stacked on PR #72's exact
+  `codex/colab-retirement-four-provider` (follow the linked PR for its current
+  head). It is stacked on PR #72's exact
   open head `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through base branch
   `codex/training-cleanup-reconcile`. Neither PR is merged or deployed. PR #72
   targets `codex/gpu-control-refactor-stack-07`.
