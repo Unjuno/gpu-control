@@ -185,6 +185,10 @@ acceptance.
   implemented. Gateway and Project CI now import the immutable Docker isolation
   flags from `gpu_control.container_runtime`; duplicate host-package copies
   were removed. An architecture test guards the single owner and both callers.
+- **A124 — Give result payload shape/text validation one owner:** implemented.
+  Provider result captures and result manifests now use the shared validators
+  in `gpu_control.results`; duplicate exact-key and bounded-text implementations
+  were removed from provider finalization.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

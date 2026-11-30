@@ -24,6 +24,8 @@ from ..results import (
     ResultPolicy,
     build_result_manifest,
     load_result_policy,
+    require_exact_result_keys,
+    validate_result_text,
     validate_manifest_against_lifecycle,
 )
 from .base import ProviderAdapter, ProviderContractError, ProviderResultSnapshot
@@ -36,7 +38,6 @@ from ..utc_timestamp import (
     format_utc_timestamp,
     parse_utc_timestamp,
 )
-
 
 _SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
 _PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
@@ -82,28 +83,6 @@ def _parse_utc(value: object, field: str) -> datetime:
         if exc.reason in {"not_aware", "not_utc"}:
             raise ResultContractError(f"{field} must be timezone-aware UTC") from exc
         raise ResultContractError(f"{field} must be an ISO 8601 timestamp") from exc
-
-
-def _require_text(value: object, field: str, *, max_length: int) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise ResultContractError(f"{field} is required")
-    if value != value.strip():
-        raise ResultContractError(f"{field} must not contain surrounding whitespace")
-    if len(value) > max_length:
-        raise ResultContractError(f"{field} exceeds maximum length {max_length}")
-    if any(ord(character) < 32 or ord(character) == 127 for character in value):
-        raise ResultContractError(f"{field} must not contain control characters")
-    return value
-
-
-def _require_exact_keys(payload: Mapping[str, Any], expected: set[str], label: str) -> None:
-    actual = set(payload)
-    missing = expected - actual
-    unknown = actual - expected
-    if missing:
-        raise ResultContractError(f"{label} is missing fields: {', '.join(sorted(missing))}")
-    if unknown:
-        raise ResultContractError(f"{label} contains unknown fields: {', '.join(sorted(unknown))}")
 
 
 def _load_json_object(value: str, label: str) -> dict[str, Any]:
@@ -209,10 +188,10 @@ class ProviderResultCapture:
         effective_policy.validate_shape()
         if isinstance(self.schema_version, bool) or not isinstance(self.schema_version, int) or self.schema_version != 1:
             raise ResultContractError("unsupported provider result capture schema_version")
-        provider = _require_text(self.provider, "capture provider", max_length=64)
+        provider = validate_result_text(self.provider, "capture provider", 64)
         if not _PROVIDER_RE.fullmatch(provider):
             raise ResultContractError("capture provider must be a canonical lowercase identifier")
-        _require_text(self.provider_job_id, "capture provider_job_id", max_length=512)
+        validate_result_text(self.provider_job_id, "capture provider_job_id", 512)
         for field, value in (
             ("plan_fingerprint", self.plan_fingerprint),
             ("submission_receipt_fingerprint", self.submission_receipt_fingerprint),
@@ -259,7 +238,7 @@ class ProviderResultCapture:
     ) -> ProviderResultCapture:
         if not isinstance(payload, Mapping):
             raise ResultContractError("provider result capture must be an object")
-        _require_exact_keys(payload, _CAPTURE_KEYS, "provider result capture")
+        require_exact_result_keys(payload, _CAPTURE_KEYS, "provider result capture")
         schema_version = payload["schema_version"]
         if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != 1:
             raise ResultContractError("unsupported provider result capture schema_version")

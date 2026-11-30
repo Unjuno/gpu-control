@@ -268,3 +268,21 @@ def test_repository_owned_cpu_lanes_share_one_container_hardening_policy() -> No
     backend = (GATEWAY_PACKAGE / "local_backend.py").read_text(encoding="utf-8")
     assert "from gpu_control.container_runtime import container_hardening_args" in runner
     assert "from gpu_control.container_runtime import container_hardening_args" in backend
+
+
+def test_provider_finalization_uses_the_core_result_payload_validators() -> None:
+    finalization = CORE_PACKAGE / "providers" / "finalization.py"
+    tree = ast.parse(finalization.read_text(encoding="utf-8"), filename=str(finalization))
+    local_validators = {
+        node.name
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    } & {"_require_exact_keys", "_require_text", "_validate_text"}
+    assert local_validators == set()
+    imported_from_results = {
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.level == 2 and node.module == "results"
+        for alias in node.names
+    }
+    assert {"require_exact_result_keys", "validate_result_text"} <= imported_from_results

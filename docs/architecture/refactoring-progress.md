@@ -20,9 +20,29 @@ container CI fixture and lane-specific lifecycle/admission rules remain
 separate.
 
 **Validation:** package-boundary and Project runner tests pass locally (29
-tests, 38 subtests); Gateway local-backend tests pass locally (13 tests). Exact-
-head CI is pending. No provider API, credential value, hosted configuration,
-admission, budget, deployment, or experiment was accessed or changed.
+tests, 38 subtests); Gateway local-backend tests pass locally (13 tests). All
+nine exact-head CI checks pass at `5361b5d` (CI `46347422742`, provider and
+Gateway `46347422714`, Project bridge `46347422783`). No provider API,
+credential value, hosted configuration, admission, budget, deployment, or
+experiment was accessed or changed.
+
+# 2026-11-30 — A124: give result payload validation one owner
+
+**Finding:** result manifest/artifact parsing and provider result-capture
+parsing had identical exact-key and bounded-text validator implementations.
+The provider finalization module already depended on `gpu_control.results` for
+the shared result error and data contracts.
+
+**Change:** promoted those helpers to named result-contract functions in
+`gpu_control.results`; provider finalization now imports them, and its duplicate
+implementations are removed. Existing field-specific limits, error messages,
+and outer payload-size/JSON validation remain intact. ADR 0047 records the
+ownership boundary.
+
+**Validation:** focused result, provider-finalization and package-boundary
+tests pass locally (34 tests). Exact-head CI is pending. No provider API,
+credential value, hosted configuration, admission, budget, deployment, or
+experiment was accessed or changed.
 
 # 2026-11-30 — A122: remove the unreferenced legacy Tiny-LM copy
 
