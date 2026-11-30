@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A158 — Bind cleanup evidence and provider results to lifecycle contracts:**
+  implemented at the adapter boundary. One generated public cleanup vocabulary
+  is checked by Modal and Sites; nested result run IDs must match the requested
+  owner run. D1's persisted `pending`/`confirmed` constraint remains a distinct
+  storage contract. All nine exact-head CI jobs pass; no independent review is
+  claimed for this batch.
 - **A156 — Make JSON Schema the only result-envelope definition:** implemented.
   The MCP result fixture is the JSON Schema itself. The generator derives
   Worker/Python version and status bindings plus the published output schema
@@ -1301,8 +1307,11 @@ acceptance.
 - **Current partial:** the Sites authenticated adapter boundary validates the
   delegated experiment versioned outer success envelope and preserves
   provider-specific state. RunPod relay and training routes retain distinct
-  result contracts.
-  Cross-runtime plan, observation, cleanup, artifact and capability conformance
+  result contracts. Public run and cleanup state vocabularies are generated
+  across Worker and Modal; provider observation states, cleanup claims, and
+  nested result run IDs fail closed at their adapter boundaries. D1's stored
+  cleanup values remain separately owned by SQL constraints. Cross-runtime
+  plan, full observation, cleanup-receipt, artifact and capability conformance
   remains open.
 
 ### A11. Inventory and normalize configuration

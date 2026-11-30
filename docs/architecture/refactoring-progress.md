@@ -1,3 +1,16 @@
+# 2026-11-30 — A158: bind cleanup evidence and provider results to lifecycle contracts
+
+Extended the generated lifecycle contract with the public cleanup-state
+vocabulary while preserving the distinct meanings of `pending`, `confirmed`,
+`unknown`, `unconfirmed`, and `not_required`. Modal rejects unknown cleanup
+claims and result run IDs that do not match the requested run; Sites applies the
+same checks before persisting provider observations. Sites tests pass 275/275,
+Modal core and packaging tests pass 31/31, the 95-module Worker graph is
+acyclic, and build, artifact validation, and `git diff --check` pass. Exact-head
+CI passes all nine jobs: CI `46375067524`, Project bridge `46375067385`, and
+provider/Gateway contracts `46375067412`. No independent review is claimed.
+No provider call, credential, budget, admission, or deployment changed.
+
 # 2026-11-30 — A157: normalize provider lifecycle states across runtimes
 
 Added `contracts/provider-lifecycle-states.json` as the authority for the
