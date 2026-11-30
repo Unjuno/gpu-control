@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A139 — Give MAP Modal provider identity one source:** implemented.
+  `map_training_configuration.py` owns the app name, training and checkpoint
+  reader function names, and the derived training provider resource ID. The
+  Modal backend and fixed training validator consume those identifiers; a
+  source contract ties them to the public function definitions.
 - **A138 — Give the MAP checkpoint Volume identity one source:** implemented.
   `map_training_configuration.py` now owns the Volume name used by both the
   Modal app attachment and checkpoint-download backend. A focused source

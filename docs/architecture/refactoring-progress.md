@@ -129,6 +129,24 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A139: centralize MAP Modal provider identity
+
+**Finding:** the MAP App name and training function identity were repeated in
+the app declaration, backend dispatch and fixed-plan validation. The
+checkpoint reader function name was repeated at both lookup sites.
+
+**Change:** `map_training_configuration.py` now owns the App, training and
+checkpoint reader function names plus the derived training provider resource
+ID. App/backend/job consumers use those values. A source-level contract checks
+that the canonical names match the two Python functions exposed by the app
+(ADR 0062).
+
+**Validation:** the five focused Modal suites pass locally (31 tests), and
+`git diff --check` passes. All nine exact-head GitHub CI jobs pass at
+`b3134bce385f803c9430d64976877ec1d7f3ac87` (CI `46356432435`, Project bridge
+`46356432481`, provider/Gateway contracts `46356432338`). No provider state,
+credential, admission, budget, deployment or experiment changed.
+
 # 2026-11-30 — A138: centralize the MAP checkpoint Volume identity
 
 **Finding:** the MAP Modal app attached the checkpoint Volume by a literal,
