@@ -52,6 +52,15 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A233 — Give Gateway workload configuration one owner:** move the operator
+  workload model, registry-source selection and loading out of general
+  `Settings`; migrate callers and remove the old definitions without a
+  compatibility facade. Completed at source `8d80869d`; full Gateway tests,
+  package-boundary tests, compileall and whitespace checks pass. Gateway graph
+  is acyclic at 52 modules/148 edges. Exact-head CI `46492692625`, Project
+  bridge `46492692634`, and Gateway contracts `46492692787` pass. See ADR 0116
+  and A233 progress.
+
 - **A232 — Give provider account lease persistence a dedicated owner:** move
   lease identity/challenge validation, atomic submission-intent binding,
   claim-bound transitions, and cleanup/abort finalization out of generic

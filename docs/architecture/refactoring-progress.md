@@ -1,3 +1,23 @@
+# 2026-12-01 — A233: give Gateway workload configuration one owner
+
+Moved the operator-owned `Workload` manifest, registry-source snapshot and
+loader out of general service/provider `Settings` into
+`gpu_gateway.workload_config`. Migrated production and test callers to that
+canonical owner and removed the old definitions without a forwarding module.
+The registry's inline/file precedence, default, schema validation,
+environment names, Settings behavior, and provider execution contracts are
+unchanged. A structural regression guards against restoring the old exports;
+the environment-reader guard now names the focused workload-config owner.
+
+Validation: the full Gateway suite passes; the Gateway/core package-boundary
+cycle and dependency-direction checks pass; compileall and
+`git diff --check` pass. The Gateway graph is acyclic at 52 modules / 148
+explicit runtime edges. Source `8d80869da8a4409901065a332a6e6cc3e028bcdc`
+is pushed to PR #72. After explicitly reloading the PR and check pages,
+exact-head workflows pass: CI `46492692625`, Project bridge `46492692634`,
+and Gateway contracts `46492692787`. No provider, credential, budget,
+admission, deployment, or experiment changed. See ADR 0116.
+
 # 2026-12-01 — A232: give provider account lease persistence a dedicated owner
 
 Moved provider account lease identity/challenge validation, reservation,

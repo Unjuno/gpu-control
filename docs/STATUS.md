@@ -2,14 +2,15 @@
 
 ## Current source and release status — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at A232 source commit
-  `99629020`. Provider account lease persistence and its atomic run cleanup
-  lifecycle now have a dedicated owner; RunPod orchestration receives that
-  narrow store. The shared transaction, lock order, schema and worker database
-  privileges are unchanged. The full Gateway suite and acyclic module-graph
-  check pass locally. Exact-head checks are still running. PR #72 remains open
-  and is not deployed; independent review is required and unresolved comments
-  remain. See [A232 progress](architecture/refactoring-progress.md),
+- **Latest source candidate:** PR #72 is open at A233 source commit
+  `8d80869d`. Gateway workload manifests and operator registry loading now
+  have a dedicated `workload_config.py` owner; general `Settings` no longer
+  exports workload types or loaders. Full Gateway tests and package-boundary
+  checks pass locally; exact-head CI, Project bridge, and Gateway contract
+  workflows pass (`46492692625`, `46492692634`, `46492692787`). PR #72 remains
+  open and is not deployed; independent review is required and unresolved
+  comments remain. See [A233 progress](architecture/refactoring-progress.md),
+  [ADR 0116](architecture/decisions/0116-gateway-workload-configuration-owner.md),
   [ADR 0114](architecture/decisions/0114-gateway-paid-authorization-storage-owner.md),
   and [ADR 0115](architecture/decisions/0115-gateway-provider-account-lease-storage-owner.md).
 - A225 `3090049d` separated OAuth client registration and metadata from consent

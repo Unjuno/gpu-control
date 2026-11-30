@@ -10,22 +10,24 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-01):** at PR #72 A232 source
-`99629020`, the reusable Python core graph contains 53 implementation modules
-and 203 explicit runtime import edges; the Gateway graph contains 51 modules
-and 143 edges; and the Sites Worker graph contains 110 modules and 409 edges.
+**Runtime graph snapshot (2026-12-01):** at PR #72 A233 source
+`8d80869d`, the reusable Python core graph contains 53 implementation modules
+and 203 explicit runtime import edges; the Gateway graph contains 52 modules
+and 148 edges; and the Sites Worker graph contains 110 modules and 409 edges.
 All three graphs are acyclic under their respective static guards, and all 110
 Worker modules are reachable from `worker/index.js`. The Gateway separates
 strict experiment input contracts and response construction from its
 owner-scoped readiness read model (ADR 0110), provider-observation persistence
 from general run-state storage (ADR 0111), paid-authorization envelope
-persistence (ADR 0114), and provider-account lease persistence (ADR 0115),
+persistence (ADR 0114), provider-account lease persistence (ADR 0115), and
+workload manifest/registry loading in `workload_config.py` (ADR 0116),
 alongside `Worker.tick()` lifecycle stages, provider-evidence
 collection, RunPod account lease orchestration, and artifact lifecycle; see [ADR 0102](decisions/0102-gateway-worker-lifecycle-stages.md),
 [ADR 0103](decisions/0103-gateway-provider-evidence-collector.md), [ADR 0104](decisions/0104-gateway-runpod-account-lease-coordinator.md),
 [ADR 0105](decisions/0105-gateway-worker-artifact-lifecycle.md),
 [ADR 0114](decisions/0114-gateway-paid-authorization-storage-owner.md), and
-[ADR 0115](decisions/0115-gateway-provider-account-lease-storage-owner.md).
+[ADR 0115](decisions/0115-gateway-provider-account-lease-storage-owner.md), and
+[ADR 0116](decisions/0116-gateway-workload-configuration-owner.md).
 The Sites Worker
 separates experiment tool dispatch from transport composition and delegated
 prepare/submit from status/cancel/artifact routing, and owns Modal GPU
@@ -297,7 +299,7 @@ Sites Worker.
 | Sites control plane | JavaScript ES modules, Cloudflare Worker | D1/Drizzle forward-only SQL, R2; npm; Node test runner; registry generator |
 | Modal adapter and workloads | Python, Modal | Modal Dict/Volumes and provider APIs; pinned requirements; pytest; custom packaging checks |
 | Generic control library | Python 3.11+ | `pyproject.toml`, `uv.lock`, pytest; package exposes `gpu-control` CLI |
-| Gateway compatibility/service area | Python 3.11+, FastAPI/SQLAlchemy modules retained in source | `gateway/pyproject.toml`; Gateway CI tests selected provider-runtime compatibility imports, capacity-event and provider-account lease lifecycle contracts, local OAuth lifecycle/PKCE/limits and local-admission policy/plan/worker/result contracts and worker recovery/fencing/cleanup, in-process experiment API contracts, PostgreSQL runtime-role ACL/Store/read-only contracts, and PostgreSQL-backed migration/concurrency/OAuth suites. It does not deploy the legacy FastAPI service. |
+| Gateway compatibility/service area | Python 3.11+, FastAPI/SQLAlchemy modules retained in source | `gateway/pyproject.toml`; `config.py` owns service/provider settings; `workload_config.py` owns the operator workload model and registry source/loader. Gateway CI tests selected provider-runtime compatibility imports, capacity-event and provider-account lease lifecycle contracts, local OAuth lifecycle/PKCE/limits and local-admission policy/plan/worker/result contracts and worker recovery/fencing/cleanup, in-process experiment API contracts, PostgreSQL runtime-role ACL/Store/read-only contracts, and PostgreSQL-backed migration/concurrency/OAuth suites. It does not deploy the legacy FastAPI service. |
 | Project bridge | Python/GitHub Actions | Separate workflow and Docker-based check |
 | External contracts | MCP JSON schemas, D1 schema, GitHub App API, Modal adapter HMAC envelope, provider APIs | MCP schemas/descriptions/annotations are canonical in `worker/mcp_tool_contract.js`; plan/lifecycle and cross-runtime provider semantics remain distributed across JavaScript, Python and docs. |
 
