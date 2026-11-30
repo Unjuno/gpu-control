@@ -52,12 +52,17 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A200 — Remove RunPod timestamp forwarding facades:** pricing, occupancy,
+  and reconciliation kept fixed-argument wrappers/aliases around the shared
+  timestamp codec. Their call sites now use `format_utc`, `parse_utc`, and
+  `require_utc` directly; provider-specific parse errors remain local. The
+  full Python suite passes locally; exact-head CI and review for `e1d4133e`
+  are pending. See ADR 0086.
 - **A199 — Give RunPod's default clock one owner:** five RunPod boundaries
   duplicated `datetime.now(timezone.utc)`. They now use the dependency-free
   `providers.runpod_clock.utc_now`; injected clocks remain supported. Focused
   RunPod and package-boundary tests pass, the independent review found no major
-  issues, and eight of nine exact-head checks pass while the Python 3.12 job is
-  still queued. See ADR 0085.
+  issues, and all nine exact-head checks pass at source `1cf71d6d`. See ADR 0085.
 - **A198 — Give RunPod Pod ID validation one owner:** REST v1/v2 duplicated
   blank/whitespace rejection and URL-path encoding. Both clients now use
   `providers.runpod_pod_id.encode_runpod_pod_id`, while retaining their existing

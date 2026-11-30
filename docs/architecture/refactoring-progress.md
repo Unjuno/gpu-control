@@ -8147,11 +8147,26 @@ RunPod API error import cycle. ADR 0085 records the ownership boundary.
 
 Validation: all RunPod and Python package-boundary tests pass locally, as does
 `git diff --check`. Source `1cf71d6d0e54b2c67a0c9c98b1eb0b912a1e4d89` is pushed
-to PR #72. Provider/Gateway checks `46426112675` and Project bridge check
-`46426112190` pass. Four of five CI jobs pass in run `46426112061`; Python 3.12
-remains queued, so the exact-head matrix is not yet fully green. Independent
-Codex review of the exact source head found no major issues. No provider,
-credential, deployment, or experiment was used.
+to PR #72. All nine exact-head checks pass: CI `46426112061`, provider/Gateway
+contracts `46426112675`, and Project bridge `46426112190`. Independent Codex
+review of the exact source head found no major issues. No provider, credential,
+deployment, or experiment was used.
+
+# 2026-11-30 — A200: remove RunPod timestamp forwarding facades
+
+Pricing, account occupancy, and Pod reconciliation wrapped shared timestamp
+formatting/validation in helpers that supplied only fixed field names; three
+also aliased `require_utc` under local private names. Removed those no-op
+forwarders and changed callers to invoke the established `runpod_time` codec
+directly. Keep provider-specific timestamp parse adapters and their distinct
+error messages because those enforce real boundary contracts. ADR 0086 records
+the deletion boundary.
+
+Validation: the full Python test suite passes locally, with the repository's
+single existing skip; `git diff --check` passes. Source
+`e1d4133e19e585110e4f442ca67780a765aec2fa` is pushed to PR #72. Exact-head CI
+and independent Codex review are pending. No provider, credential, deployment,
+or experiment was used.
 
 ## 2026-12-04 — PR #78 review follow-up: normalize adapter observations
 
