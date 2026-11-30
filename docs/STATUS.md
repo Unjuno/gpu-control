@@ -4,11 +4,12 @@
 
 ### Colab retirement and owner-training lifecycle candidate — 2026-12-01
 
-- **Candidate branch:** `codex/colab-retirement-four-provider`, based on the
-  exact PR #72 head `eac60eaa6bfbf0088a5a9392ece840a17afa8810`. The work is
-  local and not merged or deployed. PR #72 remains open and targets
-  `codex/gpu-control-refactor-stack-07`; this follow-up must be a separate
-  draft PR stacked on the exact current #72 head.
+- **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
+  `codex/colab-retirement-four-provider`, head
+  `926ef2c150e2f7b6763dd68dbec9bdbee73c8d1e`. It is stacked on PR #72's exact
+  open head `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through base branch
+  `codex/training-cleanup-reconcile`. Neither PR is merged or deployed. PR #72
+  targets `codex/gpu-control-refactor-stack-07`.
 - **Live Colab state:** the connected GPU Control MCP reports Colab as
   unconfigured/disabled. The owner-scoped Colab run listing returned zero
   records. Google OAuth is not configured, so Google account sessions and
@@ -35,13 +36,11 @@
   secret change, D1 migration application, deploy, or production configuration
   change was performed.
 
-- **Latest source candidate:** PR #72 is open at exact head
+- **Latest PR #72 source:** open at exact head
   `eac60eaa6bfbf0088a5a9392ece840a17afa8810` (`codex/training-cleanup-reconcile`),
-  targeting `codex/gpu-control-refactor-stack-07`. This is source/CI evidence,
-  not a production deployment. The Colab-retirement and training-observation
-  changes on `codex/colab-retirement-four-provider` are a separate local
-  candidate based on that head; this branch has not yet been pushed or opened
-  as a PR. Check live GitHub for later changes before relying on this snapshot.
+  targeting `codex/gpu-control-refactor-stack-07`. The retirement and
+  training-observation changes are a separate draft candidate in PR #81. Check
+  live GitHub for later changes before relying on this snapshot.
 
 - A225 `3090049d` separated OAuth client registration and metadata from consent
   and token exchange; all 296 Sites tests and exact-head checks pass. See
