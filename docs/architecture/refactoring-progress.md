@@ -1,3 +1,21 @@
+# 2026-12-01 — A221: give RunPod account leases one coordinator
+
+Moved RunPod account lease preparation/reservation, claim-bound reads, ordinary
+state transitions, resource activation, and cleanup-context validation into
+`RunPodAccountLeaseCoordinator`. The generic Worker and its submission and
+recovery stages now delegate these operations; one coordinator constructs the
+repeated Store identity fields. The Store remains authoritative for durable
+state and atomic cleanup/finalization transactions.
+
+Validation: full Python suite passed (729 passed, 1 skipped, 5 subtests); the
+focused RunPod lease, recovery, cleanup, authorization, and package-boundary
+suite passed (62 passed); Gateway graph is acyclic at 45 modules and 124
+explicit runtime edges; `git diff --check` passes. Source
+`bab6278be979f15dd939bc59698b0f7b7c4b9e4a` is pushed to PR #72 and all nine
+exact-head checks pass: CI run `46471352183`, Gateway run `46471352164`, and
+Project bridge run `46471352178`. No provider, credential, budget, admission,
+deployment, or experiment changed. See ADR 0104.
+
 # 2026-12-01 — A220: give provider observations a collector owner
 
 Moved idle RunPod, Kaggle, and Hugging Face capability polling, signing, and

@@ -2,14 +2,17 @@
 
 ## Current source and release status — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at A220 commit
-  `9e13003e8e632b235403cdc268a13ccf1fde43fa`. It moves idle provider-evidence
-  polling and signing out of the Gateway Worker into `ProviderEvidenceCollector`.
-  Local Python suite: 728 passed, 1 skipped, 5 subtests; all nine exact-head
-  checks pass: CI run `46469775759`, Gateway run `46469775622`, and Project
-  bridge run `46469775567`. No runtime deployment or provider experiment was
-  performed. See [A220 progress](architecture/refactoring-progress.md) and
-  [ADR 0103](architecture/decisions/0103-gateway-provider-evidence-collector.md).
+- **Latest source candidate:** PR #72 is open at A221 commit
+  `bab6278be979f15dd939bc59698b0f7b7c4b9e4a`. It centralizes RunPod account
+  lease orchestration in `RunPodAccountLeaseCoordinator`. Local Python suite:
+  729 passed, 1 skipped, 5 subtests; all nine exact-head checks pass: CI
+  `46471352183`, Gateway `46471352164`, and Project bridge `46471352178`. No
+  runtime deployment or provider experiment was performed. See [A221 progress](architecture/refactoring-progress.md)
+  and [ADR 0104](architecture/decisions/0104-gateway-runpod-account-lease-coordinator.md).
+- A220 `9e13003e` moved provider evidence polling and signing out of Worker;
+  its local suite passed (728 passed, 1 skipped, 5 subtests) and all exact-head
+  checks passed: CI `46469775759`, Gateway `46469775622`, and Project bridge
+  `46469775567`. See [ADR 0103](architecture/decisions/0103-gateway-provider-evidence-collector.md).
 - A219 `9c306bc3` separates Gateway queued submission and claimed-run recovery
   while preserving `Worker.tick()` as scheduler root. Its local suite passed
   (727 passed, 1 skipped, 5 subtests), and all exact-head checks passed: CI run

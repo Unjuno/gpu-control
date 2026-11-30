@@ -52,6 +52,14 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A221 — Give Gateway RunPod account leases one coordinator:** reservation,
+  claim-bound load, lease transitions, provider-resource activation, and
+  cleanup-context validation now have one provider-specific orchestration
+  owner. Store remains the durable state authority. Full Python suite passed
+  (729 passed, 1 skipped); the focused lease/recovery/package suite passed (62
+  passed); graph is acyclic at 45 modules and 124 edges. Source `bab6278b` is
+  pushed to PR #72; CI `46471352183`, Gateway `46471352164`, and Project bridge
+  `46471352178` all pass. See ADR 0104.
 - **A220 — Give Gateway provider observations a collector owner:** move idle
   RunPod, Kaggle, and Hugging Face evidence polling, signing, and persistence
   behind `ProviderEvidenceCollector`; keep adapters out of `worker.py` and
