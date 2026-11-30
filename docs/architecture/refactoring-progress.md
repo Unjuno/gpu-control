@@ -10,8 +10,10 @@ remaining deployment-resource gap. No runtime code or secret value changed.
 
 Validation: the focused Modal configuration contract test passes (including
 the new ownership and scanner cases); the full Modal provider/training CI
-selection passes on Python 3.12; `git diff --check` passes. Exact-head GitHub
-checks are pending the push for this batch. See ADR 0113.
+selection passes on Python 3.12; `git diff --check` passes. Exact-head checks
+for implementation commit `ff86d2468f47f74dcae02cf5995075c21058fce2` pass:
+CI `46540995819`, Gateway `46540996036`, and Project bridge `46540996097`.
+See ADR 0113.
 
 # 2026-12-01 — A226: split Python architecture guards by contract
 
