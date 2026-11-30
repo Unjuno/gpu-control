@@ -57,6 +57,11 @@ acceptance.
   has focused capability, admission, lifecycle, and provider-cleanup suites;
   shared evidence builders have one test-support owner. A dedicated offline
   Gateway API contract CI job runs these suites with the test-module guard.
+- **A95 — Separate PostgreSQL contracts and run them against a disposable DB:**
+  implemented in this test-only batch. Concurrency/admission, forward
+  migrations, and OAuth rotation now have separate suites. Gateway CI runs the
+  suites against a digest-pinned PostgreSQL 16 service rather than skipping
+  them when no database URL is set.
 - **A93 — Prevent duplicate Gateway test definitions from silently shadowing
   coverage:** implemented. Three byte-identical duplicate definitions in
   `test_postgresql.py` were removed, and the Gateway CI suite now runs an AST
@@ -917,7 +922,8 @@ acceptance.
   Sites integration cases now have domain-oriented files and a shared fixture
   owner. A93 removed a concrete test-shadowing defect in the Gateway database
   suite and added a CI guard against recurrence. A94 separated Gateway
-  experiment capability, admission, lifecycle and provider-cleanup contracts.
+  experiment capability, admission, lifecycle and provider-cleanup contracts;
+  A95 separated PostgreSQL lifecycle contracts and added a dedicated DB job.
   Other Gateway store/worker test decomposition remains open; preserve runtime
   contracts and split only along a useful test owner.
 - **Work:** partition tests by domain and lifecycle; extract only stable test

@@ -313,7 +313,11 @@ These are investigation targets, not automatic deletion instructions.
    contract suites (443/343/287/524 lines) plus one 119-line shared test helper
    module; the 42 original test functions and their parameter decorators were
    preserved byte-for-byte. This reduces per-scenario navigation without
-   changing Gateway runtime code.
+   changing Gateway runtime code. The former 744-line
+   `gateway/tests/test_postgresql.py` is now coordination, migration, and OAuth
+   rotation suites (280/200/293 lines); its 12 test functions and process
+   helper are preserved byte-for-byte and run against an ephemeral PostgreSQL
+   16 service in Gateway CI.
 6. **Documentation state drift:** `chatgpt-selected-repository-experiments.md`
    and `sites/README.md` have previously described source inspection as the end
    of the owner-selected lane. The candidate implements a larger owner-selected
