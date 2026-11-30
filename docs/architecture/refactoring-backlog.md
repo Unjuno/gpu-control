@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A250 — Keep provider behavior tests on the canonical runtime namespace:**
+  Gateway behavior suites now import the Sites-owned provider runtime directly;
+  only the isolated compatibility suite exercises the legacy aliases. It
+  verifies all five import aliases in source and Gateway image layouts. Keep
+  aliases until A4 resolves external Gateway callers. Gateway suite: 639
+  passed, 26 skipped. See ADR 0133 and A250 progress.
+
 - **A249 — Give external OIDC its own Gateway owner:** move remote JWT/JWKS
   verification, bounded OAuth responses, PKCE browser callback, and encrypted
   sessions behind `ExternalOIDC`; keep `Auth` as the mode/request composition
@@ -1937,6 +1944,9 @@ acceptance.
   these provider adapters. It has no reverse imports from Gateway or the Sites
   provider runtime; Gateway consumes its capability, selection, pricing, and
   execution contracts.
+- **A250:** migrated provider behavior tests to the canonical Sites runtime
+  namespace and confined the five old paths to a dedicated exact-module
+  compatibility suite, including Gateway image imports. See ADR 0133.
 - **Work:** build an import/call graph. Keep one provider implementation for
   Kaggle/HF semantics; retain only compatibility facades with real callers.
   Retire a facade only alongside its Gateway caller or after those callers use

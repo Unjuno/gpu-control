@@ -9095,3 +9095,21 @@ passed, 26 skipped); compileall and `git diff --check` pass. The Gateway graph
 is acyclic at 66 modules / 192 explicit edges. Hosted CI is recorded after the
 candidate push. No provider calls, credentials, budgets,
 admission, deployment, or experiment state changed. See ADR 0132.
+
+# 2026-12-01 — A250: keep provider behavior tests on the canonical runtime
+
+Migrated the Kaggle, Hugging Face, Orbitune, bridge, and registry behavior
+suites from five legacy Gateway import aliases to the Sites-owned
+`gpu_gateway._provider_runtime` namespace. The dedicated compatibility suite
+remains the only test caller of the old paths; it verifies each path resolves
+to the exact canonical module and now imports all five from the Gateway image
+layout. Added an architecture guard against domain tests regressing to the
+aliases. Runtime imports and packaging are unchanged; deletion of possible
+external compatibility paths remains tied to the A4 Gateway caller decision.
+
+Validation: focused provider/runtime/package-boundary suites pass (110
+passed); full Gateway and package-boundary suites pass (639 passed, 26
+skipped); compileall and `git diff --check` pass. The existing Gateway CI
+already selects every migrated behavior suite and compatibility suite. No
+provider calls, credentials, budgets, admission, deployment, or experiment
+state changed. See ADR 0133.

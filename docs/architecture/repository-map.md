@@ -26,7 +26,9 @@ loading in `workload_config.py` (ADR 0116). Request-body parsing has one
 OAuth HTTP routing have one owner (ADR 0120). Local owner login/session, local
 OAuth grants, and external OIDC/JWKS/browser PKCE trust are separate service
 owners, sharing one opaque-token digest contract; browser cookie names have
-one authority (ADR 0130, ADR 0132). The Gateway also contains
+one authority (ADR 0130, ADR 0132). Provider behavior suites exercise the
+canonical Sites runtime, with legacy module paths isolated to compatibility
+coverage (ADR 0133). The Gateway also contains
 `Worker.tick()` lifecycle stages, provider-evidence collection, RunPod account
 lease orchestration, and artifact lifecycle. The signed Sites HTTP adapter has
 its own router (ADR 0121), separate from delegation signature and authorization
@@ -49,7 +51,8 @@ policy. The local browser tool and approval endpoints have one HTTP adapter
 [ADR 0124](decisions/0124-structured-gateway-required-scope.md), and
 [ADR 0125](decisions/0125-gateway-scope-catalog.md), and
 [ADR 0130](../decisions/0130-separate-gateway-owner-auth-from-oauth.md), and
-[ADR 0132](../decisions/0132-gateway-external-oidc-owner.md).
+[ADR 0132](../decisions/0132-gateway-external-oidc-owner.md), and
+[ADR 0133](../decisions/0133-gateway-provider-runtime-test-imports.md).
 The Sites Worker
 separates experiment tool dispatch from transport composition and delegated
 prepare/submit from status/cancel/artifact routing, and owns Modal GPU
