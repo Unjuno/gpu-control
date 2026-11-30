@@ -220,6 +220,13 @@ const duplicateGoogleColabExecutionLimits = colabExecutionLimitConsumers.filter(
 assert.deepEqual(duplicateGoogleColabExecutionLimits, [],
   "Colab execution and artifact limits must be imported from google_colab_execution_limits.js");
 
+const googleColabResourceIdentityBoundary = join(workerRoot, "google_colab_mcp_contract.js");
+const googleColabResourceIdentitySources = ["google_colab_lifecycle.js"].map((name) => join(workerRoot, name));
+const duplicateGoogleColabResourceIdentityRules = googleColabResourceIdentitySources.filter((file) =>
+  /gpu-control-\$\{runId\.slice\(0, 24\)\}/.test(readFileSync(file, "utf8")));
+assert.deepEqual(duplicateGoogleColabResourceIdentityRules, [],
+  `Colab runtime and session identities must use ${googleColabResourceIdentityBoundary}`);
+
 const artifactTransferPolicy = join(workerRoot, "artifact_transfer_policy.js");
 const artifactChunkLiterals = /(?:24\s*\*\s*1024|24576)/;
 const artifactChunkConsumers = ["run_artifacts.js", "experiment_input_contract.js",

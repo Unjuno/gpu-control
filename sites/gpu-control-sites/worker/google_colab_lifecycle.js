@@ -9,7 +9,8 @@ import { buildGoogleColabExecutionCode } from "./google_colab_execution_code.js"
 import { parseGoogleColabExecutionReceipt } from "./google_colab_result.js";
 import { persistGoogleColabArtifacts } from "./google_colab_artifacts.js";
 import { validGoogleColabExecution, validGoogleColabRuntime, validGoogleColabRuntimeDeletion,
-  validGoogleColabSession } from "./google_colab_mcp_contract.js";
+  validGoogleColabSession, googleColabRuntimeId, googleColabRuntimeName,
+  googleColabSessionId, googleColabSessionName } from "./google_colab_mcp_contract.js";
 import { sha256Hex } from "./sha256.js";
 import { runArtifactStorageAvailable } from "./run_artifacts.js";
 
@@ -57,8 +58,6 @@ async function readPlan(env, owner, runId) {
     .bind(owner, runId, GOOGLE_COLAB_WORKLOAD).first();
 }
 
-function runtimeId(runId) { return `gpu-control-${runId.slice(0, 24)}`; }
-function sessionId(runId) { return `gpu-control-${runId.slice(0, 24)}`; }
 function validResultJson(value) {
   const serialized = canonicalJson(value);
   if (new TextEncoder().encode(serialized).byteLength > MAX_RESULT_BYTES) throw new Error("GOOGLE_COLAB_RESULT_TOO_LARGE");
@@ -206,12 +205,12 @@ export async function submitGoogleColabExperiment(env, owner, args, options = {}
 
 async function advanceGoogleColabRun(env, owner, planRow, plan, operation, options) {
   const { runId, fingerprint } = { runId: planRow.id, fingerprint: planRow.fingerprint };
-  if (operation.runtime_name && operation.runtime_name !== `runtimes/${runtimeId(runId)}`) {
+  if (operation.runtime_name && operation.runtime_name !== googleColabRuntimeName(runId)) {
     return result("error", "保存されたColab runtime identityがこのrunの要求値と一致しません。provider操作を停止しました。",
       runId, "uncertain", "unknown", ["experiment_cancel"], "COLAB_RUNTIME_IDENTITY_MISMATCH",
       { operation_state: operation.state, provider_resource_created: true });
   }
-  if (operation.session_name && operation.session_name !== `runtimes/${runtimeId(runId)}/sessions/${sessionId(runId)}`) {
+  if (operation.session_name && operation.session_name !== googleColabSessionName(runId)) {
     return result("error", "保存されたColab session identityがこのrunの要求値と一致しません。provider操作を停止しました。",
       runId, "uncertain", "unknown", ["experiment_cancel"], "COLAB_SESSION_IDENTITY_MISMATCH",
       { operation_state: operation.state, provider_resource_created: true });
@@ -223,9 +222,9 @@ async function advanceGoogleColabRun(env, owner, planRow, plan, operation, optio
   try {
     if (operation.state === "runtime_create_pending") {
       const value = await call(env, owner, "create_runtime", { runtime: { runtimeSpec: plan.runtime_spec },
-        runtimeId: runtimeId(runId), requestId: operation.runtime_request_id }, { fetchImpl });
+        runtimeId: googleColabRuntimeId(runId), requestId: operation.runtime_request_id }, { fetchImpl });
       runtime = value?.runtime || value;
-      if (!validGoogleColabRuntime(runtime) || runtime.name !== `runtimes/${runtimeId(runId)}` ||
+      if (!validGoogleColabRuntime(runtime) || runtime.name !== googleColabRuntimeName(runId) ||
           runtime.runtimeSpec.accelerator !== plan.runtime_spec.accelerator) {
         throw new Error("GOOGLE_COLAB_RUNTIME_INVALID");
       }
@@ -249,11 +248,11 @@ async function advanceGoogleColabRun(env, owner, planRow, plan, operation, optio
     if (operation.state === "session_create_pending") {
       // create_session is create-or-get for a caller-selected stable session ID.
       const session = await call(env, owner, "create_session", { parent: operation.runtime_name,
-        sessionId: sessionId(runId) }, { expectedRuntimeName: operation.runtime_name,
-        expectedSessionId: sessionId(runId), fetchImpl });
+        sessionId: googleColabSessionId(runId) }, { expectedRuntimeName: operation.runtime_name,
+        expectedSessionId: googleColabSessionId(runId), fetchImpl });
       const sessionValue = session?.session || session;
       if (!validGoogleColabSession(sessionValue, operation.runtime_name) ||
-          sessionValue.name !== `${operation.runtime_name}/sessions/${sessionId(runId)}`) {
+          sessionValue.name !== googleColabSessionName(runId)) {
         throw new Error("GOOGLE_COLAB_SESSION_INVALID");
       }
       const code = buildGoogleColabExecutionCode({ runId, repository: plan.repository, commit: plan.source_sha,
@@ -417,7 +416,7 @@ export async function googleColabRunTool(env, owner, name, runId, options = {}) 
       try {
         const listing = await call(env, owner, "list_runtimes", {}, { fetchImpl: options.fetchImpl || fetch });
         const found = Array.isArray(listing?.runtimes)
-          ? listing.runtimes.find((runtime) => runtime?.name === `runtimes/${runtimeId(runId)}`) : null;
+          ? listing.runtimes.find((runtime) => runtime?.name === googleColabRuntimeName(runId)) : null;
         if (!found) return result("pending", "Colabのruntime作成応答はまだ確定していません。作成要求と同じrunで再確認します。",
           runId, "uncertain", "unknown", ["experiment_status", "experiment_cancel"], "COLAB_RUNTIME_ID_UNKNOWN");
         if (operation.state === "runtime_create_pending" || operation.state === "cleanup_pending") {
@@ -430,7 +429,7 @@ export async function googleColabRunTool(env, owner, name, runId, options = {}) 
       } catch { return result("pending", "Colab runtimeの存在を照合できません。cleanup状態は未確認のまま保持します。",
         runId, "uncertain", "unknown", ["experiment_status", "experiment_cancel"], "COLAB_RUNTIME_ID_UNKNOWN"); }
     }
-    if (operation.runtime_name !== `runtimes/${runtimeId(runId)}`) {
+    if (operation.runtime_name !== googleColabRuntimeName(runId)) {
       return result("error", "保存されたColab runtime identityがこのrunの要求値と一致しません。削除しません。", runId,
         "uncertain", "unknown", ["experiment_status"], "COLAB_RUNTIME_IDENTITY_MISMATCH",
         { provider_resource_created: true });

@@ -1,12 +1,29 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { validGoogleColabExecution, validGoogleColabRuntime, validGoogleColabSession,
-  validGoogleColabToolCall, validGoogleColabRuntimeDeletion, isGoogleColabRuntimeProxyUrl } from "./google_colab_mcp_contract.js";
+  validGoogleColabToolCall, validGoogleColabRuntimeDeletion, isGoogleColabRuntimeProxyUrl,
+  googleColabRuntimeId, googleColabRuntimeName, googleColabSessionId,
+  googleColabSessionName } from "./google_colab_mcp_contract.js";
 
 const runtime = { name: "runtimes/gpu-control-test", runtimeSpec: {
   variant: "VARIANT_GPU", accelerator: "T4", shape: "SHAPE_STANDARD",
 }, connectionInfo: { token: "opaque-private-runtime-token", expireTime: "2026-11-28T12:00:00Z",
   url: "https://colab.googleusercontent.com/runtime" } };
+
+test("Colab resource identities are stable and conform to the provider contract", () => {
+  const runId = "0123456789abcdef0123456789abcdef";
+  assert.equal(googleColabRuntimeId(runId), "gpu-control-0123456789abcdef01234567");
+  assert.equal(googleColabSessionId(runId), "gpu-control-0123456789abcdef01234567");
+  assert.equal(googleColabRuntimeName(runId), "runtimes/gpu-control-0123456789abcdef01234567");
+  assert.equal(googleColabSessionName(runId),
+    "runtimes/gpu-control-0123456789abcdef01234567/sessions/gpu-control-0123456789abcdef01234567");
+  const runtimeName = googleColabRuntimeName(runId);
+  const sessionName = googleColabSessionName(runId);
+  assert.equal(validGoogleColabToolCall("get_runtime", { name: runtimeName },
+    { expectedRuntimeName: runtimeName }), true);
+  assert.equal(validGoogleColabToolCall("delete_session", { name: sessionName },
+    { expectedSessionName: sessionName }), true);
+});
 
 test("Colab calls accept only the documented bounded lifecycle contract", () => {
   assert.equal(validGoogleColabToolCall("list_runtime_specs", {}), true);
