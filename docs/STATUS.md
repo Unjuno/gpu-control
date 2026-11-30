@@ -4,10 +4,13 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A213, which separates catalog price evidence from REST v2 Pod payload and
-  response composition while retaining compatibility entry points. Local
-  verification passes (720 passed, 1 skipped); exact-head hosted checks are
-  pending. A212 (`1e41e0f7`) moved shared image/completion evidence and
+  A214, which validates normalized Pod evidence through the active RunPod
+  adapter so v1 and v2 network-volume shapes remain distinct. Local
+  verification passes (722 passed, 1 skipped); exact-head hosted checks are
+  pending. A213 (`2df9edb5`) separates catalog price evidence from REST v2 Pod
+  payload and response composition while retaining compatibility entry points;
+  its source and documentation exact-head checks pass. A212 (`1e41e0f7`) moved
+  shared image/completion evidence and
   normalized status translation out of the REST v2 module while preserving
   identity-compatible v2 import paths. Its source and documentation checks
   pass. Follow-up `285d6777` restores the existing validation error text and
