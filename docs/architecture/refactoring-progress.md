@@ -8965,3 +8965,20 @@ edges; compileall and `git diff --check` pass. Source `ca1332c9` is pushed to
 PR #72 and exact-head checks pass: Gateway run `46482093858`, Project bridge
 run `46482093893`, and CI run `46482094285`. No provider calls, credentials,
 budget, admission, deployment, or experiment state changed. See ADR 0111.
+
+# 2026-12-01 — A243: expose the accumulated refactor as a review stack
+
+PR #72 had grown to 457 commits and 548 changed files (34,663 additions /
+15,679 deletions), beyond GitHub's 300-file PR diff limit. Preserved its
+existing head and exposed the linear history as seven ordered Draft PRs:
+#74–#80. Each stage targets the preceding stage branch, keeping the original
+commit ancestry and making each PR diff 57–143 files. Retargeted PR #72 to
+branch `codex/gpu-control-refactor-stack-07`, making it stage 8 (97 files).
+The stage sequence is dependency-ordered and must be reviewed/merged in order;
+this topology does not make the stages independently mergeable into `main`.
+
+Validation: GitHub reports exact-head checks passing for #74 and #75; checks
+were still running for #76–#80 at publication. PR #72's existing nine checks
+pass for head `0fb74c57633866b856cf420bee4462a4b3c24b89`. All eight PRs are
+open; #74–#80 are Draft. No source/runtime behavior, provider, credential,
+budget, admission, deployment, or experiment changed. See ADR 0126.

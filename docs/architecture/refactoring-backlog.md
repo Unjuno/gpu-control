@@ -69,14 +69,16 @@ acceptance.
   Project bridge all pass (runs `46503326581`, `46503326625`, `46503326660`).
   See ADR 0124 and A241 progress.
 
-- **Delivery topology — Bound review units:** At A242 source `edfd4cf9`, PR #72
-  contained 456 commits and changed 547 files (34,614 additions / 15,679
-  deletions) against `main`. Although batches are committed separately and
-  checks are green, this candidate is too broad for a focused independent
-  review and is marked
-  `REVIEW_REQUIRED`. Map the dependency order and split or rebase the candidate
-  into reviewable, independently verifiable PRs before treating the accumulated
-  architecture work as an integrated release.
+- **Delivery topology — Stacked review in progress:** PR #72 originally
+  contained 457 commits and changed 548 files (34,663 additions / 15,679
+  deletions) against `main`, exceeding GitHub's 300-file PR diff limit. The
+  linear history is now exposed as seven ordered Draft PRs (#74–#80), each
+  based on the immediately preceding stack branch; PR #72 is stage 8, based on
+  #80. The stage diffs range from 57 to 143 files. Exact-head checks passed for
+  #74 and #75 when checked; #76–#80 checks were still running. The stack has not
+  been independently reviewed or merged, so it remains `REVIEW_REQUIRED`.
+  Continue by verifying every stage's checks and reviewability, then merge the
+  stack in dependency order or revise any stage that fails review.
 
 - **A240 — Give shared Gateway HTTP policies one owner:** completed at source
   `ce5cfddf`. Security headers, no-store rules, database exception projection,
