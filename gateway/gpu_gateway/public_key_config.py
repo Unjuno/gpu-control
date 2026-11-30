@@ -1,0 +1,35 @@
+"""Strict loading for configured Ed25519 public-key maps."""
+from __future__ import annotations
+
+import json
+import re
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+
+def load_ed25519_public_key_map(
+        serialized: str, *, purpose: str, key_id_pattern: str) -> dict[str, bytes]:
+    """Parse a bounded purpose-specific key map and require Ed25519 PEM keys."""
+    label = f"{purpose} public-key"
+    try:
+        raw = json.loads(serialized)
+    except (json.JSONDecodeError, TypeError) as exc:
+        raise ValueError(f"{label} configuration is invalid JSON") from exc
+    if not isinstance(raw, dict) or len(raw) > 16:
+        raise ValueError(f"{label} configuration must be an object of at most 16 keys")
+
+    keys = {}
+    for key_id, pem in raw.items():
+        if (not isinstance(key_id, str) or re.fullmatch(key_id_pattern, key_id) is None or
+                not isinstance(pem, str) or not pem or len(pem) > 8192):
+            raise ValueError(f"{label} entry is invalid")
+        try:
+            encoded_pem = pem.encode("ascii")
+            key = serialization.load_pem_public_key(encoded_pem)
+        except (ValueError, TypeError, UnicodeEncodeError) as exc:
+            raise ValueError(f"{purpose} public key is invalid PEM") from exc
+        if not isinstance(key, Ed25519PublicKey):
+            raise ValueError(f"{purpose} public key must be Ed25519")
+        keys[key_id] = encoded_pem
+    return keys

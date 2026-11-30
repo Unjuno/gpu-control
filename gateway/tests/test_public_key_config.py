@@ -1,0 +1,101 @@
+"""Contract tests for purpose-scoped Gateway Ed25519 public-key settings."""
+import ast
+import json
+from pathlib import Path
+
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.asymmetric.rsa import generate_private_key
+
+from gpu_gateway.config import Settings
+from gpu_gateway.public_key_config import load_ed25519_public_key_map
+
+
+@pytest.fixture
+def ed25519_pem():
+    private_key = Ed25519PrivateKey.generate()
+    return private_key.public_key().public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    ).decode("ascii")
+
+
+@pytest.mark.parametrize(("field", "property_name", "key_id"), [
+    ("provider_evidence_public_keys_json", "provider_evidence_trusted_keys", "worker-test"),
+    ("candidate_receipt_public_keys_json", "candidate_receipt_trusted_keys", "provider:runpod:receipt-v1"),
+    ("paid_authorization_public_keys_json", "paid_authorization_trusted_keys", "paid:org:policy-v1"),
+    ("credit_authorization_public_keys_json", "credit_authorization_trusted_keys", "credit:org:policy-v1"),
+])
+def test_settings_key_rings_keep_purpose_specific_ids(field, property_name, key_id, ed25519_pem):
+    settings = Settings(**{field: json.dumps({key_id: ed25519_pem})})
+
+    assert getattr(settings, property_name) == {key_id: ed25519_pem.encode("ascii")}
+
+
+def test_public_key_map_rejects_invalid_json_and_non_object_values():
+    with pytest.raises(ValueError, match="provider evidence public-key configuration is invalid JSON"):
+        load_ed25519_public_key_map("{", purpose="provider evidence", key_id_pattern=r".+")
+    with pytest.raises(ValueError, match="credit authorization public-key configuration must be an object"):
+        load_ed25519_public_key_map("[]", purpose="credit authorization", key_id_pattern=r".+")
+
+
+def test_public_key_map_bounds_key_count_and_entry_size(ed25519_pem):
+    too_many = json.dumps({f"key-{index}": ed25519_pem for index in range(17)})
+    with pytest.raises(ValueError, match="at most 16 keys"):
+        load_ed25519_public_key_map(too_many, purpose="provider evidence", key_id_pattern=r".+")
+    too_large = json.dumps({"key": "x" * 8193})
+    with pytest.raises(ValueError, match="provider evidence public-key entry is invalid"):
+        load_ed25519_public_key_map(too_large, purpose="provider evidence", key_id_pattern=r".+")
+
+
+def test_public_key_map_rejects_wrong_id_encoding_and_key_algorithm(ed25519_pem):
+    with pytest.raises(ValueError, match="candidate receipt public-key entry is invalid"):
+        load_ed25519_public_key_map(
+            json.dumps({"paid:org:policy-v1": ed25519_pem}),
+            purpose="candidate receipt",
+            key_id_pattern=r"(?:provider|adapter):[a-z][a-z0-9_-]{0,31}:.+",
+        )
+    with pytest.raises(ValueError, match="paid authorization public key is invalid PEM"):
+        load_ed25519_public_key_map(
+            json.dumps({"paid:org:policy-v1": "not-ascii: 東京"}),
+            purpose="paid authorization",
+            key_id_pattern=r"paid:.+",
+        )
+    rsa_key = generate_private_key(public_exponent=65537, key_size=2048)
+    rsa_pem = rsa_key.public_key().public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    ).decode("ascii")
+    with pytest.raises(ValueError, match="credit authorization public key must be Ed25519"):
+        load_ed25519_public_key_map(
+            json.dumps({"credit:org:policy-v1": rsa_pem}),
+            purpose="credit authorization",
+            key_id_pattern=r"credit:.+",
+        )
+
+
+def test_settings_delegates_each_trusted_key_ring_to_the_shared_parser():
+    config_path = Path(__file__).parents[1] / "gpu_gateway" / "config.py"
+    tree = ast.parse(config_path.read_text(encoding="utf-8"), filename=str(config_path))
+    settings = next(node for node in tree.body
+                    if isinstance(node, ast.ClassDef) and node.name == "Settings")
+    properties = {
+        "provider_evidence_trusted_keys", "candidate_receipt_trusted_keys",
+        "paid_authorization_trusted_keys", "credit_authorization_trusted_keys",
+    }
+    methods = {
+        node.name: node
+        for node in settings.body
+        if isinstance(node, ast.FunctionDef) and node.name in properties
+    }
+    assert set(methods) == properties
+    for name, method in methods.items():
+        calls = [node for node in ast.walk(method)
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)]
+        assert sum(call.func.id == "load_ed25519_public_key_map" for call in calls) == 1, name
+        assert not any(
+            isinstance(call.func, ast.Attribute)
+            and call.func.attr in {"loads", "load_pem_public_key"}
+            for call in ast.walk(method) if isinstance(call, ast.Call)
+        ), name
