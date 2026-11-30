@@ -1,3 +1,11 @@
+# 2026-11-30 — A151: refresh the compact release snapshot
+
+Replaced the stale A144 current-head summary and duplicated historical test
+chronology in `docs/STATUS.md` with the verified PR #72 head, current review
+state, exact-head checks, current local validation, and dated deployment/provider
+limits. Historical details remain in the append-only architecture progress
+record. No live provider or deployment settings were changed or re-inferred.
+
 # 2026-11-30 — A150: derive result schema statuses from the envelope owner
 
 `OUTPUT_SCHEMA` now imports its status enum from

@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A151 — Keep one compact current release snapshot:** refreshed
+  `docs/STATUS.md` from the current PR head, exact-head CI and review state.
+  Historical batch evidence stays in the architecture progress ledger; live
+  Site/provider facts remain explicitly dated and were not inferred from GitHub
+  source access.
 - **A150 — Derive public result statuses from the envelope owner:** implemented
   at source. The immutable status list in `mcp_result_envelope.js` now feeds
   both runtime validation and the advertised MCP output JSON Schema; a contract
