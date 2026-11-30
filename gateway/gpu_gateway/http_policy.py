@@ -41,10 +41,10 @@ def install_http_policies(app: FastAPI, settings: Settings | None) -> None:
                 f'Bearer resource_metadata="{settings.public_url}'
                 '/.well-known/oauth-protected-resource/mcp"'
             )
-            if exc.code == "insufficient_scope":
+            if exc.code == "insufficient_scope" and exc.required_scope:
                 challenge += (
                     ', error="insufficient_scope", scope="'
-                    + exc.message.removeprefix("Required scope: ") + '"'
+                    + exc.required_scope + '"'
                 )
             headers["WWW-Authenticate"] = challenge
         return JSONResponse({"code": exc.code, "message": exc.message}, exc.status, headers=headers)

@@ -40,7 +40,10 @@ class Principal:
 
     def require(self, scope: str):
         if scope not in self.scopes:
-            raise GatewayError("insufficient_scope", f"Required scope: {scope}", 403)
+            raise GatewayError(
+                "insufficient_scope", f"Required scope: {scope}", 403,
+                required_scope=scope,
+            )
 
 
 class Prepare(BaseModel):

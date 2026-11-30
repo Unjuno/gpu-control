@@ -88,6 +88,25 @@ def test_scope_is_enforced_at_tool_call(web):
     assert 'scope="experiments:run"' in challenge
 
 
+def test_http_scope_challenge_uses_structured_scope_not_error_message(web, monkeypatch):
+    from gpu_gateway.errors import GatewayError
+
+    def deny(*_args, **_kwargs):
+        raise GatewayError(
+            "insufficient_scope", "Permission is required", 403,
+            required_scope="experiments:run",
+        )
+
+    monkeypatch.setattr(web.service, "invoke", deny)
+    response = web.client.post(
+        "/api/tools/experiments_prepare", headers=web.headers,
+        json={"workload": "demo", "idempotency_key": "scope-test-0001"},
+    )
+    assert response.status_code == 403
+    assert response.json()["message"] == "Permission is required"
+    assert 'scope="experiments:run"' in response.headers["www-authenticate"]
+
+
 def test_origin_and_transport_headers(web):
     invalid = dict(web.headers, Origin="https://attacker.example")
     assert web.client.post("/mcp", headers=invalid, json={}).status_code == 403
