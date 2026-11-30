@@ -18,17 +18,18 @@ All three graphs are acyclic under their respective static guards, and all 110
 Worker modules are reachable from `worker/index.js`. The Gateway separates
 strict experiment input contracts and response construction from its
 owner-scoped experiment API read model (ADR 0110), dedicated MCP HTTP
-transport (ADR 0118), readiness policy (ADR 0117), provider-observation persistence from general run-state storage
-(ADR 0111), paid-authorization envelope
-persistence (ADR 0114), provider-account lease persistence (ADR 0115), and
-workload manifest/registry loading in `workload_config.py` (ADR 0116),
-alongside `Worker.tick()` lifecycle stages, provider-evidence
-collection, RunPod account lease orchestration, and artifact lifecycle; see [ADR 0102](decisions/0102-gateway-worker-lifecycle-stages.md),
-[ADR 0103](decisions/0103-gateway-provider-evidence-collector.md), [ADR 0104](decisions/0104-gateway-runpod-account-lease-coordinator.md),
+transport (ADR 0118), readiness policy (ADR 0117), provider-observation
+persistence (ADR 0111), paid-authorization envelope persistence (ADR 0114),
+provider-account lease persistence (ADR 0115), and workload manifest/registry
+loading in `workload_config.py` (ADR 0116). It also contains `Worker.tick()`
+lifecycle stages, provider-evidence collection, RunPod account lease
+orchestration, and artifact lifecycle. See [ADR 0102](decisions/0102-gateway-worker-lifecycle-stages.md),
+[ADR 0103](decisions/0103-gateway-provider-evidence-collector.md),
+[ADR 0104](decisions/0104-gateway-runpod-account-lease-coordinator.md),
 [ADR 0105](decisions/0105-gateway-worker-artifact-lifecycle.md),
-[ADR 0114](decisions/0114-gateway-paid-authorization-storage-owner.md), and
-[ADR 0115](decisions/0115-gateway-provider-account-lease-storage-owner.md), and
-[ADR 0116](decisions/0116-gateway-workload-configuration-owner.md), and
+[ADR 0114](decisions/0114-gateway-paid-authorization-storage-owner.md),
+[ADR 0115](decisions/0115-gateway-provider-account-lease-storage-owner.md),
+[ADR 0116](decisions/0116-gateway-workload-configuration-owner.md),
 [ADR 0117](decisions/0117-gateway-readiness-policy-owner.md), and
 [ADR 0118](decisions/0118-gateway-mcp-http-transport-owner.md).
 The Sites Worker

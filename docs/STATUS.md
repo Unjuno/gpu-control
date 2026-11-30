@@ -9,8 +9,8 @@
   compilation, and package-boundary checks pass locally; exact-head CI,
   Project bridge, and Gateway contract workflows pass (`46495952247`,
   `46495952260`, `46495952291`). PR #72 remains open and is not deployed;
-  independent review is required and unresolved comments remain. See [A235
-  progress](architecture/refactoring-progress.md),
+  independent review is required and unresolved comments remain. See
+  [A235 progress](architecture/refactoring-progress.md),
   [ADR 0118](architecture/decisions/0118-gateway-mcp-http-transport-owner.md),
   [A234 progress](architecture/refactoring-progress.md),
   [ADR 0117](architecture/decisions/0117-gateway-readiness-policy-owner.md),
