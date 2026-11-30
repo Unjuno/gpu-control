@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A226 — Give GitHub installation access one verifier:** use one bounded,
+  complete and identity-validated user-token repository listing for both
+  installation binding and later repository discovery. Completed at
+  `eed41d87`; 303 Sites tests and all nine exact-head checks pass. See ADR 0109.
+
 - **A225 — Separate Sites MCP OAuth client registration:** give public client
   metadata validation, redirect/client identity rules, registration quotas,
   persistence, and discovery metadata one owner apart from authorization and

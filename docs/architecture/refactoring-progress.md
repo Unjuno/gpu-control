@@ -8638,3 +8638,20 @@ contract checks pass; Worker graph is acyclic across 109 modules and 406 edges;
 `git diff --check` passes. Source `3090049db12572c325472b78889b324a962a42ae`
 is pushed to PR #72; all nine exact-head checks pass. No provider, credential,
 budget, admission, deployment, or experiment changed. See ADR 0108.
+# 2026-12-01 — A226: give GitHub installation access one verifier
+
+The GitHub OAuth completion path and later owner repository discovery each
+implemented pagination of `/user/installations/{id}/repositories`, the same
+500-row/page-size bounds, row identity validation, duplicate rejection, and
+complete-result check. Moved this behavior into
+`listUserAccessibleInstallationRepositories`; both security-sensitive call
+sites now use that one verifier. Added boundary tests for pagination,
+incomplete counts, duplicate identities, malformed names, over-limit results,
+and invalid installation IDs, plus a static guard against restoring local
+copies.
+
+Validation: all 303 Sites Worker tests pass; architecture and generated
+contract checks pass; Worker graph is acyclic across 110 modules and 409 edges;
+`git diff --check` passes. Source `eed41d87466bac75770d2bca3b8ace6a4be75449`
+is pushed to PR #72; all nine exact-head checks pass. No provider, credential,
+budget, admission, deployment, or experiment changed. See ADR 0109.

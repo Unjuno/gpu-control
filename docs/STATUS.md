@@ -2,14 +2,18 @@
 
 ## Current source and release status — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at A225 source commit
-  `3090049db12572c325472b78889b324a962a42ae`. It moves dynamic OAuth client
-  registration, registration limits, client/redirect validation, and OAuth
-  metadata into `mcp_oauth_client_registry.js`, separate from consent and token
-  exchange. All 296 Sites Worker tests and architecture/contract checks pass;
-  all nine exact-head checks pass at this SHA. No runtime deployment or
-  provider experiment was performed. See [A225 progress](architecture/refactoring-progress.md)
-  and [ADR 0108](architecture/decisions/0108-sites-mcp-oauth-client-registry.md).
+- **Latest source candidate:** PR #72 is open at A226 source commit
+  `eed41d87466bac75770d2bca3b8ace6a4be75449`. The GitHub OAuth connection
+  flow now uses one bounded and complete repository-access reader for both
+  initial installation binding and later repository discovery. It preserves
+  the 500-repository cap, full pagination, identity validation, and duplicate
+  rejection. All 303 Sites Worker tests and architecture/contract checks pass;
+  all nine exact-head checks pass at this SHA. No provider, credential, budget,
+  admission, deployment, or experiment changed. See [A226 progress](architecture/refactoring-progress.md)
+  and [ADR 0109](architecture/decisions/0109-github-user-installation-access.md).
+- A225 `3090049d` separated OAuth client registration and metadata from consent
+  and token exchange; all 296 Sites tests and exact-head checks pass. See
+  [ADR 0108](architecture/decisions/0108-sites-mcp-oauth-client-registry.md).
 - A224 `92847ac4` moved experiment tool membership and provider lifecycle
   selection into `experiment_tool_dispatch.js`, leaving MCP transport dispatch
   responsible for authentication and tool-family routing. All 296 Sites Worker
