@@ -52,7 +52,7 @@ class PublishedImageEvidence:
         if not isinstance(self.verification_reference, str) or not self.verification_reference.strip():
             raise RunPodError("published image verification_reference is required")
         if self.verification_reference != self.verification_reference.strip():
-            raise RunPodError("published image verification_reference must not have surrounding whitespace")
+            raise RunPodError("published image verification_reference must not contain surrounding whitespace")
 
 
 @dataclass(frozen=True)
