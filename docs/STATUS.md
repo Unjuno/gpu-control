@@ -4,19 +4,20 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. The latest source commit is
-  `2b593e620b67270895c4c133d9854e2916c8ac69` (A114 follow-up): it keeps the
-  Modal credential owner registry compatible with its existing adapter
-  packaging guard. A113 adds exact provider credential-reader ownership; A112
-  centralizes canonical parsing of the Docker-baked MAP image source identity;
-  A111 gives architecture checks and packaging one static, acyclic Worker
-  graph. A110 consolidated direct RunPod HTTP transport handling; A107/A108 add
-  executable Gateway configuration-owner guards; A109 maps source-level
-  platform resources without claiming hosted state. All nine exact-head checks
-  pass at `2b593e6`, including Python 3.11–3.13, Sites Worker/D1, Gateway API,
-  Gateway PostgreSQL, Project bridge, and trusted-container jobs. GitHub
-  currently reports `REVIEW_REQUIRED` and no submitted PR reviews. The existing
-  Codex Review Summary applies to older commit `a8681b1`, not this source head.
-  Detailed architecture evidence lives in
+  `150e289e9a6c472741ca4763378efd561cc30735` (A115): the Modal configuration
+  scanner now recognizes direct and aliased `getenv` and `os.environ` access.
+  A114 preserves the existing owner-map consumer contract; A113 adds exact
+  provider credential-reader ownership; A112 centralizes canonical parsing of
+  the Docker-baked MAP image source identity; A111 gives architecture checks
+  and packaging one static, acyclic Worker graph. A110 consolidated direct
+  RunPod HTTP transport handling; A107/A108 add executable Gateway
+  configuration-owner guards; A109 maps source-level platform resources
+  without claiming hosted state. All nine exact-head checks pass at `150e289`,
+  including Python 3.11–3.13, Sites Worker/D1, Gateway API, Gateway PostgreSQL,
+  Project bridge, and trusted-container jobs. GitHub currently reports
+  `REVIEW_REQUIRED` and no submitted PR reviews. The existing Codex Review
+  Summary applies to older commit `a8681b1`, not this source head. Detailed
+  architecture evidence lives in
   [`refactoring-progress.md`](architecture/refactoring-progress.md).
 - **Validation:** A87 passes the Sites suite (267/267), the acyclic/reachable
   92-module Worker graph, Worker build, artifact validation, and all three
@@ -52,7 +53,10 @@
   bridge `46341156094`). A113/A114's combined Modal configuration and adapter
   package selection passes 40 tests locally; all nine exact-head checks pass
   at `2b593e6` (CI `46342545471`, Provider and Gateway `46342545453`, Project
-  bridge `46342545454`).
+  bridge `46342545454`). A115's expanded Modal configuration/adapter-package
+  suite passes 41 locally; all nine exact-head checks pass at `150e289` (CI
+  `46343106718`, Provider and Gateway `46343106662`, Project bridge
+  `46343106647`).
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no
@@ -76,8 +80,9 @@
   A111 unified Worker dependency graph enforcement for packaging and
   architecture checks; A112 centralized validation for the baked MAP image
   revision; A113/A114 guarded provider credential-reader locations while
-  retaining the adapter-package guard's owner-map contract. No provider API
-  was called, and no health,
+  retaining the adapter-package guard's owner-map contract; A115 expanded its
+  scanner to common aliased environment access forms. No provider API was
+  called, and no health,
   prepare, submit, credentials, budget/admission, hosted database, or deployment
   state changed. This accompanying status refresh is documentation-only.
 

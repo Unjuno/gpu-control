@@ -18,9 +18,11 @@ subscripts. Added one synthetic source test covering each supported form, and
 documented the exact scanner contract in ADR 0039.
 
 **Validation:** the combined offline Modal configuration/adapter-package suite
-passes locally (41 tests). Exact-head CI is pending. No secret values, hosted
-configuration, provider API, admission, budget, deployment, or experiment was
-accessed or changed.
+passes locally (41 tests). All nine exact-head checks pass at
+`150e289e9a6c472741ca4763378efd561cc30735` (CI run `46343106718`, provider
+and Gateway contracts run `46343106662`, Project bridge run
+`46343106647`). No secret values, hosted configuration, provider API,
+admission, budget, deployment, or experiment was accessed or changed.
 
 # 2026-11-30 — A114: preserve Modal owner-map consumer compatibility
 
