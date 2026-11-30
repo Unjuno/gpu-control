@@ -59,13 +59,23 @@ def _environment_reads(path):
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     environ_names = {"environ"}
     getenv_names = set()
+    os_names = {"os"}
     assignments = [
         node for node in ast.walk(tree)
         if isinstance(node, (ast.Assign, ast.AnnAssign))
     ]
     for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            os_names.update(
+                alias.asname or alias.name for alias in node.names if alias.name == "os"
+            )
         if isinstance(node, ast.ImportFrom) and node.module == "os":
-            getenv_names.update(alias.asname or alias.name for alias in node.names if alias.name == "getenv")
+            for alias in node.names:
+                local_name = alias.asname or alias.name
+                if alias.name == "getenv":
+                    getenv_names.add(local_name)
+                elif alias.name == "environ":
+                    environ_names.add(local_name)
 
     def targets(node):
         if isinstance(node, ast.Assign):
@@ -88,13 +98,13 @@ def _environment_reads(path):
             value = node.value
             new_environ_names = set()
             if (isinstance(value, ast.Attribute) and value.attr == "environ" and
-                    isinstance(value.value, ast.Name) and value.value.id == "os"):
+                    isinstance(value.value, ast.Name) and value.value.id in os_names):
                 new_environ_names = set().union(*(names(target) for target in targets(node)))
             elif isinstance(value, ast.Name) and value.id in environ_names:
                 new_environ_names = set().union(*(names(target) for target in targets(node)))
             new_getenv_names = set()
             if (isinstance(value, ast.Attribute) and value.attr == "getenv" and
-                    isinstance(value.value, ast.Name) and value.value.id == "os"):
+                    isinstance(value.value, ast.Name) and value.value.id in os_names):
                 new_getenv_names = set().union(*(names(target) for target in targets(node)))
             elif isinstance(value, ast.Name) and value.id in getenv_names:
                 new_getenv_names = set().union(*(names(target) for target in targets(node)))
@@ -111,12 +121,12 @@ def _environment_reads(path):
                 isinstance(node.func, ast.Name) and node.func.id in getenv_names
             ) or (
                 isinstance(node.func, ast.Attribute) and node.func.attr == "getenv" and
-                isinstance(node.func.value, ast.Name) and node.func.value.id == "os"
+                isinstance(node.func.value, ast.Name) and node.func.value.id in os_names
             ) or (
-                isinstance(node.func, ast.Attribute) and node.func.attr == "get" and
+                isinstance(node.func, ast.Attribute) and node.func.attr in {"get", "pop", "setdefault"} and
                 ((isinstance(target, ast.Name) and target.id in environ_names) or
                  (isinstance(target, ast.Attribute) and target.attr == "environ" and
-                  isinstance(target.value, ast.Name) and target.value.id == "os"))
+                  isinstance(target.value, ast.Name) and target.value.id in os_names))
             )
             if reads_environment and isinstance(node.args[0].value, str):
                 reads.add(node.args[0].value)
@@ -132,8 +142,19 @@ def _environment_reads(path):
                 if isinstance(value, ast.Name) and value.id in environ_names:
                     reads.add(node.slice.value)
                 elif (isinstance(value, ast.Attribute) and value.attr == "environ"
-                      and isinstance(value.value, ast.Name) and value.value.id == "os"):
+                      and isinstance(value.value, ast.Name) and value.value.id in os_names):
                     reads.add(node.slice.value)
+        if isinstance(node, ast.Compare) and len(node.ops) == 1 and isinstance(node.ops[0], ast.In):
+            left = node.left
+            right = node.comparators[0]
+            right_is_environment = (
+                isinstance(right, ast.Name) and right.id in environ_names
+            ) or (
+                isinstance(right, ast.Attribute) and right.attr == "environ" and
+                isinstance(right.value, ast.Name) and right.value.id in os_names
+            )
+            if isinstance(left, ast.Constant) and isinstance(left.value, str) and right_is_environment:
+                reads.add(left.value)
     return reads
 
 
@@ -159,9 +180,13 @@ def test_environment_read_scanner_covers_direct_and_aliased_access_forms(tmp_pat
     source = tmp_path / "environment_readers.py"
     source.write_text(
         "import os\n"
+        "import os as operating_system\n"
+        "from os import environ as process_environment\n"
         "from os import getenv as read_env\n"
         "unknown = os.environ.get('UNREGISTERED_RUNTIME_SETTING')\n"
-        "direct = os.getenv('MAP_IMAGE_SOURCE_SHA')\n"
+        "removed = process_environment.pop('HF_READ_TOKEN')\n"
+        "present = 'UNREGISTERED_MEMBERSHIP_SETTING' in operating_system.environ\n"
+        "direct = operating_system.getenv('MAP_IMAGE_SOURCE_SHA')\n"
         "imported = read_env('KAGGLE_API_TOKEN')\n"
         "getenv_alias = os.getenv\n"
         "aliased = getenv_alias('HF_SPACE_READ_TOKEN')\n"
@@ -174,6 +199,7 @@ def test_environment_read_scanner_covers_direct_and_aliased_access_forms(tmp_pat
     )
 
     assert _environment_reads(source) == {
-        "UNREGISTERED_RUNTIME_SETTING", "MAP_IMAGE_SOURCE_SHA", "KAGGLE_API_TOKEN",
-        "HF_SPACE_READ_TOKEN", "RUNPOD_API_KEY", "PROVIDER_ADAPTER_KEY_ID",
+        "UNREGISTERED_RUNTIME_SETTING", "UNREGISTERED_MEMBERSHIP_SETTING", "MAP_IMAGE_SOURCE_SHA",
+        "KAGGLE_API_TOKEN", "HF_READ_TOKEN", "HF_SPACE_READ_TOKEN", "RUNPOD_API_KEY",
+        "PROVIDER_ADAPTER_KEY_ID",
     }
