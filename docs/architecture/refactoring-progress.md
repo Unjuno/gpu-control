@@ -12,8 +12,11 @@ Validation: full Sites suite 285/285; architecture guard passes across 105
 runtime modules; D1 migration replay, Worker build, artifact validation, and
 `git diff --check` pass. No provider, credential, budget, admission,
 deployment, or experiment changed. Source commit
-`4984fef5e6b21d0a9d80923473db332e7f18d7cb` is ready for PR #72; exact-head CI
-is pending.
+`4984fef5e6b21d0a9d80923473db332e7f18d7cb` is pushed to PR #72. All nine
+checks passed at documentation candidate
+`d0179e7e0e39da12dff6077c9c9930e9a5f3741e`: CI `46407184423`, provider/Gateway
+contracts `46407184465`, and Project bridge `46407184476`. No independent
+review is claimed for this batch.
 
 # 2026-11-30 — A184: enforce the Colab operation-store write boundary
 

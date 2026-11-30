@@ -57,7 +57,8 @@ acceptance.
   and Colab operation journals can be mutated only through their existing
   lifecycle owners; tests/build verify all 105 modules remain reachable and
   the graph acyclic. The guard preserves route-specific state machines and
-  does not claim cross-provider behavior equivalence. Exact-head CI is pending.
+  does not claim cross-provider behavior equivalence. All nine PR #72 checks
+  pass at candidate `d0179e7e`; no independent review is claimed.
 - **A184 — Enforce one Colab operation-journal writer:** implemented in
   `scripts/check-worker-architecture.mjs`. Mutating SQL for
   `google_colab_run_operations` may appear only in
