@@ -17,7 +17,10 @@ deployment, or experiment changed.
 
 Source commit `0323731f313e5d2d55642c2d0cbf12ebb8be23e5` is the measured
 architecture-map source; it contains 105 reachable Worker modules and 392
-static import edges. PR #72 exact-head CI and independent review are pending.
+static import edges. PR #72 candidate `86210dbe59c2520c03aa244a59906c8b91b9c3fa`
+passed all nine exact-head checks (CI run `46405546733`, provider/Gateway
+contracts `46405546977`, Project bridge `46405546982`). No independent review
+is claimed for this batch.
 
 # 2026-11-30 — A182: give GitHub App installation API one owner
 

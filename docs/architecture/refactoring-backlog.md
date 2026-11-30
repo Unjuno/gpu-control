@@ -61,7 +61,8 @@ acceptance.
   tests verify recovery without repeating provider calls. Broader A3 route and
   durable-record-loss coverage remains open. Source commit
   `0323731f313e5d2d55642c2d0cbf12ebb8be23e5` is acyclic with 105 reachable
-  Worker modules and 392 static import edges.
+  Worker modules and 392 static import edges. All nine PR #72 checks pass at
+  candidate `86210dbe`; independent review remains outstanding.
 - **A161 — Make the private artifact reference one contract:** implemented
   for Sites Worker, Modal adapter, and the reusable provider runtime. One
   versioned fixture generates runtime bindings for the MCP schema and
