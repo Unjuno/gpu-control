@@ -8,13 +8,18 @@ if (!Number.isSafeInteger(contract.schema_version) || contract.schema_version < 
     !Array.isArray(contract.statuses) || contract.statuses.length === 0 ||
     !contract.statuses.every((status) => typeof status === "string" && /^[a-z][a-z_]*$/.test(status)) ||
     new Set(contract.statuses).size !== contract.statuses.length ||
-    !Array.isArray(contract.required_fields) || contract.additional_properties !== true) {
+    !Array.isArray(contract.required_fields) || contract.additional_properties !== true ||
+    contract.output_schema?.properties?.schema_version?.const !== contract.schema_version ||
+    JSON.stringify(contract.output_schema?.properties?.status?.enum) !== JSON.stringify(contract.statuses) ||
+    JSON.stringify(contract.output_schema?.required) !== JSON.stringify(contract.required_fields) ||
+    contract.output_schema?.additionalProperties !== contract.additional_properties) {
   throw new Error("MCP result envelope contract is malformed");
 }
 
 const js = `// Generated from modal/contracts/mcp-result-envelope.json by scripts/generate_mcp_result_contract.mjs.\n` +
   `export const MCP_RESULT_SCHEMA_VERSION = ${contract.schema_version};\n` +
-  `export const MCP_RESULT_STATUSES = Object.freeze(${JSON.stringify(contract.statuses)});\n`;
+  `export const MCP_RESULT_STATUSES = Object.freeze(${JSON.stringify(contract.statuses)});\n` +
+  `export const MCP_RESULT_OUTPUT_SCHEMA = Object.freeze(${JSON.stringify(contract.output_schema)});\n`;
 const py = `# Generated from contracts/mcp-result-envelope.json by scripts/generate_mcp_result_contract.mjs.\n` +
   `MCP_RESULT_SCHEMA_VERSION = ${contract.schema_version}\n` +
   `MCP_RESULT_STATUSES = ${JSON.stringify(contract.statuses)}\n`;

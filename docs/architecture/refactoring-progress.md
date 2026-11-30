@@ -1,15 +1,18 @@
 # 2026-11-30 — A153: generate MCP result contract bindings from one fixture
 
 The A152 fixture is now the actual authority: `generate_mcp_result_contract.mjs`
-produces the Worker and Modal Python constant modules, and `npm test` rejects
-stale generated copies. Runtime validators and output-schema publication consume
-those generated values; Modal packaging copies the Python module with its
-directory. This removes the duplicate Worker status/version declarations while
-keeping provider lifecycle shapes distinct. Sites tests pass 272/272; Modal core,
-packaging and submission tests pass 39/39; the 94-module Worker graph is
-acyclic; build and artifact validation pass. Exact-head CI and independent
-review are pending. Typed error, plan, observation, cleanup, artifact and
-capability contracts remain broader A10 work.
+produces Worker constants, the published output JSON Schema, and Modal Python
+constants; `npm test` rejects stale generated copies. Runtime validators and
+tool publication consume those generated values; Modal packaging copies the
+Python module with its directory. This removes duplicate Worker status/version
+and public-schema definitions while keeping provider lifecycle shapes distinct.
+Sites tests pass 272/272; Modal core, packaging and submission tests pass
+39/39; the 94-module Worker graph is acyclic; build and artifact validation
+pass. CI at predecessor `f3bb861` passes 9/9. The Codex Security diff-scan
+launcher rejected the local worktree path as not a resolvable non-bare worktree;
+`git rev-parse` confirms it is a non-bare worktree and the exact range resolves.
+No independent security review is claimed. Typed error, plan, observation,
+cleanup, artifact and capability contracts remain broader A10 work.
 
 # 2026-11-30 — A152: share the MCP result envelope contract across runtimes
 

@@ -15,6 +15,7 @@ test("published output schema takes result status values from the envelope owner
   assert.equal(OUTPUT_SCHEMA.properties.schema_version.const, resultContract.schema_version);
   assert.deepEqual(OUTPUT_SCHEMA.required, resultContract.required_fields);
   assert.equal(OUTPUT_SCHEMA.additionalProperties, resultContract.additional_properties);
+  assert.deepEqual(OUTPUT_SCHEMA, resultContract.output_schema);
 });
 
 test("advertises the bounded registered inference contract", async () => {
