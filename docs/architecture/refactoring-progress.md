@@ -1,9 +1,9 @@
 # 2026-11-30 — A153: generate MCP result contract bindings from one fixture
 
 The A152 fixture is now the actual authority: `generate_mcp_result_contract.mjs`
-produces Worker constants, the published output JSON Schema, and Modal Python
-constants; `npm test` rejects stale generated copies. Runtime validators and
-tool publication consume those generated values; Modal packaging copies the
+produces Worker constants and the published output JSON Schema, plus an
+immutable Modal Python status tuple; `npm test` rejects stale generated copies.
+Runtime validators and tool publication consume those generated values; Modal packaging copies the
 Python module with its directory. This removes duplicate Worker status/version
 and public-schema definitions while keeping provider lifecycle shapes distinct.
 Sites tests pass 272/272; Modal core, packaging and submission tests pass

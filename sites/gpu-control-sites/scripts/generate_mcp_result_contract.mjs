@@ -22,7 +22,7 @@ const js = `// Generated from modal/contracts/mcp-result-envelope.json by script
   `export const MCP_RESULT_OUTPUT_SCHEMA = Object.freeze(${JSON.stringify(contract.output_schema)});\n`;
 const py = `# Generated from contracts/mcp-result-envelope.json by scripts/generate_mcp_result_contract.mjs.\n` +
   `MCP_RESULT_SCHEMA_VERSION = ${contract.schema_version}\n` +
-  `MCP_RESULT_STATUSES = ${JSON.stringify(contract.statuses)}\n`;
+  `MCP_RESULT_STATUSES = tuple(${JSON.stringify(contract.statuses)})\n`;
 
 const outputs = [
   [`${root}/worker/mcp_result_contract.js`, js],
