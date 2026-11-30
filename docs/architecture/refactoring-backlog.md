@@ -56,6 +56,12 @@ acceptance.
   The MCP result fixture is the JSON Schema itself. The generator derives
   Worker/Python version and status bindings plus the published output schema
   from this single document, with tests reading those same fields.
+- **A157 — Normalize provider lifecycle state vocabularies:** implemented as a
+  partial A10 contract. One versioned fixture defines public run states and the
+  narrower provider observation states; Worker/Modal bindings are generated,
+  and observation persistence rejects unknown states or mismatched run IDs.
+  Cleanup, artifact, capability, typed-error and provider-plan contracts remain
+  open.
 - **A155 — Share provider-prepare conformance cases:** implemented a single
   JSON test-vector set for Worker and Modal Python's duplicate Kaggle/Hugging
   Face prepare validators. Both runtime checks remain independent; the vectors

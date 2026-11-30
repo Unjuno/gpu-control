@@ -1,3 +1,19 @@
+# 2026-11-30 — A157: normalize provider lifecycle states across runtimes
+
+Added `contracts/provider-lifecycle-states.json` as the authority for the
+public run-state vocabulary and the narrower provider-observation vocabulary.
+Generated Worker and Modal Python bindings from it; MCP schema publication and
+Worker input validation now share the public states. The Modal adapter rejects
+unknown provider states, and Sites persists observations only when both the
+state and provider handle are bound to the requested run ID. Sites tests pass
+275/275, Modal provider-core tests pass 18/18, packaging tests pass 13/13, the
+95-module Worker graph is acyclic, and build, artifact validation, and
+`git diff --check` pass. Exact-head CI passes all nine jobs: CI `46373635612`,
+Project bridge `46373635697`, and provider/Gateway contracts `46373635605`.
+No independent review is claimed for this batch. Cross-runtime cleanup,
+artifact, capability, typed-error, and plan contracts remain open under A10.
+No provider call, credential, budget, admission, or deployment changed.
+
 # 2026-11-30 — A156: make JSON Schema the only envelope definition
 
 Removed duplicated top-level version, status, required-field and

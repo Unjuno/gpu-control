@@ -3,33 +3,32 @@
 ## Current source and release status — 2026-11-30
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
-  targets `main`, and is unmerged. The latest architecture implementation is
-  A156 at `9157b9b02c240a40dcf772a9b2260a8887f3e5e5`. The MCP result fixture is
-  now the JSON Schema itself; Worker/Python bindings and the published schema
-  are generated from it. A155 also makes Worker and Modal Python run identical
-  provider-prepare conformance cases. A148-A150 fail closed on malformed
-  delegated experiment envelopes and centralize Worker envelope validation.
+  targets `main`, and is unmerged. Its latest architecture source batch is
+  A157 at `a111758f264ae4756117dce2e8271a884b8b0427`. One versioned lifecycle-state
+  fixture now generates Worker and Modal bindings; unknown provider states and
+  observations with a mismatched run ID fail closed. A156 makes the MCP result
+  fixture the JSON Schema itself; A155 shares provider-prepare conformance
+  vectors across Worker and Modal Python. A148-A150 validate delegated result
+  envelopes and centralize Worker envelope rules.
   See
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** all nine jobs pass for implementation commit
-  `9157b9b02c240a40dcf772a9b2260a8887f3e5e5`: CI run `46372272442`, Project
-  bridge run `46372272305`, and provider runtime run `46372272346`. Local Sites
-  validation passes 273/273; the 94-module Worker graph is acyclic and fully
-  reachable; Worker build and artifact validation pass. Focused Modal core,
-  packaging and submission tests pass 40/40. Full local Python
-  test collection is blocked because this environment's installed Modal SDK
-  lacks `modal.exception`, imported by `test_map_training_backend.py`; exact
-  head Python CI passes.
+- **CI:** all nine jobs pass for A157 source commit
+  `a111758f264ae4756117dce2e8271a884b8b0427`: CI run `46373635612`, Project
+  bridge run `46373635697`, and provider/Gateway contracts run `46373635605`.
+  Local Sites tests pass 275/275; focused Modal core and packaging tests pass
+  31/31; the 95-module Worker graph is acyclic and reachable; Worker build and
+  artifact validation pass. Full cross-runtime CI passed on the exact commit.
 - **Review:** GitHub currently reports `REVIEW_REQUIRED`, with zero submitted
-  reviews and zero requested reviewers. The Codex Security diff-scan launcher
+  reviews and zero requested reviewers. No independent review is claimed for
+  A157. The Codex Security diff-scan launcher
   could not bind to this worktree (`Review changes requires a non-bare Git
   worktree with a resolvable HEAD`), although local Git resolves the non-bare
-  worktree and exact commit range. No independent review is claimed for A153-A156.
-  Earlier independent read-only Security Reviews
+  worktree and exact commit range. Earlier independent read-only Security Reviews
   of A148, A149, and A150 found no actionable findings; these batch reviews are
-  not a GitHub PR approval or a full-PR review.
+  not a GitHub PR approval or a full-PR review. No independent review is
+  claimed for A153-A157.
 - **Deployment and provider state:** PR #72 has not been merged or deployed.
   The last recorded live Site/provider refresh is dated 2026-11-29: production
   Sites was active with MCP enabled, but the GitHub App was not configured for
