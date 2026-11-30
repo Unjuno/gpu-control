@@ -8189,6 +8189,19 @@ execution; architecture graph, contract generation checks, and `git diff
 complete with no findings for the exact source head. A200's exact-head CI also
 remains queued. No provider, credential, deployment, budget, admission, or
 experiment was used.
+# 2026-11-30 — A202: remove identical Colab operation reread branches
+
+The runtime-create transition selected between two identical reads of the
+owner-bound operation journal based on the compare-and-set result. Removed the
+meaningless branch; the unconditional read still reconciles either a successful
+transition or a concurrent winner. This is a control-flow cleanup only, with
+no lifecycle contract change.
+
+Validation: the full Sites suite passes 295/295; D1 migration replay, Worker
+build (105 reachable runtime modules), artifact validation, and
+`git diff --check` pass. Source commit is pushed to PR #72; exact-head CI is
+queued and exact-source Codex review is pending. No provider, credential,
+deployment, budget, admission, or experiment was used.
 
 ## 2026-12-04 — PR #78 review follow-up: normalize adapter observations
 
