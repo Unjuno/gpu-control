@@ -97,6 +97,7 @@ jobs:
           gateway/tests/test_tool_surface.py
           gateway/tests/test_local_backend.py
           gateway/tests/test_http_auth.py
+          gateway/tests/test_http_inputs.py
           gateway/tests/test_readiness.py
           gateway/tests/test_health.py
           gateway/tests/test_client_ip.py

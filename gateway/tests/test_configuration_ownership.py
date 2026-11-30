@@ -157,6 +157,22 @@ def test_mcp_http_route_delegates_transport_policy_to_one_owner():
     assert not any(isinstance(node, ast.FunctionDef) and node.name == "_oauth_tool_auth_error"
                    for node in app_tree.body)
 
+    app_imports = {alias.name for node in app_tree.body if isinstance(node, ast.ImportFrom)
+                   for alias in node.names}
+    app_module_imports = {alias.name for node in app_tree.body if isinstance(node, ast.Import)
+                          for alias in node.names}
+    assert "json" not in app_imports | app_module_imports
+
+    inputs_path = GATEWAY_ROOT / "http_inputs.py"
+    inputs_tree = ast.parse(inputs_path.read_text(encoding="utf-8"), filename=str(inputs_path))
+    reader = next(node for node in inputs_tree.body
+                  if isinstance(node, ast.ClassDef) and node.name == "RequestBodyReader")
+    reader_methods = {node.name for node in reader.body
+                      if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    assert reader_methods >= {
+        "raw_body", "parse_json_body", "raw_json_body", "json_body", "form_body",
+    }
+
 
 def test_workload_registry_environment_is_read_only_by_workload_config_owner():
     observed = {setting: [] for setting in REGISTRY_SETTINGS}

@@ -1,8 +1,6 @@
 """HTTP transport boundary for the Gateway's Streamable HTTP MCP endpoint."""
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
-
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
@@ -10,6 +8,7 @@ from starlette.concurrency import run_in_threadpool
 from .auth import Auth
 from .config import Settings
 from .errors import GatewayError
+from .http_inputs import RequestBodyReader
 from .protocol import dispatch, error, required_chatgpt_scope, validate_headers
 
 
@@ -29,7 +28,7 @@ def _oauth_tool_auth_error(identifier, public_url: str, scope: str, *, insuffici
 
 async def handle_mcp_request(
         request: Request, *, settings: Settings, service, auth: Auth,
-        parse_body: Callable[[Request], Awaitable[object]]):
+        inputs: RequestBodyReader):
     """Enforce the MCP HTTP contract, authenticate, and dispatch one request."""
     # MCP has a bearer-only boundary, independent of ambient browser cookies.
     origin = request.headers.get("origin")
@@ -41,7 +40,7 @@ async def handle_mcp_request(
     if "application/json" not in accept or "text/event-stream" not in accept:
         raise GatewayError("not_acceptable", "Accept must include application/json and text/event-stream", 406)
     try:
-        payload = await parse_body(request)
+        payload = await inputs.json_body(request)
     except GatewayError as exc:
         if exc.code == "invalid_json":
             return JSONResponse(error(None, -32700, "Parse error"), 400)
