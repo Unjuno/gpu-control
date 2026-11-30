@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 import time
+from provider_runtime.git_commit import is_git_commit_sha
 
 
 OWNER_TRAINING_PROVIDER_RESOURCE_ID = "gpu-control-provider-adapter/owner_training"
@@ -75,8 +76,7 @@ def owner_training_profile_status(config, *, admission_enabled, now=None):
         monthly is not None and 1 <= monthly <= 30_000_000
     )
     admission_enabled = admission_enabled is True
-    control_plane_configured = isinstance(config.get("control_plane_sha"), str) and re.fullmatch(
-        r"[0-9a-f]{40}", config["control_plane_sha"]) is not None
+    control_plane_configured = is_git_commit_sha(config.get("control_plane_sha"))
     blocker = None if profile_configured and control_plane_configured and admission_enabled else (
         "OWNER_TRAINING_PROFILE_NOT_CONFIGURED" if not profile_configured else
         "TRAINING_AUTHORIZATION_NOT_CONFIGURED" if not control_plane_configured else
@@ -140,12 +140,12 @@ def validate_custom_plan(plan, *, image_id, hourly_microusd, quote_expires_at, g
     for key in ("run_id", "registration_id", "execution_spec_id"):
         if not isinstance(plan[key], str) or re.fullmatch(r"[a-f0-9]{32}", plan[key]) is None:
             raise ValueError("invalid_plan")
-    if (not isinstance(plan["commit"], str) or re.fullmatch(r"[a-f0-9]{40}", plan["commit"]) is None or
+    if (not is_git_commit_sha(plan["commit"]) or
             not isinstance(plan["repository"], str) or
             re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}", plan["repository"]) is None or
             plan["repository"].split("/")[1] in (".", "..")):
         raise ValueError("invalid_source")
-    if (not isinstance(control_plane_sha, str) or re.fullmatch(r"[0-9a-f]{40}", control_plane_sha) is None or
+    if (not is_git_commit_sha(control_plane_sha) or
             plan.get("control_plane_sha") != control_plane_sha):
         raise ValueError("training_control_plane_mismatch")
     command = plan["command"]

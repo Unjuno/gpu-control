@@ -12,6 +12,7 @@ import subprocess
 import zipfile
 
 from workload_registry import ORBITUNE_REPOSITORY, ORBITUNE_SOURCE_SHA
+from .git_commit import is_git_commit_sha
 
 MAX_SOURCE_BYTES = 64 * 1024 * 1024
 _BUNDLE_MARKER = "__GPU_CONTROL_ORBITUNE_BUNDLE_B64__"
@@ -22,7 +23,7 @@ _SOURCE_REPOSITORY_MARKER = "__GPU_CONTROL_ORBITUNE_SOURCE_REPOSITORY__"
 
 def _require_registered_source_sha(expected_sha: str) -> str:
     if (not isinstance(expected_sha, str) or expected_sha != ORBITUNE_SOURCE_SHA or
-            re.fullmatch(r"[0-9a-f]{40}", expected_sha) is None):
+            not is_git_commit_sha(expected_sha)):
         raise ValueError("registered Orbitune source SHA is invalid")
     return expected_sha
 

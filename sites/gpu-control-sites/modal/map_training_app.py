@@ -29,7 +29,9 @@ checkpoints = modal.Volume.from_name(MAP_CHECKPOINT_VOLUME_NAME, create_if_missi
 
 
 @app.function(
-    image=image.add_local_python_source("map_training_configuration"), env=deployment_env,
+    image=image.add_local_python_source(
+        "map_training_configuration", "provider_runtime.git_commit",
+    ), env=deployment_env,
     gpu="L4", cpu=2, memory=8192, block_network=True,
     volumes={"/corpus": corpus.with_mount_options(read_only=True), "/checkpoints": checkpoints},
     timeout=RUNTIME_LIMIT, startup_timeout=600, retries=0, max_containers=1,

@@ -12,6 +12,7 @@ from provider_runtime.provider_lifecycle_contract import (
     PUBLIC_CLEANUP_STATES,
 )
 from provider_runtime.huggingface_artifacts import HuggingFaceArtifactStore
+from provider_runtime.git_commit import is_git_commit_sha
 from provider_runtime.orbitune_workload import (
     ORBITUNE_REPOSITORY, ORBITUNE_SOURCE_SHA, _pin_source_identity,
     _require_registered_source_sha,
@@ -71,6 +72,13 @@ def test_contracts_are_bounded_and_reject_unknown_states() -> None:
         Observation("succeeded", {"cleanup_state": None})
     with pytest.raises(ValueError, match="invalid observation result"):
         Observation("succeeded", [])
+
+
+def test_git_commit_syntax_has_one_lowercase_full_sha_owner() -> None:
+    assert is_git_commit_sha("0" * 40)
+    assert is_git_commit_sha("a1" * 20)
+    for value in (None, "", "0" * 39, "0" * 41, "A" * 40, "0" * 39 + " "):
+        assert not is_git_commit_sha(value)
 
 
 def test_kaggle_runner_projects_only_its_token_and_explicit_process_environment(monkeypatch):
