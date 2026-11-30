@@ -253,7 +253,7 @@ def test_capabilities_feed_only_verified_stored_candidates_into_selector(system)
         payload={"inventory_complete": True, "candidates": [evidence.to_dict()]},
         key_id=key_id, private_key_pem=private_pem,
     )
-    assert system.store.write_provider_observation(envelope, trusted_keys, now=now)
+    assert system.store.provider_observations.write(envelope, trusted_keys, now=now)
 
     result = invoke(system.service, system.owner, "experiment_capabilities", {})
     gpu = next(item for item in result["machine_state"]["resources"]

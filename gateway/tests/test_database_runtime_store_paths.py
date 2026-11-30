@@ -204,7 +204,7 @@ def test_postgresql_p5_store_paths_run_under_effective_api_and_worker_roles():
     with ThreadPoolExecutor(max_workers=1) as pool:
         with _store_transactions_as_role(store, "gpu_control_api"):
             with store.transaction() as connection:
-                assert store.read_provider_observation(
+                assert store.provider_observations.read(
                     "runpod", connection=connection, lock=True) is not None
                 future = pool.submit(publish_as_worker_with_timeout)
                 assert future.result(timeout=5) == "55P03"
