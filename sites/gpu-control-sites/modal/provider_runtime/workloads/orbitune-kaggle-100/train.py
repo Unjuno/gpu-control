@@ -49,7 +49,7 @@ from orbitune.model import OrbituneConfig, OrbituneGPT
 from orbitune.tokenizer.vocab import TheoryRemiVocab
 
 
-SOURCE_REPOSITORY = "Unjuno/orbitune"
+SOURCE_REPOSITORY = "__GPU_CONTROL_ORBITUNE_SOURCE_REPOSITORY__"
 SOURCE_SHA = "__GPU_CONTROL_ORBITUNE_SOURCE_SHA__"
 WORKLOAD_ID = "orbitune-kaggle-100-step-v1"
 STEPS = 100
