@@ -4,19 +4,18 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. The latest architecture implementation is
-  A155 at
-  `47f293b12b1d2a99fa691f2ee713b86da23bf57f`. Worker and Modal Python now
-  execute the same provider-prepare conformance cases. A152's fixture generates
-  Worker and Modal Python contract bindings and the published output JSON
-  Schema. A148-A150 also fail closed on malformed delegated experiment
-  envelopes and centralize Worker envelope validation.
+  A156 at `9157b9b02c240a40dcf772a9b2260a8887f3e5e5`. The MCP result fixture is
+  now the JSON Schema itself; Worker/Python bindings and the published schema
+  are generated from it. A155 also makes Worker and Modal Python run identical
+  provider-prepare conformance cases. A148-A150 fail closed on malformed
+  delegated experiment envelopes and centralize Worker envelope validation.
   See
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
 - **CI:** all nine jobs pass for implementation commit
-  `47f293b12b1d2a99fa691f2ee713b86da23bf57f`: CI run `46371728546`, Project
-  bridge run `46371728555`, and provider runtime run `46371728534`. Local Sites
+  `9157b9b02c240a40dcf772a9b2260a8887f3e5e5`: CI run `46372272442`, Project
+  bridge run `46372272305`, and provider runtime run `46372272346`. Local Sites
   validation passes 273/273; the 94-module Worker graph is acyclic and fully
   reachable; Worker build and artifact validation pass. Focused Modal core,
   packaging and submission tests pass 40/40. Full local Python
@@ -27,7 +26,7 @@
   reviews and zero requested reviewers. The Codex Security diff-scan launcher
   could not bind to this worktree (`Review changes requires a non-bare Git
   worktree with a resolvable HEAD`), although local Git resolves the non-bare
-  worktree and exact commit range. No independent review is claimed for A153-A155.
+  worktree and exact commit range. No independent review is claimed for A153-A156.
   Earlier independent read-only Security Reviews
   of A148, A149, and A150 found no actionable findings; these batch reviews are
   not a GitHub PR approval or a full-PR review.
