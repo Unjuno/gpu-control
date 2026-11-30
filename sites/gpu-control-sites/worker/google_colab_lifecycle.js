@@ -230,11 +230,10 @@ async function advanceGoogleColabRun(env, owner, planRow, plan, operation, optio
         throw new Error("GOOGLE_COLAB_RUNTIME_INVALID");
       }
       const sealed = await encryptGoogleColabOperationData(env, owner, runId, fingerprint, runtime.connectionInfo);
-      const changed = await transitionGoogleColabOperation(env.DB, { owner, runId, fingerprint,
+      await transitionGoogleColabOperation(env.DB, { owner, runId, fingerprint,
         fromState: "runtime_create_pending", toState: "runtime_ready", now: currentTime(options),
         patch: { runtime_name: runtime.name, connection_ciphertext: sealed.ciphertext, connection_iv: sealed.iv } });
-      if (!changed) operation = await readGoogleColabOperation(env.DB, owner, runId, fingerprint);
-      else operation = await readGoogleColabOperation(env.DB, owner, runId, fingerprint);
+      operation = await readGoogleColabOperation(env.DB, owner, runId, fingerprint);
     }
     if (!runtime && operation.runtime_name) {
       const sealed = await decryptGoogleColabOperationData(env, owner, runId, fingerprint,
