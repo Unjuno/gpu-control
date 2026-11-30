@@ -3,9 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
 from .auth import Auth
@@ -18,6 +17,7 @@ from .mcp_transport import handle_mcp_request
 from .auth_http import create_auth_router
 from .sites_http import create_sites_router
 from .tools_http import create_tools_router
+from .http_policy import install_http_policies
 from .service import ExperimentService
 from .store import Store
 
@@ -43,29 +43,7 @@ def create_app(settings: Settings | None = None, *, service=None, auth=None) -> 
         configuration_error = True
     app = FastAPI(title="GPU Control Gateway", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.service, app.state.auth = service, auth
-
-    @app.middleware("http")
-    async def headers(request: Request, call_next):
-        try:
-            response = await call_next(request)
-        except SQLAlchemyError:
-            response = JSONResponse({"code": "database_unavailable", "message": "Initialize/configure the durable gateway database"}, 503)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
-        if request.url.path.startswith(("/api", "/mcp", "/auth", "/oauth", "/internal/sites/")):
-            response.headers["Cache-Control"] = "no-store"
-        return response
-
-    @app.exception_handler(GatewayError)
-    async def gateway_error(request, exc):
-        headers = dict(exc.headers)
-        if exc.status in {401, 403} and settings:
-            challenge = f'Bearer resource_metadata="{settings.public_url}/.well-known/oauth-protected-resource/mcp"'
-            if exc.code == "insufficient_scope":
-                challenge += ', error="insufficient_scope", scope="' + exc.message.removeprefix("Required scope: ") + '"'
-            headers["WWW-Authenticate"] = challenge
-        return JSONResponse({"code": exc.code, "message": exc.message}, exc.status, headers=headers)
+    install_http_policies(app, settings)
 
     def ready():
         if configuration_error or service is None or auth is None:

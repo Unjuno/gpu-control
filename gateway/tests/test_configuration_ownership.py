@@ -241,6 +241,27 @@ def test_browser_tool_and_approval_http_routes_have_one_owner():
     assert browser_paths <= owner_paths
 
 
+def test_application_installs_shared_http_policies_once():
+    app_tree = ast.parse((GATEWAY_ROOT / "app.py").read_text(encoding="utf-8"))
+    factory = next(node for node in app_tree.body
+                   if isinstance(node, ast.FunctionDef) and node.name == "create_app")
+    policy_calls = [node for node in ast.walk(factory)
+                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                    and node.func.id == "install_http_policies"]
+    assert len(policy_calls) == 1
+    assert not any(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                   and node.name in {"headers", "gateway_error"}
+                   for node in factory.body)
+
+    policy_tree = ast.parse((GATEWAY_ROOT / "http_policy.py").read_text(encoding="utf-8"))
+    policy_factory = next(node for node in policy_tree.body
+                          if isinstance(node, ast.FunctionDef)
+                          and node.name == "install_http_policies")
+    assert len([node for node in policy_factory.body
+                if isinstance(node, ast.AsyncFunctionDef)
+                and node.name in {"headers", "gateway_error"}]) == 2
+
+
 def test_workload_registry_environment_is_read_only_by_workload_config_owner():
     observed = {setting: [] for setting in REGISTRY_SETTINGS}
     for path in GATEWAY_ROOT.rglob("*.py"):

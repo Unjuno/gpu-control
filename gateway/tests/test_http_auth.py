@@ -1,5 +1,6 @@
 
 import pytest
+from sqlalchemy.exc import SQLAlchemyError
 
 from gpu_gateway.service import GatewayError
 
@@ -127,7 +128,22 @@ def test_body_size_and_ui_security_headers(web):
 def test_browser_cookie_tamper_rejected(web):
     web.client.cookies.clear()
     web.client.cookies.set("gpu_gateway_session", "forged")
-    assert web.client.get("/api/session").status_code == 401
+    response = web.client.get("/api/session")
+    assert response.status_code == 401
+    assert web.settings.public_url + "/.well-known/oauth-protected-resource/mcp" in response.headers["www-authenticate"]
+
+
+def test_sqlalchemy_route_failure_uses_shared_database_error_response(web, monkeypatch):
+    def fail(*_args, **_kwargs):
+        raise SQLAlchemyError("database details must not leak")
+
+    monkeypatch.setattr(web.service, "invoke", fail)
+    response = web.client.post("/api/tools/integrations_list", headers=web.headers, json={})
+    assert response.status_code == 503
+    assert response.json() == {
+        "code": "database_unavailable",
+        "message": "Initialize/configure the durable gateway database",
+    }
 
 
 def modern_rpc(web, method, parameters=None, header_changes=None):
