@@ -12,8 +12,11 @@ Validation: focused RunPod lifecycle suite 15/15; full Sites suite 287/287;
 Worker architecture acyclic across 105 runtime modules; D1 migration replay,
 Worker build, artifact validation, and `git diff --check` pass. No provider,
 credential, budget, admission, deployment, or experiment changed. Source commit
-`0a29003df9da4e4bd0360e1d34f0d300ccd56417` is pushed to PR #72; exact-head CI
-is pending.
+`0a29003df9da4e4bd0360e1d34f0d300ccd56417` is pushed to PR #72. All nine
+checks passed at documentation candidate
+`0aacfb71135ca347d7a234e2bb5c72b21154b678`: CI `46408089246`, provider/Gateway
+contracts `46408089350`, and Project bridge `46408089279`. No independent
+review is claimed for this batch.
 
 # 2026-11-30 — A185: enforce one writer per provider D1 journal
 
