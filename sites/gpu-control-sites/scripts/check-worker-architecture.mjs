@@ -20,6 +20,9 @@ assert.match(experimentDispatcher, /const EXPERIMENT_TOOLS\s*=\s*new Set\(/,
   "Experiment tool membership must have one feature-level owner");
 assert.match(experimentDispatcher, /submitRunpodExperiment[\s\S]*submitGoogleColabExperiment[\s\S]*submitDelegatedExperiment[\s\S]*submitModalCpuRun/,
   "Experiment provider selection must stay inside the experiment feature boundary");
+const oauthTokenProtocol = readFileSync(join(workerRoot, "mcp_oauth.js"), "utf8");
+assert.doesNotMatch(oauthTokenProtocol, /(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+mcp_oauth_(?:clients|registration_limits)\b/i,
+  "MCP OAuth public client registration persistence must stay in mcp_oauth_client_registry.js");
 
 // Hash/signature fixtures must exercise the production serializer so their
 // evidence cannot drift from the runtime's canonical JSON contract.
