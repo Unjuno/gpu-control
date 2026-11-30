@@ -52,12 +52,21 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A201 — Start the Colab execution lease at dispatch:** a review found that
+  the lease could expire during a legitimate run because it was anchored before
+  runtime/session provisioning. The lifecycle now samples its injected or live
+  clock at each transition, starts the lease immediately before `execute_code`,
+  and checks it again against a fresh time after the provider response. A
+  500-second startup plus 131-second execution regression passes locally. The
+  source is pushed to PR #72; exact-head CI and follow-up review are pending.
+  See ADR 0087.
 - **A200 — Remove RunPod timestamp forwarding facades:** pricing, occupancy,
   and reconciliation kept fixed-argument wrappers/aliases around the shared
   timestamp codec. Their call sites now use `format_utc`, `parse_utc`, and
   `require_utc` directly; provider-specific parse errors remain local. The
-  full Python suite passes locally; exact-head CI and review for `e1d4133e`
-  are pending. See ADR 0086.
+  full Python suite passes locally. Its exact-head review found the Colab lease
+  defect fixed in A201; follow-up review and exact-head CI remain pending. See
+  ADR 0086.
 - **A199 — Give RunPod's default clock one owner:** five RunPod boundaries
   duplicated `datetime.now(timezone.utc)`. They now use the dependency-free
   `providers.runpod_clock.utc_now`; injected clocks remain supported. Focused
