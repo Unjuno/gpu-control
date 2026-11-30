@@ -4,12 +4,12 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. At this status snapshot, GitHub reports head
-  `8b07cedbe108d101bce0dc30fbd01ec5ee2ffe1b`, mergeable, with review decision
+  `d1424fed777f868777adfd6781a4e8bb0111db8f`, mergeable, with review decision
   `REVIEW_REQUIRED`. The latest runtime source batch is A87
-  `f525e7d8e68d61167dc21a46698cb9993214102a`; A88, A91, and A92 are
-  test-organization changes, while A89/A90 are documentation-only. All seven
-  required exact-head checks passed at `8b07ced`; A92's pushed exact-head state
-  must be read from GitHub.
+  `f525e7d8e68d61167dc21a46698cb9993214102a`; A88, A91, A92, and A93 are
+  test/guard changes, while A89/A90 are documentation-only. All seven required
+  exact-head checks passed at `d1424fe`; A93's pushed exact-head state must be
+  read from GitHub.
   GitHub remains authoritative for later head/check updates. Detailed
   architecture evidence lives in
   [`refactoring-progress.md`](architecture/refactoring-progress.md).

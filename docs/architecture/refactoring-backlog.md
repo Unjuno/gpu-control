@@ -52,6 +52,10 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A93 — Prevent duplicate Gateway test definitions from silently shadowing
+  coverage:** implemented. Three byte-identical duplicate definitions in
+  `test_postgresql.py` were removed, and the Gateway CI suite now runs an AST
+  guard that rejects duplicate top-level test names.
 - **A92 — Separate owner-connection contracts from capability/read-only status
   tests:** implemented in this test-only batch. Two connection cases and five
   public/read-only projection cases now have focused suite owners; all seven
@@ -906,8 +910,10 @@ acceptance.
   A91 split registered-plan preparation from submit/authorization coverage,
   and A92 split owner connections from read-only capability/status tests. The
   Sites integration cases now have domain-oriented files and a shared fixture
-  owner. Gateway store/worker test decomposition remains open; preserve its
-  runtime contracts and split only along a useful test owner.
+  owner. A93 removes a concrete test-shadowing defect in the Gateway database
+  suite and adds a CI guard against recurrence. Remaining Gateway store/worker
+  test decomposition remains open; preserve runtime contracts and split only
+  along a useful test owner.
 - **Work:** partition tests by domain and lifecycle; extract only stable test
   builders. Preserve explicit failure cases and avoid generic fixture engines.
 - **Done when:** a contributor can run one domain's tests and understand its
@@ -967,7 +973,8 @@ rchitecture check rejects raw
 
 - **Work:** enforce generated registry freshness, forbidden dependency
   directions, no control imports from workload payloads, migration append-only
-  policy, schema parity, and source/deployment status labels in CI.
+  policy, schema parity, source/deployment status labels, and unique
+  top-level Gateway test names in CI where each rule has a concrete regression.
 - **Done when:** checks reject an actual known regression and give a local,
   actionable message; avoid broad lint rules with no established invariant.
 

@@ -337,6 +337,9 @@ These are investigation targets, not automatic deletion instructions.
 - D1 migration files are append-only. CI compares committed migrations to the
   event base revision, while the populated-schema replay test verifies forward
   compatibility; neither check substitutes for reviewing schema semantics.
+- Gateway test modules must define each top-level `test_*` function once;
+  `gateway/tests/test_test_module_contracts.py` catches silent Python name
+  shadowing before it hides a test from collection.
 - Sites artifact metadata comes from `.openai/hosting.json`; artifact checks
   compare the packaged manifest byte-for-byte instead of repeating its values.
 

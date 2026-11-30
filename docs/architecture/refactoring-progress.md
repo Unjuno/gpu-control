@@ -5,6 +5,27 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-11-30 — A93: stop duplicate Gateway tests from shadowing coverage
+
+**Finding:** an AST inventory found three pairs of same-name, byte-identical
+top-level test functions in `gateway/tests/test_postgresql.py`. Python binds
+only the later function in a module, so the earlier definitions were silently
+overwritten. The files had not expressed this failure as a test-module rule.
+
+**Change:** removed the three redundant shadowed definitions and added
+`gateway/tests/test_test_module_contracts.py`, which scans Gateway test modules
+and rejects duplicate top-level `test_*` names with file and line locations.
+Added that guard to the offline Gateway CI selection so the discovered rule is
+continuously enforced.
+
+**Validation:** the new guard and PostgreSQL test module collect/run as 1 pass
+and 12 database-dependent skips in the current environment. The exact offline
+Gateway CI test selection, including the new guard, exits successfully. All
+remaining duplicate test bodies in `test_postgresql.py` were compared before
+removal and were byte-identical, so no unique assertion was lost. The hosted
+Gateway CI check is tracked at the pushed head; no database or provider service
+was used.
+
 ## 2026-11-30 — A92: separate owner connections from read-only projections
 
 **Finding:** `index_auth_capabilities.integration.test.js` combined GitHub App

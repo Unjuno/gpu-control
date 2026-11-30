@@ -49,6 +49,7 @@ jobs:
           gateway/tests/test_paid_authorization_bridge.py
           gateway/tests/test_credit_authorization_bridge.py
           gateway/tests/test_contracts_v2.py
+          gateway/tests/test_test_module_contracts.py
       - name: Install systemd analyzer
         run: sudo apt-get update && sudo apt-get install -y systemd
       - name: Verify systemd unit syntax
