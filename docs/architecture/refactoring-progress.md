@@ -12,8 +12,11 @@ Validation: the full Sites suite passes (285/285); Worker architecture remains
 acyclic across 105 modules; D1 migration replay, Worker build, artifact
 validation, and `git diff --check` pass. No provider, credential, budget,
 admission, deployment, or experiment changed. Source commit
-`9f752a66ddf4fce3b5697a264f18cf11f3c22a56` is pushed to PR #72; exact-head CI
-is pending.
+`9f752a66ddf4fce3b5697a264f18cf11f3c22a56` is pushed to PR #72. All nine
+checks passed at documentation candidate
+`7acfa202607fb6c4f4e9900a82d67384c8ecef17`: CI `46406510437`, provider/Gateway
+contracts `46406510379`, and Project bridge `46406511204`. No independent
+review is claimed for this batch.
 
 # 2026-11-30 — A183: give RunPod terminal lease cleanup one owner
 

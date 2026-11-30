@@ -57,8 +57,10 @@ acceptance.
   `google_colab_run_operations` may appear only in
   `worker/google_colab_operation_store.js`, whose APIs validate owner/run/
   fingerprint identity and compare-and-set transitions. Full Sites tests,
-  migrations, build and artifact verification pass locally. This source guard
-  does not prove hosted Colab behavior or restore a deleted operation record.
+  migrations, build and artifact verification pass locally; all nine PR #72
+  checks pass at documentation candidate `7acfa202`. This source guard does not
+  prove hosted Colab behavior or restore a deleted operation record. No
+  independent review is claimed.
 - **A183 — Give RunPod terminal lease cleanup one owner:** implemented in
   `worker/runpod_terminal_lease.js`. All provider-observed terminal cleanup
   paths persist the receipt before moving the account lease through
