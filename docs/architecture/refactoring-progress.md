@@ -8608,3 +8608,18 @@ is pushed to PR #72; all nine exact-head checks pass (Project bridge, Trusted
 reference container, gateway API/Postgres contracts, Python 3.11/3.12/3.13,
 gateway, and Sites Worker/D1). No provider, credential, budget, admission,
 deployment, or experiment changed. See ADR 0106.
+# 2026-12-01 — A224: give Sites experiment routing a feature boundary
+
+Moved experiment tool membership, provider selection, and lifecycle routing
+from `mcp_tool_dispatch.js` into `experiment_tool_dispatch.js`. The MCP
+dispatcher retains authentication, GitHub/Colab/training family dispatch, and
+delegation into the experiment feature. The owner-selected source-token
+resolver is constructed once at the authenticated boundary and passed into
+training and experiment paths. Added architecture checks that keep individual
+experiment branches and provider selection out of the transport dispatcher.
+
+Validation: all 296 Sites Worker tests pass; architecture and generated
+contract checks pass; Worker graph is acyclic across 108 modules and 402 edges;
+`git diff --check` passes. Source `92847ac498a11f79d8528153f2657264abea4d63`
+is pushed to PR #72; all nine exact-head checks pass. No provider, credential,
+budget, admission, deployment, or experiment changed. See ADR 0107.

@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A224 — Give Sites experiment routing a feature boundary:** move experiment
+  tool membership and provider lifecycle selection out of MCP transport
+  composition while keeping authenticated source-token creation at one owner.
+  Completed at `92847ac4`; 296 Sites tests and all nine exact-head checks pass.
+  See ADR 0107.
+
 - **A223 — Separate Sites delegated operation routing and Modal lease writes:**
   move delegated status/cancel/artifact handling out of prepare/submit and
   give the Modal active-lease table one guarded mutation owner. Completed at

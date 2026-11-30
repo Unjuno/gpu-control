@@ -2,15 +2,14 @@
 
 ## Current source and release status — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at A223 commit
-  `f32dbbf537d87869bc3876e5759a4831852472f0`. It separates Sites delegated
-  status/cancel/artifact routing from prepare/submit and gives the Modal GPU
-  active lease table one mutation owner. All 296 Sites Worker tests and
-  architecture/contract checks pass; all nine exact-head checks pass at this
-  SHA: Project bridge, Trusted reference container, gateway API/Postgres
-  contracts, Python 3.11/3.12/3.13, gateway, and Sites Worker/D1. No runtime
-  deployment or provider experiment was performed. See [A223 progress](architecture/refactoring-progress.md)
-  and [ADR 0106](architecture/decisions/0106-sites-delegated-operation-routing.md).
+- **Latest source candidate:** PR #72 is open at A224 source commit
+  `92847ac498a11f79d8528153f2657264abea4d63`. It moves experiment-tool
+  membership and provider lifecycle routing behind `experiment_tool_dispatch.js`;
+  MCP transport dispatch keeps authentication and tool-family routing. All 296
+  Sites Worker tests and architecture/contract checks pass; all nine
+  exact-head checks pass at this SHA. No runtime deployment or provider
+  experiment was performed. See [A224 progress](architecture/refactoring-progress.md)
+  and [ADR 0107](architecture/decisions/0107-sites-experiment-tool-dispatch.md).
 - A221 `bab6278b` centralized RunPod account lease orchestration. Its local
   suite passed (729 passed, 1 skipped, 5 subtests) and all exact-head checks
   passed: CI `46471352183`, Gateway `46471352164`, and Project bridge
