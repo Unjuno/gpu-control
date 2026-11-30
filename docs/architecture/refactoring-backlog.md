@@ -128,6 +128,11 @@ acceptance.
   current PR head and updated the map's source attribution. The counts remain
   44/166, 40/101 and 99/374 modules/edges; all graphs are acyclic and all Worker
   modules are reachable.
+- **A177 — Close literal dynamic-import gaps in workload boundary checks:**
+  implemented. The AST guard now detects constant-name imports through
+  `importlib.import_module`, aliased imports, and `__import__`, including the
+  `name=` form. This is a source-architecture regression check, not a sandbox
+  or a claim that arbitrary dynamic code can be statically understood.
 - **A154 — Publish the generated result envelope schema:** implemented. The
   shared fixture now defines the full MCP output JSON Schema; the generator
   validates its version, status set, required fields and extension policy.

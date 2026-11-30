@@ -1,3 +1,21 @@
+# 2026-11-30 — A177: detect literal dynamic imports across workload boundary
+
+A173's AST guard caught import statements but missed constant module names
+loaded through `importlib.import_module` and `__import__`. Extended the same
+control-plane import inventory to resolve common aliases and positional or
+`name=` literal arguments, while ignoring non-control dependencies such as
+`torch`. A regression fixture covers each form. This is a source-level
+architecture guard, not a security sandbox; dynamically constructed names and
+runtime execution remain outside its proof boundary.
+
+Local validation: the package-boundary suite passes 18/18 and
+`git diff --check` passes. All nine exact-head checks pass: CI `46397762265`,
+provider/Gateway contracts `46397762288`, and Project bridge `46397762209`.
+No provider, credential, budget, admission, deployment, or experiment changed.
+
+Source commit `93d6bb998336744c31b4f50b4b9a416fbe57ff91` is pushed to PR #72.
+No independent review is claimed for this batch.
+
 # 2026-11-30 — A176: refresh the measured runtime dependency graph
 
 Re-measured the reusable Python core, Gateway, and Sites Worker graphs at PR
