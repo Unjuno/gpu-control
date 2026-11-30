@@ -6,7 +6,10 @@ contract test confirming that the public MCP output schema is derived from the
 same list. This removes the remaining duplicate status declaration on the
 Worker side. The Sites suite passes 272/272; the Worker graph remains acyclic
 with all 93 runtime modules reachable; build and artifact validation pass.
-Python adapter parity remains open under A10.
+Read-only Security Review found no actionable issue. All nine exact-head CI
+checks pass at source commit `e42ad141b09e58876d9226d2745d5f23804396fe`:
+CI `46367570432`, Project bridge `46367570476`, and provider runtime
+`46367570513`. Python adapter parity remains open under A10.
 
 # 2026-11-30 — A149: give the Worker result envelope one owner
 
