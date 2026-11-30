@@ -8007,6 +8007,27 @@ exact-head checks pass at `c2a8207e`: CI `46416297437`, provider/Gateway
 contracts `46416297459`, and Project bridge `46416297533`. No provider,
 credential, deployment, or experiment was involved.
 
+## 2026-11-30 — A193: put core Gateway boundary contracts in CI
+
+**Finding:** a repository/workflow comparison found Gateway contract modules
+for heartbeat freshness, trusted-proxy client identity, provider admission,
+and extension composition that were not selected by `gateway-ci.yml`. Those
+tests cover core safety and modular-extension boundaries, so omission meant
+they could regress without a CI failure.
+
+**Change:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
+`test_extensions.py` to the in-process Gateway API contract job. No application
+code or runtime behavior changed. The architecture backlog now describes the
+actual CI split and its explicitly selected subset rather than claiming the
+Gateway service had no CI coverage.
+
+**Validation:** the four focused modules plus the duplicate-module guard pass
+26/26 locally; `git diff --check` passes. Source commit
+`b962a1150cc92907bec3e86ad80ecdae7162a245` passes all nine exact-head PR checks:
+CI `46417077225`, provider/Gateway contracts `46417077035`, and Project bridge
+`46417077068`. PR #72 is open and still requires review. No provider,
+credential, deployment, or experiment was involved.
+
 ## 2026-12-04 — PR #78 review follow-up: normalize adapter observations
 
 **Finding:** the Gateway worker consumes the shared Sites provider runtime, but

@@ -4,12 +4,13 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A192 separates Gateway readiness tests from MCP/OAuth authentication tests
-  and adds both to Gateway CI. Its local focused suite passes 34/34; source is
-  `d236b0d2a106b1aaab41035eea8ea648dcff2f6d`. All nine exact-head checks pass
-  on documentation head `c2a8207e632efd81b9ec2525736327abe3ac7405`: CI
-  `46416297437`, provider/Gateway contracts `46416297459`, and Project bridge
-  `46416297533`. The latest verified source batch before A192 is A191 at
+  A193 adds core Gateway heartbeat, client-IP, provider-registry, and extension
+  contracts to CI. Its focused suite passes 26/26; source is
+  `b962a1150cc92907bec3e86ad80ecdae7162a245`. All nine exact-head checks pass:
+  CI `46417077225`, provider/Gateway contracts `46417077035`, and Project
+  bridge `46417077068`. A192 separates Gateway readiness tests from MCP/OAuth
+  authentication tests and adds both to CI; its focused suite passes 34/34 at
+  `d236b0d2a106b1aaab41035eea8ea648dcff2f6d`. A191 is at
   `2c73ee89683f0252c64b31f7c598c3259c4bec53`. A191 verifies that a
   missing RunPod account-lease row stops reconciliation before provider
   operations. A190 (`479169c64ae7eb7a9cc76eb6e14114cbc9bde896`) separates
@@ -67,9 +68,10 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** A192 exact-head checks all pass at
-  `c2a8207e632efd81b9ec2525736327abe3ac7405`: CI `46416297437`, provider and
-  Gateway contracts `46416297459`, and Project bridge `46416297533`. The
+- **CI:** A193 exact-head checks all pass at
+  `b962a1150cc92907bec3e86ad80ecdae7162a245`: CI `46417077225`, provider and
+  Gateway contracts `46417077035`, and Project bridge `46417077068`. The
+  focused Gateway boundary/module-contract suite passes 26/26. A192's
   focused authentication/readiness/module-contract suite passes 34/34. A191's
   exact-head checks all pass at
   `2c73ee89683f0252c64b31f7c598c3259c4bec53`: CI `46415129073`, provider and
@@ -111,8 +113,8 @@
   suite could not be collected locally because `jwt` and `pydantic` are absent;
   its exact-head Gateway CI job passed. Worker build, artifact validation, and
   `git diff --check` pass.
-- **Review:** latest GitHub read at A192 shows PR #72 open at
-  `c2a8207e632efd81b9ec2525736327abe3ac7405`, no requested reviewers, and
+- **Review:** latest GitHub read at A193 shows PR #72 open at
+  `b962a1150cc92907bec3e86ad80ecdae7162a245`, no requested reviewers, and
   `REVIEW_REQUIRED`. No review approval is claimed.
   The Codex Security diff-scan launcher
   could not bind to this worktree (`Review changes requires a non-bare Git
