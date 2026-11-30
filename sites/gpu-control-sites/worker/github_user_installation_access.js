@@ -1,0 +1,40 @@
+import { githubApiWithUserToken } from "./github_user_oauth.js";
+import { isValidGithubInstallationId } from "./github_app_installation_api.js";
+
+const PAGE_SIZE = 25;
+const MAX_REPOSITORIES = 500;
+
+/** Read the complete, bounded repository set the authenticated GitHub user can access through an installation. */
+export async function listUserAccessibleInstallationRepositories(installationId, userToken, fetchImpl = fetch) {
+  if (!isValidGithubInstallationId(installationId) || typeof userToken !== "string" || userToken.length === 0) {
+    throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
+  }
+  const repositories = [];
+  let totalCount = null;
+  for (let page = 1; page <= MAX_REPOSITORIES / PAGE_SIZE; page += 1) {
+    const access = await githubApiWithUserToken(
+      `/user/installations/${installationId}/repositories?per_page=${PAGE_SIZE}&page=${page}`,
+      userToken, fetchImpl);
+    if (!Number.isSafeInteger(access.total_count) || access.total_count < 0 ||
+        access.total_count > MAX_REPOSITORIES || !Array.isArray(access.repositories) ||
+        access.repositories.length > PAGE_SIZE ||
+        (totalCount !== null && totalCount !== access.total_count)) {
+      throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
+    }
+    totalCount = access.total_count;
+    for (const repository of access.repositories) {
+      if (!Number.isSafeInteger(repository?.id) || repository.id < 1 ||
+          typeof repository.full_name !== "string" ||
+          !/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(repository.full_name)) {
+        throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
+      }
+      repositories.push({ id: String(repository.id), repository: repository.full_name.toLowerCase() });
+    }
+    if (repositories.length >= totalCount || access.repositories.length === 0) break;
+  }
+  if (totalCount === null || repositories.length !== totalCount ||
+      new Set(repositories.map((item) => item.id)).size !== repositories.length) {
+    throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
+  }
+  return repositories;
+}

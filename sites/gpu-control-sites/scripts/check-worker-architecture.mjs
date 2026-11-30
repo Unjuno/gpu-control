@@ -23,6 +23,11 @@ assert.match(experimentDispatcher, /submitRunpodExperiment[\s\S]*submitGoogleCol
 const oauthTokenProtocol = readFileSync(join(workerRoot, "mcp_oauth.js"), "utf8");
 assert.doesNotMatch(oauthTokenProtocol, /(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+mcp_oauth_(?:clients|registration_limits)\b/i,
   "MCP OAuth public client registration persistence must stay in mcp_oauth_client_registry.js");
+const userInstallationAccessBoundary = join(workerRoot, "github_user_installation_access.js");
+const duplicateUserInstallationListings = workerFiles.filter((file) => file !== userInstallationAccessBoundary &&
+  readFileSync(file, "utf8").includes("/user/installations/"));
+assert.deepEqual(duplicateUserInstallationListings, [],
+  "GitHub user installation repository pagination and validation must stay in github_user_installation_access.js");
 
 // Hash/signature fixtures must exercise the production serializer so their
 // evidence cannot drift from the runtime's canonical JSON contract.

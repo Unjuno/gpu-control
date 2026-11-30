@@ -11,12 +11,12 @@ import {
 } from "./github_app_installation_api.js";
 import {
   exchangeGithubOAuthCode as exchangeGithubUserOAuthCode,
-  githubApiWithUserToken,
   githubUserOAuthClientSettings,
   githubUserOAuthConfigured,
   readGithubOAuthIdentity,
   refreshGithubOAuthToken,
 } from "./github_user_oauth.js";
+import { listUserAccessibleInstallationRepositories } from "./github_user_installation_access.js";
 import {
   githubTokenStorageConfigured as githubAppTokenStorageConfigured,
   openGithubUserToken,
@@ -166,33 +166,8 @@ export async function completeGithubInstallationOAuth(env, db, oauthState, token
   if (intent.consumed_at !== null) throw new Error("GITHUB_INSTALLATION_STATE_REPLAYED");
   if (!isValidGithubInstallationId(intent.pending_installation_id)) throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
   const identity = await readGithubOAuthIdentity(tokens.access_token, fetchImpl);
-  const authorizedRepositories = [];
-  let totalCount = null;
-  const pageSize = 25;
-  for (let page = 1; page <= 20; page += 1) {
-    const access = await githubApiWithUserToken(
-      `/user/installations/${intent.pending_installation_id}/repositories?per_page=${pageSize}&page=${page}`,
-      tokens.access_token, fetchImpl);
-    if (!Number.isSafeInteger(access.total_count) || access.total_count < 0 || access.total_count > 500 ||
-        !Array.isArray(access.repositories) || access.repositories.length > pageSize ||
-        (totalCount !== null && totalCount !== access.total_count)) {
-      throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
-    }
-    totalCount = access.total_count;
-    for (const repository of access.repositories) {
-      if (!Number.isSafeInteger(repository?.id) || repository.id < 1 ||
-          typeof repository.full_name !== "string" ||
-          !/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(repository.full_name)) {
-        throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
-      }
-      authorizedRepositories.push({ id: String(repository.id), repository: repository.full_name.toLowerCase() });
-    }
-    if (authorizedRepositories.length >= totalCount || access.repositories.length === 0) break;
-  }
-  if (totalCount === null || authorizedRepositories.length !== totalCount ||
-      new Set(authorizedRepositories.map((item) => item.id)).size !== authorizedRepositories.length) {
-    throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
-  }
+  const authorizedRepositories = await listUserAccessibleInstallationRepositories(
+    intent.pending_installation_id, tokens.access_token, fetchImpl);
   const owner = intent.owner_id;
   const accessToken = await sealGithubUserToken(env, owner, identity.id, "access", tokens.access_token);
   const refreshToken = await sealGithubUserToken(env, owner, identity.id, "refresh", tokens.refresh_token);
@@ -285,31 +260,8 @@ export async function listOwnedGithubRepositories(env, db, owner, options = {}) 
         typeof item.repository !== "string" || !/^[a-z0-9-]+\/[a-z0-9_.-]+$/.test(item.repository))) {
     throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED");
   }
-  const userRepositories = [];
-  let totalCount = null;
-  for (let page = 1; page <= 20; page += 1) {
-    const access = await githubApiWithUserToken(
-      `/user/installations/${connection.installation_id}/repositories?per_page=25&page=${page}`,
-      userToken, options.fetchImpl || fetch);
-    if (!Number.isSafeInteger(access.total_count) || access.total_count < 0 || access.total_count > 500 ||
-        !Array.isArray(access.repositories) || access.repositories.length > 25 ||
-        (totalCount !== null && totalCount !== access.total_count)) {
-      throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
-    }
-    totalCount = access.total_count;
-    for (const repo of access.repositories) {
-      if (!Number.isSafeInteger(repo?.id) || repo.id < 1 || typeof repo.full_name !== "string" ||
-          !/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(repo.full_name)) {
-        throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
-      }
-      userRepositories.push({ id: String(repo.id), repository: repo.full_name.toLowerCase() });
-    }
-    if (userRepositories.length >= totalCount || access.repositories.length === 0) break;
-  }
-  if (totalCount === null || userRepositories.length !== totalCount ||
-      new Set(userRepositories.map((item) => item.id)).size !== userRepositories.length) {
-    throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
-  }
+  const userRepositories = await listUserAccessibleInstallationRepositories(
+    connection.installation_id, userToken, options.fetchImpl || fetch);
   const originallyAuthorizedIds = new Set(authorized.map((item) => item.id));
   const currentlyAuthorizedIds = new Set(userRepositories.map((item) => item.id));
   const installationRepositories = await listGithubInstallationRepositories(env, connection.installation_id, options);
