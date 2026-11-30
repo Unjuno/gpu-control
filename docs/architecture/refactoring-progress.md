@@ -1,3 +1,20 @@
+# 2026-12-01 — A241: carry required OAuth scope as structured error data
+
+`GatewayError` now carries optional `required_scope` metadata. The principal
+authorization guard sets it and the shared HTTP policy emits the OAuth scope
+challenge from that field, no longer parsing a human-readable message prefix.
+The public code/status/message/body remain unchanged; MCP's tool-linking
+challenge continues to use its tool-contract scope.
+
+Validation: Gateway suite 604 passed, 26 skipped; focused HTTP-auth/service
+tests passed; package-boundary tests 29 passed; compileall and
+`git diff --check` pass. The Gateway graph is acyclic at 59 modules / 169
+explicit runtime edges. Source `60ce031ff020a21d577efa06a9c071e278d8108f` is
+pushed to PR #72; exact-head checks pass: CI `46503326581`, Gateway
+contracts `46503326625`, Project bridge `46503326660`. No provider,
+credential, budget, admission, deployment, or experiment state changed. See
+ADR 0124.
+
 # 2026-12-01 — A240: give shared Gateway HTTP policies one owner
 
 Moved cross-route security headers, no-store behavior, SQLAlchemy failure

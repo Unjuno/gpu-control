@@ -42,7 +42,8 @@ policy. The local browser tool and approval endpoints have one HTTP adapter
 [ADR 0120](decisions/0120-gateway-auth-http-router.md), and
 [ADR 0121](decisions/0121-gateway-sites-delegation-http-route.md), and
 [ADR 0122](decisions/0122-gateway-browser-tool-http-router.md), and
-[ADR 0123](decisions/0123-gateway-http-policy-owner.md).
+[ADR 0123](decisions/0123-gateway-http-policy-owner.md), and
+[ADR 0124](decisions/0124-structured-gateway-required-scope.md).
 The Sites Worker
 separates experiment tool dispatch from transport composition and delegated
 prepare/submit from status/cancel/artifact routing, and owns Modal GPU

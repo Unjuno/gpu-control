@@ -52,12 +52,29 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A241 — Carry required OAuth scope as structured error data:** source
+  `60ce031f` replaces HTTP policy parsing of the `GatewayError.message` prefix
+  with a dedicated error attribute, preserving public message/body behavior.
+  Gateway suite: 604 passed, 26 skipped; package-boundary tests: 29 passed;
+  graph acyclic at 59 modules/169 edges. Exact-head CI, Gateway contracts, and Project bridge all pass (runs
+  `46503326581`, `46503326625`, `46503326660`). See ADR 0124 and A241 progress.
+
+- **Delivery topology — Bound review units:** PR #72 currently contains 454
+  commits and changes 545 files (34,493 additions / 15,638 deletions) against
+  `main`. Although batches are committed separately and checks are green, this
+  candidate is too broad for a focused independent review and is marked
+  `REVIEW_REQUIRED`. Map the dependency order and split or rebase the candidate
+  into reviewable, independently verifiable PRs before treating the accumulated
+  architecture work as an integrated release.
+
 - **A240 — Give shared Gateway HTTP policies one owner:** completed at source
   `ce5cfddf`. Security headers, no-store rules, database exception projection,
   and OAuth challenges now have one installer in `http_policy.py`; app
   composition delegates to it. Gateway suite: 603 passed, 26 skipped;
   package-boundary tests: 29 passed; graph acyclic at 59 modules/169 edges.
-  Exact-head CI is running. See ADR 0123 and A240 progress.
+  Exact-head CI, Gateway contracts, and Project bridge all pass at source head
+  `ce5cfddf` (runs `46502053802`, `46502053358`, `46502053786`). See ADR 0123
+  and A240 progress.
 
 - **A239 — Give the authenticated browser tool HTTP routes one owner:**
   completed at source `1efc4070`. The routes remain available to the current

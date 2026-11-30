@@ -2,31 +2,20 @@
 
 ## Current source and release status — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at A240 source commit
-  `ce5cfddf`. Shared Gateway HTTP security/cache policies and framework error
-  projections now have one installer. The full Gateway suite (603 passed, 26
-  skipped), compilation, and package-boundary checks pass locally; exact-head
-  CI, Gateway contracts, and Project bridge workflows are running
-  (`46502053802`, `46502053358`, `46502053786`). PR #72 remains
-  open and is not deployed; independent review is required and unresolved
-  comments remain. See [A240 progress](architecture/refactoring-progress.md),
-  [ADR 0123](architecture/decisions/0123-gateway-http-policy-owner.md),
-  [A239 progress](architecture/refactoring-progress.md),
-  [ADR 0122](architecture/decisions/0122-gateway-browser-tool-http-router.md),
-  [A238 progress](architecture/refactoring-progress.md),
-  [ADR 0121](architecture/decisions/0121-gateway-sites-delegation-http-route.md),
-  [A237 progress](architecture/refactoring-progress.md),
-  [ADR 0120](architecture/decisions/0120-gateway-auth-http-router.md),
-  [A236 progress](architecture/refactoring-progress.md),
-  [ADR 0119](architecture/decisions/0119-gateway-request-body-reader.md),
-  [A235 progress](architecture/refactoring-progress.md),
-  [ADR 0118](architecture/decisions/0118-gateway-mcp-http-transport-owner.md),
-  [A234 progress](architecture/refactoring-progress.md),
-  [ADR 0117](architecture/decisions/0117-gateway-readiness-policy-owner.md),
-  [A233 progress](architecture/refactoring-progress.md),
-  [ADR 0116](architecture/decisions/0116-gateway-workload-configuration-owner.md),
-  [ADR 0114](architecture/decisions/0114-gateway-paid-authorization-storage-owner.md),
-  and [ADR 0115](architecture/decisions/0115-gateway-provider-account-lease-storage-owner.md).
+- **Latest source candidate:** PR #72 is open at A241 source commit
+  `60ce031f`. OAuth scope challenges now read structured authorization metadata
+  instead of parsing a display message. Local Gateway suite (604 passed, 26
+  skipped), package-boundary tests (29 passed), compilation, and graph checks
+  pass. Exact-head CI, Gateway contracts, and Project bridge all pass
+  (`46503326581`, `46503326625`, `46503326660`). PR #72 is not deployed and is
+  marked `REVIEW_REQUIRED`; its current candidate includes 454 commits and 545
+  changed files (34,493 additions / 15,638 deletions). See [A241 progress](architecture/refactoring-progress.md),
+  [ADR 0124](architecture/decisions/0124-structured-gateway-required-scope.md),
+  and [PR #72](https://github.com/Unjuno/gpu-control/pull/72). A240's exact
+  source-head checks pass (CI `46502053802`, Gateway contracts `46502053358`,
+  Project bridge `46502053786`). See [A240 progress](architecture/refactoring-progress.md)
+  and [ADR 0123](architecture/decisions/0123-gateway-http-policy-owner.md).
+
 - A225 `3090049d` separated OAuth client registration and metadata from consent
   and token exchange; all 296 Sites tests and exact-head checks pass. See
   [ADR 0108](architecture/decisions/0108-sites-mcp-oauth-client-registry.md).
