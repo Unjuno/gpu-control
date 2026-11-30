@@ -152,7 +152,7 @@ def submit_queued_job(worker: Worker, job: dict, now: int,
                         plan.get("selection_binding") is not None)
     provider_lease = None
     if runpod_candidate:
-        provider_lease = worker._reserve_runpod_account_lease(
+        provider_lease = worker.runpod_account_leases.reserve_submission(
             job, backend, attempt=attempt, now=now,
         )
         if provider_lease is None:
@@ -167,25 +167,16 @@ def submit_queued_job(worker: Worker, job: dict, now: int,
         job["attempt"] = attempt
         job["submission_intent"] = worker.store.read(job["id"])["submission_intent"]
         intent = job["submission_intent"]
-        moved = worker.store.transition_provider_account_lease_for_run(
-            account_scope=provider_lease.account_scope, run_id=job["id"],
-            owner=job["owner"], plan_fingerprint=job["fingerprint"],
-            lease_token=provider_lease.lease_token, run_lease_token=job["lease_token"],
-            core_plan_fingerprint=provider_lease.core_plan_fingerprint,
-            authorization_id=provider_lease.authorization_id,
-            expected_state="reserved", new_state="submitting", now=now,
+        moved = worker.runpod_account_leases.transition(
+            job, provider_lease, expected_state="reserved",
+            new_state="submitting", now=now,
         )
         if not moved:
             latest = worker.store.read(job["id"])
             if latest and latest.get("cancel_requested") is True:
-                worker.store.transition_provider_account_lease_for_run(
-                    account_scope=provider_lease.account_scope, run_id=job["id"],
-                    owner=job["owner"], plan_fingerprint=job["fingerprint"],
-                    lease_token=provider_lease.lease_token,
-                    run_lease_token=job["lease_token"],
-                    core_plan_fingerprint=provider_lease.core_plan_fingerprint,
-                    authorization_id=provider_lease.authorization_id,
-                    expected_state="reserved", new_state="released", now=now,
+                worker.runpod_account_leases.transition(
+                    job, provider_lease, expected_state="reserved",
+                    new_state="released", now=now,
                 )
                 worker.finish(job, "cancelled", error="cancelled_before_submission")
                 return True
@@ -238,13 +229,9 @@ def submit_queued_job(worker: Worker, job: dict, now: int,
     except Exception:
         # Some failures occur AFTER provider acceptance. No automatic retry.
         if provider_lease is not None:
-            worker.store.transition_provider_account_lease_for_run(
-                account_scope=provider_lease.account_scope, run_id=job["id"],
-                owner=job["owner"], plan_fingerprint=job["fingerprint"],
-                lease_token=provider_lease.lease_token, run_lease_token=job["lease_token"],
-                core_plan_fingerprint=provider_lease.core_plan_fingerprint,
-                authorization_id=provider_lease.authorization_id,
-                expected_state="submitting", new_state="uncertain", now=now,
+            worker.runpod_account_leases.transition(
+                job, provider_lease, expected_state="submitting",
+                new_state="uncertain", now=now,
             )
         worker.update(job, state="submit_unknown", error="submission_outcome_unknown", lease_until=now + 5)
         logger.warning("Submission outcome unknown for run %s", job["id"])
@@ -255,25 +242,16 @@ def submit_queued_job(worker: Worker, job: dict, now: int,
         except Exception:
             provider_job_id = None
         if not isinstance(provider_job_id, str) or not provider_job_id or len(provider_job_id) > 512:
-            worker.store.transition_provider_account_lease_for_run(
-                account_scope=provider_lease.account_scope, run_id=job["id"],
-                owner=job["owner"], plan_fingerprint=job["fingerprint"],
-                lease_token=provider_lease.lease_token, run_lease_token=job["lease_token"],
-                core_plan_fingerprint=provider_lease.core_plan_fingerprint,
-                authorization_id=provider_lease.authorization_id,
-                expected_state="submitting", new_state="uncertain", now=now,
+            worker.runpod_account_leases.transition(
+                job, provider_lease, expected_state="submitting",
+                new_state="uncertain", now=now,
             )
             worker.update(job, state="submit_unknown", error="provider_resource_identity_unavailable",
                         lease_until=now + 5)
             return True
-        if not worker.store.transition_provider_account_lease_for_run(
-                account_scope=provider_lease.account_scope, run_id=job["id"],
-                owner=job["owner"], plan_fingerprint=job["fingerprint"],
-                lease_token=provider_lease.lease_token, run_lease_token=job["lease_token"],
-                core_plan_fingerprint=provider_lease.core_plan_fingerprint,
-                authorization_id=provider_lease.authorization_id,
-                expected_state="submitting", new_state="active",
-                provider_job_id=provider_job_id, now=now):
+        if not worker.runpod_account_leases.transition(
+                job, provider_lease, expected_state="submitting",
+                new_state="active", provider_job_id=provider_job_id, now=now):
             persisted_intent = intent | {"phase": "handle_persisted"}
             with worker.store.transaction() as connection:
                 connection.execute(update(runs).where(

@@ -40,7 +40,8 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
                             lease_until=now + 30)
                 return True
             if account_lease_intent:
-                lease = worker._load_runpod_account_lease(job, backend, now=int(worker.clock()))
+                lease = worker.runpod_account_leases.load_for_run(
+                    job, backend, now=int(worker.clock()))
                 if lease is None:
                     worker.update(job, state="submit_unknown", error="provider_account_lease_unavailable",
                                 lease_until=now + 30)
@@ -85,25 +86,15 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
                     )
                 except Exception:
                     if lease.state == "submitting":
-                        worker.store.transition_provider_account_lease_for_run(
-                            account_scope=lease.account_scope, run_id=job["id"],
-                            owner=job["owner"], plan_fingerprint=job["fingerprint"],
-                            lease_token=lease.lease_token, run_lease_token=job["lease_token"],
-                            core_plan_fingerprint=lease.core_plan_fingerprint,
-                            authorization_id=lease.authorization_id,
-                            expected_state="submitting", new_state="uncertain",
-                            now=int(worker.clock()), provider="runpod",
+                        worker.runpod_account_leases.transition(
+                            job, lease, expected_state="submitting",
+                            new_state="uncertain", now=int(worker.clock()),
                         )
                     raise
                 if handle is None and lease.state == "submitting":
-                    worker.store.transition_provider_account_lease_for_run(
-                        account_scope=lease.account_scope, run_id=job["id"],
-                        owner=job["owner"], plan_fingerprint=job["fingerprint"],
-                        lease_token=lease.lease_token, run_lease_token=job["lease_token"],
-                        core_plan_fingerprint=lease.core_plan_fingerprint,
-                        authorization_id=lease.authorization_id,
-                        expected_state="submitting", new_state="uncertain",
-                        now=int(worker.clock()), provider="runpod",
+                    worker.runpod_account_leases.transition(
+                        job, lease, expected_state="submitting",
+                        new_state="uncertain", now=int(worker.clock()),
                     )
             else:
                 handle = backend.reconcile(job)
@@ -113,7 +104,7 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
                             lease_until=now + 30, last_observed_at=observed_at)
                 return True
             if account_lease_intent:
-                if not worker._activate_runpod_lease_for_handle(
+                if not worker.runpod_account_leases.activate_for_handle(
                         job, backend, handle, now=int(worker.clock())):
                     worker.update(job, state="submit_unknown",
                                 error="provider_account_lease_handle_mismatch",
@@ -134,7 +125,8 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
             if not worker.update(job, state="running", error="", last_observed_at=observed_at):
                 return True
         if account_lease_intent and not lease_activated:
-            if not worker._activate_runpod_lease_for_handle(job, backend, handle, now=int(worker.clock())):
+            if not worker.runpod_account_leases.activate_for_handle(
+                    job, backend, handle, now=int(worker.clock())):
                 worker.update(job, state="submit_unknown", error="provider_account_lease_handle_mismatch",
                             lease_until=now + 30)
                 return True
@@ -142,7 +134,8 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
         lifecycle_backend = all(callable(getattr(backend, name, None))
                                 for name in ("capture", "cleanup", "is_clean"))
         if lifecycle_backend and latest.get("result") is not None and latest.get("cleanup_state") == "pending":
-            lease_context = worker._provider_lease_cleanup_context(job, backend, handle)
+            lease_context = worker.runpod_account_leases.cleanup_context(
+                job, backend, handle, now=int(worker.clock()))
             backend.cleanup(handle)
             if backend.is_clean(handle) is not True:
                 raise RuntimeError("cleanup receipt not confirmed")
@@ -250,7 +243,8 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
                                    lease_until=now + 1, error="cleanup_pending:" + state,
                                    last_observed_at=observed_at):
                     raise RuntimeError("worker lease lost before result persistence")
-                lease_context = worker._provider_lease_cleanup_context(job, backend, handle)
+                lease_context = worker.runpod_account_leases.cleanup_context(
+                    job, backend, handle, now=int(worker.clock()))
                 backend.cleanup(handle)
                 if backend.is_clean(handle) is not True:
                     raise RuntimeError("cleanup receipt not confirmed")

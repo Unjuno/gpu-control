@@ -500,6 +500,32 @@ def test_gateway_worker_delegates_provider_observation_collection() -> None:
     ), "Worker must not own provider-specific observation adapters"
 
 
+def test_gateway_runpod_account_lease_transitions_have_one_owner() -> None:
+    worker_modules = (
+        GATEWAY_PACKAGE / "worker.py",
+        GATEWAY_PACKAGE / "worker_submission.py",
+        GATEWAY_PACKAGE / "worker_recovery.py",
+    )
+    direct_store_transitions = []
+    for path in worker_modules:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and
+                    node.func.attr == "transition_provider_account_lease_for_run"):
+                direct_store_transitions.append(path.name)
+    assert direct_store_transitions == []
+    coordinator_path = GATEWAY_PACKAGE / "runpod_account_lease_coordinator.py"
+    coordinator_tree = ast.parse(
+        coordinator_path.read_text(encoding="utf-8"), filename=str(coordinator_path))
+    coordinator_methods = {
+        node.name for node in ast.walk(coordinator_tree)
+        if isinstance(node, ast.FunctionDef)
+    }
+    assert "transition" in coordinator_methods
+    assert "activate_for_handle" in coordinator_methods
+    assert "cleanup_context" in coordinator_methods
+
+
 def test_import_cycle_detector_reports_a_concrete_path() -> None:
     graph = {"a": {"b"}, "b": {"c"}, "c": {"a"}}
     assert _find_import_cycle(graph) == ["a", "b", "c", "a"]
