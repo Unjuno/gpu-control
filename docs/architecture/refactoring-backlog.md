@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A213 — Separate RunPod price evidence from REST v2 operations:** keep
+  normalized catalog evidence in `runpod_pricing.py`; compose its validated
+  cloud with v2 create/response contracts in `runpod_v2_pricing.py`. Preserve
+  the current compatibility imports and add a boundary check. The full Python
+  suite passes (720 passed, 1 skipped); the core graph is acyclic at 51 modules
+  and 193 explicit import edges. See ADR 0097.
 - **A212 — Move shared RunPod evidence and status out of REST v2:** make
   `runpod_contracts.py` own image-publication and completion-launch evidence,
   and `runpod_status.py` own translation of normalized Pod status. Preserve
@@ -90,12 +96,6 @@ acceptance.
   (712 passed, 1 skipped); targeted RunPod and package-boundary tests pass.
   Source `975b44c462dfdac5e551567738e3ee8185f7e6a6` is pushed to PR #72; its
   source and documentation exact-head checks pass. See ADR 0093.
-- **Candidate A213 — Separate RunPod price policy from REST v2 payload code:**
-  `runpod_pricing.py` owns catalog price evidence but also builds and validates
-  v2-specific Pod payloads. Inspect actual callers and split only the payload
-  operations that belong to a transport-specific adapter. Preserve price
-  evidence validation and authorization semantics, and test v1/v2 parity
-  without merging their wire schemas.
 - **A208 — Give Colab run-owned resource naming one authority:** put the
   deterministic runtime/session IDs and complete names beside the provider
   resource contract validators, use those builders in create/recovery/cleanup,
