@@ -110,6 +110,10 @@ acceptance.
   subscripts while retaining the independent workload-registry source guard.
   Local CPU policy-file and child-process environment controls remain separate
   runtime inputs with different owners.
+- **A108 — Keep the local CPU policy path behind admission:** implemented. The
+  same environment-read scanner requires `GATEWAY_LOCAL_CPU_POLICY_FILE` to be
+  read only by `admission.py`, preserving a single owner for policy path
+  resolution and the default policy file.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

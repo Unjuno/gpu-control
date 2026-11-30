@@ -5,6 +5,23 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+# 2026-11-30 — A108: keep the local CPU policy path behind admission
+
+**Finding:** policy consumers correctly called `load_local_cpu_policy()`, but
+the `GATEWAY_LOCAL_CPU_POLICY_FILE` environment read had no automated guard to
+prevent a future runtime module from bypassing that owner.
+
+**Change:** extended the shared AST scanner contract to require the policy path
+environment key to be read only in `admission.py`. Updated the ownership
+inventory to distinguish this runtime file selection from the deployment
+settings owned by `Settings.from_env()`.
+
+**Validation:** `gateway/tests/test_configuration_ownership.py` passes 6 tests
+locally, including production ownership scans and scanner-form coverage.
+`git diff --check` passes. This batch changes tests and architecture records
+only; provider state, credentials, admission behavior and deployment remain
+untouched.
+
 # 2026-11-30 — A107: enforce Legacy Gateway parser ownership
 
 **Finding:** the Gateway's workload-registry inputs had an AST ownership

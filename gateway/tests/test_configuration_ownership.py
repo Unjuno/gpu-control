@@ -8,6 +8,7 @@ from gpu_gateway.config import load_workloads, workload_registry_source
 
 GATEWAY_ROOT = Path(__file__).parents[1] / "gpu_gateway"
 REGISTRY_SETTINGS = {"GATEWAY_WORKLOADS_JSON", "GATEWAY_WORKLOADS_FILE"}
+LOCAL_CPU_POLICY_PATH = "GATEWAY_LOCAL_CPU_POLICY_FILE"
 
 
 def _settings_environment_names():
@@ -101,6 +102,14 @@ def test_workload_registry_environment_is_read_only_by_config_owner():
         for setting in _environment_reads(path, REGISTRY_SETTINGS):
             observed[setting].append(path.name)
     assert observed == {setting: ["config.py"] for setting in REGISTRY_SETTINGS}
+
+
+def test_local_cpu_policy_path_is_owned_by_admission():
+    observed = []
+    for path in GATEWAY_ROOT.rglob("*.py"):
+        if LOCAL_CPU_POLICY_PATH in _environment_reads(path, {LOCAL_CPU_POLICY_PATH}):
+            observed.append(path.name)
+    assert observed == ["admission.py"]
 
 
 def test_registry_source_snapshot_preserves_inline_precedence_and_legacy_default(tmp_path):

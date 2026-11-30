@@ -141,12 +141,13 @@ projected into a bounded workload environment by the execution path.
   requires direct environment reads for those names to remain in `config.py`;
   it also protects the workload-registry inputs. The scanner covers
   `os.getenv`, `os.environ.get`, aliases of `os.environ`, and literal
-  `os.environ[...]` access. `GATEWAY_LOCAL_CPU_POLICY_FILE` is a separate
-  runtime policy-file input owned by admission, while `PATH`, `HOME`, and
+  `os.environ[...]` access. A separate AST contract requires
+  `GATEWAY_LOCAL_CPU_POLICY_FILE` to be read only by `admission.py`, which owns
+  resolving the operator policy path and its default. `PATH`, `HOME`, and
   `LANG` are child-process environment controls owned by the local backend;
-  neither is a deployment setting parsed by `Settings.from_env()`. This
-  service is not the Sites runtime, and its retirement remains an open
-  external-consumer decision.
+  these runtime inputs are not deployment settings parsed by
+  `Settings.from_env()`. This service is not the Sites runtime, and its
+  retirement remains an open external-consumer decision.
 - **Local CLI and workload processes:** classify `GITHUB_TOKEN`, local policy
   file paths, and the constrained per-run `GPU_CONTROL_*` workload variables
   separately from hosted deployment secrets.
