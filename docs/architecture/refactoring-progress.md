@@ -1,3 +1,24 @@
+# 2026-12-01 — A236: give Gateway request decoding one owner
+
+Moved bounded request streaming, strict JSON decoding, JSON and form
+content-type validation, duplicate form-field rejection, and error mapping
+from `app.py` into `gpu_gateway.http_inputs.RequestBodyReader`. All JSON/form
+routes now use that reader. MCP transport receives the reader directly instead
+of an application-owned callback. Sites delegation obtains its exact signed
+bytes and decoded JSON in one reader operation. The body limit, JSON duplicate
+key/constant rejection, form uniqueness, error codes, and raw-byte signature
+input are preserved. Added focused reader contracts to the explicit Gateway
+CI invocation.
+
+Validation: full Gateway suite, focused request-reader/HTTP-auth/ownership
+tests, compileall, Gateway/core acyclicity and dependency-direction checks,
+and `git diff --check` pass. The Gateway graph is acyclic at 55 modules / 158
+explicit runtime edges. Source `4ccadeca7adaaadc5d798120fe0e1f9c95d7d30d` is
+pushed to PR #72. After explicitly reloading the PR checks page, exact-head
+workflows pass: CI `46497243939`, Project bridge `46497243934`, and Gateway
+contracts `46497243960`. No provider, credential, budget, admission,
+deployment, or experiment state changed. See ADR 0119.
+
 # 2026-12-01 — A235: isolate Gateway MCP HTTP transport
 
 Moved the Streamable HTTP `/mcp` request path out of `gpu_gateway.app` into

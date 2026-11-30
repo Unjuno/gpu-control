@@ -52,6 +52,15 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A236 — Give Gateway request decoding one owner:** centralize bounded body
+  reads, strict JSON/form decoding and content-type/error rules; use the same
+  reader from app routes, MCP transport and signed Sites delegation. Completed
+  at source `4ccadeca`; full Gateway tests, focused reader contracts,
+  compilation, package-boundary checks, and whitespace validation pass. The
+  Gateway graph is acyclic at 55 modules/158 edges. Exact-head CI
+  `46497243939`, Project bridge `46497243934`, and Gateway contracts
+  `46497243960` pass. See ADR 0119 and A236 progress.
+
 - **A235 — Isolate Gateway MCP HTTP transport:** move HTTP negotiation,
   bearer authentication and ChatGPT linking challenges, protocol validation,
   JSON-RPC dispatch, and response projection out of `app.py` into one transport

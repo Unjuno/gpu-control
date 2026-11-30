@@ -10,10 +10,10 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-01):** at PR #72 A235 source
-`bc03fd89`, the reusable Python core graph contains 53 implementation modules
-and 203 explicit runtime import edges; the Gateway graph contains 54 modules
-and 155 edges; and the Sites Worker graph contains 110 modules and 409 edges.
+**Runtime graph snapshot (2026-12-01):** at PR #72 A236 source
+`4ccadeca`, the reusable Python core graph contains 53 implementation modules
+and 203 explicit runtime import edges; the Gateway graph contains 55 modules
+and 158 edges; and the Sites Worker graph contains 110 modules and 409 edges.
 All three graphs are acyclic under their respective static guards, and all 110
 Worker modules are reachable from `worker/index.js`. The Gateway separates
 strict experiment input contracts and response construction from its
@@ -21,7 +21,8 @@ owner-scoped experiment API read model (ADR 0110), dedicated MCP HTTP
 transport (ADR 0118), readiness policy (ADR 0117), provider-observation
 persistence (ADR 0111), paid-authorization envelope persistence (ADR 0114),
 provider-account lease persistence (ADR 0115), and workload manifest/registry
-loading in `workload_config.py` (ADR 0116). It also contains `Worker.tick()`
+loading in `workload_config.py` (ADR 0116). Request-body parsing has one
+`RequestBodyReader` owner (ADR 0119). It also contains `Worker.tick()`
 lifecycle stages, provider-evidence collection, RunPod account lease
 orchestration, and artifact lifecycle. See [ADR 0102](decisions/0102-gateway-worker-lifecycle-stages.md),
 [ADR 0103](decisions/0103-gateway-provider-evidence-collector.md),
@@ -31,7 +32,8 @@ orchestration, and artifact lifecycle. See [ADR 0102](decisions/0102-gateway-wor
 [ADR 0115](decisions/0115-gateway-provider-account-lease-storage-owner.md),
 [ADR 0116](decisions/0116-gateway-workload-configuration-owner.md),
 [ADR 0117](decisions/0117-gateway-readiness-policy-owner.md), and
-[ADR 0118](decisions/0118-gateway-mcp-http-transport-owner.md).
+[ADR 0118](decisions/0118-gateway-mcp-http-transport-owner.md), and
+[ADR 0119](decisions/0119-gateway-request-body-reader.md).
 The Sites Worker
 separates experiment tool dispatch from transport composition and delegated
 prepare/submit from status/cancel/artifact routing, and owns Modal GPU
