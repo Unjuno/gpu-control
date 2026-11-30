@@ -36,6 +36,7 @@ jobs:
           python -m pytest --noconftest -q
           sites/gpu-control-sites/modal/test_provider_adapter_auth.py
           sites/gpu-control-sites/modal/test_provider_adapter_submission.py
+          sites/gpu-control-sites/modal/test_custom_training_dependencies.py
           sites/gpu-control-sites/modal/test_provider_runtime.py
           sites/gpu-control-sites/modal/test_provider_adapter_packaging.py
           sites/gpu-control-sites/modal/test_provider_adapter_core.py

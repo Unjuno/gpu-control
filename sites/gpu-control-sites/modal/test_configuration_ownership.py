@@ -54,7 +54,7 @@ SETTING_OWNERS = {
     "HF_READ_TOKEN": "provider_runtime/workloads/orbitune-zero-gpu-eval/app.py",
     "GPU_CONTROL_OUTPUT_DIR": "provider_runtime/workloads/orbitune-kaggle-100/train.py",
     # Explicit inherited environment for the Kaggle CLI child process.
-    "PATH": ("custom_training_dependencies.py", "provider_runtime/kaggle_backend.py"),
+    "PATH": "provider_runtime/kaggle_backend.py",
     "TMPDIR": "provider_runtime/kaggle_backend.py",
     "LANG": "provider_runtime/kaggle_backend.py",
     "LC_ALL": "provider_runtime/kaggle_backend.py",
