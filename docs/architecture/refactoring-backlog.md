@@ -108,6 +108,11 @@ acceptance.
   five historical module paths remain identity-preserving compatibility shims;
   tests enforce both shim identity and the absence of production imports through
   those paths.
+- **A173 — Enforce the control-plane/workload import boundary:** implemented
+  in the Python package-boundary suite. Both registered workload payload trees
+  reject imports rooted at `gpu_control`, `gpu_gateway`, or
+  `gpu_control_sites`; a synthetic regression case proves absolute and relative
+  import violations are detected.
 - **A154 — Publish the generated result envelope schema:** implemented. The
   shared fixture now defines the full MCP output JSON Schema; the generator
   validates its version, status set, required fields and extension policy.
@@ -1386,6 +1391,11 @@ acceptance.
   top-level Gateway test names in CI where each rule has a concrete regression.
 - **Done when:** checks reject an actual known regression and give a local,
   actionable message; avoid broad lint rules with no established invariant.
+- **Current coverage:** append-only migration history, generated contract and
+  registry freshness, Worker dependency/configuration ownership, Python core and
+  Gateway package boundaries, duplicate Gateway test names, and the workload
+  import boundary have focused checks in CI. This list records only source-level
+  invariants; it does not establish release or deployment readiness.
 
 ## Decision queue
 

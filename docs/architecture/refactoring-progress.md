@@ -1,3 +1,19 @@
+# 2026-11-30 — A173: enforce control-plane/workload import isolation
+
+Added an AST boundary check to `tests/test_package_boundaries.py` for Python
+source beneath both registered workload payload roots. Workload code may depend
+on its model/provider libraries, but cannot import the trusted control-plane
+packages `gpu_control`, `gpu_gateway`, or `gpu_control_sites`. A focused
+synthetic case confirms that absolute imports and package-relative imports are
+rejected; current workload source passes. This protects the rule that workload
+payloads are untrusted data/code and cannot inherit control-plane policy by
+importing host internals.
+
+Local validation: the Python package-boundary suite passes 17/17, including its
+existing import-cycle and dependency-direction checks; `git diff --check`
+passes. No provider, credential, budget, admission, deployment, or experiment
+changed.
+
 # 2026-11-30 — A172: route Gateway consumers to the canonical provider runtime
 
 Migrated the Gateway registry, quota inventory, and worker from historical

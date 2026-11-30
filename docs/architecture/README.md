@@ -79,6 +79,9 @@ conversations a reliable front end for external compute.
 - [ADR 0078](decisions/0078-gateway-canonical-provider-runtime-imports.md):
   Gateway internals import the Sites-owned provider runtime directly while
   preserving historical Gateway import shims for outside callers.
+- [ADR 0079](decisions/0079-isolate-workload-payload-imports.md): workload
+  payloads cannot import trusted control-plane packages; cross the boundary
+  through bounded inputs and results.
 - [Colab provider specification](google-colab-provider.md): OAuth, runtime,
   idempotency, quota, artifact and cleanup contracts for the integration.
 - [Google Colab CLI guide](../GOOGLE_COLAB_CLI.md): what the official CLI can

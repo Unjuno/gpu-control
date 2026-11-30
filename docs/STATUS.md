@@ -4,12 +4,13 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A172 at `b79e6fbc01ee5515663857d02a291de72ceb9ba7`. A172 moves Gateway
-  registry, worker, and quota inventory imports to the canonical Sites-owned
-  provider runtime, retaining identity-preserving legacy import shims. A171 moves MCP tool
-  listing, scope visibility, compatibility aliases, and protocol-version
-  negotiation tests into a protocol-focused module without changing runtime
-  behavior. A170 centralizes the
+  A173 at `5f3d0c02803728706a4b91cfead5446841a2e432`. A173 adds a Python AST
+  rule preventing workload payloads from importing control-plane packages.
+  A172 moves Gateway registry, worker, and quota inventory imports to the
+  canonical Sites-owned provider runtime, retaining identity-preserving legacy
+  import shims. A171 moves MCP tool listing, scope visibility, compatibility
+  aliases, and protocol-version negotiation tests into a protocol-focused
+  module without changing runtime behavior. A170 centralizes the
   three RunPod cleanup-receipt variants while preserving distinct provider
   evidence and existing persisted rows. A169 moves Kaggle subprocess
   environment and credential-boundary tests next to the canonical Modal
@@ -39,17 +40,19 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** all nine exact-head checks pass for A172 source commit
-  `b79e6fbc01ee5515663857d02a291de72ceb9ba7`: CI `46393422027`, provider and
-  Gateway contracts `46393421652`, and Project bridge `46393421557`.
-  Local Sites tests pass 282/282; focused Modal provider runtime, adapter core
-  and packaging tests pass 51/51. Complete Modal pytest collection is not
-  available locally because the `modal` package is absent. The Gateway Kaggle
+- **CI:** all nine exact-head checks pass for A173 source commit
+  `5f3d0c02803728706a4b91cfead5446841a2e432`: CI `46394291943`, provider and
+  Gateway contracts `46394291623`, and Project bridge `46394291670`.
+  A173's package-boundary tests pass 17/17 locally. The earlier A170 Sites
+  suite passed 282/282; focused Modal provider runtime, adapter core and
+  packaging tests passed 51/51.
+  Complete Modal pytest collection is not available locally because the
+  `modal` package is absent. The Gateway Kaggle
   suite could not be collected locally because `jwt` and `pydantic` are absent;
   its exact-head Gateway CI job passed. The 99-module/374-edge Worker graph is
   acyclic and reachable; Worker build, artifact validation, and
   `git diff --check` pass.
-- **Review:** latest GitHub reads at A172 show zero submitted PR reviews and zero
+- **Review:** latest GitHub reads at A173 show zero submitted PR reviews and zero
   requested reviewers; PR state is open and blocked pending required review.
   The Codex Security diff-scan launcher
   could not bind to this worktree (`Review changes requires a non-bare Git
@@ -57,7 +60,7 @@
   worktree and exact commit range. Earlier independent read-only Security Reviews
   of A148, A149, and A150 found no actionable findings; these batch reviews are
   not a GitHub PR approval or a full-PR review. No independent review is
-  claimed for A153-A172.
+  claimed for A153-A173.
 - **Deployment and provider state:** PR #72 has not been merged or deployed.
   The last recorded live Site/provider refresh is dated 2026-11-29: production
   Sites was active with MCP enabled, but the GitHub App was not configured for
