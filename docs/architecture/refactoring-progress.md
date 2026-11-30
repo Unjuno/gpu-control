@@ -19,8 +19,11 @@ and noncanonical values. Updated the configuration inventory and ADR 0037; the
 Docker build argument and runtime equality check remain unchanged.
 
 **Validation:** the exact Modal CI selection passes locally (27 tests),
-including the single-reader AST contract and MAP profile failure cases. Exact-
-head CI is pending. No hosted configuration, provider API, credentials,
+including the single-reader AST contract and MAP profile failure cases.
+`map_training_app.py` and its configuration module compile. All nine exact-head
+checks pass at `9dac9702654bc192a1b8bd061527de43149df034` (CI run
+`46341156119`, provider and Gateway contracts run `46341156033`, Project
+bridge run `46341156094`). No hosted configuration, provider API, credentials,
 admission, budget, deployment, or experiment was touched.
 
 # 2026-11-30 — A111: make Worker module discovery enforce graph integrity

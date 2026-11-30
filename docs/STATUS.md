@@ -4,17 +4,17 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   unmerged, and targets `main`. The latest runtime source commit is
-  `a141dd8ecbc1912678e2130026bc8af6dd01e53a` (A111); a later documentation-only
-  commit refreshes this status. Worker module discovery now enforces the same
-  static, acyclic ESM graph for architecture checks and packaging. A110
-  consolidated direct RunPod HTTP transport handling; A107/A108 add executable
-  Gateway configuration-owner guards; A109 maps source-level platform
-  resources without claiming hosted state. All nine exact-head checks pass at
-  the A111 source commit `a141dd8`, including Python 3.11–3.13, Sites Worker/D1,
-  Gateway API, Gateway PostgreSQL, Project bridge, and trusted-container jobs.
-  GitHub currently reports no submitted PR reviews. The existing Codex Review
-  Summary applies to older commit `a8681b1`, not the A111 source commit. Detailed
-  architecture evidence lives in
+  `9dac9702654bc192a1b8bd061527de43149df034` (A112); it centralizes canonical
+  parsing of the Docker-baked MAP image source identity. A111 made Worker
+  module discovery enforce the same static, acyclic ESM graph for architecture
+  checks and packaging. A110 consolidated direct RunPod HTTP transport
+  handling; A107/A108 add executable Gateway configuration-owner guards; A109
+  maps source-level platform resources without claiming hosted state. All nine
+  exact-head checks pass at `9dac970`, including Python 3.11–3.13, Sites
+  Worker/D1, Gateway API, Gateway PostgreSQL, Project bridge, and
+  trusted-container jobs. GitHub currently reports `REVIEW_REQUIRED` and no
+  submitted PR reviews. The existing Codex Review Summary applies to older
+  commit `a8681b1`, not the A112 source commit. Detailed architecture evidence lives in
   [`refactoring-progress.md`](architecture/refactoring-progress.md).
 - **Validation:** A87 passes the Sites suite (267/267), the acyclic/reachable
   92-module Worker graph, Worker build, artifact validation, and all three
@@ -44,7 +44,10 @@
   13/13 locally. A111's Sites suite passes 269/269; its Worker graph is
   acyclic/reachable across 92 modules, build and artifact validation pass, and
   all nine exact-head CI checks pass at `a141dd8` (CI `46340171276`, Provider
-  and Gateway `46340171498`, Project bridge `46340171230`).
+  and Gateway `46340171498`, Project bridge `46340171230`). A112's Modal
+  selection passes 27 tests locally; all nine exact-head checks pass at
+  `9dac970` (CI `46341156119`, Provider and Gateway `46341156033`, Project
+  bridge `46341156094`).
 - **Review:** GitHub reports zero submitted PR reviews. The existing Code
   Review summary comment refers to older commit `a8681b1`; it does not review
   the current head. A83's read-only independent Security Review found no
@@ -66,7 +69,8 @@
   architecture tests and ownership records; A109 added a source-level
   platform-resource inventory; A110 consolidated direct RunPod HTTP handling;
   A111 unified Worker dependency graph enforcement for packaging and
-  architecture checks. No provider API was called, and no health,
+  architecture checks; A112 centralized validation for the baked MAP image
+  revision. No provider API was called, and no health,
   prepare, submit, credentials, budget/admission, hosted database, or deployment
   state changed. This accompanying status refresh is documentation-only.
 
