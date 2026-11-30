@@ -52,6 +52,14 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A187 — Verify Colab rejects cross-run runtime and session identities:**
+  implemented in `worker/google_colab_lifecycle.integration.test.js`. The
+  migrated-SQLite lifecycle test corrupts each persisted identity in turn and
+  verifies status stays uncertain, provider calls remain zero, and the
+  operation journal does not advance. Sites suite passes 290/290 and the
+  105-module Worker graph remains acyclic. Existing fail-closed behavior is
+  unchanged; this is deterministic source evidence, not live Google behavior.
+  Source commit `fe45d2d1`; independent review and exact-head CI are pending.
 - **A186 — Cover RunPod terminal evidence and cross-run job mismatch:**
   implemented in `worker/runpod_lifecycle.test.js`. SQLite-backed lifecycle
   tests prove that a matching provider `FAILED` status stores its cleanup

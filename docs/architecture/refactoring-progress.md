@@ -7872,3 +7872,24 @@ authorization identity now has one Worker binding reader in
 and Site confirmation routes use that boundary. A static architecture check
 prevents direct reads elsewhere. All 163 Worker tests, migration checks,
 build, and artifact validation pass; the 52-module graph is acyclic.
+
+## 2026-11-30 — A187: prove Colab runtime and session identity fail-closed behavior
+
+**Finding:** the Colab lifecycle already compares persisted runtime and session
+names with the exact IDs derived from the owner-bound run before calling Google.
+The SQLite-backed integration suite covered response-loss recovery, cancellation
+and missing journals, but did not prove those two cross-run identity guards.
+
+**Change:** added two cases to
+`worker/google_colab_lifecycle.integration.test.js`. Each starts from the real
+migrated D1 schema, corrupts one persisted provider identity, and invokes the
+normal status lifecycle. Both cases assert the stable identity blocker, unknown
+cleanup, zero provider requests, unchanged operation state and nonterminal run
+state. Runtime behavior and public contracts are unchanged, so no new ADR was
+needed. Source commit: `fe45d2d1`.
+
+**Validation:** focused Colab lifecycle integration passes 4/4 tests; the full
+Sites suite passes 290/290, including the Worker architecture check (105 modules,
+acyclic), generated contract freshness checks and workload registry checks.
+`git diff --check` passes. No live Colab request, credential, admission,
+deployment or compute was used. Exact-head CI and independent review are pending.
