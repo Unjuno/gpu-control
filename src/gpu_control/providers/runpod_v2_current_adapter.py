@@ -1,56 +1,18 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Callable
-
 from ..execution import ApprovedExecutionPlan
 from .runpod_current_pricing import RunPodCurrentPricingEvidence
-from .runpod_occupancy import RunPodAccountOccupancyEvidence, build_account_occupancy_evidence
 from .runpod_pricing import RunPodCatalogPricingEvidence
-from .runpod_reconciliation import RunPodPodInventoryEvidence, build_pod_inventory_evidence
-from .runpod_clock import utc_now
+from .runpod_inventory_probe import RunPodInventoryProbe, RunPodOccupancyProbe
 from .runpod_adapter import RunPodAdapter, RunPodAdapterError
 from .runpod_v2 import RunPodV2HttpClient
 from .runpod_errors import RunPodError
 
 
 RunPodV2CurrentAdapterError = RunPodAdapterError
-
-
-@dataclass(frozen=True)
-class RunPodV2OccupancyProbe:
-    """Build account-wide occupancy evidence from every REST v2 List Pods page."""
-
-    client: RunPodV2HttpClient
-    clock: Callable[[], datetime] = utc_now
-    ttl_seconds: int = 30
-
-    def __call__(self, plan: ApprovedExecutionPlan) -> RunPodAccountOccupancyEvidence:
-        inventory = self.client.list_pods()
-        return build_account_occupancy_evidence(
-            plan,
-            inventory.get("pods"),
-            checked_at_utc=self.clock(),
-            ttl_seconds=self.ttl_seconds,
-        )
-
-
-@dataclass(frozen=True)
-class RunPodV2InventoryProbe:
-    """Build bounded reconciliation evidence from every REST v2 List Pods page."""
-
-    client: RunPodV2HttpClient
-    clock: Callable[[], datetime] = utc_now
-    ttl_seconds: int = 30
-
-    def __call__(self, plan: ApprovedExecutionPlan) -> RunPodPodInventoryEvidence:
-        return build_pod_inventory_evidence(
-            plan,
-            self.client.list_pods(),
-            checked_at_utc=self.clock(),
-            ttl_seconds=self.ttl_seconds,
-        )
+RunPodV2OccupancyProbe = RunPodOccupancyProbe
+RunPodV2InventoryProbe = RunPodInventoryProbe
 
 
 @dataclass(frozen=True)

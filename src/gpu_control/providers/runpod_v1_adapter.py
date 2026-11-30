@@ -1,63 +1,21 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Callable
-
 from ..execution import ApprovedExecutionPlan
 from .base import ProviderSubmission
 from .runpod_adapter import RunPodAdapter, RunPodAdapterError
 from .runpod_current_pricing import RunPodCurrentPricingEvidence
-from .runpod_occupancy import RunPodAccountOccupancyEvidence, build_account_occupancy_evidence
+from .runpod_inventory_probe import RunPodInventoryProbe, RunPodOccupancyProbe
 from .runpod_pricing import validate_created_pod_with_pricing
 from .runpod_network_volume import RunPodNetworkVolumeEvidence
-from .runpod_reconciliation import RunPodPodInventoryEvidence, build_pod_inventory_evidence
 from .runpod_v1 import RunPodV1HttpClient, build_create_pod_payload_v1
 from .runpod_live_gate import require_runpod_live_allocation_enabled
-from .runpod_clock import utc_now
 from .runpod_errors import RunPodError
 
 
 RunPodV1AdapterError = RunPodAdapterError
-
-
-@dataclass(frozen=True)
-class RunPodV1OccupancyProbe:
-    """Build short-lived occupancy evidence from the current REST v1 List Pods API."""
-
-    client: RunPodV1HttpClient
-    clock: Callable[[], datetime] = utc_now
-    ttl_seconds: int = 30
-
-    def __call__(self, plan: ApprovedExecutionPlan) -> RunPodAccountOccupancyEvidence:
-        inventory = self.client.list_pods()
-        pods = inventory.get("pods")
-        if not isinstance(pods, list):
-            raise RunPodError("RunPod REST v1 normalized inventory is missing pods")
-        return build_account_occupancy_evidence(
-            plan,
-            pods,
-            checked_at_utc=self.clock(),
-            ttl_seconds=self.ttl_seconds,
-        )
-
-
-@dataclass(frozen=True)
-class RunPodV1InventoryProbe:
-    """Build bounded reconciliation evidence from the current REST v1 List Pods API."""
-
-    client: RunPodV1HttpClient
-    clock: Callable[[], datetime] = utc_now
-    ttl_seconds: int = 30
-
-    def __call__(self, plan: ApprovedExecutionPlan) -> RunPodPodInventoryEvidence:
-        inventory = self.client.list_pods()
-        return build_pod_inventory_evidence(
-            plan,
-            inventory,
-            checked_at_utc=self.clock(),
-            ttl_seconds=self.ttl_seconds,
-        )
+RunPodV1OccupancyProbe = RunPodOccupancyProbe
+RunPodV1InventoryProbe = RunPodInventoryProbe
 
 
 @dataclass(frozen=True)

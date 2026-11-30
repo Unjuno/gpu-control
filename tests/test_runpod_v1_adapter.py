@@ -18,6 +18,7 @@ from gpu_control.providers.runpod_v1_adapter import (
     RunPodV1InventoryProbe,
     RunPodV1OccupancyProbe,
 )
+from gpu_control.providers.runpod_errors import RunPodError
 from gpu_control.providers.runpod_v2 import PublishedImageEvidence
 from gpu_control.validation import WorkloadRequest
 from conftest import issue_live_permit_for_plan
@@ -311,3 +312,13 @@ def test_v1_list_pods_probes_preserve_fail_closed_occupancy_and_inventory() -> N
     assert len(second.pods) == 1
     assert second.pods[0].provider_job_id == "pod-123"
     assert second.pods[0].status == "RUNNING"
+
+
+def test_shared_occupancy_probe_rejects_missing_normalized_pod_list() -> None:
+    value = plan()
+    client = FakeV1Client(value)
+    client.list_responses = [{}]
+    probe = RunPodV1OccupancyProbe(client=client, clock=lambda: NOW)  # type: ignore[arg-type]
+
+    with pytest.raises(RunPodError, match="List Pods response is missing pods"):
+        probe(value)

@@ -305,6 +305,15 @@ def test_runpod_price_evidence_does_not_own_rest_v2_payload_operations() -> None
     )
 
 
+def test_runpod_v1_and_v2_inventory_probe_names_share_one_implementation() -> None:
+    from gpu_control.providers.runpod_inventory_probe import RunPodInventoryProbe, RunPodOccupancyProbe
+    from gpu_control.providers.runpod_v1_adapter import RunPodV1InventoryProbe, RunPodV1OccupancyProbe
+    from gpu_control.providers.runpod_v2_current_adapter import RunPodV2InventoryProbe, RunPodV2OccupancyProbe
+
+    assert RunPodV1InventoryProbe is RunPodV2InventoryProbe is RunPodInventoryProbe
+    assert RunPodV1OccupancyProbe is RunPodV2OccupancyProbe is RunPodOccupancyProbe
+
+
 def test_workload_payloads_do_not_import_control_plane_packages() -> None:
     violations = []
     for root in WORKLOAD_PAYLOAD_ROOTS:
