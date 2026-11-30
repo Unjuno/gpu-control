@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A203 — Remove the duplicate Modal lifecycle-state module:** the generator
+  emitted identical Python copies at the Modal root and in `provider_runtime`.
+  The adapter core already packages and imports the `provider_runtime` package;
+  it now uses that single generated module, and a packaging contract prevents
+  the unused root copy from returning. Focused Modal tests and the full Sites
+  suite pass locally. Exact-head CI passes and Codex review found no issues for
+  source `d40207d5f9fd80f3613d4fa69f60d35ab5fecf78`. See ADR 0088.
 - **A202 — Remove identical Colab operation reread branches:** a lifecycle
   compare-and-set result selected between identical reads. The redundant
   branch is removed while the journal reread remains unconditional, preserving
@@ -65,7 +72,7 @@ acceptance.
   and checks it again against a fresh time after the provider response. A
   500-second startup plus 131-second execution regression passes locally. The
   source is pushed to PR #72; the exact-source Codex review found no further
-  issues. Exact-head CI remains queued. See ADR 0087.
+  issues, and all three exact-head CI checks pass. See ADR 0087.
 - **A200 — Remove RunPod timestamp forwarding facades:** pricing, occupancy,
   and reconciliation kept fixed-argument wrappers/aliases around the shared
   timestamp codec. Their call sites now use `format_utc`, `parse_utc`, and

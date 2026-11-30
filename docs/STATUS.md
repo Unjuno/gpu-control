@@ -4,12 +4,16 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A202, which removes an identical-branch duplicate read in Colab operation
-  recovery. Full Sites tests, D1 migration replay, Worker build, and artifact
-  validation pass locally. All three exact-head checks pass and exact-source
-  Codex review found no issues for `313ff4d645f165ddfa00c4bbcbe980f10140c2ba`.
-  A201 fixes a review-discovered Colab execution lease expiring during slow
-  runtime startup; its review and CI pass. A200 removed RunPod timestamp
+  A203, which removes the duplicate Modal Python lifecycle-state module. The
+  focused Modal tests and full Sites suite pass locally. All three exact-head
+  checks pass (CI `46432449046`, provider/Gateway `46432449176`, Project bridge
+  `46432449061`), and exact-source Codex review found no issues for
+  `d40207d5f9fd80f3613d4fa69f60d35ab5fecf78`. A202
+  removes an identical-branch duplicate read in Colab operation recovery; its
+  local validation, all three exact-head checks, and exact-source Codex review
+  pass at `313ff4d645f165ddfa00c4bbcbe980f10140c2ba`. A201 fixes a
+  review-discovered Colab execution lease expiring during slow runtime startup;
+  its review and CI pass. A200 removed RunPod timestamp
   forwarding facades while retaining domain-specific parse errors; its review
   found the A201 lease issue, and the follow-up source review and CI pass. A199 gives
   default RunPod wall-clock access one owner while
@@ -97,7 +101,10 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** all three exact-head checks pass for A202 source
+- **CI:** all three exact-head checks pass for A203 source
+  `d40207d5f9fd80f3613d4fa69f60d35ab5fecf78`: CI `46432449046`,
+  provider/Gateway contracts `46432449176`, and Project bridge `46432449061`.
+  All three exact-head checks pass for A202 source
   `313ff4d645f165ddfa00c4bbcbe980f10140c2ba`: CI `46430941268`,
   provider/Gateway contracts `46430941148`, and Project bridge `46430941088`.
   All three pass for A201 source `2dbc574adf4a32b54ba5d7525aa306d44c4d0d18`:
@@ -167,7 +174,8 @@
   its exact-head Gateway CI job passed. Worker build, artifact validation, and
   `git diff --check` pass.
 - **Review:** PR #72 remains open and unmerged. Exact-source Codex reviews of
-  A202 `313ff4d645f165ddfa00c4bbcbe980f10140c2ba` and A201
+  A203 `d40207d5f9fd80f3613d4fa69f60d35ab5fecf78`, A202
+  `313ff4d645f165ddfa00c4bbcbe980f10140c2ba` and A201
   `2dbc574adf4a32b54ba5d7525aa306d44c4d0d18` found no issues. The A200 review
   `e1d4133e19e585110e4f442ca67780a765aec2fa` found a P2 in the Colab lease;
   A201 fixes it, and follow-up review found no issues. A199
