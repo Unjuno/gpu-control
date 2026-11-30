@@ -73,8 +73,9 @@ acceptance.
   approved-plan revalidation from cost, credit, quota, and free-first routing
   cases. Shared requirement/evidence builders have one test-support owner. All
   23 test ASTs and both builder ASTs match the originals; focused suite passes
-  (54 cases), and the full Python suite passes. On Draft PR #82; exact-head CI
-  pending. See ADR 0111 and the progress ledger.
+  (54 cases), and the full Python suite passes. Exact-head CI
+  `46539054841`, Gateway `46539054775`, and Project bridge `46539054737` pass
+  on Draft PR #82 at `4efd81dc`. See ADR 0111 and the progress ledger.
 
 - **A225 — Separate Sites MCP OAuth client registration:** give public client
   metadata validation, redirect/client identity rules, registration quotas,

@@ -42,7 +42,9 @@ both builder ASTs match the originals exactly.
 
 Validation: focused selection suite passes (54 cases), full Python suite passes,
 and `git diff --check` passes. Changes are committed and pushed to the existing
-Draft PR #82 branch; exact-head CI is pending. No production behavior changed.
+Draft PR #82 branch. Exact-head CI run `46539054841`, Gateway contracts
+`46539054775`, and Project bridge `46539054737` all pass at source commit
+`4efd81dc1a5a22a3effb6e565f7e76aa9fcfbd80`. No production behavior changed.
 
 # 2026-12-01 — A222: give Gateway Worker artifacts one lifecycle owner
 
