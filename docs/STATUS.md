@@ -55,8 +55,10 @@
   `fba1c4ba821c8b0ec9557b8336cd9088e221f54a`: CI `46400323334`, provider and
   Gateway contracts `46400323226`, and Project bridge `46400323419`. A179's
   full Sites suite passes 285/285 locally; graph covers 100 modules/378 edges.
-  A180 has been pushed at `a991cde059cbfc59499f4d3bccbaf036a408eaf3` and its
-  exact-head CI is running. Its full Sites suite passes 285/285 locally; Worker
+  All nine checks also pass at documentation head
+  `19fa305542f5bbf7bb4df4c7076dcf963424077b` containing A180: CI
+  `46401455077`, provider/Gateway contracts `46401455038`, and Project bridge
+  `46401455065`. A180's full Sites suite passes 285/285 locally; Worker
   graph is acyclic and reachable across 101 modules/380 edges, build copies all
   modules, and artifact validation and migration replay pass. A178's
   package-boundary suite passes 18/18 locally. A175's provider-runtime

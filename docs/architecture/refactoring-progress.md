@@ -14,7 +14,10 @@ graph; artifact validation, D1 migration replay and `git diff --check` pass.
 No provider, credential, budget, admission, deployment, or experiment changed.
 
 Source commit `a991cde059cbfc59499f4d3bccbaf036a408eaf3` is pushed to PR #72.
-Exact-head CI is running. No independent review is claimed for this batch.
+All nine checks pass at documentation head
+`19fa305542f5bbf7bb4df4c7076dcf963424077b`: CI `46401455077`, provider/Gateway
+contracts `46401455038`, and Project bridge `46401455065`. No independent
+review is claimed for this batch.
 
 # 2026-11-30 — A179: give GitHub user-token encryption one owner
 
