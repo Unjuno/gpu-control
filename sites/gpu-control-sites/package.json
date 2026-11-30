@@ -7,8 +7,9 @@
     "generate:registry": "node scripts/generate_workload_registry.mjs",
     "generate:mcp-result-contract": "node scripts/generate_mcp_result_contract.mjs",
     "generate:provider-lifecycle-contract": "node scripts/generate_provider_lifecycle_contract.mjs",
+    "generate:provider-adapter-http-errors": "node scripts/generate_provider_adapter_http_errors.mjs",
     "validate": "node scripts/validate-artifact.mjs",
     "test:migrations": "python3 scripts/test_migrations.py",
-    "test": "node --test scripts/*.test.mjs && node scripts/check-worker-architecture.mjs && node scripts/generate_workload_registry.mjs --check && node scripts/generate_mcp_result_contract.mjs --check && node scripts/generate_provider_lifecycle_contract.mjs --check && node --test worker/*.test.js"
+    "test": "node --test scripts/*.test.mjs && node scripts/check-worker-architecture.mjs && node scripts/generate_workload_registry.mjs --check && node scripts/generate_mcp_result_contract.mjs --check && node scripts/generate_provider_lifecycle_contract.mjs --check && node scripts/generate_provider_adapter_http_errors.mjs --check && node --test worker/*.test.js"
   }
 }

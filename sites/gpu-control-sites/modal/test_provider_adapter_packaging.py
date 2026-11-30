@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import json
 from pathlib import Path
 
 import pytest
@@ -171,6 +172,34 @@ def test_configuration_owner_guard_accepts_only_declared_kaggle_token_readers() 
 def test_modal_runtime_import_graph_is_acyclic() -> None:
     graph = _modal_import_graph(ADAPTER.parent)
     _assert_acyclic(graph)
+
+
+def test_static_adapter_http_errors_match_the_shared_code_status_contract() -> None:
+    modal_root = ADAPTER.parent
+    contract_path = modal_root.parent / "contracts" / "provider-adapter-http-errors.json"
+    contract = json.loads(contract_path.read_text(encoding="utf-8"))
+    allowed = {entry["code"]: entry["statuses"] for entry in contract["errors"]}
+    from provider_adapter_http_errors import PROVIDER_ADAPTER_HTTP_ERROR_STATUSES
+    assert PROVIDER_ADAPTER_HTTP_ERROR_STATUSES == allowed
+
+    for filename in ("provider_adapter.py", "provider_adapter_core.py", "provider_adapter_submission.py"):
+        tree = ast.parse((modal_root / filename).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = node.func.id if isinstance(node.func, ast.Name) else (
+                node.func.attr if isinstance(node.func, ast.Attribute) else "")
+            if name not in {"AdapterError", "_error"} or not node.args:
+                continue
+            if not isinstance(node.args[0], ast.Constant) or not isinstance(node.args[0].value, str):
+                continue
+            code = node.args[0].value
+            status_arg = node.args[1] if len(node.args) > 1 else None
+            status = (status_arg.value if isinstance(status_arg, ast.Constant) else
+                      400 if name == "AdapterError" and status_arg is None else None)
+            assert status in allowed.get(code, ()), (
+                f"{filename}:{node.lineno} emits undocumented HTTP error {code}/{status}"
+            )
 
 
 def test_modal_import_cycle_check_reports_the_dependency_path() -> None:
