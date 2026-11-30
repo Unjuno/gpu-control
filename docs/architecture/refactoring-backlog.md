@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A206 — Give Modal Git commit syntax one owner:** moved repeated lowercase
+  40-hex commit checks into `provider_runtime.git_commit.is_git_commit_sha`;
+  retained provider-specific errors, generated cross-runtime artifact syntax,
+  and the standalone ZeroGPU validator. The MAP function image explicitly
+  packages the helper. Local Modal-targeted tests, all 295 Sites tests, Worker
+  build and artifact validation pass. Exact-head CI and Codex review are
+  pending on source `6b7e7beb`. See ADR 0091.
 - **A205 — Give registered source SHA validation one owner:** Kaggle staging,
   ZeroGPU staging, and source marker rendering now call the same
   `orbitune_workload` validator for the registered commit. Checkout integrity

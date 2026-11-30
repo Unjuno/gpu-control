@@ -4,7 +4,11 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A205, which gives registered Orbitune source-SHA validation one owner across
+  A206 (`6b7e7beb`), which gives Modal's generic Git commit-SHA syntax one
+  owner across control modules and provider runtime. Targeted Modal tests, all
+  295 Sites tests, Worker build and artifact validation pass locally; exact
+  head CI and review are pending. A205 gives registered Orbitune source-SHA
+  validation one owner across
   Kaggle staging, ZeroGPU staging and standalone template rendering. Focused
   Modal/Gateway tests pass; all three exact-head checks pass (CI `46437743877`,
   provider/Gateway `46437743741`, Project bridge `46437743801`) and exact-source
