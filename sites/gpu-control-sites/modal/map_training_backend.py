@@ -4,7 +4,9 @@ import time
 
 import modal
 
-from map_training_configuration import map_training_control_plane_sha, map_training_profile_settings
+from map_training_configuration import (
+    MAP_CHECKPOINT_VOLUME_NAME, map_training_control_plane_sha, map_training_profile_settings,
+)
 from map_training_job import validate_map_plan
 
 
@@ -120,7 +122,7 @@ class MapTrainingBackend:
                 "checkpoint": {key: checkpoint[key] for key in ("filename", "sha256", "size_bytes")}}
 
     def checkpoint_download(self, run_id, manifest):
-        volume = modal.Volume.from_name("gpu-control-map-checkpoints", environment_name="main")
+        volume = modal.Volume.from_name(MAP_CHECKPOINT_VOLUME_NAME, environment_name="main")
         return {
             "url": volume.get_dashboard_url(),
             "path": f"/{run_id}/{manifest['filename']}",

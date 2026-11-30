@@ -3,7 +3,9 @@ import json
 from pathlib import Path
 
 import modal
-from map_training_configuration import map_image_source_sha, map_training_profile_settings
+from map_training_configuration import (
+    MAP_CHECKPOINT_VOLUME_NAME, map_image_source_sha, map_training_profile_settings,
+)
 
 _PROFILE = map_training_profile_settings()
 SOURCE_SHA = _PROFILE["source_sha"]
@@ -22,7 +24,7 @@ base_image = (modal.Image.from_id(MODAL_IMAGE_ID) if MODAL_IMAGE_ID else
               modal.Image.from_registry(f"ghcr.io/unjuno/gpu-control-map-training@{IMAGE_DIGEST}"))
 image = base_image.add_local_python_source("map_training_job", "map_checkpoint")
 corpus = modal.Volume.from_name("gpu-control-map-corpus", create_if_missing=False)
-checkpoints = modal.Volume.from_name("gpu-control-map-checkpoints", create_if_missing=False)
+checkpoints = modal.Volume.from_name(MAP_CHECKPOINT_VOLUME_NAME, create_if_missing=False)
 
 
 @app.function(

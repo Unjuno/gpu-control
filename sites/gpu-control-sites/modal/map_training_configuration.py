@@ -5,6 +5,8 @@ import re
 
 _CONTROL_PLANE_SHA = re.compile(r"[0-9a-f]{40}")
 
+MAP_CHECKPOINT_VOLUME_NAME = "gpu-control-map-checkpoints"
+
 
 _RUNTIME_KEYS = (
     "MAP_TRAINING_SOURCE_SHA", "MAP_TRAINING_MODAL_IMAGE_ID", "MAP_TRAINING_IMAGE_DIGEST",

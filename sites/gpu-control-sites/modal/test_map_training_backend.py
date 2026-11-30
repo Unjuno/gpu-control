@@ -247,6 +247,18 @@ def test_modal_app_passes_volume_root_for_selected_dataset():
     assert "map_training_profile_settings()" in source
 
 
+def test_map_checkpoint_volume_name_has_one_configuration_owner():
+    from pathlib import Path
+    import map_training_configuration as configuration
+
+    module_dir = Path(__file__).parent
+    assert configuration.MAP_CHECKPOINT_VOLUME_NAME == "gpu-control-map-checkpoints"
+    for filename in ("map_training_app.py", "map_training_backend.py"):
+        source = (module_dir / filename).read_text(encoding="utf-8")
+        assert "MAP_CHECKPOINT_VOLUME_NAME" in source
+        assert '"gpu-control-map-checkpoints"' not in source
+
+
 def test_map_training_profile_is_shared_and_rejects_invalid_settings():
     profile = {
         "MAP_TRAINING_SOURCE_SHA": "a" * 40,
