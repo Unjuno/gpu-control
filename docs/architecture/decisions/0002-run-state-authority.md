@@ -75,7 +75,9 @@ retries and terminal claims ambiguous.
   status resumes the same D1 lease without repeating provider calls. This is
   source-level recovery evidence, not deployed/provider acceptance.
 - Colab run-operation journal: `worker/google_colab_operation_store.js` and
-  `worker/google_colab_lifecycle.js`.
+  `worker/google_colab_lifecycle.js`. Compare-and-set transitions in the
+  operation store own state changes; `scripts/check-worker-architecture.mjs`
+  rejects mutation SQL against the journal table elsewhere in the Worker.
 - Modal fixed-GPU lease and owner-training adapter recovery:
   `worker/delegated_experiment_lifecycle.js`,
   `modal/custom_training_lifecycle.py`, the adapter's Modal Dict, and the

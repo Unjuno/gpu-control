@@ -1,3 +1,20 @@
+# 2026-11-30 — A184: enforce the Colab operation-store write boundary
+
+The architecture guard now rejects `INSERT`, `UPDATE`, or `DELETE` statements
+against `google_colab_run_operations` outside `google_colab_operation_store.js`.
+This keeps runtime create/session/execution/cleanup recovery on its validated
+owner- and fingerprint-bound compare-and-set transitions. The schema-inspection
+route remains read-only. This guard prevents a second writer from silently
+bypassing the journal transition contract; it does not prove live Colab
+behavior or recover a deleted journal.
+
+Validation: the full Sites suite passes (285/285); Worker architecture remains
+acyclic across 105 modules; D1 migration replay, Worker build, artifact
+validation, and `git diff --check` pass. No provider, credential, budget,
+admission, deployment, or experiment changed. Source commit
+`9f752a66ddf4fce3b5697a264f18cf11f3c22a56` is pushed to PR #72; exact-head CI
+is pending.
+
 # 2026-11-30 — A183: give RunPod terminal lease cleanup one owner
 
 Moved RunPod terminal-record persistence, receipt-bound account-lease release,

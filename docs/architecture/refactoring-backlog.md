@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A184 — Enforce one Colab operation-journal writer:** implemented in
+  `scripts/check-worker-architecture.mjs`. Mutating SQL for
+  `google_colab_run_operations` may appear only in
+  `worker/google_colab_operation_store.js`, whose APIs validate owner/run/
+  fingerprint identity and compare-and-set transitions. Full Sites tests,
+  migrations, build and artifact verification pass locally. This source guard
+  does not prove hosted Colab behavior or restore a deleted operation record.
 - **A183 — Give RunPod terminal lease cleanup one owner:** implemented in
   `worker/runpod_terminal_lease.js`. All provider-observed terminal cleanup
   paths persist the receipt before moving the account lease through
