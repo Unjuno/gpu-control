@@ -269,7 +269,7 @@ Sites Worker.
 | Sites control plane | JavaScript ES modules, Cloudflare Worker | D1/Drizzle forward-only SQL, R2; npm; Node test runner; registry generator |
 | Modal adapter and workloads | Python, Modal | Modal Dict/Volumes and provider APIs; pinned requirements; pytest; custom packaging checks |
 | Generic control library | Python 3.11+ | `pyproject.toml`, `uv.lock`, pytest; package exposes `gpu-control` CLI |
-| Gateway compatibility/service area | Python 3.11+, FastAPI/SQLAlchemy modules retained in source | `gateway/pyproject.toml`; Gateway CI tests selected provider-runtime compatibility imports, capacity-event persistence/journal/delivery/CLI contracts, in-process experiment API contracts, and PostgreSQL-backed migration/concurrency/OAuth suites. It does not deploy the legacy FastAPI service. |
+| Gateway compatibility/service area | Python 3.11+, FastAPI/SQLAlchemy modules retained in source | `gateway/pyproject.toml`; Gateway CI tests selected provider-runtime compatibility imports, capacity-event and provider-account lease lifecycle contracts, in-process experiment API contracts, and PostgreSQL-backed migration/concurrency/OAuth suites. It does not deploy the legacy FastAPI service. |
 | Project bridge | Python/GitHub Actions | Separate workflow and Docker-based check |
 | External contracts | MCP JSON schemas, D1 schema, GitHub App API, Modal adapter HMAC envelope, provider APIs | MCP schemas/descriptions/annotations are canonical in `worker/mcp_tool_contract.js`; plan/lifecycle and cross-runtime provider semantics remain distributed across JavaScript, Python and docs. |
 

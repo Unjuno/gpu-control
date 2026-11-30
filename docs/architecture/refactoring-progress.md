@@ -1,3 +1,21 @@
+# 2026-11-30 — A130: partition provider-account lease tests by lifecycle contract
+
+**Finding:** `gateway/tests/test_provider_account_leases.py` mixed lease
+reservation/schema evolution, submission-intent cancellation races, worker
+recovery fencing, and cleanup completion. Gateway CI did not invoke this
+suite, leaving critical owner/resource coordination tests outside required
+checks.
+
+**Change:** retained the original module for lease state and migrations;
+created dedicated submission-intent, recovery, and cleanup modules. The shared
+persisted-run builder now has one test-support owner. Gateway API contract CI
+runs all four modules. ADR 0053 records the boundary.
+
+**Validation:** all 17 original test-function ASTs and the shared builder AST
+match their moved versions. The four suites pass locally (17 tests). No
+provider API, credentials, hosted configuration, admission, budget, deployment,
+or experiment was accessed or changed.
+
 # 2026-11-30 — A129: partition capacity-event tests by contract
 
 **Finding:** `gateway/tests/test_capacity_event_state.py` was an 812-line module

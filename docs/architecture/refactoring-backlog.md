@@ -208,6 +208,10 @@ acceptance.
   mixed state test module now separates persistence, journal polling, delivery,
   and CLI contracts; shared event/fake builders live in one helper, and all
   four suites are added to Gateway CI.
+- **A130 — Partition provider-account lease tests by lifecycle contract:**
+  implemented. Lease/migration, submission intent, recovery fencing, and cleanup
+  cases now have separate modules; a shared persisted-run builder has one owner,
+  and every suite is added to Gateway CI.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot
