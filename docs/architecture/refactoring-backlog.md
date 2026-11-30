@@ -52,6 +52,16 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A183 — Give RunPod terminal lease cleanup one owner:** implemented in
+  `worker/runpod_terminal_lease.js`. All provider-observed terminal cleanup
+  paths persist the receipt before moving the account lease through
+  `cleanup_pending` to `released`; interrupted terminal transitions resume from
+  the same receipt. Early failures with evidence that provider creation never
+  began retain their direct-release path. Existing lifecycle fault-injection
+  tests verify recovery without repeating provider calls. Broader A3 route and
+  durable-record-loss coverage remains open. Source commit
+  `0323731f313e5d2d55642c2d0cbf12ebb8be23e5` is acyclic with 105 reachable
+  Worker modules and 392 static import edges.
 - **A161 — Make the private artifact reference one contract:** implemented
   for Sites Worker, Modal adapter, and the reusable provider runtime. One
   versioned fixture generates runtime bindings for the MCP schema and

@@ -1,3 +1,24 @@
+# 2026-11-30 — A183: give RunPod terminal lease cleanup one owner
+
+Moved RunPod terminal-record persistence, receipt-bound account-lease release,
+and interrupted terminal-lease recovery to `worker/runpod_terminal_lease.js`.
+Cancellation, provider-reported terminal outcomes, and ambiguous-submit TTL
+expiry now share one sequencing boundary: persist the owner run's terminal
+receipt, transition the fenced lease through `cleanup_pending`, then release it.
+The owner-selected RunPod lifecycle retains pre-create outcomes that release a
+lease directly because no provider resource was created. D1 shape, evidence
+types, idempotency, errors, and MCP contracts are unchanged.
+
+Validation: RunPod lifecycle and account-lease tests pass (16/16); the complete
+Sites suite passes (285/285); Worker architecture is acyclic across 105 runtime
+modules; D1 migration replay, Worker build, artifact validation, and
+`git diff --check` pass. No provider, credential, budget, admission,
+deployment, or experiment changed.
+
+Source commit `0323731f313e5d2d55642c2d0cbf12ebb8be23e5` is the measured
+architecture-map source; it contains 105 reachable Worker modules and 392
+static import edges. PR #72 exact-head CI and independent review are pending.
+
 # 2026-11-30 — A182: give GitHub App installation API one owner
 
 Moved App installation verification, contents-read installation-token minting,
