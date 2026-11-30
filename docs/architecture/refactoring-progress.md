@@ -8339,6 +8339,61 @@ provider/Gateway `46448291292`, Project bridge `46448291564`; documentation CI
 `46449820794`, provider/Gateway `46449820883`, Project bridge `46449820782`.
 No provider, credential, deployment, budget, admission, or experiment was used.
 
+# 2026-12-01 — A209: give the shared RunPod lifecycle a version-neutral owner
+
+Renamed the shared lifecycle base to `RunPodAdapter` and its common exception
+to `RunPodAdapterError`. REST v1 and V2-current adapters now inherit the
+provider-neutral base directly. Preserved `RunPodV2Adapter`, the V1/V2 error
+names, and their identity/compatibility relationships at the public package
+boundary. REST-specific clients, payloads, and price evidence remain
+version-owned. ADR 0093 records the boundary and compatibility requirement.
+
+Validation: `uv run --locked pytest` passes (712 passed, 1 skipped, 5 subtests);
+targeted RunPod adapter/reconciliation/listing and Python package-boundary tests
+pass. `git diff --check` passes. Source
+`975b44c462dfdac5e551567738e3ee8185f7e6a6` and documentation commit
+`5a7875d56ae9207388f2628842b5b292a6934ef1` are pushed to PR #72. All three
+exact-head checks pass for both commits: source CI `46448291335`,
+provider/Gateway `46448291292`, Project bridge `46448291564`; documentation CI
+`46449820794`, provider/Gateway `46449820883`, Project bridge `46449820782`.
+No provider, credential, deployment, budget, admission, or experiment was used.
+
+# 2026-12-01 — A210: give shared RunPod errors a provider-neutral owner
+
+Moved the canonical error class to `runpod_errors.py`. Shared provider modules
+now raise and catch `RunPodError`; `runpod_v2.RunPodV2Error` remains the same
+class object as a compatibility alias. Added a package-boundary AST check that
+prevents provider modules from importing the versioned error symbol, plus an
+identity regression test. REST clients, wire payloads and status translation
+remain in their respective modules. ADR 0094 records the ownership decision.
+
+Validation: `uv run --locked pytest` passes (714 passed, 1 skipped, five
+subtests); `python -m compileall -q src/gpu_control/providers` and
+`git diff --check` pass. Source `5b9541e12113edda1bfb21ee9149ae33416c7c63` is
+pushed to PR #72. All three exact-head checks pass: CI `46450906694`,
+provider/Gateway `46450905865`, and Project bridge `46450905916`. No provider,
+credential, deployment, budget, admission, or experiment was used.
+
+Documentation commit `381738a528e66b8a1eee859eeeb0ba8f00108c37` also passes all
+three exact-head checks: CI `46451587710`, provider/Gateway `46451587702`, and
+Project bridge `46451587653`.
+
+# 2026-12-01 — A211: type the shared RunPod lifecycle against a neutral client
+
+Added the structural `RunPodClient` protocol for the create/get/terminate
+operations consumed by the common lifecycle. The shared base now depends on
+that normalized interface; the V1 and V2-current adapters retain their
+concrete client types. Runtime conformance tests cover both clients and an AST
+guard prevents the shared base from importing the V2 HTTP client directly.
+ADR 0095 records the boundary.
+
+Validation: `uv run --locked pytest` passes (716 passed, 1 skipped, five
+subtests); focused RunPod and package-boundary tests pass, as do provider
+compilation and `git diff --check`. Source `be69342be778fae6aebc385cb0a9cde1d193a860` is
+pushed to PR #72. All three exact-head checks pass: CI `46452251615`,
+provider/Gateway `46452251549`, and Project bridge `46452251489`. No provider,
+credential, deployment, budget, admission, or experiment was used.
+
 # 2026-12-01 — A210: give shared RunPod errors a provider-neutral owner
 
 Moved the canonical error class to `runpod_errors.py`. Shared provider modules

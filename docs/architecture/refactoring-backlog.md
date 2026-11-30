@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A211 — Type the shared RunPod lifecycle against a normalized client:**
+  define the minimal create/get/terminate `RunPodClient` protocol and make the
+  shared base depend on it. Keep concrete REST client types on each versioned
+  adapter. The full Python suite passes (716 passed, 1 skipped); source
+  `be69342be778fae6aebc385cb0a9cde1d193a860` passes all exact-head checks
+  (CI `46452251615`, provider/Gateway `46452251549`, Project bridge
+  `46452251489`). See ADR 0095.
 - **A210 — Give shared RunPod errors a provider-neutral owner:** move the
   canonical exception type into `runpod_errors.py`, switch shared modules to
   `RunPodError`, and retain `RunPodV2Error` as an identity-preserving alias.
@@ -59,7 +66,9 @@ acceptance.
   The full Python suite passes (714 passed, 1 skipped); all exact-head checks
   pass for source `5b9541e12113edda1bfb21ee9149ae33416c7c63` (CI
   `46450906694`, provider/Gateway `46450905865`, Project bridge `46450905916`).
-  See ADR 0094.
+  Documentation commit `381738a528e66b8a1eee859eeeb0ba8f00108c37` also passes
+  CI `46451587710`, provider/Gateway `46451587702`, and Project bridge
+  `46451587653`. See ADR 0094.
 - **A209 — Give the shared RunPod lifecycle a version-neutral owner:** name
   the common adapter base and error `RunPodAdapter`/`RunPodAdapterError`, make
   V1 and V2-current classes inherit it, and preserve the existing exported V2
@@ -68,13 +77,13 @@ acceptance.
   (712 passed, 1 skipped); targeted RunPod and package-boundary tests pass.
   Source `975b44c462dfdac5e551567738e3ee8185f7e6a6` is pushed to PR #72; its
   source and documentation exact-head checks pass. See ADR 0093.
-- **Candidate A211 — Separate RunPod lifecycle protocol from REST v2 wiring:**
-  the shared `RunPodAdapter` still types its client as `RunPodV2HttpClient`,
-  calls `translate_pod_status`, and emits `runpod-v2:` status/cleanup
-  references. Define the smallest common normalized Pod client/status
-  contracts only if they hide version details cleanly; keep REST v1/v2 request,
-  response, pagination, and price evidence separate. Add contract tests for
-  each implementation before changing the base boundary.
+- **Candidate A212 — Move shared RunPod evidence out of REST v2:**
+  `PublishedImageEvidence` and `RunPodCompletionLaunch` are imported from the
+  V2 transport module by V1 code and the shared lifecycle. Give these shared
+  trusted values a provider-neutral owner and retain identity-preserving
+  imports from `runpod_v2`. Keep provider request/response schemas and price
+  evidence version-owned; add constructor, serialization, and import-identity
+  regressions before changing any persisted representation.
 - **A208 — Give Colab run-owned resource naming one authority:** put the
   deterministic runtime/session IDs and complete names beside the provider
   resource contract validators, use those builders in create/recovery/cleanup,
