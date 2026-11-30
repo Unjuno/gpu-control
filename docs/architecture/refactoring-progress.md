@@ -1,3 +1,25 @@
+# 2026-11-30 — A179: give GitHub user-token encryption one owner
+
+Moved GitHub user-token key parsing, AES-GCM seal/open operations, owner and
+GitHub-subject associated data, ciphertext-envelope validation, and encryption
+key readiness into `github_user_token_vault.js`. The connection module keeps its
+existing exported readiness function and database field contract; token
+ciphertext format, associated-data version, and storage columns did not change.
+The configuration ownership guard now names the vault as the sole reader of the
+encryption key. Added direct tests for round-trip storage, owner/subject/type
+binding, malformed key/envelope rejection, and invalid token inputs.
+
+Validation: full Sites suite 285/285; Worker graph acyclic and all 100 runtime
+modules reachable across 378 edges; Worker build copies the complete module
+graph; artifact validation, D1 migration replay, and `git diff --check` pass.
+No provider, credential, budget, admission, deployment, or experiment changed.
+
+Source commit `fba1c4ba821c8b0ec9557b8336cd9088e221f54a` is pushed to PR #72.
+All nine exact-head checks pass: CI `46400323334`, provider/Gateway contracts
+`46400323226`, and Project bridge `46400323419`. PR #72 remains open,
+unmerged, and review-required with zero submitted reviews or requested
+reviewers. No independent review is claimed for this batch.
+
 # 2026-11-30 — A178: follow simple aliases in workload import checks
 
 Extended A177's AST check by one assignment level so simple aliases of

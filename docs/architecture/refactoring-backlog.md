@@ -137,6 +137,12 @@ acceptance.
   implemented. The same guard now recognizes a simple assignment from an
   imported loader or module alias before its call. It deliberately does not
   attempt interprocedural or general Python data-flow analysis.
+- **A179 — Give GitHub user-token encryption one owner:** implemented. AES-GCM
+  key handling, owner/subject/type associated data, envelope validation and
+  token storage configuration now live in `github_user_token_vault.js`.
+  GitHub connection lifecycle code consumes its narrow seal/open interface;
+  the architecture guard assigns the encryption-key binding to the vault.
+  Ciphertext format and D1 columns are unchanged.
 - **A154 — Publish the generated result envelope schema:** implemented. The
   shared fixture now defines the full MCP output JSON Schema; the generator
   validates its version, status set, required fields and extension policy.

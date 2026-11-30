@@ -4,7 +4,9 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A178 at `0f6617bf92fa7f55cc4bfe95d13c1bc398e7f515`. A178 extends the workload
+  A179 at `fba1c4ba821c8b0ec9557b8336cd9088e221f54a`. A179 gives GitHub user-token
+  encryption one module owner while preserving its ciphertext and storage
+  contract. A178 extends the workload
   package-boundary guard through one level of simple loader aliases. A177
   detects literal `importlib.import_module` and `__import__` calls. A175
   validates optional provider cleanup claims against
@@ -47,18 +49,21 @@
   [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
   evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
   for remaining work.
-- **CI:** all nine exact-head checks pass for A178 source commit
-  `0f6617bf92fa7f55cc4bfe95d13c1bc398e7f515`: CI `46399325229`, provider and
-  Gateway contracts `46399325207`, and Project bridge `46399325143`.
-  A178's package-boundary suite passes 18/18 locally. A175's provider-runtime
+- **CI:** A178 source and its separate documentation commit passed all nine
+  exact-head checks. All nine checks pass for A179 source commit
+  `fba1c4ba821c8b0ec9557b8336cd9088e221f54a`: CI `46400323334`, provider and
+  Gateway contracts `46400323226`, and Project bridge `46400323419`. A179's
+  full Sites suite passes 285/285 locally, Worker
+  graph is acyclic and reachable across 100 modules/378 edges, build copies all
+  modules, and artifact validation and migration replay pass. A178's
+  package-boundary suite passes 18/18 locally. A175's provider-runtime
   and packaging tests pass 28/28; the full Sites suite passes 282/282.
   Complete Modal pytest collection is not available locally because the
   `modal` package is absent. The Gateway Kaggle
   suite could not be collected locally because `jwt` and `pydantic` are absent;
-  its exact-head Gateway CI job passed. The 99-module/374-edge Worker graph is
-  acyclic and reachable; Worker build, artifact validation, and
+  its exact-head Gateway CI job passed. Worker build, artifact validation, and
   `git diff --check` pass.
-- **Review:** latest GitHub reads at A178 show zero submitted PR reviews and zero
+- **Review:** latest GitHub reads at A179 show zero submitted PR reviews and zero
   requested reviewers; PR state is open and blocked pending required review.
   The Codex Security diff-scan launcher
   could not bind to this worktree (`Review changes requires a non-bare Git
@@ -66,7 +71,7 @@
   worktree and exact commit range. Earlier independent read-only Security Reviews
   of A148, A149, and A150 found no actionable findings; these batch reviews are
   not a GitHub PR approval or a full-PR review. No independent review is
-  claimed for A153-A178.
+  claimed for A153-A179.
 - **Deployment and provider state:** PR #72 has not been merged or deployed.
   The last recorded live Site/provider refresh is dated 2026-11-29: production
   Sites was active with MCP enabled, but the GitHub App was not configured for
@@ -79,8 +84,8 @@
   release claim follows from these source and CI checks alone.
 - **Scope of this refresh:** GitHub CLI authentication, PR source-control,
   architecture, local test/build, exact-head CI, and PR review state were
-  checked. The architecture graph map was re-measured at A176 source
-  `d23eb3b2`; its 44/166 core, 40/101 Gateway, and 99/374 Worker
+  checked. The architecture graph map was re-measured at A179 source
+  `fba1c4ba`; its 44/166 core, 40/101 Gateway, and 100/378 Worker
   module/edge counts are recorded in the map.
   No provider API, credentials, admission, budget, deployment, or experiment
   was accessed or changed.
