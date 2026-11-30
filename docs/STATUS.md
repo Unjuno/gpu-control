@@ -4,11 +4,15 @@
 
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A208 (`e2621304`), which centralizes Colab run-owned runtime/session resource
-  naming and validates unchanged names against the provider contract. All 296
-  Sites tests, Worker build, and artifact validation pass locally. Exact-head
-  CI `46445184082`, provider/Gateway contracts `46445184132`, and Project
-  bridge `46445184401` pass for `e2621304c4e07805f5a375a43e6ef5d45b52d665`.
+  A209 (`975b44c4`), which gives the shared RunPod authorization and lifecycle
+  implementation a version-neutral `RunPodAdapter` owner while preserving
+  exported versioned names as identity aliases. The full Python suite passes
+  locally (712 passed, 1 skipped, five subtests). Exact-head CI `46448291335`,
+  provider/Gateway contracts `46448291292`, and Project bridge `46448291564`
+  pass for `975b44c462dfdac5e551567738e3ee8185f7e6a6`. A208 (`e2621304`)
+  centralizes Colab run-owned runtime/session resource naming and validates
+  unchanged names against the provider contract. All 296 Sites tests, Worker
+  build, artifact validation, and its exact-head checks pass.
   A207 (`e52c9721`) checks Modal commit validation against the shared
   cross-runtime lowercase-hex vectors. The A206 implementation centralizes
   Modal Git commit-SHA syntax across control modules and provider runtime.

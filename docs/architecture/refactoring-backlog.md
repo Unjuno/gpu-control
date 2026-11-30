@@ -52,6 +52,23 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A209 — Give the shared RunPod lifecycle a version-neutral owner:** name
+  the common adapter base and error `RunPodAdapter`/`RunPodAdapterError`, make
+  V1 and V2-current classes inherit it, and preserve the existing exported V2
+  names and type identity. Keep REST clients, payloads, and current-price
+  evidence version-specific. The full repository Python suite passes
+  (712 passed, 1 skipped); targeted RunPod and package-boundary tests pass.
+  Source `975b44c462dfdac5e551567738e3ee8185f7e6a6` is pushed to PR #72;
+  exact-head CI is in progress. See ADR 0093.
+- **Candidate A210 — Separate shared RunPod contracts from REST v2:** several
+  version-neutral modules (`runpod_time`, `runpod_occupancy`,
+  `runpod_network_volume_payload`, `runpod_reconciliation`, and the shared
+  adapter) import `RunPodV2Error` from `runpod_v2.py`; the shared lifecycle
+  also consumes the V2-named status translator even though the V1 client
+  normalizes into that same status vocabulary. Decide which error/status
+  contracts are truly shared, move only those to a provider-level owner, and
+  retain the versioned imports as identity aliases. Keep V1/V2 wire schemas
+  separate and guard neutral modules against new REST-v2 dependencies.
 - **A208 — Give Colab run-owned resource naming one authority:** put the
   deterministic runtime/session IDs and complete names beside the provider
   resource contract validators, use those builders in create/recovery/cleanup,
