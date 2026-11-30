@@ -6,9 +6,9 @@
   targets `main`, and is unmerged. Its latest architecture source batch is
   A214, which validates normalized Pod evidence through the active RunPod
   adapter so v1 and v2 network-volume shapes remain distinct. Local
-  verification passes (722 passed, 1 skipped); exact-head hosted checks are
-  pending. A213 (`2df9edb5`) separates catalog price evidence from REST v2 Pod
-  payload and response composition while retaining compatibility entry points;
+verification passes (722 passed, 1 skipped), and its source/documentation
+exact-head checks pass. A213 (`2df9edb5`) separates catalog price evidence
+from REST v2 Pod payload and response composition while retaining compatibility entry points;
   its source and documentation exact-head checks pass. A212 (`1e41e0f7`) moved
   shared image/completion evidence and
   normalized status translation out of the REST v2 module while preserving

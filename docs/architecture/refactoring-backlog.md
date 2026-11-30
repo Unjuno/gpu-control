@@ -57,7 +57,10 @@ acceptance.
   identity while v2 retains its `mounts.network` wire contract. Submit,
   ambiguous-create recovery, and status observation all pass through the
   active adapter's validator. Full Python suite 722 passed, 1 skipped; exact
-  head checks pending. See ADR 0098.
+  source `c56cfdd3` checks pass (CI `46457281083`, provider/Gateway
+  `46457280554`, Project bridge `46457280535`); documentation `deeecf77`
+  checks pass (CI `46457298351`, provider/Gateway `46457298488`, Project
+  bridge `46457298475`). See ADR 0098.
 - **A213 — Separate RunPod price evidence from REST v2 operations:** keep
   normalized catalog evidence in `runpod_pricing.py`; compose its validated
   cloud with v2 create/response contracts in `runpod_v2_pricing.py`. Preserve

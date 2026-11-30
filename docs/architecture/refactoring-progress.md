@@ -8,8 +8,12 @@ volume rejection regression pass.
 
 Validation: focused RunPod adapter and package-boundary tests pass; full Python
 suite 722 passed, 1 skipped; `git diff --check` passes. No provider,
-credential, budget, admission, deployment, or experiment changed. Exact-head
-checks are pending push. See ADR 0098.
+credential, budget, admission, deployment, or experiment changed. Source
+`c56cfdd3978d0c8a805b7c0085c4b3a2c96229e9` passes exact-head CI
+`46457281083`, provider/Gateway `46457280554`, and Project bridge `46457280535`.
+Documentation `deeecf77f1a8aa36e6ca70aa9f7f30f593bb95bb` passes CI
+`46457298351`, provider/Gateway `46457298488`, and Project bridge `46457298475`.
+See ADR 0098.
 
 # 2026-12-01 — A213: separate catalog price evidence from REST v2 operations
 
