@@ -435,6 +435,36 @@ def test_gateway_implementation_imports_are_acyclic() -> None:
     assert _find_import_cycle(graph) is None
 
 
+def test_gateway_worker_tick_delegates_submission_and_recovery_stages() -> None:
+    worker_path = GATEWAY_PACKAGE / "worker.py"
+    tree = ast.parse(worker_path.read_text(encoding="utf-8"), filename=str(worker_path))
+    worker_class = next(
+        node for node in tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "Worker"
+    )
+    tick = next(
+        node for node in worker_class.body
+        if isinstance(node, ast.FunctionDef) and node.name == "tick"
+    )
+    imported_owners = {
+        (node.module, alias.name)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    direct_stage_calls = {
+        node.func.id for node in ast.walk(tick)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+    }
+    assert ("worker_submission", "submit_queued_job") in imported_owners
+    assert ("worker_recovery", "recover_claimed_job") in imported_owners
+    assert {"submit_queued_job", "recover_claimed_job"} <= direct_stage_calls
+    assert not any(isinstance(node, ast.Try) for node in ast.walk(tick)), (
+        "Worker.tick must remain the scheduler/composition root; provider "
+        "submission and recovery handling belong to their lifecycle stages"
+    )
+
+
 def test_import_cycle_detector_reports_a_concrete_path() -> None:
     graph = {"a": {"b"}, "b": {"c"}, "c": {"a"}}
     assert _find_import_cycle(graph) == ["a", "b", "c", "a"]
