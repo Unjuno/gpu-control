@@ -23,6 +23,11 @@ JSON_OBJECT_CONTRACT_MODULES = {
     CORE_PACKAGE / "providers" / "runpod_v2.py",
     CORE_PACKAGE / "workload_contracts" / "orbitune_canary.py",
 }
+WORKLOAD_PAYLOAD_ROOTS = (
+    REPOSITORY_ROOT / "workloads",
+    REPOSITORY_ROOT / "sites" / "gpu-control-sites" / "modal" / "provider_runtime" / "workloads",
+)
+CONTROL_PLANE_IMPORT_ROOTS = {"gpu_control", "gpu_gateway", "gpu_control_sites"}
 
 
 def _imported_modules(path: Path) -> set[str]:
@@ -34,6 +39,20 @@ def _imported_modules(path: Path) -> set[str]:
         elif isinstance(node, ast.ImportFrom) and node.module:
             modules.add(node.module)
     return modules
+
+
+def _control_plane_imports(path: Path) -> set[str]:
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    modules = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules.update(alias.name.split(".", 1)[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            if node.module:
+                modules.add(node.module.split(".", 1)[0])
+            elif node.level:
+                modules.update(alias.name.split(".", 1)[0] for alias in node.names)
+    return modules & CONTROL_PLANE_IMPORT_ROOTS
 
 
 def _python_module_graph(package_root: Path, package_name: str) -> dict[str, set[str]]:
@@ -152,6 +171,31 @@ def test_reusable_core_does_not_depend_on_gateway_or_site_hosts() -> None:
 def test_reusable_core_implementation_imports_are_acyclic() -> None:
     graph = _python_module_graph(CORE_PACKAGE, "gpu_control")
     assert _find_import_cycle(graph) is None
+
+
+def test_workload_payloads_do_not_import_control_plane_packages() -> None:
+    violations = []
+    for root in WORKLOAD_PAYLOAD_ROOTS:
+        for path in sorted(root.rglob("*.py")):
+            for module in sorted(_control_plane_imports(path)):
+                violations.append(f"{path.relative_to(REPOSITORY_ROOT)} imports {module}")
+
+    assert violations == [], (
+        "Workload payloads must remain separate from trusted control-plane code:\n"
+        + "\n".join(violations)
+    )
+
+
+def test_workload_import_guard_detects_control_plane_imports(tmp_path: Path) -> None:
+    payload = tmp_path / "payload.py"
+    payload.write_text(
+        "import torch\nfrom orbitune.model import OrbituneGPT\n"
+        "from gpu_gateway.providers import run_experiment\n"
+        "from .gpu_control import policy\n",
+        encoding="utf-8",
+    )
+
+    assert _control_plane_imports(payload) == {"gpu_control", "gpu_gateway"}
 
 
 def test_gateway_backend_contracts_and_factory_keep_dependency_direction() -> None:
