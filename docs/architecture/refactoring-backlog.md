@@ -133,6 +133,10 @@ acceptance.
   `importlib.import_module`, aliased imports, and `__import__`, including the
   `name=` form. This is a source-architecture regression check, not a sandbox
   or a claim that arbitrary dynamic code can be statically understood.
+- **A178 — Follow one level of local aliases in workload import checks:**
+  implemented. The same guard now recognizes a simple assignment from an
+  imported loader or module alias before its call. It deliberately does not
+  attempt interprocedural or general Python data-flow analysis.
 - **A154 — Publish the generated result envelope schema:** implemented. The
   shared fixture now defines the full MCP output JSON Schema; the generator
   validates its version, status set, required fields and extension policy.

@@ -1,3 +1,19 @@
+# 2026-11-30 — A178: follow simple aliases in workload import checks
+
+Extended A177's AST check by one assignment level so simple aliases of
+`importlib`, `import_module`, and `builtins.__import__` do not hide a literal
+control-plane import. The synthetic fixture covers module, function, and
+builtin aliases. The analyzer stays local and syntactic; it does not attempt
+interprocedural or arbitrary data-flow analysis.
+
+Local validation: the package-boundary suite passes 18/18 and
+`git diff --check` passes. All nine exact-head checks pass: CI `46399325229`,
+provider/Gateway contracts `46399325207`, and Project bridge `46399325143`.
+No provider, credential, budget, admission, deployment, or experiment changed.
+
+Source commit `0f6617bf92fa7f55cc4bfe95d13c1bc398e7f515` is pushed to PR #72.
+No independent review is claimed for this batch.
+
 # 2026-11-30 — A177: detect literal dynamic imports across workload boundary
 
 A173's AST guard caught import statements but missed constant module names
