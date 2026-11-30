@@ -2,14 +2,21 @@
 
 ## Current source and release status — 2026-12-01
 
-- **Latest source candidate:** PR #72 is open at A224 source commit
-  `92847ac498a11f79d8528153f2657264abea4d63`. It moves experiment-tool
-  membership and provider lifecycle routing behind `experiment_tool_dispatch.js`;
-  MCP transport dispatch keeps authentication and tool-family routing. All 296
-  Sites Worker tests and architecture/contract checks pass; all nine
-  exact-head checks pass at this SHA. No runtime deployment or provider
-  experiment was performed. See [A224 progress](architecture/refactoring-progress.md)
-  and [ADR 0107](architecture/decisions/0107-sites-experiment-tool-dispatch.md).
+- **Latest source candidate:** PR #72 is open at A225 source commit
+  `3090049db12572c325472b78889b324a962a42ae`. It moves dynamic OAuth client
+  registration, registration limits, client/redirect validation, and OAuth
+  metadata into `mcp_oauth_client_registry.js`, separate from consent and token
+  exchange. All 296 Sites Worker tests and architecture/contract checks pass;
+  all nine exact-head checks pass at this SHA. No runtime deployment or
+  provider experiment was performed. See [A225 progress](architecture/refactoring-progress.md)
+  and [ADR 0108](architecture/decisions/0108-sites-mcp-oauth-client-registry.md).
+- A224 `92847ac4` moved experiment tool membership and provider lifecycle
+  selection into `experiment_tool_dispatch.js`, leaving MCP transport dispatch
+  responsible for authentication and tool-family routing. All 296 Sites Worker
+  tests and all nine exact-head checks pass. See [ADR 0107](architecture/decisions/0107-sites-experiment-tool-dispatch.md).
+- A223 `f32dbbf5` separated delegated status/cancel/artifact routing from
+  prepare/submit and gave Modal GPU active-lease writes a guarded owner. All 296
+  Sites Worker tests and all nine exact-head checks pass. See [ADR 0106](architecture/decisions/0106-sites-delegated-operation-routing.md).
 - A221 `bab6278b` centralized RunPod account lease orchestration. Its local
   suite passed (729 passed, 1 skipped, 5 subtests) and all exact-head checks
   passed: CI `46471352183`, Gateway `46471352164`, and Project bridge

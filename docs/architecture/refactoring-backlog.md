@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A225 — Separate Sites MCP OAuth client registration:** give public client
+  metadata validation, redirect/client identity rules, registration quotas,
+  persistence, and discovery metadata one owner apart from authorization and
+  token operations. Completed at `3090049d`; 296 Sites tests and all nine
+  exact-head checks pass. See ADR 0108.
+
 - **A224 — Give Sites experiment routing a feature boundary:** move experiment
   tool membership and provider lifecycle selection out of MCP transport
   composition while keeping authenticated source-token creation at one owner.

@@ -10,12 +10,12 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-01):** at PR #72 A224 source
-`92847ac498a11f79d8528153f2657264abea4d63`, the reusable Python core graph
+**Runtime graph snapshot (2026-12-01):** at PR #72 A225 source
+`3090049db12572c325472b78889b324a962a42ae`, the reusable Python core graph
 contains 53 implementation modules and 203 explicit runtime import edges; the
 Gateway graph contains 46 modules and 128 edges; and the Sites Worker graph
-contains 108 modules and 402 edges. All three graphs are acyclic under their
-respective static guards, and all 108 Worker modules are reachable from
+contains 109 modules and 406 edges. All three graphs are acyclic under their
+respective static guards, and all 109 Worker modules are reachable from
 `worker/index.js`. The Gateway graph separates `Worker.tick()` lifecycle stages,
 provider-evidence collection, RunPod account lease orchestration, and artifact
 lifecycle; see [ADR 0102](decisions/0102-gateway-worker-lifecycle-stages.md),
@@ -23,8 +23,9 @@ lifecycle; see [ADR 0102](decisions/0102-gateway-worker-lifecycle-stages.md),
 and [ADR 0105](decisions/0105-gateway-worker-artifact-lifecycle.md). The Sites
 Worker separates experiment tool dispatch from transport composition and
 delegated prepare/submit from status/cancel/artifact routing, and owns Modal GPU
-active-lease transitions in one module; see [ADR 0106](decisions/0106-sites-delegated-operation-routing.md)
-and [ADR 0107](decisions/0107-sites-experiment-tool-dispatch.md). The
+active-lease transitions in one module; and separates public OAuth client
+registration from authorization and token operations. See [ADR 0106](decisions/0106-sites-delegated-operation-routing.md),
+[ADR 0107](decisions/0107-sites-experiment-tool-dispatch.md), and [ADR 0108](decisions/0108-sites-mcp-oauth-client-registry.md). The
 preceding A218 graph snapshot at source
 `134150b4ed2a5e7c69a13dfad183ea07e2c6430b` had the same core and Worker counts,
 while Gateway contained 41 modules and 103 edges. The Python measurements use

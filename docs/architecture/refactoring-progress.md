@@ -8623,3 +8623,18 @@ contract checks pass; Worker graph is acyclic across 108 modules and 402 edges;
 `git diff --check` passes. Source `92847ac498a11f79d8528153f2657264abea4d63`
 is pushed to PR #72; all nine exact-head checks pass. No provider, credential,
 budget, admission, deployment, or experiment changed. See ADR 0107.
+# 2026-12-01 — A225: separate Sites MCP OAuth client registration
+
+Moved public OAuth client registration, per-IP/global registration quotas,
+client ID and redirect URI validation, and OAuth discovery metadata from
+`mcp_oauth.js` into `mcp_oauth_client_registry.js`. Consent, GitHub identity,
+PKCE authorization-code exchange, refresh-token rotation, revocation, and
+bearer authentication remain in the authorization/token protocol module.
+Migrated route and test imports to the new owner and added a guard preventing
+the protocol module from mutating the client registry or its quota ledger.
+
+Validation: all 296 Sites Worker tests pass; architecture and generated
+contract checks pass; Worker graph is acyclic across 109 modules and 406 edges;
+`git diff --check` passes. Source `3090049db12572c325472b78889b324a962a42ae`
+is pushed to PR #72; all nine exact-head checks pass. No provider, credential,
+budget, admission, deployment, or experiment changed. See ADR 0108.
