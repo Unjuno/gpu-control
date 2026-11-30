@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A148 — Validate delegated experiment response envelopes:** implemented
+  at `0238b76`. The authenticated adapter client now fails closed on malformed
+  `experiment_*` success envelopes before MCP normalization. RunPod relay and
+  training responses retain their distinct domain contracts. Sites tests,
+  architecture checks, exact-head CI, and read-only Security Review pass; this
+  is partial A10 work, while cross-runtime schema conformance remains open.
 - **A147 — Refresh the measured architecture map:** documented from current
   source at `5f75f0e`. Python core, Gateway and Sites Worker graph counts are
   refreshed; the map now includes A146's fifth Gateway contract suite and
