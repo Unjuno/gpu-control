@@ -99,6 +99,21 @@ def test_submit_claims_once_and_returns_stable_queued_contract():
     assert worker.calls == [(OWNER, ARGUMENTS)]
 
 
+@pytest.mark.parametrize("tool", ["experiment_status", "experiment_cancel"])
+def test_observe_projects_internal_claim_to_public_queued_state(tool):
+    store = Store({RUN["id"]: {
+        "state": "claimed", "claimed_at": NOW, "provider": "modal_gpu",
+        "plan_fingerprint": RUN["fingerprint"],
+        "owner_binding_sha256": submission_owner_binding(OWNER),
+    }})
+    lifecycle, _store, _worker, _service, _volume = make_lifecycle(store=store)
+
+    response = lifecycle.observe(OWNER, tool, {**ARGUMENTS, "provider_handle": HANDLE})
+
+    assert response["machine_state"]["state"] == "queued"
+    assert store[RUN["id"]]["state"] == "claimed"
+
+
 def test_submit_recovers_same_claim_without_spawning_twice():
     response = {"status": "accepted"}
     store = Store({RUN["id"]: {
