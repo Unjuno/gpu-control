@@ -80,6 +80,7 @@ jobs:
           gateway/tests/test_experiment_api_lifecycle.py
           gateway/tests/test_experiment_api_provider_cleanup.py
           gateway/tests/test_test_module_contracts.py
+          gateway/tests/test_configuration_ownership.py
 
   gateway-postgres-contracts:
     runs-on: ubuntu-24.04

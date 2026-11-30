@@ -78,6 +78,11 @@ acceptance.
   provider credentials, RunPod relay use, and run-scoped sandbox inputs. The
   repeated Kaggle-token read is documented as separate readiness and
   subprocess-projection responsibilities; account Secret state is not inferred.
+- **A102 — Give the Legacy Gateway workload source one owner:** implemented.
+  `WorkloadRegistrySource` captures operator JSON/file configuration once, and
+  worker readiness passes that same snapshot to registry loading. The public
+  no-argument `load_workloads()` call remains compatible. An AST contract
+  prevents direct reads of these settings in other Gateway modules.
 - **A96 — Keep the architecture map aligned with CI coverage:** implemented.
   The Gateway CI ownership row now includes provider-runtime, in-process API,
   and PostgreSQL integration jobs; the documented runtime graph snapshot

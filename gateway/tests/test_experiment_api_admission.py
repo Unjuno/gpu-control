@@ -95,7 +95,8 @@ def test_worker_rejects_paid_candidate_without_run_specific_permit_before_intent
     browser = Principal(system.owner.owner, system.owner.scopes, browser=True)
     system.service.approve(browser, run_id, run["fingerprint"])
     assert system.service.submit(system.owner, run_id)["state"] == "queued"
-    monkeypatch.setattr("gpu_gateway.worker.load_workloads", lambda: system.service.workloads)
+    monkeypatch.setattr("gpu_gateway.worker.load_workloads",
+                        lambda _source=None: system.service.workloads)
 
     class Backend:
         started = 0
@@ -201,7 +202,7 @@ def test_worker_rechecks_bound_gpu_evidence_immediately_before_backend_start(sys
     _write_bound_gpu_candidate(system, changed, private_pem, key_id, version=2,
                                observed_at=int(system.clock()), expires_at=expires_at)
     monkeypatch.setattr("gpu_gateway.worker.load_workloads",
-                        lambda: system.service.workloads)
+                        lambda _source=None: system.service.workloads)
 
     class Backend:
         started = 0

@@ -127,7 +127,7 @@ def test_worker_signs_both_free_provider_snapshots_without_submitting(tmp_path, 
     settings.validate()
     store = Store(f"sqlite:///{tmp_path / 'collector.db'}")
     store.initialize()
-    monkeypatch.setattr(worker_module, "load_workloads", lambda: {
+    monkeypatch.setattr(worker_module, "load_workloads", lambda _source=None: {
         "train": _workload("kaggle", "owner/orbitune"),
         "eval": _workload("huggingface_space", "owner/eval", runtime=30,
                           cancellation=False),

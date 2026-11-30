@@ -146,7 +146,8 @@ def test_free_candidate_backend_success_requires_bound_receipt_and_confirmed_cle
     browser = Principal(system.owner.owner, system.owner.scopes, browser=True)
     system.service.approve(browser, run_id, prepared["machine_state"]["plan_fingerprint"])
     assert system.service.submit(system.owner, run_id)["state"] == "queued"
-    monkeypatch.setattr("gpu_gateway.worker.load_workloads", lambda: system.service.workloads)
+    monkeypatch.setattr("gpu_gateway.worker.load_workloads",
+                        lambda _source=None: system.service.workloads)
     assert Worker(system.store, system.service.settings, {"modal": backend},
                   system.clock, registry=system.service.registry).tick()
     system.clock.advance(2)

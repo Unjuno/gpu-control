@@ -3,7 +3,6 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import os
 import re
 import secrets
 import time
@@ -18,7 +17,7 @@ from .artifacts import (ArtifactStore, MAX_ARTIFACTS_PER_RUN,
                         MAX_RUN_ARTIFACT_BYTES, inspect_artifact_storage)
 from .backend_contracts import Backend, Observation, ProviderAccountLeaseRequest
 from .backend_factory import build_backends
-from .config import Settings, load_workloads
+from .config import Settings, load_workloads, workload_registry_source
 from .registry import (candidate_plan_authorization_kind, default_registry,
                        supports_candidate_execution)
 from .service import TERMINAL, digest
@@ -205,12 +204,11 @@ class Worker:
 
     @staticmethod
     def _current_local_registry_status(plan: PlanV2) -> tuple[bool, str | None]:
-        configured = bool(os.environ.get("GATEWAY_WORKLOADS_JSON") or
-                          os.environ.get("GATEWAY_WORKLOADS_FILE"))
-        if not configured:
+        source = workload_registry_source()
+        if not source.configured:
             return False, "local_workload_registry_unavailable"
         try:
-            current_workloads = load_workloads()
+            current_workloads = load_workloads(source)
         except (OSError, InvalidSchema, ValueError, TypeError, RecursionError):
             return False, "local_workload_registry_unavailable"
         if not matches_registered_local_workload(plan, current_workloads):

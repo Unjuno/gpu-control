@@ -114,7 +114,8 @@ def test_worker_collects_only_when_enabled_and_never_from_supervisor(tmp_path, m
     settings.validate()
     store = Store(f"sqlite:///{tmp_path / 'collector.db'}")
     store.initialize()
-    monkeypatch.setattr(worker_module, "load_workloads", lambda: {"registered": _workload()})
+    monkeypatch.setattr(worker_module, "load_workloads",
+                        lambda _source=None: {"registered": _workload()})
     monkeypatch.setattr(worker_module, "runpod_evidence_client", lambda _key: FakeClient())
 
     worker = Worker(store, settings, {}, clock=lambda: 1_800_000_001, registry={})

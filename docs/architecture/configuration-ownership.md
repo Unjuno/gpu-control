@@ -81,11 +81,12 @@ projected into a bounded workload environment by the execution path.
   those with their Python owner/parser, defaults, and whether values are
   secrets or per-run data. Audit cross-module reads before claiming one owner.
 - **Legacy Gateway:** `Settings.from_env()` in `gateway/gpu_gateway/config.py`
-  is the main configuration parser. `load_workloads()` and the worker's
-  registry readiness check also read `GATEWAY_WORKLOADS_JSON` and
-  `GATEWAY_WORKLOADS_FILE`; assess whether this is duplicate interpretation.
-  This service is not the Sites runtime, and its retirement remains an open
-  external-consumer decision.
+  is the main configuration parser. The workload source is owned by
+  `WorkloadRegistrySource`/`workload_registry_source()` in the same module; the
+  worker consumes one captured source for readiness and exact registry match.
+  An AST contract requires the two workload-registry environment reads to stay
+  in `config.py`. This service is not the Sites runtime, and its retirement
+  remains an open external-consumer decision.
 - **Local CLI and workload processes:** classify `GITHUB_TOKEN`, local policy
   file paths, and the constrained per-run `GPU_CONTROL_*` workload variables
   separately from hosted deployment secrets.

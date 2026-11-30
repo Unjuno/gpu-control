@@ -83,6 +83,26 @@ validators, and consumers; no credential values or Modal account state were
 read. No runtime behavior changed. A11 remains open for the complete Modal,
 Gateway, CLI, deployment-manifest, and environment-projection inventory.
 
+# 2026-11-30 — A102: give the Gateway workload registry one source snapshot
+
+**Finding:** `config.load_workloads()` interpreted the inline JSON/file
+settings while `worker._current_local_registry_status()` independently checked
+whether either setting was configured. The worker then reread the environment
+to load the registry, leaving availability and contents on separate reads.
+
+**Change:** added immutable `WorkloadRegistrySource` with one environment
+resolver and one loader. The worker uses one captured source for both its
+configured check and exact current-registry comparison. The existing
+no-argument `load_workloads()` call and inline-JSON-over-file precedence remain
+unchanged. Added parser and AST ownership coverage and retained the Gateway CI
+contract boundary.
+
+**Validation:** focused Gateway configuration/local-admission tests pass (25
+cases), and the Gateway API/ownership contract selection passes (29 cases). The
+previous PR head `c66a4a5` passed all nine checks before A102. No external
+provider, credential, deployment, cloud-database, or paid-compute operations
+occurred. Other Gateway, Modal, CLI, and deployment settings remain in A11.
+
 # 2026-11-30 — A97: give named Sites Worker settings one ownership map
 
 **Finding:** configuration ownership checks had accumulated as separate

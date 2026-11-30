@@ -582,11 +582,36 @@ class Settings:
         return value
 
 
-def load_workloads() -> dict[str, Workload]:
+@dataclass(frozen=True)
+class WorkloadRegistrySource:
+    """One immutable snapshot of the operator-selected workload registry source."""
+
+    inline_json: str | None
+    file_path: str | None
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.inline_json or self.file_path)
+
+    def load(self) -> dict[str, Workload]:
+        data = (json.loads(self.inline_json) if self.inline_json else
+                json.loads(Path(self.file_path).read_text()) if self.file_path else
+                {"demo": {"provider": "demo"}})
+        if not isinstance(data, dict) or len(data) > 100:
+            raise ValueError("workload registry must be an object with at most 100 entries")
+        return {name: Workload.model_validate(value) for name, value in data.items()}
+
+
+def workload_registry_source(environ=None) -> WorkloadRegistrySource:
+    """Resolve the operator-owned registry source once for a readiness check."""
+    environ = os.environ if environ is None else environ
+    return WorkloadRegistrySource(
+        inline_json=environ.get("GATEWAY_WORKLOADS_JSON"),
+        file_path=environ.get("GATEWAY_WORKLOADS_FILE"),
+    )
+
+
+def load_workloads(source: WorkloadRegistrySource | None = None) -> dict[str, Workload]:
     """Load only operator-controlled configuration. No URL/file inputs from tools."""
-    raw = os.environ.get("GATEWAY_WORKLOADS_JSON")
-    path = os.environ.get("GATEWAY_WORKLOADS_FILE")
-    data = json.loads(raw) if raw else json.loads(Path(path).read_text()) if path else {"demo": {"provider": "demo"}}
-    if not isinstance(data, dict) or len(data) > 100:
-        raise ValueError("workload registry must be an object with at most 100 entries")
-    return {name: Workload.model_validate(value) for name, value in data.items()}
+    source = workload_registry_source() if source is None else source
+    return source.load()
