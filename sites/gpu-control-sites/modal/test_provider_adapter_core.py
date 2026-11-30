@@ -71,13 +71,15 @@ def test_modal_result_envelope_uses_shared_contract_and_rejects_unknown_status()
     from mcp_result_contract import MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES
 
     contract = json.loads((Path(__file__).parent / "contracts" / "mcp-result-envelope.json").read_text(encoding="utf-8"))
-    for status in contract["statuses"]:
+    statuses = contract["properties"]["status"]["enum"]
+    schema_version = contract["properties"]["schema_version"]["const"]
+    for status in statuses:
         result = _envelope(status=status, summary="ok", state={}, next_actions=[])
-        assert result["schema_version"] == contract["schema_version"]
+        assert result["schema_version"] == schema_version
         assert result["status"] == status
-        assert set(contract["required_fields"]).issubset(result)
-    assert MCP_RESULT_SCHEMA_VERSION == contract["schema_version"]
-    assert list(MCP_RESULT_STATUSES) == contract["statuses"]
+        assert set(contract["required"]).issubset(result)
+    assert MCP_RESULT_SCHEMA_VERSION == schema_version
+    assert list(MCP_RESULT_STATUSES) == statuses
     with pytest.raises(AdapterError, match="invalid_result_status"):
         _envelope(status="future", summary="bad", state={}, next_actions=[])
 

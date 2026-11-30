@@ -1,3 +1,14 @@
+# 2026-11-30 — A156: make JSON Schema the only envelope definition
+
+Removed duplicated top-level version, status, required-field and
+additional-properties metadata from the A152 fixture. The fixture is now the
+JSON Schema itself; the generator derives runtime constants and generated
+schema directly from that one object. Worker and Modal tests consume the schema
+fields rather than mirrored metadata. Sites tests pass 273/273, Modal core
+tests pass 17/17, the 94-module graph is acyclic, and build/artifact validation
+pass. Exact-head CI is pending; typed lifecycle and provider-specific plan
+contracts remain open A10 work.
+
 # 2026-11-30 — A155: share provider-prepare conformance cases
 
 Added `contracts/provider-adapter-prepare-cases.json` and run the same

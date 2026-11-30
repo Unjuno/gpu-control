@@ -52,6 +52,10 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A156 — Make JSON Schema the only result-envelope definition:** implemented.
+  The MCP result fixture is the JSON Schema itself. The generator derives
+  Worker/Python version and status bindings plus the published output schema
+  from this single document, with tests reading those same fields.
 - **A155 — Share provider-prepare conformance cases:** implemented a single
   JSON test-vector set for Worker and Modal Python's duplicate Kaggle/Hugging
   Face prepare validators. Both runtime checks remain independent; the vectors

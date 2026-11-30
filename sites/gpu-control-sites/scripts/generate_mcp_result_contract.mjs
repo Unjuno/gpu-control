@@ -4,25 +4,24 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const contractPath = `${root}/modal/contracts/mcp-result-envelope.json`;
 const contract = JSON.parse(readFileSync(contractPath, "utf8"));
-if (!Number.isSafeInteger(contract.schema_version) || contract.schema_version < 1 ||
-    !Array.isArray(contract.statuses) || contract.statuses.length === 0 ||
-    !contract.statuses.every((status) => typeof status === "string" && /^[a-z][a-z_]*$/.test(status)) ||
-    new Set(contract.statuses).size !== contract.statuses.length ||
-    !Array.isArray(contract.required_fields) || contract.additional_properties !== true ||
-    contract.output_schema?.properties?.schema_version?.const !== contract.schema_version ||
-    JSON.stringify(contract.output_schema?.properties?.status?.enum) !== JSON.stringify(contract.statuses) ||
-    JSON.stringify(contract.output_schema?.required) !== JSON.stringify(contract.required_fields) ||
-    contract.output_schema?.additionalProperties !== contract.additional_properties) {
+const schemaVersion = contract.properties?.schema_version?.const;
+const statuses = contract.properties?.status?.enum;
+const requiredFields = contract.required;
+if (contract.type !== "object" || !Number.isSafeInteger(schemaVersion) || schemaVersion < 1 ||
+    !Array.isArray(statuses) || statuses.length === 0 ||
+    !statuses.every((status) => typeof status === "string" && /^[a-z][a-z_]*$/.test(status)) ||
+    new Set(statuses).size !== statuses.length ||
+    !Array.isArray(requiredFields) || contract.additionalProperties !== true) {
   throw new Error("MCP result envelope contract is malformed");
 }
 
 const js = `// Generated from modal/contracts/mcp-result-envelope.json by scripts/generate_mcp_result_contract.mjs.\n` +
-  `export const MCP_RESULT_SCHEMA_VERSION = ${contract.schema_version};\n` +
-  `export const MCP_RESULT_STATUSES = Object.freeze(${JSON.stringify(contract.statuses)});\n` +
-  `export const MCP_RESULT_OUTPUT_SCHEMA = Object.freeze(${JSON.stringify(contract.output_schema)});\n`;
+  `export const MCP_RESULT_SCHEMA_VERSION = ${schemaVersion};\n` +
+  `export const MCP_RESULT_STATUSES = Object.freeze(${JSON.stringify(statuses)});\n` +
+  `export const MCP_RESULT_OUTPUT_SCHEMA = Object.freeze(${JSON.stringify(contract)});\n`;
 const py = `# Generated from contracts/mcp-result-envelope.json by scripts/generate_mcp_result_contract.mjs.\n` +
-  `MCP_RESULT_SCHEMA_VERSION = ${contract.schema_version}\n` +
-  `MCP_RESULT_STATUSES = tuple(${JSON.stringify(contract.statuses)})\n`;
+  `MCP_RESULT_SCHEMA_VERSION = ${schemaVersion}\n` +
+  `MCP_RESULT_STATUSES = tuple(${JSON.stringify(statuses)})\n`;
 
 const outputs = [
   [`${root}/worker/mcp_result_contract.js`, js],
