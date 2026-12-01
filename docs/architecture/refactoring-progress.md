@@ -1,3 +1,18 @@
+# 2026-12-02 — A341: lock failed-run cleanup-pending projection
+
+The existing source regression covered a succeeded Modal terminal result with
+unconfirmed cleanup, while the live incident also contains failed runs. Added a
+failed `TRAINING_RUNTIME_LIMIT` case with GPU/checkpoint metadata. It asserts
+that `training_status` persists the terminal observation, projects
+`cleanup_pending / failed / unknown`, and keeps the failure code and checkpoint
+hidden. It then verifies the owner-scoped list exposes the same persisted
+projection. The focused training-tools suite passes (13 tests); the complete
+Sites suite passes (307 tests), including the Worker architecture guard across
+103 modules. `git diff --check` passes. This tests candidate source only; it
+does not correct the deployed stale list, prove Modal cleanup, or perform any
+provider resource operation. No admission, budget, credential, deployment, or
+experiment state changed.
+
 # 2026-12-02 — A340: refresh Modal training state and cleanup evidence
 
 Using the connected owner-authenticated GPU Control MCP, refreshed the

@@ -339,6 +339,43 @@ test("terminal provider execution with unconfirmed cleanup stays pending and can
   } finally { db.close(); }
 });
 
+test("failed terminal provider observations remain cleanup-pending in list and exact status", async () => {
+  const runId = "7".repeat(32);
+  const fingerprint = "6".repeat(64);
+  const { sqlite: db, DB } = createTrainingPlanFixture({ runId, fingerprint,
+    plan: { execution_kind: "map_training" }, expiresAt: Math.floor(Date.now() / 1000) + 300 });
+  try {
+    const result = { state: "failed", cleanup_state: "unknown", failure_code: "TRAINING_RUNTIME_LIMIT",
+      gpu_used: true, steps: 124,
+      checkpoint: { filename: "step-000000124-7f58565f.pt", size_bytes: 2048, sha256: "e".repeat(64) } };
+    const status = await handleTrainingTool("training_status", { run_id: runId }, {
+      env: { DB }, owner: "owner", isConfigured: () => true,
+      delegate: async () => result,
+    });
+    assert.equal(status.machine_state.state, "cleanup_pending");
+    assert.equal(status.machine_state.execution_state, "failed");
+    assert.equal(status.machine_state.cleanup_state, "unknown");
+    assert.equal(status.blocking_reason, "CLEANUP_UNCONFIRMED");
+    assert.deepEqual(status.next_allowed_actions, ["training_status"]);
+    assert.equal(Object.hasOwn(status.machine_state, "failure_code"), false);
+    assert.equal(Object.hasOwn(status.machine_state, "checkpoint"), false);
+
+    const stored = db.prepare("SELECT provider_result_json,provider_observation_json,cleanup_confirmed_at FROM training_plans WHERE id=?")
+      .get(runId);
+    assert.equal(stored.provider_result_json, null);
+    assert.equal(stored.cleanup_confirmed_at, null);
+    assert.deepEqual(JSON.parse(stored.provider_observation_json), { ...result,
+      execution_kind: "map_training", cleanup_state: "unknown" });
+
+    const list = await listTrainingSources(DB, "owner", {});
+    const listed = list.machine_state.runs.find((run) => run.run_id === runId);
+    assert.equal(listed.state, "cleanup_pending");
+    assert.equal(listed.execution_state, "failed");
+    assert.equal(listed.cleanup_state, "unknown");
+    assert.equal(Object.hasOwn(listed, "checkpoint"), false);
+  } finally { db.close(); }
+});
+
 test("MAP terminal status persists the adapter cleanup_state and native checkpoint result", async () => {
   const runId = "a".repeat(32);
   const fingerprint = "b".repeat(64);

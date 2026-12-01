@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A341 — Lock failed-run cleanup-pending projection (complete, source test):** reproduce a failed terminal Modal observation with unknown cleanup; require exact status and owner run list to agree on `cleanup_pending` and keep failure/checkpoint details hidden until cleanup is confirmed. See the 2026-12-02 progress entry.
+
 - **A339 — Share the canonical RunPod result-test plan (complete, test-only):** replace identical plan constructors in result-capture and result-finalization tests with one typed fixture builder. Keep scenario-specific lifecycle and artifact assertions local to each test module; no runtime contract changes. See the 2026-12-02 progress entry.
 
 - **A338 — Re-run full candidate verification after the release-evidence refresh (complete, local):** run the complete Sites and Python suites, generated-contract/artifact validation, Worker/Modal artifact build, and append-only D1 migration checks at the current PR head. Keep hosted security proof, Modal resource cleanup, independent review, and deployment acceptance as separate open gates. See the 2026-12-02 progress entry.
