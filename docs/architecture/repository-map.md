@@ -16,11 +16,11 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-02):** at PR #81 product-code source `b540a45b`,
+**Runtime graph snapshot (2026-12-02):** at PR #81 product-code source `e38fcc6e`,
 the reusable Python core graph contains 55 implementation modules
 and 216 explicit runtime import edges; the Gateway graph contains 69 modules
 and 195 edges; and the Sites Worker graph at PR #72 base `eac60eaa` contains
-110 modules and 409 edges. At the same PR #81 product-code source `b540a45b`,
+110 modules and 409 edges. At the same PR #81 product-code source `e38fcc6e`,
 the Colab-retirement Sites Worker has 104 reachable
 runtime modules and 384 static import edges, and is acyclic
 under the Worker graph guard. Relative to the PR #72 base, it removes 14

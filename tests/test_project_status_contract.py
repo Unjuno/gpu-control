@@ -33,7 +33,7 @@ def test_project_status_verification_links_live_pr_checks_without_snapshotting_t
     section = document.split("## Verification", 1)[1].split("\n## ", 1)[0]
 
     assert "Current PR checks and review state" in section
-    assert "does not copy their mutable results" in section
+    assert "GitHub is authoritative" in section
     assert "https://github.com/Unjuno/gpu-control/pull/81" in section
     assert "https://github.com/Unjuno/gpu-control/pull/72" in section
     assert not re.search(r"\b(?:[0-9a-f]{40}|\d{10,})\b", section)
