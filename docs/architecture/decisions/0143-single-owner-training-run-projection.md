@@ -6,7 +6,9 @@ Accepted for A262. Offline Sites validation, independent read-only review, and
 exact-head CI pass. A263 consolidates the terminal-state set under this same
 authority; its offline validation and independent read-only review pass, with
 exact-head CI also passing at `c88414bd` (Actions runs `46554705122`,
-`46554705196`, `46554704944`).
+`46554705196`, `46554704944`). A264 extends the shared owner to persisted
+dispatch/cancellation/expiry fallbacks and is independently reviewed; its
+exact-head CI is pending.
 
 ## Context
 
@@ -30,9 +32,13 @@ for rows with a dispatch claim but no provider observation.
 
 - Both interfaces derive provider state from the same validation and precedence
   rules.
+- The projection owns the fallback ordering for persisted cancellation,
+  dispatch rejection, dispatch claim, expiry, and prepared state as well as
+  provider observations/results.
 - Terminal observations remain `cleanup_pending` until cleanup is persisted;
   results are exposed only after confirmed cleanup.
 - No D1 schema, external tool schema, provider call, migration, or live run is
   changed by this refactor.
 - Tests compare the list and exact status projection through dispatching,
-  running, cleanup-pending, and cleanup-confirmed failure states.
+  running, cleanup-pending, cleanup-confirmed failure, and persisted admission
+  rejection states.

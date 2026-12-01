@@ -6,14 +6,17 @@ export function isTerminalTrainingState(value) {
 }
 
 /** Project persisted provider evidence into one owner-visible training state. */
-export function projectTrainingRun(row) {
+export function projectTrainingRun(row, now) {
   const providerResult = readProviderResult(row.provider_result_json);
   const observation = readProviderObservation(row.provider_observation_json);
   const terminalObservation = observation && isTerminalTrainingState(observation.state);
   const cleanupConfirmed = row.cleanup_confirmed_at !== null && row.cleanup_confirmed_at !== undefined;
   const state = providerResult && cleanupConfirmed ? providerResult.state
     : terminalObservation ? "cleanup_pending"
-    : observation?.state || null;
+    : observation?.state || (row.cancelled_at !== null && row.cancelled_at !== undefined ? "cancelled"
+      : row.dispatch_rejection ? "blocked"
+      : row.dispatch_claimed_at !== null && row.dispatch_claimed_at !== undefined ? "dispatching"
+      : row.expires_at <= now ? "expired" : "prepared");
   const cleanupState = row.dispatch_claimed_at === null || row.dispatch_claimed_at === undefined ? "not_required"
     : cleanupConfirmed ? "confirmed"
     : observation?.cleanup_state || "unknown";

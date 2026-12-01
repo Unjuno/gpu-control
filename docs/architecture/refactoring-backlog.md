@@ -63,6 +63,12 @@ acceptance.
   persisted-result validation, observation transitions, and owner-visible
   projection. Avoid a mutable exported set or second vocabulary in
   `training_plan_state`. See ADR 0143.
+- **A264 — Project persisted dispatch rejection into the owner run list (source, local validation, and independent review complete; exact-head CI pending):**
+  make the shared projection include cancellation, rejection, dispatch, and
+  expiry fallbacks, then supply the persisted rejection to the list query. This
+  fixes the concrete case where `training_status` said `blocked` while
+  `training_list` showed `dispatching`. Cover the state and reason in the
+  migrated-D1 parity test. See ADR 0143.
 
 - **A261 — Remove retired Colab instructions from the operator Skill (completed):**
   update the discoverable Skill and reference so agents do not offer retired

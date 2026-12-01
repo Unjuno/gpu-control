@@ -162,16 +162,20 @@ export async function listTrainingSources(db, owner, env = {}) {
     FROM training_registrations WHERE owner_id = ?
     ORDER BY created_at DESC, id DESC LIMIT 50`).bind(owner).all();
   const { results: storedRuns } = await db.prepare(`SELECT p.id AS run_id, r.repository, r.source_sha AS "commit",
-      p.dispatch_claimed_at, p.cleanup_confirmed_at, p.provider_result_json, p.provider_observation_json
+      p.dispatch_claimed_at, p.cancelled_at, p.expires_at, p.dispatch_rejection,
+      p.cleanup_confirmed_at, p.provider_result_json, p.provider_observation_json
     FROM training_plans p JOIN training_registrations r
       ON p.registration_id=r.id AND p.owner_id=r.owner_id
     WHERE p.owner_id=? AND p.dispatch_claimed_at IS NOT NULL
     ORDER BY p.dispatch_claimed_at DESC, p.id DESC LIMIT 50`).bind(owner).all();
+  const now = Math.floor(Date.now() / 1000);
   const runs = storedRuns.map((row) => {
-    const outcome = projectTrainingRun(row);
-    const { provider_result_json, provider_observation_json, cleanup_confirmed_at, ...run } = row;
-    return { ...run, state: outcome.state || "dispatching", cleanup_state: outcome.cleanup_state,
-      ...(outcome.execution_state ? { execution_state: outcome.execution_state } : {}) };
+    const outcome = projectTrainingRun(row, now);
+    const { cancelled_at, expires_at, dispatch_rejection, provider_result_json,
+      provider_observation_json, cleanup_confirmed_at, ...run } = row;
+    return { ...run, state: outcome.state, cleanup_state: outcome.cleanup_state,
+      ...(outcome.execution_state ? { execution_state: outcome.execution_state } : {}),
+      ...(outcome.state === "blocked" && dispatch_rejection ? { reason: dispatch_rejection } : {}) };
   });
   const { results: specs } = await db.prepare(`SELECT id AS execution_spec_id, registration_id, spec_json, created_at
     FROM training_execution_specs WHERE owner_id=?

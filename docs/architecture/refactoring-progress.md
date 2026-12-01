@@ -35,6 +35,27 @@ Exact-head CI passes at source commit `c88414bd`
 No provider calls, credentials, budgets, admission, deployments, migrations,
 or experiment state changed. See ADR 0143.
 
+# 2026-12-01 — A264: keep persisted dispatch rejections consistent in list/status
+
+The first parity test prompted an audit of every owner-status fallback. That
+found a concrete mismatch: `training_submit` persists an admission or
+authorization rejection in `dispatch_rejection`; `training_status` returned
+`blocked`, while `training_list` treated the same claimed row with no provider
+observation as `dispatching`. Extended the shared projection to own the full
+fallback order (provider evidence, cancellation, rejection, dispatch,
+expiration, prepared), and selected the persisted cancellation/expiry/rejection
+columns in the owner-filtered list query. The list now includes the bounded
+rejection reason for a blocked row.
+
+Validation: focused training tests pass (12); full Sites suite passes (266);
+Worker graph is acyclic across 98 runtime modules; D1 forward-migration
+validation, build, artifact validation, and `git diff --check` pass.
+Independent read-only review found no blocking issues and verified the prior
+status precedence, owner filter, and response redaction. Exact-head CI is
+pending. No provider calls or live-run reads, credentials,
+budgets, admission, deployments, migrations, or experiment state changed. See
+ADR 0143.
+
 # 2026-12-01 — A261: retire Colab from the operator Skill
 
 Removed active Colab setup and execution instructions from the GPU Control

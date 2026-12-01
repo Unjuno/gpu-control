@@ -18,13 +18,11 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       cleanup_confirmed_at, provider_result_json, provider_observation_json
     FROM training_plans WHERE owner_id=? AND id=?`).bind(owner, runId).first();
   if (!row) throw new Error("RUN_NOT_FOUND");
-  const outcome = projectTrainingRun(row);
+  const outcome = projectTrainingRun(row, now);
   const providerResult = outcome.provider_result;
   const observation = outcome.observation;
   const authorization = await getTrainingAuthorization(db, owner, runId, row.fingerprint);
-  const state = outcome.state || (row.cancelled_at !== null ? "cancelled"
-    : row.dispatch_rejection ? "blocked"
-    : row.dispatch_claimed_at !== null ? "dispatching" : row.expires_at <= now ? "expired" : "prepared");
+  const state = outcome.state;
   const authorized = state === "prepared" && authorization?.authorized_at !== null &&
     authorization?.authorized_at !== undefined && authorization?.expires_at > now &&
     authorization?.consumed_at === null;

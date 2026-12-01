@@ -91,6 +91,24 @@ test("training list and exact status share the persisted run-state projection", 
   } finally { db.close(); }
 });
 
+test("a persisted admission rejection is blocked in both training list and status", async () => {
+  const runId = "e".repeat(32);
+  const fingerprint = "f".repeat(64);
+  const { sqlite: db, DB } = createTrainingPlanFixture({ runId, fingerprint,
+    plan: { execution_kind: "map_training" }, expiresAt: Math.floor(Date.now() / 1000) + 600 });
+  try {
+    db.prepare("UPDATE training_plans SET dispatch_rejection=? WHERE id=?")
+      .run("TRAINING_ADMISSION_DISABLED", runId);
+    const list = await listTrainingSources(DB, "owner", {});
+    const status = await trainingPlanState({ DB }, "owner", runId);
+    const listedRun = list.machine_state.runs.find((run) => run.run_id === runId);
+    assert.equal(listedRun.state, "blocked");
+    assert.equal(listedRun.reason, "TRAINING_ADMISSION_DISABLED");
+    assert.equal(status.machine_state.state, "blocked");
+    assert.equal(status.machine_state.reason, "TRAINING_ADMISSION_DISABLED");
+  } finally { db.close(); }
+});
+
 test("a durable terminal training result survives adapter journal loss", async () => {
   const runId = "c".repeat(32);
   const fingerprint = "d".repeat(64);
