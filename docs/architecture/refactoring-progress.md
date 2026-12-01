@@ -15,9 +15,10 @@ Validation: Sites suite 296/296; focused delegated lifecycle integration
 12/12; focused provider adapter and ZeroGPU backend tests pass; the complete
 CI provider/Gateway pytest set passes locally in the temporary pinned test
 environment; D1 forward migration, Worker build, and artifact validation pass.
-Independent read-only security review found no issues. Exact-head CI is pending
-for this A298 diff. The previous A297 head's three exact-head workflows
-passed. No provider calls,
+Independent read-only security review found no issues. Exact-head CI passed on
+source head `c9170fd9e22107792900a93468a8d5dc7bcedf60`: CI run `46612785910`,
+provider/Gateway contracts run `46612785909`, and Project bridge run
+`46612785943`. No provider calls,
 experiments, credentials, budgets, admissions, production migration, or
 deployment changed. PR #81 remains Draft, unmerged, and undeployed.
 

@@ -6,7 +6,7 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `abab8456` (A298 publish terminal ZeroGPU results first observed during status polling; A297 ZeroGPU completion fixture and exact-head CI repair; A293 preserve typed ZeroGPU state error in submit journal; A292 preserve uncertain ZeroGPU receipt state; A291 owner-training cancellation eligibility; A290 owner-training reconciliation order; A289 owner-training budget readiness; A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
+  `c9170fd9` (A298 publish terminal ZeroGPU results first observed during status polling; A297 ZeroGPU completion fixture and exact-head CI repair; A293 preserve typed ZeroGPU state error in submit journal; A292 preserve uncertain ZeroGPU receipt state; A291 owner-training cancellation eligibility; A290 owner-training reconciliation order; A289 owner-training budget readiness; A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
   readiness; A3 adapter error-boundary
   classification; A282 retired-result terminal-state gate; A281 terminal-cleanup result/artifact gate; A280 Colab history
   artifact boundary; A279 cleanup-evidence
@@ -60,8 +60,10 @@
   poll is posted through the same callback, covering loss of the adapter's
   response before the Space restarts. Sites 296/296 and focused adapter/backend
   tests pass locally; independent read-only security review found no issues.
-  Exact-head CI is pending. This remains source-only and does not recover a
-  result lost before any adapter poll observes it.
+  Exact-head CI passes on `c9170fd9e22107792900a93468a8d5dc7bcedf60` (CI
+  `46612785910`, provider/Gateway contracts `46612785909`, Project bridge
+  `46612785943`). This remains source-only and does not recover a result lost
+  before any adapter poll observes it.
 - **Security review:** the scoped independent review covered the A296 receipt
   callback and its redirect/replay boundaries; both findings were fixed and
   follow-up found no additional issues. A separate broad Codex Security diff
