@@ -1,3 +1,19 @@
+# 2026-12-01 — A299: refresh the candidate Worker graph snapshot
+
+Re-ran the repository's Worker architecture and dependency graph checks at
+PR #81 head. The candidate contains 101 reachable runtime modules and 370
+static import edges, with no cycles. Updated the repository map to the current
+product-code head `c9170fd9` and accounted for the five runtime modules added
+alongside the 14 retired Colab runtime modules removed since the PR #72 base.
+This is a source architecture measurement only; it says nothing about the
+deployed Worker or provider availability.
+
+Validation: `node scripts/check-worker-architecture.mjs` passes; an independent
+graph count reports 101 runtime modules, 101 reachable modules, and 370 edges.
+The current docs-only PR head `e760c2ee134d9d69aecf6b4036a99c4ba8ec3409`
+has successful exact-head CI (runs `46613079869`, `46613079870`, and
+`46613079468`). PR #81 remains Draft, open, unmerged, and undeployed.
+
 # 2026-12-01 — A298: persist terminal ZeroGPU results first seen during polling
 
 Reviewing the completion callback's call sites showed that an initial
