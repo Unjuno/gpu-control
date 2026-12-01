@@ -301,7 +301,11 @@ Sites Worker.
 - **Sites web surface:** public status/connection pages and the legacy MAP
   exact-plan confirmation page. Public visibility is separate from owner-bound
   tool authorization. The owner-selected path uses the native destructive MCP
-  write confirmation in the candidate.
+  write confirmation in the candidate. There is no component-based Sites UI
+  or design-system package in source; `worker/index.js` owns the shared
+  escaped, CSP-protected server-rendered page shell passed to OAuth, GitHub,
+  and training authorization routes. Its small inline stylesheet is the current
+  browser presentation layer, not a separate frontend application.
 - **Gateway static UI:** `gateway/gpu_gateway/static/` belongs to the separate
   FastAPI Gateway surface. It is not the ChatGPT Sites interface and should not
   become a dependency of the Sites user journey without an explicit decision.
@@ -374,35 +378,32 @@ These are investigation targets, not automatic deletion instructions.
    such as Kaggle/HF backends that delegate to `modal/provider_runtime`; tests
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
-5. **Large files (measured at candidate `5f75f0e`, 2026-11-30; Gateway Store
-   refreshed at A228, 2026-12-01):**
-   `worker/index.js` is 143 lines and `worker/mcp_tool_dispatch.js` is 91 lines;
-   both are composition/routing modules. The extracted prepare route is
-   `worker/experiment_prepare_dispatch.js` (50 lines). Contract-heavy runtime
-   modules include `worker/mcp_tool_contract.js` (260 lines),
-   `worker/delegated_experiment_lifecycle.js` (401 lines), and
-   `worker/google_colab_lifecycle.js` (390 lines). Split only when a cohesive
-   operation or policy can move behind an interface, not to satisfy a size
-   threshold. Worker integration coverage has dedicated owner-selected source
-   (244 lines), plan-authorization (366 lines), prepare (233 lines),
-   execution/authorization (130 lines), owner-connections (85 lines), and
-   capability/public-status (205 lines) suites; the registration entry file
-   is 39 lines. Other substantial modules are
-   `gateway/gpu_gateway/store.py` (233 lines at A232) and `provider_account_lease_store.py` (683 lines at A245; run-intent/lease binding is a separate 74-line contract and challenge binding a separate 70-line contract),
-   Gateway `worker.py` (1,097),
-   `src/gpu_control/execution.py` (500), and
-   `modal/provider_adapter.py` (443).
-   These are investigation targets, not automatic extraction instructions.
-   The formerly 1,625-line `gateway/tests/test_experiment_api.py` is now five
-   contract suites (443/344/287/351/184 lines) plus one 119-line shared test
-   helper module. A94 preserved the original 42 test functions; A146 moved the
-   RunPod candidate lease/authorization tests byte-for-byte into a dedicated
-   fifth suite. This reduces per-scenario navigation without changing Gateway
-   runtime code. The former 744-line
-   `gateway/tests/test_postgresql.py` is now coordination, migration, and OAuth
-   rotation suites (280/200/293 lines); its 12 test functions and process
-   helper are preserved byte-for-byte and run against an ephemeral PostgreSQL
-   16 service in Gateway CI.
+5. **Current size and cohesion hotspots (line counts measured at product-code
+   source `e51e415d`, 2026-12-02):** Sites `worker/index.js` (161) is the HTTP
+   composition root; `mcp_tool_dispatch.js` (31) routes tools, and the extracted
+   `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
+   Contract-heavy Worker modules include `mcp_tool_contract.js` (254),
+   `delegated_experiment_lifecycle.js` (264), and `runpod_lifecycle.js` (374).
+   `google_colab_lifecycle.js` is absent after Colab retirement; retired history
+   readers remain separate. Worker integration suites stay organized by use
+   case: owner-selected source (244), plan authorization (373), prepare (234),
+   execution tools (130), owner connections (85), capabilities/public status
+   (220), and registration (39). These sizes are navigation evidence, not
+   extraction thresholds.
+
+   Current substantial Python modules include Gateway `service.py` (531),
+   `provider_account_lease_store.py` (683), `experiment_api.py` (392),
+   `config.py` (393), `worker.py` (290), and `store.py` (233); reusable core
+   `execution.py` (493) and `results.py` (462); and Modal
+   `provider_adapter_core.py` (540), `custom_training_backend.py` (389), and
+   `provider_adapter.py` (459). Investigate cohesive responsibilities and
+   caller-facing interface cost before splitting these modules.
+
+   Gateway experiment API tests currently comprise eight focused files
+   (344/41/116/285/199/92/351/184 lines) plus the 119-line shared helper.
+   PostgreSQL coverage is divided among five files (136/281/200/109/294
+   lines). The test modules are grouped by contracts; these counts should not
+   be read as a reason to move tests or split production modules.
 6. **Documentation state drift:** `chatgpt-selected-repository-experiments.md`
    and `sites/README.md` have previously described source inspection as the end
    of the owner-selected lane. The candidate implements a larger owner-selected

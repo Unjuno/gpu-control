@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A347 — Refresh architecture complexity evidence at the current source head (complete, evidence):** replace stale module/test line counts, remove references to the deleted Colab lifecycle module, and record that Sites uses shared server-rendered HTML rather than a component UI/design system. Verify each measurement from the current PR product source; no runtime code changes. See the 2026-12-02 progress entry.
+
 - **A346 — Reuse the shared text owner in capability/workload contracts (complete, source):** migrate capability evidence and workload requirements checks with exact shared lexical semantics; keep uniqueness, tuple shape, domain errors, and fields with different accepted text locally owned. Guard against local character checks. See ADR 0188 and the 2026-12-02 progress entry.
 
 - **A345 — Give shared authorization text checks the same lexical owner (complete, source):** extend `gpu_control.text_contract` with an optional length bound and migrate paid/human authorization wrappers without adding arbitrary limits; preserve domain exceptions and leave differing repository-security text semantics intact. Extend the AST ownership guard. See ADR 0187 and the 2026-12-02 progress entry.

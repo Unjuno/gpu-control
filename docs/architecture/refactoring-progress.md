@@ -1,3 +1,19 @@
+# 2026-12-02 — A347: refresh architecture complexity evidence
+
+Re-measured current source files after the Colab retirement and Gateway
+refactorings. Corrected the map's Worker/Gateway/core/Modal module sizes and
+current focused test-suite inventory, removed the stale Colab lifecycle
+reference, and recorded that Sites has a shared server-rendered HTML shell but
+no component-based UI or separate design system. Measurements are pinned to
+product-code source `e51e415d`; this is inventory evidence, not a proposal to
+split files based on line count.
+
+Validation: every named source and test path was checked with `wc -l` or an
+equivalent current-tree line count; the Colab lifecycle file is absent; the
+shared Sites HTML shell and its route injection points were confirmed in
+source; `git diff --check` passes. No runtime, provider, credential, budget,
+admission, deployment, or experiment state changed.
+
 # 2026-12-02 — A346: reuse the shared text owner in capability/workload contracts
 
 Migrated the exact trimmed/nonempty/ASCII-control-free checks in capability
