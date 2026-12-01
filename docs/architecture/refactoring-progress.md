@@ -12,8 +12,10 @@ resources were read or changed.
 
 Validation: Sites `npm test` passes (12 script tests, 296 Worker tests); MAP
 Modal/backend packaging/configuration focused tests pass (34 tests) with the
-CI-pinned Modal SDK and pytest. `git diff --check` passes. Exact-head CI has not
-yet run for this batch.
+CI-pinned Modal SDK and pytest. `npm run build` and `git diff --check` pass.
+Exact-head GitHub Actions pass for code commit
+`0c7c4febb0a5583991c59894de87d37b0447bbd6`: CI `46618323617`, provider/Gateway
+contracts `46618323691`, and Project bridge `46618323652`.
 
 # 2026-12-01 — A301: centralize the MAP corpus volume identity
 
