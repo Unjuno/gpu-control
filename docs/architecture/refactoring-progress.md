@@ -8,8 +8,12 @@ unchanged. A full local linux/amd64 Docker build succeeded; the built image
 starts with Python 3.10 and imports the pinned RunPod SDK. `docker buildx
 build --check` and `git diff --check` pass. This validates packaging only, not
 RunPod GPU execution or image publication. No provider was contacted and no
-image was pushed. The exact-head GitHub retry for the previous commit remains
-in progress; the new revision still needs its own PR checks.
+image was pushed. An older rerun for the previous commit was still in progress
+when checked; acceptance uses only the exact-head checks for this revision: CI
+`46673431699`, Project bridge `46673431667`, provider/Gateway contracts
+`46673431774`, and RunPod canary image build `46673432546`. The image publish
+job was skipped on the pull-request event as required. This is a PR build, not
+publication or provider execution.
 
 # 2026-12-01 — A335: use HTTPS for Ubuntu package mirrors in the canary image
 
