@@ -123,10 +123,14 @@ function chooseProviderObservation(current, incoming, persistedState, incomingSt
 }
 
 function cleanupOrder(response) {
-  const machine = response?.machine_state;
-  const cleanup = machine?.cleanup_state || machine?.result?.cleanup_state ||
-    response?.result?.cleanup_state || (response?.cleanup_confirmed === true ? "confirmed" : "unknown");
+  const cleanup = cleanupState(response);
   return PROVIDER_CLEANUP_ORDER[cleanup] ?? 0;
+}
+
+function cleanupState(response) {
+  const machine = response?.machine_state;
+  return machine?.cleanup_state || machine?.result?.cleanup_state ||
+    response?.result?.cleanup_state || (response?.cleanup_confirmed === true ? "confirmed" : "unknown");
 }
 
 function mergeProviderResult(current, incoming, preferCurrent = false) {
@@ -146,7 +150,27 @@ function mergeProviderResult(current, incoming, preferCurrent = false) {
       ? { ...incoming, result }
       : { ...incoming, machine_state: { ...incoming.machine_state, result } };
   }
-  return mergeProviderHandle(merged, current, incoming);
+  return preserveCurrentCleanup(mergeProviderHandle(merged, current, incoming), current, incoming);
+}
+
+function preserveCurrentCleanup(response, current, incoming) {
+  const currentCleanup = cleanupState(current);
+  const incomingCleanup = cleanupState(incoming);
+  if (currentCleanup === incomingCleanup ||
+      cleanupOrder(current) < cleanupOrder(incoming)) return response;
+  const next = { ...response };
+  if (next.machine_state && typeof next.machine_state === "object" && !Array.isArray(next.machine_state)) {
+    const machine = { ...next.machine_state, cleanup_state: currentCleanup };
+    if (machine.result && typeof machine.result === "object" && !Array.isArray(machine.result)) {
+      machine.result = { ...machine.result, cleanup_state: currentCleanup };
+    }
+    next.machine_state = machine;
+  }
+  if (next.result && typeof next.result === "object" && !Array.isArray(next.result)) {
+    next.result = { ...next.result, cleanup_state: currentCleanup };
+  }
+  if (Object.hasOwn(next, "cleanup_confirmed")) next.cleanup_confirmed = currentCleanup === "confirmed";
+  return next;
 }
 
 function mergeProviderHandle(response, current, incoming) {

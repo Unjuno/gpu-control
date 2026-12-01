@@ -16,6 +16,7 @@ if (contract.schema_version !== 1 || !validStates(contract.public_run_states) ||
     !contract.training_terminal_states.every((state) => contract.public_run_states.includes(state)) ||
     contract.training_observation_states.some((state) => contract.training_terminal_states.includes(state)) ||
     !contract.provider_observation_states.every((state) => contract.public_run_states.includes(state)) ||
+    !contract.training_cleanup_states.every((state) => contract.public_cleanup_states.includes(state)) ||
     !validOrder(contract.public_run_states, contract.provider_state_order) ||
     !validOrder(contract.public_cleanup_states, contract.provider_cleanup_order) ||
     !validOrder(contract.training_observation_states, contract.training_observation_order) ||

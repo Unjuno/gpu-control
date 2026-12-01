@@ -123,7 +123,10 @@ test("stale and conflicting delegated observations cannot regress terminal state
     assert.equal(staleQueue.machine_state.state, "running");
     assert.equal(staleQueue.machine_state.cleanup_state, "pending");
 
-    await save("succeeded", "pending", { result: { cleanup_state: "pending", loss: 0.2 } });
+    await save("succeeded", "unknown", { result: { cleanup_state: "unknown", loss: 0.2 } });
+    const advancedWithWeakerCleanup = await save("succeeded", "unknown");
+    assert.equal(advancedWithWeakerCleanup.machine_state.cleanup_state, "pending",
+      "a later execution state cannot weaken persisted cleanup evidence");
     const staleRunning = await save("running", "unknown");
     assert.equal(staleRunning.machine_state.state, "succeeded");
     assert.equal(staleRunning.machine_state.cleanup_state, "pending");
@@ -135,6 +138,12 @@ test("stale and conflicting delegated observations cannot regress terminal state
     assert.equal(cleaned.machine_state.result.cleanup_state, "confirmed");
     assert.equal(cleaned.machine_state.result.checkpoint_sha256, "d".repeat(64));
 
+    const staleNotRequired = await save("succeeded", "not_required", { result: { cleanup_state: "not_required", loss: 0.1 } });
+    assert.equal(staleNotRequired.machine_state.cleanup_state, "confirmed",
+      "equal-rank but conflicting cleanup evidence preserves the persisted value");
+    assert.equal(staleNotRequired.machine_state.result.cleanup_state, "confirmed");
+    assert.equal(staleNotRequired.machine_state.result.loss, 0.2);
+
     const conflictingTerminal = await save("failed", "unknown");
     assert.equal(conflictingTerminal.machine_state.state, "succeeded");
     assert.equal(conflictingTerminal.machine_state.cleanup_state, "confirmed");
@@ -145,6 +154,20 @@ test("stale and conflicting delegated observations cannot regress terminal state
     const stored = await readDelegatedPlan({ DB: db }, owner, runId);
     assert.equal(stored.provider_state, "succeeded");
     assert.equal(JSON.parse(stored.provider_response_json).machine_state.cleanup_state, "confirmed");
+  } finally { close(); }
+});
+
+test("not-required cleanup is not replaced by contradictory confirmed evidence", async () => {
+  const { db, close } = database();
+  const runId = "1".repeat(32);
+  const save = (cleanupState) => persistProviderAdapterObservation({ DB: db }, "owner-a", runId,
+    { status: "ok", machine_state: { run_id: runId, state: "failed", cleanup_state: cleanupState,
+      result: { cleanup_state: cleanupState } } });
+  try {
+    await save("not_required");
+    const conflicting = await save("confirmed");
+    assert.equal(conflicting.machine_state.cleanup_state, "not_required");
+    assert.equal(conflicting.machine_state.result.cleanup_state, "not_required");
   } finally { close(); }
 });
 

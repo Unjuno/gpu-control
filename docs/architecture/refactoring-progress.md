@@ -1,3 +1,22 @@
+# 2026-12-01 — A279: preserve cleanup evidence across conflicting observations
+
+Independent review of the lifecycle contract found a missing generator check
+that training cleanup states remain within the public cleanup set; added that
+guard. A further review of A277's result merge found that `confirmed` and
+`not_required` share a lifecycle rank, so a same-terminal late response could
+replace one with the other. The writer now preserves existing cleanup evidence
+when an incoming observation is weaker or conflicts at equal rank, including
+when execution state advances, while retaining compatible result enrichment.
+Added regression coverage for weaker cleanup on terminal state advance and for
+both directions of the equal-rank conflict.
+
+Validation: focused provider observation and delegated lifecycle suites pass
+(17 tests); full Sites suite passes (280 tests); D1 forward-migration
+validation, build, Worker graph (98 modules), artifact validation, generated
+contract checks, and `git diff --check` pass. No provider execution, live run,
+credential, budget, admission, migration, or deployment changed. Exact-head CI
+will be recorded after push. See ADR 0148.
+
 # 2026-12-01 — A278: keep lifecycle ordering in the shared contract
 
 Lifecycle state sets already came from one generated contract, but provider

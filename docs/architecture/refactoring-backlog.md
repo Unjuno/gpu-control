@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A279 — Preserve cleanup evidence across conflicting terminal observations (complete):**
+  retain the persisted cleanup value when a later provider response has weaker
+  or equal-rank conflicting cleanup evidence, including across an execution
+  state advance. Keep compatible result enrichment and fail closed on response
+  overflow. The lifecycle generator also verifies that training cleanup states
+  remain a subset of the public cleanup contract. See ADR 0148.
+
 - **A278 — Keep lifecycle ordering in the shared contract (complete):** move
   provider and owner-training state sets/ranks into the canonical generated
   lifecycle contract, while keeping their distinct transition semantics.
