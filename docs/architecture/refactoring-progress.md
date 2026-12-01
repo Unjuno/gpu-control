@@ -1,3 +1,24 @@
+# 2026-12-01 — A286: use one provider terminal-and-cleanup policy
+
+Provider terminal literals were duplicated in delegated artifact/result
+eligibility, run-list availability, Modal GPU lease release, RunPod lease
+recovery, cancellation, RunPod SQL lease-release checks, and reconciliation
+selection. These decisions now use
+`runCleanupConfirmedAfterTerminal`, which reads the generated lifecycle
+contract through `run_output_policy.js`; SQL predicates bind the generated
+terminal states. A static Worker graph guard rejects duplicate terminal arrays
+and SQL `IN` lists, including order changes, comments and trailing commas.
+Training lifecycle state stays separate. The current provider-state behavior
+is unchanged; the edit only consolidates policy ownership. No provider was
+contacted or mutated. See ADR 0157.
+
+Focused provider lifecycle/RunPod/read-model suites pass 45/45; full Sites suite
+passes 289/289; guard tests pass 2/2; architecture graph is acyclic with 100
+runtime modules; build, artifact/contract validation, D1 forward-migration
+checks, Modal adapter tests 26/26, and `git diff --check` pass. Independent
+read-only review found no issue; it verified both SQL placeholder/bind orders
+and the widened guard forms. Exact-head CI is pending.
+
 # 2026-12-01 — A285: gate R2 artifact reads on successful cleanup
 
 The read-path audit found a bypass: direct `experiment_artifact` read verified

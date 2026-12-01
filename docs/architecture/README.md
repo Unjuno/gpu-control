@@ -110,6 +110,8 @@ conversations a reliable front end for external compute.
   keep local run output hidden until terminal state and cleanup are confirmed.
 - [ADR 0156](decisions/0156-gate-r2-artifact-reads-on-cleanup.md): use that
   same readiness policy before reading direct R2 artifact chunks.
+- [ADR 0157](decisions/0157-use-provider-lifecycle-terminal-policy.md): keep
+  provider terminal-and-cleanup decisions on the generated lifecycle policy.
 - [MCP client connection](../../sites/gpu-control-sites/MCP_CLIENTS.md):
   source-level OAuth client requirements, owner link, scopes and release gate.
 - [Refactoring backlog](refactoring-backlog.md): ordered, evidence-linked

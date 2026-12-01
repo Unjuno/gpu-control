@@ -9,6 +9,7 @@ import { providerAdapterTestPlan } from "./provider_adapter_plan.fixture.test.js
 import { WORKLOADS } from "./workload_registry.js";
 import { GOOGLE_COLAB_WORKLOAD } from "./retired_colab_history.js";
 import { reconcileProviderRuns } from "./run_reconciliation.js";
+import { PROVIDER_TERMINAL_STATES } from "./provider_lifecycle_contract.js";
 
 test("explicit reconciliation summary does not imply a scheduled background job", async () => {
   const env = { DB: { prepare(sql) { return { bind() { return { async first() {
@@ -425,7 +426,7 @@ test("explicit reconciliation advances one active delegated provider run", async
           }
           if (sql.includes("FROM gateway_delegated_plans")) return plan;
           if (sql.includes("LEFT JOIN provider_account_leases")) {
-            assert.deepEqual(values, ["test-owner"]);
+            assert.deepEqual(values, ["test-owner", ...PROVIDER_TERMINAL_STATES, ...PROVIDER_TERMINAL_STATES]);
             return null;
           }
           if (sql.includes("p.provider='runpod_gpu'")) return null;

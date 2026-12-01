@@ -56,6 +56,8 @@ acceptance.
 
 - **A285 — Gate direct artifact reads on successful cleanup (complete at source):** R2 chunk reads now consume the same successful-run readiness predicate as status and list, so a stale artifact reference cannot bypass pending cleanup. Preserve owner checks, immutable metadata and checksum verification. See ADR 0156 and the progress ledger.
 
+- **A286 — Remove duplicate provider terminal-state decisions (complete at source):** delegated result/artifact reads, delegated list availability, RunPod lease recovery/cancellation, lease-release SQL, and reconciliation selection now use the generated provider terminal set. A Worker graph guard rejects duplicate JS arrays and SQL `IN` lists, including alternate order, comments, and trailing commas; training lifecycle states remain separate. See ADR 0157 and the progress ledger.
+
 - **A283 — Give retired-provider compatibility one policy owner (complete at source):** centralize the retired Colab provider/workload identifiers, exact legacy tool names, and rejection predicates; route the MCP edge and internal guards through those predicates; make historical readers consume the same IDs; and add an architecture guard against duplicate runtime literals. Existing history remains read-only. See ADR 0154 and the progress ledger.
 
 - **A282 — Gate retired-provider results on terminal state (complete at source):**

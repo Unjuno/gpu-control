@@ -1,4 +1,5 @@
 import { runpodNoJobReceipt } from "./runpod_cleanup_receipt.js";
+import { runCleanupConfirmedAfterTerminal } from "./run_output_policy.js";
 
 export async function cancelLocalRun(env, owner, runId, { synchronizeRunpod }) {
   const selectRun = () => env.DB.prepare("SELECT id, state, cancel_requested, cleanup_state, failure_code, provider_phase FROM runs WHERE id = ? AND owner_id = ?")
@@ -96,7 +97,7 @@ export async function cancelLocalRun(env, owner, runId, { synchronizeRunpod }) {
         next_allowed_actions: ["experiment_status"], blocking_reason: null };
     }
     if (!runpod) throw new Error("RUN_NOT_FOUND");
-    const cleanupConfirmed = ["succeeded", "failed", "cancelled"].includes(runpod.state) && runpod.cleanup_state === "confirmed";
+    const cleanupConfirmed = runCleanupConfirmedAfterTerminal(runpod);
     return { schema_version: 2, status: cleanupConfirmed ? "ok" : "pending",
       human_summary: cleanupConfirmed
         ? "Runpod reached a terminal state and cleanup was confirmed."

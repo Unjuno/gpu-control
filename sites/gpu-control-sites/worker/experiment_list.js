@@ -3,7 +3,7 @@ import { GOOGLE_COLAB_WORKLOAD, validGoogleColabApprovedPlan, decodeLegacyGoogle
 import { providerAdapterConfigured } from "./provider_adapter_client.js";
 import { executionOrigin } from "./execution_origin.js";
 import { PUBLIC_CLEANUP_STATES } from "./provider_lifecycle_contract.js";
-import { successfulRunOutputAvailable } from "./run_output_policy.js";
+import { runCleanupConfirmedAfterTerminal, successfulRunOutputAvailable } from "./run_output_policy.js";
 
 export async function listExperiments(env, owner, args) {
   const limit = args.limit || 20;
@@ -70,8 +70,7 @@ export async function listExperiments(env, owner, args) {
         finished_at: finishedAt, workload: row.workload, repository: plan.repository,
         source_sha: plan.source_sha, image_digest: plan.image_digest, provider: plan.provider,
         execution_origin: plan.provider,
-        result_available: ["succeeded", "failed", "cancelled"].includes(state) &&
-          Boolean(result) && cleanup === "confirmed",
+        result_available: runCleanupConfirmedAfterTerminal({ state, cleanup_state: cleanup }) && Boolean(result),
         cleanup_state: cleanup,
         ...(row.source_run_id ? { source_run_id: row.source_run_id } : {}) }];
     });

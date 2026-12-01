@@ -8,11 +8,10 @@ import { callProviderAdapterTool } from "./provider_adapter_client.js";
 import { PROVIDER_ARTIFACT_ID, providerArtifactPath } from "./provider_artifact_contract.js";
 import { markModalGpuLeaseCancelPending, releaseCleanModalGpuLease } from "./modal_gpu_active_lease.js";
 import { PUBLIC_CLEANUP_STATES, PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
+import { runCleanupConfirmedAfterTerminal } from "./run_output_policy.js";
 
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
 const MODAL_GPU_WORKLOAD = WORKLOADS.modal_gpu_canary.id;
-const TERMINAL_PROVIDER_STATES = new Set(["succeeded", "failed", "cancelled"]);
-
 function persistedCleanupState(response) {
   const value = response?.machine_state?.cleanup_state || response?.machine_state?.result?.cleanup_state ||
     response?.result?.cleanup_state || (response?.cleanup_confirmed === true ? "confirmed" : "unknown");
@@ -106,8 +105,8 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
   if (name === "experiment_artifact") {
     let persistedResponse;
     try { persistedResponse = JSON.parse(plan.provider_response_json); } catch { persistedResponse = null; }
-    if (!TERMINAL_PROVIDER_STATES.has(persistedResponse?.machine_state?.state) ||
-        persistedCleanupState(persistedResponse) !== "confirmed") {
+    if (!runCleanupConfirmedAfterTerminal({ state: persistedResponse?.machine_state?.state,
+      cleanup_state: persistedCleanupState(persistedResponse) })) {
       return cleanupBlockedResponse(args.run_id, persistedResponse);
     }
     const result = persistedResponse?.result || persistedResponse?.machine_state?.result;
@@ -152,13 +151,12 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
     response = await persistProviderAdapterObservation(env, owner, args.run_id, response);
   }
   if (name === "experiment_result" &&
-      (!TERMINAL_PROVIDER_STATES.has(response?.machine_state?.state) ||
-       persistedCleanupState(response) !== "confirmed")) {
+      !runCleanupConfirmedAfterTerminal({ state: response?.machine_state?.state,
+        cleanup_state: persistedCleanupState(response) })) {
     return cleanupBlockedResponse(args.run_id, response);
   }
   if (plan.workload === MODAL_GPU_WORKLOAD &&
-      ["succeeded", "failed", "cancelled"].includes(response?.machine_state?.state) &&
-      response?.machine_state?.cleanup_state === "confirmed") {
+      runCleanupConfirmedAfterTerminal(response?.machine_state || {})) {
     await releaseCleanModalGpuLease(env, { runId: args.run_id, fingerprint: plan.fingerprint });
   }
   return publicProviderAdapterResponse(response);
@@ -175,7 +173,7 @@ function readRetiredColabRun(plan, name) {
   const savedMachine = saved?.machine_state && typeof saved.machine_state === "object" ? saved.machine_state : {};
   const cleanup = savedMachine.cleanup_state || savedMachine.cleanup || "unknown";
   const result = savedMachine.result || saved?.result || decodeLegacyGoogleColabResult(saved, plan.id);
-  const resultAvailable = TERMINAL_PROVIDER_STATES.has(state) && cleanup === "confirmed" && Boolean(result);
+  const resultAvailable = runCleanupConfirmedAfterTerminal({ state, cleanup_state: cleanup }) && Boolean(result);
   if (name === "experiment_cancel") return { schema_version: 2, status: "blocked",
     human_summary: "この保存済みColab runは廃止済みproviderです。Google側の資源を操作せず、所有者がGoogle Colabで状態を確認してください。",
     machine_state: { run_id: plan.id, state, provider: RETIRED_COLAB_PROVIDER_ID, cleanup_state: cleanup },

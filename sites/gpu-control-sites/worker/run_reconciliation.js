@@ -1,7 +1,9 @@
 import { WORKLOADS } from "./workload_registry.js";
+import { PROVIDER_TERMINAL_STATES } from "./provider_lifecycle_contract.js";
 
 const DELEGATED_WORKLOADS = [WORKLOADS.kaggle_training.id,
   WORKLOADS.huggingface_evaluation.id, WORKLOADS.modal_gpu_canary.id];
+const PROVIDER_TERMINAL_STATE_PARAMETERS = PROVIDER_TERMINAL_STATES.map(() => "?").join(",");
 
 async function reconcileDelegatedRun(env, owner, maybeDelegateRunTool) {
   const delegatedRow = await env.DB.prepare(`SELECT id, owner_id FROM gateway_delegated_plans
@@ -32,10 +34,10 @@ async function reconcileRunpodRun(env, owner, synchronizeRunpod) {
     LEFT JOIN provider_account_leases l ON l.provider='runpod' AND l.run_id=r.id
     WHERE r.owner_id=? AND p.provider='runpod_gpu' AND (
       r.state IN ('queued','running') OR
-      (r.state IN ('succeeded','failed','cancelled') AND r.cleanup_state='confirmed'
+      (r.state IN (${PROVIDER_TERMINAL_STATE_PARAMETERS}) AND r.cleanup_state='confirmed'
         AND l.state IN ('active','cleanup_pending'))
-    ) ORDER BY CASE WHEN r.state IN ('succeeded','failed','cancelled') THEN 0 ELSE 1 END, r.created_at LIMIT 1`)
-    .bind(owner).first();
+    ) ORDER BY CASE WHEN r.state IN (${PROVIDER_TERMINAL_STATE_PARAMETERS}) THEN 0 ELSE 1 END, r.created_at LIMIT 1`)
+    .bind(owner, ...PROVIDER_TERMINAL_STATES, ...PROVIDER_TERMINAL_STATES).first();
   if (!row) return null;
   try {
     const updated = await synchronizeRunpod(env, owner, row.id);
