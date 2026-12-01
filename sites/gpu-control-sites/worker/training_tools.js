@@ -9,6 +9,7 @@ import { inspectTrainingSource } from "./training_inspection.js";
 import { TRAINING_CANCELLABLE_STATES, TRAINING_CLEANUP_ORDER, TRAINING_OBSERVATION_STATES,
   TRAINING_RECONCILIATION_ORDER, TRAINING_RECONCILIATION_STATES, TRAINING_TERMINAL_STATES }
   from "./provider_lifecycle_contract.js";
+import { projectTerminalTrainingObservation } from "./training_run_projection.js";
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -84,13 +85,15 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     const adapterOutcomeUnknown = remote?.state === "not_found" || remote?.state === "uncertain";
     const providerState = adapterOutcomeUnknown ? "uncertain" : remote?.state;
     const terminalProviderState = TRAINING_TERMINAL_STATES.includes(providerState);
-    const cleanupConfirmed = terminalProviderState &&
-      (remote?.cleanup_state === "confirmed" || remote?.cleanup === "confirmed");
+    const reportedCleanup = remote?.cleanup_state || remote?.cleanup || "unknown";
+    const terminalProjection = projectTerminalTrainingObservation(providerState, reportedCleanup,
+      terminalProviderState && reportedCleanup === "confirmed");
+    const cleanupConfirmed = terminalProviderState && terminalProjection?.cleanup_state === "confirmed";
     // A provider's execution may have ended while its resource is still live.
     // Keep the public run non-terminal until cleanup has been verified so the
     // caller can only reconcile the same run, not collect results or resubmit.
-    const cleanupUnconfirmed = terminalProviderState && !cleanupConfirmed;
-    const state = cleanupUnconfirmed ? "cleanup_pending" : providerState;
+    const cleanupUnconfirmed = terminalProjection?.state === "cleanup_pending";
+    const state = terminalProjection?.state || providerState;
     if (!trainingResponseStates.has(state)) {
       throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
     }
@@ -144,9 +147,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     // the bounded result has been durably persisted.
     const publicProviderState = cleanupConfirmed ? confirmedSnapshot.machine_state
       : cleanupUnconfirmed ? {
-        state: "cleanup_pending",
-        execution_state: providerState,
-        cleanup_state: remote?.cleanup_state || remote?.cleanup || "unknown",
+        ...terminalProjection,
       }
       : adapterOutcomeUnknown ? {
         state: "uncertain",
@@ -164,7 +165,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         : "Modalの学習実行状態です。",
       machine_state: { ...local.machine_state, ...publicProviderState, state,
         ...(cleanupUnconfirmed ? { execution_state: providerState,
-          cleanup_state: remote?.cleanup_state || remote?.cleanup || "unknown" } : {}),
+          cleanup_state: terminalProjection.cleanup_state } : {}),
         ...(adapterOutcomeUnknown ? { provider_resource_created: "unknown", cleanup_state: "unknown" } : {}),
         ...(cleanupConfirmed ? { cleanup_state: "confirmed" } : {}) },
       next_allowed_actions: cleanupConfirmed ? confirmedSnapshot.next_allowed_actions : nextActions,

@@ -1,3 +1,22 @@
+# 2026-12-02 — A342: give terminal training projection one owner
+
+The live `training_status` response and persisted `training_list` projection
+both decided whether terminal provider execution remained `cleanup_pending`,
+but maintained that rule separately. Added
+`projectTerminalTrainingObservation()` to the existing training-state
+projection owner and routed both paths through it. The helper treats a
+provider-reported `confirmed` string as unknown unless the caller supplies
+independent cleanup verification; durable result and cleanup-marker checks
+remain in `training_plan_state.js`. Added focused truth-table coverage and
+recorded the boundary in ADR 0185 and the architecture map.
+
+Validation: focused training state/status tests pass (17); full Sites suite
+passes (308), including the 103-module acyclic Worker graph; Worker build,
+artifact validation, append-only D1 migration tests, and `git diff --check`
+pass. This is source-only; no provider, credential, budget, admission,
+deployment, or experiment state changed. Exact-head checks remain authoritative
+on the live pull request.
+
 # 2026-12-02 — A341: lock failed-run cleanup-pending projection
 
 The existing source regression covered a succeeded Modal terminal result with

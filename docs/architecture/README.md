@@ -22,6 +22,9 @@ conversations a reliable front end for external compute.
   dated snapshots and stable product-code identities in repository status.
 - [ADR 0182](decisions/0182-archive-release-status-history.md): keep Project
   Status concise and preserve detailed snapshots in a dated archive.
+- [ADR 0185](decisions/0185-single-owner-training-terminal-projection.md): use
+  one terminal-state projection rule for live and persisted owner-training
+  views, while keeping durable cleanup proof in D1.
 
 - [Repository map](repository-map.md): module ownership, runtime/data flow,
   state authority, duplicated concepts, and measured complexity hotspots.

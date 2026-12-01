@@ -8,6 +8,15 @@ export function isTerminalTrainingState(value) {
   return TERMINAL_TRAINING_STATES.has(value);
 }
 
+/** Project terminal evidence without treating its cleanup claim as proof. */
+export function projectTerminalTrainingObservation(executionState, cleanupState, cleanupVerified = false) {
+  if (!isTerminalTrainingState(executionState)) return null;
+  if (cleanupVerified) return { state: executionState, cleanup_state: "confirmed" };
+  const reportedCleanup = Object.hasOwn(TRAINING_CLEANUP_ORDER, cleanupState) && cleanupState !== "confirmed"
+    ? cleanupState : "unknown";
+  return { state: "cleanup_pending", execution_state: executionState, cleanup_state: reportedCleanup };
+}
+
 /** Project persisted provider evidence into one owner-visible training state. */
 export function projectTrainingRun(row, now) {
   const providerResultEvidence = readTerminalProviderResultEvidence(row.provider_result_json);
@@ -16,25 +25,25 @@ export function projectTrainingRun(row, now) {
   const cleanupConfirmed = row.cleanup_confirmed_at !== null && row.cleanup_confirmed_at !== undefined;
   const providerResult = providerResultEvidence?.cleanup_state === "confirmed" && cleanupConfirmed
     ? providerResultEvidence : null;
-  const terminalExecutionState = terminalObservation ? observation.state : providerResultEvidence?.state;
+  const terminalEvidence = terminalObservation ? observation : providerResultEvidence;
+  const terminalProjection = terminalEvidence && projectTerminalTrainingObservation(
+    terminalEvidence.state, terminalEvidence.cleanup_state, Boolean(providerResult));
   const state = providerResult ? providerResult.state
-    : terminalExecutionState ? "cleanup_pending"
-    : observation?.state || (row.cancelled_at !== null && row.cancelled_at !== undefined ? "cancelled"
+    : terminalProjection ? terminalProjection.state
+      : observation?.state || (row.cancelled_at !== null && row.cancelled_at !== undefined ? "cancelled"
       : row.dispatch_rejection ? "blocked"
       : row.dispatch_claimed_at !== null && row.dispatch_claimed_at !== undefined ? "dispatching"
       : row.expires_at <= now ? "expired" : "prepared");
   const cleanupState = row.dispatch_claimed_at === null || row.dispatch_claimed_at === undefined ||
       row.dispatch_rejection && !observation && !providerResultEvidence ? "not_required"
     : cleanupConfirmed ? "confirmed"
-    : observation?.cleanup_state === "confirmed" || providerResultEvidence?.cleanup_state === "confirmed"
-      ? "unknown"
-      : observation?.cleanup_state || providerResultEvidence?.cleanup_state || "unknown";
+    : terminalProjection?.cleanup_state || observation?.cleanup_state || providerResultEvidence?.cleanup_state || "unknown";
 
   return {
     state,
     cleanup_state: cleanupState,
     observation,
-    ...(state === "cleanup_pending" ? { execution_state: terminalExecutionState } : {}),
+    ...(terminalProjection?.execution_state ? { execution_state: terminalProjection.execution_state } : {}),
     ...(providerResult && cleanupConfirmed ? { provider_result: providerResult } : {}),
   };
 }
