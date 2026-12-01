@@ -1,3 +1,16 @@
+# 2026-12-02 — A339: share the RunPod result-test plan fixture
+
+The two adjacent provider result-capture suites each built the same valid
+`ApprovedExecutionPlan` with identical RunPod identity, price-window,
+authorization, and runtime-bound fields. Moved that canonical test input to
+`tests/runpod_result_plan_test_support.py`; both suites now import the typed
+builder while keeping their own lifecycle, failure, and artifact scenarios.
+This removes 53 duplicated constructor lines without introducing a runtime
+abstraction or combining semantically distinct test cases. The focused suites
+pass (13 tests), and the full Python suite passes (752 passed, 1 skipped, 5
+subtests). `git diff --check` passes. No production behavior, provider,
+credential, budget, admission, deployment, or experiment state changed.
+
 # 2026-12-02 — A338: run the full local candidate verification
 
 Verified the pushed PR #81 head `e2ac739fd43eff47bbbaf407350eaad31e090439`

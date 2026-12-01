@@ -2,12 +2,10 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timezone
-from decimal import Decimal
 import json
 
 import pytest
 
-from gpu_control.execution import ApprovedExecutionPlan
 from gpu_control.lifecycle import CleanupState, JobObservation, JobState, build_submission_receipt
 from gpu_control.providers.base import ProviderCleanupSnapshot, ProviderResultSnapshot
 from gpu_control.providers.controller import ProviderContractError, cleanup_provider_job
@@ -18,6 +16,7 @@ from gpu_control.providers.finalization import (
     validate_result_capture_against_lifecycle,
 )
 from gpu_control.results import ArtifactDisposition, OutputArtifact, ResultContractError, load_result_policy
+from runpod_result_plan_test_support import provider_result_plan
 
 
 T0 = datetime(2026, 8, 28, 0, 0, tzinfo=timezone.utc)
@@ -27,32 +26,8 @@ CLEANED_AT = datetime(2026, 8, 28, 0, 1, 5, tzinfo=timezone.utc)
 COMMITTED_AT = datetime(2026, 8, 28, 0, 1, 6, tzinfo=timezone.utc)
 
 
-def plan() -> ApprovedExecutionPlan:
-    value = ApprovedExecutionPlan(
-        provider="runpod",
-        provider_resource_id="synthetic-offer-3090",
-        target_repo="example/model",
-        target_sha="d" * 40,
-        dockerfile_path="Dockerfile",
-        image_digest="sha256:" + "a" * 64,
-        container_verification_reference="container:1",
-        gpu_profile="cheap-24gb",
-        gpu_count=1,
-        max_runtime_minutes=10,
-        max_cost_usd=Decimal("0.10"),
-        verified_hourly_price_usd=Decimal("0.30"),
-        pricing_verification_reference="pricing:1",
-        pricing_verified_at_utc="2026-08-27T23:59:00Z",
-        pricing_valid_until_utc="2026-08-28T00:04:00Z",
-        worst_case_cost_usd=Decimal("0.05"),
-        authorization_reference="human:1",
-    )
-    value.validate_shape()
-    return value
-
-
 def receipt_and_terminal():  # type: ignore[no-untyped-def]
-    value = plan()
+    value = provider_result_plan()
     receipt = build_submission_receipt(value, provider_job_id="pod-1", submitted_at_utc=T0)
     terminal = JobObservation(
         provider="runpod",

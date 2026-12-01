@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A339 — Share the canonical RunPod result-test plan (complete, test-only):** replace identical plan constructors in result-capture and result-finalization tests with one typed fixture builder. Keep scenario-specific lifecycle and artifact assertions local to each test module; no runtime contract changes. See the 2026-12-02 progress entry.
+
 - **A338 — Re-run full candidate verification after the release-evidence refresh (complete, local):** run the complete Sites and Python suites, generated-contract/artifact validation, Worker/Modal artifact build, and append-only D1 migration checks at the current PR head. Keep hosted security proof, Modal resource cleanup, independent review, and deployment acceptance as separate open gates. See the 2026-12-02 progress entry.
 
 - **A337 — Refresh Colab retirement and PR release evidence (complete, read-only):** confirm the deployed pre-PR tool catalog still exposes the old Colab surface; query the capability and owner-scoped run list without executing or changing provider state. Record that OAuth is unconfigured, no Google API was called, the GPU Control run list is empty, and Google-side runtimes remain unknown. Refresh the single release snapshot and exact-head CI links. Keep the source retirement separate from deployment. See the 2026-12-02 progress entry.
