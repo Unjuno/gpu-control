@@ -10,7 +10,7 @@ Detailed historical notes are preserved in
 
 - **PR:** [#81 — Colab retirement and four-provider lifecycle work](https://github.com/Unjuno/gpu-control/pull/81), with related work in [#72](https://github.com/Unjuno/gpu-control/pull/72). Follow GitHub for the live head, PR relationship, review, and checks.
 - **Product source:** latest product-code revision `4760471f56351ed7093a04eba370854112f6f367`. The candidate is source-only and has not been deployed.
-- **Activation:** repository policy is `parked`; hosted provider-call/admission state was not rechecked for this update. This work made no provider, credential, budget, admission, deployment, or account changes.
+- **Activation:** repository policy is `parked`; provider admission and account configuration were not rechecked. Same-run status polls for the four existing Modal runs are recorded below. No new run, provider-resource, credential, budget, admission, or deployment change was made.
 
 ## Component state
 
@@ -22,7 +22,7 @@ available today.
 | --- | --- | --- |
 | ChatGPT Sites MCP | `SOURCE_ONLY` for PR #81; its Colab-retirement and lifecycle changes are not deployed. | On 2026-12-01 15:05 UTC, the connected ChatGPT tool catalog still exposed legacy Colab tools. Read-only capabilities returned `GOOGLE_COLAB_OAUTH_NOT_CONFIGURED` and explicitly made no Google API call. |
 | Google Colab route | `SOURCE_ONLY`: retired from new selection/execution; migration and read-only history compatibility remain. | Live MCP reports Colab `DISABLED` because OAuth is not configured; owner-scoped `experiment_list(provider=google_colab)` returned zero records. No Google API was called, so Google-side sessions/runtimes remain `UNKNOWN`. No credentials or Google settings were changed. |
-| Modal | `TESTED_OFFLINE` in candidate CI. | `LIVE_VERIFIED` historical CPU/GPU canaries (2026-11-15/22); pre-PR capability read showed CPU available and GPU admission disabled. Current account/run state is `UNKNOWN`. |
+| Modal | `TESTED_OFFLINE` in candidate CI. | `LIVE_VERIFIED` historical CPU/GPU canaries (2026-11-15/22); pre-PR capability read showed CPU available and GPU admission disabled. Current account/admission configuration is `UNKNOWN`; see the separate existing-run readback below. |
 | Kaggle | `TESTED_OFFLINE` in candidate CI; free-quota route remains fail-closed. | `LIVE_VERIFIED` historical T4 training (2026-11-22); pre-PR capability read showed the route enabled. Current quota and run state are `UNKNOWN`. |
 | Hugging Face Hub / ZeroGPU | `TESTED_OFFLINE` in candidate CI; Hub storage and ZeroGPU evaluation remain separate routes. | `LIVE_VERIFIED` historical private artifact round-trip and ZeroGPU evaluation (2026-11-22/23); pre-PR capability read showed the route enabled. Current artifact/Space state is `UNKNOWN`. |
 | RunPod | `TESTED_OFFLINE` in candidate CI; paid route remains subject to exact-plan authorization. | `LIVE_VERIFIED` historical RTX 2000 Ada canary (2026-11-22); pre-PR capability read showed the route enabled. Current endpoint/job state is `UNKNOWN`. |
@@ -35,7 +35,7 @@ available today.
 
 The intended compute services are Modal, Kaggle, Hugging Face Hub/ZeroGPU, and RunPod. The source candidate removes Colab from provider selection and new execution; historical records, forward-only migrations, and owner-scoped read compatibility remain. Do not infer hosted behavior from this source change.
 
-The last recorded production acceptance is dated 2026-11-23 in [the release matrix](RELEASE_MATRIX.md); it is historical, not a current deployment check. Hosted Sites/MCP state, provider account state, active jobs, and external resource cleanup were not rechecked for this snapshot.
+The last recorded production acceptance is dated 2026-11-23 in [the release matrix](RELEASE_MATRIX.md); it is historical, not a current deployment check. Hosted Sites/MCP configuration and provider account settings were not rechecked. The four existing Modal runs were status-polled as recorded above, but no provider-resource inventory or cleanup operation was performed.
 
 ## Verification
 
