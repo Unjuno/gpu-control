@@ -11193,4 +11193,7 @@ root Python suite passes (791 passed, one skipped, five subtests). The Gateway
 source graph measures 74 modules and 215 explicit import edges (previous batch:
 73 modules and 212 edges). `git diff --check` passes. No authorization,
 credential, provider, budget, admission, deployment, or experiment state
-changed. Exact-head CI is pending for this batch.
+changed. Exact-head CI passed on PR #81 head `80c261cd` (code revision
+`f6afb607`): Python 3.11/12/13, Gateway, Gateway API/Postgres, Sites
+Worker/D1, Project bridge, and trusted-reference container passed. The
+RunPod image-publish step was skipped; no image was published.
