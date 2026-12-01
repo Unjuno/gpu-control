@@ -51,8 +51,9 @@ Validation: focused training tests pass (12); full Sites suite passes (266);
 Worker graph is acyclic across 98 runtime modules; D1 forward-migration
 validation, build, artifact validation, and `git diff --check` pass.
 Independent read-only review found no blocking issues and verified the prior
-status precedence, owner filter, and response redaction. Exact-head CI is
-pending. No provider calls or live-run reads, credentials,
+status precedence, owner filter, and response redaction. Exact-head CI passes
+at `7eb41b47` (Actions runs `46555641932`, `46555640599`, `46555640648`). No
+provider calls or live-run reads, credentials,
 budgets, admission, deployments, migrations, or experiment state changed. See
 ADR 0143.
 

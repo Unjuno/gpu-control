@@ -7,8 +7,9 @@ exact-head CI pass. A263 consolidates the terminal-state set under this same
 authority; its offline validation and independent read-only review pass, with
 exact-head CI also passing at `c88414bd` (Actions runs `46554705122`,
 `46554705196`, `46554704944`). A264 extends the shared owner to persisted
-dispatch/cancellation/expiry fallbacks and is independently reviewed; its
-exact-head CI is pending.
+dispatch/cancellation/expiry fallbacks; independent review and exact-head CI
+pass at `7eb41b47` (Actions runs `46555641932`, `46555640599`,
+`46555640648`).
 
 ## Context
 
