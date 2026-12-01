@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A375 — Share Gateway short-run runtime bounds (complete, source):** use one 1–3600 second constraint for service/API prepare inputs and registered workload configuration while preserving defaults and field roles. Keep persisted `PlanV2`'s 24-hour runtime separate. See ADR 0214 and the 2026-12-02 progress entry.
+
 - **A374 — Centralize Gateway provider-active run states (complete, source):** name and share the `submitting`/`submit_unknown`/`running` subset across worker claiming, provider-account lease queries, submit idempotency, and delegated submission validation. Keep queue and terminal states distinct. See ADR 0213 and the 2026-12-02 progress entry.
 
 - **A373 — Share Gateway workload field bounds (complete, source):** use the common workload-key minimum/maximum in prepare, list-filter, and persisted-plan schemas. Preserve requiredness, optionality, defaults, and model responsibilities. See ADR 0212 and the 2026-12-02 progress entry.

@@ -16,11 +16,11 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-02):** at PR #81 product-code source `dcb70c6d`,
+**Runtime graph snapshot (2026-12-02):** at PR #81 product-code source `6c320166`,
 the reusable Python core graph contains 55 implementation modules
 and 216 explicit runtime import edges; the Gateway graph contains 77 modules
-and 228 edges; and the Sites Worker graph at PR #72 base `eac60eaa` contains
-110 modules and 409 edges. At the same PR #81 product-code source `dcb70c6d`,
+and 229 edges; and the Sites Worker graph at PR #72 base `eac60eaa` contains
+110 modules and 409 edges. At the same PR #81 product-code source `6c320166`,
 the Colab-retirement Sites Worker has 104 reachable
 runtime modules and 384 static import edges, and is acyclic
 under the Worker graph guard. Relative to the PR #72 base, it removes 14
@@ -324,7 +324,7 @@ Sites Worker.
 | Cross-runtime namespace/name grammar | `sites/gpu-control-sites/contracts/namespace-name.json` | Generated Python core, Sites Worker and Modal runtime matchers; Gateway Pydantic/runtime repository fields | Generator checks runtime and schema copies; Gateway uses a Pydantic-compatible anchored pattern derived from the same body grammar. Stricter GitHub authorization and path-component grammars remain separate. See ADR 0201 and ADR 0208. |
 | Python control-plane lowercase-hex lexical forms | `src/gpu_control/hex.py` | Python core and Gateway runtime validators, Pydantic schema patterns, compound identifiers | Static package test rejects duplicate `[0-9a-f]` syntax in either runtime package. Public source SHA normalization remains case-insensitive by contract; separately packaged workload code owns its local boundary. |
 | Python Gateway experiment run states | `gateway/gpu_gateway/run_state.py` | `ExperimentService`, experiment MCP facade/input schema, run-slot release, artifact pruning, delegated approval, provider-active query subset, provider-account lease completion, backup quiescence | One typed vocabulary and terminal-state membership for Gateway-owned run rows. Backup SQL renders from the owner; the static database function is contract-checked. Provider observations and Sites/Modal provider lifecycle contracts remain separate. See ADR 0209, ADR 0211 and ADR 0213. |
-| Gateway experiment input field constraints | `gateway/gpu_gateway/experiment_input_fields.py` | Service-level `Prepare`, ChatGPT-facing `PrepareInput`/`ListInput`, and persisted `PlanV2` schemas | Shared max-cost syntax, idempotency-key bounds, and workload-key length limits. Defaults, requiredness, and distinct model responsibilities remain caller-owned. See ADR 0210 and ADR 0212. |
+| Gateway experiment input field constraints | `gateway/gpu_gateway/experiment_input_fields.py` | Service-level `Prepare`, ChatGPT-facing `PrepareInput`/`ListInput`, `Workload`, and persisted `PlanV2` schemas | Shared max-cost syntax, idempotency-key bounds, workload-key length limits, and short-run input/configuration bounds. Defaults and distinct model responsibilities remain caller-owned; `PlanV2.runtime_seconds` keeps its separate 24-hour limit. See ADR 0210, ADR 0212 and ADR 0214. |
 | Python control-plane trimmed text | `src/gpu_control/text_contract.py` | Domain exception types, caller-owned field limits and collection constraints | `require_control_text` owns nonempty, trimmed, ASCII-control-free validation; optional length limits stay with fields that already define one. Differing accepted languages remain local. |
 | Sites fixed workload identity/defaults and capability order | `sites/gpu-control-sites/workloads/registry.json` | Generated `worker/workload_registry.js`, `modal/workload_registry.py` | CI checks generated copies; update source JSON and regenerate, never hand-edit generated copies. Unique `capability_order` values are generator-validated. The legacy Gateway deploy fixture repeats selected immutable Kaggle/HF pins and has a focused contract test; its resource limits, transport, cleanup, and cost policy remain Gateway-owned. |
 | MCP artifact response chunk bound | `sites/gpu-control-sites/worker/artifact_transfer_policy.js` | MCP schema, experiment/training argument validators, artifact storage | One bounded maximum is enforced across advertised schema, both validators and historical Colab artifact reads by a static architecture check. |

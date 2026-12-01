@@ -11330,3 +11330,21 @@ API/Postgres contracts, Sites Worker/D1, Project bridge, trusted-reference
 container, and RunPod canary image build. Image publication was skipped; no
 image was published. No provider, credential, budget, admission, migration,
 deployment, or experiment state changed.
+
+# 2026-12-02 — A375: share Gateway short-run runtime bounds
+
+Moved the common 1–3600 second constraints for service prepare, ChatGPT prepare,
+and registered `Workload.max_runtime_seconds` into
+`gpu_gateway.experiment_input_fields`. Each field keeps its own default and
+role. Persisted `PlanV2.runtime_seconds` retains its distinct 24-hour maximum.
+Schema and out-of-range tests cover the three shared consumers. ADR 0214
+records the decision.
+
+Validation: full Gateway suite passes (679 passed, 26 skipped); focused field,
+service, admission, and provider-inventory tests pass (67). `git diff --check`
+passes. The Gateway graph adds one internal import edge (77 modules/229 edges).
+Exact-head PR #81 checks passed on code commit `6c320166`: Python 3.11/12/13,
+Gateway, Gateway API/Postgres contracts, Sites Worker/D1, Project bridge,
+trusted-reference container, and RunPod canary image build. Image publication
+was skipped; no image was published. No provider, credential, budget, admission,
+migration, deployment, or experiment state changed.
