@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A343 — Guard the terminal training projection owner (complete, architecture test):** assert the public terminal projection has exactly one Worker implementation and that live status plus persisted run reads consume it. Keep behavior in integration tests; this guard protects the ownership rule from duplicate reimplementation. See the 2026-12-02 progress entry.
+
 - **A342 — Give terminal training projection one owner (complete, source):** route live provider terminal responses and persisted owner-run reads through one pure rule for `cleanup_pending`, while keeping durable verification and result gating in their existing owners. Cover unverified provider `confirmed` claims and both list/status paths. See ADR 0185 and the 2026-12-02 progress entry.
 
 - **A341 — Lock failed-run cleanup-pending projection (complete, source test):** reproduce a failed terminal Modal observation with unknown cleanup; require exact status and owner run list to agree on `cleanup_pending` and keep failure/checkpoint details hidden until cleanup is confirmed. See the 2026-12-02 progress entry.

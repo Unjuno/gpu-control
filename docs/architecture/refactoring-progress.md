@@ -1,3 +1,19 @@
+# 2026-12-02 — A343: guard the terminal training projection owner
+
+Added a focused architecture contract that fails if the terminal training
+projection is reimplemented in another Worker module, if live status stops
+calling its canonical helper, or if persisted status/list paths stop using the
+canonical persisted projection. The existing behavior tests remain responsible
+for state and cleanup semantics; this check protects module ownership without
+moving code or adding a runtime abstraction.
+
+Validation: ownership guard passes; full Sites suite passes (308); Worker
+architecture checks report 103 reachable runtime modules and no cycles;
+build, artifact validation, append-only D1 migration tests, and
+`git diff --check` pass. No provider, credential, budget, admission,
+deployment, or experiment state changed. Exact-head checks remain
+authoritative on the live pull request.
+
 # 2026-12-02 — A342: give terminal training projection one owner
 
 The live `training_status` response and persisted `training_list` projection
