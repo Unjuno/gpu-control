@@ -265,7 +265,7 @@ def test_slow_submission_uses_durable_idempotent_modal_spawn() -> None:
     source = ADAPTER.read_text(encoding="utf-8")
     submission = ADAPTER.with_name("provider_adapter_submission.py").read_text(encoding="utf-8")
     core = ADAPTER.with_name("provider_adapter_core.py").read_text(encoding="utf-8")
-    assert 'modal.Dict.from_name("gpu-control-provider-adapter-submissions"' in source
+    assert 'modal.Dict.from_name(PROVIDER_ADAPTER_SUBMISSION_STORE_NAME' in source
     assert "ProviderSubmissionLifecycle(" in source
     assert "submission_lifecycle.submit(owner, arguments)" in source
     assert "submission_lifecycle.observe(owner, verified_tool, arguments)" in source

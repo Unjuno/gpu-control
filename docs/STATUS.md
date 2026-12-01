@@ -73,7 +73,7 @@
   `46612785910`, provider/Gateway contracts `46612785909`, Project bridge
   `46612785943`). This remains source-only and does not recover a result lost
   before any adapter poll observes it.
-- **A299–A308 architecture/configuration batches:** A299 refreshes the Worker
+- **A299–A309 architecture/configuration batches:** A299 refreshes the Worker
   graph (102 runtime modules, 372 static edges after subsequent batches); A300
   removes an unconsumed mixed Gateway environment template; A302 defines MAP
   Modal/Worker resource identities in one generated contract; A303 moves the

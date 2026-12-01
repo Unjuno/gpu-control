@@ -20,8 +20,18 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from canonical_json import canonical_json_bytes
 from provider_catalog import PROVIDER_ROUTES
+from modal_resource_identity import (
+    OWNER_TRAINING_APP_NAME,
+    OWNER_TRAINING_CHECKPOINT_VOLUME_NAME,
+    OWNER_TRAINING_SOURCE_VOLUME_NAME,
+    PROVIDER_ADAPTER_AUTH_SECRET_NAME,
+    PROVIDER_ADAPTER_DATA_VOLUME_NAME,
+    PROVIDER_ADAPTER_NONCE_STORE_NAME,
+    PROVIDER_ADAPTER_SUBMISSION_STORE_NAME,
+    PROVIDER_WORKER_SECRET_NAME,
+)
 from custom_training_plan import (
-    OWNER_TRAINING_PROVIDER_RESOURCE_ID, owner_training_adapter_environment,
+    owner_training_adapter_environment,
 )
 from custom_training_tool_args import uses_custom_training_lane
 from map_training_configuration import map_training_adapter_environment
@@ -35,7 +45,7 @@ from provider_adapter_submission import (
 from provider_adapter_http_errors import PROVIDER_ADAPTER_HTTP_ERROR_STATUSES
 
 
-APP_NAME = OWNER_TRAINING_PROVIDER_RESOURCE_ID.split("/", 1)[0]
+APP_NAME = OWNER_TRAINING_APP_NAME
 SOURCE_SHA = WORKLOADS["kaggle_training"]["source_sha"]
 ADAPTER_ENVIRONMENT = {
     **map_training_adapter_environment(os.environ),
@@ -50,13 +60,13 @@ REPOSITORY_ROOT = next(
 MODAL_ROOT = REPOSITORY_ROOT / "sites" / "gpu-control-sites" / "modal"
 
 app = modal.App(APP_NAME)
-data_volume = modal.Volume.from_name("gpu-control-provider-adapter-data", create_if_missing=True)
-custom_source_volume = modal.Volume.from_name("gpu-control-owner-training-source", create_if_missing=True)
-custom_checkpoint_volume = modal.Volume.from_name("gpu-control-owner-training-checkpoints", create_if_missing=True)
-nonce_store = modal.Dict.from_name("gpu-control-provider-adapter-nonces", create_if_missing=True)
-submission_store = modal.Dict.from_name("gpu-control-provider-adapter-submissions", create_if_missing=True)
-provider_secret = modal.Secret.from_name("gpu-control-worker")
-adapter_auth_secret = modal.Secret.from_name("gpu-control-provider-adapter-auth")
+data_volume = modal.Volume.from_name(PROVIDER_ADAPTER_DATA_VOLUME_NAME, create_if_missing=True)
+custom_source_volume = modal.Volume.from_name(OWNER_TRAINING_SOURCE_VOLUME_NAME, create_if_missing=True)
+custom_checkpoint_volume = modal.Volume.from_name(OWNER_TRAINING_CHECKPOINT_VOLUME_NAME, create_if_missing=True)
+nonce_store = modal.Dict.from_name(PROVIDER_ADAPTER_NONCE_STORE_NAME, create_if_missing=True)
+submission_store = modal.Dict.from_name(PROVIDER_ADAPTER_SUBMISSION_STORE_NAME, create_if_missing=True)
+provider_secret = modal.Secret.from_name(PROVIDER_WORKER_SECRET_NAME)
+adapter_auth_secret = modal.Secret.from_name(PROVIDER_ADAPTER_AUTH_SECRET_NAME)
 
 adapter_image = (
     modal.Image.debian_slim(python_version="3.12")

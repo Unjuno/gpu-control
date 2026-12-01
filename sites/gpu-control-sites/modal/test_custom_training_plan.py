@@ -129,10 +129,12 @@ def test_owner_training_admission_parser_requires_literal_true():
 def test_owner_training_provider_identity_owns_modal_app_name():
     module_dir = Path(__file__).parent
     plan_source = (module_dir / "custom_training_plan.py").read_text(encoding="utf-8")
+    identity_source = (module_dir / "modal_resource_identity.py").read_text(encoding="utf-8")
     adapter_source = (module_dir / "provider_adapter.py").read_text(encoding="utf-8")
     assert OWNER_TRAINING_PROVIDER_RESOURCE_ID == "gpu-control-provider-adapter/owner_training"
-    assert '"gpu-control-provider-adapter/owner_training"' in plan_source
-    assert '"gpu-control-provider-adapter/owner_training"' not in adapter_source
-    assert "APP_NAME = OWNER_TRAINING_PROVIDER_RESOURCE_ID.split(\"/\", 1)[0]" in adapter_source
+    assert '"gpu-control-provider-adapter/owner_training"' in identity_source
+    assert "from modal_resource_identity import OWNER_TRAINING_PROVIDER_RESOURCE_ID" in plan_source
+    assert '"gpu-control-provider-adapter/owner_training"' not in plan_source
+    assert "APP_NAME = OWNER_TRAINING_APP_NAME" in adapter_source
     assert "app = modal.App(APP_NAME)" in adapter_source
     assert "modal.Sandbox.from_name(APP_NAME" in adapter_source

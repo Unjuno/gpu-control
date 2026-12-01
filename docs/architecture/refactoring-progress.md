@@ -1,3 +1,19 @@
+# 2026-12-01 — A309: centralize Modal Provider Adapter resource identities
+
+The Provider Adapter declared eight Modal Volume, Dict, and Secret names inline,
+while the owner-training provider resource ID was declared separately in the
+plan validator. Moved these stable names and the derived App name into
+`modal_resource_identity.py`. The plan validator imports and re-exports its
+existing provider resource ID for in-package compatibility; the adapter uses
+only the canonical constants. Added an AST regression that rejects copies of
+these names in other Modal runtime modules and updated the ownership inventory.
+No hosted resource identifier or creation/lookup option changed.
+
+Validation: the full Modal suite passes (205); Python compileall and
+`git diff --check` pass. Exact-head Actions are pending. No Modal account,
+resource, credential, budget, admission, deployment, or experiment state was
+inspected or changed. See ADR 0175.
+
 # 2026-12-01 — A308: inventory and guard Modal resource declarations
 
 The environment ownership guard did not cover Modal App or persistent-resource
@@ -9,9 +25,11 @@ Runtime Volume lookups remain consumers; the canary remains independent from
 the control-plane package and is checked against its registered route. This
 does not inspect hosted resources or secret values.
 
-Validation: Modal configuration-ownership tests pass (4); the exact Modal CI
-provider-state/dispatch selection passes (75). Exact-head GitHub Actions are
-pending for this commit.
+Validation: Modal configuration-ownership tests pass (5); the selected
+provider adapter, owner-training, MAP, packaging, and canary suite passes (94).
+Exact-head GitHub Actions pass on `43b68d06319407b312c6b6db023517198cddbdad`
+(CI `46627512655`, provider/Gateway contracts `46627512990`, Project bridge
+`46627512640`). No Modal account state was inspected or changed.
 
 # 2026-12-01 — A307: route custom GitHub work through training tools
 
@@ -10228,17 +10246,3 @@ tests); MCP error mapping tests pass (3); generated HTTP error bindings are
 current and `git diff --check` passes. This is source-only; no adapter deploy,
 provider call, credential, budget, admission, or experiment state changed.
 See ADR 0153.
-
-# 2026-12-01 — A308: inventory Modal resource declaration owners
-
-Added one source inventory for Modal Apps, Volumes, Dicts, and Secrets and an
-AST contract that restricts declarations to their owning modules. Runtime
-lookups without resource-creation options remain distinct from declarations.
-The architecture inventory records the isolated canary package boundary and
-does not infer hosted resource or Secret state.
-
-Validation: Modal ownership tests pass (4); the selected adapter/MAP suite
-passes (75); CI, provider/Gateway contracts, and Project bridge all pass on
-exact head `43b68d06319407b312c6b6db023517198cddbdad` (Actions
-`46627512655`, `46627512990`, `46627512640`). No provider calls, credentials,
-budgets, admission, deployments, or experiment state changed. See ADR 0174.

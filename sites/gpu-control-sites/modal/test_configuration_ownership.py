@@ -278,6 +278,39 @@ def test_modal_app_and_persistent_resource_declarations_stay_in_owned_modules():
     assert observed == RESOURCE_DECLARATION_OWNERS
 
 
+def test_owner_training_modal_resource_names_have_one_runtime_owner():
+    identity_file = MODAL_ROOT / "modal_resource_identity.py"
+    expected_names = {
+        "gpu-control-provider-adapter/owner_training",
+        "gpu-control-provider-adapter-data",
+        "gpu-control-owner-training-source",
+        "gpu-control-owner-training-checkpoints",
+        "gpu-control-provider-adapter-nonces",
+        "gpu-control-provider-adapter-submissions",
+        "gpu-control-worker",
+        "gpu-control-provider-adapter-auth",
+    }
+    identity_tree = ast.parse(identity_file.read_text(encoding="utf-8"))
+    owned_names = {
+        node.value for node in ast.walk(identity_tree)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    }
+    assert expected_names <= owned_names
+
+    duplicated_names = {}
+    for path in MODAL_ROOT.rglob("*.py"):
+        if path == identity_file or path.name.startswith("test_"):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        duplicates = {
+            node.value for node in ast.walk(tree)
+            if isinstance(node, ast.Constant) and node.value in expected_names
+        }
+        if duplicates:
+            duplicated_names[path.relative_to(MODAL_ROOT).as_posix()] = duplicates
+    assert duplicated_names == {}
+
+
 def test_adapter_environment_projection_uses_domain_profile_owners():
     map_settings = {
         name for name, owner in SETTING_OWNERS.items()

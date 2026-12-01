@@ -77,14 +77,16 @@ Modal Secret attachments remain a separate credential mechanism.
 | Source identity or resource | Declaration / authority | Use and boundary |
 | --- | --- | --- |
 | `gpu-control-sites` app | `modal/app.py` (`APP_NAME`) | Fixed CPU inference endpoint and owner-run Sandbox lookup. No Modal Volume, Dict, or Secret declaration lives in this module. |
-| `gpu-control-provider-adapter` app | `custom_training_plan.py` owns `OWNER_TRAINING_PROVIDER_RESOURCE_ID`; `provider_adapter.py` derives its app name from that ID. | `provider_adapter.py` attaches `gpu-control-provider-adapter-data`, `gpu-control-owner-training-source`, and `gpu-control-owner-training-checkpoints` Volumes; `gpu-control-provider-adapter-nonces` and `gpu-control-provider-adapter-submissions` Dicts; and the `gpu-control-worker` / `gpu-control-provider-adapter-auth` Secrets. Secret values are not part of this inventory. |
+| `gpu-control-provider-adapter` app and resources | `modal_resource_identity.py` owns the provider resource ID, derived app name, three Volume names, two Dict names, and two Secret names. `custom_training_plan.py` re-exports the provider resource ID through its import for existing in-package callers. | `provider_adapter.py` declares and attaches these resources. The ownership test prevents the resource-name literals from spreading to other Modal runtime modules. Secret values are not part of this inventory. |
 | MAP training app and Volumes | `contracts/map-training-identity.json`, generated for Worker and Modal | `map_training_app.py` binds `gpu-control-map-corpus` and `gpu-control-map-checkpoints` with `create_if_missing=False`; provider lookup code consumes generated identity. Resource provisioning and hosted contents are external state. |
 | `gpu-control-modal-gpu-canary` app / `run_canary` | Isolated deployment declarations in `gpu_canary.py`; the fixed `provider_resource_id` is in the workload registry. | `test_modal_gpu_backend.py` asserts source equality with the control-plane route. The local app declaration is intentional: ADR 0063 keeps the canary image independent from control-plane modules. It has no attached Secret or persistent Volume. |
 
 `test_configuration_ownership.py` scans Modal runtime ASTs and constrains
 `modal.App`, persistent `Volume.from_name(create_if_missing=...)`, `Dict`, and
-`Secret` declaration sites to these owner modules. Runtime `from_name` lookups
-without a creation policy remain consumers, not declarations. This protects
+`Secret` declaration sites to these owner modules. It also requires the
+owner-training Modal resource names to be defined only in
+`modal_resource_identity.py`. Runtime `from_name` lookups without a creation
+policy remain consumers, not declarations. This protects
 source ownership only; it does not query Modal, prove resources exist, or
 establish which Secret values are attached in the hosted account.
 
