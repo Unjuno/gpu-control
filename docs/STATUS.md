@@ -7,8 +7,7 @@
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; the latest code and operator-Skill
   revision included in this status snapshot is
-  `103f7f06009753499ef07ab56e9b4cee9c23f0d1`, and the product-code head is
-  `8868a961b7106e4e7c793c1340da0bba799019a4`. It is stacked on PR #72's exact
+  `df58c05f58b4c70d1351f0cd52cb3447d6c41842`. It is stacked on PR #72's exact
   open head `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through base branch
   `codex/training-cleanup-reconcile`. Neither PR is merged or deployed. PR #72
   targets `codex/gpu-control-refactor-stack-07`.
@@ -67,7 +66,7 @@
   (Actions runs `46547276936`, `46547277061`, `46547277164`). The full Sites
   suite passes (264), the Worker graph is acyclic across 97 runtime modules,
   and generated registry/provider contracts and `git diff --check` pass.
-- **Current PR head:** A243 removes the four unused Colab MCP schemas,
+- **Previous verified PR revision:** A243 removes the four unused Colab MCP schemas,
   descriptions, and annotation entries. A259 removes retired Colab OAuth and
   admission settings from the active ownership inventory and guards Worker
   modules against their return; A260 corrects the architecture map and
@@ -80,6 +79,14 @@
   subtests; operator Skill contract tests 5/5; Sites suite 264; D1 forward-
   migration validation, build, artifact validation, and `git diff --check` pass.
   PR #81 remains Draft, unmerged and undeployed.
+- **Current PR head:** `df58c05f58b4c70d1351f0cd52cb3447d6c41842` adds A262,
+  making `training_status` and `training_list` use one persisted-state
+  projection. Exact-head CI passes all nine checks (Actions runs
+  `46554035212`, `46554035238`, `46554035252`). Sites suite: 265 passed;
+  Worker graph: 98 runtime modules, acyclic; D1 forward-migration validation,
+  build, artifact validation, and `git diff --check` pass. Independent
+  read-only review found no significant or moderate issues. No live run was
+  read or modified, and this source change has not been deployed.
 - **Independent Security Review:** not completed. The Codex Security diff-scan
   launcher rejected the exact commit-range scan on both the linked worktree and
   a clean local clone with `Review changes requires a non-bare Git worktree
