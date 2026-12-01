@@ -8,7 +8,7 @@ in [the status archive](archive/STATUS-history-through-2026-12-01.md).
 ## Current source candidate
 
 - **PR:** [#81 — Colab retirement and four-provider lifecycle work](https://github.com/Unjuno/gpu-control/pull/81). Its page is authoritative for current head/base, open/draft/merge state, reviews, and checks. The PR is stacked on [#72](https://github.com/Unjuno/gpu-control/pull/72); follow both PR pages for their current relationship and state.
-- **Product source:** latest product-code revision `355ea5b60ea1715f63663683883ca8c9a0c1a326`. The PR candidate is source-only and has not been deployed.
+- **Product source:** latest product-code revision `e07a6c3e58f721bc839ebc22b400714cc1eb280a`. The PR candidate is source-only and has not been deployed.
 - **Activation:** `policies/repository-state.yaml` is `parked`; live paid compute and provider calls are disabled. This work made no provider, credential, budget, admission, deployment, or account changes.
 
 ## Component state
@@ -42,7 +42,7 @@ The last recorded production acceptance is dated 2026-11-23 in [the release matr
 - Local focused validation against unchanged PR #81 product source: Modal delegation-authentication tests 14/14; Colab retirement/history and owner-connection tests 7/7; run lifecycle/read-model/artifact tests 24/24; MCP auth/OAuth and RunPod lifecycle/transport tests 60/60. These do not replace full CI or live acceptance.
 - This follow-up reran the full Sites suite (297/297), D1 forward migration contract, and SDK-independent Modal custom-training/provider tests. The root policy/operator documentation tests pass 19/19; the new Project Status contract tests pass 2/2 (21/21 combined). Full Modal pytest collection is unavailable locally because the Modal SDK is not installed; no dependency was installed.
 - Read-only production Sites MCP checks found zero owner-visible Colab run records and the four training-run inconsistencies summarized above. They do not prove external Google or Modal resources are absent or cleaned up.
-- Worker static-import graph at product source `355ea5b6`: 102 reachable modules, 375 static import edges, acyclic. This is a source measurement, not hosted evidence.
+- Worker static-import graph at product source `e07a6c3e`: 103 reachable modules, 376 static import edges, acyclic. This is a source measurement, not hosted evidence.
 - The full independent security baseline for PR #81 and live four-provider acceptance remain incomplete. Five focused security surfaces have been reviewed; owner-header provenance remains unresolved. Offline tests and source review do not substitute for either.
 
 ## Next release gates

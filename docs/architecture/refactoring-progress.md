@@ -1,3 +1,16 @@
+# 2026-12-01 — A329: refresh source and dependency-graph snapshots
+
+After A328, the latest product-code commit is `e07a6c3e58f721bc839ebc22b400714cc1eb280a`.
+Reran the repository-owned Worker dependency graph and updated Project Status
+and the architecture map to 103 reachable modules and 376 static import edges,
+with no cycles. The map now accounts for the shared GitHub source reader and
+the resulting seven-module net reduction from the PR #72 base. Mutable PR
+head, review and check state remains on the linked GitHub pages.
+
+Validation: graph guard passes; the A328 full Sites suite, build, artifact
+validation and root status contract tests passed. This is source structure
+evidence only, not a deployment or provider-state claim.
+
 # 2026-12-01 — A328: centralize authenticated GitHub source reads
 
 Added `worker/github_api_read.js` as the common read-only HTTP boundary for
