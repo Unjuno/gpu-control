@@ -52,6 +52,14 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A232 — Give MAP storage resource names one configuration owner:** the MAP
+  corpus Volume name was still literal in `map_training_app.py`, while the
+  checkpoint Volume name already belonged to `map_training_configuration.py`.
+  Both names now come from that profile owner, and the deployment test ties
+  the exact Volume set, `create_if_missing=False`, and inventory documentation
+  to the source. This covers source declarations only, not hosted resource
+  existence or contents. See ADR 0115 and the progress ledger.
+
 - **A231 — Guard Modal deployment resource declarations:** `provider_adapter.py`
   Secret/Volume/Dict identities, `create_if_missing` policy, and function
   attachments now have an exact packaging contract tied to the source-level

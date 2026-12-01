@@ -1,3 +1,15 @@
+# 2026-12-01 — A232: give MAP storage names one configuration owner
+
+Moved the MAP corpus Volume name into `map_training_configuration.py`, beside
+the checkpoint Volume name that already had that owner. `map_training_app.py`
+now consumes both constants. Added a deployment contract for the exact MAP
+Volume declarations, their `create_if_missing=False` behavior, and the
+configuration inventory entry. This does not claim live Modal account state.
+See ADR 0115.
+
+Validation: MAP backend and provider adapter packaging suites pass (32 tests);
+full provider/Gateway CI and exact-head checks are pending.
+
 # 2026-12-01 — A231: guard Modal deployment resource declarations
 
 Added a packaging contract for the Modal provider adapter's named Secrets,
