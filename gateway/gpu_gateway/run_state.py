@@ -19,6 +19,7 @@ NONTERMINAL_RUN_STATES = (
 TERMINAL_RUN_STATE_VALUES = ("succeeded", "failed", "cancelled", "expired")
 TERMINAL_RUN_STATES = frozenset(TERMINAL_RUN_STATE_VALUES)
 TERMINAL_RUN_STATES_SQL = ",".join(f"'{state}'" for state in TERMINAL_RUN_STATE_VALUES)
+PROVIDER_ACTIVE_RUN_STATES = ("submitting", "submit_unknown", "running")
 GATEWAY_RUN_STATE_VALUES = NONTERMINAL_RUN_STATES + TERMINAL_RUN_STATE_VALUES
 
 TerminalRunState = Literal[*TERMINAL_RUN_STATE_VALUES]

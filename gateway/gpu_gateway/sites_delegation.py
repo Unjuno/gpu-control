@@ -15,7 +15,7 @@ from .config import Settings
 from .errors import GatewayError
 from .migrations import sites_delegation_authorizations, sites_delegation_nonces
 from .service import Principal, digest
-from .run_state import TERMINAL_RUN_STATES
+from .run_state import PROVIDER_ACTIVE_RUN_STATES, TERMINAL_RUN_STATES
 from .scopes import EXPERIMENTS_CANCEL, EXPERIMENTS_READ, EXPERIMENTS_RUN
 from .store import runs
 from gpu_control.hex import (
@@ -196,7 +196,7 @@ def consume_submit_authorization(*, request: DelegatedRequest, service,
             elif row["state"] == "approved":
                 if row["approval_id"] != authorization_id or row["approved_until"] != expires_at:
                     raise GatewayError("delegated_authorization_reused", "Run has a different approval", 409)
-            elif row["state"] not in {"queued", "submitting", "submit_unknown", "running",
+            elif row["state"] not in {"queued", *PROVIDER_ACTIVE_RUN_STATES,
                                      *TERMINAL_RUN_STATES}:
                 raise GatewayError("invalid_state", "This experiment cannot use delegated approval", 409)
             elif row["approval_id"] != authorization_id:

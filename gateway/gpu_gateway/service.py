@@ -25,7 +25,7 @@ from .candidate_receipts import verify_candidate_receipt
 from .admission import (evaluate_admission, load_local_cpu_policy,
                         matches_registered_local_workload)
 from .provider_selection import current_bound_candidate
-from .run_state import TERMINAL_RUN_STATES
+from .run_state import PROVIDER_ACTIVE_RUN_STATES, TERMINAL_RUN_STATES
 from .experiment_input_fields import (
     IDEMPOTENCY_KEY_MAX_LENGTH,
     IDEMPOTENCY_KEY_MIN_LENGTH,
@@ -398,7 +398,7 @@ class ExperimentService:
             row = connection.execute(select(runs).where(runs.c.id == run_id, runs.c.owner == principal.owner)).mappings().first()
             if row is None:
                 raise GatewayError("not_found", "Experiment not found", 404)
-            if row["state"] in {"queued", "submitting", "submit_unknown", "running"} | TERMINAL:
+            if row["state"] in {"queued", *PROVIDER_ACTIVE_RUN_STATES} | TERMINAL:
                 return self._public_run(dict(row))
             if isinstance(row["plan"], dict) and row["plan"].get("selection_binding") is not None:
                 try:

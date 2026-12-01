@@ -26,6 +26,7 @@ from .worker_submission import submit_queued_job
 from .worker_provider_evidence import ProviderEvidenceCollector
 from .runpod_account_lease_coordinator import RunPodAccountLeaseCoordinator
 from .worker_artifact_lifecycle import WorkerArtifactLifecycle
+from .run_state import PROVIDER_ACTIVE_RUN_STATES
 from . import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
 
 
@@ -103,7 +104,7 @@ class Worker:
             control_row = self.store.lock_control(c)
             heartbeat_column = control.c.supervisor_seen_at if self.role == "supervisor" else control.c.worker_seen_at
             c.execute(update(control).where(control.c.id == 1).values({heartbeat_column.key: now}))
-            states = ["submitting", "submit_unknown", "running"]
+            states = list(PROVIDER_ACTIVE_RUN_STATES)
             if self.role == "worker":
                 states.insert(0, "queued")
             eligible = runs.c.lease_until <= now

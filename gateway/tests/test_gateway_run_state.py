@@ -4,6 +4,7 @@ from pathlib import Path
 from gpu_gateway.experiment_api_contracts import ListInput
 from gpu_gateway.run_state import (
     GATEWAY_RUN_STATE_VALUES,
+    PROVIDER_ACTIVE_RUN_STATES,
     TERMINAL_RUN_STATE_VALUES,
     TERMINAL_RUN_STATES,
     TERMINAL_RUN_STATES_SQL,
@@ -45,3 +46,18 @@ def test_backup_quiescence_uses_the_shared_sql_state_list() -> None:
     assert "state NOT IN ({TERMINAL_RUN_STATES_SQL})" in source
     assert "TERMINAL_STATES = \"'succeeded','failed','cancelled','expired'\"" not in source
     assert TERMINAL_RUN_STATES_SQL == "'succeeded','failed','cancelled','expired'"
+
+
+def test_provider_active_run_state_subset_has_one_owner() -> None:
+    package = Path(__file__).parents[1] / "gpu_gateway"
+    expected = ("submitting", "submit_unknown", "running")
+
+    assert PROVIDER_ACTIVE_RUN_STATES == expected
+    assert set(PROVIDER_ACTIVE_RUN_STATES) <= set(GATEWAY_RUN_STATE_VALUES)
+    for name in (
+        "worker.py", "provider_account_lease_store.py", "service.py",
+        "sites_delegation.py",
+    ):
+        source = (package / name).read_text(encoding="utf-8")
+        assert "PROVIDER_ACTIVE_RUN_STATES" in source
+        assert '("submitting", "submit_unknown", "running")' not in source

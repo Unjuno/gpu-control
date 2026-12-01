@@ -10,7 +10,7 @@ from sqlalchemy import select, update
 
 from .authorization_id import is_authorization_id
 from .provider_identity import is_gateway_provider_id
-from .run_state import TERMINAL_RUN_STATES
+from .run_state import PROVIDER_ACTIVE_RUN_STATES, TERMINAL_RUN_STATES
 from .provider_account_lease_binding import (
     ProviderLeaseIdentity,
     submission_intent_matches_lease,
@@ -295,7 +295,7 @@ class ProviderAccountLeaseStore:
                 self.run_table.c.fingerprint == plan_fingerprint,
                 self.run_table.c.lease_token == run_lease_token,
                 self.run_table.c.lease_until > now,
-                self.run_table.c.state.in_(("submitting", "submit_unknown", "running")),
+                self.run_table.c.state.in_(PROVIDER_ACTIVE_RUN_STATES),
             )).mappings().first()
             if initial is None:
                 return None
@@ -325,7 +325,7 @@ class ProviderAccountLeaseStore:
                 self.run_table.c.fingerprint == plan_fingerprint,
                 self.run_table.c.lease_token == run_lease_token,
                 self.run_table.c.lease_until > now,
-                self.run_table.c.state.in_(("submitting", "submit_unknown", "running")),
+                self.run_table.c.state.in_(PROVIDER_ACTIVE_RUN_STATES),
             ).with_for_update()).mappings().first()
             if current is None or current["submission_intent"] != intent or lease_row is None:
                 return None
@@ -413,7 +413,7 @@ class ProviderAccountLeaseStore:
                 self.run_table.c.fingerprint == plan_fingerprint,
                 self.run_table.c.lease_token == run_lease_token,
                 self.run_table.c.lease_until > now,
-                self.run_table.c.state.in_(("submitting", "submit_unknown", "running")),
+                self.run_table.c.state.in_(PROVIDER_ACTIVE_RUN_STATES),
             ).with_for_update()).mappings().first()
             if lease_row is None or run_row is None:
                 return False
@@ -494,7 +494,7 @@ class ProviderAccountLeaseStore:
                     self.run_table.c.fingerprint == plan_fingerprint,
                     self.run_table.c.lease_token == run_lease_token,
                     self.run_table.c.lease_until > now,
-                    self.run_table.c.state.in_(("submitting", "submit_unknown", "running")),
+                    self.run_table.c.state.in_(PROVIDER_ACTIVE_RUN_STATES),
                 ).with_for_update()).mappings().first()
                 if lease_row is None or run_row is None:
                     raise _AbortProviderCleanupFinish()
@@ -531,7 +531,7 @@ class ProviderAccountLeaseStore:
                 ).values(state="released", updated_at=now))
                 finished = connection.execute(update(self.run_table).where(
                     self.run_table.c.id == run_id, self.run_table.c.lease_token == run_lease_token,
-                    self.run_table.c.state.in_(("submitting", "submit_unknown", "running")),
+                    self.run_table.c.state.in_(PROVIDER_ACTIVE_RUN_STATES),
                     self.run_table.c.cleanup_state == "pending", self.run_table.c.slot_reserved.is_(True),
                 ).values(
                     state=state, result=result, error=error,
