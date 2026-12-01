@@ -30,6 +30,9 @@ conversations a reliable front end for external compute.
 - [ADR 0187](decisions/0187-unified-control-plane-text-owner.md): extend the
   bounded validator into a shared trimmed-text owner for authorization inputs
   without inventing new limits.
+- [ADR 0188](decisions/0188-capability-text-contract-owner.md): reuse the
+  same lexical owner for capability/workload text while keeping collection
+  constraints local.
 
 - [Repository map](repository-map.md): module ownership, runtime/data flow,
   state authority, duplicated concepts, and measured complexity hotspots.

@@ -1,3 +1,17 @@
+# 2026-12-02 — A346: reuse the shared text owner in capability/workload contracts
+
+Migrated the exact trimmed/nonempty/ASCII-control-free checks in capability
+evidence and workload requirements to `gpu_control.text_contract`. Capability
+and workload collection shape, uniqueness, domain messages, and fields with
+different accepted text remain local. Added value-level rejection coverage and
+extended the architecture guard. ADR 0188 records this ownership boundary.
+
+Validation: targeted capability, selection, and package-boundary tests pass;
+the full Python suite passes. The reusable core graph is acyclic at 54 modules
+and 212 explicit runtime edges; `git diff --check` passes. Exact-head CI is
+pending for source `e51e415d`. No provider, credential, budget, admission,
+deployment, or experiment state changed.
+
 # 2026-12-02 — A345: give authorization text checks the shared owner
 
 Extended `gpu_control.text_contract` with an optional length bound and moved

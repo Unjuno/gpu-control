@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A346 — Reuse the shared text owner in capability/workload contracts (complete, source):** migrate capability evidence and workload requirements checks with exact shared lexical semantics; keep uniqueness, tuple shape, domain errors, and fields with different accepted text locally owned. Guard against local character checks. See ADR 0188 and the 2026-12-02 progress entry.
+
 - **A345 — Give shared authorization text checks the same lexical owner (complete, source):** extend `gpu_control.text_contract` with an optional length bound and migrate paid/human authorization wrappers without adding arbitrary limits; preserve domain exceptions and leave differing repository-security text semantics intact. Extend the AST ownership guard. See ADR 0187 and the 2026-12-02 progress entry.
 
 - **A344 — Give bounded control-plane text validation one owner (complete, source):** migrate exact-semantics execution, result, provider-controller, finalization, and RunPod reconciliation checks to `gpu_control.text_contract`; retain each caller's domain exception contract and remove local character/length implementations. Add an architecture guard against duplicate ownership. See ADR 0186 and the 2026-12-02 progress entry.
