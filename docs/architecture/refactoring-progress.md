@@ -1,3 +1,15 @@
+# 2026-12-01 — A259: retire Colab settings from active ownership
+
+Removed the retired Google Colab OAuth/admission variables from the active
+configuration ownership inventory and marked ADR 0022 superseded by ADR 0142.
+The architecture check now rejects `GOOGLE_COLAB_*` setting reads in active
+Worker modules. Historical migrations and run records remain untouched.
+
+Validation: Sites suite 264 passed; Worker graph is acyclic across 97 runtime
+modules; D1 forward migration passed; Sites build and artifact validation pass;
+`git diff --check` passes. No live provider, credential, migration, admission,
+budget, or deployment state changed.
+
 # 2026-12-01 — A243: make Colab retirement authoritative
 
 Removed the four hidden Colab tool schemas, descriptions, and stale read/write

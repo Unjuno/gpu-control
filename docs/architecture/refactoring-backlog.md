@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A259 — Make retired Colab configuration ownership explicit (completed):**
+  remove obsolete Google Colab settings from the active ownership inventory,
+  mark the historical token-encryption ADR superseded, and guard active Worker
+  modules against reintroducing retired Colab setting reads. Preserve append-only
+  migrations and historical run data.
 - **A243 — Make Colab retirement the only current architecture plan (completed):** the
   implementation branch removed Colab execution but retained its internal
   schemas for hidden tools, while this branch's backlog still described Colab
@@ -2090,7 +2095,8 @@ this retired integration plan must not be resumed.
   variables while retaining the pure verifier utilities. A258 gives all eight
   Gateway boolean settings one strict parser and a coverage contract. Broader
   setting inventory, per-setting metadata, and deployment-template coverage
-  remain open.
+  remain open. A259 removes retired Colab credentials from the active setting
+  inventory and guards against their reintroduction in Worker modules.
 
 ### A12. Add architecture checks only after rules have an owner
 

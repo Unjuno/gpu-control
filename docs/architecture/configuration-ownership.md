@@ -8,7 +8,7 @@ projections remain separate inventory work.
 ## Scope and evidence
 
 `sites/gpu-control-sites/scripts/check-worker-architecture.mjs` contains the
-executable owner map for the 57 statically named Sites Worker settings. The
+executable owner map for all statically named Sites Worker settings. The
 guard scans reachable Worker modules for dot access, optional chaining,
 literal bracket access, and direct destructuring. A newly introduced setting
 must be assigned an owner, and existing settings cannot be read outside that
@@ -219,7 +219,6 @@ objects or dynamic property names.
 | --- | --- | --- | --- |
 | ChatGPT owner boundary | `GPU_CONTROL_ALLOWED_USER_IDS` | Owner allowlist; Sites request authentication | Missing or unmatched identity denies access; `mcp_request_auth.js` parses and checks it. |
 | GitHub App and repository access | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_OAUTH_CALLBACK_URL`, `GITHUB_APP_TOKEN_ENCRYPTION_KEY` | GitHub App identity, OAuth, signing and token-encryption settings; Sites deployment | No usable fallback; `github_app_connection.js` validates App identifiers, PEM, OAuth callback and client values, and the 32-byte encryption key. Incomplete configuration disables connection. |
-| Google Colab connection and admission | `GOOGLE_COLAB_OAUTH_CLIENT_ID`, `GOOGLE_COLAB_OAUTH_CLIENT_SECRET`, `GOOGLE_COLAB_OAUTH_CALLBACK_URL`, `GOOGLE_COLAB_TOKEN_ENCRYPTION_KEY`, `GOOGLE_COLAB_WORKLOAD_ADMISSION_ENABLED` | Google OAuth credentials and Colab admission; Sites deployment | OAuth settings are required for connection; `google_colab_connection.js` validates lengths, exact HTTPS callback, and encryption key. Admission is off unless `google_colab_policy.js` sees literal `true`. |
 | Modal CPU profile and transport | `CPU_WORKLOAD_ADMISSION_ENABLED`, `CPU_WORKLOAD_REPOSITORY`, `CPU_WORKLOAD_SOURCE_SHA`, `CPU_WORKLOAD_IMAGE_DIGEST`, `MODAL_WORKLOAD_IMAGE_FINGERPRINT`, `MODAL_API_URL`, `MODAL_PROXY_TOKEN_ID`, `MODAL_PROXY_TOKEN_SECRET` | Fixed CPU workload profile and authenticated Modal control API; Sites deployment | Admission is off unless `modal_cpu_policy.js` sees literal `true`. `modal_cpu_configuration.js` validates repository/source/image identity; `modal_http_client.js` requires the pinned HTTPS origin and well-formed proxy token identifiers. Missing configuration reports unavailable. |
 | Modal GPU account evidence and admission | `MODAL_GPU_WORKLOAD_ADMISSION_ENABLED`, `MODAL_GPU_ACCOUNT_EVIDENCE_JSON` | GPU admission gate and short-lived operator-observed Modal account evidence; Sites deployment | Admission is off unless `modal_gpu_policy.js` sees literal `true`. The fixed T4 evidence key is allowlisted by `modal_account_evidence.js`, which rejects absent, expired, mismatched, oversized, or malformed evidence; no evidence means unavailable. |
 | MAP fixed training profile and account evidence | `MAP_TRAINING_ADMISSION_ENABLED`, `MAP_TRAINING_SOURCE_SHA`, `MAP_TRAINING_MODAL_IMAGE_ID`, `MAP_TRAINING_IMAGE_DIGEST`, `MAP_TRAINING_HOURLY_MICROUSD`, `MAP_TRAINING_QUOTE_EXPIRES_AT`, `MAP_TRAINING_RUNTIME_SECONDS`, `MAP_TRAINING_MONTHLY_MICROUSD`, `MAP_TRAINING_CONTROL_PLANE_SHA`, `MAP_TRAINING_ACCOUNT_EVIDENCE_JSON` | Fixed MAP source/image/rate/runtime, admission, authorization identity, and short-lived Modal L4 evidence; Sites deployment | Admission requires literal `true`. `map_training_configuration.js` owns profile parsing, `training_security_configuration.js` owns the immutable control-plane identity, and `modal_account_evidence.js` owns the allowlisted computed evidence read. Plan and submission boundaries reject invalid or mismatched profile data. |
@@ -231,6 +230,13 @@ objects or dynamic property names.
 All rows above are deployment-time Sites settings. Per-run plan fields are not
 deployment settings: they are validated against their immutable plan and
 projected into a bounded workload environment by the execution path.
+
+Google Colab has no active Sites Worker setting or configuration owner. Its
+historical migrations remain append-only, and any old cached operation name is
+rejected as `PROVIDER_RETIRED`; external Google credentials and runtime state
+are not represented by this source inventory. The former configuration owner
+decision is historical and superseded by
+[ADR 0142](decisions/0142-authoritative-colab-retirement.md).
 
 ## Remaining inventory work
 

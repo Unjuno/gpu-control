@@ -22,6 +22,11 @@ assert.match(experimentDispatcher, /submitRunpodExperiment[\s\S]*submitDelegated
   "Active experiment provider selection must stay inside the experiment feature boundary");
 assert.doesNotMatch(experimentDispatcher, /submitGoogleColabExperiment|googleColabRunTool/,
   "Retired Colab must not remain in active experiment provider selection");
+const retiredColabSettingReaders = workerFiles.filter((file) =>
+  /\bGOOGLE_COLAB_(?:OAUTH_[A-Z0-9_]+|TOKEN_ENCRYPTION_KEY|WORKLOAD_ADMISSION_ENABLED)\b/
+    .test(readFileSync(file, "utf8")));
+assert.deepEqual(retiredColabSettingReaders, [],
+  "Retired Colab deployment settings must not return to active Worker modules");
 const oauthTokenProtocol = readFileSync(join(workerRoot, "mcp_oauth.js"), "utf8");
 assert.doesNotMatch(oauthTokenProtocol, /(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+mcp_oauth_(?:clients|registration_limits)\b/i,
   "MCP OAuth public client registration persistence must stay in mcp_oauth_client_registry.js");
