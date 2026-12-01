@@ -3,20 +3,20 @@
 The repository map claimed that an active Colab OAuth connection consumed the
 shared Worker byte codec, and the architecture index described the old hosted
 integration as current setup guidance. Corrected the map to list only the
-remaining GitHub/MCP OAuth consumers, marked ADR 0011 as superseded, and
-replaced 278 lines of outdated Colab setup/runtime instructions with a short
-retirement record. It retains the reason for retirement, decision links,
-preserved history/migrations, and standalone-client boundary. The live
-production MCP remains separate and may still expose stale Colab metadata
-until deployment.
+remaining GitHub/MCP OAuth consumers, marked ADR 0010/0011 as superseded and
+the implementation details ADRs as historical, and replaced 278 lines of
+outdated Colab setup/runtime instructions with a short retirement record. It
+retains the reason for retirement, decision links, preserved history/migrations,
+and standalone-client boundary. The live production MCP remains separate and
+may still expose stale Colab metadata until deployment.
 
 Validation: manual cross-check against the current Worker import graph and
 retirement ADR 0142; stale imperative-guide phrase checks, changed-Markdown
 relative links, and `git diff --check` pass. Independent review confirmed the
-retirement record has no active setup guidance; it withdrew a false finding
-that came from another revision. Exact-head CI is pending. No code, runtime
-setting, provider, credential, migration, deployment, or experiment state
-changed.
+retirement record and superseded ADR headers have no active setup guidance;
+the review withdrew a false finding based on another revision. Exact-head CI is
+pending. No code, runtime setting, provider, credential, migration, deployment,
+or experiment state changed.
 
 # 2026-12-01 — A267: make legacy Colab result visibility consistent
 

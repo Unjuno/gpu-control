@@ -136,10 +136,11 @@
   map and index so they no longer describe retired Colab OAuth/hosted MCP as
   active. The historical provider spec was condensed from 278 lines of
   implementation instructions to the retirement rationale and preserved
-  history, so it does not invite OAuth or route reactivation. Current provider
-  paths remain Modal, Kaggle, Hugging Face Hub/ZeroGPU, and RunPod. An
-  independent review found no remaining active Colab setup guidance after
-  rechecking the exact worktree revision. Exact-head CI is pending.
+  history, and old Colab ADRs were marked superseded/archival, so the docs do
+  not invite OAuth or route reactivation. Current provider paths remain Modal,
+  Kaggle, Hugging Face Hub/ZeroGPU, and RunPod. Independent review found no
+  remaining active setup guidance in the source-spec/index/map or old ADR
+  labels. Exact-head CI is pending.
 - **Independent Security Review:** not completed. The Codex Security diff-scan
   launcher rejected the exact commit-range scan on both the linked worktree and
   a clean local clone with `Review changes requires a non-bare Git worktree
