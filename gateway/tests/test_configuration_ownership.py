@@ -9,6 +9,7 @@ import pytest
 from gpu_gateway.artifact_capacity_config import ARTIFACT_CAPACITY_ENVIRONMENT_NAMES
 from gpu_gateway.config import (
     Settings,
+    _comma_separated_values,
     _read_bool_environment,
     _UNINTEGRATED_AUTHORIZATION_ENV,
 )
@@ -317,6 +318,57 @@ def test_settings_environment_is_owned_by_the_settings_factory():
         for setting in names
     }
     assert observed == owners
+
+
+def test_comma_separated_settings_share_one_normalizer():
+    assert _comma_separated_values(" owner, ,other,owner, ") == (
+        "owner", "other", "owner",
+    )
+    assert _comma_separated_values("") == ()
+
+    path = GATEWAY_ROOT / "config.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    settings = next(node for node in tree.body
+                    if isinstance(node, ast.ClassDef) and node.name == "Settings")
+    parser = next(node for node in settings.body
+                  if isinstance(node, ast.FunctionDef) and node.name == "from_environment")
+    expected_fields = {
+        "allowed_subjects": "GATEWAY_ALLOWED_SUBJECTS",
+        "hf_artifact_repositories": "GATEWAY_HF_ARTIFACT_REPOSITORIES",
+        "hf_space_allowlist": "GATEWAY_HF_SPACE_ALLOWLIST",
+        "trusted_proxy_cidrs": "GATEWAY_TRUSTED_PROXY_CIDRS",
+        "candidate_receipt_signing_key_ids": "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_IDS",
+    }
+    constructor = next(node for node in ast.walk(parser)
+                       if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                       and node.func.id == "cls")
+    observed = {}
+    for keyword in constructor.keywords:
+        if keyword.arg not in expected_fields:
+            continue
+        call = keyword.value
+        assert isinstance(call, ast.Call)
+        assert isinstance(call.func, ast.Name) and call.func.id == "_comma_separated_values"
+        environment_read = call.args[0]
+        assert isinstance(environment_read, ast.Call)
+        assert isinstance(environment_read.func, ast.Attribute)
+        assert environment_read.func.attr == "get"
+        assert isinstance(environment_read.func.value, ast.Name)
+        assert environment_read.func.value.id == "e"
+        observed[keyword.arg] = environment_read.args[0].value
+    assert observed == expected_fields
+
+    split_calls = [
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "split" and node.args
+        and isinstance(node.args[0], ast.Constant) and node.args[0].value == ","
+    ]
+    assert len(split_calls) == 1
+    normalizer = next(node for node in tree.body
+                      if isinstance(node, ast.FunctionDef)
+                      and node.name == "_comma_separated_values")
+    assert split_calls[0] in set(ast.walk(normalizer))
 
 
 def test_candidate_receipt_signing_key_ids_have_one_normalization_owner():

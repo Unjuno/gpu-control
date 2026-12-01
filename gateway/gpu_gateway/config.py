@@ -45,6 +45,11 @@ def _read_bool_environment(
     raise ValueError(f"{name} must be 'true' or 'false'")
 
 
+def _comma_separated_values(value: str) -> tuple[str, ...]:
+    """Trim comma-separated values and omit empty entries, preserving order."""
+    return tuple(item.strip() for item in value.split(",") if item.strip())
+
+
 @dataclass(frozen=True)
 class Settings:
     database_url: str = "sqlite:///./gateway-local.db"
@@ -348,7 +353,7 @@ class Settings:
             client_id=e.get("GATEWAY_OIDC_CLIENT_ID", ""),
             client_secret=e.get("GATEWAY_OIDC_CLIENT_SECRET", ""),
             cookie_key=e.get("GATEWAY_COOKIE_KEY", ""),
-            allowed_subjects=tuple(s.strip() for s in e.get("GATEWAY_ALLOWED_SUBJECTS", "").split(",") if s.strip()),
+            allowed_subjects=_comma_separated_values(e.get("GATEWAY_ALLOWED_SUBJECTS", "")),
             enable_modal=_read_bool_environment(e, "GATEWAY_ENABLE_MODAL"),
             enable_runpod_bridge=_read_bool_environment(e, "GATEWAY_ENABLE_RUNPOD_BRIDGE"),
             enable_runpod_evidence=_read_bool_environment(e, "GATEWAY_ENABLE_RUNPOD_EVIDENCE"),
@@ -366,12 +371,10 @@ class Settings:
             kaggle_source_cache_root=e.get("GATEWAY_KAGGLE_SOURCE_CACHE_ROOT", ""),
             hf_artifact_write_token=e.get("HF_ARTIFACT_WRITE_TOKEN", ""),
             hf_space_read_token=e.get("HF_SPACE_READ_TOKEN", ""),
-            hf_artifact_repositories=tuple(
-                item.strip() for item in e.get("GATEWAY_HF_ARTIFACT_REPOSITORIES", "").split(",")
-                if item.strip()),
-            hf_space_allowlist=tuple(
-                item.strip() for item in e.get("GATEWAY_HF_SPACE_ALLOWLIST", "").split(",")
-                if item.strip()),
+            hf_artifact_repositories=_comma_separated_values(
+                e.get("GATEWAY_HF_ARTIFACT_REPOSITORIES", "")),
+            hf_space_allowlist=_comma_separated_values(
+                e.get("GATEWAY_HF_SPACE_ALLOWLIST", "")),
             modal_app=e.get("GATEWAY_MODAL_APP", "gpu-control"),
             max_inflight=int(e.get("GATEWAY_MAX_INFLIGHT", "1")),
             max_job_cost_usd=Decimal(e.get("GATEWAY_MAX_JOB_COST_USD", "1")),
@@ -379,17 +382,15 @@ class Settings:
             artifact_min_free_bytes=artifact_capacity.minimum_free_bytes,
             hosted=_read_bool_environment(e, "GATEWAY_HOSTED"),
             client_ip_mode=e.get("GATEWAY_CLIENT_IP_MODE") or "direct",
-            trusted_proxy_cidrs=tuple(
-                item.strip() for item in e.get("GATEWAY_TRUSTED_PROXY_CIDRS", "").split(",")
-                if item.strip()),
+            trusted_proxy_cidrs=_comma_separated_values(
+                e.get("GATEWAY_TRUSTED_PROXY_CIDRS", "")),
             client_ip_hash_key=e.get(
                 "GATEWAY_CLIENT_IP_HASH_KEY", "local-development-only-do-not-use"),
             provider_evidence_public_keys_json=e.get("GATEWAY_PROVIDER_EVIDENCE_PUBLIC_KEYS_JSON", "{}"),
             candidate_receipt_public_keys_json=e.get("GATEWAY_CANDIDATE_RECEIPT_PUBLIC_KEYS_JSON", "{}"),
             candidate_receipt_signing_key_id=e.get("GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_ID", ""),
-            candidate_receipt_signing_key_ids=tuple(
-                item.strip() for item in e.get("GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_IDS", "").split(",")
-                if item.strip()),
+            candidate_receipt_signing_key_ids=_comma_separated_values(
+                e.get("GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_IDS", "")),
             candidate_receipt_signing_key_pem=receipt_private_pem,
             provider_account_scope_hmac_key_b64=e.get("GATEWAY_PROVIDER_ACCOUNT_SCOPE_HMAC_KEY_B64", ""),
             sites_delegation_key_id=e.get("GATEWAY_SITES_DELEGATION_KEY_ID", ""),
