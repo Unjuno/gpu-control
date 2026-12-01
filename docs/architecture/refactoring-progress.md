@@ -11313,3 +11313,20 @@ API/Postgres contracts, Sites Worker/D1, Project bridge, trusted-reference
 container, and RunPod canary image build. Image publication was skipped; no
 image was published. No provider, credential, budget, admission, migration,
 deployment, or experiment state changed.
+
+# 2026-12-02 — A374: centralize Gateway provider-active run states
+
+Added `PROVIDER_ACTIVE_RUN_STATES` to `gpu_gateway.run_state` and migrated the
+worker claim set, provider-account lease queries/finalization, submit
+idempotency check, and delegated submission validation. Queue eligibility and
+terminal membership remain distinct. ADR 0213 records the subset boundary.
+
+Validation: full Gateway suite passes (674 passed, 26 skipped); focused run
+state, service, delegation, provider-account lease, worker recovery, fencing,
+and cancellation suites pass (66). `git diff --check` passes. The Gateway
+graph adds one internal import edge (77 modules/228 edges). Exact-head PR #81
+checks passed on code commit `dcb70c6d`: Python 3.11/12/13, Gateway, Gateway
+API/Postgres contracts, Sites Worker/D1, Project bridge, trusted-reference
+container, and RunPod canary image build. Image publication was skipped; no
+image was published. No provider, credential, budget, admission, migration,
+deployment, or experiment state changed.

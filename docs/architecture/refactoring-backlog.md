@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A374 — Centralize Gateway provider-active run states (complete, source):** name and share the `submitting`/`submit_unknown`/`running` subset across worker claiming, provider-account lease queries, submit idempotency, and delegated submission validation. Keep queue and terminal states distinct. See ADR 0213 and the 2026-12-02 progress entry.
+
 - **A373 — Share Gateway workload field bounds (complete, source):** use the common workload-key minimum/maximum in prepare, list-filter, and persisted-plan schemas. Preserve requiredness, optionality, defaults, and model responsibilities. See ADR 0212 and the 2026-12-02 progress entry.
 
 - **A372 — Align backup quiescence with Gateway run states (complete, source):** build the backup's `NOT IN` list from the Gateway state owner and test the static PostgreSQL slot-release function against that owner. Keep SQL DDL deployable without an application-runtime import and do not apply or rewrite database functions in this batch. See ADR 0211 and the 2026-12-02 progress entry.
