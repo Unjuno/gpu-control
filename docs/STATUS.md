@@ -5,24 +5,41 @@
 ### Colab retirement and owner-training lifecycle candidate — 2026-12-01
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
-  `codex/colab-retirement-four-provider` at exact head
+  `codex/colab-retirement-four-provider` at current head
+  `480dec87b23b201981be0a3c143d49f82678fe31`; the product-code head is
   `8868a961b7106e4e7c793c1340da0bba799019a4`. It is stacked on PR #72's exact
   open head `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through base branch
   `codex/training-cleanup-reconcile`. Neither PR is merged or deployed. PR #72
   targets `codex/gpu-control-refactor-stack-07`.
 - **Live Colab state:** the connected GPU Control MCP reports Colab as
-  unconfigured/disabled. The owner-scoped Colab run listing returned zero
-  records. Google OAuth is not configured, so Google account sessions and
-  provider runtimes could not be inspected; those external resources remain
-  **UNKNOWN**, not confirmed absent. No credentials or external resources were
-  revoked or deleted.
-- **Live training state:** four existing Modal MAP training records were
-  checked by their existing run IDs. Two provider executions report success
-  and two report failure; all four report cleanup `unknown`. This confirms a
-  production inconsistency that this source candidate addresses by persisting
-  provider observation separately from a cleanup-confirmed terminal result.
-  No run was restarted, cancelled, or otherwise modified. Cleanup remains
+  unconfigured/disabled, and an owner-filtered `experiment_list` returned zero
+  Colab runs. However, the live MCP tool catalogue still exposes the four
+  `colab_*` capability/connection operations; `experiment_capabilities` and
+  `experiment_prepare` descriptions still mention Colab, and the
+  `experiment_list` provider enum still accepts `google_colab`. Admission is
+  closed, but the deployed tool contract has stale Colab affordances. Google
+  OAuth is not configured, so Google account sessions and provider runtimes
+  could not be inspected; those external resources remain **UNKNOWN**, not
+  confirmed absent. No credentials or external resources were revoked or
+  deleted.
+- **Live training state:** the latest owner-scoped `training_list` returned
+  four MAP-44M dispatch records, each still `dispatching` with cleanup
+  `unknown`. Earlier individual status reads reported two provider successes
+  and two failures, also with cleanup `unknown`. This list/status disagreement
+  remains a production inconsistency. The current audit did not call
+  `training_status` again because it can delegate a provider reconciliation;
+  no run was restarted, cancelled, or otherwise modified. Cleanup remains
   **UNKNOWN** until the provider proves release.
+- **Live capability consistency:** the same `experiment_capabilities` response
+  reports Modal GPU disabled with
+  `MODAL_GPU_WORKLOAD_ADMISSION_DISABLED`, while the budget projection reports
+  a `$30.00` monthly / `$1.00` per-run Modal policy and a true budget-level GPU
+  admission flag. The route remains disabled; a budget-policy flag does not
+  open workload admission. The owner-selected lane also reports
+  `GITHUB_APP_NOT_CONFIGURED`, so it cannot prepare a repository run. Its
+  nested `budget_policy.state=unavailable` conflicts with the same response's
+  `provider_budget_policy_ready=true` and top-level ready budget projection;
+  the source candidate normalizes that policy-state reporting.
 - **Candidate changes:** new Colab prepare/submit/capability/reconcile and
   OAuth routes are removed from the active product path. Stale Colab calls
   return `PROVIDER_RETIRED`; historical run and R2 artifact reads remain
