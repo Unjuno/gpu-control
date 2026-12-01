@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A368 — Share bounded text validation across authorization envelopes (complete, source):** centralize the identical length, control-character, and outer-whitespace predicate used by Paid and Credit verifiers while retaining field-specific errors. See ADR 0207 and the 2026-12-02 progress entry.
+
 - **A367 — Give authorization issuer IDs one lexical owner (complete, source):** share the issuer grammar across Paid/Credit signature verification and Paid authorization persistence, including both namespaced signing-key patterns. Keep authorization IDs and other identifier domains separate. See ADR 0206 and the 2026-12-02 progress entry.
 
 - **A366 — Share canonical USD amount parsing across authorization envelopes (complete, source):** centralize the exact nonnegative decimal-string grammar and conversion while retaining paid-positive and credit-zero business rules in their verifiers. See ADR 0205 and the 2026-12-02 progress entry.
