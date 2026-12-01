@@ -45,9 +45,11 @@ the immutable build argument, and `modal/map_training_configuration.py` owns
 its canonical parsing before `modal/map_training_app.py` compares it with the
 authorized plan source. It is not a deployment-time setting.
 The MAP Modal app, training/checkpoint functions, provider resource ID, corpus
-volume, and checkpoint volume names also belong to
-`modal/map_training_configuration.py`; app declarations and backend lookups
-consume those constants rather than repeating external resource identities.
+volume, and checkpoint volume names are defined once in
+`contracts/map-training-identity.json` and generated for Worker and Modal.
+`modal/map_training_configuration.py` imports the generated Modal constants;
+the app declaration and backend lookups consume them rather than repeating
+external resource identities. ADR 0169 records this cross-runtime contract.
 
 The environment passed to Modal's `provider_adapter_api` is composed from
 `map_training_adapter_environment()` and

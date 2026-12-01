@@ -1,3 +1,20 @@
+# 2026-12-01 — A302: make MAP execution identity cross-runtime canonical
+
+The Worker plan still hardcoded `gpu-control-map-training/train_map` while
+Modal derived it from Python configuration. Added
+`contracts/map-training-identity.json` as the authority for the MAP app,
+training/checkpoint functions, and two volumes; generation emits Worker and
+Modal modules, and both runtimes now consume the generated provider identity.
+The Modal function image explicitly includes the generated module. Added
+freshness and cross-runtime identity tests, updated ADRs 0062 and 0168, and
+recorded the current Worker graph as 102 modules and 371 edges. No hosted Modal
+resources were read or changed.
+
+Validation: Sites `npm test` passes (12 script tests, 296 Worker tests); MAP
+Modal/backend packaging/configuration focused tests pass (34 tests) with the
+CI-pinned Modal SDK and pytest. `git diff --check` passes. Exact-head CI has not
+yet run for this batch.
+
 # 2026-12-01 — A301: centralize the MAP corpus volume identity
 
 The MAP app, training/checkpoint functions, provider resource ID, and
