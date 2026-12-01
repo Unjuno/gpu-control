@@ -1,3 +1,20 @@
+# 2026-12-01 — A334: record the public Sites identity contract boundary
+
+Reviewed the current primary OpenAI Sites documentation for identity headers
+and authenticated access. It says Sign in with ChatGPT forwards the visitor's
+email and optional full name to server code; it does not document the
+integrity or anti-spoofing contract for `oai-authenticated-user-id`. The same
+documentation says a SIWC bypass token passes the sign-in gate but does not
+provide an authenticated visitor identity, so it cannot substitute for the
+owner-bound Site identity used by GPU Control. A324 remains open pending an
+authoritative boundary guarantee or a separately authenticated non-owner
+forged-header test. No live request, account, deployment, credential, or
+provider state was accessed or changed.
+
+Source checked: [OpenAI Sites — Data and connections](https://learn.chatgpt.com/docs/sites/data-and-connections),
+accessed 2026-12-01. This documentation review is evidence about the public
+contract's stated scope; silence is not proof that the platform is vulnerable.
+
 # 2026-12-01 — A333: synchronize source and release evidence owners
 
 Updated the sole current source snapshot to the A332 product-code revision and

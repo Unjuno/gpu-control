@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A334 — Record the public Sites identity contract boundary (evidence captured):** keep A324 open after checking the current OpenAI Sites docs: they document forwarding email/full name, not the integrity of `oai-authenticated-user-id`; SIWC bypass requests carry no visitor identity. Preserve the requirement for either an authoritative integrity guarantee or a separately authenticated non-owner spoof test. See the 2026-12-01 progress entry.
+
 - **A333 — Synchronize the single release snapshot with the tested product source (source implemented):** update the stable product-code SHA and Worker graph counts after A332; remove mutable PR/review state duplicated in setup/README/status prose; keep GitHub as authority for current PR relationship and CI. Preserve dated hosted evidence and unresolved A324/A326 gates. See the 2026-12-01 progress entry.
 
 - **A332 — Reuse strict JSON byte parsing for training and RunPod evidence (source implemented):** route the pinned training manifest and dependency-lock UTF-8 decoding, plus RunPod completion marker JSON syntax, through `json_codec.js`. Keep manifest/lock validation, canonical marker byte equality, bounds, identity checks, and stable domain errors in their current owners. Extend the Worker architecture guard and malformed-byte regressions. See ADR 0033 and the 2026-12-01 progress entry.
@@ -106,7 +108,7 @@ acceptance.
 
 - **A323 — Classify source and hosted capability evidence separately (complete):** use the required state vocabulary for each provider and release component, retain observation dates, and show where current runtime state remains unknown. Historical live acceptance must not be presented as current availability. See the 2026-12-01 progress entry.
 
-- **A324 — Establish Sites identity-header provenance (open, security follow-up):** obtain authoritative evidence that the deployed Sites boundary strips or overwrites client-supplied `oai-authenticated-user-id` before forwarding the trusted principal, or reproduce the boundary with a separately authenticated non-owner OAuth client and a forged owner header. Do not mark owner isolation proven from anonymous rejection alone. Keep the review read-only and do not expose bearer tokens. See the 2026-12-01 progress entry.
+- **A324 — Establish Sites identity-header provenance (open, security follow-up):** obtain authoritative evidence that the deployed Sites boundary strips or overwrites client-supplied `oai-authenticated-user-id` before forwarding the trusted principal, or reproduce the boundary with a separately authenticated non-owner OAuth client and a forged owner header. The public OpenAI docs checked in A334 do not establish this property. Do not mark owner isolation proven from anonymous rejection alone. Keep the review read-only and do not expose bearer tokens. See the 2026-12-01 progress entry.
 
 - **A325 — Keep README current-state claims subordinate to the release snapshot (complete):** replace stale PR #68/#72 and pre-retirement deployment claims with the current PR #81 source/deployment boundary, and label dated provider runs and limits as historical acceptance evidence. Point the setup guide at the current stacked candidate. Preserve historical run records. See the 2026-12-01 progress entry.
 
