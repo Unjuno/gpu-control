@@ -1,3 +1,15 @@
+# 2026-12-02 — A348: close the text-ownership guard gap found in review
+
+Independent review found that the text-ownership architecture guard rejected
+duplicate `ord()` checks but would allow a consumer to add `str.isprintable()`
+or an ASCII control-range regex while still calling the shared owner. Extended
+the AST guard to reject those alternate implementations and added a synthetic
+regression case proving both are detected. No runtime behavior changed.
+
+Validation: targeted guard and text-contract tests pass; the full Python suite
+passes (all collected tests, one skip); `git diff --check` passes. No provider,
+credential, budget, admission, deployment, or experiment state changed.
+
 # 2026-12-02 — A347: refresh architecture complexity evidence
 
 Re-measured current source files after the Colab retirement and Gateway

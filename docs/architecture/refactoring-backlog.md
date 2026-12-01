@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A348 — Close the control-text architecture guard gap (complete, test):** an independent review showed alternate `str.isprintable()` and regex checks could bypass the existing `ord()` guard. Reject alternate control-character implementations and add a synthetic regression case. See the 2026-12-02 progress entry.
+
 - **A347 — Refresh architecture complexity evidence at the current source head (complete, evidence):** replace stale module/test line counts, remove references to the deleted Colab lifecycle module, and record that Sites uses shared server-rendered HTML rather than a component UI/design system. Verify each measurement from the current PR product source; no runtime code changes. See the 2026-12-02 progress entry.
 
 - **A346 — Reuse the shared text owner in capability/workload contracts (complete, source):** migrate capability evidence and workload requirements checks with exact shared lexical semantics; keep uniqueness, tuple shape, domain errors, and fields with different accepted text locally owned. Guard against local character checks. See ADR 0188 and the 2026-12-02 progress entry.

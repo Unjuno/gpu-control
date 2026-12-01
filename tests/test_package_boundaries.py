@@ -30,6 +30,64 @@ WORKLOAD_PAYLOAD_ROOTS = (
     REPOSITORY_ROOT / "sites" / "gpu-control-sites" / "modal" / "provider_runtime" / "workloads",
 )
 CONTROL_PLANE_IMPORT_ROOTS = {"gpu_control", "gpu_gateway", "gpu_control_sites"}
+CONTROL_PATTERN_MARKERS = (
+    r"\0", r"\x00", r"\x01", r"\x1f", r"\x7f",
+    r"\u0000", r"\u0001", r"\u001f", r"\u007f",
+    "[:cntrl:]", r"\p{c}",
+)
+
+
+class _ControlPlaneTextVisitor(ast.NodeVisitor):
+    def __init__(self, relative: str) -> None:
+        self.relative = relative
+        self.scope: list[str] = []
+        self.trim_calls: dict[tuple[str, str], int] = {}
+        self.alternate_checks: list[str] = []
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        self.scope.append(node.name)
+        self.generic_visit(node)
+        self.scope.pop()
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        self.scope.append(node.name)
+        self.generic_visit(node)
+        self.scope.pop()
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        self.scope.append(node.name)
+        self.generic_visit(node)
+        self.scope.pop()
+
+    def visit_Call(self, node: ast.Call) -> None:
+        if isinstance(node.func, ast.Name) and node.func.id == "ord":
+            self.alternate_checks.append(f"{self.relative}:{node.lineno} calls ord()")
+        if isinstance(node.func, ast.Attribute):
+            if node.func.attr in {"isprintable", "isspace"}:
+                self.alternate_checks.append(
+                    f"{self.relative}:{node.lineno} calls str.{node.func.attr}()"
+                )
+            if node.func.attr == "strip":
+                key = (self.relative, ".".join(self.scope))
+                self.trim_calls[key] = self.trim_calls.get(key, 0) + 1
+            is_re_pattern_call = (
+                isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "re"
+                and node.func.attr in {"compile", "fullmatch", "match", "search"}
+            )
+            if is_re_pattern_call and node.args:
+                pattern = node.args[0]
+                if isinstance(pattern, ast.Constant) and isinstance(pattern.value, str):
+                    lowered = pattern.value.lower()
+                    has_control = any(
+                        ord(character) < 32 or ord(character) == 127
+                        for character in pattern.value
+                    )
+                    if has_control or any(marker in lowered for marker in CONTROL_PATTERN_MARKERS):
+                        self.alternate_checks.append(
+                            f"{self.relative}:{node.lineno} embeds an ASCII control range in a regex"
+                        )
+        self.generic_visit(node)
 
 
 def _imported_modules(path: Path) -> set[str]:
@@ -781,6 +839,16 @@ def test_control_plane_text_has_one_owner() -> None:
         CORE_PACKAGE / "workloads.py",
     )
     definitions = []
+    local_trim_calls = {}
+    local_alternate_text_checks = []
+    allowed_local_trim_calls = {
+        "execution.py": {
+            "_validate_pricing_evidence": 1,
+            "build_approved_execution_plan": 8,
+        },
+        "capabilities.py": {"CapabilityEvidence.__post_init__": 1},
+        "providers/finalization.py": {"_parse_utc": 2},
+    }
     for path in sorted(CORE_PACKAGE.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         definitions.extend(
@@ -789,6 +857,29 @@ def test_control_plane_text_has_one_owner() -> None:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
             and node.name == "require_control_text"
         )
+
+        if path not in consumers:
+            continue
+        relative = path.relative_to(CORE_PACKAGE).as_posix()
+        visitor = _ControlPlaneTextVisitor(relative)
+        visitor.visit(tree)
+        local_trim_calls.update(visitor.trim_calls)
+        local_alternate_text_checks.extend(visitor.alternate_checks)
+
+    expected_trim_calls = {
+        (path, scope): count
+        for path, scopes in allowed_local_trim_calls.items()
+        for scope, count in scopes.items()
+    }
+    assert local_trim_calls == expected_trim_calls, (
+        "Trimmed control-plane text must delegate to gpu_control.text_contract; "
+        "only the listed normalizers and timestamp/OS-list contracts have distinct semantics. "
+        f"Found {local_trim_calls!r}"
+    )
+    assert not local_alternate_text_checks, (
+        "ASCII control-character checks must not be reimplemented in consumers: "
+        + "; ".join(local_alternate_text_checks)
+    )
 
     assert definitions == [TEXT_CONTRACT_OWNER.relative_to(REPOSITORY_ROOT)], (
         "Trimmed control-plane text must have one implementation in gpu_control.text_contract"
@@ -817,6 +908,23 @@ def test_control_plane_text_has_one_owner() -> None:
             f"{path.relative_to(REPOSITORY_ROOT)} must delegate control text "
             "to gpu_control.text_contract"
         )
+
+
+def test_control_plane_text_guard_rejects_alternate_checks() -> None:
+    tree = ast.parse(
+        """
+import re
+def validate(value):
+    if not value.isprintable():
+        return False
+    return re.fullmatch(r\"[^\\x00-\\x1f]+\", value)
+"""
+    )
+    visitor = _ControlPlaneTextVisitor("synthetic_consumer.py")
+    visitor.visit(tree)
+
+    assert any("str.isprintable" in finding for finding in visitor.alternate_checks)
+    assert any("ASCII control range" in finding for finding in visitor.alternate_checks)
 
 
 def test_repository_owned_cpu_lanes_share_one_container_hardening_policy() -> None:
