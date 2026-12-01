@@ -11174,4 +11174,7 @@ contract, backup, and archive-integrity tests pass (55 passed, one skipped); the
 full Gateway suite passes (644 passed, 26 skipped), and the root Python suite
 passes (791 passed, one skipped, five subtests). Gateway graph is now 73 modules
 and 212 explicit edges. No artifact layout, migration, provider state, or
-credentials changed. Exact-head CI is pending.
+credentials changed. Exact-head CI passed on PR #81 head `5ae72c1d` (containing
+code revision `dff43311`): Python 3.11/12/13, Gateway, Gateway API/Postgres,
+Sites Worker/D1, Project bridge, and trusted-reference container passed. The
+RunPod image-publish step was skipped; no image was published.
