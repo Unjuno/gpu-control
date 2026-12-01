@@ -1,0 +1,35 @@
+# ADR 0143: give persisted training state one projection owner
+
+## Status
+
+Accepted for A262. Offline Sites validation and an independent read-only review
+pass. Exact-head CI is pending.
+
+## Context
+
+`training_status` and `training_list` independently parsed the same persisted
+provider result and observation columns and derived owner-visible state and
+cleanup status. Their rules had already drifted in validation details, creating
+a path for an individual run and its list entry to disagree even when both read
+the same D1 row.
+
+## Decision
+
+Use one pure `projectTrainingRun` function to validate persisted provider
+evidence and derive the shared state, cleanup state, terminal execution state,
+and eligible persisted result. Both the exact status read and owner run list
+consume this projection. Each caller retains only its own surrounding
+responsibilities: status applies prepared/cancelled/blocked/expired fallback
+and provider-readiness behavior; the list applies the `dispatching` fallback
+for rows with a dispatch claim but no provider observation.
+
+## Consequences
+
+- Both interfaces derive provider state from the same validation and precedence
+  rules.
+- Terminal observations remain `cleanup_pending` until cleanup is persisted;
+  results are exposed only after confirmed cleanup.
+- No D1 schema, external tool schema, provider call, migration, or live run is
+  changed by this refactor.
+- Tests compare the list and exact status projection through dispatching,
+  running, cleanup-pending, and cleanup-confirmed failure states.

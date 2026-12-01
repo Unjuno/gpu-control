@@ -3,6 +3,7 @@ import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_
 import { ownerTrainingAdmissionEnabled } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { encodeHex } from "./hex.js";
+import { projectTrainingRun } from "./training_run_projection.js";
 
 export async function trainingPlanState(env, owner, runId, cancel = false, isConfigured = () => true) {
   const db = env.DB;
@@ -17,15 +18,13 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       cleanup_confirmed_at, provider_result_json, provider_observation_json
     FROM training_plans WHERE owner_id=? AND id=?`).bind(owner, runId).first();
   if (!row) throw new Error("RUN_NOT_FOUND");
-  const providerResult = readProviderResult(row.provider_result_json);
-  const observation = readProviderObservation(row.provider_observation_json);
+  const outcome = projectTrainingRun(row);
+  const providerResult = outcome.provider_result;
+  const observation = outcome.observation;
   const authorization = await getTrainingAuthorization(db, owner, runId, row.fingerprint);
-  const state = providerResult && row.cleanup_confirmed_at !== null ? providerResult.state
-    : observation && TERMINAL_TRAINING_STATES.has(observation.state) ? "cleanup_pending"
-    : observation?.state ? observation.state
-    : row.cancelled_at !== null ? "cancelled"
+  const state = outcome.state || (row.cancelled_at !== null ? "cancelled"
     : row.dispatch_rejection ? "blocked"
-    : row.dispatch_claimed_at !== null ? "dispatching" : row.expires_at <= now ? "expired" : "prepared";
+    : row.dispatch_claimed_at !== null ? "dispatching" : row.expires_at <= now ? "expired" : "prepared");
   const authorized = state === "prepared" && authorization?.authorized_at !== null &&
     authorization?.authorized_at !== undefined && authorization?.expires_at > now &&
     authorization?.consumed_at === null;
@@ -71,8 +70,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     machine_state: { run_id: runId, state, execution_kind: plan.execution_kind || "map_training",
       plan_fingerprint: row.fingerprint,
       expires_at: row.expires_at, cancelled_at: row.cancelled_at,
-      cleanup_state: row.dispatch_claimed_at === null ? "not_required"
-        : row.cleanup_confirmed_at !== null ? "confirmed" : observation?.cleanup_state || "unknown",
+      cleanup_state: outcome.cleanup_state,
       ...(observation && row.cleanup_confirmed_at === null && TERMINAL_TRAINING_STATES.has(observation.state)
         ? { execution_state: observation.state } : {}),
       ...(providerResult && row.cleanup_confirmed_at !== null ? providerResult : {}),
@@ -82,26 +80,6 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       ...(row.dispatch_rejection ? { reason: row.dispatch_rejection } : {}) },
     next_allowed_actions: nextAllowedActions,
     blocking_reason: readinessBlocker };
-}
-
-function readProviderResult(value) {
-  if (typeof value !== "string" || value.length > 65536) return null;
-  try {
-    const result = JSON.parse(value);
-    return result && ["succeeded", "failed", "cancelled"].includes(result.state) &&
-      (result.cleanup === "confirmed" || result.cleanup_state === "confirmed") ? {
-        ...result, cleanup: "confirmed",
-      } : null;
-  } catch { return null; }
-}
-
-function readProviderObservation(value) {
-  if (typeof value !== "string" || value.length > 65536) return null;
-  try {
-    const result = JSON.parse(value);
-    return result && ["staging", "running", "cancel_requested", "succeeded", "failed", "cancelled"].includes(result.state) &&
-      ["unknown", "pending", "confirmed"].includes(result.cleanup_state) ? result : null;
-  } catch { return null; }
 }
 
 export async function loadApprovedTrainingPlan(db, owner, runId, fingerprint) {

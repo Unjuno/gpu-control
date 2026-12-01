@@ -1,0 +1,43 @@
+const TERMINAL_STATES = new Set(["succeeded", "failed", "cancelled"]);
+const OBSERVABLE_STATES = new Set(["staging", "running", "cancel_requested", ...TERMINAL_STATES]);
+
+/** Project persisted provider evidence into one owner-visible training state. */
+export function projectTrainingRun(row) {
+  const providerResult = readProviderResult(row.provider_result_json);
+  const observation = readProviderObservation(row.provider_observation_json);
+  const terminalObservation = observation && TERMINAL_STATES.has(observation.state);
+  const cleanupConfirmed = row.cleanup_confirmed_at !== null && row.cleanup_confirmed_at !== undefined;
+  const state = providerResult && cleanupConfirmed ? providerResult.state
+    : terminalObservation ? "cleanup_pending"
+    : observation?.state || null;
+  const cleanupState = row.dispatch_claimed_at === null || row.dispatch_claimed_at === undefined ? "not_required"
+    : cleanupConfirmed ? "confirmed"
+    : observation?.cleanup_state || "unknown";
+
+  return {
+    state,
+    cleanup_state: cleanupState,
+    observation,
+    ...(state === "cleanup_pending" ? { execution_state: observation.state } : {}),
+    ...(providerResult && cleanupConfirmed ? { provider_result: providerResult } : {}),
+  };
+}
+
+function readProviderResult(value) {
+  if (typeof value !== "string" || value.length > 65536) return null;
+  try {
+    const result = JSON.parse(value);
+    return result && TERMINAL_STATES.has(result.state) &&
+      (result.cleanup === "confirmed" || result.cleanup_state === "confirmed")
+      ? { ...result, cleanup: "confirmed" } : null;
+  } catch { return null; }
+}
+
+function readProviderObservation(value) {
+  if (typeof value !== "string" || value.length > 65536) return null;
+  try {
+    const result = JSON.parse(value);
+    return result && OBSERVABLE_STATES.has(result.state) &&
+      ["unknown", "pending", "confirmed"].includes(result.cleanup_state) ? result : null;
+  } catch { return null; }
+}

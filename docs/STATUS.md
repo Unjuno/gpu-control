@@ -46,14 +46,21 @@
   return `PROVIDER_RETIRED`; historical run and R2 artifact reads remain
   owner-scoped. Existing Colab migrations and history are preserved. The
   active catalog contains Modal, Kaggle, Hugging Face, and RunPod only.
-- **Validation:** Sites Worker suite passes 264/264; D1 forward-migration
-  checks pass; Worker architecture is acyclic across 97 runtime modules;
+- **Training-state projection follow-up:** the current source candidate now
+  derives provider state and cleanup state for `training_status` and
+  `training_list` through the same pure projection. A local regression test
+  compares dispatching, running, cleanup-pending, and cleanup-confirmed states.
+  This source change does not resolve or recheck the production discrepancy;
+  deployed state remains as last observed above until a later release and
+  owner-scoped live read.
+- **Validation:** Sites Worker suite passes 265/265; D1 forward-migration
+  checks pass; Worker architecture is acyclic across 98 runtime modules;
   generated workload/MCP/provider contracts, build, artifact validation,
   provider adapter Python tests (23), and `git diff --check` pass. These are
   offline source checks, not live route acceptance. No provider execution,
   secret change, D1 migration application, deploy, or production configuration
   change was performed.
-- **Code-head verification:** code commit
+- **Previous code-head verification:** code commit
   `8868a961b7106e4e7c793c1340da0bba799019a4` passes all nine exact-head
   checks: Python 3.11/3.12/3.13, Sites Worker and D1, Trusted reference
   container, Gateway, Gateway API, Gateway PostgreSQL, and Project bridge

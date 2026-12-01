@@ -4,6 +4,7 @@ import test from "node:test";
 import { createTrainingPlanFixture } from "../test-support/training_plan_fixture.js";
 import { handleTrainingTool } from "./training_tools.js";
 import { listTrainingSources } from "./training_source.js";
+import { persistTrainingObservation, persistTrainingTerminalResult, trainingPlanState } from "./training_plan_state.js";
 
 test("missing owner-training adapter journal stays uncertain and cannot resubmit", async () => {
   const runId = "a".repeat(32);
@@ -57,6 +58,37 @@ test("missing owner-training adapter journal stays uncertain and cannot resubmit
     { tool: "training_status", args: { run_id: runId, plan_fingerprint: fingerprint, approved_plan: plan } },
     { tool: "training_cancel", args: { run_id: runId, plan_fingerprint: fingerprint, approved_plan: plan } },
   ]);
+});
+
+test("training list and exact status share the persisted run-state projection", async () => {
+  const runId = "c".repeat(32);
+  const fingerprint = "d".repeat(64);
+  const { sqlite: db, DB } = createTrainingPlanFixture({ runId, fingerprint,
+    plan: { execution_kind: "map_training" }, expiresAt: Math.floor(Date.now() / 1000) + 600 });
+  try {
+    const assertSameProjection = async (expectedState, expectedCleanup, expectedExecution) => {
+      const list = await listTrainingSources(DB, "owner", {});
+      const status = await trainingPlanState({ DB }, "owner", runId);
+      const listedRun = list.machine_state.runs.find((run) => run.run_id === runId);
+      assert.equal(listedRun.state, expectedState);
+      assert.equal(status.machine_state.state, expectedState);
+      assert.equal(listedRun.cleanup_state, expectedCleanup);
+      assert.equal(status.machine_state.cleanup_state, expectedCleanup);
+      assert.equal(listedRun.execution_state, expectedExecution);
+      assert.equal(status.machine_state.execution_state, expectedExecution);
+    };
+
+    await assertSameProjection("dispatching", "unknown", undefined);
+    assert.equal(await persistTrainingObservation(DB, "owner", runId, fingerprint,
+      { state: "running", cleanup_state: "unknown" }, 10), true);
+    await assertSameProjection("running", "unknown", undefined);
+    assert.equal(await persistTrainingTerminalResult(DB, "owner", runId, fingerprint,
+      { state: "failed", cleanup_state: "pending", failure_code: "TRAINING_FAILED" }, 11), true);
+    await assertSameProjection("cleanup_pending", "pending", "failed");
+    assert.equal(await persistTrainingTerminalResult(DB, "owner", runId, fingerprint,
+      { state: "failed", cleanup: "confirmed", failure_code: "TRAINING_FAILED" }, 12), true);
+    await assertSameProjection("failed", "confirmed", undefined);
+  } finally { db.close(); }
 });
 
 test("a durable terminal training result survives adapter journal loss", async () => {

@@ -1,3 +1,21 @@
+# 2026-12-01 — A262: give training state projection one authority
+
+Moved parsing and precedence for persisted provider results, observations,
+and cleanup evidence into pure `projectTrainingRun`. Both `training_status`
+and `training_list` consume the same projection; each keeps only its own
+non-provider fallback behavior. Added a migrated-D1 regression test comparing
+both interfaces through `dispatching`, `running`, `cleanup_pending`, and a
+cleanup-confirmed failed result.
+
+Validation: focused owner-training tests pass (11); full Sites suite passes
+(265); Worker graph is acyclic across 98 runtime modules; D1 forward-migration
+validation, build, artifact validation, and `git diff --check` pass. Independent
+read-only review found no significant or moderate issues; it noted that
+expiry/dispatch-rejection parity is not separately tested, while those fallback
+paths are unchanged. Exact-head CI is pending. No provider calls, credentials,
+budgets, admission, deployments, migrations, or experiment state changed. See
+ADR 0143.
+
 # 2026-12-01 — A261: retire Colab from the operator Skill
 
 Removed active Colab setup and execution instructions from the GPU Control
