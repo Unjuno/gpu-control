@@ -1,16 +1,26 @@
-# 2026-12-01 — A295: refine the ZeroGPU receipt durability boundary
+# 2026-12-01 — A296: persist ZeroGPU completion on the existing run ledger
 
-Current evidence shows the ZeroGPU Space stores receipts in process memory,
-while Sites D1 can persist provider responses only after the Modal adapter
-returns them. Hugging Face documents that ZeroGPU releases the allocation when
-the `@spaces.GPU` function call completes. ADR 0166 therefore places a bounded,
-run-scoped receipt callback in a CPU follow-up handler after the GPU handler
-returns, writing to the existing D1 ledger rather than adding storage. A crash
-between GPU release and callback persistence remains an unresolved failure
-window. The callback cannot claim cleanup; failed delivery must preserve
-uncertainty and must never create a replacement run. This is still a proposed
-cross-service change, not implemented. No migration, endpoint, credential,
-provider account, or storage resource changed.
+Implemented the A295 durability proposal without adding another run table or
+changing the pinned Space API. Sites derives an owner/run/fingerprint/request-
+bound capability from the existing domain-separated adapter HMAC key, stores
+only its digest on the existing delegated-plan row, and accepts a bounded
+write-once completion receipt through a fixed callback. The trusted Modal
+adapter posts only after the Space evaluation API returns. Later status reads
+pass the D1 receipt into the existing Python result normalizer. The callback
+cannot assert cleanup; missing, expired, or conflicting receipts keep the run
+unresolved and never trigger a replacement submit.
+
+Validation: full Sites suite 295/295; Worker dependency graph and generated
+contract checks pass; D1 forward-migration test passes; focused Modal provider
+adapter and ZeroGPU suites pass 33/33. The attempted full Modal test directory
+could not collect because this local environment lacks the `modal` Python
+package; no dependency was installed. No provider calls, external experiments,
+credentials, budgets, admissions, production migration, or deployment changed.
+Independent review found a redirect exfiltration path and public invalid-token
+D1 read amplification; both were fixed, with focused 307/308 and zero-D1-read
+regressions. Follow-up independent security review found both findings fixed
+and no additional issues. Exact-head CI is pending. Source-only; PR #81
+remains Draft, unmerged, and undeployed. See ADR 0166.
 
 # 2026-12-01 — A294: guide agents through unresolved run status
 

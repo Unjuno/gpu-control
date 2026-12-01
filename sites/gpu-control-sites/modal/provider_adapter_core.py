@@ -250,7 +250,7 @@ def _validated_run(owner: str, arguments: object, now: int) -> dict[str, Any]:
     if not isinstance(arguments, dict):
         raise AdapterError("invalid_arguments")
     required = {"run_id", "plan_fingerprint", "approved_plan", "authorization"}
-    if set(arguments) != required:
+    if frozenset(arguments) not in {frozenset(required), frozenset(required | {"zero_gpu_completion"})}:
         raise AdapterError("invalid_arguments")
     run_id, fingerprint = arguments["run_id"], arguments["plan_fingerprint"]
     plan, authorization = arguments["approved_plan"], arguments["authorization"]
@@ -278,6 +278,18 @@ def _validated_run(owner: str, arguments: object, now: int) -> dict[str, Any]:
             authorization["authorized_at"] > now or authorization["expires_at"] < now or
             authorization["expires_at"] - authorization["authorized_at"] > 600):
         raise AdapterError("plan_or_authorization_invalid", 409)
+    zero_gpu_completion = arguments.get("zero_gpu_completion")
+    if plan["provider"] == "huggingface_space":
+        if (not isinstance(zero_gpu_completion, dict) or
+                set(zero_gpu_completion) != {"request_id", "capability", "expires_at"} or
+                zero_gpu_completion.get("request_id") != f"{run_id}-{fingerprint[:12]}" or
+                not isinstance(zero_gpu_completion.get("capability"), str) or
+                re.fullmatch(r"[0-9a-f]{64}", zero_gpu_completion["capability"]) is None or
+                type(zero_gpu_completion.get("expires_at")) is not int or
+                not now <= zero_gpu_completion["expires_at"] <= now + 24 * 60 * 60 + 600):
+            raise AdapterError("plan_or_authorization_invalid", 409)
+    elif zero_gpu_completion is not None:
+        raise AdapterError("invalid_arguments")
     try:
         _validate_prepare({
             "workload": plan["workload"], "repository": plan["repository"],
@@ -297,6 +309,7 @@ def _validated_run(owner: str, arguments: object, now: int) -> dict[str, Any]:
     return {
         "id": run_id, "fingerprint": fingerprint, "plan": plan,
         "registered_workload_manifest": plan["workload_manifest"], "started_at": now,
+        **({"zero_gpu_completion": zero_gpu_completion} if zero_gpu_completion is not None else {}),
     }
 
 
@@ -436,7 +449,13 @@ class ProviderAdapter:
             return _envelope(status="pending", summary="取消を要求しました。",
                 state={"run_id": arguments["run_id"], "state": "running", "provider_handle": handle},
                 next_actions=["experiment_status"])
-        observation = backend.capture(handle)
+        completion_receipt = arguments.get("zero_gpu_receipt")
+        if completion_receipt is not None and provider != "huggingface_space":
+            raise AdapterError("invalid_arguments")
+        if provider == "huggingface_space":
+            observation = backend.capture(handle, completion_receipt=completion_receipt)
+        else:
+            observation = backend.capture(handle)
         state = observation.state
         if not isinstance(state, str) or state not in PROVIDER_OBSERVATION_STATES:
             raise AdapterError("provider_observation_state_invalid", 502)

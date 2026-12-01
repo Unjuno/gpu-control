@@ -121,10 +121,15 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
         next_allowed_actions: ["experiment_result"], blocking_reason: "ARTIFACT_NOT_READY" };
     }
   }
+  const zeroGpuReceipt = plan.workload === WORKLOADS.huggingface_evaluation.id &&
+    typeof plan.zero_gpu_receipt_json === "string"
+    ? (() => { try { return JSON.parse(plan.zero_gpu_receipt_json); } catch { return null; } })()
+    : null;
   const delegatedArgs = name === "experiment_artifact"
     ? { run_id: args.run_id, artifact_id: args.artifact_id, offset: args.offset,
       length: args.max_bytes, provider_handle: providerHandle, external_artifact: externalArtifact }
     : { ...args, provider_handle: providerHandle,
+      ...(zeroGpuReceipt ? { zero_gpu_receipt: zeroGpuReceipt } : {}),
       ...(plan.workload === KAGGLE_WORKLOAD ? { runtime_seconds: approvedPlan.runtime_seconds } : {}) };
   if (plan.workload === MODAL_GPU_WORKLOAD && name === "experiment_cancel") {
     await markModalGpuLeaseCancelPending(env, {

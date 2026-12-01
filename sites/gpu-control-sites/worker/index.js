@@ -13,6 +13,7 @@ import { readJsonRequest } from "./http_request_body.js";
 import { createTrainingAuthorizationRoutes } from "./training_authorization_routes.js";
 import { secureRandomHex } from "./secure_random.js";
 import { isRetiredProviderCall } from "./retired_provider_policy.js";
+import { acceptZeroGpuCompletionReceipt, zeroGpuReceiptLimits } from "./zero_gpu_completion_receipt.js";
 
 const SITE_PUBLIC_ORIGIN = "https://gpu-control-sites.unjuno.chatgpt.site";
 
@@ -118,6 +119,21 @@ export default {
         <p><a href="/health">Service health</a></p>`);
     }
     if (url.pathname === "/health" && request.method === "GET") return json({ ok: true, service: "gpu-control-sites", storage: !!env.DB });
+    if (url.pathname === "/zerogpu/completion" && request.method === "POST") {
+      if (!env.DB || !hasMediaType(request, "application/json")) {
+        return json({ error: "INVALID_RECEIPT" }, 400);
+      }
+      let body;
+      try { body = await readJsonRequest(request, zeroGpuReceiptLimits.maxBodyBytes); }
+      catch { return json({ error: "INVALID_RECEIPT" }, 400); }
+      try {
+        const accepted = await acceptZeroGpuCompletionReceipt(env, body);
+        return accepted.status === 204 ? new Response(null, { status: 204,
+          headers: { "cache-control": "no-store" } }) : json({ error: accepted.code }, accepted.status);
+      } catch {
+        return json({ error: "RECEIPT_STORE_UNAVAILABLE" }, 503);
+      }
+    }
     if (url.pathname === "/github/setup") return githubOAuthRoutes.setup(request, env);
     if (url.pathname === "/github/oauth/callback") return githubOAuthRoutes.callback(request, env);
     if (url.pathname === "/google/setup" || url.pathname === "/google/oauth/callback")

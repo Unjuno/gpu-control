@@ -11,7 +11,9 @@ export async function readDelegatedPlan(env, owner, runId) {
   try {
     const row = await env.DB.prepare(`SELECT id, fingerprint, workload, approved_plan_json, state, created_at, expires_at,
         provider_handle_json, provider_state, provider_response_json, updated_at, cancelled_at, terminal_at,
-        source_run_id, submit_attempted_at
+        source_run_id, submit_attempted_at, zero_gpu_request_id, zero_gpu_capability_sha256,
+        zero_gpu_capability_expires_at, zero_gpu_receipt_sha256, zero_gpu_receipt_json,
+        zero_gpu_receipt_received_at
       FROM gateway_delegated_plans WHERE owner_id=? AND id=?`).bind(owner, runId).first();
     return row && DELEGATED_WORKLOADS.includes(row.workload) &&
       typeof row.approved_plan_json === "string" ? row : null;

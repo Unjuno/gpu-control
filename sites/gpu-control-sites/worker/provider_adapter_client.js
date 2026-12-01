@@ -66,6 +66,16 @@ async function boundedJson(response) {
   });
 }
 
+/** Derive a run-scoped ZeroGPU callback bearer using domain-separated adapter HMAC. */
+export async function deriveZeroGpuCompletionCapability(env, runId, fingerprint, requestId, expiresAt) {
+  if (!/^[a-f0-9]{32}$/.test(runId || "") || !/^[a-f0-9]{64}$/.test(fingerprint || "") ||
+      !/^[a-f0-9]{32}-[a-f0-9]{12}$/.test(requestId || "") ||
+      !Number.isSafeInteger(expiresAt)) throw new Error("GATEWAY_DELEGATION_INVALID_ARGUMENTS");
+  return signature({ domain: "gpu-control/zero-gpu-completion-capability/v1",
+    run_id: runId, plan_fingerprint: fingerprint, request_id: requestId, expires_at: expiresAt },
+  env.PROVIDER_ADAPTER_HMAC_KEY_B64);
+}
+
 export function providerAdapterConfigured(env) {
   try {
     // This is the authenticated Modal provider adapter, not the legacy

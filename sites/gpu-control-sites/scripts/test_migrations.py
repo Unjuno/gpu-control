@@ -172,6 +172,46 @@ assert {row[1] for row in conn.execute("PRAGMA table_info(github_app_installatio
 assert "cleanup_confirmed_at" in {row[1] for row in conn.execute("PRAGMA table_info(training_plans)")}
 assert "provider_observation_json" in {row[1] for row in conn.execute("PRAGMA table_info(training_plans)")}
 assert any(path.name == "0047_training_provider_observation.sql" for path in paths)
+assert any(path.name == "0048_huggingface_zero_gpu_completion_receipts.sql" for path in paths)
+assert {"zero_gpu_request_id", "zero_gpu_capability_sha256", "zero_gpu_capability_expires_at",
+        "zero_gpu_receipt_sha256", "zero_gpu_receipt_json", "zero_gpu_receipt_received_at"} <= {
+    row[1] for row in conn.execute("PRAGMA table_info(gateway_delegated_plans)")}
+assert conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='trigger' AND name IN ("
+                     "'gateway_delegated_plans_zero_gpu_receipt_identity_immutable',"
+                     "'gateway_delegated_plans_zero_gpu_receipt_immutable',"
+                     "'gateway_delegated_plans_zero_gpu_capability_complete',"
+                     "'gateway_delegated_plans_zero_gpu_receipt_complete',"
+                     "'gateway_delegated_plans_zero_gpu_receipt_requires_capability')").fetchone() == (5,)
+try:
+    conn.execute("UPDATE gateway_delegated_plans SET zero_gpu_receipt_json=? WHERE id=?",
+                 ('{"state":"succeeded"}', "a" * 32))
+    raise AssertionError("receipt must be bound to an immutable capability and digest")
+except sqlite3.IntegrityError:
+    pass
+try:
+    conn.execute("UPDATE gateway_delegated_plans SET zero_gpu_request_id=? WHERE id=?",
+                 ("a" * 32 + "-" + "d" * 12, "a" * 32))
+    raise AssertionError("ZeroGPU capability identity must be stored atomically")
+except sqlite3.IntegrityError:
+    pass
+conn.execute("""UPDATE gateway_delegated_plans SET
+    zero_gpu_request_id=?, zero_gpu_capability_sha256=?, zero_gpu_capability_expires_at=? WHERE id=?""",
+    ("a" * 32 + "-" + "d" * 12, "e" * 64, 9999999999, "a" * 32))
+try:
+    conn.execute("UPDATE gateway_delegated_plans SET zero_gpu_capability_expires_at=? WHERE id=?",
+                 (9999999998, "a" * 32))
+    raise AssertionError("stored ZeroGPU capability identity must be immutable")
+except sqlite3.IntegrityError:
+    pass
+conn.execute("""UPDATE gateway_delegated_plans SET zero_gpu_receipt_json=?, zero_gpu_receipt_sha256=?,
+    zero_gpu_receipt_received_at=? WHERE id=?""",
+    ('{"request_id":"' + "a" * 32 + "-" + "d" * 12 + '","state":"succeeded"}', "f" * 64, 500, "a" * 32))
+try:
+    conn.execute("UPDATE gateway_delegated_plans SET zero_gpu_receipt_json=? WHERE id=?",
+                 ('{"state":"failed"}', "a" * 32))
+    raise AssertionError("accepted ZeroGPU receipt must be immutable")
+except sqlite3.IntegrityError:
+    pass
 assert {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN ("
        "'google_colab_accounts','google_colab_run_operations','google_colab_run_artifacts')")} == {
            "google_colab_accounts", "google_colab_run_operations", "google_colab_run_artifacts",
