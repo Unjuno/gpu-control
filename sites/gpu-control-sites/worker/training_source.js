@@ -1,5 +1,5 @@
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
-import { readBoundedResponseBytes } from "./http_response_body.js";
+import { readGithubApiJson } from "./github_api_read.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 import { projectTrainingRun } from "./training_run_projection.js";
 
@@ -29,21 +29,6 @@ export function parseTrainingSource(repository, commit) {
   return { repository: slug.toLowerCase(), commit };
 }
 
-async function readGithubJson(response) {
-  if (response.status === 404) throw new Error("TRAINING_GITHUB_REPOSITORY_NOT_PUBLIC");
-  if (response.status === 403 || response.status === 429) throw new Error("TRAINING_GITHUB_RATE_LIMITED");
-  if (!response.ok) throw new Error("TRAINING_GITHUB_LOOKUP_FAILED");
-  const bytes = await readBoundedResponseBytes(response, {
-    maxBytes: 16_384, tooLargeCode: "TRAINING_GITHUB_RESPONSE_TOO_LARGE",
-    missingBodyCode: "TRAINING_GITHUB_RESPONSE_INVALID",
-  });
-  try {
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-  } catch {
-    throw new Error("TRAINING_GITHUB_RESPONSE_INVALID");
-  }
-}
-
 function validGithubBranch(branch) {
   return typeof branch === "string" && branch.length <= 255 &&
     /^[A-Za-z0-9._/-]+$/.test(branch) && !branch.startsWith("/") &&
@@ -57,17 +42,9 @@ function validGithubBranch(branch) {
 // The ChatGPT GitHub connector's OAuth token is not available to this Worker.
 export async function resolvePublicDefaultBranchCommit(repository, fetchImpl = fetch, installationToken = null) {
   const slug = parseTrainingRepository(repository);
-  const headers = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28",
-    ...(installationToken ? { authorization: `Bearer ${installationToken}` } : {}) };
   const request = async (url) => {
-    let response;
-    try {
-      response = await fetchImpl(url, { method: "GET", headers, redirect: "error",
-        signal: AbortSignal.timeout(5_000) });
-    } catch {
-      throw new Error("TRAINING_GITHUB_LOOKUP_FAILED");
-    }
-    return readGithubJson(response);
+    return readGithubApiJson(url, { fetchImpl, installationToken, maxBytes: 16_384,
+      notFoundCode: "TRAINING_GITHUB_REPOSITORY_NOT_PUBLIC" });
   };
   const metadata = await request(`https://api.github.com/repos/${slug}`);
   if (!metadata || typeof metadata.private !== "boolean" || (metadata.private && !installationToken) || metadata.archived === true ||
@@ -90,16 +67,10 @@ export async function resolvePublicDefaultBranchCommit(repository, fetchImpl = f
 
 export async function verifyGithubCommit(repository, commit, fetchImpl = fetch, installationToken = null) {
   const source = parseTrainingSource(repository, commit);
-  let response;
-  try {
-    response = await fetchImpl(`https://api.github.com/repos/${source.repository}/git/commits/${source.commit}`, {
-      method: "GET", redirect: "error", headers: { accept: "application/vnd.github+json",
-        "x-github-api-version": "2022-11-28",
-        ...(installationToken ? { authorization: `Bearer ${installationToken}` } : {}) },
-      signal: AbortSignal.timeout(5_000),
-    });
-  } catch { throw new Error("TRAINING_GITHUB_LOOKUP_FAILED"); }
-  const value = await readGithubJson(response);
+  const value = await readGithubApiJson(
+    `https://api.github.com/repos/${source.repository}/git/commits/${source.commit}`,
+    { fetchImpl, installationToken, maxBytes: 16_384,
+      notFoundCode: "TRAINING_GITHUB_REPOSITORY_NOT_PUBLIC" });
   if (value?.sha !== source.commit) throw new Error("TRAINING_GITHUB_COMMIT_UNAVAILABLE");
   return { ...source, visibility: value.repository?.private === true ? "private" : "public" };
 }

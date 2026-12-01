@@ -1,3 +1,21 @@
+# 2026-12-01 — A328: centralize authenticated GitHub source reads
+
+Added `worker/github_api_read.js` as the common read-only HTTP boundary for
+repository metadata, commit verification, experiment manifests and dependency
+locks. It enforces the GitHub API origin before attaching an installation
+token, permits GET only, rejects redirects, applies the shared five-second
+timeout and bounded response reader, and uses strict UTF-8/JSON parsing. The
+source and manifest callers retain their domain-specific not-found, parse and
+readiness semantics. Added direct transport regressions and a static contract
+that prevents the consumers from duplicating transport policy. Recorded the
+ownership rule in ADR 0184.
+
+Validation: focused GitHub transport/source/manifest tests pass (13/13); full
+Sites suite passes (302/302), and the Worker graph remains acyclic at 103
+reachable modules and 376 static import edges. No provider or GitHub account
+operation, credential change, deployment, experiment or external mutation was
+performed.
+
 # 2026-12-01 — A327: keep mutable PR evidence out of Project Status
 
 Removed PR head/base SHAs, copied check results, review state and merge-state
