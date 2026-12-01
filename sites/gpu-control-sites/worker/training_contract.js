@@ -3,6 +3,7 @@ import { sha256Hex } from "./sha256.js";
 import { readGithubApiJson } from "./github_api_read.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 import { OWNER_TRAINING_MAX_COST_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
+import { decodeUtf8Bytes, parseJsonBytes } from "./json_codec.js";
 
 export const TRAINING_MANIFEST_PATH = ".gpu-control/experiment.json";
 const MANIFEST_PATH = TRAINING_MANIFEST_PATH;
@@ -46,7 +47,7 @@ function validManifest(value) {
 function validateDependencyLock(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength < 1 || bytes.byteLength > 64 * 1024) return false;
   let text;
-  try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  try { text = decodeUtf8Bytes(bytes); }
   catch { return false; }
   const packages = new Set();
   for (const raw of text.split(/\r?\n/)) {
@@ -171,7 +172,7 @@ export async function readTrainingSourceContract(repository, commit, fetchImpl =
     throw new Error("TRAINING_EXPERIMENT_MANIFEST_INVALID");
   }
   let manifest;
-  try { manifest = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(manifestBytes)); }
+  try { manifest = parseJsonBytes(manifestBytes); }
   catch { throw new Error("TRAINING_EXPERIMENT_MANIFEST_INVALID"); }
   if (!validManifest(manifest)) throw new Error("TRAINING_EXPERIMENT_MANIFEST_INVALID");
   let lockBytes;

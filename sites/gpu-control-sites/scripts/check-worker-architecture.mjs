@@ -291,6 +291,21 @@ const duplicateHttpJsonDecoders = [
 assert.deepEqual(duplicateHttpJsonDecoders, [],
   "HTTP request and response JSON decoding must use json_codec.js");
 
+const strictJsonByteConsumers = new Map([
+  [join(workerRoot, "training_contract.js"), ["decodeUtf8Bytes", "parseJsonBytes"]],
+  [join(workerRoot, "runpod_completion.js"), ["decodeUtf8Bytes", "parseJsonText"]],
+]);
+for (const [file, helpers] of strictJsonByteConsumers) {
+  const source = readFileSync(file, "utf8");
+  const name = file.slice(file.lastIndexOf("/") + 1);
+  assert.doesNotMatch(source, /JSON\.parse\s*\(|new TextDecoder\(["']utf-8["']/,
+    `${name} must use the shared JSON codec for strict byte decoding`);
+  for (const helper of helpers) {
+    assert.match(source, new RegExp(`\\b${helper}\\b`),
+      `${name} must use ${helper} from json_codec.js`);
+  }
+}
+
 const trainingUseCases = new Set(["training_preview.js", "training_prepare.js", "training_submit.js"]);
 const forbiddenTrainingDependencies = new Map([
   ["training_preview.js", new Set(["training_prepare.js", "training_submit.js"])],

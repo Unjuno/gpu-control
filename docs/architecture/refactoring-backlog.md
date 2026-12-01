@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A332 — Reuse strict JSON byte parsing for training and RunPod evidence (source implemented):** route the pinned training manifest and dependency-lock UTF-8 decoding, plus RunPod completion marker JSON syntax, through `json_codec.js`. Keep manifest/lock validation, canonical marker byte equality, bounds, identity checks, and stable domain errors in their current owners. Extend the Worker architecture guard and malformed-byte regressions. See ADR 0033 and the 2026-12-01 progress entry.
+
 - **A331 — Reuse the canonical Sites JSON codec for GitHub responses (source implemented):** route GitHub OAuth/App response parsing and authenticated source-read parsing through `json_codec.js`, while keeping each caller's body limit and domain error mapping. Keep response-byte acquisition in `http_response_body.js`; do not merge distinct OAuth/source-request semantics. Extend focused regression coverage and update the architecture map. See ADRs 0033 and 0184 and the 2026-12-01 progress entry.
 
 - **A330 — Align configuration inventory status with existing guards (source implemented):** record the exact MAP/owner profile projection tests, Kaggle child-process key-set and ownership checks, and completed workflow-variable inventory under A313. Keep dynamic arbitrary-key dataflow, deployment ownership, and hosted resource state explicitly out of scope. This prevents completed source checks from being repeated while preserving the remaining A11 work. See the 2026-12-01 progress entry and ADR 0060.

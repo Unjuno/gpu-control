@@ -1,3 +1,19 @@
+# 2026-12-01 — A332: reuse the strict JSON byte codec for training and RunPod evidence
+
+Removed duplicate strict UTF-8/JSON parsing from the pinned training manifest
+and dependency-lock contract and from RunPod completion markers. Those callers
+now use `json_codec.js`, while retaining immutable source checks, manifest and
+lock validation, canonical marker byte comparison, identity/HMAC verification,
+and their existing stable domain errors. Extended the Worker architecture
+guard to preserve this ownership and added malformed UTF-8 regressions for the
+manifest and provider completion bytes.
+
+Validation: focused training-contract and RunPod-completion suites pass (9
+tests); the full Sites suite passes (306/306), the Worker architecture graph
+is acyclic at 103 runtime modules, and build, artifact validation, and
+`git diff --check` pass. No GitHub, provider, credential, budget, admission,
+deployment, or experiment state was accessed or changed.
+
 # 2026-12-01 — A331: reuse the canonical Sites JSON codec for GitHub responses
 
 Changed GitHub OAuth/App response decoding and the authenticated GitHub
