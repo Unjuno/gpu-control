@@ -1,3 +1,19 @@
+# 2026-12-02 — A357: refresh architecture evidence after Gateway extraction
+
+Remeasured the current PR #81 product source `03eb82a8` instead of carrying
+forward A347's older map stamp. The Python core graph is 54 modules/215 edges,
+the Gateway graph is 69/195, and the reachable Sites Worker graph is 103/380.
+Updated the map's source stamp and Gateway complexity inventory to include
+`artifact_capacity_config.py` and `artifact_filesystem.py`; refreshed the
+Gateway PostgreSQL test inventory from the current tree. No runtime or provider
+behavior changed. A347 remains as historical evidence for its original source.
+
+Validation: graph counts were recomputed with the repository's Python package
+graph helper and Worker graph script; named source/test line counts were
+rechecked with `wc -l`; `git diff --check` and architecture guards are run at
+this source. No provider, credential, budget, admission, deployment, or
+experiment state was accessed or changed.
+
 # 2026-12-02 — A353: give candidate-receipt key ID normalization one owner
 
 `Settings.validate()` and `Settings.candidate_receipt_signer()` duplicated the

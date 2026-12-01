@@ -16,20 +16,20 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-02):** at PR #81 product-code source `2ee04339`,
+**Runtime graph snapshot (2026-12-02):** at PR #81 product-code source `03eb82a8`,
 the reusable Python core graph contains 54 implementation modules
-and 215 explicit runtime import edges; the Gateway graph's measured snapshot
-contains 67 modules and 193 edges; and the
-Sites Worker graph at PR #72 base `eac60eaa` contains 110 modules and 409 edges.
-At the same PR #81 product-code source `2ee04339`, the Colab-retirement Sites Worker has 103 reachable
+and 215 explicit runtime import edges; the Gateway graph contains 69 modules
+and 195 edges; and the Sites Worker graph at PR #72 base `eac60eaa` contains
+110 modules and 409 edges. At the same PR #81 product-code source `03eb82a8`,
+the Colab-retirement Sites Worker has 103 reachable
 runtime modules and 380 static import edges, and is acyclic
 under the Worker graph guard. Relative to the PR #72 base, it removes 14
 Colab-specific runtime modules and adds seven runtime modules for historical
 Colab reads, the training-state projection, retired-provider compatibility,
 local run-output readiness, ZeroGPU completion receipts, the shared MAP
 training identity contract, and the GitHub source-read boundary, a net
-reduction of seven modules. The Python and Gateway counts are historical to
-their measured source snapshots. All 103 candidate Worker modules are reachable
+reduction of seven modules. All counts above were remeasured from the named
+source snapshots. All 103 candidate Worker modules are reachable
 from `worker/index.js`. The Gateway separates
 strict experiment input contracts and response construction from its
 owner-scoped experiment API read model (ADR 0110), dedicated MCP HTTP
@@ -354,7 +354,7 @@ Sites Worker.
 | Sites control plane | JavaScript ES modules, Cloudflare Worker | D1/Drizzle forward-only SQL, R2; npm; Node test runner; registry generator |
 | Modal adapter and workloads | Python, Modal | Modal Dict/Volumes and provider APIs; pinned requirements; pytest; custom packaging checks |
 | Generic control library | Python 3.11+ | `pyproject.toml`, `uv.lock`, pytest; package exposes `gpu-control` CLI |
-| Gateway compatibility/service area | Python 3.11+, FastAPI/SQLAlchemy modules retained in source | `gateway/pyproject.toml`; `config.py` owns service/provider settings; `workload_config.py` owns the operator workload model and registry source/loader. Gateway CI tests selected provider-runtime compatibility imports, capacity-event and provider-account lease lifecycle contracts, local owner-auth bootstrap/login/session abuse limits, OAuth lifecycle/PKCE/registration/grant rotation, local-admission policy/plan/worker/result contracts and worker recovery/fencing/cleanup, in-process experiment API contracts, PostgreSQL runtime-role ACL/Store/read-only contracts, and PostgreSQL-backed migration/concurrency/OAuth suites. It does not deploy the legacy FastAPI service. |
+| Gateway compatibility/service area | Python 3.11+, FastAPI/SQLAlchemy modules retained in source | `gateway/pyproject.toml`; `config.py` owns general service/provider settings, `artifact_capacity_config.py` owns artifact root/headroom parsing, and `artifact_filesystem.py` owns shared read-only mount/free-space probes; `workload_config.py` owns the operator workload model and registry source/loader. Gateway CI tests selected provider-runtime compatibility imports, capacity-event and provider-account lease lifecycle contracts, local owner-auth bootstrap/login/session abuse limits, OAuth lifecycle/PKCE/registration/grant rotation, local-admission policy/plan/worker/result contracts and worker recovery/fencing/cleanup, in-process experiment API contracts, PostgreSQL runtime-role ACL/Store/read-only contracts, and PostgreSQL-backed migration/concurrency/OAuth suites. It does not deploy the legacy FastAPI service. |
 | Project bridge | Python/GitHub Actions | Separate workflow and Docker-based check |
 | External contracts | MCP JSON schemas, D1 schema, GitHub App API, Modal adapter HMAC envelope, provider APIs | MCP schemas/descriptions/annotations are canonical in `worker/mcp_tool_contract.js`; plan/lifecycle and cross-runtime provider semantics remain distributed across JavaScript, Python and docs. |
 
@@ -385,7 +385,7 @@ These are investigation targets, not automatic deletion instructions.
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
 5. **Current size and cohesion hotspots (line counts measured at product-code
-   source `e51e415d`, 2026-12-02):** Sites `worker/index.js` (161) is the HTTP
+   source `03eb82a8`, 2026-12-02):** Sites `worker/index.js` (161) is the HTTP
    composition root; `mcp_tool_dispatch.js` (31) routes tools, and the extracted
    `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
    Contract-heavy Worker modules include `mcp_tool_contract.js` (254),
@@ -399,7 +399,10 @@ These are investigation targets, not automatic deletion instructions.
 
    Current substantial Python modules include Gateway `service.py` (531),
    `provider_account_lease_store.py` (683), `experiment_api.py` (392),
-   `config.py` (393), `worker.py` (290), and `store.py` (233); reusable core
+   `config.py` (395), `worker.py` (290), and `store.py` (233); artifact
+   capacity parsing and read-only filesystem measurements now have focused
+   owners in `artifact_capacity_config.py` (29) and `artifact_filesystem.py`
+   (25). Reusable core
    `execution.py` (493) and `results.py` (462); and Modal
    `provider_adapter_core.py` (540), `custom_training_backend.py` (389), and
    `provider_adapter.py` (459). Investigate cohesive responsibilities and
@@ -407,8 +410,9 @@ These are investigation targets, not automatic deletion instructions.
 
    Gateway experiment API tests currently comprise eight focused files
    (344/41/116/285/199/92/351/184 lines) plus the 119-line shared helper.
-   PostgreSQL coverage is divided among five files (136/281/200/109/294
-   lines). The test modules are grouped by contracts; these counts should not
+   PostgreSQL lifecycle, migration, and OAuth coverage is divided among six
+   files (314/136/281/200/109/294 lines). The test modules are grouped by
+   contracts; these counts should not
    be read as a reason to move tests or split production modules.
 6. **Documentation state drift:** `chatgpt-selected-repository-experiments.md`
    and `sites/README.md` have previously described source inspection as the end
