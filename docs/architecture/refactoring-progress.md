@@ -8,8 +8,11 @@ repository admission. Clarified its description: fixed workloads stay on
 internal to the agent. Added MCP contract assertions. This changes guidance
 only; runtime schema, authorization, or execution behavior is unchanged.
 
-Validation: focused MCP tool-contract tests pass. Full Sites suite, migration
-compatibility, build, and exact-head Actions are pending.
+Validation: focused MCP tool-contract tests pass (6); full Sites suite passes
+(13 script, 297 Worker), D1 forward migration and build pass. Exact-head
+GitHub Actions pass on `697ed7bfa7b70cb1983579046b10f067ccd8b136`: CI
+`46625930437`, provider/Gateway contracts `46625930375`, and Project bridge
+`46625930291`.
 
 # 2026-12-01 — A306: make included-quota zero-cost policy catalog-owned
 

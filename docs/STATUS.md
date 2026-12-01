@@ -6,7 +6,8 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `94d7a0a8ea36971b427318478455df5a0e84f6e4` (A306 included-quota provider ceilings; A305 paid
+  `697ed7bfa7b70cb1983579046b10f067ccd8b136` (A307 custom GitHub MCP routing;
+  A306 included-quota provider ceilings; A305 paid
   provider budget ceilings
   in the catalog; A303 RunPod endpoint catalog ownership; A302 cross-runtime
   MAP identity; A301 MAP corpus volume ownership; A300 removal of an unused
@@ -89,6 +90,12 @@
   Actions for A306 `94d7a0a8ea36971b427318478455df5a0e84f6e4` succeeded:
   CI `46624750357`, provider/Gateway contracts `46624750233`, and Project
   bridge `46624750241`. No provider account state was accessed.
+- **A307 MCP routing guidance:** `experiment_prepare` now says it covers fixed
+  registered workloads and directs an owner-selected GitHub model to
+  `training_register` → `training_prepare`, keeping the registration ID
+  internal. The tool-contract test, full Sites suite (13 script, 297 Worker),
+  D1 forward migration, build, and exact-head Actions passed. Source-only
+  guidance change; the live ChatGPT client catalog remains pre-PR.
 - **Security review:** the scoped independent review covered the A296 receipt
   callback and its redirect/replay boundaries; both findings were fixed and
   follow-up found no additional issues. A separate broad Codex Security diff
