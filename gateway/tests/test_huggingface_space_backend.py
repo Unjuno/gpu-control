@@ -120,6 +120,11 @@ def run():
         "id": "run-1",
         "fingerprint": "f" * 64,
         "started_at": 1000,
+        "zero_gpu_completion": {
+            "request_id": "run-1-" + "f" * 12,
+            "capability": "b" * 64,
+            "expires_at": 1030,
+        },
         "plan": {
             "runtime_seconds": 30,
             "image_digest": digest,
