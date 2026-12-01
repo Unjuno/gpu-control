@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A281 — Gate result and artifact visibility on terminal cleanup (complete at source):**
+  withhold provider payloads from active status/result reads, require terminal
+  cleanup for local and delegated results and artifacts, and derive list
+  availability from the same cleanup evidence. Preserve status polling and
+  same-run recovery. See ADR 0150 and the progress record.
+
 - **A280 — Isolate retired Colab artifact reads (complete at source):** keep
   legacy object access in the common raw-R2 owner but name the reader for the
   historical Colab namespace, reject active artifact keys on that path, and

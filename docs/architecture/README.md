@@ -93,6 +93,9 @@ conversations a reliable front end for external compute.
   GPU Control's owner-bound run, budget, artifact, and cleanup lifecycle.
 - [ADR 0149](decisions/0149-colab-history-artifact-read-boundary.md): keep
   historical Colab R2 reads namespace-specific and remove the unused writer.
+- [ADR 0150](decisions/0150-gate-results-on-terminal-cleanup.md): withhold
+  results and artifacts until the same owner-bound run is terminal and cleanup
+  is confirmed.
 - [MCP client connection](../../sites/gpu-control-sites/MCP_CLIENTS.md):
   source-level OAuth client requirements, owner link, scopes and release gate.
 - [Refactoring backlog](refactoring-backlog.md): ordered, evidence-linked

@@ -1,3 +1,25 @@
+# 2026-12-01 — A281: gate result and artifact visibility on terminal cleanup
+
+**Finding:** a provider may return a result-shaped payload while its run is
+still active. The Modal adapter forwarded that payload through
+`experiment_result`, while the local run list/status and delegated list/artifact
+paths did not consistently require terminal cleanup before advertising or
+returning saved result data.
+
+**Change:** active Modal-adapter status replies now expose state and cleanup
+metadata without forwarding provider result payloads. The adapter and Sites
+both reject `experiment_result` until a terminal state and confirmed cleanup.
+Local status withholds stored results/artifact references while cleanup is
+unknown, and both local/delegated lists set `result_available` only after
+cleanup confirmation. Delegated and historical Colab artifact reads stop
+before provider/R2 access unless the same saved run is terminal and clean.
+Status polling remains available on the existing run.
+
+**Validation:** the full Sites suite passes (285/285), including result/list/
+artifact lifecycle regressions; the provider adapter and offline Kaggle/HF
+contract suite passes. No experiment, provider call, credential, budget,
+admission, migration, or deployment changed. See ADR 0150.
+
 # 2026-12-01 — A280: isolate the retired Colab artifact reader
 
 After Colab retirement, the generic `run_artifacts.js` module still exposed a
