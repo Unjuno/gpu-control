@@ -6,7 +6,8 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `11822935597ebf3dd3c445f4a78cd4a424aacd1b` (A279 cleanup-evidence
+  `8d6cccd161267859c0b66f98e44c9cfbbdb50602` (A280 Colab history artifact
+  boundary; A279 cleanup-evidence
   monotonicity; A278 shared lifecycle state contract; A277 monotonic delegated
   provider observations; A276 definite Modal rejection reservation release;
   A275 ZeroGPU cancellation metadata; A274 adapter error distinction; A273
@@ -65,9 +66,14 @@
   This source change does not resolve or recheck the production discrepancy;
   deployed state remains as last observed above until a later release and
   owner-scoped live read.
-- **Latest validation:** all nine exact-head CI checks pass on
-  `11822935597ebf3dd3c445f4a78cd4a424aacd1b` (Actions runs `46572828574`,
-  `46572828471`, `46572828513`). The Sites suite passes 280/280; the Worker
+- **Latest validation:** all nine exact-head CI checks pass on the prior
+  product-code revision `11822935597ebf3dd3c445f4a78cd4a424aacd1b` (Actions
+  runs `46572828574`, `46572828471`, `46572828513`). The latest candidate
+  `8d6cccd161267859c0b66f98e44c9cfbbdb50602` removes the unreferenced Colab
+  artifact writer, renames the legacy reader to
+  `readVerifiedColabHistoryArtifactChunk`, and tests rejection of active
+  artifact keys before R2 access. Its focused artifact tests pass 7/7 and the
+  full Sites suite passes 281/281; exact-head CI is pending. The Worker
   graph is acyclic and reachable at 98 modules / 345 edges; build copies all
   98 modules; provider-plan and artifact validation, D1 forward-migration
   checks, and `git diff --check` pass. A277 uses an owner-bound bounded D1
