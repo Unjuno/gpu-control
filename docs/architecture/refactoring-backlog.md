@@ -52,6 +52,14 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A274 — Distinguish malformed adapter responses from connection failure (complete):**
+  expose a stable bounded
+  `PROVIDER_ADAPTER_RESPONSE_INVALID` code for malformed, mismatched, or
+  oversized adapter replies. Keep network/configuration failures mapped to
+  `PROVIDER_ADAPTER_UNAVAILABLE`, authentication failures to
+  `PROVIDER_ADAPTER_AUTH_FAILED`, and timeouts distinct. This improves future
+  diagnosis; it does not establish the cause of historical live failures.
+
 - **A273 — Keep owner-training reconciliation monotonic and result-safe (complete):**
   prevent concurrent provider polls from moving execution or cleanup evidence
   backward, preserve stronger cleanup evidence when a terminal result arrives,

@@ -1,3 +1,21 @@
+# 2026-12-01 — A274: distinguish adapter response defects from outages
+
+The public MCP error mapper previously collapsed malformed, mismatched, and
+oversized authenticated adapter responses into the generic delegation-failure
+code. Added the bounded stable code `PROVIDER_ADAPTER_RESPONSE_INVALID` for
+those contract failures. Connection/configuration failures remain
+`PROVIDER_ADAPTER_UNAVAILABLE`, authentication remains
+`PROVIDER_ADAPTER_AUTH_FAILED`, timeouts remain distinct, and provider execution,
+cleanup, and artifact failures keep their existing categories. Regression tests
+cover the malformed and oversized response mappings without exposing provider
+response text.
+
+Focused mapping and signed adapter transport tests pass (11); full-suite and
+exact-head CI validation pending. This source change improves diagnosis for
+future failures; without fresh live diagnostics it does not identify the cause
+of any historical `GATEWAY_DELEGATION_FAILED`. No provider, credential, budget,
+admission, migration, deployment, or run state changed.
+
 # 2026-12-01 — A273: make owner-training status reconciliation monotonic
 
 Addressed three state-boundary failures in the owner-selected training poll:
