@@ -19,6 +19,7 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
+from gpu_gateway.artifact_identity import is_artifact_id
 
 
 TERMINAL_STATES = "'succeeded','failed','cancelled','expired'"
@@ -201,7 +202,7 @@ def _verify_live_artifact_files(root: Path, records: list[dict], *, now: int | N
             digest = item.get("sha256")
             size = item.get("size_bytes")
             expiry = item.get("expires_at")
-            if (not isinstance(artifact_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", artifact_id) or
+            if (not is_artifact_id(artifact_id) or
                     not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) or
                     type(size) is not int or not 0 <= size <= _MAX_ARTIFACT_BYTES or
                     (expiry is not None and type(expiry) is not int)):
@@ -253,7 +254,7 @@ def _verify_artifact_archive_manifests(
                         raise ValueError("database artifact manifest entry is invalid")
                     artifact_id, digest = item.get("artifact_id"), item.get("sha256")
                     size, expiry = item.get("size_bytes"), item.get("expires_at")
-                    if (not isinstance(artifact_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", artifact_id) or
+                    if (not is_artifact_id(artifact_id) or
                             not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) or
                             type(size) is not int or not 0 <= size <= _MAX_ARTIFACT_BYTES or
                             (expiry is not None and type(expiry) is not int)):

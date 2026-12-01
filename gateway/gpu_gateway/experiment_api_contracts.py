@@ -10,6 +10,7 @@ from gpu_control.hex import (
     LOWERCASE_HEX_40_PATTERN,
     LOWERCASE_HEX_64_PATTERN,
 )
+from .artifact_identity import ARTIFACT_ID_FIELD_PATTERN
 
 
 class StrictInput(BaseModel):
@@ -37,7 +38,7 @@ class RunInput(StrictInput):
 
 
 class ArtifactInput(RunInput):
-    artifact_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+    artifact_id: str = Field(min_length=1, max_length=128, pattern=ARTIFACT_ID_FIELD_PATTERN)
     offset: int = Field(default=0, ge=0)
     length: int = Field(default=18 * 1024, ge=1, le=24 * 1024)
 

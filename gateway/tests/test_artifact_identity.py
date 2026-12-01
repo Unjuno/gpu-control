@@ -4,6 +4,7 @@ from pathlib import Path
 
 from gpu_gateway.artifact_identity import is_artifact_id
 from gpu_gateway.contracts import ArtifactMetadata
+from gpu_gateway.experiment_api_contracts import ArtifactInput
 
 
 def test_artifact_id_boundary_is_shared_by_contract_and_storage():
@@ -21,6 +22,7 @@ def test_artifact_id_boundary_is_shared_by_contract_and_storage():
             media_type="application/octet-stream",
             expires_at=None,
         ).artifact_id == artifact_id
+        assert ArtifactInput(run_id="a" * 32, artifact_id=artifact_id).artifact_id == artifact_id
     for artifact_id in rejected:
         try:
             ArtifactMetadata(
@@ -38,7 +40,12 @@ def test_artifact_id_boundary_is_shared_by_contract_and_storage():
     for filename, owner in (
         ("artifacts.py", "is_artifact_id"),
         ("contracts.py", "ARTIFACT_ID_FIELD_PATTERN"),
+        ("experiment_api_contracts.py", "ARTIFACT_ID_FIELD_PATTERN"),
     ):
         source = (gateway_package / filename).read_text(encoding="utf-8")
         assert owner in source
         assert r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}" not in source
+
+    backup_source = (Path(__file__).parents[1] / "deploy" / "backup_generation.py").read_text(encoding="utf-8")
+    assert "is_artifact_id" in backup_source
+    assert r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}" not in backup_source
