@@ -1,3 +1,16 @@
+# 2026-12-01 — A307: route custom GitHub work through training tools
+
+The fixed-workload `experiment_prepare` schema retains repository and commit
+fields, which could mislead an agent into treating that tool as arbitrary
+repository admission. Clarified its description: fixed workloads stay on
+`experiment_prepare`, while user-selected GitHub models go through
+`training_register` then `training_prepare`; the registration ID remains
+internal to the agent. Added MCP contract assertions. This changes guidance
+only; runtime schema, authorization, or execution behavior is unchanged.
+
+Validation: focused MCP tool-contract tests pass. Full Sites suite, migration
+compatibility, build, and exact-head Actions are pending.
+
 # 2026-12-01 — A306: make included-quota zero-cost policy catalog-owned
 
 Kaggle and Hugging Face ZeroGPU's zero monetary ceiling was enforced by the

@@ -44,6 +44,9 @@ test("advertises the bounded registered inference contract", async () => {
   assert.match(prepare.description, /private Hugging Face ZeroGPU evaluation/);
   assert.match(prepare.description, /fixed RunPod GPU canary/);
   assert.match(prepare.description, /Prepare allocates no provider runtime/);
+  assert.match(prepare.description, /This tool is for fixed workloads, not arbitrary repositories/);
+  assert.match(prepare.description, /use training_register followed by training_prepare/);
+  assert.match(prepare.description, /keep the returned registration_id internal/);
   assert.match(prepare.description, /FREE_FIRST never falls back to a paid provider unless the user explicitly selects that paid route/);
   assert.match(prepare.description, /agent generates and reuses an idempotency key/);
   assert.match(prepare.description, /never ask the user to create or remember this internal key/);
