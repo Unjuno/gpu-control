@@ -1,14 +1,16 @@
-# 2026-12-01 — A295: propose durable ZeroGPU completion receipts
+# 2026-12-01 — A295: refine the ZeroGPU receipt durability boundary
 
 Current evidence shows the ZeroGPU Space stores receipts in process memory,
 while Sites D1 can persist provider responses only after the Modal adapter
-returns them. A Space restart before that D1 write can permanently strand the
-same run as unresolved. ADR 0166 proposes a bounded, run-scoped callback into
-the existing D1 ledger rather than adding an external storage provider. The
-callback must not claim cleanup; failed delivery must preserve uncertainty and
-must never create a replacement run. This is a proposed cross-service change,
-not implemented. No migration, endpoint, credential, provider account, or
-storage resource changed.
+returns them. Hugging Face documents that ZeroGPU releases the allocation when
+the `@spaces.GPU` function call completes. ADR 0166 therefore places a bounded,
+run-scoped receipt callback in a CPU follow-up handler after the GPU handler
+returns, writing to the existing D1 ledger rather than adding storage. A crash
+between GPU release and callback persistence remains an unresolved failure
+window. The callback cannot claim cleanup; failed delivery must preserve
+uncertainty and must never create a replacement run. This is still a proposed
+cross-service change, not implemented. No migration, endpoint, credential,
+provider account, or storage resource changed.
 
 # 2026-12-01 — A294: guide agents through unresolved run status
 

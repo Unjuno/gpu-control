@@ -40,12 +40,15 @@
   suite passes (6/6). All nine PR checks also passed on the docs-only descendant
   `1bb0ce09895c686da6c17489bd738338b202859f` (Actions runs `46602937004`,
   `46602936965`, `46602936980`). No provider operation or deployment occurred.
-- **A295 ZeroGPU durability proposal:** ADR 0166 recommends persisting bounded
-  completion receipts into the existing Sites/D1 ledger through a short-lived,
-  run-scoped callback capability. This would reuse current storage, keep
-  cleanup evidence independent, and preserve same-run/no-resubmit behavior
-  when delivery fails. It is not implemented; migration, threat-model review,
-  callback cost bounds, and coordinated adapter/Space deployment remain gates.
+- **A295 ZeroGPU durability proposal:** ADR 0166 now places the receipt callback
+  in a CPU follow-up handler after the decorated ZeroGPU evaluation function
+  returns, matching Hugging Face's documented allocation lifetime. The
+  callback would persist a bounded receipt into the existing Sites/D1 ledger
+  through a short-lived run-scoped capability. A crash between GPU release and
+  durable callback acceptance still leaves the run unresolved; the callback
+  cannot assert cleanup. This is not implemented; migration, threat-model
+  review, callback cost bounds, and coordinated adapter/Space deployment remain
+  gates.
 - **Independent PR security review:** the Codex Security setup check accepted
   the exact base/head range and verified this worktree, but diff-scan startup
   failed before returning a scan ID with `Review changes requires a non-bare
