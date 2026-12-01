@@ -138,6 +138,11 @@
   test fixtures. Focused workflow-security tests pass (10). This source check
   does not establish hosted GitHub policy or runtime token grants. See ADR
   0177. Other deployment-resource and hosted-state inventory remains open.
+- **A314 RunPod workflow credential scope:** both canary checkouts now disable
+  credential persistence, so the later build steps cannot inherit the GitHub
+  checkout token through local Git configuration. A regression test covers both
+  PR-build and manual-publish jobs. No image publication or hosted permission
+  change occurred. See ADR 0178.
 - **Security review:** the scoped independent review covered the A296 receipt
   callback and its redirect/replay boundaries; both findings were fixed and
   follow-up found no additional issues. A separate broad Codex Security diff

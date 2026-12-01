@@ -219,6 +219,20 @@ def test_runpod_image_publish_dispatch_is_main_only() -> None:
     assert build["with"]["push"] == "false"
 
 
+def test_runpod_canary_checkouts_do_not_persist_github_credentials() -> None:
+    workflow = yaml.load(
+        (WORKFLOWS / "publish-runpod-canary.yml").read_text(encoding="utf-8"),
+        Loader=yaml.BaseLoader,
+    )
+    for job_name in ("publish", "publish-image"):
+        checkouts = [
+            step for step in workflow["jobs"][job_name]["steps"]
+            if step.get("uses", "").startswith("actions/checkout@")
+        ]
+        assert len(checkouts) == 1
+        assert checkouts[0]["with"]["persist-credentials"] == "false"
+
+
 def test_required_ci_checks_are_unique_and_report_for_pull_requests_and_merge_groups() -> None:
     def load(name: str) -> dict:
         path = WORKFLOWS / name
