@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A294 — Guide agents through unresolved run status (complete at source):** when `experiment_status` returns `PROVIDER_STATE_UNAVAILABLE`, retain the existing run identity, retry status or reconcile, and never submit a replacement. A tool-contract test locks this recovery guidance. The underlying ZeroGPU receipt can still be unrecoverable after Space restart. See ADR 0165 and the progress ledger.
+
 - **A293 — Preserve typed ZeroGPU state errors in the submit journal (complete at source):** when a Space has lost an in-memory receipt during asynchronous submission, retain `provider_state_unavailable` in the durable Modal submit record while keeping the run uncertain. Status retry uses the same run and cannot trigger a second allocation. See ADR 0164 and the progress ledger.
 
 - **A292 — Preserve uncertain Hugging Face ZeroGPU state (complete at source):** a missing in-memory Space receipt returns `unknown`, maps to the bounded `PROVIDER_STATE_UNAVAILABLE` MCP error, and cannot become terminal failure or trigger a replacement submission. ZeroGPU cancellation is explicitly unsupported in adapter behavior and the registered workload; its compatibility endpoint does not fabricate a cancelled result. Results remain process-memory-only, so a Space restart can leave a run unresolved. Durable receipt persistence is a separate design item and must not be inferred from this correction. See ADR 0163 and the progress ledger.

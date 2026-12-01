@@ -6,7 +6,7 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `24c2c1df` (A292 preserve uncertain ZeroGPU receipt state; A291 owner-training cancellation eligibility; A290 owner-training reconciliation order; A289 owner-training budget readiness; A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
+  `80005303` (A293 preserve typed ZeroGPU state error in submit journal; A292 preserve uncertain ZeroGPU receipt state; A291 owner-training cancellation eligibility; A290 owner-training reconciliation order; A289 owner-training budget readiness; A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
   readiness; A3 adapter error-boundary
   classification; A282 retired-result terminal-state gate; A281 terminal-cleanup result/artifact gate; A280 Colab history
   artifact boundary; A279 cleanup-evidence
@@ -28,9 +28,12 @@
   Deployment requires updating the allowlisted private Space and recording its
   new immutable revision and contract digest first; do not deploy the adapter
   alone.
-  All nine exact-head CI checks pass on source commit
+  All nine exact-head CI checks pass on A292 commit
   `24c2c1dff31b4627e8af3b59115b74f7d18f550e` (Actions runs `46600044047`,
-  `46600044078`, `46600044096`).
+  `46600044078`, `46600044096`). A293 focused submit-journal and adapter
+  classification tests pass (41/41); all nine exact-head CI checks pass on
+  `80005303af9d24f10ed652d3fe3bb8d070aa6e91` (Actions runs `46600977443`,
+  `46600977456`, `46600977661`).
 - **Live ChatGPT MCP refresh (2026-12-01, read-only):** the connected tool
   catalog still exposes Colab connection/capability tools and accepts
   `google_colab` in provider/prepare schemas. Live capabilities report Colab

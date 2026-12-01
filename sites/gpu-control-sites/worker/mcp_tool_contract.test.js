@@ -142,6 +142,10 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
     { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
   assert.match(byName.experiment_cancel.description, /Cancel an owned prepared plan before provider submission/);
   assert.match(byName.experiment_cancel.description, /allocates no compute/);
+  assert.match(byName.experiment_status.description, /PROVIDER_STATE_UNAVAILABLE, the run is unresolved/);
+  assert.match(byName.experiment_status.description, /retain this run identity/);
+  assert.match(byName.experiment_status.description, /never submit a replacement run/);
+  assert.match(byName.experiment_status.description, /experiment_reconcile/);
   assert.deepEqual(health.annotations,
     { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
 });

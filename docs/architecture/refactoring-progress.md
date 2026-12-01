@@ -1,3 +1,12 @@
+# 2026-12-01 — A294: guide agents through unresolved run status
+
+The `experiment_status` MCP description now gives an explicit recovery path for
+`PROVIDER_STATE_UNAVAILABLE`: keep the existing run identity, retry status or
+reconcile, and never submit a replacement. A tool-contract regression guards
+the guidance. This improves chat recovery without claiming that a lost
+ZeroGPU receipt can be reconstructed. Focused MCP contract tests pass (6/6).
+No provider call, deployment, credential, budget, or account setting changed.
+
 # 2026-12-01 — A293: preserve typed ZeroGPU state error in the submit journal
 
 The asynchronous provider submit worker already kept a ZeroGPU receipt-loss
