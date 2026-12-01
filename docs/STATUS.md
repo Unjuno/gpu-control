@@ -37,8 +37,15 @@
 - **A294 recovery guidance:** the MCP `experiment_status` description now tells
   agents to retain the exact run, retry status or reconcile, and never submit a
   replacement after `PROVIDER_STATE_UNAVAILABLE`. The focused tool-contract
-  suite passes (6/6). Exact-head CI for `4ace914e6affa516bd61f0a50680a16c8483df3b`
-  is queued; no provider operation or deployment occurred.
+  suite passes (6/6). All nine PR checks also passed on the docs-only descendant
+  `414884e07b39d88b8a31477cec0f5058ca10212d` (Actions runs `46601485682`,
+  `46601485673`, `46601485404`). No provider operation or deployment occurred.
+- **Independent PR security review:** the Codex Security setup check accepted
+  the exact base/head range and verified this worktree, but diff-scan startup
+  failed before returning a scan ID with `Review changes requires a non-bare
+  Git worktree with a resolvable HEAD`. No independent report covers this PR
+  head. Daybreak access is not granted; this is advisory and does not authorize
+  or prevent source review.
 - **Live ChatGPT MCP refresh (2026-12-01, read-only):** the connected tool
   catalog still exposes Colab connection/capability tools and accepts
   `google_colab` in provider/prepare schemas. Live capabilities report Colab
