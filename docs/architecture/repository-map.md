@@ -16,11 +16,11 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-02):** at PR #81 product-code source `6c320166`,
+**Runtime graph snapshot (2026-12-02):** at PR #81 product-code source `b831ecdc`,
 the reusable Python core graph contains 55 implementation modules
 and 216 explicit runtime import edges; the Gateway graph contains 77 modules
 and 229 edges; and the Sites Worker graph at PR #72 base `eac60eaa` contains
-110 modules and 409 edges. At the same PR #81 product-code source `6c320166`,
+110 modules and 409 edges. At the same PR #81 product-code source `b831ecdc`,
 the Colab-retirement Sites Worker has 104 reachable
 runtime modules and 384 static import edges, and is acyclic
 under the Worker graph guard. Relative to the PR #72 base, it removes 14
@@ -35,8 +35,10 @@ strict experiment input contracts and response construction from its
 owner-scoped experiment API read model (ADR 0110), dedicated MCP HTTP
 transport (ADR 0118), readiness policy (ADR 0117), provider-observation
 persistence (ADR 0111), paid-authorization envelope persistence (ADR 0114),
-provider-account lease persistence (ADR 0115), and workload manifest/registry
-loading in `workload_config.py` (ADR 0116). Request-body parsing has one
+provider-account lease persistence (ADR 0115), whose worker-facing lifecycle
+is composed only through `RunPodAccountLeaseCoordinator` (ADR 0215), and
+workload manifest/registry loading in `workload_config.py` (ADR 0116).
+Request-body parsing has one
 `RequestBodyReader` owner (ADR 0119), and browser authentication and local
 OAuth HTTP routing have one owner (ADR 0120). Local owner login/session, local
 OAuth grants, and external OIDC/JWKS/browser PKCE trust are separate service

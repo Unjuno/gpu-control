@@ -11348,3 +11348,21 @@ Gateway, Gateway API/Postgres contracts, Sites Worker/D1, Project bridge,
 trusted-reference container, and RunPod canary image build. Image publication
 was skipped; no image was published. No provider, credential, budget, admission,
 migration, deployment, or experiment state changed.
+
+# 2026-12-02 — A376: route RunPod lease finalization through its coordinator
+
+Moved the cleanup-confirmed and pre-submission-abort lease-store calls behind
+`RunPodAccountLeaseCoordinator`. Worker completion and recovery now pass their
+run/lease context through the existing RunPod lifecycle owner; the store still
+owns the atomic lease/run transaction, slot release, and compare-and-set checks.
+Expanded the architecture test to scan all Gateway runtime modules for direct
+calls to lease-store operations and to require the coordinator's corresponding
+store calls. ADR 0215 records the boundary.
+
+Validation: full Gateway suite passes (679 passed, 26 skipped) with the CI
+provider-runtime `PYTHONPATH`; focused package-boundary and provider-account
+lease/recovery suites pass (56 passed). `git diff --check` passes. The Gateway
+graph remains acyclic at 77 modules/229 internal edges. No schema, migration,
+provider, credential, budget, admission, deployment, or experiment state
+changed. Exact-head PR checks will be recorded after the code and documentation
+commits complete.
