@@ -215,6 +215,12 @@ restarting any updated Gateway unit. Keep it root-owned with mode `0600`; the
 systemd manager reads it before dropping service privileges. No provider or
 database credentials belong in this file.
 
+The shared read-only mount identity and free-byte probes are owned by
+`gpu_gateway/artifact_filesystem.py`. The Gateway admission path retains its
+additional write-permission probe; the separate capacity monitor stays
+read-only. AST contracts require both to use the shared checks and keep the
+`statvfs` implementation in one place.
+
 ### Gateway worker cryptographic configuration boundary
 
 The normal worker signs provider-evidence and candidate-receipt envelopes and

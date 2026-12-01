@@ -4852,3 +4852,17 @@ unit contracts verify every consumer names the shared file, but this local
 environment has no `systemd-analyze`, so target-host/systemd parser validation
 was not performed. Hosted files and actual mount/free-space behavior remain
 unverified.
+
+## 2026-12-02 architecture batch A355 — one artifact filesystem capacity probe
+
+Extracted the read-only artifact mount identity and available-byte checks into
+`gateway/gpu_gateway/artifact_filesystem.py`. Gateway admission/readiness and
+the systemd capacity monitor now share that filesystem measurement while
+retaining their separate result formats. Gateway still checks probe-directory
+permissions and performs its bounded write probe; the capacity monitor stays
+read-only. ADR 0195 records this boundary. An AST regression requires both
+consumers to use the shared functions and rejects a duplicate `statvfs` call.
+
+Validation: focused artifact-storage, capacity-monitor, and configuration
+ownership tests passed; the full Gateway suite passed again. `git diff --check`
+passed. No provider or hosted system was accessed.

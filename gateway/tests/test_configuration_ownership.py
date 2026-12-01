@@ -339,6 +339,30 @@ def test_artifact_capacity_has_one_deployment_template_owner():
     assert templates["capacity.env.example"] == capacity_keys
 
 
+def test_artifact_capacity_consumers_share_filesystem_measurement_owner():
+    consumers = (
+        GATEWAY_ROOT / "artifacts.py",
+        GATEWAY_DEPLOY_ROOT / "check_artifact_capacity.py",
+    )
+    for path in consumers:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        calls = {
+            node.func.id for node in ast.walk(tree)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        }
+        assert {"dedicated_filesystem_issue", "available_bytes"} <= calls, path
+        assert not any(
+            isinstance(node, ast.Attribute) and node.attr == "statvfs"
+            for node in ast.walk(tree)
+        ), path
+
+    owner = ast.parse((GATEWAY_ROOT / "artifact_filesystem.py").read_text(encoding="utf-8"))
+    assert sum(
+        isinstance(node, ast.Attribute) and node.attr == "statvfs"
+        for node in ast.walk(owner)
+    ) == 1
+
+
 def test_deployment_template_parser_rejects_secret_values_without_echoing_them():
     sentinel = "synthetic-private-token-value"
     with pytest.raises(AssertionError) as error:
