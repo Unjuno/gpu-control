@@ -11234,4 +11234,7 @@ passed, one skipped, five subtests). Focused Gateway namespace, plan, artifact,
 and API tests pass (45). The Gateway internal module graph remains 75 modules
 and 217 edges; the dependency now targets the existing Python core grammar
 owner. `git diff --check` passes. No migration, provider, credential, budget,
-admission, deployment, or experiment state changed. Exact-head CI is pending.
+admission, deployment, or experiment state changed. Exact-head CI passed on PR #81 head `34068bf7` (code revision
+`039949e6`): Python 3.11/12/13, Gateway, Gateway API/Postgres, Sites
+Worker/D1, Project bridge, and trusted-reference container passed. The
+RunPod image-publish step was skipped; no image was published.
