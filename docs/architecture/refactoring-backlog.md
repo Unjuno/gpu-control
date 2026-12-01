@@ -1927,6 +1927,19 @@ acceptance.
   CLI, FastAPI routes, policy and tests have now been removed. These source
   facts do not prove that nobody outside this repository uses the legacy
   package or deployment files.
+- **Caller inventory refreshed (2026-12-01):** in-repository consumers are
+  concrete, even though no production Gateway dependency is intended:
+  `gateway-ci.yml` installs and runs provider-runtime compatibility, in-process
+  Gateway API, packaging, deployment-unit, and PostgreSQL contract suites;
+  `gateway/Dockerfile` and `gateway/Dockerfile.worker` build API/worker images;
+  `gateway/docker-compose.yml` and `gateway/deploy/*.service` expose local or
+  host-level launch contracts; `gateway/modal_worker.py` defines an optional
+  scheduled Modal worker; and Python package-boundary/provider tests import
+  `gpu_gateway` and enforce its namespace. These are source-level callers and
+  contracts, not proof of currently deployed resources. Modal workspace state,
+  external clones, and operators outside this repository were not inspected.
+  Therefore removing the Gateway package, deployment files, or Modal worker
+  would be a breaking product/operations decision, not a dead-code cleanup.
 - **Decision:** do not treat Gateway as a production deployment. Keep its two
   remaining concerns separate: provider-runtime compatibility imports and
   legacy Gateway service code. The Sites transport is named

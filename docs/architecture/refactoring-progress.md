@@ -9737,3 +9737,16 @@ head checks pass at `6d67991` (Gateway `46526533066`, Project bridge
 `46526532924`, CI `46526533078`). Source `5f12eff7` and documentation
 `6d67991f` are pushed to PR #72. No provider calls, credentials, budgets,
 admission, deployments, or experiment state changed. See ADR 0141.
+
+# 2026-12-01 — A4: refresh legacy Gateway caller inventory
+
+Confirmed the repository's concrete Gateway callers and launch contracts:
+provider/Gateway/PostgreSQL CI groups, API and worker Docker images, Compose,
+systemd units, the optional scheduled `gateway/modal_worker.py`, and Python
+compatibility/package-boundary tests. Sites remains the intended product and
+ChatGPT boundary. These source references do not establish whether Modal or
+external Gateway resources are currently deployed, so Gateway service deletion
+is not safe to classify as dead-code cleanup. Recorded the decision in ADR 0152
+and kept resource reconciliation open in A4. No external account was queried;
+no service, credential, provider, database, deployment, or experiment state was
+changed.

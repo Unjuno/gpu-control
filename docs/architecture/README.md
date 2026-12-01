@@ -99,6 +99,9 @@ conversations a reliable front end for external compute.
 - [ADR 0151](decisions/0151-require-terminal-state-for-retired-results.md):
   enforce the same terminal-and-cleanup requirement for retired-provider
   result compatibility reads.
+- [ADR 0152](decisions/0152-defer-legacy-gateway-retirement.md): keep Sites as
+  the product boundary while deferring Gateway deletion until real callers
+  and external resources are reconciled.
 - [MCP client connection](../../sites/gpu-control-sites/MCP_CLIENTS.md):
   source-level OAuth client requirements, owner link, scopes and release gate.
 - [Refactoring backlog](refactoring-backlog.md): ordered, evidence-linked
