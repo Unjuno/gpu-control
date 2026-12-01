@@ -11366,5 +11366,7 @@ provider-runtime `PYTHONPATH`; focused package-boundary and provider-account
 lease/recovery suites pass (56 passed). `git diff --check` passes. The Gateway
 graph remains acyclic at 77 modules/229 internal edges. No schema, migration,
 provider, credential, budget, admission, deployment, or experiment state
-changed. Exact-head PR checks will be recorded after the code and documentation
-commits complete.
+changed. PR #81 checks passed on documentation head `e920aebc` (product code
+`b831ecdc`): Python 3.11/12/13, Gateway, Gateway API/Postgres contracts, Sites
+Worker/D1, Project bridge, trusted-reference container, and RunPod canary image
+build. Image publication was skipped; no image was published.
