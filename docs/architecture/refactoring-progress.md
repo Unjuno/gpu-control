@@ -1,3 +1,21 @@
+# 2026-12-01 — A288: preserve legacy terminal training evidence
+
+A targeted regression using the legacy storage shape reproduced the reported
+inconsistency: a terminal success in `provider_result_json`, without an
+observation or `cleanup_confirmed_at`, projected as `dispatching` with unknown
+cleanup. The shared training projection now recognizes a valid terminal result
+as state evidence. Without independent cleanup confirmation it reports
+`cleanup_pending`, preserves `execution_state` and cleanup evidence in both
+list and exact status, and never exposes checkpoint/result fields. No database
+migration or provider call is needed. See ADR 0159.
+
+Targeted regression and training lifecycle tests passed (14/14); the full Sites
+suite passed (290/290), Worker graph remained acyclic with 100 reachable
+modules, build/artifact validation and D1 forward-migration checks passed, and
+Modal adapter tests passed (26/26). Independent review found and verified a
+fix for the case where legacy result JSON claimed cleanup confirmation without
+the independent database marker. Exact-head CI remains pending.
+
 # 2026-12-01 — A287: classify public run terminal states
 
 Source audit found a second terminal category in the delegated response

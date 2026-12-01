@@ -114,6 +114,8 @@ conversations a reliable front end for external compute.
   provider terminal-and-cleanup decisions on the generated lifecycle policy.
 - [ADR 0158](decisions/0158-classify-public-run-terminal-states.md): classify
   public run completion separately from provider terminal observations.
+- [ADR 0159](decisions/0159-project-legacy-terminal-results-as-cleanup-pending.md):
+  preserve legacy terminal evidence without exposing unverified outputs.
 - [MCP client connection](../../sites/gpu-control-sites/MCP_CLIENTS.md):
   source-level OAuth client requirements, owner link, scopes and release gate.
 - [Refactoring backlog](refactoring-backlog.md): ordered, evidence-linked

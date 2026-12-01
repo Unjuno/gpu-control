@@ -75,8 +75,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       plan_fingerprint: row.fingerprint,
       expires_at: row.expires_at, cancelled_at: row.cancelled_at,
       cleanup_state: outcome.cleanup_state,
-      ...(observation && row.cleanup_confirmed_at === null && isTerminalTrainingState(observation.state)
-        ? { execution_state: observation.state } : {}),
+      ...(outcome.execution_state ? { execution_state: outcome.execution_state } : {}),
       ...(providerResult && row.cleanup_confirmed_at !== null ? providerResult : {}),
       authorization_state: state !== "prepared" ? "none" : !submitAdmissionReady ? "unavailable" : authorized ? "authorized" : "required",
       ...(!mcpSubmitAuthorization && submitAdmissionReady && providerConfigured && !authorized && state === "prepared"

@@ -60,6 +60,8 @@ acceptance.
 
 - **A287 — Give public run terminal states one authority (complete at source):** add a disjoint, exhaustive public terminal/nonterminal partition distinct from provider observation states, generate it for Worker and Modal, and use it for persisted delegated-response fallback. The architecture guard blocks duplicate public terminal arrays and SQL lists. `expired` stays a local public terminal state, not a provider observation. See ADR 0158 and the progress ledger.
 
+- **A288 — Preserve legacy terminal training evidence (complete at source):** when an older training row contains a terminal result without the independent cleanup marker, project it as `cleanup_pending` with its execution state in both list and exact status. Continue withholding the result payload until cleanup is confirmed. No migration or provider call is required. See ADR 0159 and the progress ledger.
+
 - **A283 — Give retired-provider compatibility one policy owner (complete at source):** centralize the retired Colab provider/workload identifiers, exact legacy tool names, and rejection predicates; route the MCP edge and internal guards through those predicates; make historical readers consume the same IDs; and add an architecture guard against duplicate runtime literals. Existing history remains read-only. See ADR 0154 and the progress ledger.
 
 - **A282 — Gate retired-provider results on terminal state (complete at source):**

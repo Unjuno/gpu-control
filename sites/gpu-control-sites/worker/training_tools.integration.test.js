@@ -91,6 +91,39 @@ test("training list and exact status share the persisted run-state projection", 
   } finally { db.close(); }
 });
 
+test("legacy terminal result without cleanup confirmation is listed as cleanup pending", async () => {
+  const runId = "f".repeat(32);
+  const fingerprint = "e".repeat(64);
+  const { sqlite: db, DB } = createTrainingPlanFixture({ runId, fingerprint,
+    plan: { execution_kind: "map_training" }, expiresAt: Math.floor(Date.now() / 1000) + 600 });
+  try {
+    for (const cleanup_state of ["unknown", "confirmed"]) {
+      const legacyResult = { state: "succeeded", cleanup_state, gpu_used: true,
+        steps: 100, checkpoint: { filename: "step-000000100-abcdef12.pt", size_bytes: 2048,
+          sha256: "a".repeat(64) } };
+      db.prepare(`UPDATE training_plans SET provider_result_json=?, provider_observation_json=NULL,
+        cleanup_confirmed_at=NULL WHERE id=?`).run(JSON.stringify(legacyResult), runId);
+
+      const list = await listTrainingSources(DB, "owner", {});
+      const status = await trainingPlanState({ DB }, "owner", runId);
+      const refreshedStatus = await handleTrainingTool("training_status", { run_id: runId }, {
+        env: { DB }, owner: "owner", isConfigured: () => true,
+        delegate: async () => { throw new Error("adapter unavailable"); },
+      });
+      const listedRun = list.machine_state.runs.find((run) => run.run_id === runId);
+      for (const [label, projection] of Object.entries({
+        listedRun, status: status.machine_state, refreshedStatus: refreshedStatus.machine_state,
+      })) {
+        assert.equal(projection.state, "cleanup_pending");
+        assert.equal(projection.execution_state, "succeeded", label);
+        assert.equal(projection.cleanup_state, "unknown");
+        assert.equal(Object.hasOwn(projection, "checkpoint"), false);
+        assert.equal(Object.hasOwn(projection, "provider_result"), false);
+      }
+    }
+  } finally { db.close(); }
+});
+
 test("provider observations cannot regress execution or cleanup evidence", async () => {
   const runId = "1".repeat(32);
   const fingerprint = "2".repeat(64);
