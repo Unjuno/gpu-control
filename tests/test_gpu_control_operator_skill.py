@@ -23,12 +23,13 @@ def test_gpu_control_operator_skill_is_discoverable_and_bounded() -> None:
     assert "current release state in [`MCP_CLIENTS.md`]" in text
     assert "connected host's native confirmation" in text
     assert "current user instruction" in text
-    assert "Colab prepare/submit/status/result/artifact/cancel/reconcile" in text
-    assert "positive_compute_units_attested=true" in text
+    assert "Google Colab is retired from GPU Control" in text
+    assert "positive_compute_units_attested=true" not in text
     assert "does not require a ChatGPT-only browser" in text
     assert "The first `training_prepare` returns an `authorization_url`" not in text
     assert "Owner-selected Modal readiness is dynamic" in text
-    assert "Colab as unavailable for GPU Control submission" not in text
+    assert "Google Colab owner-selected source" not in text
+    assert "colab_capabilities" not in text
     assert "owner-selected Modal route remains unavailable" not in text
     assert "without asking" in text
     assert "do not submit a second run" in text

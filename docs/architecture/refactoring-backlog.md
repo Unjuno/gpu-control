@@ -52,6 +52,10 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A261 — Remove retired Colab instructions from the operator Skill (completed):**
+  update the discoverable Skill and reference so agents do not offer retired
+  Colab tools or execution plans; replace tests that previously enforced those
+  obsolete instructions with a regression check for the retired-provider rule.
 - **A260 — Align owner-selected architecture criteria with Colab retirement (completed):**
   remove retired Colab from the current owner-selected acceptance criteria and
   keep historic implementation references explicitly historical. Remove the

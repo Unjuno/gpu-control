@@ -1,6 +1,6 @@
 ---
 name: gpu-control-operator
-description: Operates GPU Control through its authenticated MCP lifecycle from ChatGPT/Work or a compatible OAuth MCP client. Use when a user asks to inspect, register, run, monitor, cancel, recover, or retrieve a GPU experiment from a supported Modal, RunPod, Kaggle, Hugging Face, or Google Colab route.
+description: Operates GPU Control through its authenticated MCP lifecycle from ChatGPT/Work or a compatible OAuth MCP client. Use when a user asks to inspect, register, run, monitor, cancel, recover, or retrieve a GPU experiment from a supported Modal, RunPod, Kaggle, or Hugging Face route.
 ---
 
 # GPU Control Operator
@@ -31,17 +31,13 @@ When adding a client integration, do not recreate retired infrastructure.
    fully lost response. Existing explicit-parameter calls remain supported.
 4. Never request, accept, display, or pass a provider credential in chat.
 
-When the user asks for Colab, call `colab_capabilities` as well as
-`experiment_capabilities`. Use the latter's current `providers` entry for
-`google_colab` (`enabled`, `blocker`, quota and cost fields) as the authority
-for whether GPU Control can prepare that route. `colab_capabilities` supplies
-fresh account tier and eligible runtime facts; it is not, by itself, execution
-admission. The Colab prepare/submit/status/result/artifact/cancel/reconcile
-lifecycle exists in source, but is usable only when the connected MCP release,
-owner connection, D1/R2 lifecycle, and admission gates all report ready. Do not
-declare it universally unavailable or enabled from this Skill; follow current
-capability output and the release record. Never silently substitute Modal or
-RunPod. A standalone Colab CLI job remains outside the GPU Control run ledger.
+Google Colab is retired from GPU Control. If the user requests a new Colab
+experiment, do not call Colab-specific tools or prepare/submit a Colab plan;
+explain that the provider is retired and offer only routes currently listed by
+`experiment_capabilities`. Preserve a free-only request and never substitute a
+paid provider. Historical Colab runs may be read through the standard
+owner-scoped history tools; never contact Google or change its OAuth/runtime
+state.
 
 Capabilities describes fixed workload routes; it does not by itself make an
 owner-selected repository executable. For a repository request, use the
@@ -170,32 +166,6 @@ describe the route as live based only on source code or tests. Do not substitute
 the MAP-44M runtime or a registered demo workload for the user's repository.
 RunPod's fixed canary does not imply owner-selected RunPod repository support;
 use only a distinct route explicitly returned by current capabilities.
-
-## Google Colab owner-selected source
-
-When the user selects Colab for their public GitHub source, first inspect both
-capability tools. If Colab is disconnected and `colab_capabilities` advertises
-`colab_connection_start`, perform that one-time setup and have the owner finish
-Google consent, then reread capabilities. If the `google_colab` provider is
-enabled and connected, call `experiment_prepare` with
-`provider="google_colab"`, the repository, and only the user's requested
-accelerator/runtime choices. The server pins the commit and validates the
-manifest and locked dependencies. Keep returned IDs and the exact provider
-plan inside the agent workflow. If storage or admission is blocked, report the
-current blocker; never fall back to another provider without the user's
-direction.
-
-Colab does not expose exact USD cost or remaining Compute Units through its
-API. The returned plan must be inspected for its unknown-quota/cost terms,
-unrestricted runtime network egress, public-source-only restriction, and
-run-owned runtime deletion. Submit only the exact returned
-`provider_approved_plan`. Set `positive_compute_units_attested=true` only after
-the owner has explicitly confirmed both a positive Colab Compute Unit balance
-and acceptance that GPU Control cannot observe or cap the actual quota use.
-That attestation applies to the exact submit call; a paid subscription tier is
-not proof of positive balance. Then poll and recover the same run through the
-common MCP status/result/artifact/cancel tools until terminal state and cleanup
-are confirmed.
 
 ## Choose a route
 

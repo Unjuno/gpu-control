@@ -1,3 +1,17 @@
+# 2026-12-01 — A261: retire Colab from the operator Skill
+
+Removed active Colab setup and execution instructions from the GPU Control
+operator Skill, removed the stale Colab reconciliation claim from its reference,
+and replaced assertions that required those instructions with checks that the
+Skill explicitly treats new Colab execution as retired. Historical runs remain
+readable through owner-scoped tools; no Google account state is changed.
+
+Validation: full Python suite passes (733 passed, 1 skipped, 5 subtests);
+operator Skill contract tests pass (5); repository search confirms the retired
+setup, execution and reconciliation instructions are absent; `git diff --check`
+passes. Independent read-only review found no issues. No provider, Google
+account, or runtime state changed.
+
 # 2026-12-01 — A260: align architecture maps with retired Colab route
 
 Updated the owner-selected experiment acceptance criteria to name Modal as the
