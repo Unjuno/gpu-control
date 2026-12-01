@@ -2,8 +2,9 @@
 
 **Status:** incremental inventory; Sites Worker bindings, every statically
 named Modal Python environment read, and legacy Gateway parser ownership have
-executable guards. Deployment-resource declarations and dynamic environment
-projections remain separate inventory work.
+executable guards. Modal's computed adapter projections and Kaggle child-process
+allowlist are source-owned and covered by exact-set tests. Deployment-resource
+ownership and hosted configuration remain separate inventory work.
 
 ## Scope and evidence
 
@@ -320,10 +321,14 @@ decision is historical and superseded by
   `contracts/map-training-identity.json` contract;
   `map_training_configuration.py` re-exports those generated bindings. App, Volume, Dict, and Secret declaration
   sites are now inventoried and guarded by `test_configuration_ownership.py`;
-  the isolated canary remains a separately tested boundary. Remaining work
-  covers dynamic allowlist projections, CI-only variables, deployment
-  ownership, and hosted resource verification without inferring credential
-  state.
+  the isolated canary remains a separately tested boundary. MAP and owner
+  profile projections are checked against their domain-owned keys; Kaggle's
+  computed child-process projection is checked against the declared static
+  reader inventory and exact subprocess key set (ADR 0060). These checks cover
+  declared projections, not arbitrary computed environment-key dataflow. CI
+  workflow values and scopes are source-inventoried under A313. Remaining work
+  covers deployment ownership and hosted resource verification without
+  inferring credential state.
 - **Legacy Gateway:** `Settings.from_env()` in `gateway/gpu_gateway/config.py`
   is the single parser for its deployment settings. The workload source is
   owned by `WorkloadRegistrySource`/`workload_registry_source()` in the same

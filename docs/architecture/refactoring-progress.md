@@ -1,3 +1,22 @@
+# 2026-12-01 — A330: align configuration inventory status with existing guards
+
+Corrected the A11 inventory summary so it no longer lists already guarded
+configuration projections or CI workflow scopes as future work. Modal MAP and
+owner-selected profile projections have exact owner-derived key-set checks;
+the Kaggle child environment has an exact output-key test and its statically
+declared input keys are covered by the Modal ownership AST contract (ADR 0060).
+The checked-in Actions variable/scope inventory is complete under A313.
+Dynamic computed-key dataflow, deployment ownership, and hosted resource state
+remain distinct open work. This documentation batch records existing evidence;
+it does not change runtime behavior or promote source checks to live evidence.
+
+Validation: related repository configuration-ownership, workflow-security,
+and Project Status contracts pass (15); focused Modal environment/provider
+runtime and training lifecycle contracts pass; full Sites suite passes
+(302/302), Site build and artifact validation pass, and `git diff --check`
+passes. No provider, credential, budget, admission, deployment, or experiment
+state changed.
+
 # 2026-12-01 — A329: refresh source and dependency-graph snapshots
 
 After A328, the latest product-code commit is `e07a6c3e58f721bc839ebc22b400714cc1eb280a`.

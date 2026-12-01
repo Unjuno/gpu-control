@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A330 — Align configuration inventory status with existing guards (source implemented):** record the exact MAP/owner profile projection tests, Kaggle child-process key-set and ownership checks, and completed workflow-variable inventory under A313. Keep dynamic arbitrary-key dataflow, deployment ownership, and hosted resource state explicitly out of scope. This prevents completed source checks from being repeated while preserving the remaining A11 work. See the 2026-12-01 progress entry and ADR 0060.
+
 - **A298 — Publish ZeroGPU receipts first observed by status polling (source implemented):** re-derive the existing run-bound callback capability for eligible submitted HF runs until the write-once D1 receipt exists; pass it only through the authenticated adapter and publish terminal results returned by normal status/result polling. The provider handle and MCP response never contain the capability. This closes the adapter-response-loss window when a later poll first sees terminal state; it cannot recover a result lost by the Space before any poll observes it. Independent read-only security review found no issues. Exact-head CI passes on `c9170fd9e22107792900a93468a8d5dc7bcedf60` (CI 46612785910, provider/Gateway contracts 46612785909, Project bridge 46612785943). Migration deployment and live acceptance remain outstanding. See ADR 0167.
 
 - **A299 — Refresh the candidate Worker graph snapshot (complete):** remeasure the exact PR #81 runtime graph after A298 and update the repository map and progress ledger. The candidate now has 101 reachable runtime modules and 370 static import edges, with no cycles. This source measurement does not establish the deployed graph. See the 2026-12-01 progress entry.
@@ -2333,8 +2335,12 @@ this retired integration plan must not be resumed.
   variables while retaining the pure verifier utilities. A258 gives all eight
   Gateway boolean settings one strict parser and a coverage contract. Broader
   setting inventory, per-setting metadata, and deployment-template coverage
-  remain open. A259 removes retired Colab credentials from the active setting
-  inventory and guards against their reintroduction in Worker modules.
+  remain open. Workflow-source values and scopes are inventoried under A313;
+  this does not establish effective hosted grants. Modal's declared dynamic
+  profile projections and Kaggle subprocess allowlist are source-owned and
+  guarded (A330 / ADR 0060), while arbitrary computed-key dataflow remains
+  outside the AST check. A259 removes retired Colab credentials from the active
+  setting inventory and guards against their reintroduction in Worker modules.
 
 ### A12. Add architecture checks only after rules have an owner
 
