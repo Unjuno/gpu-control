@@ -6,7 +6,7 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `953d5c5e` (A289 owner-training budget readiness; A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
+  `1f9f096f` (A290 owner-training reconciliation order; A289 owner-training budget readiness; A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
   readiness; A3 adapter error-boundary
   classification; A282 retired-result terminal-state gate; A281 terminal-cleanup result/artifact gate; A280 Colab history
   artifact boundary; A279 cleanup-evidence
@@ -51,7 +51,18 @@
   6/6; full Sites suite 291/291, training lifecycle tests 14/14, Modal adapter
   suite 26/26, Worker graph acyclic with 100 modules, build, artifact
   validation, and D1 migration checks pass. Independent review found no issue.
-  Exact-head CI remains pending. No account or provider setting was changed.
+  All nine exact-head CI checks passed (Actions runs `46594807667`,
+  `46594807704`, `46594807697`). No account or provider setting was changed.
+- **A290 reconciliation ordering:** `1f9f096f` removes the status-race rank map
+  from `training_tools.js` and gives comparable local lifecycle progress one
+  generated contract shared by Worker and Modal. Terminal states tie at the
+  final rank; `uncertain` remains unordered. Full Sites suite passes 291/291;
+  Python suite passes 736 tests with 1 skipped and 5 subtests; Modal runtime
+  passes 17/17 and the full Modal adapter suite passes. Build, artifact
+  validation, D1 forward-migration checks, and `git diff --check` pass. All
+  nine exact-head CI checks passed on `1f9f096fd900e255a0f6acbe9d50918baff8db67`
+  (Actions runs `46595921944`, `46595922031`, `46595921909`). No provider or
+  account state was changed. PR remains Draft and undeployed.
 - **A285 artifact-read follow-up:** source commit `ecc4b8ef` shares the same
   terminal-success-and-cleanup predicate with direct R2 chunk reads. Focused
   artifact tests pass 7/7 and the full Sites suite passes 289/289; build,
