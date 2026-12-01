@@ -191,9 +191,9 @@ owns the read-only provider/workload capability projection and derives common
 workload metadata from the generated workload registry and provider route
 catalog; `provider_budget_policy.js` owns the D1-backed budget projection and atomic provider reservation checks;
 and `github_tools.js` owns owner-scoped GitHub MCP operations.
-The GitHub App, external MCP OAuth and Google Colab connection share
-`worker/base64url.js` for byte encoding and decoding; protocol modules retain
-their own input bounds and domain error mapping.
+The GitHub App and external MCP OAuth share `worker/base64url.js` for byte
+encoding and decoding; protocol modules retain their own input bounds and
+domain error mapping. Retired Google Colab OAuth is not an active consumer.
 Worker cryptographic random bytes and their hex/base64url encodings have one
 implementation in `worker/secure_random.js`. OAuth state, authorization
 challenges, provider nonces, idempotency keys, and AES-GCM IV generation use

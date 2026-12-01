@@ -12,8 +12,8 @@ This document describes the fixed-workload provider design as previously
 verified; its provider rows are not a fresh live check. The supported compute
 services are Modal, Kaggle, Hugging Face Hub/ZeroGPU, and RunPod. Owner-selected
 repository execution is a separate Modal training lane. Google Colab is
-retired from the product execution path in the current candidate; its
-historical design is retained in [the Colab architecture record](google-colab-provider.md).
+retired from the product execution path in the current candidate; the reason
+and preserved history are summarized in [the Colab retirement record](google-colab-provider.md).
 Deployment and admission status are maintained in [Project status](../STATUS.md),
 while the activation policy is owned by `policies/repository-state.yaml`.
 See [the selected-repository architecture](chatgpt-selected-repository-experiments.md).

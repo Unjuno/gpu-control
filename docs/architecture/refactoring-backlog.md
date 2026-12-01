@@ -83,6 +83,12 @@ acceptance.
   `experiment_result`; do not advertise a result until cleanup is confirmed.
   This keeps the owner-facing list and retrieval contract consistent. See ADR
   0144.
+- **A268 — Keep the architecture index and repository map aligned with Colab retirement (complete):**
+  remove stale claims that Colab OAuth is an active consumer of shared Worker
+  modules, remove obsolete setup/implementation instructions from the retired
+  provider specification, label hosted-API material as archival, and make the
+  four supported providers the only current architecture paths. Preserve the
+  retirement rationale, historic decision links, and standalone-client boundary.
 
 - **A261 — Remove retired Colab instructions from the operator Skill (completed):**
   update the discoverable Skill and reference so agents do not offer retired

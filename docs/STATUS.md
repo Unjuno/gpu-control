@@ -132,6 +132,14 @@
   `7abcb7bc491da4cdbde1cf977381df59a5ab6865` (Actions runs `46558789943`,
   `46558789971`, `46558789973`). No provider or live production state was
   contacted or changed.
+- **A268 documentation candidate (in review):** corrected the architecture
+  map and index so they no longer describe retired Colab OAuth/hosted MCP as
+  active. The historical provider spec was condensed from 278 lines of
+  implementation instructions to the retirement rationale and preserved
+  history, so it does not invite OAuth or route reactivation. Current provider
+  paths remain Modal, Kaggle, Hugging Face Hub/ZeroGPU, and RunPod. An
+  independent review found no remaining active Colab setup guidance after
+  rechecking the exact worktree revision. Exact-head CI is pending.
 - **Independent Security Review:** not completed. The Codex Security diff-scan
   launcher rejected the exact commit-range scan on both the linked worktree and
   a clean local clone with `Review changes requires a non-bare Git worktree
