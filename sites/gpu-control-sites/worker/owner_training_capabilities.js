@@ -16,7 +16,7 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
     monthlyMaximumMicrousd: OWNER_TRAINING_MAX_MONTHLY_MICROUSD,
   });
   const modalProviderBudget = modalBudgetAssessment.providerBudget;
-  const providerBudgetPolicyReady = budgetPolicy.state === "ready";
+  const providerBudgetPolicyReady = modalBudgetAssessment.policyAvailable;
   const githubConfigured = githubAppConfigured(env) && githubAppOwnerConnectionConfigured(env);
   let githubConnected = false;
   if (githubConfigured) {

@@ -62,6 +62,8 @@ acceptance.
 
 - **A288 — Preserve legacy terminal training evidence (complete at source):** when an older training row contains a terminal result without the independent cleanup marker, project it as `cleanup_pending` with its execution state in both list and exact status. Continue withholding the result payload until cleanup is confirmed. No migration or provider call is required. See ADR 0159 and the progress ledger.
 
+- **A289 — Keep owner-training budget readiness on one assessment (complete at source):** derive `provider_budget_policy_ready` from the validated Modal budget assessment rather than only the shared envelope state, so an incomplete Modal row cannot be reported ready for that lane. See ADR 0160 and the progress ledger.
+
 - **A283 — Give retired-provider compatibility one policy owner (complete at source):** centralize the retired Colab provider/workload identifiers, exact legacy tool names, and rejection predicates; route the MCP edge and internal guards through those predicates; make historical readers consume the same IDs; and add an architecture guard against duplicate runtime literals. Existing history remains read-only. See ADR 0154 and the progress ledger.
 
 - **A282 — Gate retired-provider results on terminal state (complete at source):**

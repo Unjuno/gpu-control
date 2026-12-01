@@ -116,6 +116,8 @@ conversations a reliable front end for external compute.
   public run completion separately from provider terminal observations.
 - [ADR 0159](decisions/0159-project-legacy-terminal-results-as-cleanup-pending.md):
   preserve legacy terminal evidence without exposing unverified outputs.
+- [ADR 0160](decisions/0160-use-modal-assessment-for-training-readiness.md):
+  derive owner-training budget readiness from the validated Modal assessment.
 - [MCP client connection](../../sites/gpu-control-sites/MCP_CLIENTS.md):
   source-level OAuth client requirements, owner link, scopes and release gate.
 - [Refactoring backlog](refactoring-backlog.md): ordered, evidence-linked

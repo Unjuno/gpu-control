@@ -1,3 +1,19 @@
+# 2026-12-01 — A289: derive training readiness from Modal assessment
+
+A read-only capabilities response showed contradictory owner-training budget
+readiness: the shared policy envelope was `ready` while the lane's Modal budget
+assessment was `unavailable`, yet `provider_budget_policy_ready` was true. The
+source used two authorities for that field. It now derives the field from the
+same validated Modal assessment used by the lane budget projection and prepare
+gate. A regression supplies a ready envelope without a valid Modal budget row
+and requires the owner-training lane to remain unavailable. This is a
+fail-closed source correction; no configuration was changed. See ADR 0160.
+
+Focused capability tests pass (6/6); the full Sites suite passes (291/291),
+Worker graph remains acyclic with 100 reachable modules, build/artifact
+validation and D1 forward-migration checks pass, and Modal adapter tests pass
+(26/26). Independent review found no issue. Exact-head CI remains pending.
+
 # 2026-12-01 — A288: preserve legacy terminal training evidence
 
 A targeted regression using the legacy storage shape reproduced the reported

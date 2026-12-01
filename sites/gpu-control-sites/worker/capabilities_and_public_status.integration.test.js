@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { imageDigest, modalApiUrl, environment, capabilities, worker } from "../test-support/worker_integration_fixtures.js";
 import { callMcpTool } from "../test-support/mcp_tools_call.js";
+import { getOwnerTrainingCapability } from "./owner_training_capabilities.js";
 import { readFileSync } from "node:fs";
 import {
   trainingControlPlaneConfigured,
@@ -125,6 +126,16 @@ test("read-only capabilities do not call Modal", async () => {
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("owner training budget readiness requires the Modal budget row, not only a ready envelope", async () => {
+  const { capability } = await getOwnerTrainingCapability({}, "test-owner", {
+    schema_version: 1,
+    state: "ready",
+    provider_budgets: [{ provider: "runpod_gpu", policy_available: true }],
+  });
+  assert.equal(capability.provider_budget_policy_ready, false);
+  assert.equal(capability.budget_policy.state, "unavailable");
 });
 
 test("owner runtime profile validation and fingerprint match the shared cross-runtime contract", async () => {
