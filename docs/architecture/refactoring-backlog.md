@@ -52,12 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
-- **A243 — Make Colab retirement the only current architecture plan:** the
+- **A243 — Make Colab retirement the only current architecture plan (completed):** the
   implementation branch removed Colab execution but retained its internal
   schemas for hidden tools, while this branch's backlog still described Colab
   integration as future work. Remove inactive schema/annotation entries,
   retain old-name rejection and owner-scoped historical reads, and supersede
-  active Colab plans. Source tests pass locally; exact-head CI is pending.
+  active Colab plans. The full Sites suite and all nine exact-head checks pass
+  at `8868a961`. No provider credential or runtime state changed.
   See ADR 0142 and the progress ledger.
 
 - **A258 — Parse Gateway boolean settings strictly:** route all eight boolean

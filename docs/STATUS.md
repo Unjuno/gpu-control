@@ -5,8 +5,8 @@
 ### Colab retirement and owner-training lifecycle candidate — 2026-12-01
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
-  `codex/colab-retirement-four-provider` (follow the linked PR for its current
-  head). It is stacked on PR #72's exact
+  `codex/colab-retirement-four-provider` at exact head
+  `8868a961b7106e4e7c793c1340da0bba799019a4`. It is stacked on PR #72's exact
   open head `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through base branch
   `codex/training-cleanup-reconcile`. Neither PR is merged or deployed. PR #72
   targets `codex/gpu-control-refactor-stack-07`.
@@ -35,14 +35,18 @@
   offline source checks, not live route acceptance. No provider execution,
   secret change, D1 migration application, deploy, or production configuration
   change was performed.
-- **Code-head verification:** code commit `a64c8f7af6ef80e7fc6a9e785248ed6239d6e4ff`
-  passes CI run `46533951812`, Project bridge run `46533951902`, and provider /
-  Gateway contract run `46533951781`. Local verification on this code commit
-  also passes the full Python suite (733 passed, 1 skipped, 5 subtests), the
-  Sites suite (264 passed), D1 forward-migration checks, and `git diff --check`.
-- **Current PR head:** `1c1d5adab50b2f68b820f46f4a79438ab3c90fe8` adds only this
-  status note. GitHub started no new workflow runs for that documentation-only
-  commit; the code tree is unchanged from the verified `a64c8f7` commit.
+- **Code-head verification:** code commit
+  `8868a961b7106e4e7c793c1340da0bba799019a4` passes all nine exact-head
+  checks: Python 3.11/3.12/3.13, Sites Worker and D1, Trusted reference
+  container, Gateway, Gateway API, Gateway PostgreSQL, and Project bridge
+  (Actions runs `46547276936`, `46547277061`, `46547277164`). The full Sites
+  suite passes (264), the Worker graph is acyclic across 97 runtime modules,
+  and generated registry/provider contracts and `git diff --check` pass.
+- **Current PR head:** A243 removes the four unused Colab MCP schemas,
+  descriptions, and annotation entries. Cached old tool names still receive
+  `PROVIDER_RETIRED`; owner-scoped historical records remain readable. The
+  old Colab integration plan is marked superseded in the architecture backlog.
+  PR #81 remains Draft and is not merged or deployed.
 - **Independent Security Review:** not completed. The Codex Security diff-scan
   launcher rejected the exact commit-range scan on both the linked worktree and
   a clean local clone with `Review changes requires a non-bare Git worktree
@@ -55,6 +59,10 @@
   targeting `codex/gpu-control-refactor-stack-07`. The retirement and
   training-observation changes are a separate draft candidate in PR #81. Check
   live GitHub for later changes before relying on this snapshot.
+- **Parallel PR #82:** open Draft at
+  `c9562ce0fa808db090f9f582e0f50f9a3cdaabe3`, based on
+  `codex/gpu-control-refactor-stack-07`; all nine exact-head checks pass. It is
+  a separate architecture candidate and includes neither PR #72 nor PR #81.
 
 - A225 `3090049d` separated OAuth client registration and metadata from consent
   and token exchange; all 296 Sites tests and exact-head checks pass. See

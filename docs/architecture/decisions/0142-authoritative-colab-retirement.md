@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted for A243; implementation checks are pending on the updated PR head.
+Accepted for A243. The full Sites suite and all nine exact-head checks pass at
+`8868a961b7106e4e7c793c1340da0bba799019a4`.
 
 ## Context
 

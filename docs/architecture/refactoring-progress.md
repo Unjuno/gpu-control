@@ -10,11 +10,12 @@ future work. See ADR 0142.
 
 Validation: the complete Sites test suite passes (264); the Worker graph is
 acyclic across 97 runtime modules; generated registries and contracts pass;
-`git diff --check` passes. The current candidate is PR #81 at
-`87a84a5964fc1b4505755619623cb9e84ace2fd9`; its nine exact-head checks passed
-before A243. New exact-head checks are pending push. No Google credential,
-runtime, session, migration, provider configuration, budget, or admission
-setting was changed.
+`git diff --check` passes. All nine exact-head checks pass at
+`8868a961b7106e4e7c793c1340da0bba799019a4`: Python 3.11/3.12/3.13, Sites
+Worker and D1, Trusted reference container, Gateway, Gateway API, Gateway
+PostgreSQL, and Project bridge (Actions runs `46547276936`, `46547277061`,
+`46547277164`). No Google credential, runtime, session, migration, provider
+configuration, budget, or admission setting was changed.
 
 # 2026-12-01 — A242: give Gateway OAuth scopes one owner
 
