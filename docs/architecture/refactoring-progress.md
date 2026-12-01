@@ -11,9 +11,12 @@ Independent review found no actionable issue. Targeted provider/controller,
 finalization, RunPod reconciliation, and package-boundary tests pass; the full
 Python suite passes (one skipped). An initial CI run on the product-only
 commit exposed the still-unmigrated text-contract AST expectation; the followup
-test change now recognizes the shared provider job-ID owner. Exact-head CI
-must verify the combined PR head. `git diff --check` passes. No provider,
-credential, budget, admission, deployment, or experiment state changed.
+test change now recognizes the shared provider job-ID owner. The next CI run
+also required refreshing the map's source stamp; the exact graph measurements
+at product source `e4dbcf90` are core 54 modules/212 edges, Gateway 67/193, and
+Sites Worker 103/380. The map and source stamp now agree. GitHub is authoritative
+for exact-head checks on the latest PR head. `git diff --check` passes. No
+provider, credential, budget, admission, deployment, or experiment state changed.
 
 # 2026-12-02 — A348: close the text-ownership guard gap found in review
 
