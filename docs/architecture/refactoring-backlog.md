@@ -52,6 +52,14 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A277 — Keep delegated provider observations monotonic (complete):**
+  compare-and-set owner-bound D1 observations so stale concurrent submit/status
+  responses cannot regress provider state, terminal outcome, cleanup evidence,
+  or saved results. Return the persisted view and preserve provider-handle
+  upgrades. This closes the delegated D1 response-write boundary; A3 remains
+  open for provider-side journal retention and background recovery. See ADR
+  0146.
+
 - **A276 — Atomically release unused training reservations after definite rejection (complete):**
   when Modal rejects the one-time submit before allocation because admission is
   disabled or authorization expired, atomically persist the rejection and

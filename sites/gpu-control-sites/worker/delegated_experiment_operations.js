@@ -125,7 +125,7 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
   // the terminal provider result that owns the immutable external reference,
   // break subsequent chunks, and retain private artifact bytes in D1.
   if (name !== "experiment_artifact") {
-    await persistProviderAdapterObservation(env, owner, args.run_id, response);
+    response = await persistProviderAdapterObservation(env, owner, args.run_id, response);
   }
   if (plan.workload === MODAL_GPU_WORKLOAD &&
       ["succeeded", "failed", "cancelled"].includes(response?.machine_state?.state) &&

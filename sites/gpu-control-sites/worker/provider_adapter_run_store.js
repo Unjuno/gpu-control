@@ -27,7 +27,7 @@ function boundedProviderHandle(value) {
 
 export async function persistProviderAdapterObservation(env, owner, runId, response) {
   const machine = response?.machine_state;
-  if (!machine || typeof machine !== "object" || Array.isArray(machine)) return;
+  if (!machine || typeof machine !== "object" || Array.isArray(machine)) return response;
   if (machine.state !== undefined &&
       (typeof machine.state !== "string" || !PUBLIC_RUN_STATES.includes(machine.state) || machine.run_id !== runId)) {
     throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
@@ -54,11 +54,106 @@ export async function persistProviderAdapterObservation(env, owner, runId, respo
   if (new TextEncoder().encode(responseJson).byteLength > 64 * 1024) {
     throw new Error("GATEWAY_DELEGATION_RESPONSE_TOO_LARGE");
   }
-  const now = Math.floor(Date.now() / 1000);
-  await env.DB.prepare(`UPDATE gateway_delegated_plans
-    SET provider_handle_json=COALESCE(?, provider_handle_json), provider_state=COALESCE(?, provider_state),
-      provider_response_json=?, updated_at=? WHERE owner_id=? AND id=?`)
-    .bind(handleJson, state, responseJson, now, owner, runId).run();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const row = await readDelegatedPlan(env, owner, runId);
+    if (!row) throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
+    const savedResponse = readStoredResponse(row.provider_response_json);
+    const currentResponse = savedResponse && typeof savedResponse === "object" && !Array.isArray(savedResponse)
+      ? savedResponse : persistedStateEnvelope(runId, row.provider_state);
+    const chosen = chooseProviderObservation(currentResponse, response, row.provider_state, state);
+    if (chosen === currentResponse) return currentResponse;
+    const storedState = chosen?.machine_state?.state ?? row.provider_state ?? null;
+    const chosenHandle = chosen?.machine_state?.provider_handle;
+    const chosenHandleJson = chosenHandle === undefined ? null : boundedProviderHandle(chosenHandle);
+    const storedResponse = canonicalJson(chosen);
+    const updated = await env.DB.prepare(`UPDATE gateway_delegated_plans
+      SET provider_handle_json=COALESCE(?, provider_handle_json), provider_state=?,
+        provider_response_json=?, updated_at=?
+      WHERE owner_id=? AND id=? AND provider_state IS ? AND provider_response_json IS ?`)
+      .bind(chosenHandleJson, storedState, storedResponse, Math.floor(Date.now() / 1000), owner, runId,
+        row.provider_state, row.provider_response_json).run();
+    if (updated?.meta?.changes === 1) return chosen;
+  }
+  const latest = await readDelegatedPlan(env, owner, runId);
+  if (!latest) throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
+  const savedResponse = readStoredResponse(latest.provider_response_json);
+  const latestResponse = savedResponse && typeof savedResponse === "object" && !Array.isArray(savedResponse)
+    ? savedResponse : persistedStateEnvelope(runId, latest.provider_state);
+  if (!latestResponse) throw new Error("GATEWAY_DELEGATION_OBSERVATION_CONFLICT");
+  return latestResponse;
+}
+
+function readStoredResponse(value) {
+  if (typeof value !== "string" || value.length > 64 * 1024) return null;
+  try { return JSON.parse(value); } catch { return null; }
+}
+
+function persistedStateEnvelope(runId, state) {
+  if (!state || !PUBLIC_RUN_STATES.includes(state)) return null;
+  const terminal = ["succeeded", "failed", "cancelled", "expired"].includes(state);
+  return { schema_version: 2, status: terminal ? "ok" : "pending",
+    human_summary: "以前のprovider応答は保存されていないため、永続化された状態のみを返しました。",
+    machine_state: { run_id: runId, state }, next_allowed_actions: ["experiment_status"],
+    blocking_reason: null };
+}
+
+const STATE_ORDER = Object.freeze({ prepared: 0, uncertain: 1, queued: 2, running: 3,
+  succeeded: 4, failed: 4, cancelled: 4, expired: 4 });
+const CLEANUP_ORDER = Object.freeze({ unknown: 0, unconfirmed: 0, pending: 1, confirmed: 2, not_required: 2 });
+
+function chooseProviderObservation(current, incoming, persistedState, incomingState) {
+  if (!current || typeof current !== "object" || Array.isArray(current)) return incoming;
+  const currentState = persistedState || current.machine_state?.state || null;
+  if (!currentState) return incoming;
+  if (!incomingState) return mergeProviderHandle(current, current, incoming);
+  const currentRank = STATE_ORDER[currentState] ?? 0;
+  const incomingRank = STATE_ORDER[incomingState] ?? 0;
+  if (incomingRank < currentRank) return mergeProviderHandle(current, current, incoming);
+  if (incomingRank > currentRank) return mergeProviderResult(current, incoming);
+  if (currentRank < STATE_ORDER.succeeded) {
+    return cleanupOrder(incoming) < cleanupOrder(current)
+      ? mergeProviderHandle(current, current, incoming) : mergeProviderResult(current, incoming);
+  }
+  if (incomingState !== currentState) return mergeProviderHandle(current, current, incoming);
+  const currentCleanup = cleanupOrder(current);
+  const incomingCleanup = cleanupOrder(incoming);
+  if (incomingCleanup < currentCleanup) return mergeProviderHandle(current, current, incoming);
+  if (incomingCleanup > currentCleanup) return mergeProviderResult(current, incoming);
+  return mergeProviderResult(current, incoming, true);
+}
+
+function cleanupOrder(response) {
+  const machine = response?.machine_state;
+  const cleanup = machine?.cleanup_state || machine?.result?.cleanup_state ||
+    response?.result?.cleanup_state || (response?.cleanup_confirmed === true ? "confirmed" : "unknown");
+  return CLEANUP_ORDER[cleanup] ?? 0;
+}
+
+function mergeProviderResult(current, incoming, preferCurrent = false) {
+  const currentResult = current?.result || current?.machine_state?.result;
+  const incomingResult = incoming?.result || incoming?.machine_state?.result;
+  let merged = incoming;
+  if (currentResult && !incomingResult) {
+    merged = current?.result
+      ? { ...incoming, result: currentResult }
+      : { ...incoming, machine_state: { ...incoming.machine_state, result: currentResult } };
+  } else if (currentResult && incomingResult) {
+    const result = preferCurrent ? { ...incomingResult, ...currentResult } : { ...currentResult, ...incomingResult };
+    merged = incoming?.result || current?.result
+      ? { ...incoming, result }
+      : { ...incoming, machine_state: { ...incoming.machine_state, result } };
+  }
+  return mergeProviderHandle(merged, current, incoming);
+}
+
+function mergeProviderHandle(response, current, incoming) {
+  const currentHandle = current?.machine_state?.provider_handle;
+  const incomingHandle = incoming?.machine_state?.provider_handle;
+  const incomingIsMoreSpecific = incomingHandle &&
+    (!currentHandle || currentHandle.transport === "modal_spawn_v1" && incomingHandle.transport !== "modal_spawn_v1");
+  const handle = incomingIsMoreSpecific ? incomingHandle : currentHandle;
+  if (!handle || response?.machine_state?.provider_handle === handle) return response;
+  return { ...response, machine_state: { ...response.machine_state, provider_handle: handle } };
 }
 
 export function publicProviderAdapterResponse(response) {

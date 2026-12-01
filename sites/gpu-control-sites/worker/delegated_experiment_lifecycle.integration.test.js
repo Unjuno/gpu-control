@@ -512,7 +512,8 @@ test("provider adapter submit retries reuse one owner-bound ChatGPT authorizatio
     assert.equal(delegatedBodies.at(-1).arguments.provider_handle.transport, "modal_spawn_v1");
     const retried = await callMcpTool(worker, env, "test-owner", "experiment_submit", submit);
     const retriedValue = JSON.parse((await retried.json()).result.content[0].text);
-    assert.equal(retriedValue.machine_state.state, "queued");
+    assert.equal(retriedValue.machine_state.state, "running",
+      "a repeated submit cannot regress the persisted running observation");
     assert.equal(retriedValue.machine_state.provider_handle, undefined);
     assert.equal(plans.get(`test-owner:${runId}`).provider_handle_json,
       canonicalJson({ provider: "kaggle", run_id: runId, version: 7 }));

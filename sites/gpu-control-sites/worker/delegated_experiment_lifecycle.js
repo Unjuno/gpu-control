@@ -250,7 +250,7 @@ export async function submitDelegatedExperiment(env, owner, args, services) {
   if (provider === "modal_gpu") {
     await activateModalGpuLease(env, { runId: args.run_id, fingerprint: args.plan_fingerprint, now });
   }
-  await persistProviderAdapterObservation(env, owner, args.run_id, response);
-  return publicProviderAdapterResponse(response);
+  const persisted = await persistProviderAdapterObservation(env, owner, args.run_id, response);
+  return publicProviderAdapterResponse(persisted);
 }
 

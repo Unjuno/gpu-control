@@ -1,3 +1,26 @@
+# 2026-12-01 — A277: keep delegated provider observations monotonic
+
+The shared delegated-provider observation writer previously overwrote its D1
+state and full response with each arrival. Overlapping retries/polls could let
+a late `queued` or `running` reply replace terminal state, stronger cleanup
+evidence, or a saved result; the MCP call also returned that stale payload.
+The writer now chooses a monotonic observation and updates it with a bounded
+owner-bound D1 compare-and-set loop. Same-terminal cleanup confirmation may
+advance, but conflicting terminal states are rejected. Existing results are
+preserved across less complete status responses, newly returned result fields
+are added without replacing saved values, and specific provider handles can
+upgrade the deterministic Modal transport handle. Submit/status/cancel return
+the persisted projection; repeated CAS conflicts fail closed.
+
+Validation: provider observation and delegated lifecycle suites pass (15 tests)
+including stale queued/running responses, cleanup upgrades, conflicting
+terminal states, retained result data, and provider-handle recovery. Full Sites
+suite passes (278 tests); Worker graph is acyclic across 98 modules; D1
+forward-migration validation, build, provider-plan/artifact validation, and
+`git diff --check` pass. Exact-head CI is pending. No provider calls,
+credentials, budgets, admission, migrations, deployment, or live run changed.
+See ADR 0146.
+
 # 2026-12-01 — A276: release the reservation for a definite pre-allocation rejection
 
 Modal owner-training submission reserves the run's approved cost ceiling

@@ -10,12 +10,12 @@ import { PUBLIC_CLEANUP_STATES, PUBLIC_RUN_STATES } from "./provider_lifecycle_c
 const stateContract = JSON.parse(readFileSync(new URL("../contracts/provider-lifecycle-states.json", import.meta.url), "utf8"));
 const observationCases = JSON.parse(readFileSync(new URL("../contracts/provider-observation-cases.json", import.meta.url), "utf8"));
 
-function database() {
+function database(runId = "1".repeat(32)) {
   const { sqlite, DB, close } = createMigratedSitesDatabase();
   const insert = sqlite.prepare(`INSERT INTO gateway_delegated_plans
     (id, owner_id, idempotency_key, fingerprint, workload, approved_plan_json, state, created_at, expires_at)
     VALUES (?, ?, ?, ?, ?, ?, 'submitted', 1, 9999999999)`);
-  insert.run("1".repeat(32), "owner-a", "test-idempotency-key", "a".repeat(64),
+  insert.run(runId, "owner-a", "test-idempotency-key", "a".repeat(64),
     WORKLOADS.kaggle_training.id, "{}");
   return { db: DB, sqlite, close };
 }
@@ -34,7 +34,8 @@ test("provider observations are bounded, persisted owner-scoped, and handles are
   try {
     const response = { status: "pending", machine_state: { run_id: "1".repeat(32), state: "running",
       provider_handle: { provider: "kaggle", run_id: "1".repeat(32), job_id: "job-123" }, result: { step: 3 } } };
-    await persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32), response);
+    const persisted = await persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32), response);
+    assert.deepEqual(persisted, response);
     const stored = await readDelegatedPlan({ DB: db }, "owner-a", "1".repeat(32));
     assert.equal(stored.provider_state, "running");
     assert.deepEqual(JSON.parse(stored.provider_handle_json), response.machine_state.provider_handle);
@@ -64,14 +65,18 @@ test("provider observation identity and lifecycle states are bound before persis
     assert.deepEqual(PUBLIC_RUN_STATES, stateContract.public_run_states);
     assert.deepEqual(PUBLIC_CLEANUP_STATES, stateContract.public_cleanup_states);
     for (const state of PUBLIC_RUN_STATES) {
-      await persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
+      const isolated = database();
+      await persistProviderAdapterObservation({ DB: isolated.db }, "owner-a", "1".repeat(32),
         { machine_state: { run_id: "1".repeat(32), state } });
-      const stored = await readDelegatedPlan({ DB: db }, "owner-a", "1".repeat(32));
+      const stored = await readDelegatedPlan({ DB: isolated.db }, "owner-a", "1".repeat(32));
       assert.equal(stored.provider_state, state, state);
+      isolated.close();
     }
     for (const cleanupState of PUBLIC_CLEANUP_STATES) {
-      await persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
+      const isolated = database();
+      await persistProviderAdapterObservation({ DB: isolated.db }, "owner-a", "1".repeat(32),
         { machine_state: { run_id: "1".repeat(32), state: "running", cleanup_state: cleanupState } });
+      isolated.close();
     }
     await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
       { machine_state: { run_id: "2".repeat(32), state: "running" } }),
@@ -96,10 +101,43 @@ test("provider observation identity and lifecycle states are bound before persis
   } finally { close(); }
 });
 
+test("stale and conflicting delegated observations cannot regress terminal state or cleanup", async () => {
+  const { db, close } = database();
+  const owner = "owner-a";
+  const runId = "1".repeat(32);
+  const save = (state, cleanupState, extra = {}) => persistProviderAdapterObservation({ DB: db }, owner, runId,
+    { status: "pending", machine_state: { run_id: runId, state,
+      ...(cleanupState ? { cleanup_state: cleanupState } : {}), ...extra } });
+  try {
+    await save("running", "pending");
+    const staleQueue = await save("queued", "unknown");
+    assert.equal(staleQueue.machine_state.state, "running");
+    assert.equal(staleQueue.machine_state.cleanup_state, "pending");
+
+    await save("succeeded", "pending", { result: { cleanup_state: "pending" } });
+    const staleRunning = await save("running", "unknown");
+    assert.equal(staleRunning.machine_state.state, "succeeded");
+    assert.equal(staleRunning.machine_state.cleanup_state, "pending");
+    const cleaned = await save("succeeded", "confirmed", { result: { cleanup_state: "confirmed" } });
+    assert.equal(cleaned.machine_state.state, "succeeded");
+    assert.equal(cleaned.machine_state.cleanup_state, "confirmed");
+
+    const conflictingTerminal = await save("failed", "unknown");
+    assert.equal(conflictingTerminal.machine_state.state, "succeeded");
+    assert.equal(conflictingTerminal.machine_state.cleanup_state, "confirmed");
+    await save("succeeded", "confirmed", { result: { metrics: { loss: 0.2 } } });
+    const statusWithoutResult = await save("succeeded", "confirmed");
+    assert.deepEqual(statusWithoutResult.machine_state.result, { cleanup_state: "confirmed", metrics: { loss: 0.2 } });
+    const stored = await readDelegatedPlan({ DB: db }, owner, runId);
+    assert.equal(stored.provider_state, "succeeded");
+    assert.equal(JSON.parse(stored.provider_response_json).machine_state.cleanup_state, "confirmed");
+  } finally { close(); }
+});
+
 test("shared provider observation cases agree at the Worker persistence boundary", async () => {
   assert.equal(observationCases.schema_version, 1);
   for (const example of observationCases.valid) {
-    const { db, close } = database();
+    const { db, close } = database(observationCases.expected_run_id);
     try {
       const machine = { run_id: observationCases.expected_run_id, state: example.state };
       if (example.cleanup_state !== null) machine.result = { cleanup_state: example.cleanup_state };
