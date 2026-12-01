@@ -1,7 +1,7 @@
 import { canonicalJson } from "./canonical_json.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { GOOGLE_COLAB_WORKLOAD } from "./retired_colab_history.js";
-import { PUBLIC_CLEANUP_STATES, PUBLIC_RUN_STATES, PROVIDER_CLEANUP_ORDER, PROVIDER_STATE_ORDER }
+import { PUBLIC_CLEANUP_STATES, PUBLIC_RUN_STATES, PUBLIC_TERMINAL_STATES, PROVIDER_CLEANUP_ORDER, PROVIDER_STATE_ORDER }
   from "./provider_lifecycle_contract.js";
 
 const DELEGATED_WORKLOADS = [WORKLOADS.kaggle_training.id,
@@ -94,7 +94,7 @@ function readStoredResponse(value) {
 
 function persistedStateEnvelope(runId, state) {
   if (!state || !PUBLIC_RUN_STATES.includes(state)) return null;
-  const terminal = ["succeeded", "failed", "cancelled", "expired"].includes(state);
+  const terminal = PUBLIC_TERMINAL_STATES.includes(state);
   return { schema_version: 2, status: terminal ? "ok" : "pending",
     human_summary: "以前のprovider応答は保存されていないため、永続化された状態のみを返しました。",
     machine_state: { run_id: runId, state }, next_allowed_actions: ["experiment_status"],

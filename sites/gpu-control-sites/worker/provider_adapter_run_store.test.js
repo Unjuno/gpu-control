@@ -5,7 +5,8 @@ import { createMigratedSitesDatabase } from "../test-support/migrated_sites_data
 
 import { readDelegatedPlan, persistProviderAdapterObservation, publicProviderAdapterResponse } from "./provider_adapter_run_store.js";
 import { WORKLOADS } from "./workload_registry.js";
-import { PUBLIC_CLEANUP_STATES, PUBLIC_RUN_STATES, PROVIDER_CLEANUP_ORDER, PROVIDER_STATE_ORDER,
+import { PUBLIC_CLEANUP_STATES, PUBLIC_NONTERMINAL_STATES, PUBLIC_RUN_STATES, PUBLIC_TERMINAL_STATES,
+  PROVIDER_CLEANUP_ORDER, PROVIDER_STATE_ORDER,
   PROVIDER_NONTERMINAL_STATES, PROVIDER_TERMINAL_STATES,
   TRAINING_CLEANUP_ORDER, TRAINING_CLEANUP_STATES, TRAINING_OBSERVATION_ORDER, TRAINING_OBSERVATION_STATES,
   TRAINING_TERMINAL_STATES } from "./provider_lifecycle_contract.js";
@@ -66,6 +67,12 @@ test("provider observation identity and lifecycle states are bound before persis
   const { db, close } = database();
   try {
     assert.deepEqual(PUBLIC_RUN_STATES, stateContract.public_run_states);
+    assert.deepEqual(PUBLIC_TERMINAL_STATES, stateContract.public_terminal_states);
+    assert.deepEqual(PUBLIC_NONTERMINAL_STATES, stateContract.public_nonterminal_states);
+    assert.deepEqual(PUBLIC_RUN_STATES.filter((state) => !PUBLIC_TERMINAL_STATES.includes(state)),
+      PUBLIC_NONTERMINAL_STATES);
+    assert.equal(new Set([...PUBLIC_TERMINAL_STATES, ...PUBLIC_NONTERMINAL_STATES]).size, PUBLIC_RUN_STATES.length);
+    assert.ok(PUBLIC_TERMINAL_STATES.includes("expired"));
     assert.deepEqual(PUBLIC_CLEANUP_STATES, stateContract.public_cleanup_states);
     assert.deepEqual(PROVIDER_TERMINAL_STATES, stateContract.provider_terminal_states);
     assert.deepEqual(PROVIDER_NONTERMINAL_STATES, stateContract.provider_nonterminal_states);

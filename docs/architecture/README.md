@@ -112,6 +112,8 @@ conversations a reliable front end for external compute.
   same readiness policy before reading direct R2 artifact chunks.
 - [ADR 0157](decisions/0157-use-provider-lifecycle-terminal-policy.md): keep
   provider terminal-and-cleanup decisions on the generated lifecycle policy.
+- [ADR 0158](decisions/0158-classify-public-run-terminal-states.md): classify
+  public run completion separately from provider terminal observations.
 - [MCP client connection](../../sites/gpu-control-sites/MCP_CLIENTS.md):
   source-level OAuth client requirements, owner link, scopes and release gate.
 - [Refactoring backlog](refactoring-backlog.md): ordered, evidence-linked

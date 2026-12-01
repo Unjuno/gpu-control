@@ -1,3 +1,22 @@
+# 2026-12-01 — A287: classify public run terminal states
+
+Source audit found a second terminal category in the delegated response
+fallback: public `expired` was grouped inline with provider terminal states.
+Those concepts differ because providers report `succeeded`, `failed`, and
+`cancelled`; the Sites control plane owns `expired`. The canonical lifecycle
+JSON now partitions all public run states into explicit terminal and
+nonterminal sets, separate from provider observation partitions. Worker and
+Modal bindings are generated from it, and the delegated fallback uses the
+public terminal set. The generator checks disjoint/exhaustive membership and
+keeps training terminal states inside the public terminal set. The source guard
+also prevents duplicate public terminal arrays/SQL lists. See ADR 0158.
+
+Targeted lifecycle and guard tests passed (11/11), full Sites suite passed
+(289/289), generator freshness, build, artifact validation, and D1 migration
+checks passed, and the Modal adapter suite passed (26/26). Independent review
+found no concrete issue. No provider execution, deployment, or credential
+change was performed.
+
 # 2026-12-01 — A286: use one provider terminal-and-cleanup policy
 
 Provider terminal literals were duplicated in delegated artifact/result

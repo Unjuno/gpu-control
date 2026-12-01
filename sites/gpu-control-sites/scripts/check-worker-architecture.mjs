@@ -3,7 +3,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertWorkerRuntimeReachable, discoverWorkerModules } from "./worker-module-graph.mjs";
-import { hasDuplicateProviderTerminalStateSet } from "./provider-terminal-literal-guard.mjs";
+import { hasDuplicateProviderTerminalStateSet, hasDuplicatePublicTerminalStateSet }
+  from "./lifecycle-terminal-literal-guard.mjs";
 import { MODAL_ACCOUNT_EVIDENCE_KEYS } from "../worker/modal_account_evidence.js";
 
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -42,11 +43,12 @@ assert.match(readFileSync(join(workerRoot, "experiment_list.js"), "utf8"), /succ
   "Run list result availability must use the run-output policy");
 assert.ok(workerFiles.includes(runOutputPolicy), "Run-output policy must be a reachable Worker runtime module");
 const lifecycleContract = join(workerRoot, "provider_lifecycle_contract.js");
-const duplicatedProviderTerminalStates = workerFiles.filter((file) =>
+const duplicatedLifecycleTerminalStates = workerFiles.filter((file) =>
   file !== runOutputPolicy && file !== lifecycleContract &&
-  hasDuplicateProviderTerminalStateSet(readFileSync(file, "utf8")));
-assert.deepEqual(duplicatedProviderTerminalStates, [],
-  "Provider terminal observations must use the generated lifecycle contract through run_output_policy.js");
+  (hasDuplicateProviderTerminalStateSet(readFileSync(file, "utf8")) ||
+    hasDuplicatePublicTerminalStateSet(readFileSync(file, "utf8"))));
+assert.deepEqual(duplicatedLifecycleTerminalStates, [],
+  "Provider and public terminal states must use the generated lifecycle contract through their policy owners");
 const oauthTokenProtocol = readFileSync(join(workerRoot, "mcp_oauth.js"), "utf8");
 assert.doesNotMatch(oauthTokenProtocol, /(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+mcp_oauth_(?:clients|registration_limits)\b/i,
   "MCP OAuth public client registration persistence must stay in mcp_oauth_client_registry.js");

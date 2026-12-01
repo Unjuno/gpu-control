@@ -201,11 +201,17 @@ def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity(
     from mcp_result_contract import MCP_RESULT_STATUSES
     from provider_adapter_core import AdapterError
     from provider_runtime.provider_lifecycle_contract import (
-        PUBLIC_CLEANUP_STATES, PROVIDER_NONTERMINAL_STATES, PROVIDER_OBSERVATION_STATES,
+        PUBLIC_CLEANUP_STATES, PUBLIC_NONTERMINAL_STATES, PUBLIC_RUN_STATES, PUBLIC_TERMINAL_STATES,
+        PROVIDER_NONTERMINAL_STATES, PROVIDER_OBSERVATION_STATES,
         PROVIDER_TERMINAL_STATES,
     )
 
     contract = json.loads((Path(__file__).parents[1] / "contracts" / "provider-lifecycle-states.json").read_text(encoding="utf-8"))
+    assert list(PUBLIC_RUN_STATES) == contract["public_run_states"]
+    assert list(PUBLIC_TERMINAL_STATES) == contract["public_terminal_states"]
+    assert list(PUBLIC_NONTERMINAL_STATES) == contract["public_nonterminal_states"]
+    assert set(PUBLIC_TERMINAL_STATES).isdisjoint(PUBLIC_NONTERMINAL_STATES)
+    assert set(PUBLIC_TERMINAL_STATES) | set(PUBLIC_NONTERMINAL_STATES) == set(PUBLIC_RUN_STATES)
     assert list(PROVIDER_OBSERVATION_STATES) == contract["provider_observation_states"]
     assert list(PROVIDER_TERMINAL_STATES) == contract["provider_terminal_states"]
     assert list(PROVIDER_NONTERMINAL_STATES) == contract["provider_nonterminal_states"]

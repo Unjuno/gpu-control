@@ -58,6 +58,8 @@ acceptance.
 
 - **A286 — Remove duplicate provider terminal-state decisions (complete at source):** delegated result/artifact reads, delegated list availability, RunPod lease recovery/cancellation, lease-release SQL, and reconciliation selection now use the generated provider terminal set. A Worker graph guard rejects duplicate JS arrays and SQL `IN` lists, including alternate order, comments, and trailing commas; training lifecycle states remain separate. See ADR 0157 and the progress ledger.
 
+- **A287 — Give public run terminal states one authority (complete at source):** add a disjoint, exhaustive public terminal/nonterminal partition distinct from provider observation states, generate it for Worker and Modal, and use it for persisted delegated-response fallback. The architecture guard blocks duplicate public terminal arrays and SQL lists. `expired` stays a local public terminal state, not a provider observation. See ADR 0158 and the progress ledger.
+
 - **A283 — Give retired-provider compatibility one policy owner (complete at source):** centralize the retired Colab provider/workload identifiers, exact legacy tool names, and rejection predicates; route the MCP edge and internal guards through those predicates; make historical readers consume the same IDs; and add an architecture guard against duplicate runtime literals. Existing history remains read-only. See ADR 0154 and the progress ledger.
 
 - **A282 — Gate retired-provider results on terminal state (complete at source):**

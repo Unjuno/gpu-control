@@ -1,5 +1,7 @@
 # Generated from contracts/provider-lifecycle-states.json.
 PUBLIC_RUN_STATES = tuple(["prepared","queued","running","succeeded","failed","cancelled","expired","uncertain"])
+PUBLIC_TERMINAL_STATES = tuple(["succeeded","failed","cancelled","expired"])
+PUBLIC_NONTERMINAL_STATES = tuple(["prepared","queued","running","uncertain"])
 PROVIDER_OBSERVATION_STATES = tuple(["running","succeeded","failed","cancelled"])
 PROVIDER_TERMINAL_STATES = tuple(["succeeded","failed","cancelled"])
 PROVIDER_NONTERMINAL_STATES = tuple(["running"])
