@@ -348,6 +348,9 @@ test("MAP training plans preserve owner, budget, authorization, and cleanup inva
     const rejected = await submitTrainingPlan(env, "test-owner", rejectedArgs,
       async () => ({ state: "blocked", reason: "TRAINING_ADMISSION_DISABLED" }), () => true);
     assert.equal(rejected.blocking_reason, "TRAINING_ADMISSION_DISABLED");
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM modal_compute_budget_reservations WHERE run_id=?")
+      .get(rejectedArgs.run_id).count, 0,
+    "a definite pre-allocation rejection releases only its unused reservation");
     const rejectedStatus = await call("test-owner", "training_status", { run_id: rejectedArgs.run_id });
     assert.equal(rejectedStatus.machine_state.state, "blocked");
     assert.equal(rejectedStatus.machine_state.reason, "TRAINING_ADMISSION_DISABLED");

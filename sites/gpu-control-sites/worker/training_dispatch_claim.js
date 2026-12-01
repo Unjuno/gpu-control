@@ -79,3 +79,28 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
   return results?.[claimIndex]?.results?.[0] || null;
 }
 
+/** Atomically record a provider's definite pre-allocation rejection and release its unused Modal reservation. */
+export async function persistTrainingDispatchRejection(db, {
+  owner, runId, fingerprint, reason, source,
+}) {
+  if (!isLowercaseHex(runId || "", 16) || !isLowercaseHex(fingerprint || "", 32) ||
+      typeof owner !== "string" || !owner ||
+      !["TRAINING_ADMISSION_DISABLED", "TRAINING_AUTHORIZATION_EXPIRED"].includes(reason) ||
+      !["map_training", "owner_selected_training"].includes(source)) {
+    throw new TypeError("invalid_training_dispatch_rejection");
+  }
+  return db.batch([
+    db.prepare(`UPDATE training_plans SET dispatch_rejection=?
+      WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL
+        AND dispatch_rejection IS NULL AND cleanup_confirmed_at IS NULL
+        AND provider_result_json IS NULL AND provider_observation_json IS NULL`)
+      .bind(reason, owner, runId, fingerprint),
+    db.prepare(`DELETE FROM modal_compute_budget_reservations
+      WHERE run_id=? AND source=? AND plan_fingerprint=?
+        AND EXISTS (SELECT 1 FROM training_plans p WHERE p.owner_id=? AND p.id=?
+          AND p.fingerprint=? AND p.dispatch_rejection=? AND p.cleanup_confirmed_at IS NULL
+          AND p.provider_result_json IS NULL AND p.provider_observation_json IS NULL)`)
+      .bind(runId, source, fingerprint, owner, runId, fingerprint, reason),
+  ]);
+}
+

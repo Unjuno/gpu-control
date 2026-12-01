@@ -1,3 +1,22 @@
+# 2026-12-01 — A276: release the reservation for a definite pre-allocation rejection
+
+Modal owner-training submission reserves the run's approved cost ceiling
+before the authenticated adapter call. When the adapter definitively refuses
+before creating a dispatch claim because admission is disabled or
+authorization expired, the run was marked blocked but its unused reservation
+remained in the monthly ledger. The rejection and exact owner/run/fingerprint/
+source reservation release now run in one D1 batch. This transition is
+conditional on the absence of a provider observation, result, or confirmed
+cleanup; a stale rejection returns the persisted run projection without
+overwriting newer provider evidence. Uncertain dispatch continues to retain
+its reservation.
+
+Validation: focused dispatch-claim and owner-training integration suites pass
+(15 tests); full Sites suite passes (277 tests); Worker graph remains acyclic
+across 98 modules; `git diff --check` passes. Exact-head CI is pending. No
+provider call, credential, budget policy, admission setting, migration,
+deployment, or live run changed. See ADR 0145.
+
 # 2026-12-01 — A275: align ZeroGPU cancellation capability with the adapter
 
 Compared the canonical workload registry, public `experiment_capabilities`,
