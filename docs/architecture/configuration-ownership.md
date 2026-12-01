@@ -281,6 +281,14 @@ decision is historical and superseded by
   declarations, and CI-only variables in a separate stage; do not infer
   runtime defaults from test fixtures or secret-store state.
 
+The unused legacy `gateway/.env.example` mixed the API-only PostgreSQL/OIDC
+configuration with worker provider switches and workload settings. No current
+Compose file, deployment unit, or operator runbook consumed it; the supported
+legacy Gateway examples are the process-specific files under `gateway/deploy/`.
+The duplicate was removed, and `gateway/tests/test_deploy_units.py` rejects its
+reintroduction. This removes one stale template only; it does not complete the
+Gateway, Modal, Sites deployment-manifest, or CI-setting inventories above.
+
 Do not mark A11 complete until each of these runtime stages has a verified
 owner/default/validation/consumer record and any contradictory or orphaned
 settings have been resolved.

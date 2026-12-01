@@ -1,3 +1,19 @@
+# 2026-12-01 — A300: remove the unused mixed Gateway environment template
+
+Removed `gateway/.env.example`, an API-labelled but mixed template that
+duplicated settings now owned by process-specific files under
+`gateway/deploy/`. Repository search found no current Compose, deployment-unit,
+or operator-runbook consumer; the only path mentions are historical planning
+records. The deployment contract test now fails if this obsolete file returns.
+No runtime setting, credential, or hosted service was changed. The remaining
+A11 inventory for Gateway, Modal, Sites deployment manifests, and CI-only
+configuration remains open.
+
+Validation: Gateway deployment and configuration-ownership tests pass 38/38
+in a temporary Python 3.12 environment installed from the repository's pinned
+Gateway test requirements. The default local Python lacked the Gateway test
+dependencies, so no project environment was modified.
+
 # 2026-12-01 — A299: refresh the candidate Worker graph snapshot
 
 Re-ran the repository's Worker architecture and dependency graph checks at
