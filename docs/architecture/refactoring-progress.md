@@ -1,3 +1,21 @@
+# 2026-12-01 — A236: give the RunPod relay endpoint one authority
+
+Moved the RunPod Serverless endpoint identity into the registered
+`runpod_canary` workload. The generated Worker and Modal registries now carry
+that value; Modal relay requests use the generated value, and Sites relay mode
+fails closed if its configured endpoint differs. The repository-state policy
+keeps its explicit governance copies, with tests requiring them to match the
+registry. Added source validation and regression coverage. No persisted run
+history or provider account setting changed. See ADR 0119.
+
+Validation: all Sites tests pass (297); the Worker architecture is acyclic
+across 109 runtime modules; generated registry and contract checks pass. The
+focused Modal adapter/configuration suite passes (22), repository policy and
+prompt-context tests pass (15), and `git diff --check` passes. The failed first
+Modal run exposed and corrected a test-path error; the final focused run is
+green. No experiment, provider credential, deployment, budget, or admission
+setting was used. Exact-head GitHub checks are pending the push.
+
 # 2026-12-01 — A235: align project status with A234
 
 Updated `docs/STATUS.md` to show PR #82's A234 source head, current Draft/base

@@ -365,6 +365,14 @@ def test_modal_provider_resources_match_the_documented_deployment_inventory() ->
                 assert f"`create_if_missing={create_if_missing}`" in documented
 
 
+def test_runpod_relay_uses_the_generated_registered_endpoint_identity() -> None:
+    source = ADAPTER.read_text(encoding="utf-8")
+    assert 'RUNPOD_ENDPOINT_ID = WORKLOADS["runpod_canary"]["provider_resource_id"]' in source
+    assert 'RUNPOD_ENDPOINT_ID = "wwlos460xbfw5q"' not in source
+    registry = ADAPTER.parents[1] / "workloads" / "registry.json"
+    assert '"provider_resource_id": "wwlos460xbfw5q"' in registry.read_text(encoding="utf-8")
+
+
 def test_runpod_relay_uses_signed_tool_path_and_one_use_claim() -> None:
     source = ADAPTER.read_text(encoding="utf-8")
     assert '@api.post("/internal/runpod/v1/proxy")' not in source

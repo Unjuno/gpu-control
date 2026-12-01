@@ -27,3 +27,11 @@ test("Orbitune source identity is normalized from one registry entry", () => {
     assert.equal(contract.adapter_manifest.source_sha, source.commit_sha);
   }
 });
+
+test("RunPod relay endpoint identity comes from the registered canary workload", () => {
+  const definition = sourceRegistry.workloads.runpod_canary;
+  const registered = WORKLOADS.runpod_canary;
+  assert.equal(definition.id, "runpod-gpu-canary-v1");
+  assert.equal(definition.provider_resource_id, "wwlos460xbfw5q");
+  assert.equal(registered.provider_resource_id, definition.provider_resource_id);
+});

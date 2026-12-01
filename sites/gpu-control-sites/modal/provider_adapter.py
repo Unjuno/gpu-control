@@ -39,7 +39,7 @@ ADAPTER_ENVIRONMENT = {
     **map_training_adapter_environment(os.environ),
     **owner_training_adapter_environment(os.environ),
 }
-RUNPOD_ENDPOINT_ID = "wwlos460xbfw5q"
+RUNPOD_ENDPOINT_ID = WORKLOADS["runpod_canary"]["provider_resource_id"]
 
 REPOSITORY_ROOT = next(
     (parent for parent in Path(__file__).resolve().parents if (parent / "sites" / "gpu-control-sites" / "modal").is_dir()),

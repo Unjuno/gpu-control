@@ -58,7 +58,14 @@ acceptance.
 
 ## Active architecture cleanup
 
-- **A235 — Align project status with A234:** PR #82's current status row still
+- **A236 — Give RunPod relay endpoint identity one authority:** the Sites plan
+  and Modal relay could target different RunPod endpoints because the adapter
+  held a hardcoded ID. `workloads/registry.json` now owns the canary endpoint;
+  generated registries feed both runtimes, relay-mode mismatch fails closed,
+  and governance copies are tested against the owner. Source validation is
+  complete; exact-head checks are pending push. See ADR 0119 and progress.
+
+- **A235 — Align project status with A234 (completed):** PR #82's current status row still
   stopped at A232 and therefore omitted the product-scope correction. Refresh
   `docs/STATUS.md` to the A234 source head and record its exact-head checks.
   See ADR 0118 and the progress ledger.

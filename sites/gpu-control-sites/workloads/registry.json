@@ -25,6 +25,7 @@
       "id": "runpod-gpu-canary-v1",
       "display_name": "RunPod Serverless GPU canary",
       "provider": "runpod_gpu",
+      "provider_resource_id": "wwlos460xbfw5q",
       "repository": "Unjuno/gpu-control",
       "source_sha_env": "RUNPOD_WORKLOAD_SOURCE_SHA",
       "runtime_seconds": 30,
