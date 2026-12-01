@@ -1,6 +1,6 @@
 # Project status
 
-**Checked:** 2026-12-02 JST (2026-12-01 15:05 UTC). This page is a compact
+**Checked:** 2026-12-02 JST (2026-12-01 15:28 UTC). This page is a compact
 source/release snapshot. GitHub is authoritative for mutable PR, review, and
 check state; hosted platform pages are authoritative for deployed state.
 Detailed historical notes are preserved in
@@ -28,7 +28,7 @@ available today.
 | RunPod | `TESTED_OFFLINE` in candidate CI; paid route remains subject to exact-plan authorization. | `LIVE_VERIFIED` historical RTX 2000 Ada canary (2026-11-22); pre-PR capability read showed the route enabled. Current endpoint/job state is `UNKNOWN`. |
 | ZeroGPU durable receipt migration | `SOURCE_ONLY`; migration `0048` is additive and has not been applied. | `UNKNOWN`; no current D1 schema/deployment check was made. |
 | Owner-selected training | `TESTED_OFFLINE` source path; repository policy keeps admission disabled while parked. | `DISABLED` by policy; current hosted GitHub App/profile state is `UNKNOWN`. |
-| Existing provider runs and cleanup | Current run readback does not establish cleanup. | On 2026-12-01, owner-scoped `training_list` returned four MAP runs projected as `dispatching / cleanup_state=unknown`. Same-run status returned two `succeeded` with `gpu_used=true` and checkpoints, and two `failed`; all four still had cleanup unknown. A repeated list retained the stale `dispatching` projection. Actual Modal resource/cleanup state is `UNKNOWN`; no cancel, delete, or resource operation was performed. |
+| Existing provider runs and cleanup | Current run readback does not establish cleanup. | On 2026-12-02 15:28 UTC, owner-scoped `training_list` returned four MAP runs as `dispatching / cleanup_state=unknown`. Same-run status polling returned two `succeeded` and two `failed`; cleanup remained unknown for all four. A second list still returned all four as `dispatching`. Actual Modal resource/cleanup state is `UNKNOWN`. No new run, cancellation, resource deletion, or cleanup operation was performed. |
 | Sites identity-header provenance | `UNKNOWN`: source resolves the Sites identity header against the configured single owner, but source code cannot prove the hosting boundary rejects forged client headers. See A324. | OpenAI's [Sites data and connections documentation](https://learn.chatgpt.com/docs/sites/data-and-connections) describes forwarding email and full name, but does not specify integrity for `oai-authenticated-user-id`. Its SIWC bypass token passes the sign-in gate without a visitor identity. No separately authenticated non-owner spoof test is recorded; do not infer anti-spoofing from anonymous rejection. |
 
 ## Product scope and evidence boundary
@@ -41,7 +41,7 @@ The last recorded production acceptance is dated 2026-11-23 in [the release matr
 
 - Current PR checks and review state are linked from [PR #81](https://github.com/Unjuno/gpu-control/pull/81) and [PR #72](https://github.com/Unjuno/gpu-control/pull/72); this snapshot does not copy their mutable results. The latest product-code commit's exact-head checks passed; the dated PR check evidence remains in the progress log.
 - Full Sites suite passes (306/306); Worker build, artifact validation, and graph check pass for the product source listed above. The architecture map owns the measured module/edge counts. Exact-head CI and review results remain on GitHub.
-- Read-only production Sites MCP checks found zero owner-visible Colab run records and no configured Colab OAuth; because the tool did not call Google, it does not prove Google-side runtimes are absent. The checks also found the four training-run inconsistencies summarized above and do not prove Modal resources were cleaned up.
+- Production Sites MCP checks found zero owner-visible Colab run records and no configured Colab OAuth; because the capability tool did not call Google, it does not prove Google-side runtimes are absent. Same-run Modal status polling found two succeeded and two failed runs, all with cleanup unknown; `training_list` remained stale before and after the polls. No provider resources were changed, and cleanup is unverified.
 - A324 identity-header provenance and A326 cleanup/resource reconciliation for the four existing Modal runs remain open. Source tests and historical run records do not establish current hosting trust or live cleanup.
 
 ## Next release gates

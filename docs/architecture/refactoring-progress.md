@@ -1,3 +1,17 @@
+# 2026-12-02 — A340: refresh Modal training state and cleanup evidence
+
+Using the connected owner-authenticated GPU Control MCP, refreshed the
+training list, queried same-run status for each of the four existing MAP runs,
+then queried the list again. The status responses were two `succeeded` and
+two `failed`; all four reported `cleanup_state=unknown`. The second list still
+projected all four as `dispatching`, demonstrating that the deployed
+list/status mismatch remains. Checkpoint metadata was returned for three runs,
+but no checkpoint payload was downloaded and metadata does not prove cleanup.
+The calls did not create runs, request cancellation, delete provider resources,
+or claim cleanup. They may record provider observations through the status
+read path; the separate provider-resource state remains `UNKNOWN`. Updated the
+single release snapshot and kept A326 open because PR #81 is not deployed.
+
 # 2026-12-02 — A339: share the RunPod result-test plan fixture
 
 The two adjacent provider result-capture suites each built the same valid
