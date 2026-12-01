@@ -134,6 +134,21 @@ test("stale and conflicting delegated observations cannot regress terminal state
   } finally { close(); }
 });
 
+test("result enrichment remains bounded and cannot replace the last saved observation on overflow", async () => {
+  const { db, close } = database();
+  const runId = "1".repeat(32);
+  const save = (result) => persistProviderAdapterObservation({ DB: db }, "owner-a", runId,
+    { status: "ok", machine_state: { run_id: runId, state: "succeeded",
+      cleanup_state: "confirmed", result } });
+  try {
+    await save({ first: "a".repeat(40_000) });
+    await assert.rejects(save({ second: "b".repeat(40_000) }),
+      { message: "GATEWAY_DELEGATION_RESPONSE_TOO_LARGE" });
+    const stored = await readDelegatedPlan({ DB: db }, "owner-a", runId);
+    assert.deepEqual(Object.keys(JSON.parse(stored.provider_response_json).machine_state.result), ["first"]);
+  } finally { close(); }
+});
+
 test("shared provider observation cases agree at the Worker persistence boundary", async () => {
   assert.equal(observationCases.schema_version, 1);
   for (const example of observationCases.valid) {

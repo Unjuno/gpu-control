@@ -66,6 +66,9 @@ export async function persistProviderAdapterObservation(env, owner, runId, respo
     const chosenHandle = chosen?.machine_state?.provider_handle;
     const chosenHandleJson = chosenHandle === undefined ? null : boundedProviderHandle(chosenHandle);
     const storedResponse = canonicalJson(chosen);
+    if (new TextEncoder().encode(storedResponse).byteLength > 64 * 1024) {
+      throw new Error("GATEWAY_DELEGATION_RESPONSE_TOO_LARGE");
+    }
     const updated = await env.DB.prepare(`UPDATE gateway_delegated_plans
       SET provider_handle_json=COALESCE(?, provider_handle_json), provider_state=?,
         provider_response_json=?, updated_at=?

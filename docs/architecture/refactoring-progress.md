@@ -12,10 +12,10 @@ are added without replacing saved values, and specific provider handles can
 upgrade the deterministic Modal transport handle. Submit/status/cancel return
 the persisted projection; repeated CAS conflicts fail closed.
 
-Validation: provider observation and delegated lifecycle suites pass (15 tests)
+Validation: provider observation and delegated lifecycle suites pass (16 tests)
 including stale queued/running responses, cleanup upgrades, conflicting
 terminal states, retained result data, and provider-handle recovery. Full Sites
-suite passes (278 tests); Worker graph is acyclic across 98 modules; D1
+suite passes (279 tests); Worker graph is acyclic across 98 modules; D1
 forward-migration validation, build, provider-plan/artifact validation, and
 `git diff --check` pass. Exact-head CI is pending. No provider calls,
 credentials, budgets, admission, migrations, deployment, or live run changed.
