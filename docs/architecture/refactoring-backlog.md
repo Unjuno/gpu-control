@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A272 — Correct the candidate Worker graph measurement (complete):**
+  rerun the graph guard against exact base and candidate commits, correct the
+  candidate from 97 to 98 modules, and account for Colab modules removed and
+  the two new runtime owners. Keep historical Python/Gateway graph measurements
+  distinct from current candidate source.
+
 - **A271 — Describe explicit multi-provider reconciliation accurately (complete):**
   remove the summary's claim that user-invoked reconciliation is scheduled, and
   lock the wording with a two-provider regression test. The tool remains an

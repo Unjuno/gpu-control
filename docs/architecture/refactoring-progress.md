@@ -1,3 +1,21 @@
+# 2026-12-01 — A272: correct the candidate Worker graph measurement
+
+Re-ran `check-worker-architecture.mjs` in detached worktrees for PR #72 base
+`eac60eaa6bfbf0088a5a9392ece840a17afa8810` and PR #81 source
+`c15b776a4dc1f0c3048eaa3233e03e571608afb2`. The guard reports 110 modules /
+409 edges at the base and 98 modules / 345 edges at the candidate; both are
+acyclic. The source diff removes 14 Colab-specific runtime modules and adds
+`retired_colab_history.js` plus `training_run_projection.js`, for a net
+reduction of 12. Corrected the
+architecture map's candidate count and replaced the incorrect “13 removed”
+claim with the audited accounting.
+
+Validation: both exact-revision graph checks pass; full Sites suite passes
+(269 tests) at the candidate source, D1 forward-migration tests pass, changed
+graph/source facts were cross-checked with Git's base-to-candidate diff, and
+`git diff --check` passes. No product code, provider, credential, budget,
+admission, deployment, migration, or experiment state changed.
+
 # 2026-12-01 — A271: describe explicit multi-provider reconciliation accurately
 
 Corrected the combined delegated-provider/RunPod reconciliation summary. The
@@ -8,9 +26,10 @@ operation without suggesting scheduled or background execution.
 
 Validation: focused lifecycle integration test passes (10 tests); full Sites
 suite passes (269 tests), Worker graph remains acyclic (98 modules), D1 forward
-migrations pass, and `git diff --check` passes. Exact-head CI pending. No
-provider calls, credentials, budgets, admission, deployment, migration, or
-experiment state changed.
+migrations pass, and `git diff --check` passes. All nine exact-head CI checks
+pass at source `c15b776a` (Actions runs `46563240488`, `46563240277`,
+`46563239480`). No provider calls, credentials, budgets, admission, deployment,
+migration, or experiment state changed.
 
 # 2026-12-01 — A270: align foundational architecture records with Colab retirement
 

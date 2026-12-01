@@ -5,13 +5,12 @@
 ### Colab retirement and owner-training lifecycle candidate — 2026-12-01
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
-  `codex/colab-retirement-four-provider`; current PR head is
-  `dba03606f1557191a1c47951e6a3bdb586f8d706` (A268 documentation and ADR
-  status follow-up). Latest product-code batch is A267 at
-  `7abcb7bc491da4cdbde1cf977381df59a5ab6865`. It is stacked on PR #72's exact
-  open head `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through base branch
-  `codex/training-cleanup-reconcile`. Neither PR is merged or deployed. PR #72
-  targets `codex/gpu-control-refactor-stack-07`.
+  `codex/colab-retirement-four-provider`; latest product-code revision is
+  `c15b776a4dc1f0c3048eaa3233e03e571608afb2` (A271 reconciliation-summary
+  fix). Later commits in this PR are documentation-only. It is stacked on PR
+  #72's exact open head `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through
+  base branch `codex/training-cleanup-reconcile`. Neither PR is merged or
+  deployed. PR #72 targets `codex/gpu-control-refactor-stack-07`.
 - **Live Colab state:** the connected GPU Control MCP reports Colab as
   unconfigured/disabled, and an owner-filtered `experiment_list` returned zero
   Colab runs. However, the live MCP tool catalogue still exposes the four
@@ -53,13 +52,17 @@
   This source change does not resolve or recheck the production discrepancy;
   deployed state remains as last observed above until a later release and
   owner-scoped live read.
-- **Validation:** Sites Worker suite passes 265/265; D1 forward-migration
-  checks pass; Worker architecture is acyclic across 98 runtime modules;
-  generated workload/MCP/provider contracts, build, artifact validation,
-  provider adapter Python tests (23), and `git diff --check` pass. These are
-  offline source checks, not live route acceptance. No provider execution,
-  secret change, D1 migration application, deploy, or production configuration
-  change was performed.
+- **Latest product-code validation:** all nine exact-head CI checks pass on
+  `c15b776a4dc1f0c3048eaa3233e03e571608afb2` (Actions runs `46563240488`,
+  `46563240277`, `46563239480`). The Sites suite passes 269/269; the Worker
+  graph is acyclic and reachable at 98 modules / 345 edges; build copies all
+  98 modules; provider-plan and artifact validation, D1 forward-migration
+  checks, and `git diff --check` pass. These are offline source checks, not
+  live route acceptance. The Codex Security diff-scan launcher rejected the
+  local worktree with `Review changes requires a non-bare Git worktree with a
+  resolvable HEAD`; a full independent security scan is not claimed. No
+  provider execution, secret change, D1 migration application, deploy, or
+  production configuration change was performed.
 - **Previous code-head verification:** code commit
   `8868a961b7106e4e7c793c1340da0bba799019a4` passes all nine exact-head
   checks: Python 3.11/3.12/3.13, Sites Worker and D1, Trusted reference
@@ -80,7 +83,7 @@
   subtests; operator Skill contract tests 5/5; Sites suite 264; D1 forward-
   migration validation, build, artifact validation, and `git diff --check` pass.
   PR #81 remains Draft, unmerged and undeployed.
-- **Current PR head:** `df58c05f58b4c70d1351f0cd52cb3447d6c41842` adds A262,
+- **Previous PR head:** `df58c05f58b4c70d1351f0cd52cb3447d6c41842` added A262,
   making `training_status` and `training_list` use one persisted-state
   projection. Exact-head CI passes all nine checks (Actions runs
   `46554035212`, `46554035238`, `46554035252`). Sites suite: 265 passed;
