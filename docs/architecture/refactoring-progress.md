@@ -13,7 +13,9 @@ rewritten and no provider state was accessed.
 Validation: Sites `npm test` passes (13 script tests, 297 Worker tests);
 `npm run test:migrations`, `npm run build`, and `git diff --check` pass.
 Worker architecture remains acyclic across 102 runtime modules. Exact-head
-GitHub Actions are pending for this commit.
+GitHub Actions pass on `94d7a0a8ea36971b427318478455df5a0e84f6e4`: CI
+`46624750357`, provider/Gateway contracts `46624750233`, and Project bridge
+`46624750241`.
 
 # 2026-12-01 — A305: give paid Sites budget ceilings one catalog authority
 

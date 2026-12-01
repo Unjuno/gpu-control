@@ -6,7 +6,7 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  pending A306 commit (A306 included-quota provider ceilings; A305 paid
+  `94d7a0a8ea36971b427318478455df5a0e84f6e4` (A306 included-quota provider ceilings; A305 paid
   provider budget ceilings
   in the catalog; A303 RunPod endpoint catalog ownership; A302 cross-runtime
   MAP identity; A301 MAP corpus volume ownership; A300 removal of an unused
@@ -86,7 +86,9 @@
   to the same catalog and validates the existing D1 policy rows against them;
   this does not represent or change live provider quota. Sites tests pass
   (13 script, 297 Worker), D1 forward migration and build pass. Exact-head
-  Actions for A306 are pending. No provider account state was accessed.
+  Actions for A306 `94d7a0a8ea36971b427318478455df5a0e84f6e4` succeeded:
+  CI `46624750357`, provider/Gateway contracts `46624750233`, and Project
+  bridge `46624750241`. No provider account state was accessed.
 - **Security review:** the scoped independent review covered the A296 receipt
   callback and its redirect/replay boundaries; both findings were fixed and
   follow-up found no additional issues. A separate broad Codex Security diff
