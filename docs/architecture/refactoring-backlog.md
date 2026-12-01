@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A367 — Give authorization issuer IDs one lexical owner (complete, source):** share the issuer grammar across Paid/Credit signature verification and Paid authorization persistence, including both namespaced signing-key patterns. Keep authorization IDs and other identifier domains separate. See ADR 0206 and the 2026-12-02 progress entry.
+
 - **A366 — Share canonical USD amount parsing across authorization envelopes (complete, source):** centralize the exact nonnegative decimal-string grammar and conversion while retaining paid-positive and credit-zero business rules in their verifiers. See ADR 0205 and the 2026-12-02 progress entry.
 
 - **A365 — Give Gateway artifact IDs one lexical owner (complete, source):** use one artifact identity contract across private artifact storage, backup verification, Pydantic artifact metadata, and MCP artifact input. Preserve the existing accepted syntax, keep unrelated identifier domains separate, and guard every consumer. See ADR 0204 and the 2026-12-02 progress entries.

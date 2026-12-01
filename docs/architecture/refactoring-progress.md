@@ -11178,3 +11178,19 @@ credentials changed. Exact-head CI passed on PR #81 head `5ae72c1d` (containing
 code revision `dff43311`): Python 3.11/12/13, Gateway, Gateway API/Postgres,
 Sites Worker/D1, Project bridge, and trusted-reference container passed. The
 RunPod image-publish step was skipped; no image was published.
+
+# 2026-12-02 — A367: give authorization issuer IDs one lexical owner
+
+Added `gpu_gateway.authorization_issuer` and routed Paid/Credit authorization
+issuer checks, both namespaced signing-key patterns, and Paid authorization
+persistence through it. The authorization ID owner and unrelated key/provider
+identifier grammars remain distinct. ADR 0206 records the trust-boundary
+ownership.
+
+Validation: the full Gateway suite passes (645 passed, 26 skipped); focused
+issuer and both authorization bridge/persistence suites pass (58); the full
+root Python suite passes (791 passed, one skipped, five subtests). The Gateway
+source graph measures 74 modules and 215 explicit import edges (previous batch:
+73 modules and 212 edges). `git diff --check` passes. No authorization,
+credential, provider, budget, admission, deployment, or experiment state
+changed. Exact-head CI is pending for this batch.
