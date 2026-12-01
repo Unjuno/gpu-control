@@ -5,9 +5,9 @@
 ### Colab retirement and owner-training lifecycle candidate — 2026-12-01
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
-  `codex/colab-retirement-four-provider`; the latest fully verified candidate
-  revision before this status refresh is
-  `739045c2ca9e6a5052c7c424c6effa274af5be90`, and the product-code head is
+  `codex/colab-retirement-four-provider`; the latest code and operator-Skill
+  revision included in this status snapshot is
+  `103f7f06009753499ef07ab56e9b4cee9c23f0d1`, and the product-code head is
   `8868a961b7106e4e7c793c1340da0bba799019a4`. It is stacked on PR #72's exact
   open head `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through base branch
   `codex/training-cleanup-reconcile`. Neither PR is merged or deployed. PR #72
@@ -64,14 +64,15 @@
   descriptions, and annotation entries. A259 removes retired Colab OAuth and
   admission settings from the active ownership inventory and guards Worker
   modules against their return; A260 corrects the architecture map and
-  owner-selected acceptance criteria. Cached old tool names still receive
+  owner-selected acceptance criteria; A261 removes the retired provider from
+  the agent Skill and corrects its tests. Cached old tool names still receive
   `PROVIDER_RETIRED`; owner-scoped historical records remain readable. The
-  latest verified candidate revision
-  `739045c2ca9e6a5052c7c424c6effa274af5be90` passes all nine exact-head checks
-  (Actions runs `46551612427`, `46551612415`, `46551612514`). Local Sites suite
-  264, D1 forward-migration validation,
-  build, artifact validation, and `git diff --check` pass. PR #81 remains Draft,
-  unmerged and undeployed.
+  code-and-Skill revision `103f7f06009753499ef07ab56e9b4cee9c23f0d1` passes all
+  nine exact-head checks (Actions runs `46552770093`, `46552770097`,
+  `46552770108`). Local verification: Python suite 733 passed, 1 skipped, 5
+  subtests; operator Skill contract tests 5/5; Sites suite 264; D1 forward-
+  migration validation, build, artifact validation, and `git diff --check` pass.
+  PR #81 remains Draft, unmerged and undeployed.
 - **Independent Security Review:** not completed. The Codex Security diff-scan
   launcher rejected the exact commit-range scan on both the linked worktree and
   a clean local clone with `Review changes requires a non-bare Git worktree
@@ -79,7 +80,8 @@
   independent review result is claimed; PR #81 remains a Draft and is not
   eligible for release on this evidence alone. A separate read-only review of
   commits `97497a38..a93efad2` found no issues in the documentation and Colab
-  setting guard; this is not a full PR Security Review.
+  setting guard, and an independent review of A261 found no issues in the Skill
+  changes; these are not a full PR Security Review.
 
 - **Latest PR #72 source:** open at exact head
   `eac60eaa6bfbf0088a5a9392ece840a17afa8810` (`codex/training-cleanup-reconcile`),
