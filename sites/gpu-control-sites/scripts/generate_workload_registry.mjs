@@ -49,6 +49,19 @@ for (const [providerId, provider] of Object.entries(providerCatalog.providers)) 
   assert.equal(typeof provider.credit_eligible, "boolean");
   if (provider.budget_provider === null) assert.equal(provider.quota_limited, true);
   if (provider.billing_model === "included_quota") assert.equal(provider.paid_fallback_allowed, false);
+  if (provider.billing_model === "usage_billed") {
+    const ceiling = provider.sites_budget_ceiling;
+    assert.ok(ceiling && Object.keys(ceiling).sort().join(",") ===
+      "monthly_limit_microusd,per_run_limit_microusd", `${providerId}: missing Sites budget ceiling`);
+    assert.ok(ceiling.monthly_limit_microusd === null ||
+      Number.isSafeInteger(ceiling.monthly_limit_microusd) && ceiling.monthly_limit_microusd > 0,
+    `${providerId}: invalid Sites monthly budget ceiling`);
+    assert.ok(Number.isSafeInteger(ceiling.per_run_limit_microusd) && ceiling.per_run_limit_microusd > 0,
+      `${providerId}: invalid Sites per-run budget ceiling`);
+  } else {
+    assert.equal(provider.sites_budget_ceiling, undefined,
+      `${providerId}: included-quota provider cannot declare a paid budget ceiling`);
+  }
 }
 for (const [routeId, route] of Object.entries(providerCatalog.routes)) {
   assert.match(routeId, /^[a-z][a-z0-9_]*$/);

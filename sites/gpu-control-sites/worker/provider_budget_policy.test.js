@@ -23,14 +23,15 @@ function insertRun(sqlite, { id, owner, state, cleanupState = "pending", failure
     VALUES (?,?,?,?,?,?,1,1)`).run(id, owner, id, state, cleanupState, failureCode);
 }
 
-function database({ modalMonthly = 30_000_000, modalReserved = 0, freePolicies } = {}) {
+function database({ modalMonthly = 30_000_000, modalPerRun = 1_000_000,
+  runpodMonthly = null, runpodPerRun = 1_000_000, modalReserved = 0, freePolicies } = {}) {
   const result = (value) => ({ first: async () => value, all: async () => ({ results: value }), bind() { return this; } });
   return { prepare(sql) {
     if (sql.includes("FROM provider_budget_policies")) return result({
-      provider: "runpod_gpu", monthly_limit_microusd: null, per_run_limit_microusd: 1_000_000,
+      provider: "runpod_gpu", monthly_limit_microusd: runpodMonthly, per_run_limit_microusd: runpodPerRun,
     });
     if (sql.includes("FROM modal_compute_budget_policy")) return result({
-      monthly_limit_microusd: modalMonthly, per_run_limit_microusd: 1_000_000,
+      monthly_limit_microusd: modalMonthly, per_run_limit_microusd: modalPerRun,
     });
     if (sql.includes("FROM modal_compute_budget_reservations")) return result({ monthly_reserved_microusd: modalReserved });
     if (sql.includes("FROM modal_gpu_admission_policy")) return result({
@@ -70,6 +71,19 @@ test("missing or contradictory policy fails closed without guessed dollar amount
   assert.equal(result.state, "unavailable");
   assert.ok(result.provider_budgets.every((policy) => !Object.hasOwn(policy, "monthly_limit_usd") &&
     policy.blocker === "PROVIDER_BUDGET_POLICY_UNAVAILABLE"));
+});
+
+test("paid D1 policy must match the catalog-owned monthly, per-run, and unlimited-monthly ceilings", async () => {
+  for (const options of [
+    { modalMonthly: 29_000_000 },
+    { modalPerRun: 900_000 },
+    { runpodMonthly: 1_000_000 },
+    { runpodPerRun: 900_000 },
+  ]) {
+    const result = await readProviderBudgetPolicy(database(options));
+    assert.equal(result.state, "unavailable", JSON.stringify(options));
+    assert.ok(result.provider_budgets.every((policy) => policy.blocker === "PROVIDER_BUDGET_POLICY_UNAVAILABLE"));
+  }
 });
 
 test("provider budget reservation enforces its per-run policy and exact retry binding", async (t) => {

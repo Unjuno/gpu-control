@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { PROVIDERS } from "../worker/provider_catalog.js";
 import { WORKLOADS } from "../worker/workload_registry.js";
 
 const sourceRegistry = JSON.parse(await readFile(
@@ -26,4 +27,19 @@ test("Orbitune source identity is normalized from one registry entry", () => {
     assert.equal(contract.adapter_manifest.source_repository, source.repository);
     assert.equal(contract.adapter_manifest.source_sha, source.commit_sha);
   }
+});
+
+test("paid Sites budget ceilings have one catalog authority and match the append-only migrations", async () => {
+  const modal = PROVIDERS.modal.sites_budget_ceiling;
+  const runpod = PROVIDERS.runpod_gpu.sites_budget_ceiling;
+  assert.deepEqual(modal, { monthly_limit_microusd: 30_000_000, per_run_limit_microusd: 1_000_000 });
+  assert.deepEqual(runpod, { monthly_limit_microusd: null, per_run_limit_microusd: 1_000_000 });
+
+  const modalMigration = await readFile(new URL("../drizzle/0032_modal_compute_budget.sql", import.meta.url), "utf8");
+  assert.match(modalMigration, new RegExp(`monthly_limit_microusd = ${modal.monthly_limit_microusd}`));
+  assert.match(modalMigration, new RegExp(`per_run_limit_microusd = ${modal.per_run_limit_microusd}`));
+  assert.match(modalMigration, new RegExp(`VALUES \\('workspace', ${modal.monthly_limit_microusd}, ${modal.per_run_limit_microusd}, 0\\)`));
+
+  const runpodMigration = await readFile(new URL("../drizzle/0013_provider_budgets.sql", import.meta.url), "utf8");
+  assert.match(runpodMigration, new RegExp(`\\('runpod_gpu', NULL, ${runpod.per_run_limit_microusd}, 0\\)`));
 });

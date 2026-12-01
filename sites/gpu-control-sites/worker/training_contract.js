@@ -2,6 +2,7 @@ import { parseTrainingSource } from "./training_source.js";
 import { sha256Hex } from "./sha256.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
+import { OWNER_TRAINING_MAX_COST_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
 
 export const TRAINING_MANIFEST_PATH = ".gpu-control/experiment.json";
 const MANIFEST_PATH = TRAINING_MANIFEST_PATH;
@@ -75,9 +76,9 @@ export function trainingRuntimeProfileConfigured(executionConfig, now = Math.flo
     Number.isSafeInteger(executionConfig.max_runtime_seconds) && executionConfig.max_runtime_seconds >= 120 &&
     executionConfig.max_runtime_seconds <= 3000 &&
     Number.isSafeInteger(executionConfig.max_cost_microusd) && executionConfig.max_cost_microusd >= 1 &&
-    executionConfig.max_cost_microusd <= 1_000_000 &&
+    executionConfig.max_cost_microusd <= OWNER_TRAINING_MAX_COST_MICROUSD &&
     Number.isSafeInteger(executionConfig.monthly_microusd) && executionConfig.monthly_microusd > 0 &&
-    executionConfig.monthly_microusd <= 30_000_000);
+    executionConfig.monthly_microusd <= OWNER_TRAINING_MAX_MONTHLY_MICROUSD);
 }
 
 export async function trainingRuntimeProfileFingerprint(executionConfig, now = Math.floor(Date.now() / 1000)) {

@@ -1,3 +1,25 @@
+# 2026-12-01 — A305: give paid Sites budget ceilings one catalog authority
+
+The Modal and RunPod Sites-side monthly/per-run ceilings were interpreted in
+the provider-budget D1 validator, owner-training bounds, and MCP cost
+descriptions independently. Added `sites_budget_ceiling` to the existing
+cross-runtime provider catalog and generated it into Worker and Modal. Paid
+D1 policy rows still own current configured limits/reservations, but must
+match the catalog ceiling or fail closed. Owner-training validation and
+user-facing MCP dollar amounts now derive from the catalog. Included-quota
+provider policy and MAP's narrower lane ceiling remain separate. Existing
+applied migrations were not changed; a contract test asserts their fixed
+Modal/RunPod seeds and constraints match the catalog.
+
+Validation: the focused catalog/migration, provider budget and MCP contract
+set passes (17/17); Worker build and `git diff --check` pass. Full Sites suite
+passes (13 script tests, 297 Worker tests); Worker architecture remains
+acyclic across 102 runtime modules. An initial full run found one stale
+description expectation for the normalized `$30.00` / `$1.00` format; its
+test was corrected and the full rerun passed. No live provider, D1 account,
+budget, credential, migration or deployment state was accessed or changed.
+Exact-head CI is pending.
+
 # 2026-12-01 — A304: reconcile Project Status with the current candidate
 
 `docs/STATUS.md` still labeled `c9170fd9` as the latest candidate product code,

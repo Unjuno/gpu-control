@@ -4,12 +4,20 @@
     "modal": {
       "budget_provider": "modal",
       "billing_model": "usage_billed",
-      "credit_eligible": true
+      "credit_eligible": true,
+      "sites_budget_ceiling": {
+        "monthly_limit_microusd": 30000000,
+        "per_run_limit_microusd": 1000000
+      }
     },
     "runpod_gpu": {
       "budget_provider": "runpod_gpu",
       "billing_model": "usage_billed",
-      "credit_eligible": false
+      "credit_eligible": false,
+      "sites_budget_ceiling": {
+        "monthly_limit_microusd": null,
+        "per_run_limit_microusd": 1000000
+      }
     },
     "kaggle": {
       "budget_provider": "kaggle",

@@ -72,15 +72,15 @@ function indexByProvider(values, expected) {
 }
 
 function paidBudget(provider, row) {
+  const ceiling = PROVIDERS[provider]?.sites_budget_ceiling;
   if (!row || !Number.isSafeInteger(row.per_run_limit_microusd) || row.per_run_limit_microusd < 1 ||
       !(row.monthly_limit_microusd === null ||
         Number.isSafeInteger(row.monthly_limit_microusd) && row.monthly_limit_microusd > 0) ||
-      provider === "runpod_gpu" && row.monthly_limit_microusd !== null) {
+      !ceiling) {
     throw new TypeError("invalid_provider_budget_policy");
   }
-  if (provider === "modal" && (row.monthly_limit_microusd !== 30_000_000 ||
-      row.per_run_limit_microusd !== 1_000_000) ||
-      provider === "runpod_gpu" && row.per_run_limit_microusd !== 1_000_000) {
+  if (row.monthly_limit_microusd !== ceiling.monthly_limit_microusd ||
+      row.per_run_limit_microusd !== ceiling.per_run_limit_microusd) {
     throw new TypeError("invalid_provider_budget_policy");
   }
   return { provider, policy_available: true,
