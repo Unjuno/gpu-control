@@ -9,9 +9,10 @@ distinct state domains and transition logic remain separate.
 
 Validation: full Sites suite passes (279 tests); D1 forward-migration
 validation, build, Worker graph (98 modules), artifact validation, generated
-contract checks, and `git diff --check` pass. No state schema, provider API,
-credential, budget, admission, deployment, or live run changed. Exact-head CI
-will be recorded after the source commit. See ADR 0147.
+contract checks, and `git diff --check` pass. All nine exact-head CI checks
+pass at `f2eb09b327192a601312f8bfb0ed2e77248a1fe9` (Actions runs
+`46571896978`, `46571896985`, `46571896983`). No state schema, provider API,
+credential, budget, admission, deployment, or live run changed. See ADR 0147.
 
 # 2026-12-01 — A277: keep delegated provider observations monotonic
 

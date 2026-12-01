@@ -5,9 +5,10 @@
 ### Colab retirement and owner-training lifecycle candidate — 2026-12-01
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
-  `codex/colab-retirement-four-provider`; latest revision is
-  `80cfb80c4091c91198c04e15fafcc43d83acbf93` (A277 monotonic delegated
-  provider observations; A276 definite Modal rejection reservation release;
+  `codex/colab-retirement-four-provider`; latest product-code revision is
+  `f2eb09b327192a601312f8bfb0ed2e77248a1fe9` (A278 shared lifecycle state
+  contract; A277 monotonic delegated provider observations; A276 definite
+  Modal rejection reservation release;
   A275 ZeroGPU cancellation metadata; A274 adapter error distinction; A273
   owner-training status and result-safety fix). It is
   stacked on PR #72's exact open head
@@ -56,8 +57,8 @@
   deployed state remains as last observed above until a later release and
   owner-scoped live read.
 - **Latest validation:** all nine exact-head CI checks pass on
-  `80cfb80c4091c91198c04e15fafcc43d83acbf93` (Actions runs `46570957864`,
-  `46570957866`, `46570957892`). The Sites suite passes 279/279; the Worker
+  `f2eb09b327192a601312f8bfb0ed2e77248a1fe9` (Actions runs `46571896978`,
+  `46571896985`, `46571896983`). The Sites suite passes 279/279; the Worker
   graph is acyclic and reachable at 98 modules / 345 edges; build copies all
   98 modules; provider-plan and artifact validation, D1 forward-migration
   checks, and `git diff --check` pass. A277 uses an owner-bound bounded D1
@@ -66,6 +67,9 @@
   projections are returned, and repeated contention fails closed. A276
   atomically releases only the exact unused reservation on a definite
   pre-allocation rejection, preserving reservations when dispatch is uncertain.
+  A278 generates provider and owner-training state/cleanup ordering from the
+  same canonical contract for Worker and Modal; distinct lifecycle semantics
+  remain separate. These are offline source checks, not live route acceptance.
   A273 also prevents stale owner-training
   polls from regressing state, hides provider payload until cleanup is durably
   confirmed, and returns the latest D1 projection after a concurrent write.
@@ -75,7 +79,7 @@
   historical production delegation failures.
   A275 aligns the HF Space's advertised cancel-plus-status lifecycle with its
   revision-pinned adapter endpoints; Kaggle remains explicitly status-only.
-  These are offline source checks, not live route acceptance. The Codex
+  The Codex
   Security diff-scan launcher rejected the
   local worktree with `Review changes requires a non-bare Git worktree with a
   resolvable HEAD`; a full independent security scan is not claimed. No
