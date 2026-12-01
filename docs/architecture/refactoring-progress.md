@@ -16,9 +16,12 @@ set passes (17/17); Worker build and `git diff --check` pass. Full Sites suite
 passes (13 script tests, 297 Worker tests); Worker architecture remains
 acyclic across 102 runtime modules. An initial full run found one stale
 description expectation for the normalized `$30.00` / `$1.00` format; its
-test was corrected and the full rerun passed. No live provider, D1 account,
-budget, credential, migration or deployment state was accessed or changed.
-Exact-head CI is pending.
+test was corrected and the full rerun passed. D1 forward migration passed.
+Exact-head CI passed on source commit
+`7e4deff54fc11055d142506ceb2ff222cfd77ca1`: CI `46623297473`, provider/Gateway
+contracts `46623297444`, and Project bridge `46623297527`. No live provider,
+D1 account, budget, credential, migration or deployment state was accessed or
+changed.
 
 # 2026-12-01 — A304: reconcile Project Status with the current candidate
 
