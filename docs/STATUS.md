@@ -6,7 +6,7 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider` at current head
-  `480dec87b23b201981be0a3c143d49f82678fe31`; the product-code head is
+  `a93efad26296ad478669149b1c1e9bb96512a825`; the product-code head is
   `8868a961b7106e4e7c793c1340da0bba799019a4`. It is stacked on PR #72's exact
   open head `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through base branch
   `codex/training-cleanup-reconcile`. Neither PR is merged or deployed. PR #72
@@ -60,16 +60,24 @@
   suite passes (264), the Worker graph is acyclic across 97 runtime modules,
   and generated registry/provider contracts and `git diff --check` pass.
 - **Current PR head:** A243 removes the four unused Colab MCP schemas,
-  descriptions, and annotation entries. Cached old tool names still receive
+  descriptions, and annotation entries. A259 removes retired Colab OAuth and
+  admission settings from the active ownership inventory and guards Worker
+  modules against their return; A260 corrects the architecture map and
+  owner-selected acceptance criteria. Cached old tool names still receive
   `PROVIDER_RETIRED`; owner-scoped historical records remain readable. The
-  old Colab integration plan is marked superseded in the architecture backlog.
-  PR #81 remains Draft and is not merged or deployed.
+  latest PR head `a93efad26296ad478669149b1c1e9bb96512a825` passes all nine
+  exact-head checks (Actions runs `46551135339`, `46551135377`,
+  `46551135362`). Local Sites suite 264, D1 forward-migration validation,
+  build, artifact validation, and `git diff --check` pass. PR #81 remains Draft,
+  unmerged and undeployed.
 - **Independent Security Review:** not completed. The Codex Security diff-scan
   launcher rejected the exact commit-range scan on both the linked worktree and
   a clean local clone with `Review changes requires a non-bare Git worktree
   with a resolvable HEAD`, despite setup validation and resolvable Git refs. No
   independent review result is claimed; PR #81 remains a Draft and is not
-  eligible for release on this evidence alone.
+  eligible for release on this evidence alone. A separate read-only review of
+  commits `97497a38..a93efad2` found no issues in the documentation and Colab
+  setting guard; this is not a full PR Security Review.
 
 - **Latest PR #72 source:** open at exact head
   `eac60eaa6bfbf0088a5a9392ece840a17afa8810` (`codex/training-cleanup-reconcile`),
