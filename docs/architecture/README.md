@@ -96,6 +96,9 @@ conversations a reliable front end for external compute.
 - [ADR 0150](decisions/0150-gate-results-on-terminal-cleanup.md): withhold
   results and artifacts until the same owner-bound run is terminal and cleanup
   is confirmed.
+- [ADR 0151](decisions/0151-require-terminal-state-for-retired-results.md):
+  enforce the same terminal-and-cleanup requirement for retired-provider
+  result compatibility reads.
 - [MCP client connection](../../sites/gpu-control-sites/MCP_CLIENTS.md):
   source-level OAuth client requirements, owner link, scopes and release gate.
 - [Refactoring backlog](refactoring-backlog.md): ordered, evidence-linked

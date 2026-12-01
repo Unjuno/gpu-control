@@ -174,19 +174,20 @@ function readRetiredColabRun(plan, name) {
   const savedMachine = saved?.machine_state && typeof saved.machine_state === "object" ? saved.machine_state : {};
   const cleanup = savedMachine.cleanup_state || savedMachine.cleanup || "unknown";
   const result = savedMachine.result || saved?.result || decodeLegacyGoogleColabResult(saved, plan.id);
+  const resultAvailable = TERMINAL_PROVIDER_STATES.has(state) && cleanup === "confirmed" && Boolean(result);
   if (name === "experiment_cancel") return { schema_version: 2, status: "blocked",
     human_summary: "この保存済みColab runは廃止済みproviderです。Google側の資源を操作せず、所有者がGoogle Colabで状態を確認してください。",
     machine_state: { run_id: plan.id, state, provider: "google_colab", cleanup_state: cleanup },
     next_allowed_actions: ["experiment_status"], blocking_reason: "PROVIDER_RETIRED" };
-  if (name === "experiment_result" && (cleanup !== "confirmed" || !result)) return {
+  if (name === "experiment_result" && !resultAvailable) return {
     schema_version: 2, status: "blocked", human_summary: "保存済み結果またはcleanup確認がありません。Colabへは接続せず、同じrunの保存記録だけを参照しています。",
     machine_state: { run_id: plan.id, state, provider: "google_colab", cleanup_state: cleanup,
-      result_available: Boolean(result) }, next_allowed_actions: ["experiment_status"],
-    blocking_reason: cleanup === "confirmed" ? "RESULT_NOT_READY" : "CLEANUP_UNCONFIRMED" };
+      result_available: false }, next_allowed_actions: ["experiment_status"],
+    blocking_reason: cleanup !== "confirmed" ? "CLEANUP_UNCONFIRMED" : "RESULT_NOT_READY" };
   const machine = { run_id: plan.id, state, provider: "google_colab", workload: plan.workload,
     cleanup_state: state === "prepared" || state === "expired" || state === "cancelled" && !plan.submit_attempted_at
       ? "not_required" : cleanup,
-    result_available: Boolean(result), ...(name === "experiment_result" ? { result } : {}) };
+    result_available: resultAvailable, ...(name === "experiment_result" && resultAvailable ? { result } : {}) };
   return { schema_version: 2, status: state === "uncertain" ? "pending" : "ok",
     human_summary: "廃止済みColab runの保存済み状態を読み取りました。Google providerへの接続やresource操作は行っていません。",
     machine_state: machine, next_allowed_actions: state === "prepared" ? [] : [],

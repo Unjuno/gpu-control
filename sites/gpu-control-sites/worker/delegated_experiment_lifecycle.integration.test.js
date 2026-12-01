@@ -120,6 +120,18 @@ test("retired Colab result reads project the historical flattened envelope owner
     assert.deepEqual(response.machine_state.result.metrics, { steps: 100 });
     assert.equal("internal_future_field" in response.machine_state.result, false);
     assert.equal("run_id" in response.machine_state.result, false);
+    plan.provider_state = "running";
+    plan.provider_response_json = JSON.stringify({ ...legacyResponse,
+      machine_state: { ...legacyResponse.machine_state, state: "running", result: { metrics: { steps: 100 } } } });
+    const activeStatus = await maybeDelegateRunTool(env, "test-owner", "experiment_status", { run_id: runId });
+    assert.equal(activeStatus.machine_state.state, "running");
+    assert.equal(activeStatus.machine_state.result_available, false,
+      "cleanup evidence cannot make a result available before the provider reaches a terminal state");
+    const activeResult = await maybeDelegateRunTool(env, "test-owner", "experiment_result", { run_id: runId });
+    assert.equal(activeResult.status, "blocked");
+    assert.equal(activeResult.blocking_reason, "RESULT_NOT_READY");
+    assert.equal("result" in activeResult.machine_state, false);
+    plan.provider_state = "succeeded";
     plan.provider_response_json = JSON.stringify({ ...legacyResponse,
       machine_state: { ...legacyResponse.machine_state, cleanup_state: "pending" } });
     const unclean = await maybeDelegateRunTool(env, "test-owner", "experiment_result", { run_id: runId });

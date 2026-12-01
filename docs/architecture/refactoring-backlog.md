@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A282 — Gate retired-provider results on terminal state (complete at source):**
+  historical Colab result payloads no longer become available from cleanup
+  evidence alone. Require the persisted run to be terminal, cleanup to be
+  confirmed, and a result payload to exist for both status availability and
+  result reads. Keep the compatibility path owner-bound and provider-free. See
+  ADR 0151 and the progress record.
+
 - **A281 — Gate result and artifact visibility on terminal cleanup (complete at source):**
   withhold provider payloads from active status/result reads, require terminal
   cleanup for local and delegated results and artifacts, and derive list

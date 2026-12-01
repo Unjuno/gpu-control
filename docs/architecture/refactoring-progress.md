@@ -19,6 +19,22 @@ deployment was changed. This is a live-state evidence refresh, not proof that
 the candidate has been deployed or that historical resources are absent. See
 the current snapshot in `docs/STATUS.md`.
 
+# 2026-12-01 — A282: require terminal state for retired-provider results
+
+The historical Colab compatibility path could report a nested saved result as
+available when cleanup was marked confirmed even though the persisted provider
+state was still `running`. It now exposes a historical result only when the
+persisted run is terminal, cleanup is confirmed, and a result payload exists.
+The status availability bit uses the same predicate; active runs remain
+pollable, and no Google/provider call is made. Added an ADR, backlog entry, and
+a regression case covering a cleanup-confirmed but still-running record.
+
+Validation: focused delegated lifecycle suite passes 11/11; the complete Sites
+suite passes 285/285; Worker graph is acyclic across 98 runtime modules; build
+copies all 98 modules; D1 forward-migration tests pass; and `git diff --check`
+passes. No provider call, experiment, credential, budget, admission setting,
+migration, or deployment changed. See ADR 0151.
+
 # 2026-12-01 — A281: gate result and artifact visibility on terminal cleanup
 
 **Finding:** a provider may return a result-shaped payload while its run is
