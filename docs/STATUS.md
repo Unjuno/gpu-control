@@ -128,8 +128,10 @@
 - **A312 Modal configuration handoff guard:** only five named domain readers
   may receive the full process environment from the adapter composition module;
   the AST check tracks common `os.environ` aliases. The full Modal suite passes
-  (208) and compileall passes. This does not finish A11's deployment/CI variable
-  inventory.
+  (208) and compileall passes. Exact-head Actions pass on
+  `51712bb4b67acb004422170c528c1b5674e3f1df`: CI `46632071645`, provider/Gateway
+  contracts `46632072146`, and Project bridge `46632071432`. This does not
+  finish A11's deployment/CI variable inventory.
 - **Security review:** the scoped independent review covered the A296 receipt
   callback and its redirect/replay boundaries; both findings were fixed and
   follow-up found no additional issues. A separate broad Codex Security diff

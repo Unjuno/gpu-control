@@ -10,9 +10,11 @@ settings merely because the call site passed the whole environment.
 
 Validation: focused configuration-ownership tests pass (8); the full Modal
 suite passes (208); Python compileall and `git diff --check` pass. Exact-head
-Actions are pending. No credentials, Modal resources, budgets, admission,
-deployment, provider, or experiment state was accessed or changed. See ADR
-0176. Broader A11 deployment and CI inventory remains open.
+Actions pass on `51712bb4b67acb004422170c528c1b5674e3f1df` (CI `46632071645`,
+provider/Gateway contracts `46632072146`, Project bridge `46632071432`). No
+credentials, Modal resources, budgets, admission, deployment, provider, or
+experiment state was accessed or changed. See ADR 0176. Broader A11 deployment
+and CI inventory remains open.
 
 # 2026-12-01 — A311: align resource ownership inventory with current code
 
