@@ -75,10 +75,9 @@
 - **Latest validation:** the current source candidate passes all 285 Sites
   tests, Worker architecture/generation guards, build, D1 forward-migration
   checks, and the provider-adapter/Kaggle/Hugging Face offline contract suite.
-  Exact-head CI is pending for commits `a0c5749d` and `284cdb6a`. All nine
-  exact-head CI checks passed on the prior documentation head
-  `75e0d74d17c028fbda24ec787fd6a3f22ae8e14c` (Actions runs `46575663834`,
-  `46575663838`, `46575663861`). The previous candidate
+  All nine exact-head CI jobs pass on documentation head
+  `ca46fd350f3e4d45174656acb0525c8648d2b6a0` (Actions runs `46577465810`,
+  `46577465820`, `46577465883`). The previous candidate
   `8d6cccd161267859c0b66f98e44c9cfbbdb50602` removes the unreferenced Colab
   artifact writer, renames the legacy reader to
   `readVerifiedColabHistoryArtifactChunk`, and tests rejection of active
