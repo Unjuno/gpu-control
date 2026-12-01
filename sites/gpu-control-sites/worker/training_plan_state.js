@@ -99,6 +99,8 @@ export async function loadApprovedTrainingPlan(db, owner, runId, fingerprint) {
 const PERSISTED_PROVIDER_RESULT_FIELDS = ["state", "execution_kind", "exit_code", "gpu_used", "gpu", "checkpoint", "metrics",
   "artifacts", "cleanup", "failure_code", "output", "output_truncated", "steps", "dataset", "run_name",
   "source_sha", "image_digest", "cleanup_state"];
+const TRAINING_OBSERVATION_ORDER = Object.freeze({ staging: 0, running: 1, cancel_requested: 2 });
+const TRAINING_CLEANUP_ORDER = Object.freeze({ unknown: 0, pending: 1, confirmed: 2 });
 
 function validDigest(value) {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
@@ -143,9 +145,9 @@ async function validArtifacts(value) {
 }
 
 export async function persistTrainingTerminalResult(db, owner, runId, fingerprint, result, now) {
-  const cleanup = result?.cleanup_state || result?.cleanup || "unknown";
+  const requestedCleanup = result?.cleanup_state || result?.cleanup || "unknown";
   if (!result || !isTerminalTrainingState(result.state) ||
-      !["unknown", "pending", "confirmed"].includes(cleanup)) return false;
+      !Object.hasOwn(TRAINING_CLEANUP_ORDER, requestedCleanup)) return false;
   const mapTraining = result.execution_kind === "map_training";
   if (result.exit_code !== undefined && result.exit_code !== null &&
       (!Number.isInteger(result.exit_code) || result.exit_code < 0 || result.exit_code > 255)) return false;
@@ -164,12 +166,12 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
           !await validArtifacts(result.artifacts))))) return false;
   const bounded = Object.fromEntries(PERSISTED_PROVIDER_RESULT_FIELDS
     .filter((key) => Object.hasOwn(result, key)).map((key) => [key, result[key]]));
-  if (cleanup === "confirmed") {
+  if (requestedCleanup === "confirmed") {
     delete bounded.cleanup_state;
     bounded.cleanup = "confirmed";
   } else {
     delete bounded.cleanup;
-    bounded.cleanup_state = cleanup;
+    bounded.cleanup_state = requestedCleanup;
   }
   if (typeof bounded.output === "string" && new TextEncoder().encode(bounded.output).byteLength > 8192) return false;
   if (Object.hasOwn(bounded, "gpu") && bounded.gpu !== null) {
@@ -190,8 +192,20 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
   if (!current) return false;
   let previous = null;
   try { previous = JSON.parse(current.provider_observation_json); } catch {}
+  if (current.provider_observation_json !== null && !isKnownTrainingObservation(previous)) return false;
   if (previous && isTerminalTrainingState(previous.state) && previous.state !== result.state) return false;
+  const previousCleanup = previous?.cleanup_state || previous?.cleanup || "unknown";
+  const cleanup = TRAINING_CLEANUP_ORDER[previousCleanup] > TRAINING_CLEANUP_ORDER[requestedCleanup]
+    ? previousCleanup : requestedCleanup;
   if (current.cleanup_confirmed_at !== null && cleanup !== "confirmed") return false;
+  if (cleanup !== requestedCleanup) {
+    delete bounded.cleanup;
+    delete bounded.cleanup_state;
+    if (cleanup === "confirmed") bounded.cleanup = "confirmed";
+    else bounded.cleanup_state = cleanup;
+    try { json = JSON.stringify(bounded); } catch { return false; }
+    if (typeof json !== "string" || new TextEncoder().encode(json).byteLength > 65536) return false;
+  }
   const saved = cleanup === "confirmed"
     ? await db.prepare(`UPDATE training_plans SET
         provider_observation_json=?,
@@ -211,7 +225,7 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
 export async function persistTrainingObservation(db, owner, runId, fingerprint, observation, now) {
   if (!observation || !["staging", "running", "cancel_requested"].includes(observation.state)) return false;
   const cleanup = observation.cleanup_state || observation.cleanup || "unknown";
-  if (!["unknown", "pending", "confirmed"].includes(cleanup)) return false;
+  if (!Object.hasOwn(TRAINING_CLEANUP_ORDER, cleanup) || cleanup === "confirmed") return false;
   const bounded = { state: observation.state, cleanup_state: cleanup };
   if (observation.failure_code !== undefined && observation.failure_code !== null) {
     if (typeof observation.failure_code !== "string" || observation.failure_code.length > 128) return false;
@@ -223,12 +237,31 @@ export async function persistTrainingObservation(db, owner, runId, fingerprint, 
     WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL`)
     .bind(owner, runId, fingerprint).first();
   if (!current) return false;
+  if (current.provider_observation_json === json) return true;
   let previous = null;
   try { previous = JSON.parse(current.provider_observation_json); } catch {}
-  if (previous && isTerminalTrainingState(previous.state)) return false;
+  if (current.provider_observation_json !== null && !isKnownTrainingObservation(previous)) return false;
+  if (previous && !canAdvanceTrainingObservation(previous, bounded)) return false;
   const saved = await db.prepare(`UPDATE training_plans SET provider_observation_json=?
     WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL
       AND provider_observation_json IS ?`)
     .bind(json, owner, runId, fingerprint, current.provider_observation_json ?? null).run();
   return (saved?.meta?.changes ?? saved?.changes ?? 0) > 0;
+}
+
+function isKnownTrainingObservation(value) {
+  const state = value?.state;
+  const cleanup = value?.cleanup_state || value?.cleanup || "unknown";
+  return (isTerminalTrainingState(state) || Object.hasOwn(TRAINING_OBSERVATION_ORDER, state)) &&
+    Object.hasOwn(TRAINING_CLEANUP_ORDER, cleanup);
+}
+
+function canAdvanceTrainingObservation(previous, next) {
+  const previousStateOrder = TRAINING_OBSERVATION_ORDER[previous?.state];
+  const nextStateOrder = TRAINING_OBSERVATION_ORDER[next?.state];
+  const previousCleanupOrder = TRAINING_CLEANUP_ORDER[previous?.cleanup_state || previous?.cleanup || "unknown"];
+  const nextCleanupOrder = TRAINING_CLEANUP_ORDER[next?.cleanup_state || next?.cleanup || "unknown"];
+  return Number.isInteger(previousStateOrder) && Number.isInteger(nextStateOrder) &&
+    Number.isInteger(previousCleanupOrder) && Number.isInteger(nextCleanupOrder) &&
+    nextStateOrder >= previousStateOrder && nextCleanupOrder >= previousCleanupOrder;
 }

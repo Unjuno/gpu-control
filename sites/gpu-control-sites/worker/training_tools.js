@@ -104,14 +104,40 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         ? await persistTrainingObservation(env.DB, owner, args.run_id,
           local.machine_state.plan_fingerprint, { ...remote, state }, Math.floor(Date.now() / 1000))
         : true;
+    if (!persisted && (cleanupConfirmed || cleanupUnconfirmed || ["staging", "running", "cancel_requested"].includes(state))) {
+      const latest = await trainingPlanState(env, owner, args.run_id, false, isConfigured);
+      const stateOrder = { staging: 0, running: 1, cancel_requested: 2, cleanup_pending: 3,
+        cancelled: 4, succeeded: 4, failed: 4 };
+      const latestState = latest.machine_state.state;
+      const latestCleanup = latest.machine_state.cleanup_state || "unknown";
+      const remoteCleanup = remote?.cleanup_state || remote?.cleanup || "unknown";
+      const cleanupOrder = { unknown: 0, pending: 1, confirmed: 2 };
+      const latestIsAhead = stateOrder[latestState] > stateOrder[state] ||
+        (latestState === state && cleanupOrder[latestCleanup] > cleanupOrder[remoteCleanup]);
+      const terminalAlreadyPersisted = ["cancelled", "succeeded", "failed"].includes(latestState) ||
+        (latestState === "cleanup_pending" && terminalProviderState);
+      if (latest.machine_state.plan_fingerprint === local.machine_state.plan_fingerprint &&
+          (latestIsAhead || terminalAlreadyPersisted)) {
+        return { ...latest,
+          human_summary: "状態照合中に保存内容が更新されたため、同じrunの最新の永続状態を返しました。",
+          machine_state: { ...latest.machine_state, provider_observation_persisted: false },
+        };
+      }
+    }
     if ((cleanupConfirmed || cleanupUnconfirmed || ["staging", "running", "cancel_requested"].includes(state)) && !persisted) {
+      throw new Error("TRAINING_RESULT_PERSIST_FAILED");
+    }
+    const confirmedSnapshot = cleanupConfirmed
+      ? await trainingPlanState(env, owner, args.run_id, false, isConfigured) : null;
+    if (cleanupConfirmed && (confirmedSnapshot.machine_state.plan_fingerprint !== local.machine_state.plan_fingerprint ||
+        confirmedSnapshot.machine_state.cleanup_state !== "confirmed")) {
       throw new Error("TRAINING_RESULT_PERSIST_FAILED");
     }
     // Provider responses are untrusted and may contain checkpoint URLs,
     // artifact references, metrics, or logs before resource cleanup is known.
     // Do not expose any provider payload until cleanup has been confirmed and
     // the bounded result has been durably persisted.
-    const publicProviderState = cleanupConfirmed ? persistedResult
+    const publicProviderState = cleanupConfirmed ? confirmedSnapshot.machine_state
       : cleanupUnconfirmed ? {
         state: "cleanup_pending",
         execution_state: providerState,
@@ -121,8 +147,11 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         state: "uncertain",
         provider_resource_created: "unknown",
         cleanup_state: "unknown",
-      }
-      : remote;
+      } : {
+        state,
+        cleanup_state: remote?.cleanup_state || remote?.cleanup || "unknown",
+        ...(typeof remote?.failure_code === "string" ? { failure_code: remote.failure_code } : {}),
+      };
     return { ...local, human_summary: adapterOutcomeUnknown
         ? "Modalの実行結果を確定できないため、provider resource・cleanup状態は不明です。二重実行を避けて同じrunの照合を続けます。"
         : cleanupUnconfirmed
@@ -133,7 +162,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
           cleanup_state: remote?.cleanup_state || remote?.cleanup || "unknown" } : {}),
         ...(adapterOutcomeUnknown ? { provider_resource_created: "unknown", cleanup_state: "unknown" } : {}),
         ...(cleanupConfirmed ? { cleanup_state: "confirmed" } : {}) },
-      next_allowed_actions: nextActions,
+      next_allowed_actions: cleanupConfirmed ? confirmedSnapshot.next_allowed_actions : nextActions,
       ...(adapterOutcomeUnknown ? { blocking_reason: "SUBMISSION_OUTCOME_UNCONFIRMED" }
         : cleanupUnconfirmed ? { blocking_reason: "CLEANUP_UNCONFIRMED" } : {}) };
   }

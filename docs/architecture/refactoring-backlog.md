@@ -52,6 +52,14 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A273 — Keep owner-training reconciliation monotonic and result-safe (complete):**
+  prevent concurrent provider polls from moving execution or cleanup evidence
+  backward, preserve stronger cleanup evidence when a terminal result arrives,
+  return the latest owner-bound D1 state after a stale poll loses the write, and
+  withhold checkpoint, artifact, metrics, and logs until terminal cleanup is
+  durably confirmed. This closes a bounded owner-training poll path; A3 remains
+  open for cross-provider journal loss, response loss, and durable recovery.
+
 - **A272 — Correct the candidate Worker graph measurement (complete):**
   rerun the graph guard against exact base and candidate commits, correct the
   candidate from 97 to 98 modules, and account for Colab modules removed and

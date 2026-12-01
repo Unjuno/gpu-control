@@ -1,3 +1,24 @@
+# 2026-12-01 — A273: make owner-training status reconciliation monotonic
+
+Addressed three state-boundary failures in the owner-selected training poll:
+nonterminal provider payloads no longer expose checkpoint, artifact, metrics,
+or log fields before terminal cleanup is durably confirmed; concurrent polls
+cannot regress the persisted execution stage or cleanup evidence; and a stale
+poll that loses its compare-and-set returns the latest D1 projection when that
+projection has advanced or already reached a terminal state. Terminal results
+also preserve stronger prior cleanup evidence and reject conflicting terminal
+execution states. Added regression coverage for cleanup-pending recovery,
+conflicting concurrent terminal results, private-field suppression, and both
+stale nonterminal and terminal polls.
+
+Validation: focused owner-training lifecycle tests pass (13); full Sites suite
+passes (273); Worker graph remains acyclic at 98 reachable modules; D1 forward
+migration tests pass; build copies all 98 modules; generated provider-plan and
+artifact validation pass; `git diff --check` passes. No provider calls,
+experiments, credentials, budgets, admission settings, migrations, or deployed
+resources changed. A3 remains open for cross-provider durable journal and
+unattended recovery gaps.
+
 # 2026-12-01 — A272: correct the candidate Worker graph measurement
 
 Re-ran `check-worker-architecture.mjs` in detached worktrees for PR #72 base
