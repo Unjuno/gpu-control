@@ -1,3 +1,16 @@
+# 2026-12-01 — A269: align current status with PR #81 exact head
+
+Updated the current release snapshot to identify PR #81's exact head
+`dba03606f1557191a1c47951e6a3bdb586f8d706`, distinguish its A267 product-code
+head from A268 documentation, and record all nine completed CI checks. The
+historical production/tool-contract observations remain labelled as the last
+recorded state and are not presented as live re-verification. This corrects the
+stale `CI pending` entry without implying deployment or acceptance.
+
+Validation: PR check diagnostics report nine successful checks on the exact
+head; `git diff --check` passes. No code, runtime setting, provider,
+credential, migration, deployment, or experiment state changed.
+
 # 2026-12-01 — A268: correct active architecture references to retired Colab
 
 The repository map claimed that an active Colab OAuth connection consumed the
@@ -14,9 +27,10 @@ Validation: manual cross-check against the current Worker import graph and
 retirement ADR 0142; stale imperative-guide phrase checks, changed-Markdown
 relative links, and `git diff --check` pass. Independent review confirmed the
 retirement record and superseded ADR headers have no active setup guidance;
-the review withdrew a false finding based on another revision. Exact-head CI is
-pending. No code, runtime setting, provider, credential, migration, deployment,
-or experiment state changed.
+the review withdrew a false finding based on another revision. The Sites suite
+passes (268); all nine exact-head checks pass at `dba03606` (Actions runs
+`46560892782`, `46560892619`, `46560892600`). No code, runtime setting,
+provider, credential, migration, deployment, or experiment state changed.
 
 # 2026-12-01 — A267: make legacy Colab result visibility consistent
 

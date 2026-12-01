@@ -5,9 +5,10 @@
 ### Colab retirement and owner-training lifecycle candidate — 2026-12-01
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
-  `codex/colab-retirement-four-provider`; the latest product-code revision
-  included in this status snapshot is
-  `651f63f7c555717febb2256ec1c50ce6aa8dcf2a`. It is stacked on PR #72's exact
+  `codex/colab-retirement-four-provider`; current PR head is
+  `dba03606f1557191a1c47951e6a3bdb586f8d706` (A268 documentation and ADR
+  status follow-up). Latest product-code batch is A267 at
+  `7abcb7bc491da4cdbde1cf977381df59a5ab6865`. It is stacked on PR #72's exact
   open head `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through base branch
   `codex/training-cleanup-reconcile`. Neither PR is merged or deployed. PR #72
   targets `codex/gpu-control-refactor-stack-07`.
@@ -140,7 +141,12 @@
   not invite OAuth or route reactivation. Current provider paths remain Modal,
   Kaggle, Hugging Face Hub/ZeroGPU, and RunPod. Independent review found no
   remaining active setup guidance in the source-spec/index/map or old ADR
-  labels. Exact-head CI is pending.
+  labels. Independent follow-up review found no remaining active setup
+  guidance. Exact-head CI passes all nine checks at `dba03606`
+  (Actions runs `46560892782`, `46560892619`, `46560892600`). The Sites suite
+  remains at 268 passed; changed architecture/status Markdown relative links,
+  and `git diff --check` pass. A268 is complete in source; PR #81 remains
+  Draft, unmerged, and undeployed.
 - **Independent Security Review:** not completed. The Codex Security diff-scan
   launcher rejected the exact commit-range scan on both the linked worktree and
   a clean local clone with `Review changes requires a non-bare Git worktree

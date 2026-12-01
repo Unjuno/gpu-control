@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A269 — Keep the current release snapshot aligned with the exact PR head (complete):**
+  update the source/release status and A268 progress ledger after the latest
+  documentation commit and exact-head CI, while keeping earlier source and
+  production observations explicitly historical. This prevents the top-level
+  status from saying CI is pending after it has passed. No release boundary or
+  live provider state changed.
+
 - **A262 — Give owner-training status and list one persisted-state projection (complete):**
   route both reads through one pure projection of provider results, observations,
   and cleanup evidence. Keep status-specific readiness and list-specific
