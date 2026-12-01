@@ -1,3 +1,16 @@
+# 2026-12-01 — A336: use the Azure Ubuntu mirror for the canary image
+
+The exact-head PR image build showed that HTTPS alone did not fix package
+index retrieval from the Canonical archive endpoints on the GitHub runner.
+Switched both Ubuntu archive entries to the Azure archive mirror while keeping
+the pinned CUDA base, package set, workload, and main-only publication boundary
+unchanged. A full local linux/amd64 Docker build succeeded; the built image
+starts with Python 3.10 and imports the pinned RunPod SDK. `docker buildx
+build --check` and `git diff --check` pass. This validates packaging only, not
+RunPod GPU execution or image publication. No provider was contacted and no
+image was pushed. The exact-head GitHub retry for the previous commit remains
+in progress; the new revision still needs its own PR checks.
+
 # 2026-12-01 — A335: use HTTPS for Ubuntu package mirrors in the canary image
 
 The exact-head PR build failed while installing the RunPod canary image's
