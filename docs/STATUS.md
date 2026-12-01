@@ -73,8 +73,11 @@
   artifact writer, renames the legacy reader to
   `readVerifiedColabHistoryArtifactChunk`, and tests rejection of active
   artifact keys before R2 access. Its focused artifact tests pass 7/7 and the
-  full Sites suite passes 281/281; exact-head CI is pending. The Worker
-  graph is acyclic and reachable at 98 modules / 345 edges; build copies all
+  full Sites suite passes 281/281. All nine exact-head checks pass on
+  documentation descendant `203db66bd89d1348f59b6adec50c4311b69873ca`, which
+  contains this product-code candidate (Actions runs `46575426558`,
+  `46575426572`, `46575426622`). The Worker graph is acyclic and reachable at
+  98 modules / 345 edges; build copies all
   98 modules; provider-plan and artifact validation, D1 forward-migration
   checks, and `git diff --check` pass. A277 uses an owner-bound bounded D1
   compare-and-set loop so stale delegated-provider responses cannot regress
