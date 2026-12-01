@@ -6,7 +6,8 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `5afd7f88248d566ec082521fefc6232a0eb4f055` (A282 retired-result terminal-state gate; A281 terminal-cleanup result/artifact gate; A280 Colab history
+  `0329b8e94722532ae04f143e471ae907faff5e80` (A3 adapter error-boundary
+  classification; A282 retired-result terminal-state gate; A281 terminal-cleanup result/artifact gate; A280 Colab history
   artifact boundary; A279 cleanup-evidence
   monotonicity; A278 shared lifecycle state contract; A277 monotonic delegated
   provider observations; A276 definite Modal rejection reservation release;
@@ -65,7 +66,7 @@
   This source change does not resolve or recheck the production discrepancy;
   deployed state remains as last observed above until a later release and
   owner-scoped live read.
-- **Latest validation:** at source head `5afd7f88248d566ec082521fefc6232a0eb4f055`,
+- **A282 validation snapshot:** at source head `5afd7f88248d566ec082521fefc6232a0eb4f055`,
   all 285 Sites tests pass, including the A282 running-state regression;
   Worker architecture/generation guards, build, D1 forward-migration checks,
   and `git diff --check` pass. All nine exact-head CI jobs also pass at this
@@ -106,14 +107,22 @@
   revision-pinned adapter endpoints; Kaggle remains explicitly status-only.
   The Codex Security diff-scan launcher rejected the exact range with
   `Review changes requires a non-bare Git worktree with a resolvable HEAD`.
-  An independent read-only review of the exact PR #81 diff found no concrete
-  security findings in its examined scope; this is not a whole-product security
-  certification. A managed Standard scan is active on an unversioned snapshot
-  of candidate HEAD `305b1620060d68d244d989e82c9d3ace8c7fd2db`, but it is broader
-  than the PR diff and has not produced a completed report. Daybreak access is
-  not granted, so protected scan output may not be displayable. No
+  The independent Codex Security diff scan could not start for this revision,
+  so no completed independent report covers it. A managed Standard scan is
+  active on an unversioned snapshot of earlier candidate HEAD
+  `305b1620060d68d244d989e82c9d3ace8c7fd2db`, but it is broader than the PR diff
+  and has not produced a completed report. Daybreak access is not granted, so
+  protected scan output may not be displayable. No
   provider execution, secret change, D1 migration application, deploy, or
   production configuration change was performed.
+- **Latest code validation:** revision `0329b8e94722532ae04f143e471ae907faff5e80`
+  scopes invalid-signature, malformed-envelope, and replay responses to signed
+  request verification; authenticated provider exceptions are classified as
+  provider operation or artifact retrieval failures. The focused adapter core,
+  packaging, and authentication suites pass (55 tests); MCP error mapping tests
+  pass (3); generated error bindings are current. All nine exact-head CI jobs
+  pass (Actions runs `46584148905`, `46584148931`, and `46584148993`). This is
+  source-only; no provider call or deployment occurred.
 - **Previous code-head verification:** code commit
   `8868a961b7106e4e7c793c1340da0bba799019a4` passes all nine exact-head
   checks: Python 3.11/3.12/3.13, Sites Worker and D1, Trusted reference
