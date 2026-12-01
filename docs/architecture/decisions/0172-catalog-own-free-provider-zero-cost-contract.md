@@ -1,6 +1,6 @@
 # ADR 0172: Put included-quota zero-cost contracts in the Provider Catalog
 
-**Status:** Accepted; source implemented  
+**Status:** Accepted; source implemented
 **Date:** 2026-12-01
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR 0173: Route custom repositories through the training tools
 
-**Status:** Accepted; source implemented  
+**Status:** Accepted; source implemented
 **Date:** 2026-12-01
 
 ## Context

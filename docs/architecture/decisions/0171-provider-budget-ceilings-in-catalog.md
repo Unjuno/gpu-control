@@ -1,6 +1,6 @@
 # ADR 0171: Give paid Sites budget ceilings one provider-catalog owner
 
-**Status:** Accepted; source implemented  
+**Status:** Accepted; source implemented
 **Date:** 2026-12-01
 
 ## Context

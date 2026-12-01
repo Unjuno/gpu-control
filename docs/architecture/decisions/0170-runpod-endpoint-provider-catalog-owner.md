@@ -1,6 +1,6 @@
 # ADR 0170: Make the fixed RunPod endpoint provider-catalog-owned
 
-**Status:** Accepted; source implemented  
+**Status:** Accepted; source implemented
 **Date:** 2026-12-01
 
 ## Context

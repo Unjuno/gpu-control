@@ -1,6 +1,6 @@
 # ADR 0174: Inventory Modal resource declaration owners
 
-**Status:** Accepted; source implemented  
+**Status:** Accepted; source implemented
 **Date:** 2026-12-01
 
 ## Context

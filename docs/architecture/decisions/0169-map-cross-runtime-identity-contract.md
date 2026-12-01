@@ -1,6 +1,6 @@
 # ADR 0169: Define MAP identities once across Worker and Modal
 
-**Status:** Accepted; source implemented  
+**Status:** Accepted; source implemented
 **Date:** 2026-12-01
 
 ## Context
