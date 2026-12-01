@@ -8,7 +8,7 @@ in [the status archive](archive/STATUS-history-through-2026-12-01.md).
 ## Current source candidate
 
 - **PR:** [#81 — Colab retirement and four-provider lifecycle work](https://github.com/Unjuno/gpu-control/pull/81), open Draft. It is stacked on [#72](https://github.com/Unjuno/gpu-control/pull/72), which is also open. The PR pages are the live authority for branch heads, review decisions, and checks.
-- **Snapshot:** PR #81 head `c0da4148468490042fcdc9251b383fc4e7203ac6`; its required checks passed when checked. PR #72 head `eac60eaa6bfbf0088a5a9392ece840a17afa8810`; its required checks passed when checked. Neither has an approving review recorded in the snapshot.
+- **Snapshot:** PR #81 head `c4b359bdba9b0869ac48e80170d07c28d145614b`; all 10 applicable exact-head checks passed (the guarded `publish-image` job was skipped). PR #72 head `eac60eaa6bfbf0088a5a9392ece840a17afa8810`; all 9 exact-head checks passed. GitHub currently records no review decision for either PR. PR #81 targets PR #72's head; PR #72 targets the existing `codex/gpu-control-refactor-stack-07` stack branch. Neither PR is merged.
 - **Product source:** latest product-code revision `355ea5b60ea1715f63663683883ca8c9a0c1a326`. PR #81 is source-only, unmerged, and not deployed.
 - **Activation:** `policies/repository-state.yaml` is `parked`; live paid compute and provider calls are disabled. This work made no provider, credential, budget, admission, deployment, or account changes.
 
@@ -29,7 +29,7 @@ available today.
 | ZeroGPU durable receipt migration | `SOURCE_ONLY`; migration `0048` is additive and has not been applied. | `UNKNOWN`; no current D1 schema/deployment check was made. |
 | Owner-selected training | `TESTED_OFFLINE` source path; repository policy keeps admission disabled while parked. | `DISABLED` by policy; current hosted GitHub App/profile state is `UNKNOWN`. |
 | Existing provider runs and cleanup | No current run is asserted successful by this snapshot. | `UNKNOWN`; this update did not query provider run status or cleanup. |
-| PR #81 broad independent security review | Not completed. | `BLOCKED` in this environment: Codex Security scan startup rejects the validated non-bare worktree before issuing a scan ID; no report exists. |
+| PR #81 broad independent security review | In progress: offline Standard review started on snapshot `c4b359bdba9b0869ac48e80170d07c28d145614b` at 2026-12-01 12:13 UTC. One of five trust surfaces has been reviewed; no final findings or report are available yet. | Source review and offline tests only; no deployed service, live provider, external resource, or account state was queried. The provenance/anti-spoofing contract for `oai-authenticated-user-id` remains an open question. |
 
 ## Product scope and evidence boundary
 
@@ -41,6 +41,7 @@ The last recorded production acceptance is dated 2026-11-23 in [the release matr
 
 - PR #81 required exact-head checks: passing at the recorded head; check links and any newer state are on [PR #81](https://github.com/Unjuno/gpu-control/pull/81).
 - PR #72 required checks: passing at the recorded head; check links and any newer state are on [PR #72](https://github.com/Unjuno/gpu-control/pull/72).
+- Local focused validation at PR #81 head: Modal delegation-authentication tests 14/14; Colab retirement/history and owner-connection tests 7/7; run lifecycle/read-model/artifact tests 24/24. These do not replace full CI or live acceptance.
 - Worker static-import graph at product source `355ea5b6`: 102 reachable modules, 375 static import edges, acyclic. This is a source measurement, not hosted evidence.
 - The broad independent security review of PR #81 and live four-provider acceptance remain incomplete. Offline tests and source review do not substitute for either.
 
