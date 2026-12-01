@@ -31,6 +31,8 @@ from .experiment_input_fields import (
     IDEMPOTENCY_KEY_MIN_LENGTH,
     IDEMPOTENCY_KEY_PATTERN,
     MAX_COST_USD_PATTERN,
+    WORKLOAD_ID_MAX_LENGTH,
+    WORKLOAD_ID_MIN_LENGTH,
 )
 from gpu_control.hex import (
     LOWERCASE_HEX_32_PATTERN,
@@ -56,7 +58,8 @@ class Principal:
 
 class Prepare(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    workload: str = Field(min_length=1, max_length=100)
+    workload: str = Field(min_length=WORKLOAD_ID_MIN_LENGTH,
+                          max_length=WORKLOAD_ID_MAX_LENGTH)
     parameters: dict[str, Any] = Field(default_factory=dict)
     runtime_seconds: int = Field(default=60, ge=1, le=3600)
     max_cost_usd: str = Field(default="0.10", pattern=MAX_COST_USD_PATTERN)

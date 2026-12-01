@@ -18,6 +18,8 @@ from .experiment_input_fields import (
     IDEMPOTENCY_KEY_MIN_LENGTH,
     IDEMPOTENCY_KEY_PATTERN,
     MAX_COST_USD_PATTERN,
+    WORKLOAD_ID_MAX_LENGTH,
+    WORKLOAD_ID_MIN_LENGTH,
 )
 
 
@@ -32,7 +34,8 @@ class EmptyInput(StrictInput):
 class PrepareInput(StrictInput):
     repository: str = Field(pattern=NAMESPACE_NAME_FIELD_PATTERN)
     commit: str = Field(pattern=LOWERCASE_HEX_40_PATTERN)
-    workload: str = Field(min_length=1, max_length=100)
+    workload: str = Field(min_length=WORKLOAD_ID_MIN_LENGTH,
+                          max_length=WORKLOAD_ID_MAX_LENGTH)
     parameters: dict = Field(default_factory=dict)
     runtime_seconds: int = Field(default=300, ge=1, le=3600)
     max_cost_usd: str = Field(default="0.00", pattern=MAX_COST_USD_PATTERN)
@@ -60,7 +63,8 @@ class SubmitInput(RunInput):
 class ListInput(StrictInput):
     limit: int = Field(default=20, ge=1, le=50)
     cursor: str | None = Field(default=None, max_length=512)
-    workload: str | None = Field(default=None, min_length=1, max_length=100)
+    workload: str | None = Field(default=None, min_length=WORKLOAD_ID_MIN_LENGTH,
+                                 max_length=WORKLOAD_ID_MAX_LENGTH)
     repository: str | None = Field(default=None, pattern=NAMESPACE_NAME_FIELD_PATTERN)
     state: GatewayRunState | None = None
     created_after: int | None = Field(default=None, ge=0)

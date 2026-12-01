@@ -17,6 +17,7 @@ from gpu_control.hex import (
 from gpu_control.namespace_name import NAMESPACE_NAME_FIELD_PATTERN
 from .provider_identity import GATEWAY_PROVIDER_ID_FIELD_PATTERN
 from .artifact_identity import ARTIFACT_ID_FIELD_PATTERN
+from .experiment_input_fields import WORKLOAD_ID_MAX_LENGTH, WORKLOAD_ID_MIN_LENGTH
 
 
 SHA40 = re.compile(LOWERCASE_HEX_40_PATTERN)
@@ -67,7 +68,8 @@ class PlanV2(StrictContract):
     schema_version: Literal[2]
     repository: str = Field(pattern=NAMESPACE_NAME_FIELD_PATTERN)
     source_sha: str = Field(pattern=LOWERCASE_HEX_40_PATTERN)
-    workload: str = Field(min_length=1, max_length=100)
+    workload: str = Field(min_length=WORKLOAD_ID_MIN_LENGTH,
+                          max_length=WORKLOAD_ID_MAX_LENGTH)
     workload_manifest_digest: str = Field(pattern=LOWERCASE_HEX_64_PATTERN)
     image_digest: str = Field(pattern=LOWERCASE_SHA256_PATTERN)
     parameters: dict
