@@ -13,6 +13,12 @@ from gpu_control.hex import (
 from gpu_control.namespace_name import NAMESPACE_NAME_FIELD_PATTERN
 from .artifact_identity import ARTIFACT_ID_FIELD_PATTERN
 from .run_state import GatewayRunState
+from .experiment_input_fields import (
+    IDEMPOTENCY_KEY_MAX_LENGTH,
+    IDEMPOTENCY_KEY_MIN_LENGTH,
+    IDEMPOTENCY_KEY_PATTERN,
+    MAX_COST_USD_PATTERN,
+)
 
 
 class StrictInput(BaseModel):
@@ -29,10 +35,12 @@ class PrepareInput(StrictInput):
     workload: str = Field(min_length=1, max_length=100)
     parameters: dict = Field(default_factory=dict)
     runtime_seconds: int = Field(default=300, ge=1, le=3600)
-    max_cost_usd: str = Field(default="0.00", pattern=r"^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,6})?$")
+    max_cost_usd: str = Field(default="0.00", pattern=MAX_COST_USD_PATTERN)
     resource_policy: Literal["free_first"] = "free_first"
     requires_gpu: bool | None = None
-    idempotency_key: str = Field(min_length=8, max_length=128, pattern=r"^[a-zA-Z0-9_.:-]+$")
+    idempotency_key: str = Field(min_length=IDEMPOTENCY_KEY_MIN_LENGTH,
+                                 max_length=IDEMPOTENCY_KEY_MAX_LENGTH,
+                                 pattern=IDEMPOTENCY_KEY_PATTERN)
 
 
 class RunInput(StrictInput):

@@ -26,6 +26,12 @@ from .admission import (evaluate_admission, load_local_cpu_policy,
                         matches_registered_local_workload)
 from .provider_selection import current_bound_candidate
 from .run_state import TERMINAL_RUN_STATES
+from .experiment_input_fields import (
+    IDEMPOTENCY_KEY_MAX_LENGTH,
+    IDEMPOTENCY_KEY_MIN_LENGTH,
+    IDEMPOTENCY_KEY_PATTERN,
+    MAX_COST_USD_PATTERN,
+)
 from gpu_control.hex import (
     LOWERCASE_HEX_32_PATTERN,
 )
@@ -53,8 +59,10 @@ class Prepare(BaseModel):
     workload: str = Field(min_length=1, max_length=100)
     parameters: dict[str, Any] = Field(default_factory=dict)
     runtime_seconds: int = Field(default=60, ge=1, le=3600)
-    max_cost_usd: str = Field(default="0.10", pattern=r"^(0|[1-9][0-9]{0,2})(\.[0-9]{1,6})?$")
-    idempotency_key: str = Field(min_length=8, max_length=128, pattern=r"^[a-zA-Z0-9_.:-]+$")
+    max_cost_usd: str = Field(default="0.10", pattern=MAX_COST_USD_PATTERN)
+    idempotency_key: str = Field(min_length=IDEMPOTENCY_KEY_MIN_LENGTH,
+                                 max_length=IDEMPOTENCY_KEY_MAX_LENGTH,
+                                 pattern=IDEMPOTENCY_KEY_PATTERN)
 
 
 class RunID(BaseModel):

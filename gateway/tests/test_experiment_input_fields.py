@@ -1,0 +1,66 @@
+import pytest
+from pydantic import ValidationError
+
+from gpu_gateway.experiment_api_contracts import PrepareInput
+from gpu_gateway.experiment_input_fields import (
+    IDEMPOTENCY_KEY_MAX_LENGTH,
+    IDEMPOTENCY_KEY_MIN_LENGTH,
+    IDEMPOTENCY_KEY_PATTERN,
+    MAX_COST_USD_PATTERN,
+)
+from gpu_gateway.service import Prepare
+
+
+@pytest.mark.parametrize("model", (Prepare, PrepareInput))
+def test_prepare_models_publish_the_shared_field_contracts(model) -> None:
+    fields = model.model_json_schema()["properties"]
+
+    assert fields["max_cost_usd"]["pattern"] == MAX_COST_USD_PATTERN
+    key_schema = fields["idempotency_key"]
+    assert key_schema["minLength"] == IDEMPOTENCY_KEY_MIN_LENGTH
+    assert key_schema["maxLength"] == IDEMPOTENCY_KEY_MAX_LENGTH
+    assert key_schema["pattern"] == IDEMPOTENCY_KEY_PATTERN
+
+
+@pytest.mark.parametrize("value", ("0", "0.000001", "1", "999.999999"))
+def test_both_prepare_models_accept_the_same_bounded_cost_strings(value) -> None:
+    Prepare(workload="demo", max_cost_usd=value, idempotency_key="valid-key")
+    PrepareInput(
+        repository="owner/repo", commit="a" * 40, workload="demo",
+        max_cost_usd=value, idempotency_key="valid-key",
+    )
+
+
+@pytest.mark.parametrize("value", ("00", "-1", "1000", "1.", "0.0000001", "NaN"))
+def test_both_prepare_models_reject_the_same_invalid_cost_strings(value) -> None:
+    for model, kwargs in (
+        (Prepare, {"workload": "demo", "idempotency_key": "valid-key"}),
+        (PrepareInput, {
+            "repository": "owner/repo", "commit": "a" * 40,
+            "workload": "demo", "idempotency_key": "valid-key",
+        }),
+    ):
+        with pytest.raises(ValidationError):
+            model(max_cost_usd=value, **kwargs)
+
+
+@pytest.mark.parametrize("value", ("12345678", "a" * 128, "with.dot:and-hyphen_1"))
+def test_both_prepare_models_accept_the_same_idempotency_keys(value) -> None:
+    Prepare(workload="demo", idempotency_key=value)
+    PrepareInput(
+        repository="owner/repo", commit="a" * 40, workload="demo",
+        idempotency_key=value,
+    )
+
+
+@pytest.mark.parametrize("value", ("short7!", "a" * 129, "key with space"))
+def test_both_prepare_models_reject_the_same_idempotency_keys(value) -> None:
+    for model, kwargs in (
+        (Prepare, {"workload": "demo", "max_cost_usd": "0.10"}),
+        (PrepareInput, {
+            "repository": "owner/repo", "commit": "a" * 40,
+            "workload": "demo", "max_cost_usd": "0.10",
+        }),
+    ):
+        with pytest.raises(ValidationError):
+            model(idempotency_key=value, **kwargs)
