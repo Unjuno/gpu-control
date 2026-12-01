@@ -14,7 +14,9 @@ suite passed (290/290), Worker graph remained acyclic with 100 reachable
 modules, build/artifact validation and D1 forward-migration checks passed, and
 Modal adapter tests passed (26/26). Independent review found and verified a
 fix for the case where legacy result JSON claimed cleanup confirmation without
-the independent database marker. Exact-head CI remains pending.
+the independent database marker. All nine exact-head checks passed on the
+A288 implementation commit `bede7a82` (Actions runs `46593442274`,
+`46593442314`, `46593442344`).
 
 # 2026-12-01 — A287: classify public run terminal states
 
