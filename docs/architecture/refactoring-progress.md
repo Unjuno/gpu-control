@@ -1,3 +1,20 @@
+# 2026-12-01 — A331: reuse the canonical Sites JSON codec for GitHub responses
+
+Changed GitHub OAuth/App response decoding and the authenticated GitHub
+source-reader response path to use the existing `json_codec.js` implementation
+for fatal UTF-8 and JSON syntax parsing. `githubJson()` now accepts caller-owned
+byte bounds and stable error codes, allowing token refresh to share the bounded
+reader without changing its public authorization error. Response-byte
+acquisition remains owned by `http_response_body.js`; GitHub source GET
+transport and origin/token policy remain owned by `github_api_read.js`.
+Separated these responsibilities in the architecture map and retained the
+existing ADR 0033/0184 boundaries.
+
+Validation: focused GitHub JSON/source/OAuth tests and full Sites tests pass;
+build, artifact validation, and `git diff --check` pass. No GitHub API,
+provider, credential, budget, admission, deployment, or experiment state was
+accessed or changed.
+
 # 2026-12-01 — A330: align configuration inventory status with existing guards
 
 Corrected the A11 inventory summary so it no longer lists already guarded

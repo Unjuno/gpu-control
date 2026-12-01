@@ -65,6 +65,10 @@ test("GitHub JSON parsing rejects oversized and malformed responses", async () =
     ...errors,
     fetchImpl: async () => new Response("not-json", { status: 200 }),
   }), { message: "JSON_INVALID" });
+  await assert.rejects(readGithubApiJson("https://api.github.com/repos/owner/model", {
+    ...errors,
+    fetchImpl: async () => new Response(new Uint8Array([0xff]), { status: 200 }),
+  }), { message: "JSON_INVALID" });
 });
 
 test("training source and manifest flows share the GitHub request boundary", async () => {

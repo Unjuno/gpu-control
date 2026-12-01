@@ -1,4 +1,5 @@
 import { readBoundedResponseBytes } from "./http_response_body.js";
+import { parseJsonBytes } from "./json_codec.js";
 
 const GITHUB_API_ORIGIN = "https://api.github.com";
 const GITHUB_API_VERSION = "2022-11-28";
@@ -49,7 +50,7 @@ export async function readGithubApiJson(url, {
     missingBodyCode: responseInvalidCode,
   });
   try {
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    return parseJsonBytes(bytes);
   } catch {
     throw new Error(invalidJsonCode);
   }
