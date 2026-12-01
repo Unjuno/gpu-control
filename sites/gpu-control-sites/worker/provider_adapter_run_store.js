@@ -121,7 +121,7 @@ function chooseProviderObservation(current, incoming, persistedState, incomingSt
   const currentCleanup = cleanupOrder(current);
   const incomingCleanup = cleanupOrder(incoming);
   if (incomingCleanup < currentCleanup) return mergeProviderHandle(current, current, incoming);
-  if (incomingCleanup > currentCleanup) return mergeProviderResult(current, incoming);
+  if (incomingCleanup > currentCleanup) return mergeProviderResult(current, incoming, true);
   return mergeProviderResult(current, incoming, true);
 }
 
@@ -141,7 +141,10 @@ function mergeProviderResult(current, incoming, preferCurrent = false) {
       ? { ...incoming, result: currentResult }
       : { ...incoming, machine_state: { ...incoming.machine_state, result: currentResult } };
   } else if (currentResult && incomingResult) {
-    const result = preferCurrent ? { ...incomingResult, ...currentResult } : { ...currentResult, ...incomingResult };
+    const result = preferCurrent
+      ? { ...incomingResult, ...currentResult,
+        ...(incomingResult.cleanup_state ? { cleanup_state: incomingResult.cleanup_state } : {}) }
+      : { ...currentResult, ...incomingResult };
     merged = incoming?.result || current?.result
       ? { ...incoming, result }
       : { ...incoming, machine_state: { ...incoming.machine_state, result } };

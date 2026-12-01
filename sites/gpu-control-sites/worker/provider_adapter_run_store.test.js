@@ -114,20 +114,25 @@ test("stale and conflicting delegated observations cannot regress terminal state
     assert.equal(staleQueue.machine_state.state, "running");
     assert.equal(staleQueue.machine_state.cleanup_state, "pending");
 
-    await save("succeeded", "pending", { result: { cleanup_state: "pending" } });
+    await save("succeeded", "pending", { result: { cleanup_state: "pending", loss: 0.2 } });
     const staleRunning = await save("running", "unknown");
     assert.equal(staleRunning.machine_state.state, "succeeded");
     assert.equal(staleRunning.machine_state.cleanup_state, "pending");
-    const cleaned = await save("succeeded", "confirmed", { result: { cleanup_state: "confirmed" } });
+    const cleaned = await save("succeeded", "confirmed", { result: { cleanup_state: "confirmed", loss: 0.99,
+      checkpoint_sha256: "d".repeat(64) } });
     assert.equal(cleaned.machine_state.state, "succeeded");
     assert.equal(cleaned.machine_state.cleanup_state, "confirmed");
+    assert.equal(cleaned.machine_state.result.loss, 0.2);
+    assert.equal(cleaned.machine_state.result.cleanup_state, "confirmed");
+    assert.equal(cleaned.machine_state.result.checkpoint_sha256, "d".repeat(64));
 
     const conflictingTerminal = await save("failed", "unknown");
     assert.equal(conflictingTerminal.machine_state.state, "succeeded");
     assert.equal(conflictingTerminal.machine_state.cleanup_state, "confirmed");
     await save("succeeded", "confirmed", { result: { metrics: { loss: 0.2 } } });
     const statusWithoutResult = await save("succeeded", "confirmed");
-    assert.deepEqual(statusWithoutResult.machine_state.result, { cleanup_state: "confirmed", metrics: { loss: 0.2 } });
+    assert.deepEqual(statusWithoutResult.machine_state.result, { cleanup_state: "confirmed", loss: 0.2,
+      metrics: { loss: 0.2 }, checkpoint_sha256: "d".repeat(64) });
     const stored = await readDelegatedPlan({ DB: db }, owner, runId);
     assert.equal(stored.provider_state, "succeeded");
     assert.equal(JSON.parse(stored.provider_response_json).machine_state.cleanup_state, "confirmed");
