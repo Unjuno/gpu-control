@@ -16,20 +16,20 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-02):** at PR #81 product-code source `5b56e8e6`,
-the reusable Python core graph contains 54 implementation modules
-and 215 explicit runtime import edges; the Gateway graph contains 69 modules
+**Runtime graph snapshot (2026-12-02):** at PR #81 product-code source `b540a45b`,
+the reusable Python core graph contains 55 implementation modules
+and 216 explicit runtime import edges; the Gateway graph contains 69 modules
 and 195 edges; and the Sites Worker graph at PR #72 base `eac60eaa` contains
-110 modules and 409 edges. At the same PR #81 product-code source `5b56e8e6`,
-the Colab-retirement Sites Worker has 103 reachable
-runtime modules and 380 static import edges, and is acyclic
+110 modules and 409 edges. At the same PR #81 product-code source `b540a45b`,
+the Colab-retirement Sites Worker has 104 reachable
+runtime modules and 384 static import edges, and is acyclic
 under the Worker graph guard. Relative to the PR #72 base, it removes 14
-Colab-specific runtime modules and adds seven runtime modules for historical
+Colab-specific runtime modules and adds eight runtime modules for historical
 Colab reads, the training-state projection, retired-provider compatibility,
 local run-output readiness, ZeroGPU completion receipts, the shared MAP
-training identity contract, and the GitHub source-read boundary, a net
-reduction of seven modules. All counts above were remeasured from the named
-source snapshots. All 103 candidate Worker modules are reachable
+training identity contract, the GitHub source-read boundary, and the generated
+namespace/name contract, a net reduction of six modules. All counts above were remeasured from the named
+source snapshots. All 104 candidate Worker modules are reachable
 from `worker/index.js`. The Gateway separates
 strict experiment input contracts and response construction from its
 owner-scoped experiment API read model (ADR 0110), dedicated MCP HTTP

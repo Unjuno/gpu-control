@@ -52,7 +52,7 @@ acceptance.
 
 ## Active architecture cleanup
 
-- **A362 — Give cross-runtime namespace/name identifiers one grammar authority (in progress):** define the shared broad identifier grammar once, generate Python core, Sites Worker, and Modal runtime matchers/schema pattern, and migrate same-semantics consumers. Keep stricter GitHub repository-name validation and path-component grammars separate. Generate the artifact-reference contract from the shared authority and add exact cross-runtime conformance. See ADR 0201 and the 2026-12-02 progress entry.
+- **A362 — Give cross-runtime namespace/name identifiers one grammar authority (complete, source):** define the shared broad identifier grammar once, generate Python core, Sites Worker, and Modal runtime matchers/schema pattern, and migrate same-semantics consumers. Keep stricter GitHub repository-name validation and path-component grammars separate. Generate the artifact-reference contract from the shared authority and add exact cross-runtime conformance. See ADR 0201 and the 2026-12-02 progress entry.
 
 - **A361 — Give Gateway settings validation explicit domain owners (complete, source):** keep `Settings.validate()` as the stable ordered entry point while grouping client-IP, endpoint/storage, limits, cryptographic keys, provider evidence, and provider execution checks into private methods. Preserve check and error order. Guard the composition and update existing ownership tests. See ADR 0200 and the 2026-12-02 progress entry.
 
