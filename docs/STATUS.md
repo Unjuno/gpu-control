@@ -6,7 +6,7 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `a72ca302bc19c99cb6eb44c5fd3d63b9c1d9feaa` (A281 terminal-cleanup result/artifact gate; A280 Colab history
+  `5afd7f88248d566ec082521fefc6232a0eb4f055` (A282 retired-result terminal-state gate; A281 terminal-cleanup result/artifact gate; A280 Colab history
   artifact boundary; A279 cleanup-evidence
   monotonicity; A278 shared lifecycle state contract; A277 monotonic delegated
   provider observations; A276 definite Modal rejection reservation release;
@@ -54,9 +54,10 @@
 - **Result/cleanup consistency:** the source candidate withholds active
   provider payloads, local and delegated results, list availability, and
   current or historical artifact reads until the same run is terminal and
-  cleanup is confirmed. Cleanup-pending states remain pollable on the same
-  run. ADR 0150 records this boundary; no existing run or artifact was
-  modified.
+  cleanup is confirmed. Historical Colab results additionally require a
+  persisted terminal provider state even when a saved nested payload exists.
+  Cleanup-pending states remain pollable on the same run. ADRs 0150 and 0151
+  record these boundaries; no existing run or artifact was modified.
 - **Training-state projection follow-up:** the current source candidate now
   derives provider state and cleanup state for `training_status` and
   `training_list` through the same pure projection. A local regression test
@@ -64,10 +65,12 @@
   This source change does not resolve or recheck the production discrepancy;
   deployed state remains as last observed above until a later release and
   owner-scoped live read.
-- **Latest validation:** the current source candidate passes all 285 Sites
-  tests, Worker architecture/generation guards, build, D1 forward-migration
-  checks, and the provider-adapter/Kaggle/Hugging Face offline contract suite.
-  All nine exact-head CI jobs pass on A281 source head
+- **Latest validation:** at source head `5afd7f88248d566ec082521fefc6232a0eb4f055`,
+  all 285 Sites tests pass, including the A282 running-state regression;
+  Worker architecture/generation guards, build, D1 forward-migration checks,
+  and `git diff --check` pass. All nine exact-head CI jobs also pass at this
+  revision (Actions runs `46580622081`, `46580622035`, `46580622303`). All
+  nine exact-head CI jobs passed on previous A281 source head
   `a72ca302bc19c99cb6eb44c5fd3d63b9c1d9feaa` (Actions runs `46577771977`,
   `46577771956`, `46577771873`). The previous candidate
   `8d6cccd161267859c0b66f98e44c9cfbbdb50602` removes the unreferenced Colab
