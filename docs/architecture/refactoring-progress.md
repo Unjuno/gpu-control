@@ -1,3 +1,22 @@
+# 2026-12-01 — A290: centralize training reconciliation order
+
+The stale-response recovery branch in `training_tools.js` contained its own
+rank map for dispatch/observation/cleanup/terminal progress. This was separate
+from the lifecycle contract already used by training persistence. Added an
+explicit `training_reconciliation_states`/`training_reconciliation_order`
+contract, generated Worker and Modal bindings, and changed conflict handling to
+use that order. `uncertain` remains deliberately incomparable; terminal states
+share the final rank. Existing concurrent terminal and conflicting-terminal
+tests still pass. No schema, provider, account, budget, or deployment changed.
+See ADR 0161.
+
+Generator freshness, Worker persistence tests and training lifecycle tests pass
+(20/20); Modal provider runtime tests pass (17/17). Full Sites tests pass
+(291/291), repository Python tests pass (736 passed, 1 skipped, 5 subtests),
+and the complete Modal adapter suite passes. Worker build, artifact validation,
+D1 forward-migration checks, and `git diff --check` pass. Independent review,
+commit, push, and exact-head CI are pending.
+
 # 2026-12-01 — A289: derive training readiness from Modal assessment
 
 A read-only capabilities response showed contradictory owner-training budget

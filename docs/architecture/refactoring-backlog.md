@@ -64,6 +64,8 @@ acceptance.
 
 - **A289 — Keep owner-training budget readiness on one assessment (complete at source):** derive `provider_budget_policy_ready` from the validated Modal budget assessment rather than only the shared envelope state, so an incomplete Modal row cannot be reported ready for that lane. See ADR 0160 and the progress ledger.
 
+- **A290 — Give concurrent owner-training reconciliation one ordering authority (complete at source):** move the stale-response comparison order out of `training_tools.js` into the generated lifecycle contract. Keep `uncertain` unordered, define terminal tie semantics, and verify Worker/Modal generated bindings. See ADR 0161 and the progress ledger.
+
 - **A283 — Give retired-provider compatibility one policy owner (complete at source):** centralize the retired Colab provider/workload identifiers, exact legacy tool names, and rejection predicates; route the MCP edge and internal guards through those predicates; make historical readers consume the same IDs; and add an architecture guard against duplicate runtime literals. Existing history remains read-only. See ADR 0154 and the progress ledger.
 
 - **A282 — Gate retired-provider results on terminal state (complete at source):**

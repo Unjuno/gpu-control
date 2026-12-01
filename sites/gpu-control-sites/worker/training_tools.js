@@ -6,7 +6,7 @@ import { ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { listTrainingSources, MAP_TRAINING_REPOSITORY, parseTrainingRepository, registerTrainingSource,
   resolvePublicDefaultBranchCommit, verifyGithubCommit } from "./training_source.js";
 import { inspectTrainingSource } from "./training_inspection.js";
-import { TRAINING_CLEANUP_ORDER, TRAINING_TERMINAL_STATES } from "./provider_lifecycle_contract.js";
+import { TRAINING_CLEANUP_ORDER, TRAINING_RECONCILIATION_ORDER, TRAINING_TERMINAL_STATES } from "./provider_lifecycle_contract.js";
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -107,12 +107,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         : true;
     if (!persisted && (cleanupConfirmed || cleanupUnconfirmed || ["staging", "running", "cancel_requested"].includes(state))) {
       const latest = await trainingPlanState(env, owner, args.run_id, false, isConfigured);
-      const stateOrder = { staging: 0, running: 1, cancel_requested: 2, cleanup_pending: 3,
-        cancelled: 4, succeeded: 4, failed: 4 };
       const latestState = latest.machine_state.state;
       const latestCleanup = latest.machine_state.cleanup_state || "unknown";
       const remoteCleanup = remote?.cleanup_state || remote?.cleanup || "unknown";
-      const latestIsAhead = stateOrder[latestState] > stateOrder[state] ||
+      const latestIsAhead = TRAINING_RECONCILIATION_ORDER[latestState] > TRAINING_RECONCILIATION_ORDER[state] ||
         (latestState === state && TRAINING_CLEANUP_ORDER[latestCleanup] > TRAINING_CLEANUP_ORDER[remoteCleanup]);
       const terminalAlreadyPersisted = TRAINING_TERMINAL_STATES.includes(latestState) ||
         (latestState === "cleanup_pending" && terminalProviderState);

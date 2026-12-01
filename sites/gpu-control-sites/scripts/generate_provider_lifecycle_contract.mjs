@@ -21,12 +21,24 @@ const publicStatesPartitioned = Array.isArray(contract.public_terminal_states) &
     contract.public_run_states.length &&
   contract.public_run_states.every((state) =>
     contract.public_terminal_states.includes(state) !== contract.public_nonterminal_states.includes(state));
+const trainingReconciliationOrderValid = Array.isArray(contract.training_reconciliation_states) &&
+  Array.isArray(contract.training_terminal_states) &&
+  validStates(contract.training_reconciliation_states) &&
+  validOrder(contract.training_reconciliation_states, contract.training_reconciliation_order) &&
+  contract.training_terminal_states.every((state) => contract.training_reconciliation_states.includes(state)) &&
+  contract.training_reconciliation_states.every((state, index, states) => {
+    const rank = contract.training_reconciliation_order[state];
+    const previousRank = index === 0 ? rank : contract.training_reconciliation_order[states[index - 1]];
+    return rank >= previousRank && (contract.training_terminal_states.includes(state)
+      ? rank === contract.training_reconciliation_order[states.at(-1)]
+      : rank < contract.training_reconciliation_order[states.at(-1)]);
+  });
 if (contract.schema_version !== 1 || !validStates(contract.public_run_states) ||
     !validStates(contract.public_terminal_states) || !validStates(contract.public_nonterminal_states) ||
     !validStates(contract.provider_observation_states) || !validStates(contract.public_cleanup_states) ||
     !validStates(contract.provider_terminal_states) || !validStates(contract.provider_nonterminal_states) ||
     !validStates(contract.training_terminal_states) || !validStates(contract.training_observation_states) ||
-    !validStates(contract.training_cleanup_states) ||
+    !validStates(contract.training_cleanup_states) || !trainingReconciliationOrderValid ||
     !contract.public_terminal_states.every((state) => contract.public_run_states.includes(state)) ||
     !contract.public_nonterminal_states.every((state) => contract.public_run_states.includes(state)) ||
     !contract.training_terminal_states.every((state) => contract.public_terminal_states.includes(state)) ||
@@ -54,10 +66,12 @@ const js = `// Generated from contracts/provider-lifecycle-states.json.\n` +
   `export const PUBLIC_CLEANUP_STATES = Object.freeze(${JSON.stringify(contract.public_cleanup_states)});\n` +
   `export const TRAINING_TERMINAL_STATES = Object.freeze(${JSON.stringify(contract.training_terminal_states)});\n` +
   `export const TRAINING_OBSERVATION_STATES = Object.freeze(${JSON.stringify(contract.training_observation_states)});\n` +
+  `export const TRAINING_RECONCILIATION_STATES = Object.freeze(${JSON.stringify(contract.training_reconciliation_states)});\n` +
   `export const TRAINING_CLEANUP_STATES = Object.freeze(${JSON.stringify(contract.training_cleanup_states)});\n` +
   `export const PROVIDER_STATE_ORDER = Object.freeze(${JSON.stringify(contract.provider_state_order)});\n` +
   `export const PROVIDER_CLEANUP_ORDER = Object.freeze(${JSON.stringify(contract.provider_cleanup_order)});\n` +
   `export const TRAINING_OBSERVATION_ORDER = Object.freeze(${JSON.stringify(contract.training_observation_order)});\n` +
+  `export const TRAINING_RECONCILIATION_ORDER = Object.freeze(${JSON.stringify(contract.training_reconciliation_order)});\n` +
   `export const TRAINING_CLEANUP_ORDER = Object.freeze(${JSON.stringify(contract.training_cleanup_order)});\n`;
 const py = `# Generated from contracts/provider-lifecycle-states.json.\n` +
   `PUBLIC_RUN_STATES = tuple(${JSON.stringify(contract.public_run_states)})\n` +
@@ -69,10 +83,12 @@ const py = `# Generated from contracts/provider-lifecycle-states.json.\n` +
   `PUBLIC_CLEANUP_STATES = tuple(${JSON.stringify(contract.public_cleanup_states)})\n` +
   `TRAINING_TERMINAL_STATES = tuple(${JSON.stringify(contract.training_terminal_states)})\n` +
   `TRAINING_OBSERVATION_STATES = tuple(${JSON.stringify(contract.training_observation_states)})\n` +
+  `TRAINING_RECONCILIATION_STATES = tuple(${JSON.stringify(contract.training_reconciliation_states)})\n` +
   `TRAINING_CLEANUP_STATES = tuple(${JSON.stringify(contract.training_cleanup_states)})\n` +
   `PROVIDER_STATE_ORDER = ${JSON.stringify(contract.provider_state_order)}\n` +
   `PROVIDER_CLEANUP_ORDER = ${JSON.stringify(contract.provider_cleanup_order)}\n` +
   `TRAINING_OBSERVATION_ORDER = ${JSON.stringify(contract.training_observation_order)}\n` +
+  `TRAINING_RECONCILIATION_ORDER = ${JSON.stringify(contract.training_reconciliation_order)}\n` +
   `TRAINING_CLEANUP_ORDER = ${JSON.stringify(contract.training_cleanup_order)}\n`;
 const outputs = [[`${root}/worker/provider_lifecycle_contract.js`, js],
   [`${root}/modal/provider_runtime/provider_lifecycle_contract.py`, py]];

@@ -18,6 +18,16 @@
   "public_cleanup_states": ["pending", "confirmed", "unknown", "unconfirmed", "not_required"],
   "training_terminal_states": ["succeeded", "failed", "cancelled"],
   "training_observation_states": ["staging", "running", "cancel_requested"],
+  "training_reconciliation_states": [
+    "dispatching",
+    "staging",
+    "running",
+    "cancel_requested",
+    "cleanup_pending",
+    "cancelled",
+    "succeeded",
+    "failed"
+  ],
   "training_cleanup_states": ["unknown", "pending", "confirmed"],
   "provider_state_order": {
     "prepared": 0,
@@ -37,6 +47,16 @@
     "not_required": 2
   },
   "training_observation_order": {"staging": 0, "running": 1, "cancel_requested": 2},
+  "training_reconciliation_order": {
+    "dispatching": 0,
+    "staging": 1,
+    "running": 2,
+    "cancel_requested": 3,
+    "cleanup_pending": 4,
+    "cancelled": 5,
+    "succeeded": 5,
+    "failed": 5
+  },
   "training_cleanup_order": {
     "unknown": 0,
     "pending": 1,

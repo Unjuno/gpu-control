@@ -118,6 +118,8 @@ conversations a reliable front end for external compute.
   preserve legacy terminal evidence without exposing unverified outputs.
 - [ADR 0160](decisions/0160-use-modal-assessment-for-training-readiness.md):
   derive owner-training budget readiness from the validated Modal assessment.
+- [ADR 0161](decisions/0161-centralize-training-reconciliation-order.md):
+  keep owner-training stale-response ordering in the generated lifecycle contract.
 - [MCP client connection](../../sites/gpu-control-sites/MCP_CLIENTS.md):
   source-level OAuth client requirements, owner link, scopes and release gate.
 - [Refactoring backlog](refactoring-backlog.md): ordered, evidence-linked
