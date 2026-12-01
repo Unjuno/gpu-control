@@ -11,6 +11,8 @@
     "uncertain"
   ],
   "provider_observation_states": ["running", "succeeded", "failed", "cancelled"],
+  "provider_terminal_states": ["succeeded", "failed", "cancelled"],
+  "provider_nonterminal_states": ["running"],
   "public_cleanup_states": ["pending", "confirmed", "unknown", "unconfirmed", "not_required"],
   "training_terminal_states": ["succeeded", "failed", "cancelled"],
   "training_observation_states": ["staging", "running", "cancel_requested"],

@@ -254,6 +254,42 @@ test("experiment_list filters before returning a bounded cursor page", async () 
   assert.deepEqual(value.page, { limit: 1, has_more: true, next_cursor: `20:${"8".repeat(32)}` });
 });
 
+test("experiment_status withholds stored outputs when cleanup is confirmed but run state is active", async () => {
+  const env = readModelEnvironment();
+  const runId = "6".repeat(32);
+  const privateMarker = "result-from-active-run";
+  const row = { id: runId, state: "running", created_at: 1, updated_at: 2,
+    result_json: JSON.stringify({ output: privateMarker }), failure_code: null,
+    cleanup_state: "confirmed", cancel_requested: 0, result_artifact_id: "artifact-1",
+    result_artifact_sha256: "a".repeat(64), result_artifact_size: 12, lease_id: null,
+    workload: WORKLOADS.kaggle_training.id, repository: WORKLOADS.kaggle_training.repository,
+    source_sha: WORKLOADS.kaggle_training.source_sha, image_digest: imageDigest,
+    parameters_json: "{}", fingerprint: "b".repeat(64), runtime_seconds: 10,
+    idempotency_key: "active-with-cleanup", provider: "kaggle", cleanup_receipt_json: null };
+  env.DB.prepare = () => ({ bind() { return { async first() { return row; } }; } });
+
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
+  const result = JSON.parse((await response.json()).result.content[0].text);
+  assert.equal(result.machine_state.state, "running");
+  assert.equal(result.machine_state.result, null);
+  assert.equal(result.machine_state.result_artifact, null);
+  assert.equal(JSON.stringify(result).includes(privateMarker), false);
+
+  row.state = "succeeded";
+  const completedResponse = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
+  const completed = JSON.parse((await completedResponse.json()).result.content[0].text);
+  assert.equal(completed.machine_state.result.output, privateMarker);
+  assert.equal(completed.machine_state.result_artifact.artifact_id, "artifact-1");
+
+  row.state = "failed";
+  const failedResponse = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
+  const failed = JSON.parse((await failedResponse.json()).result.content[0].text);
+  assert.equal(failed.machine_state.result.output, privateMarker,
+    "terminal failure diagnostics remain available after cleanup confirmation");
+  assert.equal(failed.machine_state.result_artifact, null,
+    "checkpoint artifacts remain restricted to successful runs");
+});
+
 test("local result and artifact metadata stay hidden until cleanup is confirmed", async () => {
   const env = readModelEnvironment();
   const runId = "5".repeat(32);

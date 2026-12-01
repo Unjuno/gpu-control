@@ -1,3 +1,25 @@
+# 2026-12-01 — A284: require terminal cleanup before exposing local outputs
+
+A focused regression reproduced an inconsistent D1 row (`state=running`,
+`cleanup_state=confirmed`) where `experiment_status` returned its saved result and
+artifact reference. The read path now shares terminal-cleanup policy with
+`experiment_list`; active provider observations cannot expose results, successful
+output/artifact availability requires `succeeded` plus confirmed cleanup, and
+confirmed terminal failure diagnostics remain available without exposing
+artifacts. An independent review found that deriving terminal states as
+"observations minus running" could make future nonterminal states fail open.
+The shared JSON now explicitly partitions terminal and nonterminal provider
+observations; its generator and Worker/Modal bindings reject unclassified
+states. Follow-up review found no further issue. The projection does not contact
+or mutate a provider.
+
+The focused suite passes 11/11, the complete Sites suite passes 288/288, and
+the Modal adapter suite passes 26/26. The Worker graph is acyclic with 100
+reachable modules; build, artifact/contract validation, D1 forward-migration
+validation, and `git diff --check` pass. Exact-head CI is pending. No provider call,
+experiment, credential, budget, admission, migration application, or deployment
+was performed. See ADR 0155.
+
 # 2026-12-01 — A283: centralize retired-provider compatibility policy
 
 The retired Colab provider/workload IDs and old tool names were duplicated

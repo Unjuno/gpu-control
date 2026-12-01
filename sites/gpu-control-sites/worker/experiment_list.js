@@ -3,6 +3,7 @@ import { GOOGLE_COLAB_WORKLOAD, validGoogleColabApprovedPlan, decodeLegacyGoogle
 import { providerAdapterConfigured } from "./provider_adapter_client.js";
 import { executionOrigin } from "./execution_origin.js";
 import { PUBLIC_CLEANUP_STATES } from "./provider_lifecycle_contract.js";
+import { successfulRunOutputAvailable } from "./run_output_policy.js";
 
 export async function listExperiments(env, owner, args) {
   const limit = args.limit || 20;
@@ -27,7 +28,7 @@ export async function listExperiments(env, owner, args) {
     workload: row.workload, repository: row.repository, source_sha: row.source_sha,
     provider: row.provider || executionOrigin({ ...row, id: row.run_id }),
     execution_origin: executionOrigin({ ...row, id: row.run_id }),
-    result_available: row.state === "succeeded" && row.cleanup_state === "confirmed" &&
+    result_available: successfulRunOutputAvailable(row) &&
       Boolean(row.result_json || row.result_artifact_id),
     cleanup_state: row.cleanup_state || "unknown" }));
   const now = Math.floor(Date.now() / 1000);

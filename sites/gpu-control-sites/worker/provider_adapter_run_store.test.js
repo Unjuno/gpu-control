@@ -6,6 +6,7 @@ import { createMigratedSitesDatabase } from "../test-support/migrated_sites_data
 import { readDelegatedPlan, persistProviderAdapterObservation, publicProviderAdapterResponse } from "./provider_adapter_run_store.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { PUBLIC_CLEANUP_STATES, PUBLIC_RUN_STATES, PROVIDER_CLEANUP_ORDER, PROVIDER_STATE_ORDER,
+  PROVIDER_NONTERMINAL_STATES, PROVIDER_TERMINAL_STATES,
   TRAINING_CLEANUP_ORDER, TRAINING_CLEANUP_STATES, TRAINING_OBSERVATION_ORDER, TRAINING_OBSERVATION_STATES,
   TRAINING_TERMINAL_STATES } from "./provider_lifecycle_contract.js";
 
@@ -66,6 +67,8 @@ test("provider observation identity and lifecycle states are bound before persis
   try {
     assert.deepEqual(PUBLIC_RUN_STATES, stateContract.public_run_states);
     assert.deepEqual(PUBLIC_CLEANUP_STATES, stateContract.public_cleanup_states);
+    assert.deepEqual(PROVIDER_TERMINAL_STATES, stateContract.provider_terminal_states);
+    assert.deepEqual(PROVIDER_NONTERMINAL_STATES, stateContract.provider_nonterminal_states);
     assert.deepEqual(PROVIDER_STATE_ORDER, stateContract.provider_state_order);
     assert.deepEqual(PROVIDER_CLEANUP_ORDER, stateContract.provider_cleanup_order);
     assert.deepEqual(TRAINING_TERMINAL_STATES, stateContract.training_terminal_states);

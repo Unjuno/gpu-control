@@ -33,6 +33,13 @@ const duplicateRetiredProviderPolicy = workerFiles.filter((file) => file !== ret
   retiredProviderLiterals.test(readFileSync(file, "utf8")));
 assert.deepEqual(duplicateRetiredProviderPolicy, [],
   "Retired Colab provider/workload/tool identifiers must be owned by retired_provider_policy.js");
+const runOutputPolicy = join(workerRoot, "run_output_policy.js");
+assert.match(readFileSync(join(workerRoot, "experiment_status.js"), "utf8"),
+  /runCleanupConfirmedAfterTerminal\(row\)[\s\S]*successfulRunOutputAvailable\(row\)/,
+  "Run status must gate saved provider results and successful artifacts on one lifecycle policy");
+assert.match(readFileSync(join(workerRoot, "experiment_list.js"), "utf8"), /successfulRunOutputAvailable\(row\)/,
+  "Run list result availability must use the run-output policy");
+assert.ok(workerFiles.includes(runOutputPolicy), "Run-output policy must be a reachable Worker runtime module");
 const oauthTokenProtocol = readFileSync(join(workerRoot, "mcp_oauth.js"), "utf8");
 assert.doesNotMatch(oauthTokenProtocol, /(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+mcp_oauth_(?:clients|registration_limits)\b/i,
   "MCP OAuth public client registration persistence must stay in mcp_oauth_client_registry.js");

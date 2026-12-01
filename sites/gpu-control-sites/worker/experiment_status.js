@@ -1,4 +1,5 @@
 import { executionOrigin } from "./execution_origin.js";
+import { runCleanupConfirmedAfterTerminal, successfulRunOutputAvailable } from "./run_output_policy.js";
 
 const RUN_STATUS_QUERY = `SELECT r.id, r.state, r.created_at, r.updated_at, r.result_json,
     r.failure_code, r.cleanup_state, r.cleanup_receipt_json, r.cancel_requested,
@@ -41,7 +42,9 @@ export async function readExperimentStatus(env, owner, name, args, providers) {
     next_allowed_actions: ["experiment_status"], blocking_reason: "CLEANUP_UNCONFIRMED",
   };
   const cleanupConfirmed = row.cleanup_state === "confirmed";
-  const result = cleanupConfirmed && row.result_json ? JSON.parse(row.result_json) : null;
+  const terminalCleanupConfirmed = runCleanupConfirmedAfterTerminal(row);
+  const successfulOutputAvailable = successfulRunOutputAvailable(row);
+  const result = terminalCleanupConfirmed && row.result_json ? JSON.parse(row.result_json) : null;
   if (result && typeof result.logs === "string") {
     result.logs_truncated = result.logs.length > 4096;
     result.logs = result.logs.slice(-4096);
@@ -52,7 +55,7 @@ export async function readExperimentStatus(env, owner, name, args, providers) {
     parameters: JSON.parse(row.parameters_json), result, failure_code: row.failure_code,
     cleanup_state: row.cleanup_state, cancellation_requested: row.cancel_requested === 1,
     ...(providerSyncSkipped ? { provider_sync_skipped: providerSyncSkipped } : {}),
-    result_artifact: cleanupConfirmed && row.result_artifact_id ? { artifact_id: row.result_artifact_id,
+    result_artifact: successfulOutputAvailable && row.result_artifact_id ? { artifact_id: row.result_artifact_id,
       sha256: row.result_artifact_sha256, size_bytes: row.result_artifact_size } : null };
   const active = ["queued", "running"].includes(row.state);
   const nextAllowed = active
