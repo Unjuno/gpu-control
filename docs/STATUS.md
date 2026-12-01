@@ -38,8 +38,14 @@
   agents to retain the exact run, retry status or reconcile, and never submit a
   replacement after `PROVIDER_STATE_UNAVAILABLE`. The focused tool-contract
   suite passes (6/6). All nine PR checks also passed on the docs-only descendant
-  `414884e07b39d88b8a31477cec0f5058ca10212d` (Actions runs `46601485682`,
-  `46601485673`, `46601485404`). No provider operation or deployment occurred.
+  `1bb0ce09895c686da6c17489bd738338b202859f` (Actions runs `46602937004`,
+  `46602936965`, `46602936980`). No provider operation or deployment occurred.
+- **A295 ZeroGPU durability proposal:** ADR 0166 recommends persisting bounded
+  completion receipts into the existing Sites/D1 ledger through a short-lived,
+  run-scoped callback capability. This would reuse current storage, keep
+  cleanup evidence independent, and preserve same-run/no-resubmit behavior
+  when delivery fails. It is not implemented; migration, threat-model review,
+  callback cost bounds, and coordinated adapter/Space deployment remain gates.
 - **Independent PR security review:** the Codex Security setup check accepted
   the exact base/head range and verified this worktree, but diff-scan startup
   failed before returning a scan ID with `Review changes requires a non-bare

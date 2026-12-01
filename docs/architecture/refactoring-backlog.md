@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A295 — Make ZeroGPU completion receipts durable (proposed):** ADR 0166 recommends a bounded, run-scoped callback from the pinned Space into the existing Sites/D1 run ledger, with a one-time capability, shared provider-result schema, and monotonic D1 write. This avoids introducing a separate storage provider while allowing results to survive a Space restart after the callback is persisted. The callback cannot prove cleanup; failure must leave the same run unresolved and must not resubmit it. Implementation requires a threat-model review, additive migration, concurrency/replay/owner-isolation tests, callback cost bounds, and coordinated adapter/Space deployment. No external account or storage setting is changed until those gates are reviewed.
+
 - **A294 — Guide agents through unresolved run status (complete at source):** when `experiment_status` returns `PROVIDER_STATE_UNAVAILABLE`, retain the existing run identity, retry status or reconcile, and never submit a replacement. A tool-contract test locks this recovery guidance. The underlying ZeroGPU receipt can still be unrecoverable after Space restart. See ADR 0165 and the progress ledger.
 
 - **A293 — Preserve typed ZeroGPU state errors in the submit journal (complete at source):** when a Space has lost an in-memory receipt during asynchronous submission, retain `provider_state_unavailable` in the durable Modal submit record while keeping the run uncertain. Status retry uses the same run and cannot trigger a second allocation. See ADR 0164 and the progress ledger.
