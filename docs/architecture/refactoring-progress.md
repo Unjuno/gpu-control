@@ -11018,3 +11018,19 @@ tests); MCP error mapping tests pass (3); generated HTTP error bindings are
 current and `git diff --check` passes. This is source-only; no adapter deploy,
 provider call, credential, budget, admission, or experiment state changed.
 See ADR 0153.
+
+# 2026-12-02 — A360: give comma-separated Gateway settings one normalizer
+
+Replaced five repeated comma-splitting comprehensions in `Settings.from_environment()`
+with `_comma_separated_values()`. It preserves the prior behavior exactly:
+trim entries, omit empty entries, and preserve order and duplicates. The fields
+retain their existing independent domain validation. A focused AST ownership
+test requires all five fields to use the shared helper and rejects another
+comma split in `config.py`.
+
+Validation: the focused Gateway configuration ownership suite and full Gateway
+suite pass with the CI runtime `PYTHONPATH`; `git diff --check` passes. Running
+the suite without that path fails collection for two existing provider-runtime
+imports (`workload_registry`), so the CI-compatible invocation is the recorded
+full-suite result. No provider, credential, budget, admission, deployment, or
+experiment state changed. See ADR 0199.

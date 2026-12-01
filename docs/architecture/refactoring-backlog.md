@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A360 — Give comma-separated Gateway settings one normalizer (complete, source):** route subject, Hugging Face repository/Space allowlists, trusted proxy CIDRs, and candidate-receipt signing key IDs through one pure trim/split/empty-filter function. Preserve order and duplicates; keep each field's domain validation separate. Add a source ownership regression. See ADR 0199 and the 2026-12-02 progress entry.
+
 - **A359 — Confine Gateway process-environment access to its entry point (complete, test):** strengthen the configuration ownership guard so it enumerates direct and imported `os.environ`/`getenv` access forms and requires every access in `config.py` to remain inside `Settings.from_env()`. Keep `Settings.from_environment(mapping)` independent of process-global state. See ADR 0198 and the 2026-12-02 progress entry.
 
 - **A358 — Separate Gateway settings parsing from process-global environment access (complete, source):** make `Settings.from_environment(mapping)` the parser owner and retain `Settings.from_env()` as the unchanged process entry point. Extend the configuration ownership guard to follow environment mapping aliases and require only the wrapper to read `os.environ`. Preserve parsing, validation, error, and secret-redaction behavior. See ADR 0197 and the 2026-12-02 progress entry.
