@@ -6,7 +6,7 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `1f9f096f` (A290 owner-training reconciliation order; A289 owner-training budget readiness; A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
+  `8e68041f` (A291 owner-training cancellation eligibility; A290 owner-training reconciliation order; A289 owner-training budget readiness; A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
   readiness; A3 adapter error-boundary
   classification; A282 retired-result terminal-state gate; A281 terminal-cleanup result/artifact gate; A280 Colab history
   artifact boundary; A279 cleanup-evidence
@@ -63,6 +63,14 @@
   nine exact-head CI checks passed on `1f9f096fd900e255a0f6acbe9d50918baff8db67`
   (Actions runs `46595921944`, `46595922031`, `46595921909`). No provider or
   account state was changed. PR remains Draft and undeployed.
+- **A291 cancellation eligibility:** `8e68041f` centralizes owner-training
+  cancellable states in the generated lifecycle contract. `staging` and
+  `running` allow status plus cancel; `cancel_requested` continues status
+  polling but no longer offers a duplicate cancel. Full Sites suite passes
+  292/292; Python suite passes 736 tests, 1 skipped and 5 subtests; Modal
+  adapter suite passes 193/193. Build, artifact validation, D1 migration and
+  generated-contract checks pass. Exact-head CI is pending. No provider,
+  account, budget, secret, migration, or deployment changed.
 - **A285 artifact-read follow-up:** source commit `ecc4b8ef` shares the same
   terminal-success-and-cleanup predicate with direct R2 chunk reads. Focused
   artifact tests pass 7/7 and the full Sites suite passes 289/289; build,
