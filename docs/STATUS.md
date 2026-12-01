@@ -6,7 +6,7 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `4ace914e` (A294 unresolved-run MCP guidance; A293 preserve typed ZeroGPU state error in submit journal; A292 preserve uncertain ZeroGPU receipt state; A291 owner-training cancellation eligibility; A290 owner-training reconciliation order; A289 owner-training budget readiness; A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
+  `02c74dda` (A297 ZeroGPU completion fixture and exact-head CI repair; A293 preserve typed ZeroGPU state error in submit journal; A292 preserve uncertain ZeroGPU receipt state; A291 owner-training cancellation eligibility; A290 owner-training reconciliation order; A289 owner-training budget readiness; A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
   readiness; A3 adapter error-boundary
   classification; A282 retired-result terminal-state gate; A281 terminal-cleanup result/artifact gate; A280 Colab history
   artifact boundary; A279 cleanup-evidence
@@ -40,21 +40,25 @@
   suite passes (6/6). All nine PR checks also passed on the docs-only descendant
   `1bb0ce09895c686da6c17489bd738338b202859f` (Actions runs `46602937004`,
   `46602936965`, `46602936980`). No provider operation or deployment occurred.
-- **A295 ZeroGPU durability proposal:** ADR 0166 now places the receipt callback
-  in a CPU follow-up handler after the decorated ZeroGPU evaluation function
-  returns, matching Hugging Face's documented allocation lifetime. The
-  callback would persist a bounded receipt into the existing Sites/D1 ledger
-  through a short-lived run-scoped capability. A crash between GPU release and
-  durable callback acceptance still leaves the run unresolved; the callback
-  cannot assert cleanup. This is not implemented; migration, threat-model
-  review, callback cost bounds, and coordinated adapter/Space deployment remain
-  gates.
-- **Independent PR security review:** the Codex Security setup check accepted
-  the exact base/head range and verified this worktree, but diff-scan startup
-  failed before returning a scan ID with `Review changes requires a non-bare
-  Git worktree with a resolvable HEAD`. No independent report covers this PR
-  head. Daybreak access is not granted; this is advisory and does not authorize
-  or prevent source review.
+- **A296 ZeroGPU completion durability:** completion receipts are written once
+  to the existing `gateway_delegated_plans` D1 row using a bounded run-bound
+  capability; the trusted Modal adapter sends the receipt after the Space call
+  returns, and the existing Python adapter remains the result normalizer.
+  Independent review found and verified fixes for redirect forwarding and
+  invalid-token D1 read amplification. The 2026-12-01 exact-head runs for
+  `02c74ddad76cfe79bf99afc4c38ce746913df31e` all succeeded: CI
+  `46610543892`, provider/Gateway contracts `46610544052`, and Project
+  bridge `46610543914`. A backend test fixture was updated after its first
+  exact-head run exposed a missing completion capability. The local full Modal
+  suite remains unavailable because the environment lacks `modal`; focused
+  Modal/ZeroGPU tests passed 33/33. Source only: D1 migration is unapplied and
+  neither the private Space nor Sites adapter has been deployed. A crash before
+  callback persistence still leaves the run unresolved.
+- **Security review:** the scoped independent review covered the A296 receipt
+  callback and its redirect/replay boundaries; both findings were fixed and
+  follow-up found no additional issues. A separate broad Codex Security diff
+  scan was attempted for the PR stack but did not start because its worker
+  rejected the worktree context; it produced no broad-stack scan report.
 - **Live ChatGPT MCP refresh (2026-12-01, read-only):** the connected tool
   catalog still exposes Colab connection/capability tools and accepts
   `google_colab` in provider/prepare schemas. Live capabilities report Colab

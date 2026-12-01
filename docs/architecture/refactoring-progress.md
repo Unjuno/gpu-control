@@ -1,3 +1,18 @@
+# 2026-12-01 — A297: align ZeroGPU regression fixture and exact-head CI
+
+The first exact-head CI run for A296 exposed one existing Gateway ZeroGPU
+backend fixture that omitted the newly required completion capability. Updated
+the fixture with a deterministic run-bound request ID, test capability, and
+bounded expiry; no runtime behavior changed. CI then passed for the exact head
+`02c74ddad76cfe79bf99afc4c38ce746913df31e`: CI run `46610543892`,
+provider/Gateway contracts run `46610544052`, and Project bridge run
+`46610543914`. The changed Gateway-owned provider runtime test passed in the
+provider/Gateway workflow. Local direct Gateway test collection remains
+unavailable because this checkout lacks PyJWT; no dependency was installed.
+No provider calls, experiments, credentials, budgets, admissions, production
+migration, or deployment changed. PR #81 remains Draft, unmerged, and
+undeployed.
+
 # 2026-12-01 — A296: persist ZeroGPU completion on the existing run ledger
 
 Implemented the A295 durability proposal without adding another run table or
