@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A233 — Keep the project status checkpoint current:** the source-level
+  stack table lagged PR #82 by four architecture batches and an obsolete head
+  SHA. Refresh the authoritative topology and exact-head validation snapshot
+  from GitHub, while preserving the fact that PR #81 and PR #82 are parallel
+  and neither is deployed. See ADR 0116 and the progress ledger.
+
 - **A232 — Give MAP storage resource names one configuration owner:** the MAP
   corpus Volume name was still literal in `map_training_app.py`, while the
   checkpoint Volume name already belonged to `map_training_configuration.py`.

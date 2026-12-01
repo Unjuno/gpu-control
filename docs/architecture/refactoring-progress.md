@@ -1,3 +1,15 @@
+# 2026-12-01 — A233: refresh the current PR status checkpoint
+
+Queried GitHub for PRs #81 and #82 and updated `docs/STATUS.md` with their
+current open/Draft state, bases, head SHAs, and exact-head checks. PR #81's
+Colab retirement candidate remains stacked on #72; PR #82's A226–A232
+architecture work remains parallel on stack-07. Neither is merged or
+deployed, and CI does not establish live provider account state. See ADR 0116.
+
+Validation: PR #81 and #82 each have nine passing checks on their recorded
+head revisions; `git diff --check` passes. This docs-only update requires fresh
+exact-head checks after push.
+
 # 2026-12-01 — A232: give MAP storage names one configuration owner
 
 Moved the MAP corpus Volume name into `map_training_configuration.py`, beside

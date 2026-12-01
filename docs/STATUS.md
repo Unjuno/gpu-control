@@ -10,19 +10,32 @@ every current candidate; the open changes form parallel stacks:
 | #74–#80 | `codex/gpu-control-refactor-stack-01` → `main`, then sequentially through stack-07 | Open, Draft, mergeable | Eight-PR architecture refactor stack; #80 is the current stack tip. |
 | #72 | `codex/training-cleanup-reconcile` → `codex/gpu-control-refactor-stack-07` | Open, not Draft, mergeable | Cleanup/reconciliation work and subsequent A225 Sites architecture batches. It is not based directly on `main`. |
 | #81 | `codex/colab-retirement-four-provider` → `codex/training-cleanup-reconcile` | Open, Draft, mergeable | Colab retirement/four-provider cleanup candidate; inherits #72 but not PR #82. Exact-head checks passed at `87a84a5964fc1b4505755619623cb9e84ace2fd9`. |
-| #82 | `codex/architecture-entropy-a226` → `codex/gpu-control-refactor-stack-07` | Open, Draft, mergeable | A226–A228 architecture/test organization batches. This is parallel to #72 and does not include #72 or #81. Head at this GitHub snapshot: `103f8be50353ffa6dbacb3d5137967e471f1b18c`; exact-head CI, Gateway and Project bridge checks passed at that revision. |
+| #82 | `codex/architecture-entropy-a226` → `codex/gpu-control-refactor-stack-07` | Open, Draft, mergeable | A226–A232 architecture/configuration ownership batches. This is parallel to #72 and does not include #72 or #81. Head `b89ab8687ba00e1ac298dbc75d3a4f104524d96b`; all nine exact-head checks passed. |
 
 These PRs are source candidates only. None of the above facts establishes a
 merge, production deployment, updated ChatGPT Sites tool schema, or current
 provider-account readiness. PR #81's Colab/provider changes and PR #82's
 architecture batches must be integrated deliberately; their current branch
 bases do not include one another. No merge or deployment was performed in
-this update. The topology row records the SHA observed before this
-documentation-only status correction; refresh it before a later release
-decision.
+this update. The topology was refreshed from GitHub after A232; refresh it
+again before a later release decision.
 
 ## Source-batch evidence — 2026-12-01
 
+- PR #82 remains open, Draft, and mergeable at A232 head
+  `b89ab8687ba00e1ac298dbc75d3a4f104524d96b`. A226–A228 reorganize contract
+  tests; A229 records stack topology; A230 guards computed Modal environment
+  reads; A231 checks Modal provider-adapter resource declarations; A232 gives
+  MAP Volume names one configuration owner. The full Python suite passes
+  (730 passed, 1 skipped, 5 subtests); the MAP/provider configuration set
+  passes (75), and all nine exact-head checks pass. PR #82 remains based on
+  stack-07 and does not contain PR #72 or the Colab-retirement PR #81. See the
+  [architecture progress ledger](architecture/refactoring-progress.md).
+- PR #81 remains open and Draft at
+  `87a84a5964fc1b4505755619623cb9e84ace2fd9`; all nine exact-head checks pass.
+  It is stacked on PR #72 and contains the Colab route retirement/four-provider
+  cleanup candidate. It is not merged or deployed, and provider account or
+  runtime state is not established by source or CI.
 - PR #72 is open at A225 source commit
   `3090049db12572c325472b78889b324a962a42ae`. It moves dynamic OAuth client
   registration, registration limits, client/redirect validation, and OAuth
