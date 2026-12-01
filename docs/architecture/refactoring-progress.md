@@ -1,3 +1,16 @@
+# 2026-12-01 — A316: validate the ChatGPT Sites hosting manifest
+
+`validate-artifact.mjs` now requires the exact supported hosting metadata
+shape: a ChatGPT Sites project identifier, D1 alias `DB`, R2 alias `BUCKET`,
+and the MCP capability. It still verifies the built artifact contains the
+source manifest byte-for-byte. The configuration inventory now treats
+`.openai/hosting.json` as the source authority and records hosted D1/R2 IDs,
+secret values, environment revisions, and deployment as external state. This
+Sites product path has no Wrangler config.
+
+Validation: `npm run build` and `npm run validate` pass. No hosted platform
+state or secret was read or changed. See ADR 0179.
+
 # 2026-12-01 — A315: separate CI source inventory from deployment-state work
 
 Updated the remaining A11 checklist after A313: checked-in Actions environment

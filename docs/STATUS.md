@@ -143,6 +143,11 @@
   checkout token through local Git configuration. A regression test covers both
   PR-build and manual-publish jobs. No image publication or hosted permission
   change occurred. See ADR 0178.
+- **A316 ChatGPT Sites manifest contract:** artifact validation now checks the
+  exact `.openai/hosting.json` schema, Sites project identifier, canonical D1
+  and R2 aliases, and MCP capability, in addition to byte-for-byte packaging.
+  Local Site build and artifact validation pass. Hosted D1/R2 resource IDs and
+  environment revisions remain unverified. See ADR 0179.
 - **Security review:** the scoped independent review covered the A296 receipt
   callback and its redirect/replay boundaries; both findings were fixed and
   follow-up found no additional issues. A separate broad Codex Security diff

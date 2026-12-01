@@ -237,7 +237,7 @@ read.
 | Modal GPU canary | `gpu-control-modal-gpu-canary/run_canary` | `workload_registry.py` owns the registered provider resource ID; `modal_gpu_backend.py` derives its function lookup from it. A source contract verifies the ID against the function declared in `gpu_canary.py`, whose isolated deployment image does not import the control-plane registry. | Whether the named app or function is currently deployed in Modal. |
 | Modal MAP app | App `gpu-control-map-training`; functions `train_map`, `read_map_checkpoint`; volumes `gpu-control-map-corpus`, `gpu-control-map-checkpoints` | `contracts/map-training-identity.json` is the canonical identity source; generated `map_training_identity.py` bindings provide the names, and `map_training_configuration.py` re-exports them to app/backend consumers. The corpus Volume remains app-local. | Whether the named app, functions or volumes exist in Modal, or whether the volumes contain data. |
 | GitHub Actions image publishing | Workflow-scoped `GITHUB_TOKEN` | `publish-map-training.yml` and `publish-runpod-canary.yml` use the generated token to authenticate to GHCR only in main-branch image-publish jobs; the pull-request RunPod job builds without publishing. RunPod canary checkout does not persist credentials into local Git configuration. | Repository/org policy and actual token grants at run time. |
-| ChatGPT Sites deployment | Platform bindings `DB`, `BUCKET` | The Site README and Worker use D1/R2 binding names, but this checkout has no Wrangler deployment manifest declaring them. | Hosted binding IDs, secret values, environment revisions, or deployment state. |
+| ChatGPT Sites deployment | `.openai/hosting.json` owns the Sites `project_id`, D1 alias `DB`, R2 alias `BUCKET`, and MCP capability. `scripts/validate-artifact.mjs` checks the manifest's exact minimal schema and that the built artifact copies it byte-for-byte. | Hosted D1/R2 resource IDs, secret values, environment revisions, and deployment state. The repository has no Wrangler config; it is not the Sites deployment authority. |
 
 ### GitHub Actions workflow inputs and environment
 
@@ -353,11 +353,13 @@ decision is historical and superseded by
   omitted, it uses the generated bundled default. Per-run `GPU_CONTROL_*`
   values remain a separate workload input class, not hosted deployment
   settings.
-- **Deployment manifests and hosted resources:** inventory Wrangler bindings
-  and Modal Secret declarations in a separate stage. Checked-in CI-only
-  workflow values and scopes are source-inventoried under A313; hosted GitHub
-  settings, effective token grants, Wrangler binding IDs, and Secret values
-  remain external state and must not be inferred from test fixtures or names.
+- **Deployment manifests and hosted resources:** `.openai/hosting.json` now
+  owns and validates the Sites project/binding aliases and MCP capability.
+  Modal Secret names and attachments are source-inventoried in code. Checked-in
+  CI-only workflow values and scopes are source-inventoried under A313.
+  Hosted D1/R2 resource IDs, Sites environment revisions, GitHub effective
+  token grants, and Modal Secret values/resources remain external state; no
+  Wrangler config is part of the supported Sites path.
 
 The unused legacy `gateway/.env.example` mixed the API-only PostgreSQL/OIDC
 configuration with worker provider switches and workload settings. No current
@@ -365,7 +367,8 @@ Compose file, deployment unit, or operator runbook consumed it; the supported
 legacy Gateway examples are the process-specific files under `gateway/deploy/`.
 The duplicate was removed, and `gateway/tests/test_deploy_units.py` rejects its
 reintroduction. This removes one stale template only; it does not complete the
-Gateway, Modal, Sites deployment-manifest, or CI-setting inventories above.
+Gateway and Modal runtime setting inventories or hosted Sites/Modal deployment
+state; checked-in Sites manifest and CI source settings are covered above.
 
 Do not mark A11 complete until each of these runtime stages has a verified
 owner/default/validation/consumer record and any contradictory or orphaned
