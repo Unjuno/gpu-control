@@ -1,3 +1,35 @@
+# 2026-12-01 — A314: prevent RunPod canary checkout credential persistence
+
+The RunPod canary PR-build and manual main-only image-publish jobs both used
+the default checkout credential persistence. Set `persist-credentials: false`
+in both and added a regression requiring exactly one such checkout in each
+job. This keeps the generated package-write token at the explicit GHCR login
+step and prevents it from remaining in local Git configuration for later build
+steps.
+
+Validation: workflow-security tests pass (11) and `git diff --check` passes.
+Exact-head Actions pass on `1dcbc5a798c456d181263c7cba6acf553afc9560`: CI
+`46633735441`, provider/Gateway contracts `46633735280`, Project bridge
+`46633735066`, and the PR-only RunPod canary build `46633735485`. No image was
+published and no hosted token grant or provider state was inspected.
+
+# 2026-12-01 — A313: inventory GitHub Actions environment scopes
+
+Added a complete explicit source inventory of non-empty workflow, job,
+service, and step environments and compare it against every checked-in Actions
+workflow. Separate checks constrain generated token consumers to source
+verification, sanitized issue reporting, and GHCR login; verify MAP image
+publication is manual/main-only with fixed source and base-image identity; and
+keep Project report permissions apart from the credential-free workload
+execution job. Documented test sentinels and local database credentials as
+fixtures, not hosted secrets. This closes only workflow-source ownership, not
+GitHub org/repository policy or effective runtime grants.
+
+Validation: workflow-security tests pass (10) and `git diff --check` passes.
+Exact-head Actions pass on `7494ca0e80774daaf71c950d7b599183f6cdab3e`: CI
+`46633312127`, provider/Gateway contracts `46633312220`, and Project bridge
+`46633312234`. PR #81 remains Draft and undeployed.
+
 # 2026-12-01 — A312: constrain full Modal environment handoffs
 
 `provider_adapter.py` passes the full process environment only to five named
