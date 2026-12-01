@@ -16,8 +16,10 @@ passes (273); Worker graph remains acyclic at 98 reachable modules; D1 forward
 migration tests pass; build copies all 98 modules; generated provider-plan and
 artifact validation pass; `git diff --check` passes. No provider calls,
 experiments, credentials, budgets, admission settings, migrations, or deployed
-resources changed. A3 remains open for cross-provider durable journal and
-unattended recovery gaps.
+resources changed. All nine exact-head CI checks pass at source
+`485e91b2a5a412d31bf41de05949152c49949877` (Actions runs `46566302644`,
+`46566302610`, `46566302695`). A3 remains open for cross-provider durable
+journal and unattended recovery gaps.
 
 # 2026-12-01 — A272: correct the candidate Worker graph measurement
 

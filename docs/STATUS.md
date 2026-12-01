@@ -6,9 +6,10 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `c15b776a4dc1f0c3048eaa3233e03e571608afb2` (A271 reconciliation-summary
-  fix). Later commits in this PR are documentation-only. It is stacked on PR
-  #72's exact open head `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through
+  `485e91b2a5a412d31bf41de05949152c49949877` (A273 owner-training status and
+  result-safety fix). Later commits in this PR are documentation-only. It is
+  stacked on PR #72's exact open head
+  `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through
   base branch `codex/training-cleanup-reconcile`. Neither PR is merged or
   deployed. PR #72 targets `codex/gpu-control-refactor-stack-07`.
 - **Live Colab state:** the connected GPU Control MCP reports Colab as
@@ -53,12 +54,15 @@
   deployed state remains as last observed above until a later release and
   owner-scoped live read.
 - **Latest product-code validation:** all nine exact-head CI checks pass on
-  `c15b776a4dc1f0c3048eaa3233e03e571608afb2` (Actions runs `46563240488`,
-  `46563240277`, `46563239480`). The Sites suite passes 269/269; the Worker
+  `485e91b2a5a412d31bf41de05949152c49949877` (Actions runs `46566302644`,
+  `46566302610`, `46566302695`). The Sites suite passes 273/273; the Worker
   graph is acyclic and reachable at 98 modules / 345 edges; build copies all
   98 modules; provider-plan and artifact validation, D1 forward-migration
-  checks, and `git diff --check` pass. These are offline source checks, not
-  live route acceptance. The Codex Security diff-scan launcher rejected the
+  checks, and `git diff --check` pass. A273 also prevents stale owner-training
+  polls from regressing state, hides provider payload until cleanup is durably
+  confirmed, and returns the latest D1 projection after a concurrent write.
+  These are offline source checks, not live route acceptance. The Codex
+  Security diff-scan launcher rejected the
   local worktree with `Review changes requires a non-bare Git worktree with a
   resolvable HEAD`; a full independent security scan is not claimed. No
   provider execution, secret change, D1 migration application, deploy, or
