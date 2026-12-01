@@ -7,9 +7,9 @@ in [the status archive](archive/STATUS-history-through-2026-12-01.md).
 
 ## Current source candidate
 
-- **PR:** [#81 — Colab retirement and four-provider lifecycle work](https://github.com/Unjuno/gpu-control/pull/81). Its page is authoritative for current head/base, open/draft/merge state, reviews, and checks. The PR is stacked on [#72](https://github.com/Unjuno/gpu-control/pull/72); follow both PR pages for their current relationship and state.
-- **Product source:** latest product-code revision `e07a6c3e58f721bc839ebc22b400714cc1eb280a`. The PR candidate is source-only and has not been deployed.
-- **Activation:** `policies/repository-state.yaml` is `parked`; live paid compute and provider calls are disabled. This work made no provider, credential, budget, admission, deployment, or account changes.
+- **PR:** [#81 — Colab retirement and four-provider lifecycle work](https://github.com/Unjuno/gpu-control/pull/81), with related work in [#72](https://github.com/Unjuno/gpu-control/pull/72). Follow GitHub for the live head, PR relationship, review, and checks.
+- **Product source:** latest product-code revision `eb48075baaa4430499b0bc8123a700b6d2740033`. The candidate is source-only and has not been deployed.
+- **Activation:** repository policy is `parked`; hosted provider-call/admission state was not rechecked for this update. This work made no provider, credential, budget, admission, deployment, or account changes.
 
 ## Component state
 
@@ -28,7 +28,7 @@ available today.
 | ZeroGPU durable receipt migration | `SOURCE_ONLY`; migration `0048` is additive and has not been applied. | `UNKNOWN`; no current D1 schema/deployment check was made. |
 | Owner-selected training | `TESTED_OFFLINE` source path; repository policy keeps admission disabled while parked. | `DISABLED` by policy; current hosted GitHub App/profile state is `UNKNOWN`. |
 | Existing provider runs and cleanup | Current run readback does not establish cleanup. | On 2026-12-01, owner-scoped `training_list` returned four MAP runs projected as `dispatching / cleanup_state=unknown`. Same-run status returned two `succeeded` with `gpu_used=true` and checkpoints, and two `failed`; all four still had cleanup unknown. A repeated list retained the stale `dispatching` projection. Actual Modal resource/cleanup state is `UNKNOWN`; no cancel, delete, or resource operation was performed. |
-| PR #81 broad independent security review | In progress: offline Standard review is running on snapshot `c4b359bdba9b0869ac48e80170d07c28d145614b`. Five focused trust surfaces have been reviewed: four have no issue found, and owner-header provenance needs follow-up. The full 1,137-file baseline and final report are incomplete. | Source review and offline tests only; no deployed service, live provider, external resource, or account state was queried. The provenance/anti-spoofing contract for `oai-authenticated-user-id` remains an open question. |
+| Sites identity-header provenance | `UNKNOWN`: source resolves the Sites identity header against the configured single owner, but source code cannot prove the hosting boundary rejects forged client headers. See A324. | No authoritative current hosting contract or separately authenticated non-owner spoof test is recorded. Do not infer anti-spoofing from offline tests or anonymous rejection. |
 
 ## Product scope and evidence boundary
 
@@ -39,11 +39,9 @@ The last recorded production acceptance is dated 2026-11-23 in [the release matr
 ## Verification
 
 - Current PR checks and review state are linked from [PR #81](https://github.com/Unjuno/gpu-control/pull/81) and [PR #72](https://github.com/Unjuno/gpu-control/pull/72); this snapshot does not copy their mutable results.
-- Local focused validation against unchanged PR #81 product source: Modal delegation-authentication tests 14/14; Colab retirement/history and owner-connection tests 7/7; run lifecycle/read-model/artifact tests 24/24; MCP auth/OAuth and RunPod lifecycle/transport tests 60/60. These do not replace full CI or live acceptance.
-- This follow-up reran the full Sites suite (297/297), D1 forward migration contract, and SDK-independent Modal custom-training/provider tests. The root policy/operator documentation tests pass 19/19; the new Project Status contract tests pass 2/2 (21/21 combined). Full Modal pytest collection is unavailable locally because the Modal SDK is not installed; no dependency was installed.
+- Full Sites suite passes (306/306); Worker build, artifact validation, and graph check pass for the product source listed above. The architecture map owns the measured module/edge counts. Exact-head CI and review results remain on GitHub.
 - Read-only production Sites MCP checks found zero owner-visible Colab run records and the four training-run inconsistencies summarized above. They do not prove external Google or Modal resources are absent or cleaned up.
-- Worker static-import graph at product source `e07a6c3e`: 103 reachable modules, 376 static import edges, acyclic. This is a source measurement, not hosted evidence.
-- The full independent security baseline for PR #81 and live four-provider acceptance remain incomplete. Five focused security surfaces have been reviewed; owner-header provenance remains unresolved. Offline tests and source review do not substitute for either.
+- A324 identity-header provenance and A326 cleanup/resource reconciliation for the four existing Modal runs remain open. Source tests and historical run records do not establish current hosting trust or live cleanup.
 
 ## Next release gates
 

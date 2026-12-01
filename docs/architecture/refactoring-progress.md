@@ -1,3 +1,19 @@
+# 2026-12-01 — A333: synchronize source and release evidence owners
+
+Updated the sole current source snapshot to the A332 product-code revision and
+re-measured the Worker graph at 103 reachable modules and 379 import edges
+(acyclic). Removed Draft/stacking/review-snapshot wording from README, setup,
+and status text so mutable PR relationship, review, and CI remain on GitHub.
+Kept deployment and provider state explicitly distinct from source validation,
+and retained A324 identity-header provenance plus A326 Modal cleanup as open
+evidence gates. Added documentation contracts for the GitHub state boundary
+and source-to-graph snapshot link.
+
+Validation: full Sites suite 306/306, build, artifact validation, graph
+discovery, and the project-status contract tests pass; `git diff --check`
+passes. No hosted resource, provider, credential, budget, admission, or
+deployment state changed.
+
 # 2026-12-01 — A332: reuse the strict JSON byte codec for training and RunPod evidence
 
 Removed duplicate strict UTF-8/JSON parsing from the pinned training manifest

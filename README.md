@@ -19,14 +19,14 @@ objective
 
 ## Current status
 
-The authoritative current source and release snapshot is
-[`docs/STATUS.md`](docs/STATUS.md). It records the exact candidate commit,
-PR/check status, provider evidence, and what has or has not been deployed.
-The current Colab-retirement and four-provider lifecycle candidate is PR #81,
-stacked on PR #72. It is a Draft, is not merged or deployed, and does not
-change the currently hosted MCP. Repository policy keeps paid provider
-execution parked. Do not treat the historical acceptance records below as
-current availability or account configuration.
+The source and release snapshot is [`docs/STATUS.md`](docs/STATUS.md). It
+records the candidate product-code revision, evidence boundary, and deployment
+state; GitHub is authoritative for the live PR relationship, review, and CI.
+The Colab-retirement and four-provider lifecycle candidate is tracked in PR
+[#81](https://github.com/Unjuno/gpu-control/pull/81). It has not been deployed,
+so it does not change the currently hosted MCP. Repository policy keeps paid
+provider execution parked. Do not treat historical acceptance records below
+as current availability or account configuration.
 
 The intended compute services are Modal, Kaggle, Hugging Face Hub/ZeroGPU, and
 RunPod. Google Colab is retired from GPU Control's execution route; its
