@@ -1,3 +1,19 @@
+# 2026-12-01 — A285: gate R2 artifact reads on successful cleanup
+
+The read-path audit found a bypass: direct `experiment_artifact` read verified
+the owner, immutable metadata and checksum, but selected no cleanup state and
+accepted any `succeeded` row with artifact metadata. A regression reproduced
+the R2 read while cleanup was pending. The artifact reader now selects cleanup
+state and consumes `successfulRunOutputAvailable`, the same predicate as status
+and list. The request is blocked before R2 access unless execution succeeded
+and cleanup is confirmed. Owner binding and full-object checksum verification
+remain intact; no provider or stored object is mutated. See ADR 0156.
+
+Focused artifact tests pass 6/6; full Sites suite passes 289/289; build,
+contract/artifact validation, D1 forward-migration checks, Modal adapter tests,
+and `git diff --check` pass. Exact-head CI and an independent source review are
+pending.
+
 # 2026-12-01 — A284: require terminal cleanup before exposing local outputs
 
 A focused regression reproduced an inconsistent D1 row (`state=running`,

@@ -54,6 +54,8 @@ acceptance.
 
 - **A284 — Gate local run outputs on terminal cleanup (complete at source):** `experiment_status` now withholds persisted results from active states even when cleanup is marked confirmed, and shares the successful-output predicate with the owner run list. The canonical lifecycle contract explicitly partitions provider observations into terminal and nonterminal states; generation fails if a future state is unclassified. Confirmed terminal failure diagnostics remain readable; artifact metadata remains success-only. See ADR 0155 and the progress ledger.
 
+- **A285 — Gate direct artifact reads on successful cleanup (complete at source):** R2 chunk reads now consume the same successful-run readiness predicate as status and list, so a stale artifact reference cannot bypass pending cleanup. Preserve owner checks, immutable metadata and checksum verification. See ADR 0156 and the progress ledger.
+
 - **A283 — Give retired-provider compatibility one policy owner (complete at source):** centralize the retired Colab provider/workload identifiers, exact legacy tool names, and rejection predicates; route the MCP edge and internal guards through those predicates; make historical readers consume the same IDs; and add an architecture guard against duplicate runtime literals. Existing history remains read-only. See ADR 0154 and the progress ledger.
 
 - **A282 — Gate retired-provider results on terminal state (complete at source):**

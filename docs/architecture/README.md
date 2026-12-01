@@ -108,6 +108,8 @@ conversations a reliable front end for external compute.
   provider compatibility identifiers and rejection one policy owner.
 - [ADR 0155](decisions/0155-require-terminal-cleanup-for-local-run-outputs.md):
   keep local run output hidden until terminal state and cleanup are confirmed.
+- [ADR 0156](decisions/0156-gate-r2-artifact-reads-on-cleanup.md): use that
+  same readiness policy before reading direct R2 artifact chunks.
 - [MCP client connection](../../sites/gpu-control-sites/MCP_CLIENTS.md):
   source-level OAuth client requirements, owner link, scopes and release gate.
 - [Refactoring backlog](refactoring-backlog.md): ordered, evidence-linked

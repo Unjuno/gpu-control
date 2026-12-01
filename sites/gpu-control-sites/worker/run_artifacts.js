@@ -1,6 +1,7 @@
 import { sha256Hex } from "./sha256.js";
 import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES, MAX_RUN_ARTIFACT_BYTES } from "./artifact_transfer_policy.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
+import { successfulRunOutputAvailable } from "./run_output_policy.js";
 
 const RUN_ARTIFACT_ID = "result-json-v1";
 const RUN_ARTIFACT_MAX_BYTES = 8 * 1024;
@@ -95,12 +96,12 @@ export async function readRunResultArtifact(env, ownerId, args) {
   };
   if (!Number.isSafeInteger(args.offset) || args.offset < 0 || !Number.isSafeInteger(args.max_bytes) ||
       args.max_bytes < 1 || args.max_bytes > RUN_ARTIFACT_MAX_BYTES) throw new Error("INVALID_ARGUMENTS");
-  const row = await env.DB.prepare(`SELECT r.id, r.state, r.result_artifact_id, r.result_artifact_sha256, r.result_artifact_size,
+  const row = await env.DB.prepare(`SELECT r.id, r.state, r.cleanup_state, r.result_artifact_id, r.result_artifact_sha256, r.result_artifact_size,
       p.fingerprint, p.source_sha
     FROM runs r JOIN plans p ON p.id=r.plan_id WHERE r.id = ? AND r.owner_id = ?`)
     .bind(args.run_id, ownerId).first();
   if (!row) throw new Error("RUN_NOT_FOUND");
-  if (row.state !== "succeeded" || typeof row.result_artifact_id !== "string" ||
+  if (!successfulRunOutputAvailable(row) || typeof row.result_artifact_id !== "string" ||
       typeof row.result_artifact_sha256 !== "string" || !isLowercaseHex(row.result_artifact_sha256, 32) ||
       !Number.isSafeInteger(row.result_artifact_size) || row.result_artifact_size < 1 ||
       row.result_artifact_size > RUN_ARTIFACT_MAX_BYTES) {
