@@ -1,3 +1,22 @@
+# 2026-12-02 — A350: unify canonical provider identifier syntax
+
+The provider adapter review exposed two more copies of the exact
+`^[a-z0-9][a-z0-9_.-]{0,63}$` grammar in approved plans and human authorization.
+Moved the predicate to `gpu_control.validation` and migrated those models,
+adapter identity checks, and result capture. Capability evidence retains its
+narrower grammar because it accepts a different language. Added an AST
+ownership guard and tests that preserve each model's existing error message.
+Independent review found the initial guard could be bypassed with a differently
+named regex constant; the guard now rejects duplicate copies of the canonical
+literal and has synthetic regression coverage. ADR 0190 records the boundary.
+
+Validation: targeted plan, authorization, provider lifecycle, finalization,
+and package-boundary tests pass; the full Python suite passes. At product
+source `2ee04339`, the measured graphs are core 54 modules/215 edges, Gateway
+67/193, and Sites Worker 103/380. Exact-head CI is the remaining source
+verification. No provider, credential, budget, admission, deployment, or
+experiment state changed.
+
 # 2026-12-02 — A349: centralize Python provider adapter identity checks
 
 Moved adapter-name validation, expected-provider binding, and provider job-ID

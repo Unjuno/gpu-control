@@ -35,6 +35,7 @@ CONTROL_PATTERN_MARKERS = (
     r"\u0000", r"\u0001", r"\u001f", r"\u007f",
     "[:cntrl:]", r"\p{c}",
 )
+PROVIDER_IDENTIFIER_PATTERN = r"^[a-z0-9][a-z0-9_.-]{0,63}$"
 
 
 class _ControlPlaneTextVisitor(ast.NodeVisitor):
@@ -88,6 +89,14 @@ class _ControlPlaneTextVisitor(ast.NodeVisitor):
                             f"{self.relative}:{node.lineno} embeds an ASCII control range in a regex"
                         )
         self.generic_visit(node)
+
+
+def _provider_identifier_pattern_lines(tree: ast.AST) -> list[int]:
+    return [
+        node.lineno
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and node.value == PROVIDER_IDENTIFIER_PATTERN
+    ]
 
 
 def _imported_modules(path: Path) -> set[str]:
@@ -938,12 +947,12 @@ def test_provider_adapter_identity_contract_has_one_shared_owner() -> None:
     owners = {
         "require_adapter_provider": providers / "base.py",
         "require_provider_job_id": providers / "base.py",
-        "is_canonical_provider_identifier": providers / "base.py",
+        "is_canonical_provider_identifier": CORE_PACKAGE / "validation.py",
     }
     definitions: dict[str, list[Path]] = {name: [] for name in owners}
     legacy_helpers = {"_adapter_provider", "_require_provider_match", "_require_job_id"}
     duplicates = []
-    for path in sorted(providers.glob("*.py")):
+    for path in sorted(CORE_PACKAGE.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -955,16 +964,35 @@ def test_provider_adapter_identity_contract_has_one_shared_owner() -> None:
     assert definitions == {name: [path] for name, path in owners.items()}
     assert not duplicates, "duplicate provider identity checks found: " + ", ".join(duplicates)
 
+    duplicate_grammars = []
+    for path in sorted(CORE_PACKAGE.rglob("*.py")):
+        if path == owners["is_canonical_provider_identifier"]:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        duplicate_grammars.extend(
+            f"{path.relative_to(REPOSITORY_ROOT)}:{line}"
+            for line in _provider_identifier_pattern_lines(tree)
+        )
+    assert not duplicate_grammars, (
+        "the canonical provider identifier regex must not be copied outside "
+        "gpu_control.validation: " + ", ".join(duplicate_grammars)
+    )
+
     for name, path in (
         ("require_adapter_provider", providers / "controller.py"),
         ("require_adapter_provider", providers / "finalization.py"),
         ("require_provider_job_id", providers / "controller.py"),
         ("require_provider_job_id", providers / "finalization.py"),
+        ("is_canonical_provider_identifier", providers / "base.py"),
+        ("is_canonical_provider_identifier", providers / "finalization.py"),
+        ("is_canonical_provider_identifier", CORE_PACKAGE / "execution.py"),
+        ("is_canonical_provider_identifier", CORE_PACKAGE / "human_authorization.py"),
     ):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        owner_module = "validation" if name == "is_canonical_provider_identifier" else "base"
         imports_owner = any(
             isinstance(node, ast.ImportFrom)
-            and node.module == "base"
+            and node.module == owner_module
             and any(alias.name == name for alias in node.names)
             for node in ast.walk(tree)
         )
@@ -977,6 +1005,13 @@ def test_provider_adapter_identity_contract_has_one_shared_owner() -> None:
         assert imports_owner and calls_owner, (
             f"{path.relative_to(REPOSITORY_ROOT)} must consume shared {name}"
         )
+
+
+def test_provider_identifier_guard_rejects_duplicate_regex_literals() -> None:
+    tree = ast.parse(
+        'import re\nOTHER_PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")\n'
+    )
+    assert _provider_identifier_pattern_lines(tree) == [2]
 
 
 def test_repository_owned_cpu_lanes_share_one_container_hardening_policy() -> None:

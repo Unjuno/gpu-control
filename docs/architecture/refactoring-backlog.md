@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A350 — Give canonical provider identifier syntax one owner (complete, source):** centralize the exact plan/authorization/adapter grammar in `gpu_control.validation`, migrate its callers, and guard against duplicate regexes. Keep capability evidence's stricter grammar local because its accepted language differs. See ADR 0190 and the 2026-12-02 progress entry.
+
 - **A349 — Give Python provider adapter identity checks one owner (complete, source):** unify adapter-name validation, plan/receipt binding, and provider job-ID validation in `gpu_control.providers.base`; migrate lifecycle and result-capture callers, remove duplicate helpers, and test the stricter shared acceptance contract. See ADR 0189 and the 2026-12-02 progress entry.
 
 - **A348 — Close the control-text architecture guard gap (complete, test):** an independent review showed alternate `str.isprintable()` and regex checks could bypass the existing `ord()` guard. Reject alternate control-character implementations and add a synthetic regression case. See the 2026-12-02 progress entry.

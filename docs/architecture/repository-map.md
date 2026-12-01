@@ -16,12 +16,12 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-02):** at PR #81 product-code source `e4dbcf90`,
+**Runtime graph snapshot (2026-12-02):** at PR #81 product-code source `2ee04339`,
 the reusable Python core graph contains 54 implementation modules
-and 212 explicit runtime import edges; the Gateway graph's measured snapshot
+and 215 explicit runtime import edges; the Gateway graph's measured snapshot
 contains 67 modules and 193 edges; and the
 Sites Worker graph at PR #72 base `eac60eaa` contains 110 modules and 409 edges.
-At the same PR #81 product-code source `e4dbcf90`, the Colab-retirement Sites Worker has 103 reachable
+At the same PR #81 product-code source `2ee04339`, the Colab-retirement Sites Worker has 103 reachable
 runtime modules and 380 static import edges, and is acyclic
 under the Worker graph guard. Relative to the PR #72 base, it removes 14
 Colab-specific runtime modules and adds seven runtime modules for historical
@@ -221,11 +221,11 @@ formatter, and Docker epoch conversion uses its generic ISO parser. An AST
 guard makes this the only Python core/Gateway owner of direct ISO parsing, UTC
 offset validation, and UTC `Z` serialization.
 
-The Python provider lifecycle and result-capture paths share adapter identity
-validation in `src/gpu_control/providers/base.py`. That module binds an
-adapter's canonical provider ID to the plan/receipt and validates provider job
-IDs once; submit, status, cleanup, result collection, and pre-cleanup capture
-use the same contract (ADR 0189).
+`src/gpu_control/validation.py` owns the canonical provider identifier grammar
+used by execution plans, human authorization, adapters, and result capture.
+`src/gpu_control/providers/base.py` binds adapter identity to a plan/receipt
+and validates provider job IDs; submit, status, cleanup, result collection,
+and pre-cleanup capture use the shared contracts (ADRs 0189 and 0190).
 
 Python core plan, workload, capability, lifecycle, and result fingerprints use
 `src/gpu_control/canonical_json.py` as their single serialization/digest

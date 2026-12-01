@@ -127,6 +127,13 @@ def test_human_authorization_round_trip_is_strict() -> None:
         HumanAuthorizationEvidence.from_dict(extra)
 
 
+def test_human_authorization_uses_the_shared_canonical_provider_grammar() -> None:
+    evidence = replace(human(plan()), provider="RunPod")
+
+    with pytest.raises(HumanAuthorizationError, match="canonical lowercase provider identifier"):
+        evidence.validate_shape()
+
+
 def test_expired_or_future_human_authorization_is_rejected() -> None:
     value = plan()
     expired = replace(human(value), valid_until_utc="2026-08-28T00:04:59Z")

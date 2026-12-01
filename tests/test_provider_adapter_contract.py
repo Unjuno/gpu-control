@@ -18,6 +18,7 @@ from gpu_control.providers.base import (
     require_adapter_provider,
     require_provider_job_id,
 )
+from gpu_control.validation import is_canonical_provider_identifier
 from gpu_control.providers.controller import (
     ProviderContractError,
     cleanup_provider_job,
@@ -221,6 +222,16 @@ def test_shared_provider_job_id_contract_is_bounded_and_trimmed() -> None:
         require_provider_job_id(" job-123 ")
     with pytest.raises(ProviderContractError, match="maximum length"):
         require_provider_job_id("j" * 513)
+
+
+@pytest.mark.parametrize("provider", ["runpod", "1x", "a.b", "a_b", "x" * 64])
+def test_canonical_provider_identifier_accepts_supported_grammar(provider: str) -> None:
+    assert is_canonical_provider_identifier(provider)
+
+
+@pytest.mark.parametrize("provider", ["", "RunPod", "-runpod", "x" * 65, "run pod"])
+def test_canonical_provider_identifier_rejects_out_of_grammar_values(provider: str) -> None:
+    assert not is_canonical_provider_identifier(provider)
 
 
 def test_malformed_submission_response_is_rejected() -> None:

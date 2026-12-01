@@ -14,16 +14,17 @@ used matching job-ID rules but kept duplicate helpers.
 
 ## Decision
 
-Make `gpu_control.providers.base` the owner of provider adapter identity and
-provider job-ID checks. Its adapter validator enforces the canonical provider
-identifier syntax and optionally binds the value to an expected plan/receipt.
-The result-capture model uses the same canonical identifier predicate. Both
-controller and finalizer consume these functions.
+Make `gpu_control.providers.base` the owner of adapter-to-plan/receipt binding
+and provider job-ID checks. Its adapter validator uses the canonical provider
+identifier predicate and optionally binds the value to an expected
+plan/receipt. The shared identifier grammar is owned separately by
+`gpu_control.validation` (ADR 0190). The result-capture model uses that same
+predicate. Both controller and finalizer consume the common rules.
 
 ## Consequences
 
-- Provider name and job-ID acceptance rules no longer vary between submit,
-  status, cleanup, result collection, and pre-cleanup capture.
+- Adapter identity binding and job-ID acceptance rules no longer vary between
+  submit, status, cleanup, result collection, and pre-cleanup capture.
 - Existing controller errors and field limits are preserved; finalization now
   rejects malformed adapter names before reading result data.
 - A package-boundary test guards the shared owner and its callers.
