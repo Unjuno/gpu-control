@@ -27,6 +27,9 @@ conversations a reliable front end for external compute.
   views, while keeping durable cleanup proof in D1.
 - [ADR 0186](decisions/0186-bounded-text-contract-owner.md): use one lexical
   validator for bounded control-plane text while preserving domain errors.
+- [ADR 0187](decisions/0187-unified-control-plane-text-owner.md): extend the
+  bounded validator into a shared trimmed-text owner for authorization inputs
+  without inventing new limits.
 
 - [Repository map](repository-map.md): module ownership, runtime/data flow,
   state authority, duplicated concepts, and measured complexity hotspots.

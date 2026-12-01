@@ -1,3 +1,19 @@
+# 2026-12-02 — A345: give authorization text checks the shared owner
+
+Extended `gpu_control.text_contract` with an optional length bound and moved
+paid-execution and human-authorization lexical checks to that owner. Existing
+bounded callers now use the same named contract; authorization callers retain
+their current unbounded semantics, exception classes, and error messages.
+Repository-security validation remains local because it accepts a different
+language. The package-boundary AST guard now requires all migrated consumers to
+delegate to the shared function. ADR 0187 records the extension.
+
+Validation: focused text, authorization, paid-policy, and package-boundary
+tests pass. The full Python suite passes; the reusable core graph is acyclic at
+54 modules and 210 explicit runtime edges; `git diff --check` passes. Exact-head
+CI is pending for source `f9f14084`. No provider, credential, budget,
+admission, deployment, or experiment state changed.
+
 # 2026-12-02 — A344: give bounded control-plane text validation one owner
 
 Moved the identical trimmed-text/maximum-length/control-character rule from

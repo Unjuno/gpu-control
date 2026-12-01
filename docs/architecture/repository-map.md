@@ -16,12 +16,12 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-02):** at PR #81 product-code source `0e1ab70a`,
+**Runtime graph snapshot (2026-12-02):** at PR #81 product-code source `f9f14084`,
 the reusable Python core graph contains 54 implementation modules
-and 208 explicit runtime import edges; the Gateway graph's measured snapshot
+and 210 explicit runtime import edges; the Gateway graph's measured snapshot
 contains 67 modules and 193 edges; and the
 Sites Worker graph at PR #72 base `eac60eaa` contains 110 modules and 409 edges.
-At the same PR #81 product-code source `0e1ab70a`, the Colab-retirement Sites Worker has 103 reachable
+At the same PR #81 product-code source `f9f14084`, the Colab-retirement Sites Worker has 103 reachable
 runtime modules and 380 static import edges, and is acyclic
 under the Worker graph guard. Relative to the PR #72 base, it removes 14
 Colab-specific runtime modules and adds seven runtime modules for historical
@@ -312,6 +312,7 @@ Sites Worker.
 | --- | --- | --- | --- |
 | Current activation mode and allowed exceptions | `policies/repository-state.yaml` | Human-readable policy documents and tool behavior | Must stay fail-closed; no runtime config can override policy without reviewed change. |
 | Python control-plane lowercase-hex lexical forms | `src/gpu_control/hex.py` | Python core and Gateway runtime validators, Pydantic schema patterns, compound identifiers | Static package test rejects duplicate `[0-9a-f]` syntax in either runtime package. Public source SHA normalization remains case-insensitive by contract; separately packaged workload code owns its local boundary. |
+| Python control-plane trimmed text | `src/gpu_control/text_contract.py` | Domain exception types, caller-owned field limits | `require_control_text` owns nonempty, trimmed, ASCII-control-free validation; optional length limits stay with fields that already define one. Differing accepted languages remain local. |
 | Sites fixed workload identity/defaults and capability order | `sites/gpu-control-sites/workloads/registry.json` | Generated `worker/workload_registry.js`, `modal/workload_registry.py` | CI checks generated copies; update source JSON and regenerate, never hand-edit generated copies. Unique `capability_order` values are generator-validated. The legacy Gateway deploy fixture repeats selected immutable Kaggle/HF pins and has a focused contract test; its resource limits, transport, cleanup, and cost policy remain Gateway-owned. |
 | MCP artifact response chunk bound | `sites/gpu-control-sites/worker/artifact_transfer_policy.js` | MCP schema, experiment/training argument validators, artifact storage | One bounded maximum is enforced across advertised schema, both validators and historical Colab artifact reads by a static architecture check. |
 | Selected GitHub installation/repositories | Sites D1 GitHub App tables plus server-side GitHub App configuration | GitHub installation is external authority for repository access | Connector login alone is not the Worker credential. Installation token is short-lived and repo-scoped. |
