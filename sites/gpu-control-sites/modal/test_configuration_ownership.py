@@ -441,6 +441,34 @@ def test_provider_adapter_resources_use_their_canonical_identity_constants():
     assert {name: observed.get(name) for name in expected} == expected
 
 
+def test_modal_secrets_are_attached_only_to_the_two_adapter_functions():
+    expected = {
+        ("provider_adapter.py", "provider_submit_worker"): ("provider_secret", "adapter_auth_secret"),
+        ("provider_adapter.py", "provider_adapter_api"): ("provider_secret", "adapter_auth_secret"),
+    }
+    observed = {}
+    for source in MODAL_ROOT.rglob("*.py"):
+        if source.name.startswith("test_"):
+            continue
+        tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            for decorator in node.decorator_list:
+                if not isinstance(decorator, ast.Call) or _dotted_name(decorator.func) != "app.function":
+                    continue
+                secrets_argument = next(
+                    (keyword.value for keyword in decorator.keywords if keyword.arg == "secrets"),
+                    None,
+                )
+                if secrets_argument is None:
+                    continue
+                assert isinstance(secrets_argument, (ast.List, ast.Tuple))
+                key = (source.relative_to(MODAL_ROOT).as_posix(), node.name)
+                observed[key] = tuple(_dotted_name(item) for item in secrets_argument.elts)
+    assert observed == expected
+
+
 def test_adapter_environment_projection_uses_domain_profile_owners():
     map_settings = {
         name for name, owner in SETTING_OWNERS.items()

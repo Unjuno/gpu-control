@@ -148,6 +148,11 @@
   and R2 aliases, and MCP capability, in addition to byte-for-byte packaging.
   Local Site build and artifact validation pass. Hosted D1/R2 resource IDs and
   environment revisions remain unverified. See ADR 0179.
+- **A317 Modal Secret attachment guard:** the Modal AST contract now enumerates
+  every non-test function Secret attachment and permits only the two expected
+  Provider Adapter functions to receive the provider and adapter-auth Secrets.
+  Focused ownership tests pass. Hosted attachments and Secret values remain
+  uninspected. See ADR 0180.
 - **Security review:** the scoped independent review covered the A296 receipt
   callback and its redirect/replay boundaries; both findings were fixed and
   follow-up found no additional issues. A separate broad Codex Security diff

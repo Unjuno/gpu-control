@@ -1,3 +1,16 @@
+# 2026-12-01 — A317: guard Modal Secret attachment scope
+
+Extended the Modal resource ownership AST contract beyond Secret declaration
+names to enumerate every non-test function Secret attachment. Only
+`provider_submit_worker` and `provider_adapter_api` in `provider_adapter.py`
+may attach the existing provider and adapter-auth Secrets. The architecture
+inventory distinguishes source attachments from current hosted deployment
+state.
+
+Validation: focused ownership test passes. No Modal account, Secret value,
+deployment, provider, or experiment state was accessed or changed. See ADR
+0180.
+
 # 2026-12-01 — A316: validate the ChatGPT Sites hosting manifest
 
 `validate-artifact.mjs` now requires the exact supported hosting metadata
