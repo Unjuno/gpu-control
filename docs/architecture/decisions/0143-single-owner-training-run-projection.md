@@ -2,8 +2,10 @@
 
 ## Status
 
-Accepted for A262. Offline Sites validation and an independent read-only review
-pass. Exact-head CI is pending.
+Accepted for A262. Offline Sites validation, independent read-only review, and
+exact-head CI pass. A263 consolidates the terminal-state set under this same
+authority; its offline validation and independent read-only review pass, with
+exact-head CI pending.
 
 ## Context
 

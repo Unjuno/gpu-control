@@ -12,9 +12,27 @@ Validation: focused owner-training tests pass (11); full Sites suite passes
 validation, build, artifact validation, and `git diff --check` pass. Independent
 read-only review found no significant or moderate issues; it noted that
 expiry/dispatch-rejection parity is not separately tested, while those fallback
-paths are unchanged. Exact-head CI is pending. No provider calls, credentials,
+paths are unchanged. Exact-head CI passes at source commit `df58c05f`
+(Actions runs `46554035212`, `46554035238`, `46554035252`). No provider calls, credentials,
 budgets, admission, deployments, migrations, or experiment state changed. See
 ADR 0143.
+
+# 2026-12-01 — A263: share the terminal training-state set
+
+Kept the terminal-state set private to the persisted-state projection owner
+and exposed the `isTerminalTrainingState` predicate for result validation and
+observation transitions. This removes the duplicate lifecycle vocabulary
+without allowing importers to mutate the set or merging distinct
+responsibilities.
+
+Validation so far: full Sites suite passes (265); Worker graph is acyclic across
+98 runtime modules; D1 forward-migration validation, build, artifact validation,
+and `git diff --check` pass. The first independent review found and prompted
+closure of a mutable-export concern. Confirmation review found that the private
+Set and boolean predicate preserve the existing state vocabulary and behavior.
+Exact-head CI is pending.
+No provider calls, credentials, budgets, admission, deployments, migrations,
+or experiment state changed. See ADR 0143.
 
 # 2026-12-01 — A261: retire Colab from the operator Skill
 

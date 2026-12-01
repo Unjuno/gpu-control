@@ -3,7 +3,7 @@ import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_
 import { ownerTrainingAdmissionEnabled } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { encodeHex } from "./hex.js";
-import { projectTrainingRun } from "./training_run_projection.js";
+import { isTerminalTrainingState, projectTrainingRun } from "./training_run_projection.js";
 
 export async function trainingPlanState(env, owner, runId, cancel = false, isConfigured = () => true) {
   const db = env.DB;
@@ -71,7 +71,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       plan_fingerprint: row.fingerprint,
       expires_at: row.expires_at, cancelled_at: row.cancelled_at,
       cleanup_state: outcome.cleanup_state,
-      ...(observation && row.cleanup_confirmed_at === null && TERMINAL_TRAINING_STATES.has(observation.state)
+      ...(observation && row.cleanup_confirmed_at === null && isTerminalTrainingState(observation.state)
         ? { execution_state: observation.state } : {}),
       ...(providerResult && row.cleanup_confirmed_at !== null ? providerResult : {}),
       authorization_state: state !== "prepared" ? "none" : !submitAdmissionReady ? "unavailable" : authorized ? "authorized" : "required",
@@ -94,7 +94,6 @@ export async function loadApprovedTrainingPlan(db, owner, runId, fingerprint) {
   return { ...plan, run_id: runId };
 }
 
-const TERMINAL_TRAINING_STATES = new Set(["succeeded", "failed", "cancelled"]);
 const PERSISTED_PROVIDER_RESULT_FIELDS = ["state", "execution_kind", "exit_code", "gpu_used", "gpu", "checkpoint", "metrics",
   "artifacts", "cleanup", "failure_code", "output", "output_truncated", "steps", "dataset", "run_name",
   "source_sha", "image_digest", "cleanup_state"];
@@ -143,7 +142,7 @@ async function validArtifacts(value) {
 
 export async function persistTrainingTerminalResult(db, owner, runId, fingerprint, result, now) {
   const cleanup = result?.cleanup_state || result?.cleanup || "unknown";
-  if (!result || !TERMINAL_TRAINING_STATES.has(result.state) ||
+  if (!result || !isTerminalTrainingState(result.state) ||
       !["unknown", "pending", "confirmed"].includes(cleanup)) return false;
   const mapTraining = result.execution_kind === "map_training";
   if (result.exit_code !== undefined && result.exit_code !== null &&
@@ -189,7 +188,7 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
   if (!current) return false;
   let previous = null;
   try { previous = JSON.parse(current.provider_observation_json); } catch {}
-  if (previous && TERMINAL_TRAINING_STATES.has(previous.state) && previous.state !== result.state) return false;
+  if (previous && isTerminalTrainingState(previous.state) && previous.state !== result.state) return false;
   if (current.cleanup_confirmed_at !== null && cleanup !== "confirmed") return false;
   const saved = cleanup === "confirmed"
     ? await db.prepare(`UPDATE training_plans SET
@@ -224,7 +223,7 @@ export async function persistTrainingObservation(db, owner, runId, fingerprint, 
   if (!current) return false;
   let previous = null;
   try { previous = JSON.parse(current.provider_observation_json); } catch {}
-  if (previous && TERMINAL_TRAINING_STATES.has(previous.state)) return false;
+  if (previous && isTerminalTrainingState(previous.state)) return false;
   const saved = await db.prepare(`UPDATE training_plans SET provider_observation_json=?
     WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL
       AND provider_observation_json IS ?`)

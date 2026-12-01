@@ -52,12 +52,17 @@ acceptance.
 
 ## Active architecture cleanup
 
-- **A262 — Give owner-training status and list one persisted-state projection (source and independent review complete; exact-head CI pending):**
+- **A262 — Give owner-training status and list one persisted-state projection (complete):**
   route both reads through one pure projection of provider results, observations,
   and cleanup evidence. Keep status-specific readiness and list-specific
   dispatching behavior at their callers. Cover dispatching, running,
   cleanup-pending, and confirmed terminal results with a migrated-D1 parity
   test. See ADR 0143.
+- **A263 — Keep terminal training states in the projection owner (source, local validation, and independent review complete; exact-head CI pending):**
+  keep the canonical terminal-state set private and share its predicate between
+  persisted-result validation, observation transitions, and owner-visible
+  projection. Avoid a mutable exported set or second vocabulary in
+  `training_plan_state`. See ADR 0143.
 
 - **A261 — Remove retired Colab instructions from the operator Skill (completed):**
   update the discoverable Skill and reference so agents do not offer retired
