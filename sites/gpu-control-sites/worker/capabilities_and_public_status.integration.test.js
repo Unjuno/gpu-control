@@ -199,6 +199,10 @@ test("capabilities exposes all provider routes and enables only configured route
     assert.equal(JSON.stringify(result).includes("9".repeat(64)), false);
     assert.equal(result.workloads.find((item) => item.id === "orbitune-kaggle-100-step-v1").enabled, true);
     assert.equal(result.workloads.find((item) => item.id === "orbitune-zero-gpu-eval-v1").enabled, false);
+    assert.equal(result.workloads.find((item) => item.id === "orbitune-kaggle-100-step-v1").cancellation,
+      "provider_api_unavailable_status_only");
+    assert.equal(result.workloads.find((item) => item.id === "orbitune-zero-gpu-eval-v1").cancellation,
+      "provider_space_cancel_and_terminal_status");
   } finally {
     globalThis.fetch = originalFetch;
   }

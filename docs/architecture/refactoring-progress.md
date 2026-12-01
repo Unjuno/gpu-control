@@ -1,3 +1,21 @@
+# 2026-12-01 — A275: align ZeroGPU cancellation capability with the adapter
+
+Compared the canonical workload registry, public `experiment_capabilities`,
+MCP tool guidance, Modal adapter dispatch, and the approved Hugging Face Space
+backend. The ZeroGPU backend verifies and calls the revision-pinned `/cancel`
+endpoint and then exposes terminal state through `/status`, but the workload
+registry told agents that the route was status-only. Corrected the canonical
+metadata, regenerated Worker and Modal registry modules, and clarified that
+cancellation support varies by workload, status-only routes return
+`CANCELLATION_UNSUPPORTED`, and a pending response is not proof of termination.
+Added assertions for Kaggle's status-only behavior and ZeroGPU's verified
+cancel/status lifecycle.
+
+Validation: focused capability and MCP-contract tests pass (11); full-suite
+and exact-head CI validation pending. No Hugging Face or Kaggle requests,
+experiments, credentials, budgets, admission settings, migrations, or deployed
+resources changed.
+
 # 2026-12-01 — A274: distinguish adapter response defects from outages
 
 The public MCP error mapper previously collapsed malformed, mismatched, and

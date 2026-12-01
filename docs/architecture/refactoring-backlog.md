@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A275 — Align ZeroGPU cancellation metadata with its adapter contract (complete):**
+  mark the approved Hugging Face Space route as cancellable through its
+  revision-pinned `/cancel` endpoint followed by terminal `/status` polling.
+  Keep Kaggle's status-only limitation explicit and tell agents that pending is
+  not proof of provider termination.
+
 - **A274 — Distinguish malformed adapter responses from connection failure (complete):**
   expose a stable bounded
   `PROVIDER_ADAPTER_RESPONSE_INVALID` code for malformed, mismatched, or

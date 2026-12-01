@@ -62,7 +62,7 @@
       "runtime_seconds": 60,
       "cost_ceiling_usd": "0",
       "requires_gpu": true,
-      "cancellation": "provider_space_status_only",
+      "cancellation": "provider_space_cancel_and_terminal_status",
       "adapter_manifest": {
         "provider": "huggingface_space",
         "image_digest": "sha256:5d0757c0c6d35514bdd26618a11e028b635d766612c18404551007b2c168ac68",

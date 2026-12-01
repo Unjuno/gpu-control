@@ -112,6 +112,8 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
   const reconcile = byName.experiment_reconcile;
   assert.match(reconcile.description, /explicit tool call/);
   assert.match(reconcile.description, /not an automatic background schedule/);
+  assert.match(byName.experiment_cancel.description, /Status-only routes return CANCELLATION_UNSUPPORTED/);
+  assert.match(byName.experiment_cancel.description, /does not prove the provider stopped/);
   assert.match(byName.experiment_capabilities.description, /next_actions is empty/);
   assert.match(byName.experiment_capabilities.description, /do not loop on github_connection_status or github_connection_start/);
   assert.equal(trainingSubmit.annotations.destructiveHint, true);
