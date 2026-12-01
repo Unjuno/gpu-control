@@ -239,6 +239,35 @@ read.
 | GitHub Actions image publishing | Workflow-scoped `GITHUB_TOKEN` | `publish-map-training.yml` and `publish-runpod-canary.yml` use the generated token to authenticate to GHCR only in main-branch image-publish jobs; the pull-request RunPod job builds without publishing. | Repository/org policy and actual token grants at run time. |
 | ChatGPT Sites deployment | Platform bindings `DB`, `BUCKET` | The Site README and Worker use D1/R2 binding names, but this checkout has no Wrangler deployment manifest declaring them. | Hosted binding IDs, secret values, environment revisions, or deployment state. |
 
+### GitHub Actions workflow inputs and environment
+
+`.github/workflows/*.yml` is the authority for workflow-only environment
+values and their scopes. `tests/test_workflow_security.py` parses the workflow
+files and requires the complete set of names, values, and job/service/step
+scopes to match an explicit inventory; adding a workflow or moving a variable
+to a broader scope requires an intentional contract update. This is a source
+configuration check, not a read of GitHub repository/org policy or an observed
+run-time token grant.
+
+| Workflow-owned values | Scope and purpose | Boundary |
+| --- | --- | --- |
+| `MIGRATION_BASE_SHA` | CI `sites-worker` job; selects the base for append-only migration comparison. | Derived from the triggering PR, merge group, or push event. |
+| `GPU_CONTROL_SECRET_SENTINEL` | One reference-workload test step; sentinel value for container secret-isolation verification. | Deliberately a test fixture, not a credential. |
+| `TARGET_REPO`, `TARGET_SHA`, `DOCKERFILE_PATH`, `GPU_PROFILE`, `MAX_RUNTIME_MINUTES`, `MAX_COST_USD` | Manual dry-run validation job; forwards only the dispatch inputs to source/policy validation. | No resource creation; actual workflow is main-only and the token is separately scoped to the single source-verification step. |
+| `PYTHONPATH` | Individual Gateway contract-test steps. | Test import path only. |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `GATEWAY_TEST_DATABASE_URL` | Local PostgreSQL contract-test service and job. | Fixed ephemeral test database values; not production credentials. |
+| `RUN_ID` | Project cleanup step only. | Names the workflow's local test container for cleanup. |
+| `MAP_SOURCE_REVISION`, `MAP_PYTHON_BASE` | Manual main-only MAP image publication job. | Pin the source commit and base image digest; do not contain provider credentials. |
+| `SOURCE_REVISION` | RunPod canary PR build job or main-only image-publish job. | PR builds have push disabled; the publication job is manual and main-only. |
+
+The automatically supplied `github.token` is exposed as `GITHUB_TOKEN` only to
+the dry-run source-verification step and the separately authorized, sanitized
+Project issue-report step. GHCR login actions receive `${{ secrets.GITHUB_TOKEN
+}}` only in the manual image-publish jobs, which declare `contents: read` and
+`packages: write`; it is not exported as a job environment variable. The
+credential-free workload execution job has no token. These source checks do
+not verify the effective permissions configured in GitHub at runtime.
+
 The table intentionally separates repository declarations from platform
 configuration. An absent manifest means this inventory cannot mechanically
 prove hosted bindings or secret provisioning; those require a read-only

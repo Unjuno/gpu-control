@@ -58,6 +58,144 @@ def test_dry_run_token_is_limited_to_main_source_verification_step() -> None:
     assert all("GITHUB_TOKEN" not in step.get("env", {}) for step in steps[:token_step_index])
 
 
+def _env_inventory(workflow: dict) -> dict[tuple[str, str, str], dict[str, str]]:
+    inventory: dict[tuple[str, str, str], dict[str, str]] = {}
+    for job_name, job in workflow.get("jobs", {}).items():
+        if job.get("env"):
+            inventory[(job_name, "job", "")] = job["env"]
+        for service_name, service in job.get("services", {}).items():
+            if service.get("env"):
+                inventory[(job_name, "service", service_name)] = service["env"]
+        for step in job.get("steps", []):
+            if step.get("env"):
+                step_name = step.get("name") or step.get("id") or step.get("uses")
+                assert step_name, f"environment scope in {job_name} must have a stable step name"
+                inventory[(job_name, "step", step_name)] = step["env"]
+    return inventory
+
+
+def test_workflow_environment_names_and_scopes_match_the_inventory() -> None:
+    expected = {
+        "ci.yml": {
+            ("sites-worker", "job", ""): {"MIGRATION_BASE_SHA": "${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}"},
+            ("reference-workload", "step", "Run with bounded container privileges"): {
+                "GPU_CONTROL_SECRET_SENTINEL": "host-only-sentinel",
+            },
+        },
+        "dry-run.yml": {
+            ("validate", "job", ""): {
+                "TARGET_REPO": "${{ inputs.target_repo }}",
+                "TARGET_SHA": "${{ inputs.target_sha }}",
+                "DOCKERFILE_PATH": "${{ inputs.dockerfile_path }}",
+                "GPU_PROFILE": "${{ inputs.gpu_profile }}",
+                "MAX_RUNTIME_MINUTES": "${{ inputs.max_runtime_minutes }}",
+                "MAX_COST_USD": "${{ inputs.max_cost_usd }}",
+            },
+            ("validate", "step", "Validate request and verify source (no GPU resources are created)"): {
+                "GITHUB_TOKEN": "${{ github.token }}",
+            },
+        },
+        "gateway-ci.yml": {
+            ("gateway", "step", "Sites-owned provider runtime and compatibility contracts"): {
+                "PYTHONPATH": "${{ github.workspace }}/gateway:${{ github.workspace }}/sites/gpu-control-sites/modal:${{ github.workspace }}/src",
+            },
+            ("gateway-api-contracts", "step", "Run in-process Gateway experiment API contracts"): {
+                "PYTHONPATH": "${{ github.workspace }}/gateway:${{ github.workspace }}/sites/gpu-control-sites/modal:${{ github.workspace }}/src",
+            },
+            ("gateway-postgres-contracts", "service", "postgres"): {
+                "POSTGRES_USER": "gateway",
+                "POSTGRES_PASSWORD": "gateway-test",
+                "POSTGRES_DB": "gpu_control_test",
+            },
+            ("gateway-postgres-contracts", "job", ""): {
+                "GATEWAY_TEST_DATABASE_URL": "postgresql+psycopg://gateway:gateway-test@127.0.0.1:5432/gpu_control_test",
+            },
+            ("gateway-postgres-contracts", "step", "Run PostgreSQL-backed concurrency, migration, and OAuth contracts"): {
+                "PYTHONPATH": "${{ github.workspace }}/gateway:${{ github.workspace }}/sites/gpu-control-sites/modal:${{ github.workspace }}/src",
+            },
+        },
+        "project-checks.yml": {
+            ("execute", "step", "Remove workload container after timeout or cancellation"): {
+                "RUN_ID": "${{ github.run_id }}",
+            },
+            ("report", "step", "Publish sanitized result from a separate runner"): {
+                "GITHUB_TOKEN": "${{ github.token }}",
+            },
+        },
+        "publish-map-training.yml": {
+            ("publish", "job", ""): {
+                "MAP_SOURCE_REVISION": "d32ae5ba1df27f2c93915b68e78ce67a60254c64",
+                "MAP_PYTHON_BASE": "python@sha256:807598ca5fc229ee3c3df79960185d05138befcd43ebc337d0a0ac3d19612285",
+            },
+        },
+        "publish-runpod-canary.yml": {
+            ("publish", "job", ""): {"SOURCE_REVISION": "${{ github.event.pull_request.head.sha }}"},
+            ("publish-image", "job", ""): {"SOURCE_REVISION": "${{ github.sha }}"},
+        },
+    }
+    expected["project-checks-ci.yml"] = {}
+
+    actual_names = {path.name for path in workflow_files()}
+    assert actual_names == set(expected)
+    for name, expected_inventory in expected.items():
+        workflow = yaml.load((WORKFLOWS / name).read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+        assert _env_inventory(workflow) == expected_inventory, name
+
+
+def test_github_token_is_only_env_scoped_to_source_verify_and_sanitized_issue_report() -> None:
+    env_token_scopes = []
+    docker_login_token_scopes = []
+    for path in workflow_files():
+        workflow = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+        for (job_name, scope_kind, scope_name), env in _env_inventory(workflow).items():
+            if "GITHUB_TOKEN" in env:
+                env_token_scopes.append((path.name, job_name, scope_kind, scope_name, env["GITHUB_TOKEN"]))
+        for job_name, job in workflow.get("jobs", {}).items():
+            for step in job.get("steps", []):
+                if step.get("uses", "").startswith("docker/login-action@"):
+                    docker_login_token_scopes.append((path.name, job_name, step.get("with", {}).get("password")))
+
+    assert env_token_scopes == [
+        ("dry-run.yml", "validate", "step", "Validate request and verify source (no GPU resources are created)", "${{ github.token }}"),
+        ("project-checks.yml", "report", "step", "Publish sanitized result from a separate runner", "${{ github.token }}"),
+    ]
+    assert docker_login_token_scopes == [
+        ("publish-map-training.yml", "publish", "${{ secrets.GITHUB_TOKEN }}"),
+        ("publish-runpod-canary.yml", "publish-image", "${{ secrets.GITHUB_TOKEN }}"),
+    ]
+
+
+def test_map_image_publish_is_manual_main_only_and_uses_package_scoped_token() -> None:
+    workflow = yaml.load(
+        (WORKFLOWS / "publish-map-training.yml").read_text(encoding="utf-8"),
+        Loader=yaml.BaseLoader,
+    )
+    assert "workflow_dispatch" in workflow["on"]
+    assert "push" not in workflow["on"]
+    publish = workflow["jobs"]["publish"]
+    assert publish["if"] == "github.ref == 'refs/heads/main'"
+    assert publish["permissions"] == {"contents": "read", "packages": "write"}
+    assert publish["env"]["MAP_SOURCE_REVISION"] == "d32ae5ba1df27f2c93915b68e78ce67a60254c64"
+    assert publish["env"]["MAP_PYTHON_BASE"].startswith("python@sha256:")
+    checkouts = [step for step in publish["steps"] if step.get("uses", "").startswith("actions/checkout@")]
+    assert checkouts and all(step["with"]["persist-credentials"] == "false" for step in checkouts)
+
+
+def test_project_check_report_token_is_separate_from_credential_free_execution() -> None:
+    workflow = yaml.load(
+        (WORKFLOWS / "project-checks.yml").read_text(encoding="utf-8"),
+        Loader=yaml.BaseLoader,
+    )
+    report = workflow["jobs"]["report"]
+    execute = workflow["jobs"]["execute"]
+    assert report["permissions"] == {"contents": "read", "issues": "write"}
+    assert not any("GITHUB_TOKEN" in step.get("env", {}) for step in execute["steps"])
+    assert not any("GITHUB_TOKEN" in step.get("env", {}) for step in workflow["jobs"]["authorize"]["steps"])
+    authorize_guard = workflow["jobs"]["authorize"]["if"]
+    assert "github.event.comment.user.id == 241447786" in authorize_guard
+    assert "github.event.issue.number == 48" in authorize_guard
+
+
 def test_runpod_image_publish_dispatch_is_main_only() -> None:
     workflow = yaml.load(
         (WORKFLOWS / "publish-runpod-canary.yml").read_text(encoding="utf-8"),

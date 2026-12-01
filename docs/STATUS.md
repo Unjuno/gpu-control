@@ -132,6 +132,12 @@
   `51712bb4b67acb004422170c528c1b5674e3f1df`: CI `46632071645`, provider/Gateway
   contracts `46632072146`, and Project bridge `46632071432`. This does not
   finish A11's deployment/CI variable inventory.
+- **A313 GitHub Actions environment inventory:** exact workflow/job/service/step
+  environment scopes are now source-tested, including GitHub token consumers,
+  MAP image publication, the credential-free Project execution job, and local
+  test fixtures. Focused workflow-security tests pass (10). This source check
+  does not establish hosted GitHub policy or runtime token grants. See ADR
+  0177. Other deployment-resource and hosted-state inventory remains open.
 - **Security review:** the scoped independent review covered the A296 receipt
   callback and its redirect/replay boundaries; both findings were fixed and
   follow-up found no additional issues. A separate broad Codex Security diff
