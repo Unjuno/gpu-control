@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A270 — Mark superseded Colab claims in foundational architecture records (complete):**
+  update the baseline lifecycle, run-state, conversation-first and
+  selected-repository documents so historical Colab source work cannot be read
+  as a current provider, rollout target, or active implementation. Preserve
+  the historical implementation evidence and link the retirement decision.
+
 - **A269 — Keep the current release snapshot aligned with the exact PR head (complete):**
   update the source/release status and A268 progress ledger after the latest
   documentation commit and exact-head CI, while keeping earlier source and

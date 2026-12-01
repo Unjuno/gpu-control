@@ -1,8 +1,9 @@
 # ChatGPT-Selected Repository Experiments
 
-Status: owner-selected Modal and Colab implementations were merged to `main`
-via PR #70. The current follow-up source candidate, deployment, and account
-observations are maintained in [Project status](../STATUS.md). The source is
+Historical status: PR #70 merged the owner-selected Modal and Colab source
+implementations to `main`; the Colab route was later retired by ADR 0142. The
+current Modal-only owner-selected source candidate, deployment and account
+observations are maintained in [Project status](../STATUS.md). That source is
 not the deployed Site: owner-selected admission remains disabled by repository
 policy. Do not describe source presence as an available ordinary-ChatGPT
 capability.

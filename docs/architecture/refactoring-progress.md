@@ -1,3 +1,18 @@
+# 2026-12-01 — A270: align foundational architecture records with Colab retirement
+
+Audited the foundational lifecycle, state-authority, conversation-first and
+selected-repository records after A268. Marked the Colab provider plan as
+superseded by ADR 0142, changed the removed journal implementation to
+historical/past tense, and corrected the selected-repository status summary.
+The four supported provider set and the distinction between Modal's source
+implementation and its closed release gates are now explicit. Preserved the
+historical PR #70 and journal evidence without treating it as current behavior.
+
+Validation: reviewed each current-sounding Colab claim in the four documents
+against ADR 0142 and the current source tree; relative Markdown links resolve;
+`git diff --check` passes. No runtime, credentials, migration, deployment, or
+provider state changed.
+
 # 2026-12-01 — A269: align current status with PR #81 exact head
 
 Updated the current release snapshot to identify PR #81's exact head
