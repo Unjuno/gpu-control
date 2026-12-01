@@ -6,8 +6,8 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `8d6cccd161267859c0b66f98e44c9cfbbdb50602` (A280 Colab history artifact
-  boundary; A279 cleanup-evidence
+  `a0c5749d` (A281 terminal-cleanup result/artifact gate; A280 Colab history
+  artifact boundary; A279 cleanup-evidence
   monotonicity; A278 shared lifecycle state contract; A277 monotonic delegated
   provider observations; A276 definite Modal rejection reservation release;
   A275 ZeroGPU cancellation metadata; A274 adapter error distinction; A273
@@ -59,6 +59,12 @@
   return `PROVIDER_RETIRED`; historical run and R2 artifact reads remain
   owner-scoped. Existing Colab migrations and history are preserved. The
   active catalog contains Modal, Kaggle, Hugging Face, and RunPod only.
+- **Result/cleanup consistency:** the source candidate withholds active
+  provider payloads, local and delegated results, list availability, and
+  current or historical artifact reads until the same run is terminal and
+  cleanup is confirmed. Cleanup-pending states remain pollable on the same
+  run. ADR 0150 records this boundary; no existing run or artifact was
+  modified.
 - **Training-state projection follow-up:** the current source candidate now
   derives provider state and cleanup state for `training_status` and
   `training_list` through the same pure projection. A local regression test
@@ -66,9 +72,13 @@
   This source change does not resolve or recheck the production discrepancy;
   deployed state remains as last observed above until a later release and
   owner-scoped live read.
-- **Latest validation:** all nine exact-head CI checks pass on the prior
-  product-code revision `11822935597ebf3dd3c445f4a78cd4a424aacd1b` (Actions
-  runs `46572828574`, `46572828471`, `46572828513`). The latest candidate
+- **Latest validation:** the current source candidate passes all 285 Sites
+  tests, Worker architecture/generation guards, build, D1 forward-migration
+  checks, and the provider-adapter/Kaggle/Hugging Face offline contract suite.
+  Exact-head CI is pending for commits `a0c5749d` and `284cdb6a`. All nine
+  exact-head CI checks passed on the prior documentation head
+  `75e0d74d17c028fbda24ec787fd6a3f22ae8e14c` (Actions runs `46575663834`,
+  `46575663838`, `46575663861`). The previous candidate
   `8d6cccd161267859c0b66f98e44c9cfbbdb50602` removes the unreferenced Colab
   artifact writer, renames the legacy reader to
   `readVerifiedColabHistoryArtifactChunk`, and tests rejection of active
