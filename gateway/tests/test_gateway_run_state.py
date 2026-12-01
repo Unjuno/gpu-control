@@ -1,5 +1,13 @@
+import re
+from pathlib import Path
+
 from gpu_gateway.experiment_api_contracts import ListInput
-from gpu_gateway.run_state import GATEWAY_RUN_STATE_VALUES, TERMINAL_RUN_STATES
+from gpu_gateway.run_state import (
+    GATEWAY_RUN_STATE_VALUES,
+    TERMINAL_RUN_STATE_VALUES,
+    TERMINAL_RUN_STATES,
+    TERMINAL_RUN_STATES_SQL,
+)
 from gpu_gateway.service import TERMINAL as SERVICE_TERMINAL
 from gpu_gateway.experiment_api import TERMINAL as API_TERMINAL
 
@@ -16,3 +24,24 @@ def test_terminal_consumers_share_gateway_terminal_states() -> None:
     assert SERVICE_TERMINAL is API_TERMINAL
     assert SERVICE_TERMINAL == TERMINAL_RUN_STATES
     assert TERMINAL_RUN_STATES <= set(GATEWAY_RUN_STATE_VALUES)
+
+
+def test_postgresql_terminal_guard_matches_the_gateway_run_state_owner() -> None:
+    sql = (Path(__file__).parents[1] / "deploy" / "database-runtime-roles.sql").read_text(
+        encoding="utf-8"
+    )
+    guard = re.search(r"current_state\s+NOT\s+IN\s*\(([^)]*)\)", sql)
+
+    assert guard is not None
+    assert tuple(re.findall(r"'([^']+)'", guard.group(1))) == TERMINAL_RUN_STATE_VALUES
+
+
+def test_backup_quiescence_uses_the_shared_sql_state_list() -> None:
+    source = (Path(__file__).parents[1] / "deploy" / "backup_generation.py").read_text(
+        encoding="utf-8"
+    )
+
+    assert "from gpu_gateway.run_state import TERMINAL_RUN_STATES_SQL" in source
+    assert "state NOT IN ({TERMINAL_RUN_STATES_SQL})" in source
+    assert "TERMINAL_STATES = \"'succeeded','failed','cancelled','expired'\"" not in source
+    assert TERMINAL_RUN_STATES_SQL == "'succeeded','failed','cancelled','expired'"
