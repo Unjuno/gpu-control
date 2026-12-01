@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A359 — Confine Gateway process-environment access to its entry point (complete, test):** strengthen the configuration ownership guard so it enumerates direct and imported `os.environ`/`getenv` access forms and requires every access in `config.py` to remain inside `Settings.from_env()`. Keep `Settings.from_environment(mapping)` independent of process-global state. See ADR 0198 and the 2026-12-02 progress entry.
+
 - **A358 — Separate Gateway settings parsing from process-global environment access (complete, source):** make `Settings.from_environment(mapping)` the parser owner and retain `Settings.from_env()` as the unchanged process entry point. Extend the configuration ownership guard to follow environment mapping aliases and require only the wrapper to read `os.environ`. Preserve parsing, validation, error, and secret-redaction behavior. See ADR 0197 and the 2026-12-02 progress entry.
 
 - **A357 — Refresh architecture evidence after Gateway artifact-capacity extraction (complete, evidence):** remeasure the Python core, Gateway, and Sites Worker dependency graphs and module/test line counts at PR #81 product source `03eb82a8`; correct the source revision, Gateway graph counts, and ownership inventory. Keep the A347 snapshot as historical progress evidence. See the 2026-12-02 progress entry.
@@ -2397,7 +2399,11 @@ this retired integration plan must not be resumed.
   batches add source contracts; installed host files and mount behavior remain
   external verification. A356 gives the shared artifact-capacity environment
   pair one parser consumed by both Gateway Settings and the capacity monitor;
-  malformed-value alert compatibility is tested.
+  malformed-value alert compatibility is tested. A358 makes the general
+  `Settings` parser accept an explicit environment snapshot, and A359 pins the
+  process-environment read to its wrapper while covering direct, imported,
+  aliased, function-local, and wildcard import forms. Reflection/dynamic import
+  behavior remains outside that static guard.
 
 ### A12. Add architecture checks only after rules have an owner
 

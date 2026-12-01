@@ -1,3 +1,23 @@
+# 2026-12-02 — A359: confine Gateway process-environment access to its entry point
+
+Strengthened the Gateway environment ownership test from a file-level check to
+a method-level boundary for `config.py`. The guard now counts direct and
+imported `environ`/`getenv` access forms, including function-local imports, and
+requires the only one to remain inside `Settings.from_env()`;
+`Settings.from_environment(mapping)` remains process-global-state-free. An
+independent review exposed the local-import bypass and a related alias gap in
+the per-setting owner scanner. Both scanners now recognize function-local
+`os` aliases plus imported `environ`/`getenv` forms, including wildcard
+imports, with regression fixtures for `getenv`, mapping `.get`, and
+subscripting. Follow-up review confirmed those import forms are detected and
+found no additional simple bypass. Reflection and dynamic imports remain
+outside the guard's static scope. ADR 0198 records the constraint.
+
+Validation: the focused configuration ownership suite and full Gateway suite
+pass with the configured environment-dependent skips. Independent review is
+complete; exact-head CI is pending this batch. No runtime behavior or provider
+state changed.
+
 # 2026-12-02 — A358: parse Gateway settings from an explicit environment snapshot
 
 `Settings.from_env()` previously combined process-global `os.environ` access

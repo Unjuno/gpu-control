@@ -162,23 +162,27 @@ def _is_secret_placeholder(key, value):
     return value.startswith(("REPLACE_WITH_", "BASE64_OF_"))
 
 
-def _is_os_environ(node):
+def _is_os_environ(node, os_module_names=None):
+    os_module_names = {"os"} if os_module_names is None else os_module_names
     return (isinstance(node, ast.Attribute) and node.attr == "environ" and
-            isinstance(node.value, ast.Name) and node.value.id == "os")
+            isinstance(node.value, ast.Name) and node.value.id in os_module_names)
 
 
 def _process_environment_aliases(tree):
     os_modules = {"os"}
     environ_names = set()
     getenv_names = set()
-    for node in tree.body:
+    for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name == "os":
                     os_modules.add(alias.asname or alias.name)
         elif isinstance(node, ast.ImportFrom) and node.module == "os":
             for alias in node.names:
-                if alias.name == "environ":
+                if alias.name == "*":
+                    environ_names.add("environ")
+                    getenv_names.add("getenv")
+                elif alias.name == "environ":
                     environ_names.add(alias.asname or alias.name)
                 elif alias.name == "getenv":
                     getenv_names.add(alias.asname or alias.name)
@@ -198,21 +202,41 @@ def _reads_process_environment(path):
     return False
 
 
-def _is_environment_binding(node):
-    if _is_os_environ(node):
+def _process_environment_accesses(tree):
+    os_modules, environ_names, getenv_names = _process_environment_aliases(tree)
+    accesses = []
+    for node in ast.walk(tree):
+        if _is_os_environ(node, os_modules):
+            accesses.append(node)
+        elif (isinstance(node, ast.Attribute) and node.attr == "getenv" and
+              isinstance(node.value, ast.Name) and node.value.id in os_modules):
+            accesses.append(node)
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and
+              node.func.id in getenv_names):
+            accesses.append(node)
+        elif isinstance(node, ast.Name) and node.id in environ_names:
+            accesses.append(node)
+    return accesses
+
+
+def _is_environment_binding(node, os_module_names=None):
+    if _is_os_environ(node, os_module_names):
         return True
     return (isinstance(node, ast.IfExp) and
-            (_is_environment_binding(node.body) or _is_environment_binding(node.orelse)))
+            (_is_environment_binding(node.body, os_module_names) or
+             _is_environment_binding(node.orelse, os_module_names)))
 
 
 def _environment_aliases(tree, parameter_names=()):
     aliases = set()
     aliases.update(parameter_names)
+    os_module_names, imported_environment_names, _ = _process_environment_aliases(tree)
+    aliases.update(imported_environment_names)
     for node in ast.walk(tree):
-        if isinstance(node, ast.Assign) and _is_environment_binding(node.value):
+        if isinstance(node, ast.Assign) and _is_environment_binding(node.value, os_module_names):
             aliases.update(target.id for target in node.targets if isinstance(target, ast.Name))
         elif (isinstance(node, ast.AnnAssign) and isinstance(node.value, ast.AST) and
-              _is_environment_binding(node.value) and
+              _is_environment_binding(node.value, os_module_names) and
               isinstance(node.target, ast.Name)):
             aliases.add(node.target.id)
     changed = True
@@ -235,6 +259,7 @@ def _environment_aliases(tree, parameter_names=()):
 
 def _environment_reads(path, names):
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    os_module_names, _, imported_getenv_names = _process_environment_aliases(tree)
     explicit_environment_parameters = {
         argument.arg
         for node in ast.walk(tree)
@@ -250,14 +275,15 @@ def _environment_reads(path, names):
             if setting in names and (
                     (isinstance(node.func, ast.Attribute) and node.func.attr == "get" and
                      ((isinstance(node.func.value, ast.Name) and node.func.value.id in aliases) or
-                      _is_os_environ(node.func.value))) or
+                      _is_os_environ(node.func.value, os_module_names))) or
                     (isinstance(node.func, ast.Attribute) and node.func.attr == "getenv" and
-                     isinstance(node.func.value, ast.Name) and node.func.value.id == "os")):
+                     isinstance(node.func.value, ast.Name) and node.func.value.id in os_module_names) or
+                    (isinstance(node.func, ast.Name) and node.func.id in imported_getenv_names)):
                 reads.add(setting)
         if (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and
                 node.slice.value in names and
                 ((isinstance(node.value, ast.Name) and node.value.id in aliases) or
-                 _is_os_environ(node.value))):
+                 _is_os_environ(node.value, os_module_names))):
             reads.add(node.slice.value)
     return reads
 
@@ -540,6 +566,9 @@ def test_process_environment_access_stays_at_settings_wrapper():
     parser = methods["from_environment"]
     assert sum(_is_os_environ(node) for node in ast.walk(wrapper)) == 1
     assert not any(_is_os_environ(node) for node in ast.walk(parser))
+    accesses = _process_environment_accesses(tree)
+    assert len(accesses) == 1
+    assert accesses[0] in set(ast.walk(wrapper))
     delegates = [
         node for node in ast.walk(wrapper)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
@@ -558,13 +587,32 @@ def test_environment_read_scanner_covers_common_python_access_forms(tmp_path):
         "env.get('ALIASED_GET')\n"
         "os.environ.get('DIRECT_GET')\n"
         "os.environ['DIRECT_SUBSCRIPT']\n"
+        "from os import environ as imported_environment, getenv as read_environment\n"
+        "imported_environment.get('IMPORTED')\n"
+        "read_environment('FUNCTION')\n"
+        "from os import *\n"
+        "environ.get('WILDCARD_GET')\n"
+        "getenv('WILDCARD_GETENV')\n"
         "def from_environment(environment):\n"
         "    explicit_snapshot = environment\n"
-        "    explicit_snapshot.get('MAPPED')\n",
+        "    explicit_snapshot.get('MAPPED')\n"
+        "def other_reader():\n"
+        "    import os as operating_system\n"
+        "    from os import environ as local_environment\n"
+        "    from os import getenv as read_environment\n"
+        "    value = operating_system.environ.get('MODULE_ALIAS_GET')\n"
+        "    value = operating_system.environ['MODULE_ALIAS_SUBSCRIPT']\n"
+        "    value = operating_system.getenv('MODULE_ALIAS_GETENV')\n"
+        "    value = local_environment.get('LOCAL_IMPORT')\n"
+        "    return read_environment('LOCAL_GETENV')\n",
         encoding="utf-8",
     )
-    expected = {"DIRECT_GETENV", "ALIASED_GET", "DIRECT_GET", "DIRECT_SUBSCRIPT", "MAPPED"}
+    expected = {"DIRECT_GETENV", "ALIASED_GET", "DIRECT_GET", "DIRECT_SUBSCRIPT",
+                "IMPORTED", "FUNCTION", "MAPPED", "MODULE_ALIAS_GET",
+                "MODULE_ALIAS_SUBSCRIPT", "MODULE_ALIAS_GETENV", "LOCAL_IMPORT", "LOCAL_GETENV",
+                "WILDCARD_GET", "WILDCARD_GETENV"}
     assert _environment_reads(module, expected) == expected
+    assert len(_process_environment_accesses(ast.parse(module.read_text(encoding="utf-8")))) == 13
 
 
 def test_workload_model_and_registry_have_one_module_owner():
