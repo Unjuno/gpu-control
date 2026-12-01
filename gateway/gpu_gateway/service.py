@@ -25,12 +25,13 @@ from .candidate_receipts import verify_candidate_receipt
 from .admission import (evaluate_admission, load_local_cpu_policy,
                         matches_registered_local_workload)
 from .provider_selection import current_bound_candidate
+from .run_state import TERMINAL_RUN_STATES
 from gpu_control.hex import (
     LOWERCASE_HEX_32_PATTERN,
 )
 
 
-TERMINAL = {"succeeded", "failed", "cancelled", "expired"}
+TERMINAL = frozenset(TERMINAL_RUN_STATES)
 
 
 @dataclass(frozen=True)

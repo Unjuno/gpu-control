@@ -9,6 +9,7 @@ from sqlalchemy import cast, or_, text
 from sqlalchemy.pool import NullPool
 from .migrations import migrate
 from .provider_identity import is_gateway_provider_id
+from .run_state import TERMINAL_RUN_STATES
 from gpu_control.hex import (
     LOWERCASE_HEX_32_FRAGMENT,
     LOWERCASE_HEX_64_FRAGMENT,
@@ -119,8 +120,7 @@ class Store:
             ), {"run_id": run_id, "lease_token": lease_token}).scalar_one())
         changed = connection.execute(update(runs).where(
             runs.c.id == run_id, runs.c.lease_token == lease_token,
-            runs.c.slot_reserved.is_(True), runs.c.state.in_(
-                ["succeeded", "failed", "cancelled", "expired"]),
+            runs.c.slot_reserved.is_(True), runs.c.state.in_(TERMINAL_RUN_STATES),
         ).values(slot_reserved=False)).rowcount
         if changed != 1:
             return False

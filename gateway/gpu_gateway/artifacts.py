@@ -13,6 +13,7 @@ from collections.abc import Iterable
 from .contracts import ArtifactMetadata
 from .artifact_filesystem import available_bytes, dedicated_filesystem_issue
 from .artifact_identity import is_artifact_id
+from .run_state import TERMINAL_RUN_STATES
 from gpu_control.hex import (
     LOWERCASE_HEX_32_FRAGMENT,
     LOWERCASE_HEX_64_FRAGMENT,
@@ -244,7 +245,7 @@ class ArtifactStore:
             if not isinstance(owner, str) or not isinstance(run_id, str) or not re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_id):
                 continue
             scope = self._scope(owner, run_id)
-            if row.get("state") not in {"succeeded", "failed", "cancelled", "expired"}:
+            if row.get("state") not in TERMINAL_RUN_STATES:
                 active_scopes.add(scope)
             result = row.get("result")
             items = result.get("artifacts", []) if isinstance(result, dict) else []

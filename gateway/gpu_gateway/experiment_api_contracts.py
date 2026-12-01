@@ -12,6 +12,7 @@ from gpu_control.hex import (
 )
 from gpu_control.namespace_name import NAMESPACE_NAME_FIELD_PATTERN
 from .artifact_identity import ARTIFACT_ID_FIELD_PATTERN
+from .run_state import GatewayRunState
 
 
 class StrictInput(BaseModel):
@@ -53,10 +54,7 @@ class ListInput(StrictInput):
     cursor: str | None = Field(default=None, max_length=512)
     workload: str | None = Field(default=None, min_length=1, max_length=100)
     repository: str | None = Field(default=None, pattern=NAMESPACE_NAME_FIELD_PATTERN)
-    state: Literal[
-        "awaiting_approval", "approved", "authorized", "queued", "submitting", "submit_unknown",
-        "running", "succeeded", "failed", "cancelled", "expired",
-    ] | None = None
+    state: GatewayRunState | None = None
     created_after: int | None = Field(default=None, ge=0)
     created_before: int | None = Field(default=None, ge=0)
 
