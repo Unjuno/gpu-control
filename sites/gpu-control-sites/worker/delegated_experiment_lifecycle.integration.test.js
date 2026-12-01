@@ -7,6 +7,7 @@ import { canonicalJson } from "./canonical_json.js";
 import { maybeDelegateRunTool } from "./delegated_experiment_operations.js";
 import { providerAdapterTestPlan } from "./provider_adapter_plan.fixture.test.js";
 import { WORKLOADS } from "./workload_registry.js";
+import { GOOGLE_COLAB_WORKLOAD } from "./retired_colab_history.js";
 
 test("prepared delegated plans answer lifecycle reads locally without contacting a provider", async () => {
   const runId = "8".repeat(32);
@@ -51,6 +52,67 @@ test("prepared delegated plans answer lifecycle reads locally without contacting
     const resultValue = JSON.parse((await result.json()).result.content[0].text);
     assert.equal(resultValue.status, "blocked");
     assert.equal(resultValue.blocking_reason, "RESULT_NOT_READY");
+    assert.equal(providerCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("retired Colab result reads project the historical flattened envelope owner-locally", async () => {
+  const runId = "9".repeat(32);
+  const legacyResponse = {
+    schema_version: 2, status: "ok", human_summary: "historical response",
+    machine_state: {
+      run_id: runId, provider: "google_colab", workload: GOOGLE_COLAB_WORKLOAD,
+      state: "succeeded", cleanup_state: "confirmed", repository: "Unjuno/example-model",
+      source_sha: "a".repeat(40), runtime_spec: { accelerator: "T4" },
+      cost_classification: "QUOTA_UNKNOWN", known_cost_usd: null, max_cost_usd: null,
+      compute_units_verified: false, positive_compute_units_verified: false,
+      gpu_evidence: { name: "Tesla T4" }, metrics: { steps: 100 }, exit_code: 0,
+      error_code: null, elapsed_seconds: 12, artifacts: [{ artifact_id: "model.zip" }],
+      cleanup_state: "confirmed", runtime_deleted: true, network_egress: "unrestricted",
+      private_data_allowed: false, provider_credentials_allowed: false,
+      internal_future_field: "must not leak",
+    },
+    next_allowed_actions: [], blocking_reason: null,
+  };
+  const plan = {
+    id: runId, owner_id: "test-owner", fingerprint: "b".repeat(64), workload: GOOGLE_COLAB_WORKLOAD,
+    approved_plan_json: "{}", state: "submitted", created_at: 1, expires_at: 9999999999,
+    provider_handle_json: null, provider_state: "succeeded",
+    provider_response_json: JSON.stringify(legacyResponse), updated_at: 2,
+    cancelled_at: null, terminal_at: 3, source_run_id: null, submit_attempted_at: 2,
+  };
+  const env = environment();
+  env.DB.prepare = (sql) => ({ bind(...values) { return { async first() {
+    if (sql.includes("gateway_delegated_plans")) {
+      assert.deepEqual(values, ["test-owner", runId]);
+      return plan;
+    }
+    if (sql.includes("p.provider='runpod_gpu'")) return null;
+    throw new Error(`unexpected query: ${sql}`);
+  } }; } });
+  const originalFetch = globalThis.fetch;
+  let providerCalls = 0;
+  globalThis.fetch = async () => { providerCalls++; throw new Error("retired provider must not be called"); };
+  try {
+    const response = await maybeDelegateRunTool(env, "test-owner", "experiment_result", { run_id: runId });
+    assert.equal(response.status, "ok");
+    assert.equal(response.machine_state.cleanup_state, "confirmed");
+    assert.equal(response.machine_state.result.state, "succeeded");
+    assert.deepEqual(response.machine_state.result.metrics, { steps: 100 });
+    assert.equal("internal_future_field" in response.machine_state.result, false);
+    assert.equal("run_id" in response.machine_state.result, false);
+    plan.provider_response_json = JSON.stringify({ ...legacyResponse,
+      machine_state: { ...legacyResponse.machine_state, cleanup_state: "pending" } });
+    const unclean = await maybeDelegateRunTool(env, "test-owner", "experiment_result", { run_id: runId });
+    assert.equal(unclean.status, "blocked");
+    assert.equal(unclean.blocking_reason, "CLEANUP_UNCONFIRMED");
+    plan.provider_response_json = JSON.stringify({ ...legacyResponse,
+      machine_state: { ...legacyResponse.machine_state, run_id: "0".repeat(32) } });
+    const mismatched = await maybeDelegateRunTool(env, "test-owner", "experiment_result", { run_id: runId });
+    assert.equal(mismatched.status, "blocked");
+    assert.equal(mismatched.blocking_reason, "RESULT_NOT_READY");
     assert.equal(providerCalls, 0);
   } finally {
     globalThis.fetch = originalFetch;

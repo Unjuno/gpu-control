@@ -1,3 +1,19 @@
+# 2026-12-01 — A266: read the historical flattened Colab result envelope
+
+An independent review found that the removed Colab lifecycle had persisted
+successful result fields directly inside `machine_state`, while the retired
+reader only recognized nested `result` objects. Added a bounded legacy
+projection that requires the owner-bound plan's run ID, provider, workload,
+terminal state, and cleanup evidence to match; it returns only an explicit
+allowlist. A regression fixture uses the exact old envelope shape and verifies
+that no provider is contacted and internal/future fields are not returned.
+
+Validation: focused delegated lifecycle tests pass (8); full Sites suite passes
+(267); Worker graph is acyclic across 98 runtime modules; D1 forward-migration
+validation, build, and artifact validation pass. Independent review and
+exact-head CI are pending. No provider calls, credentials, budgets, admission,
+deployments, migrations, or experiment state changed. See ADR 0144.
+
 # 2026-12-01 — A262: give training state projection one authority
 
 Moved parsing and precedence for persisted provider results, observations,
@@ -30,7 +46,8 @@ reason, and summary together.
 Validation: focused owner-training tests pass (12); full Sites suite passes
 (266); Worker graph is acyclic across 98 runtime modules; D1 forward-migration
 validation, build, artifact validation, and `git diff --check` pass. Independent
-read-only review found no issue. Exact-head CI is pending. No provider calls,
+read-only review found no issue. Exact-head CI passes at `411e9acc`
+(Actions runs `46556754128`, `46556754106`, `46556754150`). No provider calls,
 live-run reads, credentials, budgets, admission, deployments, migrations, or
 experiment state changed. See ADR 0143.
 

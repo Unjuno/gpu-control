@@ -7,7 +7,7 @@
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; the latest product-code revision
   included in this status snapshot is
-  `7eb41b47d2dce2535519bc3cb2e7e0c2eb19726d`. It is stacked on PR #72's exact
+  `411e9accb93ce53ac94ccae0d25b14cbb124734c`. It is stacked on PR #72's exact
   open head `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through base branch
   `codex/training-cleanup-reconcile`. Neither PR is merged or deployed. PR #72
   targets `codex/gpu-control-refactor-stack-07`.
@@ -94,7 +94,7 @@
   independent read-only review confirmed the API removes the mutable-set
   concern without changing state semantics. All nine exact-head checks pass
   (Actions runs `46554705122`, `46554705196`, `46554704944`).
-- **Latest product-code revision:** `7eb41b47d2dce2535519bc3cb2e7e0c2eb19726d` adds A264,
+- **Previous product-code revision:** `7eb41b47d2dce2535519bc3cb2e7e0c2eb19726d` adds A264,
   fixing the persisted admission-rejection mismatch so `training_status` and
   `training_list` both report `blocked` with the same bounded reason. Sites
   suite: 266 passed; D1 migration validation, build, artifact validation, and
@@ -102,6 +102,23 @@
   exact-head checks pass (Actions runs `46555641932`, `46555640599`,
   `46555640648`). No live run was read or changed; production still requires
   deployment and a fresh owner-scoped reconciliation to resolve old records.
+- **Latest product-code revision:** `411e9accb93ce53ac94ccae0d25b14cbb124734c` adds A265,
+  preserving persisted rejection codes in the status envelope's
+  `blocking_reason` and explanatory summary. Sites suite: 266 passed; D1
+  migration validation, build, artifact validation, and Worker graph pass.
+  Independent review found no issue. All nine exact-head checks pass (Actions
+  runs `46556754128`, `46556754106`, `46556754150`).
+- **A266 source candidate (reviewed locally):** the full read-only PR review
+  found that historical Colab results used a flattened `machine_state` envelope
+  that the retired result reader did not decode. The candidate now projects
+  only the legacy allowlisted fields after owner-bound run/provider/workload
+  and terminal-state checks; result retrieval still requires confirmed cleanup
+  and does not contact Colab. The new fixture covers successful retrieval,
+  cleanup denial, run-ID mismatch, allowlist behavior, and no provider call.
+  Focused lifecycle tests pass (8), full Sites suite passes (267), and D1
+  migration validation, build, artifact validation, and `git diff --check`
+  pass. Independent re-review found no remaining issue. Exact-head CI is
+  pending; this candidate has not yet been pushed or deployed.
 - **Independent Security Review:** not completed. The Codex Security diff-scan
   launcher rejected the exact commit-range scan on both the linked worktree and
   a clean local clone with `Review changes requires a non-bare Git worktree

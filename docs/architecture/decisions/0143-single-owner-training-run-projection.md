@@ -10,6 +10,9 @@ exact-head CI also passing at `c88414bd` (Actions runs `46554705122`,
 dispatch/cancellation/expiry fallbacks; independent review and exact-head CI
 pass at `7eb41b47` (Actions runs `46555641932`, `46555640599`,
 `46555640648`).
+A265 also preserves that rejection at the `blocking_reason` boundary and in a
+user-readable status summary; its independent review and exact-head CI pass at
+`411e9acc` (Actions runs `46556754128`, `46556754106`, `46556754150`).
 
 ## Context
 
