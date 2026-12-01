@@ -20,10 +20,10 @@ pattern from it. Migrate only consumers that accept this same language; retain
 GitHub-specific validation and unrelated path/legacy predicates in their
 existing owners.
 
-The runtime matcher requires an exact whole-string match. In particular, the
-Worker no longer accepts a trailing line terminator via JavaScript's `$`
-anchor. This is an intentional rejection of malformed identifiers; ordinary
-valid identifiers and public schema shape remain unchanged.
+The runtime matcher and generated schema pattern require an exact whole-string
+match. In particular, the Worker and client schema no longer accept a trailing
+line terminator via JavaScript's `$` anchor. This is an intentional rejection
+of malformed identifiers; the schema's object shape remains unchanged.
 
 ## Consequences
 

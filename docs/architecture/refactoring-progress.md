@@ -11066,10 +11066,10 @@ GitHub's narrower repository owner grammar, GitHub API identity checks,
 path-component validation, and retired Colab record grammar remain separate.
 
 The exact runtime matcher rejects a trailing line terminator that the old
-Worker `$`-anchored checks could accept; tests document the corrected boundary.
-The generated schema pattern and runtime checks are exercised across JS and
-Python, and the existing Modal contract tests verify generated artifact
-bindings.
+Worker `$`-anchored checks could accept; the generated MCP JSON Schema now uses
+the same absolute-end pattern. Tests document the corrected boundary. The
+generated schema pattern and runtime checks are exercised across JS and Python,
+and the existing Modal contract tests verify generated artifact bindings.
 
 Validation: generated namespace and artifact contracts pass `--check`; focused
 Node grammar/workload-source tests pass (3); focused Python authorization and

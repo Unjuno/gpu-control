@@ -10,8 +10,8 @@ if (Object.keys(contract).sort().join(",") !== "body_pattern,schema_version" ||
 }
 try { new RegExp(`^(?:${contract.body_pattern})(?![\\s\\S])`); }
 catch { throw new Error("Namespace/name contract pattern is malformed"); }
-const schemaPattern = `^${contract.body_pattern}$`;
 const exactPattern = `^(?:${contract.body_pattern})(?![\\s\\S])`;
+const schemaPattern = exactPattern;
 const py = `# Generated from contracts/namespace-name.json.\n` +
   `NAMESPACE_NAME_PATTERN = ${JSON.stringify(contract.body_pattern)}\n` +
   `NAMESPACE_NAME_SCHEMA_PATTERN = ${JSON.stringify(schemaPattern)}\n` +
