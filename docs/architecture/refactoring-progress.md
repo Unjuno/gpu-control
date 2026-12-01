@@ -1,3 +1,22 @@
+# 2026-12-01 — A291: centralize training cancellation eligibility
+
+The owner-training projection and delegated status path maintained separate
+cancel-eligible state checks. Moving `cancel_requested` out of the cancellable
+set exposed a regression: the owner projection returned no next action, so it
+could not continue polling the same cancellation. The canonical lifecycle
+contract now owns the cancellable set, validates it as a subset of provider
+observations, and generates Worker/Modal bindings. Pollable states derive from
+the canonical reconciliation states minus terminal states. `cancel_requested`
+now exposes status polling only; `staging` and `running` expose status and
+cancel. See ADR 0162.
+
+Focused Worker state and lifecycle tests pass (23/23); Modal lifecycle-contract
+binding passes (17/17). Full Sites suite passes (292/292), repository Python
+suite passes (736 passed, 1 skipped, 5 subtests), and full Modal adapter suite
+passes (193/193). Worker build, artifact validation, D1 forward-migration
+checks, generated-contract checks, and `git diff --check` pass. Exact-head CI
+and project status refresh are pending. No provider or account state changed.
+
 # 2026-12-01 — A290: centralize training reconciliation order
 
 The stale-response recovery branch in `training_tools.js` contained its own

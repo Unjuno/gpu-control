@@ -8,6 +8,7 @@ export const PROVIDER_NONTERMINAL_STATES = Object.freeze(["running"]);
 export const PUBLIC_CLEANUP_STATES = Object.freeze(["pending","confirmed","unknown","unconfirmed","not_required"]);
 export const TRAINING_TERMINAL_STATES = Object.freeze(["succeeded","failed","cancelled"]);
 export const TRAINING_OBSERVATION_STATES = Object.freeze(["staging","running","cancel_requested"]);
+export const TRAINING_CANCELLABLE_STATES = Object.freeze(["staging","running"]);
 export const TRAINING_RECONCILIATION_STATES = Object.freeze(["dispatching","staging","running","cancel_requested","cleanup_pending","cancelled","succeeded","failed"]);
 export const TRAINING_CLEANUP_STATES = Object.freeze(["unknown","pending","confirmed"]);
 export const PROVIDER_STATE_ORDER = Object.freeze({"prepared":0,"uncertain":1,"queued":2,"running":3,"succeeded":4,"failed":4,"cancelled":4,"expired":4});

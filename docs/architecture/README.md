@@ -120,6 +120,8 @@ conversations a reliable front end for external compute.
   derive owner-training budget readiness from the validated Modal assessment.
 - [ADR 0161](decisions/0161-centralize-training-reconciliation-order.md):
   keep owner-training stale-response ordering in the generated lifecycle contract.
+- [ADR 0162](decisions/0162-centralize-training-cancellation-eligibility.md):
+  centralize owner-training cancellation eligibility and preserve polling after cancel request.
 - [MCP client connection](../../sites/gpu-control-sites/MCP_CLIENTS.md):
   source-level OAuth client requirements, owner link, scopes and release gate.
 - [Refactoring backlog](refactoring-backlog.md): ordered, evidence-linked

@@ -1,7 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createTrainingPlanFixture } from "../test-support/training_plan_fixture.js";
-import { loadApprovedTrainingPlan, persistTrainingTerminalResult, trainingPlanState } from "./training_plan_state.js";
+import { loadApprovedTrainingPlan, persistTrainingObservation, persistTrainingTerminalResult, trainingPlanState }
+  from "./training_plan_state.js";
+
+test("training status advertises cancellation only in canonical cancellable states", async () => {
+  for (const [index, state] of ["staging", "running", "cancel_requested"].entries()) {
+    const runId = String(index + 1).repeat(32);
+    const fingerprint = "b".repeat(64);
+    const { sqlite: db, DB } = createTrainingPlanFixture({ runId, fingerprint,
+      plan: { execution_kind: "owner_selected_python" }, expiresAt: 1000 });
+    try {
+      assert.equal(await persistTrainingObservation(DB, "owner", runId, fingerprint,
+        { state, cleanup_state: "pending" }, 10), true);
+      const status = await trainingPlanState({ DB }, "owner", runId);
+      assert.deepEqual(status.next_allowed_actions,
+        state === "cancel_requested" ? ["training_status"] : ["training_status", "training_cancel"]);
+    } finally { db.close(); }
+  }
+});
 
 test("terminal provider result is owner/fingerprint bound, write-once, and size bounded", async () => {
   const runId = "a".repeat(32);

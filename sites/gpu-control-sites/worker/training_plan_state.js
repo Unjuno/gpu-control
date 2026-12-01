@@ -1,4 +1,4 @@
-import { TRAINING_CLEANUP_ORDER, TRAINING_OBSERVATION_ORDER, TRAINING_OBSERVATION_STATES }
+import { TRAINING_CANCELLABLE_STATES, TRAINING_CLEANUP_ORDER, TRAINING_OBSERVATION_ORDER, TRAINING_OBSERVATION_STATES }
   from "./provider_lifecycle_contract.js";
 import { getTrainingAuthorization, supportsMcpTrainingSubmit, trainingAuthorizationUrl } from "./training_authorization.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
@@ -55,7 +55,8 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       ...(Array.isArray(providerResult.artifacts) && providerResult.artifacts.length ? ["training_artifact"] : [])]
       : providerResult.failure_code === "TRAINING_RUNTIME_LIMIT" ? ["training_checkpoint"] : [])]
     : state === "cleanup_pending" ? ["training_status"]
-    : ["staging", "running", "cancel_requested"].includes(state) ? ["training_status", "training_cancel"]
+    : state === "cancel_requested" ? ["training_status"]
+    : TRAINING_CANCELLABLE_STATES.includes(state) ? ["training_status", "training_cancel"]
     : state === "prepared" ? [...(submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization) ? ["training_submit"] : []), "training_cancel"] : [];
   return { schema_version: 2, status: "ok",
     human_summary: readinessBlocker === "OWNER_TRAINING_ADMISSION_DISABLED"

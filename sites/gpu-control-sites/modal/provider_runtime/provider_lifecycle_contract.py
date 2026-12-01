@@ -8,6 +8,7 @@ PROVIDER_NONTERMINAL_STATES = tuple(["running"])
 PUBLIC_CLEANUP_STATES = tuple(["pending","confirmed","unknown","unconfirmed","not_required"])
 TRAINING_TERMINAL_STATES = tuple(["succeeded","failed","cancelled"])
 TRAINING_OBSERVATION_STATES = tuple(["staging","running","cancel_requested"])
+TRAINING_CANCELLABLE_STATES = tuple(["staging","running"])
 TRAINING_RECONCILIATION_STATES = tuple(["dispatching","staging","running","cancel_requested","cleanup_pending","cancelled","succeeded","failed"])
 TRAINING_CLEANUP_STATES = tuple(["unknown","pending","confirmed"])
 PROVIDER_STATE_ORDER = {"prepared":0,"uncertain":1,"queued":2,"running":3,"succeeded":4,"failed":4,"cancelled":4,"expired":4}

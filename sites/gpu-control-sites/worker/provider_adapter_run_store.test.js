@@ -9,7 +9,8 @@ import { PUBLIC_CLEANUP_STATES, PUBLIC_NONTERMINAL_STATES, PUBLIC_RUN_STATES, PU
   PROVIDER_CLEANUP_ORDER, PROVIDER_STATE_ORDER,
   PROVIDER_NONTERMINAL_STATES, PROVIDER_TERMINAL_STATES,
   TRAINING_CLEANUP_ORDER, TRAINING_CLEANUP_STATES, TRAINING_OBSERVATION_ORDER, TRAINING_OBSERVATION_STATES,
-  TRAINING_RECONCILIATION_ORDER, TRAINING_RECONCILIATION_STATES, TRAINING_TERMINAL_STATES } from "./provider_lifecycle_contract.js";
+  TRAINING_CANCELLABLE_STATES, TRAINING_RECONCILIATION_ORDER, TRAINING_RECONCILIATION_STATES,
+  TRAINING_TERMINAL_STATES } from "./provider_lifecycle_contract.js";
 
 const stateContract = JSON.parse(readFileSync(new URL("../contracts/provider-lifecycle-states.json", import.meta.url), "utf8"));
 const observationCases = JSON.parse(readFileSync(new URL("../contracts/provider-observation-cases.json", import.meta.url), "utf8"));
@@ -85,6 +86,8 @@ test("provider observation identity and lifecycle states are bound before persis
     assert.deepEqual(TRAINING_CLEANUP_ORDER, stateContract.training_cleanup_order);
     assert.deepEqual(TRAINING_RECONCILIATION_STATES, stateContract.training_reconciliation_states);
     assert.deepEqual(TRAINING_RECONCILIATION_ORDER, stateContract.training_reconciliation_order);
+    assert.deepEqual(TRAINING_CANCELLABLE_STATES, stateContract.training_cancellable_states);
+    assert.ok(TRAINING_CANCELLABLE_STATES.every((state) => TRAINING_OBSERVATION_STATES.includes(state)));
     assert.equal(TRAINING_RECONCILIATION_STATES.includes("uncertain"), false,
       "uncertain is not comparable as lifecycle progress");
     assert.ok(TRAINING_RECONCILIATION_STATES.every((state, index, states) => index === 0 ||

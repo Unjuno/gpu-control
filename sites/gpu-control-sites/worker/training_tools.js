@@ -6,12 +6,19 @@ import { ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { listTrainingSources, MAP_TRAINING_REPOSITORY, parseTrainingRepository, registerTrainingSource,
   resolvePublicDefaultBranchCommit, verifyGithubCommit } from "./training_source.js";
 import { inspectTrainingSource } from "./training_inspection.js";
-import { TRAINING_CLEANUP_ORDER, TRAINING_RECONCILIATION_ORDER, TRAINING_TERMINAL_STATES } from "./provider_lifecycle_contract.js";
+import { TRAINING_CANCELLABLE_STATES, TRAINING_CLEANUP_ORDER, TRAINING_OBSERVATION_STATES,
+  TRAINING_RECONCILIATION_ORDER, TRAINING_RECONCILIATION_STATES, TRAINING_TERMINAL_STATES }
+  from "./provider_lifecycle_contract.js";
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
   "training_submit", "training_prepare", "training_preview", "training_list",
   "training_inspect", "training_register",
+]);
+const pollableTrainingStates = new Set(TRAINING_RECONCILIATION_STATES.filter((state) =>
+  !TRAINING_TERMINAL_STATES.includes(state)));
+const trainingResponseStates = new Set([
+  ...TRAINING_RECONCILIATION_STATES.filter((state) => state !== "dispatching"), "uncertain",
 ]);
 
 export function isTrainingTool(name) {
@@ -56,7 +63,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
   }
   if (name === "training_status" || name === "training_cancel") {
     const local = await trainingPlanState(env, owner, args.run_id, name === "training_cancel", isConfigured);
-    if (!["dispatching", "cleanup_pending", "staging", "running", "cancel_requested"].includes(local.machine_state.state)) return local;
+    if (!pollableTrainingStates.has(local.machine_state.state)) return local;
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint);
     let remote;
@@ -84,10 +91,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     // caller can only reconcile the same run, not collect results or resubmit.
     const cleanupUnconfirmed = terminalProviderState && !cleanupConfirmed;
     const state = cleanupUnconfirmed ? "cleanup_pending" : providerState;
-    if (!["staging", "running", "cleanup_pending", "cancel_requested", "cancelled", "succeeded", "failed", "uncertain"].includes(state)) {
+    if (!trainingResponseStates.has(state)) {
       throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
     }
-    const nextActions = ["staging", "running"].includes(state) ? ["training_status", "training_cancel"]
+    const nextActions = TRAINING_CANCELLABLE_STATES.includes(state) ? ["training_status", "training_cancel"]
       : state === "cleanup_pending" ? ["training_status"]
       : ["cancel_requested", "uncertain"].includes(state) ? ["training_status"]
       : state === "succeeded" || remote.failure_code === "TRAINING_RUNTIME_LIMIT" ? ["training_checkpoint"] : [];
@@ -101,11 +108,11 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     const persisted = terminalProviderState
       ? await persistTrainingTerminalResult(env.DB, owner, args.run_id,
         local.machine_state.plan_fingerprint, persistedResult, Math.floor(Date.now() / 1000))
-      : ["staging", "running", "cancel_requested"].includes(state)
+      : TRAINING_OBSERVATION_STATES.includes(state)
         ? await persistTrainingObservation(env.DB, owner, args.run_id,
           local.machine_state.plan_fingerprint, { ...remote, state }, Math.floor(Date.now() / 1000))
         : true;
-    if (!persisted && (cleanupConfirmed || cleanupUnconfirmed || ["staging", "running", "cancel_requested"].includes(state))) {
+    if (!persisted && (cleanupConfirmed || cleanupUnconfirmed || TRAINING_OBSERVATION_STATES.includes(state))) {
       const latest = await trainingPlanState(env, owner, args.run_id, false, isConfigured);
       const latestState = latest.machine_state.state;
       const latestCleanup = latest.machine_state.cleanup_state || "unknown";
@@ -122,7 +129,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
         };
       }
     }
-    if ((cleanupConfirmed || cleanupUnconfirmed || ["staging", "running", "cancel_requested"].includes(state)) && !persisted) {
+    if ((cleanupConfirmed || cleanupUnconfirmed || TRAINING_OBSERVATION_STATES.includes(state)) && !persisted) {
       throw new Error("TRAINING_RESULT_PERSIST_FAILED");
     }
     const confirmedSnapshot = cleanupConfirmed

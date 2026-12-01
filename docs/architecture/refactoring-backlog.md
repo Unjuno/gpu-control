@@ -66,6 +66,8 @@ acceptance.
 
 - **A290 — Give concurrent owner-training reconciliation one ordering authority (complete at source):** move the stale-response comparison order out of `training_tools.js` into the generated lifecycle contract. Keep `uncertain` unordered, define terminal tie semantics, and verify Worker/Modal generated bindings. See ADR 0161 and the progress ledger.
 
+- **A291 — Give training cancellation eligibility one authority (complete at source):** use the lifecycle contract for cancellable/pollable states across training status projection and provider delegation. A `cancel_requested` state remains pollable without offering a duplicate cancel action. See ADR 0162 and the progress ledger.
+
 - **A283 — Give retired-provider compatibility one policy owner (complete at source):** centralize the retired Colab provider/workload identifiers, exact legacy tool names, and rejection predicates; route the MCP edge and internal guards through those predicates; make historical readers consume the same IDs; and add an architecture guard against duplicate runtime literals. Existing history remains read-only. See ADR 0154 and the progress ledger.
 
 - **A282 — Gate retired-provider results on terminal state (complete at source):**
