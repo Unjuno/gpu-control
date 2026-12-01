@@ -2323,6 +2323,10 @@ this retired integration plan must not be resumed.
   these provider adapters. It has no reverse imports from Gateway or the Sites
   provider runtime; Gateway consumes its capability, selection, pricing, and
   execution contracts.
+- **A364:** Gateway's provider identifier grammar now has one owner in
+  `gpu_gateway.provider_identity`; persisted-state checks, Pydantic contracts,
+  workload configuration, and provider-scoped key IDs consume that rule. The
+  reusable Python core's distinct grammar remains separate. See ADR 0203.
 - **A250:** migrated provider behavior tests to the canonical Sites runtime
   namespace and confined the five old paths to a dedicated exact-module
   compatibility suite, including Gateway image imports. See ADR 0133.

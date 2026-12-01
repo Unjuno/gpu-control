@@ -11107,3 +11107,20 @@ that test to assert the GitHub-authority invariant instead of a phrase. The
 rerun passed Python 3.11/3.12/3.13, Sites Worker and D1, Gateway, Gateway API
 and Postgres contracts, project bridge tests, trusted-reference container, and
 the image build job. The image-publish job was skipped; no image was published.
+
+# 2026-12-02 — A364: give Gateway provider identifiers one lexical owner
+
+Added `gpu_gateway.provider_identity` as the source of Gateway provider ID
+syntax and exact runtime validation. Migrated provider evidence, account scope,
+observation and lease stores, submission intent persistence, candidate receipt
+key parsing, Pydantic plan/result/binding contracts, and workload manifests.
+The reusable Python core retains its distinct provider grammar. Public accepted
+syntax is unchanged; no stored representation or migration changed. ADR 0203
+records the boundary.
+
+Validation: the complete Gateway suite passes (642 passed, 26 skipped); focused
+identity, key configuration, and v2 contract tests pass (31). `git diff --check`
+passes. The Gateway source graph measures 71 modules and 207 explicit import
+edges (previous recorded baseline: 70 modules and 198 edges). No provider,
+credential, budget, admission, deployment, or experiment state changed. Exact-
+head CI has not yet been run for this batch.
