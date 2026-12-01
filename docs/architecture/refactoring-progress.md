@@ -1,3 +1,18 @@
+# 2026-12-01 — A234: reconcile provider scope and Colab retirement
+
+Updated the architecture backlog to match the selected product scope:
+Modal, Kaggle, Hugging Face Hub/ZeroGPU, and RunPod. The prior A6 plan to
+integrate Colab is now explicitly superseded. Historical OAuth, lifecycle, CLI,
+and policy evidence remains documented as history; active acceptance criteria
+now require Colab execution discovery and dispatch to be retired, while
+retaining owner-scoped historical reads and migration records. PR #81 is still
+a Draft source candidate, not a deployment. See ADR 0117.
+
+Validation: targeted search found no active backlog instruction to add or
+select Colab; the prior integration plan is labeled historical/superseded.
+`git diff --check` passes. No source, migration, credential, provider, or
+hosted setting changed.
+
 # 2026-12-01 — A233: refresh the current PR status checkpoint
 
 Queried GitHub for PRs #81 and #82 and updated `docs/STATUS.md` with their

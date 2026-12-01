@@ -6,6 +6,12 @@
 owner-selected experiment on a compatible external compute provider, then
 return verified results, while reducing architectural ambiguity.
 
+**Selected provider scope (2026-12-01):** Modal, Kaggle, Hugging Face Hub/
+ZeroGPU, and RunPod. Colab is retired from the product execution route by the
+PR #81 source candidate; it must not be reintroduced as a selectable provider.
+PR #81 is not merged or deployed, so current hosted availability remains
+separate from this target decision.
+
 This backlog is a task pool, not authorization to enable paid compute, change
 provider accounts, deploy production, or remove externally used interfaces.
 Current mode is `parked` in `policies/repository-state.yaml`.
@@ -51,6 +57,13 @@ acceptance.
   that an ordinary chat has the integration enabled or deployed.
 
 ## Active architecture cleanup
+
+- **A234 — Reconcile the product backlog with Colab retirement:** the backlog
+  still called Colab integration future work and described its route as part
+  of the agent-first invariant. Record the selected four-provider scope,
+  supersede that old decision, and preserve the retired route's historical
+  rationale and run records. PR #81 is still a source candidate, not a release.
+  See ADR 0117 and the progress ledger.
 
 - **A233 — Keep the project status checkpoint current:** the source-level
   stack table lagged PR #82 by four architecture batches and an obsolete head
@@ -1332,8 +1345,9 @@ acceptance.
 
 ### A0. Reconcile branch, review, deployment and provider acceptance
 
-- **Evidence:** owner-selected Modal and hosted Colab source paths are present
-  in the repository. Source, merge, review, CI, migration, deployment,
+- **Evidence:** owner-selected Modal source and the prior Colab route are
+  present in the current stack base; PR #81 proposes retiring Colab and
+  preserving historical reads. Source, merge, review, CI, migration, deployment,
   configuration and end-to-end acceptance are separate facts. Their changing
   current values belong only in [Project status](../STATUS.md); the activation
   gate belongs to `policies/repository-state.yaml`.
@@ -1343,13 +1357,16 @@ acceptance.
   into architecture task descriptions.
 - **Current agent-first invariant:** a user describes the experiment in a
   compatible MCP client; the agent resolves authorized source and compatible
-  external GPU, carries IDs/provider details internally, and returns verified
-  result and cleanup. ChatGPT chat/Work is an important client, not a product
-  boundary. Modal and Google Colab have owner-selected source paths; Colab
-  connects prepare/submit/status/cancel/artifact/reconcile through the shared
-  MCP ledger. Neither source status nor local tests prove deployed readiness
-  or a live run. RunPod arbitrary-source follows after Colab; Kaggle/Hugging
-  Face remain fixed-workload routes.
+  external compute, carries IDs/provider details internally, and returns
+  verified result and cleanup. ChatGPT chat/Work is an important client, not a
+  product boundary. The selected services are Modal, Kaggle, Hugging Face
+  Hub/ZeroGPU, and RunPod. Modal owns the user-selected repository execution
+  lane; Kaggle is free-quota fixed-workload only; Hugging Face Hub stores
+  artifacts and ZeroGPU performs short fixed evaluations; RunPod is limited to
+  explicitly approved paid fixed workloads. The PR #81 candidate removes
+  Colab from selection and execution while preserving owner-scoped historical
+  reads. Neither source status nor local tests prove deployed readiness or a
+  live run.
 - **Done when:** no current-state document promotes PR source or old canaries
   into present-day deployed capability; the first-run ChatGPT prompt names
   actual available actions and blockers.
@@ -1407,21 +1424,16 @@ acceptance.
   available free route, avoid paid fallback, verify result/artifact/cleanup,
   and stop for missing owner decisions. It explicitly defers to the current
   MCP release rather than presenting PR source as deployed capability.
-- **Provider sequence:** Modal GPU is the first owner-selected implementation.
-  Google Colab source is now integrated through Google's hosted Colab MCP,
-  using the owner-bound Google connection and the same Sites plan/run ledger.
-  Colab's unknown account-level compute-unit balance, unrestricted runtime
-  egress, long-call recovery, and destructive runtime cleanup are represented
-  in its plan and lifecycle. Independent security review, production
-  configuration/migration and one live acceptance run remain release gates.
-  Current CI status is in [Project status](../STATUS.md).
-  The official `google-colab-cli` remains a local/CI client for
-  compatible authenticated agents; direct CLI jobs do not form a second Sites
-  provider route or run ledger. Ordinary PR CI stays offline and does not
-  allocate a Colab runtime. After Colab, the same repository contract should
-  be proven on RunPod. Kaggle and Hugging Face remain eligible only for
-  workloads their current platform adapters can execute; their fixed-workload
-  routes do not count as arbitrary-repository support.
+- **Historical provider sequence (superseded 2026-12-01):** earlier planning
+  treated hosted Colab as the next owner-selected route after Modal. The
+  selected product scope is now Modal, Kaggle, Hugging Face Hub/ZeroGPU, and
+  RunPod. Modal owns owner-selected repository execution. Kaggle remains a
+  free-quota fixed-workload route; Hugging Face Hub stores private artifacts
+  and ZeroGPU performs short fixed evaluations; RunPod remains explicit paid
+  fixed-workload only. The official `google-colab-cli` and prior Sites Colab
+  integration are not GPU Control providers. PR #81 is the unmerged candidate
+  retiring the Sites route; current hosted readiness remains in
+  [Project status](../STATUS.md).
 - **RunPod implementation constraint (2026-11-28):** its fixed Serverless
   endpoint executes a deployed custom worker image; queue endpoints document
   retry-on-failure behavior. The per-job policy exposes execution timeout and
@@ -1620,9 +1632,20 @@ acceptance.
   suite passes 269/269, its Worker graph is acyclic across 92 modules, and the
   generated registry is current (`npm test` in `sites/gpu-control-sites`).
 
-### A6. Integrate the hosted Colab API MCP behind Sites
+### A6. Retire the hosted Colab route (supersedes the earlier integration goal)
 
-- **Evidence (2026-11-28):** Google's official hosted Colab MCP exposes
+**Superseding product decision (2026-12-01):** Colab is not one of the
+supported compute providers. Do not create new Colab jobs or surface Colab as
+an execution candidate. PR #81 removes Colab provider selection, MCP discovery,
+capabilities, prepare/submit/recovery, and OAuth routes while preserving
+owner-scoped reads of historical run/artifact records and already-applied
+migrations. PR #81 remains open and Draft; no production code, Google OAuth
+credential, runtime, or session was changed by that source candidate. External
+Google runtime/session state was not independently inventoried. Keep the
+historical rationale and prior implementation record below for provenance;
+this retired integration plan must not be resumed.
+
+- **Historical evidence (2026-11-28):** Google's official hosted Colab MCP exposes
   runtime discovery/allocation, code execution, session/runtime deletion, and
   subscription lookup. It supports Google OAuth/ADC but no dynamic client
   registration. The current official CLI supports headless Linux/macOS
@@ -1641,7 +1664,7 @@ acceptance.
   attestation of positive CU in the same native submit confirmation; there is
   no API-backed balance proof or USD ceiling. Free-tier execution without
   positive CU is disallowed. Sites must never purchase a Pay-As-You-Go top-up.
-- **Decision:** GPU Control's owner-bound API/MCP is the one product control
+- **Superseded decision:** GPU Control's owner-bound API/MCP is the one product control
   plane; ChatGPT chat/Work is the primary client, not the only client. ChatGPT,
   Codex, and future local/CI clients should use the same plan authorization,
   provider adapters, run ledger, results, and cleanup contract. Implement the
@@ -1654,7 +1677,7 @@ acceptance.
   create a second control plane or silently fork the ledger. Add another
   client only when it can call the shared control-plane contract under the
   same owner identity and authorization.
-- **Implemented in source (2026-11-28):** owner-bound Google OAuth and
+- **Historical implementation (2026-11-28):** owner-bound Google OAuth and
   encrypted refresh credentials; fixed hosted-MCP client; public immutable
   source prepare; shared exact-plan submit; stable runtime/session/execution
   journal; status-driven recovery; owner-scoped cancellation; bounded checksum
@@ -1682,11 +1705,13 @@ acceptance.
   reconsidering it, establish a supported non-interactive identity, ensure the
   exact job is represented in the shared owner/run/budget/cleanup ledger, and
   add an explicit policy exception. Ordinary PR CI must remain offline.
-- **Done when:** a compatible MCP client can discover Colab for an owner,
-  prepare an owner-selected public repository without manual IDs, submit an
-  exact bounded plan, recover the same run, retrieve verified artifacts, and
-  confirm cleanup. A separate documented client acceptance and a live bounded
-  GPU run are required before advertising this capability as released.
+- **Retirement acceptance:** Colab does not appear in provider catalog,
+  capabilities, MCP tools, or new-run routing; stale execution calls fail with
+  `PROVIDER_RETIRED`; historical run and artifact reads remain owner-scoped;
+  existing migrations are preserved; other four-provider contracts pass.
+  PR #81's exact-head source checks pass, but merge, deployment, external Google
+  runtime/session inventory, and live release verification remain separate
+  facts in [Project status](../STATUS.md).
 
 ### A13. Release and verify owner-bound OAuth for non-ChatGPT MCP clients
 
@@ -1873,20 +1898,20 @@ acceptance.
    retired without breaking an external operator? Repository CI and current
    Sites flow do not use that service, but external consumers are not observable
    from this checkout.
-2. Is Colab integrated through the shared Sites lifecycle, and what Google
-   session/quota/cancel mechanism is acceptable?
-3. What strict execution profile, cancellation guarantee and cost evidence are
+2. What strict execution profile, cancellation guarantee and cost evidence are
    required before RunPod can execute arbitrary owner-selected repository
    code? The implemented owner-selected route currently covers Modal; fixed
    Kaggle/HF/RunPod workloads do not imply this capability.
 
 **Resolved:** Modal CPU, fixed GPU, and training reservations share the Sites
-compute budget in ADR 0005; the implementation merged via PR #70. Deployment
-availability is recorded in [Project status](../STATUS.md). While the
-remaining decisions are open, continue
-documentation truth repair, module inventory, source-only tests and
-non-production refactoring. Do not enable provider admission or remove a
-potentially live contract.
+compute budget in ADR 0005; the implementation merged via PR #70. Colab's
+product status is resolved as retired; PR #81 is the source candidate and
+external Google runtime/session state remains unknown. Deployment availability
+is recorded in [Project status](../STATUS.md). While the remaining decisions
+are open, continue documentation truth repair, module inventory, source-only
+tests and non-production refactoring. Do not enable provider admission or
+remove unrelated potentially live contracts; Colab retirement remains scoped
+to the behavior and compatibility surface described in A6.
 
 ## Batch record template
 
