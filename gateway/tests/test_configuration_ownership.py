@@ -371,6 +371,35 @@ def test_comma_separated_settings_share_one_normalizer():
     assert split_calls[0] in set(ast.walk(normalizer))
 
 
+def test_settings_validation_keeps_domain_checks_in_one_ordered_composition():
+    path = GATEWAY_ROOT / "config.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    settings = next(node for node in tree.body
+                    if isinstance(node, ast.ClassDef) and node.name == "Settings")
+    methods = {
+        node.name: node for node in settings.body
+        if isinstance(node, ast.FunctionDef)
+    }
+    validation = methods["validate"]
+    calls = [
+        node.value.func.attr for node in validation.body
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)
+        and isinstance(node.value.func, ast.Attribute)
+        and isinstance(node.value.func.value, ast.Name)
+        and node.value.func.value.id == "self"
+    ]
+
+    assert calls == [
+        "_validate_client_ip_configuration",
+        "_validate_endpoint_and_storage_configuration",
+        "_validate_resource_limits",
+        "_validate_signing_key_configuration",
+        "_validate_provider_evidence_configuration",
+        "_validate_provider_execution_configuration",
+    ]
+    assert all(name in methods for name in calls)
+
+
 def test_candidate_receipt_signing_key_ids_have_one_normalization_owner():
     observed = []
     consumers = {}
@@ -382,7 +411,9 @@ def test_candidate_receipt_signing_key_ids_have_one_normalization_owner():
             for method in class_node.body:
                 if not isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     continue
-                if method.name in {"validate", "candidate_receipt_signer"}:
+                if method.name in {
+                    "_validate_signing_key_configuration", "candidate_receipt_signer",
+                }:
                     consumers[method.name] = any(
                         isinstance(attribute, ast.Attribute)
                         and attribute.attr == "_configured_candidate_receipt_signing_key_ids"
@@ -413,7 +444,10 @@ def test_candidate_receipt_signing_key_ids_have_one_normalization_owner():
                 observed.append((path.relative_to(GATEWAY_ROOT).as_posix(), node.name))
 
     assert observed == [("config.py", "_configured_candidate_receipt_signing_key_ids")]
-    assert consumers == {"validate": True, "candidate_receipt_signer": True}
+    assert consumers == {
+        "_validate_signing_key_configuration": True,
+        "candidate_receipt_signer": True,
+    }
 
 
 def test_deployment_environment_templates_match_the_scoped_inventory():

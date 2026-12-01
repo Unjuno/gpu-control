@@ -114,16 +114,21 @@ def test_settings_uses_shared_private_key_loader_for_signing_keys():
     methods = {
         node.name: node for node in settings.body
         if isinstance(node, ast.FunctionDef)
-        and node.name in {"candidate_receipt_signing_private_key", "validate"}
+        and node.name in {
+            "candidate_receipt_signing_private_key",
+            "_validate_signing_key_configuration",
+        }
     }
-    assert set(methods) == {"candidate_receipt_signing_private_key", "validate"}
+    assert set(methods) == {
+        "candidate_receipt_signing_private_key", "_validate_signing_key_configuration",
+    }
     assert sum(
         isinstance(call.func, ast.Name) and call.func.id == "load_ed25519_private_key"
         for call in ast.walk(methods["candidate_receipt_signing_private_key"])
         if isinstance(call, ast.Call)
     ) == 1
     evidence_key_block = next(
-        node for node in ast.walk(methods["validate"])
+        node for node in ast.walk(methods["_validate_signing_key_configuration"])
         if isinstance(node, ast.Assign)
         and any(isinstance(target, ast.Name) and target.id == "private_key"
                 for target in node.targets)
