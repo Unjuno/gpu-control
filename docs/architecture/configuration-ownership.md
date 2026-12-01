@@ -279,8 +279,13 @@ decision is historical and superseded by
 
 - **Modal Python adapter:** every statically named environment read is guarded
   by the `SETTING_OWNERS` registry. MAP and owner-selected adapter profile
-  projections now come from their domain owners. Adapter HMAC key reads and
-  signed-envelope/replay validation belong to `provider_adapter_auth.py`;
+  projections now come from their domain owners. Passing the full process
+  environment is restricted to five named domain readers in
+  `provider_adapter.py`; `test_configuration_ownership.py` follows `os.environ`
+  aliases and direct `os.environ` imports and rejects new handoff targets. The
+  profile projection tests continue to require exact key sets. Adapter HMAC key
+  reads and signed-envelope/replay validation belong to
+  `provider_adapter_auth.py`;
   the owner-selected wheel-download subprocess now receives a fixed exact
   environment. MAP Modal resource identities come from the generated
   `contracts/map-training-identity.json` contract;

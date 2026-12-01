@@ -73,7 +73,7 @@
   `46612785910`, provider/Gateway contracts `46612785909`, Project bridge
   `46612785943`). This remains source-only and does not recover a result lost
   before any adapter poll observes it.
-- **A299–A311 architecture/configuration batches:** A299 refreshes the Worker
+- **A299–A312 architecture/configuration batches:** A299 refreshes the Worker
   graph (102 runtime modules, 372 static edges after subsequent batches); A300
   removes an unconsumed mixed Gateway environment template; A302 defines MAP
   Modal/Worker resource identities in one generated contract; A303 moves the
@@ -125,6 +125,11 @@
   Exact-head Actions pass on `98d02fc97f7b8769bc4d41b5e09833768bce51e5`: CI
   `46630747257`, provider/Gateway contracts `46630747614`, and Project bridge
   `46630747158`.
+- **A312 Modal configuration handoff guard:** only five named domain readers
+  may receive the full process environment from the adapter composition module;
+  the AST check tracks common `os.environ` aliases. The full Modal suite passes
+  (208) and compileall passes. This does not finish A11's deployment/CI variable
+  inventory.
 - **Security review:** the scoped independent review covered the A296 receipt
   callback and its redirect/replay boundaries; both findings were fixed and
   follow-up found no additional issues. A separate broad Codex Security diff

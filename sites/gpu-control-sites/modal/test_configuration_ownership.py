@@ -17,6 +17,13 @@ RESOURCE_DECLARATION_OWNERS = {
     "modal.Dict.from_name": {"provider_adapter.py"},
     "modal.Secret.from_name": {"provider_adapter.py"},
 }
+PROCESS_ENVIRONMENT_HANDOFF_OWNERS = {
+    "map_training_adapter_environment": {"provider_adapter.py"},
+    "owner_training_adapter_environment": {"provider_adapter.py"},
+    "owner_training_profile_settings": {"provider_adapter.py"},
+    "owner_training_admission_enabled": {"provider_adapter.py"},
+    "map_training_control_plane_sha": {"provider_adapter.py"},
+}
 SETTING_OWNERS = {
     # Build-baked identity and deployment-owned MAP profile.
     "MAP_IMAGE_SOURCE_SHA": "map_training_configuration.py",
@@ -248,6 +255,103 @@ def test_all_statically_named_environment_reads_have_declared_owners():
         for setting, readers in SETTING_OWNERS.items()
     }
     assert observed == expected
+
+
+def _process_environment_aliases(tree):
+    os_names = {"os"}
+    environment_names = set()
+    assignments = [
+        node for node in ast.walk(tree)
+        if isinstance(node, (ast.Assign, ast.AnnAssign))
+    ]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            os_names.update(
+                alias.asname or alias.name
+                for alias in node.names if alias.name == "os"
+            )
+        elif isinstance(node, ast.ImportFrom) and node.module == "os":
+            environment_names.update(
+                alias.asname or alias.name
+                for alias in node.names if alias.name == "environ"
+            )
+
+    def targets(node):
+        if isinstance(node, ast.Assign):
+            return node.targets
+        return [node.target] if isinstance(node, ast.AnnAssign) else []
+
+    def target_names(target):
+        if isinstance(target, ast.Name):
+            return {target.id}
+        if isinstance(target, (ast.Tuple, ast.List)):
+            return set().union(*(target_names(item) for item in target.elts))
+        return set()
+
+    changed = True
+    while changed:
+        changed = False
+        for node in assignments:
+            value = node.value
+            is_process_environment = (
+                isinstance(value, ast.Attribute) and value.attr == "environ" and
+                isinstance(value.value, ast.Name) and value.value.id in os_names
+            ) or (
+                isinstance(value, ast.Name) and value.id in environment_names
+            )
+            if not is_process_environment:
+                continue
+            new_names = set().union(*(target_names(target) for target in targets(node)))
+            if not new_names <= environment_names:
+                environment_names.update(new_names)
+                changed = True
+    return os_names, environment_names
+
+
+def _process_environment_handoffs(tree):
+    os_names, environment_names = _process_environment_aliases(tree)
+    handoffs = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        for argument in [*node.args, *(keyword.value for keyword in node.keywords)]:
+            is_process_environment = (
+                isinstance(argument, ast.Attribute) and argument.attr == "environ" and
+                isinstance(argument.value, ast.Name) and argument.value.id in os_names
+            ) or (
+                isinstance(argument, ast.Name) and argument.id in environment_names
+            )
+            if is_process_environment:
+                handoffs.append(_dotted_name(node.func))
+                break
+    return handoffs
+
+
+def test_process_environment_is_handed_only_to_declared_domain_parsers():
+    observed = {name: set() for name in PROCESS_ENVIRONMENT_HANDOFF_OWNERS}
+    unexpected = []
+    for path in MODAL_ROOT.rglob("*.py"):
+        if path.name.startswith("test_"):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        relative = path.relative_to(MODAL_ROOT).as_posix()
+        for function in _process_environment_handoffs(tree):
+            if function not in observed:
+                unexpected.append((relative, function))
+            else:
+                observed[function].add(relative)
+    assert observed == PROCESS_ENVIRONMENT_HANDOFF_OWNERS
+    assert unexpected == []
+
+
+def test_environment_handoff_guard_tracks_process_environment_aliases():
+    samples = (
+        "import os\nenv = os.environ\nconsume(env)",
+        "import os as operating_system\nenv = operating_system.environ\nconsume(env)",
+        "from os import environ as env\nconsume(env)",
+    )
+    for source in samples:
+        assert _process_environment_handoffs(ast.parse(source)) == ["consume"]
 
 
 def _dotted_name(node):

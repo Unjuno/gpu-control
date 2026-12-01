@@ -1,3 +1,19 @@
+# 2026-12-01 — A312: constrain full Modal environment handoffs
+
+`provider_adapter.py` passes the full process environment only to five named
+MAP and owner-training domain readers. Added an AST contract that inventories
+those receivers, rejects undeclared handoffs, and follows `os` module aliases,
+direct `os.environ` imports, and assignment aliases. Existing setting-reader
+ownership and exact projection contracts remain in place. This prevents a
+future helper from receiving provider credentials and unrelated process
+settings merely because the call site passed the whole environment.
+
+Validation: focused configuration-ownership tests pass (8); the full Modal
+suite passes (208); Python compileall and `git diff --check` pass. Exact-head
+Actions are pending. No credentials, Modal resources, budgets, admission,
+deployment, provider, or experiment state was accessed or changed. See ADR
+0176. Broader A11 deployment and CI inventory remains open.
+
 # 2026-12-01 — A311: align resource ownership inventory with current code
 
 The deployment resource table and older active-backlog summaries still named
