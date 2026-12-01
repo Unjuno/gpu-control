@@ -201,17 +201,11 @@ class Worker:
         if lease_context is None:
             self.finish(job, state, result, error)
             return True
-        lease, resource_id = lease_context
         state, result, error, record_version = self._terminal_record(
             job, state, result, error)
-        return self.store.provider_account_leases.finish_run_after_provider_cleanup(
-            account_scope=lease.account_scope, run_id=job["id"], owner=job["owner"],
-            plan_fingerprint=job["fingerprint"], lease_token=lease.lease_token,
-            run_lease_token=job["lease_token"],
-            core_plan_fingerprint=lease.core_plan_fingerprint,
-            authorization_id=lease.authorization_id, provider_job_id=resource_id,
-            cleanup_confirmed=True, state=state, result=result, error=error,
-            record_version=record_version, now=int(self.clock()), provider="runpod",
+        return self.runpod_account_leases.finish_after_provider_cleanup(
+            job, lease_context, state=state, result=result, error=error,
+            record_version=record_version, now=int(self.clock()),
         )
 
     def tick(self) -> bool:

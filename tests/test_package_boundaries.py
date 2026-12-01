@@ -695,30 +695,54 @@ def test_gateway_worker_delegates_provider_observation_collection() -> None:
     ), "Worker must not own provider-specific observation adapters"
 
 
-def test_gateway_runpod_account_lease_transitions_have_one_owner() -> None:
-    worker_modules = (
-        GATEWAY_PACKAGE / "worker.py",
-        GATEWAY_PACKAGE / "worker_submission.py",
-        GATEWAY_PACKAGE / "worker_recovery.py",
-    )
-    direct_store_transitions = []
-    for path in worker_modules:
+def test_gateway_runpod_account_lease_store_access_has_one_coordinator() -> None:
+    lease_store_operations = {
+        "reserve_provider_account_lease",
+        "bind_provider_account_lease_challenge",
+        "reserve_provider_account_lease_with_submission_intent",
+        "read_provider_account_lease_for_run",
+        "transition_provider_account_lease",
+        "transition_provider_account_lease_for_run",
+        "finish_run_after_provider_cleanup",
+        "finish_run_after_pre_submission_abort",
+        "release_provider_account_lease",
+    }
+    direct_store_operations = []
+    coordinator_name = "runpod_account_lease_coordinator.py"
+    store_name = "provider_account_lease_store.py"
+    for path in sorted(GATEWAY_PACKAGE.glob("*.py")):
+        if path.name in {coordinator_name, store_name}:
+            continue
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
             if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and
-                    node.func.attr == "transition_provider_account_lease_for_run"):
-                direct_store_transitions.append(path.name)
-    assert direct_store_transitions == []
+                    node.func.attr in lease_store_operations):
+                direct_store_operations.append(f"{path.name}:{node.func.attr}")
+    assert direct_store_operations == []
     coordinator_path = GATEWAY_PACKAGE / "runpod_account_lease_coordinator.py"
     coordinator_tree = ast.parse(
         coordinator_path.read_text(encoding="utf-8"), filename=str(coordinator_path))
-    coordinator_methods = {
-        node.name for node in ast.walk(coordinator_tree)
-        if isinstance(node, ast.FunctionDef)
+    coordinator_store_operations = {
+        node.func.attr for node in ast.walk(coordinator_tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Attribute)
+        and node.func.value.attr == "lease_store"
     }
-    assert "transition" in coordinator_methods
-    assert "activate_for_handle" in coordinator_methods
-    assert "cleanup_context" in coordinator_methods
+    assert {
+        "reserve_provider_account_lease_with_submission_intent",
+        "read_provider_account_lease_for_run",
+        "transition_provider_account_lease_for_run",
+        "finish_run_after_provider_cleanup",
+        "finish_run_after_pre_submission_abort",
+    } <= coordinator_store_operations
+    coordinator_class = next(
+        node for node in coordinator_tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "RunPodAccountLeaseCoordinator"
+    )
+    coordinator_methods = {node.name for node in coordinator_class.body
+                           if isinstance(node, ast.FunctionDef)}
+    assert {"transition", "activate_for_handle", "cleanup_context",
+            "finish_after_provider_cleanup", "finish_pre_submission_abort"} <= coordinator_methods
 
 
 def test_gateway_worker_delegates_artifact_lifecycle() -> None:
