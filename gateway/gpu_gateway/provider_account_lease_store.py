@@ -8,6 +8,7 @@ import secrets
 
 from sqlalchemy import select, update
 
+from .authorization_id import is_authorization_id
 from .provider_account_lease_binding import (
     ProviderLeaseIdentity,
     submission_intent_matches_lease,
@@ -81,7 +82,7 @@ class ProviderAccountLeaseStore:
         """Hold one provider account for a run; uncertain/active work never expires by time."""
         self._validate_provider_lease_identity(provider, account_scope, run_id, owner, plan_fingerprint)
         if (not isinstance(core_plan_fingerprint, str) or re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, core_plan_fingerprint) is None or
-                not isinstance(authorization_id, str) or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", authorization_id) is None):
+                not is_authorization_id(authorization_id)):
             raise ValueError("provider account lease authorization binding is invalid")
         if type(now) is not int or now < 0:
             raise ValueError("provider account lease timestamp is invalid")
@@ -140,7 +141,7 @@ class ProviderAccountLeaseStore:
         """Persist the exact, bounded provider create challenge before submission."""
         self._validate_provider_lease_identity(provider, account_scope, run_id, owner, plan_fingerprint)
         if (not isinstance(core_plan_fingerprint, str) or re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, core_plan_fingerprint) is None or
-                not isinstance(authorization_id, str) or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", authorization_id) is None or
+                not is_authorization_id(authorization_id) or
                 type(now) is not int or now < 0 or not isinstance(lease_token, str) or
                 re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, lease_token) is None):
             return False
@@ -177,8 +178,7 @@ class ProviderAccountLeaseStore:
         self._validate_provider_lease_identity(provider, account_scope, run_id, owner, plan_fingerprint)
         if (not isinstance(core_plan_fingerprint, str) or
                 re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, core_plan_fingerprint) is None or
-                not isinstance(authorization_id, str) or
-                re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", authorization_id) is None or
+                not is_authorization_id(authorization_id) or
                 not isinstance(run_lease_token, str) or
                 re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_lease_token) is None or
                 type(attempt) is not int or attempt < 1 or type(now) is not int or now < 0):
@@ -311,8 +311,7 @@ class ProviderAccountLeaseStore:
             challenge_digest = intent.get("provider_challenge_sha256")
             if (not isinstance(account_scope, str) or re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, account_scope) is None or
                     not isinstance(core_plan_fingerprint, str) or re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, core_plan_fingerprint) is None or
-                    not isinstance(authorization_id, str) or
-                    re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", authorization_id) is None or
+                    not is_authorization_id(authorization_id) or
                     not isinstance(challenge_digest, str) or re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, challenge_digest) is None):
                 return None
 
@@ -392,8 +391,7 @@ class ProviderAccountLeaseStore:
         self._validate_provider_lease_identity(provider, account_scope, run_id, owner, plan_fingerprint)
         if (not isinstance(core_plan_fingerprint, str) or
                 re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, core_plan_fingerprint) is None or
-                not isinstance(authorization_id, str) or
-                re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", authorization_id) is None or
+                not is_authorization_id(authorization_id) or
                 not isinstance(lease_token, str) or re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, lease_token) is None or
                 not isinstance(run_lease_token, str) or re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_lease_token) is None or
                 type(now) is not int or now < 0 or
@@ -469,8 +467,7 @@ class ProviderAccountLeaseStore:
         self._validate_provider_lease_identity(provider, account_scope, run_id, owner, plan_fingerprint)
         if (not isinstance(core_plan_fingerprint, str) or
                 re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, core_plan_fingerprint) is None or
-                not isinstance(authorization_id, str) or
-                re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", authorization_id) is None or
+                not is_authorization_id(authorization_id) or
                 not isinstance(lease_token, str) or re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, lease_token) is None or
                 not isinstance(run_lease_token, str) or re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_lease_token) is None or
                 not isinstance(provider_job_id, str) or not provider_job_id or len(provider_job_id) > 512 or
@@ -570,8 +567,7 @@ class ProviderAccountLeaseStore:
         self._validate_provider_lease_identity(provider, account_scope, run_id, owner, plan_fingerprint)
         if (not isinstance(core_plan_fingerprint, str) or
                 re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, core_plan_fingerprint) is None or
-                not isinstance(authorization_id, str) or
-                re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", authorization_id) is None or
+                not is_authorization_id(authorization_id) or
                 not isinstance(lease_token, str) or re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, lease_token) is None or
                 not isinstance(run_lease_token, str) or re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_lease_token) is None or
                 type(now) is not int or now < 0 or
@@ -663,7 +659,7 @@ class ProviderAccountLeaseStore:
                                        provider: str = "runpod") -> bool:
         self._validate_provider_lease_identity(provider, account_scope, run_id, owner, plan_fingerprint)
         if (not isinstance(core_plan_fingerprint, str) or re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, core_plan_fingerprint) is None or
-                not isinstance(authorization_id, str) or not authorization_id):
+                not is_authorization_id(authorization_id)):
             return False
         if cleanup_confirmed is not True or type(now) is not int or now < 0:
             return False

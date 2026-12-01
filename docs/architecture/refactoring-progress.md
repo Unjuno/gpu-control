@@ -11053,6 +11053,23 @@ The initial full-suite run exposed an AST test coupled to the old method body;
 it now checks the new domain owner. No provider, credential, budget, admission,
 deployment, or experiment state changed. See ADR 0200.
 
+# 2026-12-02 — A363: give Gateway authorization IDs one lexical owner
+
+Added `gpu_gateway.authorization_id.is_authorization_id` and migrated the paid
+authorization persistence boundary, RunPod submission coordinator, and all
+provider-account-lease identity paths. Reservation, binding, transitions,
+terminal finalization, and lease release now share the same bounded grammar;
+release no longer has a weaker nonempty-only check. The test pins valid/invalid
+length and character cases and asserts that the three consumers import the
+owner without embedding a copy. Sites delegation IDs remain separately owned
+because their capability format is a lowercase-hex token.
+
+Validation: the complete Gateway suite passes (641 passed, 26 skipped), the
+root Python suite passes (791 passed, one skipped, five subtests), and module
+compilation succeeds; no database migration or persisted representation
+changed. `git diff --check` passes. No provider, credential, budget, admission,
+deployment, or experiment state changed. See ADR 0202.
+
 # 2026-12-02 — A362: give cross-runtime namespace/name identifiers one grammar authority
 
 Added `contracts/namespace-name.json` and a generator for the Python core,

@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import replace
 import re
 
+from .authorization_id import is_authorization_id
 from .backend_contracts import ProviderAccountLeaseRequest
 from .config import Settings
 from .provider_account_scope import derive_provider_account_scope
@@ -34,8 +35,7 @@ class RunPodAccountLeaseCoordinator:
                 not isinstance(request, ProviderAccountLeaseRequest) or
                 not isinstance(request.core_plan_fingerprint, str) or
                 re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, request.core_plan_fingerprint) is None or
-                not isinstance(request.authorization_id, str) or
-                re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", request.authorization_id) is None or
+                not is_authorization_id(request.authorization_id) or
                 not isinstance(request.request_challenge, dict)):
             return None
         try:
