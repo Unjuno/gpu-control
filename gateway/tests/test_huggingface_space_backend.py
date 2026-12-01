@@ -244,10 +244,11 @@ def test_space_parameter_contract_must_be_exact_before_any_remote_operation():
     assert client.calls == []
 
 
-def test_cancel_verifies_revision_and_contract_before_call():
+def test_cancel_is_explicitly_unsupported_without_contacting_the_space():
     client = FakeClient([])
+    api = FakeApi(Quota(), SpaceInfo(sha="0" * 40))
     backend = HuggingFaceSpaceBackend(
-        settings(), api=FakeApi(Quota(), SpaceInfo(sha="0" * 40)),
+        settings(), api=api,
         client_factory=lambda _space, _token: client,
     )
     handle = {
@@ -256,9 +257,10 @@ def test_cancel_verifies_revision_and_contract_before_call():
         "request_id": "run-1-" + "f" * 12,
     }
 
-    with pytest.raises(RuntimeError, match="revision"):
+    with pytest.raises(NotImplementedError, match="cancellation is unsupported"):
         backend.cancel(handle)
     assert client.calls == []
+    assert api.calls == []
 
 
 def test_public_space_is_rejected_before_evaluation():

@@ -19,6 +19,7 @@ from provider_runtime.artifact_contract import (
     PROVIDER_ARTIFACT_PATH_PATTERN, PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN,
     PROVIDER_ARTIFACT_REVISION_PATTERN, PROVIDER_ARTIFACT_SHA256_PATTERN,
 )
+from provider_runtime.huggingface_space_backend import ProviderStateUnavailable
 from canonical_json import canonical_json_bytes
 from mcp_result_contract import MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES
 from provider_runtime.provider_lifecycle_contract import PUBLIC_CLEANUP_STATES, PROVIDER_OBSERVATION_STATES
@@ -85,6 +86,8 @@ def adapter_exception_response(error: Exception, verified_tool: str | None) -> t
             return "invalid_delegation", 400
     if isinstance(error, AdapterError):
         return error.code, error.status
+    if isinstance(error, ProviderStateUnavailable):
+        return "provider_state_unavailable", 503
     return provider_operation_failure_code(verified_tool or "unverified"), 503
 
 
@@ -422,8 +425,11 @@ class ProviderAdapter:
         if handle.get("run_id") != arguments["run_id"]:
             raise AdapterError("provider_handle_mismatch", 409)
         if tool == "experiment_cancel":
-            if provider == "kaggle":
-                return _envelope(status="blocked", summary="Kaggleは信頼できる取消APIを提供していません。",
+            if provider in {"kaggle", "huggingface_space"}:
+                message = ("Hugging Face ZeroGPUは実行中評価の取消を保証するAPIを提供していません。"
+                           if provider == "huggingface_space" else
+                           "Kaggleは信頼できる取消APIを提供していません。")
+                return _envelope(status="blocked", summary=message,
                     state={"run_id": arguments["run_id"], "state": "running", "provider_handle": handle},
                     next_actions=["experiment_status"], blocker="CANCELLATION_UNSUPPORTED")
             backend.cancel(handle)

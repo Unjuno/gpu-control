@@ -30,6 +30,13 @@ class ZeroGpuQuotaError(RuntimeError):
     pass
 
 
+class ProviderStateUnavailable(RuntimeError):
+    """The Space has no durable receipt for this request identity."""
+
+    def __init__(self) -> None:
+        super().__init__("Hugging Face ZeroGPU request state is unavailable")
+
+
 def space_contract_digest(space_id: str, revision: str) -> str:
     value = f"gpu-control/huggingface-space-contract/v1\0{space_id}\0{revision}\0/evaluate\0/status\0/cancel"
     return "sha256:" + hashlib.sha256(value.encode("ascii")).hexdigest()
@@ -140,6 +147,8 @@ class HuggingFaceSpaceBackend:
         if not isinstance(value, dict) or value.get("request_id") != request_id:
             raise RuntimeError("Hugging Face Space response is not bound to the request")
         state = value.get("state")
+        if state == "unknown":
+            raise ProviderStateUnavailable()
         if state not in {"queued", "running", "succeeded", "failed", "cancelled"}:
             raise RuntimeError("Hugging Face Space returned an invalid state")
         if len(json.dumps(value, allow_nan=False).encode("utf-8")) > 64 * 1024:
@@ -366,15 +375,4 @@ class HuggingFaceSpaceBackend:
         return self.inspect(handle).state != "running"
 
     def cancel(self, handle: dict) -> None:
-        request_id = handle.get("request_id")
-        space_id = handle.get("space_id")
-        revision = handle.get("space_revision")
-        if (not isinstance(request_id, str) or _REQUEST_RE.fullmatch(request_id) is None or
-                not isinstance(space_id, str) or space_id not in self.settings.hf_space_allowlist or
-                not is_git_commit_sha(revision)):
-            raise ValueError("Hugging Face Space handle is invalid")
-        self.verify_space(space_id, revision)
-        self.verify_contract(space_id)
-        response = self._client(space_id).predict(request_id, api_name="/cancel")
-        self._response(response, request_id)
-        self.verify_space(space_id, revision)
+        raise NotImplementedError("Hugging Face ZeroGPU cancellation is unsupported")

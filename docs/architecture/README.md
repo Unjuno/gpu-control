@@ -6,6 +6,10 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0163](decisions/0163-preserve-uncertain-zerogpu-receipts.md): missing
+  Hugging Face ZeroGPU receipts remain unresolved, and unsupported cancellation
+  cannot be reported as completed.
+
 - [Project status](../STATUS.md) is the current-state entry point. GitHub PR
   and deployment records remain authoritative for live review, CI, and hosted
   state; architecture documents link to them instead of copying volatile

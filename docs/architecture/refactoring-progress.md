@@ -1,3 +1,24 @@
+# 2026-12-01 — A292: preserve uncertain Hugging Face ZeroGPU state
+
+The approved ZeroGPU Space stores receipts only in process memory. A restart
+made `/status` report a missing request as `failed`, and `/cancel` wrote a
+`cancelled` marker without stopping a GPU evaluation. The Space now reports a
+missing receipt as `unknown`; the Modal adapter maps that to a bounded
+`PROVIDER_STATE_UNAVAILABLE` error, leaving the persisted run nonterminal and
+preventing an automatic replacement submission. Hugging Face ZeroGPU
+cancellation is now explicitly blocked, and the registry advertises its
+status-only lifecycle. The compatibility endpoint returns `unsupported`
+without mutating run state. See ADR 0163.
+
+The ZeroGPU app and missing-receipt adapter regressions pass. The full
+Sites/Worker suite passes (292/292); the repository Python suite passes (738
+passed, 1 skipped, 5 subtests); and the provider-runtime/adapter CI selection
+passes, including the updated Hugging Face cancellation contract. Worker
+architecture, build, artifact validation, D1 forward-migration validation,
+generated bindings, and `git diff --check` pass. Independent review, commit,
+push, and exact-head CI remain pending. No provider operation, deployment,
+account or secret change occurred.
+
 # 2026-12-01 — A291: centralize training cancellation eligibility
 
 The owner-training projection and delegated status path maintained separate

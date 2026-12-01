@@ -297,6 +297,7 @@ class FakeBackend:
     def __init__(self, provider):
         self.provider = provider
         self.started = 0
+        self.cancelled = 0
         self.reconciled = None
         self.observation = SimpleNamespace(state="succeeded", result={"provider": provider, "gpu_used": True})
 
@@ -318,7 +319,7 @@ class FakeBackend:
         return True
 
     def cancel(self, handle):
-        return None
+        self.cancelled += 1
 
 
 def prepared(workload=KAGGLE_WORKLOAD, parameters=None, runtime=300):
@@ -468,6 +469,44 @@ def test_terminal_observation_requires_cleanup_and_kaggle_cancel_is_blocked():
     assert observed["machine_state"]["result"]["cleanup_state"] == "confirmed"
     cancelled = adapter.observe("experiment_cancel", {"run_id": args["run_id"], "provider_handle": handle})
     assert cancelled["blocking_reason"] == "CANCELLATION_UNSUPPORTED"
+
+
+def test_huggingface_zerogpu_cancel_is_blocked_without_calling_the_provider():
+    backend = FakeBackend("huggingface_space")
+    adapter = ProviderAdapter(FakeBackend("kaggle"), backend, clock=lambda: 1000)
+    parameters = {
+        "artifact_repo_id": "Unjuno/gpu-control-orbitune-artifacts",
+        "artifact_revision": "b" * 40,
+        "artifact_path": f"runs/{'c' * 32}/orbitune-output.zip",
+        "artifact_sha256": "d" * 64,
+    }
+    value = prepared(HF_WORKLOAD, parameters, 30)
+    args = submission(value)
+    submitted = adapter.submit("owner-1", args)
+    handle = submitted["machine_state"]["provider_handle"]
+
+    cancelled = adapter.observe("experiment_cancel", {
+        "run_id": args["run_id"], "provider_handle": handle,
+    })
+
+    assert cancelled["blocking_reason"] == "CANCELLATION_UNSUPPORTED"
+    assert cancelled["machine_state"]["state"] == "running"
+    assert backend.cancelled == 0
+
+
+def test_huggingface_missing_space_receipt_is_not_a_terminal_failure():
+    from provider_runtime.huggingface_space_backend import (
+        HuggingFaceSpaceBackend, ProviderStateUnavailable,
+    )
+
+    request_id = f"{'a' * 32}-{'b' * 12}"
+    with pytest.raises(ProviderStateUnavailable):
+        HuggingFaceSpaceBackend._response(
+            {"request_id": request_id, "state": "unknown"}, request_id,
+        )
+    assert adapter_exception_response(ProviderStateUnavailable(), "experiment_status") == (
+        "provider_state_unavailable", 503,
+    )
 
 
 def test_external_artifact_is_read_only_through_exact_run_binding():

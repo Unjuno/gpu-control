@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A292 — Preserve uncertain Hugging Face ZeroGPU state (complete at source):** a missing in-memory Space receipt returns `unknown`, maps to the bounded `PROVIDER_STATE_UNAVAILABLE` MCP error, and cannot become terminal failure or trigger a replacement submission. ZeroGPU cancellation is explicitly unsupported in adapter behavior and the registered workload; its compatibility endpoint does not fabricate a cancelled result. Results remain process-memory-only, so a Space restart can leave a run unresolved. Durable receipt persistence is a separate design item and must not be inferred from this correction. See ADR 0163 and the progress ledger.
+
 - **A284 — Gate local run outputs on terminal cleanup (complete at source):** `experiment_status` now withholds persisted results from active states even when cleanup is marked confirmed, and shares the successful-output predicate with the owner run list. The canonical lifecycle contract explicitly partitions provider observations into terminal and nonterminal states; generation fails if a future state is unclassified. Confirmed terminal failure diagnostics remain readable; artifact metadata remains success-only. See ADR 0155 and the progress ledger.
 
 - **A285 — Gate direct artifact reads on successful cleanup (complete at source):** R2 chunk reads now consume the same successful-run readiness predicate as status and list, so a stale artifact reference cannot bypass pending cleanup. Preserve owner checks, immutable metadata and checksum verification. See ADR 0156 and the progress ledger.

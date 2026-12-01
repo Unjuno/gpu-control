@@ -24,4 +24,5 @@ test("adapter errors expose only fixed safe failure categories", () => {
   assert.equal(mcpToolErrorCode(new Error("GATEWAY_DELEGATION_ARTIFACT_RETRIEVAL_FAILED")), "ARTIFACT_RETRIEVAL_FAILED");
   assert.equal(mcpToolErrorCode(new Error("GATEWAY_DELEGATION_INVALID_RESPONSE")), "PROVIDER_ADAPTER_RESPONSE_INVALID");
   assert.equal(mcpToolErrorCode(new Error("GATEWAY_DELEGATION_RESPONSE_TOO_LARGE")), "PROVIDER_ADAPTER_RESPONSE_INVALID");
+  assert.equal(mcpToolErrorCode(new Error("GATEWAY_DELEGATION_PROVIDER_STATE_UNAVAILABLE")), "PROVIDER_STATE_UNAVAILABLE");
 });

@@ -18,6 +18,17 @@
   `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through
   base branch `codex/training-cleanup-reconcile`. Neither PR is merged or
   deployed. PR #72 targets `codex/gpu-control-refactor-stack-07`.
+- **A292 ZeroGPU uncertainty:** the Space now reports a missing in-memory run
+  receipt as unknown rather than failed. The Modal adapter exposes the bounded
+  `PROVIDER_STATE_UNAVAILABLE` error without persisting a terminal state or
+  retrying submission. ZeroGPU cancellation is explicitly unsupported; neither
+  the adapter nor the Space fabricates cancellation. Provider-runtime tests,
+  the Sites suite (292/292), Python suite (738 passed, 1 skipped, 5 subtests),
+  Worker build, artifact and migration checks pass. Exact-head CI is pending.
+  Deployment requires updating the allowlisted private Space and recording its
+  new immutable revision and contract digest first; do not deploy the adapter
+  alone.
+  See [ADR 0163](architecture/decisions/0163-preserve-uncertain-zerogpu-receipts.md).
 - **A284 output-readiness follow-up:** source `bff48d042eee6bdbdb3851d08bf8286c74b8388e`,
   PR docs head `5c1c5a1a` passed all nine exact-head CI checks (Actions runs
   `46588569021`, `46588568885`, `46588568865`). Local Sites tests pass 288/288,
