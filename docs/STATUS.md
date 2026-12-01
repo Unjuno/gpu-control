@@ -69,8 +69,10 @@
   polling but no longer offers a duplicate cancel. Full Sites suite passes
   292/292; Python suite passes 736 tests, 1 skipped and 5 subtests; Modal
   adapter suite passes 193/193. Build, artifact validation, D1 migration and
-  generated-contract checks pass. Exact-head CI is pending. No provider,
-  account, budget, secret, migration, or deployment changed.
+  generated-contract checks pass. All nine exact-head CI checks passed on
+  `8e68041fe61282c7ed91accb19340f412f51358e` (Actions runs `46597548845`,
+  `46597548795`, `46597548836`). No provider, account, budget, secret,
+  migration, or deployment changed.
 - **A285 artifact-read follow-up:** source commit `ecc4b8ef` shares the same
   terminal-success-and-cleanup predicate with direct R2 chunk reads. Focused
   artifact tests pass 7/7 and the full Sites suite passes 289/289; build,
