@@ -6,7 +6,7 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `ecc4b8ef9a1dad7360cf52377e8597eb44d95dcb` (A285 R2 artifact-read gating; A284 local result/artifact
+  `921d89a19c6d7b01b31a35c1001a84f736327d9a` (A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
   readiness; A3 adapter error-boundary
   classification; A282 retired-result terminal-state gate; A281 terminal-cleanup result/artifact gate; A280 Colab history
   artifact boundary; A279 cleanup-evidence
@@ -36,6 +36,15 @@
   `46589029882`, `46589029867`, `46589029859`). Independent source review found
   no issue. No R2 object is returned while cleanup is pending. No provider,
   artifact storage, credentials, budgets, or deployment were changed.
+- **A286 lifecycle-contract follow-up:** source `921d89a19c6d7b01b31a35c1001a84f736327d9a`
+  routes provider terminal-and-confirmed-cleanup decisions through one
+  generated lifecycle policy. Runtime paths and SQL lease/reconcile filters no
+  longer duplicate the terminal triplet. Full Sites suite passes 289/289,
+  guard permutations and SQL binding tests pass, build and D1 migration checks
+  pass, and independent review found no issue. All nine exact-head CI checks
+  pass on `921d89a19c6d7b01b31a35c1001a84f736327d9a` (Actions runs
+  `46590559527`, `46590559495`, `46590559570`). No provider, account, or live
+  run was contacted.
 - **Live Colab state (read-only refresh 2026-12-01 04:53 UTC):** the connected
   ChatGPT GPU Control tool registry still exposes four Colab connection and
   capability tools. Its capability, prepare, reconcile and list contracts

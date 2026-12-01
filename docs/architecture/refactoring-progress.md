@@ -17,7 +17,9 @@ passes 289/289; guard tests pass 2/2; architecture graph is acyclic with 100
 runtime modules; build, artifact/contract validation, D1 forward-migration
 checks, Modal adapter tests 26/26, and `git diff --check` pass. Independent
 read-only review found no issue; it verified both SQL placeholder/bind orders
-and the widened guard forms. Exact-head CI is pending.
+and the widened guard forms. All nine exact-head CI checks pass on
+`921d89a19c6d7b01b31a35c1001a84f736327d9a` (Actions runs `46590559527`,
+`46590559495`, `46590559570`).
 
 # 2026-12-01 — A285: gate R2 artifact reads on successful cleanup
 
