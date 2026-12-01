@@ -18,9 +18,9 @@ from .artifact_contract import (
     PROVIDER_ARTIFACT_SHA256_PATTERN,
 )
 from .settings import ProviderSettings
+from .namespace_name import is_namespace_name
 
 
-_RESOURCE_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _REQUEST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}-[0-9a-f]{12}$")
 _RUN_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 _COMPLETION_CALLBACK_URL = "https://gpu-control-sites.unjuno.chatgpt.site/zerogpu/completion"
@@ -101,7 +101,7 @@ class HuggingFaceSpaceBackend:
         except (KeyError, TypeError) as exc:
             raise ValueError("Hugging Face Space plan is incomplete") from exc
         if (manifest.get("provider") != "huggingface_space" or
-                not isinstance(space_id, str) or _RESOURCE_RE.fullmatch(space_id) is None or
+                not is_namespace_name(space_id) or
                 space_id not in self.settings.hf_space_allowlist):
             raise ValueError("Hugging Face Space is not allowlisted")
         if not is_git_commit_sha(source_sha):

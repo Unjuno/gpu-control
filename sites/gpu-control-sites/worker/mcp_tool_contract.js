@@ -1,3 +1,4 @@
+import { NAMESPACE_NAME_SCHEMA_PATTERN } from "./namespace_name.js";
 import { OWNER_TRAINING_MAX_COST_MICROUSD } from "./training_policy.js";
 import { RUNPOD_WORKLOAD } from "./runpod_plan.js";
 import { WORKLOADS, WORKLOAD_IDS } from "./workload_registry.js";
@@ -62,7 +63,7 @@ export const schemas = {
       workload_id: { type: "string", enum: WORKLOAD_IDS, description: "Registered workload identifier. When provided alone, the server fills its pinned inputs. For a new prepare intent, the agent should also generate an idempotency_key and retain it for any retry after a lost response; never ask the user to create or remember this key." },
       source_run_id: { type: "string", pattern: lowercaseHexPattern(16), description: "Optional owned, completed Kaggle run for ZeroGPU evaluation. Omit to select the latest eligible run." },
       accelerator: { type: "string", enum: ["T4", "L4"] },
-      repository: { type: "string", pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+      repository: { type: "string", pattern: NAMESPACE_NAME_SCHEMA_PATTERN },
       commit: { type: "string", pattern: lowercaseHexPattern(20) },
       workload: { type: "string", enum: WORKLOAD_IDS },
       parameters: {
@@ -96,7 +97,7 @@ export const schemas = {
         type: "object", additionalProperties: false,
         properties: {
           workload: { type: "string", const: WORKLOAD },
-          repository: { type: "string", pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+          repository: { type: "string", pattern: NAMESPACE_NAME_SCHEMA_PATTERN },
           commit: { type: "string", pattern: lowercaseHexPattern(20) },
           prompt: { type: "string", minLength: 1, maxLength: 128 },
           max_new_tokens: { type: "integer", minimum: 1, maximum: 32 },

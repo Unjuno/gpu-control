@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { isNamespaceName } from "../worker/namespace_name.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const registry = JSON.parse(readFileSync(`${root}/workloads/registry.json`, "utf8"));
@@ -9,7 +10,7 @@ assert.equal(registry.schema_version, 2);
 assert.ok(registry.sources && typeof registry.sources === "object");
 for (const [sourceId, source] of Object.entries(registry.sources)) {
   assert.match(sourceId, /^[a-z][a-z0-9_]*$/);
-  assert.match(source.repository, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/);
+  assert.ok(isNamespaceName(source.repository));
   assert.match(source.commit_sha, /^[0-9a-f]{40}$/);
 }
 const workloads = Object.fromEntries(Object.entries(registry.workloads).map(([key, workload]) => {
@@ -93,7 +94,7 @@ assert.equal(new Set(capabilityOrders).size, capabilityOrders.length,
   "workload capability_order values must be unique");
 for (const workload of Object.values(workloads)) {
   assert.match(workload.id, /^[a-z0-9-]+$/);
-  assert.match(workload.repository, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/);
+  assert.ok(isNamespaceName(workload.repository));
   assert.match(workload.cost_ceiling_usd, /^(?:0|[0-9]+\.[0-9]{2})$/);
   assert.equal(typeof workload.requires_gpu, "boolean");
   if (workload.adapter_manifest) {

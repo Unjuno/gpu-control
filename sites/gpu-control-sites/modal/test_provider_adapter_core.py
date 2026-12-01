@@ -128,7 +128,10 @@ def test_modal_provider_artifact_contract_binding_matches_the_authoritative_fixt
     assert provider_artifact_path("a" * (contract["run_id_hex_bytes"] * 2)) == (
         f"{contract['path_prefix']}/{'a' * (contract['run_id_hex_bytes'] * 2)}/{contract['artifact_id']}"
     )
-    assert PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN == contract["repository_id_pattern"]
+    namespace_name = json.loads((Path(__file__).parents[1] / "contracts" /
+        "namespace-name.json").read_text(encoding="utf-8"))
+    assert PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN == (
+        rf"^(?:{namespace_name['body_pattern']})(?![\s\S])")
     exact_end = r"(?![\s\S])"
     artifact_pattern_id = re.escape(contract["artifact_id"]).replace(r"\-", "-")
     assert PROVIDER_ARTIFACT_REVISION_PATTERN == (

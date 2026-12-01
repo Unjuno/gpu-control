@@ -7,6 +7,7 @@ import { validTrainingToolArguments } from "./training_input_contract.js";
 import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
+import { isNamespaceName } from "./namespace_name.js";
 import { PROVIDER_ADAPTER_PLAN_FIELDS, PROVIDER_ADAPTER_PLAN_SCHEMA_VERSION } from "./provider_adapter_plan_contract.js";
 import {
   PROVIDER_ARTIFACT_PARAMETER_FIELDS, PROVIDER_ARTIFACT_PATH_PATTERN,
@@ -38,7 +39,7 @@ export function validPlan(input, env) {
   return input && typeof input === "object" && !Array.isArray(input) &&
     Object.keys(input).sort().join(",") === "commit,idempotency_key,max_cost_usd,parameters,repository,runtime_seconds,workload" &&
     input.workload === WORKLOAD &&
-    typeof input.repository === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(input.repository) &&
+    isNamespaceName(input.repository) &&
     typeof input.commit === "string" && isLowercaseHex(input.commit, 20) &&
     modalCpu.image_digest !== null && input.repository === modalCpu.repository && input.commit === modalCpu.source_sha &&
     input.max_cost_usd === MODAL_SANDBOX_COST_CEILING_USD && Number.isInteger(input.runtime_seconds) && input.runtime_seconds >= 1 && input.runtime_seconds <= 30 &&
@@ -175,7 +176,7 @@ export function validToolArguments(name, args, env) {
     !!args.approved_plan && Object.keys(args.approved_plan).sort().join(",") ===
       "commit,control_function_cost_included,cpu_limit_physical_cores,estimated_sandbox_cost_usd,gpu_allowed,max_cost_usd,max_new_tokens,memory_limit_mib,prompt,repository,runtime_seconds,seed,workload" &&
     args.approved_plan.workload === WORKLOAD &&
-    typeof args.approved_plan.repository === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(args.approved_plan.repository) &&
+    isNamespaceName(args.approved_plan.repository) &&
     typeof args.approved_plan.commit === "string" && isLowercaseHex(args.approved_plan.commit, 20) &&
     typeof args.approved_plan.prompt === "string" && args.approved_plan.prompt.length >= 1 && args.approved_plan.prompt.length <= 128 &&
     Number.isSafeInteger(args.approved_plan.max_new_tokens) && args.approved_plan.max_new_tokens >= 1 && args.approved_plan.max_new_tokens <= 32 &&

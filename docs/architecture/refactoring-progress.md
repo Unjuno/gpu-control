@@ -11052,3 +11052,29 @@ tests pass; the complete Gateway suite passes with the CI runtime `PYTHONPATH`.
 The initial full-suite run exposed an AST test coupled to the old method body;
 it now checks the new domain owner. No provider, credential, budget, admission,
 deployment, or experiment state changed. See ADR 0200.
+
+# 2026-12-02 — A362: give cross-runtime namespace/name identifiers one grammar authority
+
+Added `contracts/namespace-name.json` and a generator for the Python core,
+Sites Worker, and Modal provider runtime. Migrated human authorization, Modal
+Hugging Face resource allowlists, Worker plan/approval checks, CPU workload
+repository configuration, registered Hugging Face artifact references, and
+MCP schema patterns. The provider artifact-reference generator now derives its
+repository pattern from the shared grammar. The workload registry generator
+and source-authority test consume the Worker matcher rather than restating it.
+GitHub's narrower repository owner grammar, GitHub API identity checks,
+path-component validation, and retired Colab record grammar remain separate.
+
+The exact runtime matcher rejects a trailing line terminator that the old
+Worker `$`-anchored checks could accept; tests document the corrected boundary.
+The generated schema pattern and runtime checks are exercised across JS and
+Python, and the existing Modal contract tests verify generated artifact
+bindings.
+
+Validation: generated namespace and artifact contracts pass `--check`; focused
+Node grammar/workload-source tests pass (3); focused Python authorization and
+repository-validation tests pass (38); the full Sites Worker/npm test suite
+passes (308 Worker tests plus 15 architecture/script tests), and the Worker
+graph remains acyclic with 104 reachable modules. Modal provider adapter tests
+pass (32). No provider, credential, budget, admission, deployment, or
+experiment state changed. See ADR 0201.

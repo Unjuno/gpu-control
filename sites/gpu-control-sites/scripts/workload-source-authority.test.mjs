@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PROVIDERS } from "../worker/provider_catalog.js";
 import { WORKLOADS } from "../worker/workload_registry.js";
+import { isNamespaceName } from "../worker/namespace_name.js";
 
 const sourceRegistry = JSON.parse(await readFile(
   new URL("../workloads/registry.json", import.meta.url), "utf8",
@@ -12,7 +13,7 @@ test("Orbitune source identity is normalized from one registry entry", () => {
   assert.equal(sourceRegistry.schema_version, 2);
   const source = sourceRegistry.sources.orbitune;
   assert.deepEqual(Object.keys(source).sort(), ["commit_sha", "repository"]);
-  assert.match(source.repository, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/);
+  assert.ok(isNamespaceName(source.repository));
   assert.match(source.commit_sha, /^[0-9a-f]{40}$/);
 
   for (const key of ["kaggle_training", "huggingface_evaluation"]) {

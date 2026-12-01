@@ -134,6 +134,15 @@ def test_human_authorization_uses_the_shared_canonical_provider_grammar() -> Non
         evidence.validate_shape()
 
 
+def test_generated_namespace_name_grammar_is_exact_at_the_python_boundary() -> None:
+    from gpu_control.namespace_name import is_namespace_name
+
+    assert is_namespace_name("owner/repo")
+    assert is_namespace_name("huggingface.co/model")
+    for value in ("owner", "owner/repo/extra", "/repo", "owner/", "owner/repo\n"):
+        assert not is_namespace_name(value)
+
+
 def test_expired_or_future_human_authorization_is_rejected() -> None:
     value = plan()
     expired = replace(human(value), valid_until_utc="2026-08-28T00:04:59Z")

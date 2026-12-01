@@ -21,11 +21,11 @@ from .utc_timestamp import (
     require_utc_datetime,
 )
 from .validation import is_canonical_provider_identifier
+from .namespace_name import is_namespace_name
 
 
 _SHA40_RE = re.compile(LOWERCASE_HEX_40_PATTERN)
 _SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
-_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _MAX_AUTHORIZATION_TTL_SECONDS = 900
 _FIELDS = {
     "schema_version",
@@ -140,7 +140,7 @@ class HumanAuthorizationEvidence:
             raise HumanAuthorizationError("control_plane_sha must be a lowercase 40-character commit SHA")
         if not _SHA256_RE.fullmatch(self.plan_fingerprint):
             raise HumanAuthorizationError("plan_fingerprint must be a lowercase sha256 fingerprint")
-        if not _REPO_RE.fullmatch(self.target_repo):
+        if not is_namespace_name(self.target_repo):
             raise HumanAuthorizationError("target_repo must be a canonical owner/repository name")
         if not _SHA40_RE.fullmatch(self.target_sha):
             raise HumanAuthorizationError("target_sha must be a lowercase 40-character commit SHA")
