@@ -5,8 +5,9 @@
 ### Colab retirement and owner-training lifecycle candidate — 2026-12-01
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
-  `codex/colab-retirement-four-provider` at current head
-  `a93efad26296ad478669149b1c1e9bb96512a825`; the product-code head is
+  `codex/colab-retirement-four-provider`; the latest fully verified candidate
+  revision before this status refresh is
+  `739045c2ca9e6a5052c7c424c6effa274af5be90`, and the product-code head is
   `8868a961b7106e4e7c793c1340da0bba799019a4`. It is stacked on PR #72's exact
   open head `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through base branch
   `codex/training-cleanup-reconcile`. Neither PR is merged or deployed. PR #72
@@ -65,9 +66,10 @@
   modules against their return; A260 corrects the architecture map and
   owner-selected acceptance criteria. Cached old tool names still receive
   `PROVIDER_RETIRED`; owner-scoped historical records remain readable. The
-  latest PR head `a93efad26296ad478669149b1c1e9bb96512a825` passes all nine
-  exact-head checks (Actions runs `46551135339`, `46551135377`,
-  `46551135362`). Local Sites suite 264, D1 forward-migration validation,
+  latest verified candidate revision
+  `739045c2ca9e6a5052c7c424c6effa274af5be90` passes all nine exact-head checks
+  (Actions runs `46551612427`, `46551612415`, `46551612514`). Local Sites suite
+  264, D1 forward-migration validation,
   build, artifact validation, and `git diff --check` pass. PR #81 remains Draft,
   unmerged and undeployed.
 - **Independent Security Review:** not completed. The Codex Security diff-scan
