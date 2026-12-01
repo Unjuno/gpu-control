@@ -6,9 +6,28 @@ import { readRetiredColabArtifact } from "./retired_colab_artifacts.js";
 import { callProviderAdapterTool } from "./provider_adapter_client.js";
 import { PROVIDER_ARTIFACT_ID, providerArtifactPath } from "./provider_artifact_contract.js";
 import { markModalGpuLeaseCancelPending, releaseCleanModalGpuLease } from "./modal_gpu_active_lease.js";
+import { PUBLIC_CLEANUP_STATES, PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
 
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
 const MODAL_GPU_WORKLOAD = WORKLOADS.modal_gpu_canary.id;
+const TERMINAL_PROVIDER_STATES = new Set(["succeeded", "failed", "cancelled"]);
+
+function persistedCleanupState(response) {
+  const value = response?.machine_state?.cleanup_state || response?.machine_state?.result?.cleanup_state ||
+    response?.result?.cleanup_state || (response?.cleanup_confirmed === true ? "confirmed" : "unknown");
+  return PUBLIC_CLEANUP_STATES.includes(value) ? value : "unknown";
+}
+
+function cleanupBlockedResponse(runId, response) {
+  const observedState = response?.machine_state?.state;
+  const state = PUBLIC_RUN_STATES.includes(observedState) ? observedState : "unknown";
+  const cleanup = persistedCleanupState(response);
+  return { schema_version: 2, status: "blocked",
+    human_summary: "providerの終端状態とcleanupが確認されるまで、確定結果とartifactは取得できません。",
+    machine_state: { run_id: runId, state, cleanup_state: cleanup, result_available: false },
+    next_allowed_actions: ["experiment_status"],
+    blocking_reason: cleanup === "confirmed" ? "RESULT_NOT_READY" : "CLEANUP_UNCONFIRMED" };
+}
 
 /** Route status, cancel, and artifact operations for an owner-bound delegated run. */
 export async function maybeDelegateRunTool(env, owner, name, args) {
@@ -86,6 +105,10 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
   if (name === "experiment_artifact") {
     let persistedResponse;
     try { persistedResponse = JSON.parse(plan.provider_response_json); } catch { persistedResponse = null; }
+    if (!TERMINAL_PROVIDER_STATES.has(persistedResponse?.machine_state?.state) ||
+        persistedCleanupState(persistedResponse) !== "confirmed") {
+      return cleanupBlockedResponse(args.run_id, persistedResponse);
+    }
     const result = persistedResponse?.result || persistedResponse?.machine_state?.result;
     const references = Array.isArray(result?.external_artifacts) ? result.external_artifacts : [];
     externalArtifact = references.find((reference) => reference?.service === "huggingface_hub" &&
@@ -126,6 +149,11 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
   // break subsequent chunks, and retain private artifact bytes in D1.
   if (name !== "experiment_artifact") {
     response = await persistProviderAdapterObservation(env, owner, args.run_id, response);
+  }
+  if (name === "experiment_result" &&
+      (!TERMINAL_PROVIDER_STATES.has(response?.machine_state?.state) ||
+       persistedCleanupState(response) !== "confirmed")) {
+    return cleanupBlockedResponse(args.run_id, response);
   }
   if (plan.workload === MODAL_GPU_WORKLOAD &&
       ["succeeded", "failed", "cancelled"].includes(response?.machine_state?.state) &&

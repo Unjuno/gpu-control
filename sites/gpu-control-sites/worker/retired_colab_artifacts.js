@@ -1,4 +1,4 @@
-import { GOOGLE_COLAB_WORKLOAD } from "./retired_colab_history.js";
+import { GOOGLE_COLAB_WORKLOAD, decodeLegacyGoogleColabResult } from "./retired_colab_history.js";
 import { MAX_RUN_ARTIFACT_BYTES } from "./artifact_transfer_policy.js";
 import { readVerifiedColabHistoryArtifactChunk } from "./run_artifacts.js";
 
@@ -19,7 +19,7 @@ function base64(bytes) {
 /** Return one owner-scoped artifact chunk after validating its ledger and full-object digest. */
 export async function readRetiredColabArtifact(env, owner, args) {
   const row = await env.DB.prepare(`SELECT a.run_id, a.artifact_id, a.object_key, a.sha256, a.size_bytes,
-      p.fingerprint, p.provider_state FROM google_colab_run_artifacts a
+      p.fingerprint, p.provider_state, p.provider_response_json FROM google_colab_run_artifacts a
     JOIN gateway_delegated_plans p ON p.id=a.run_id AND p.owner_id=a.owner_id AND p.fingerprint=a.plan_fingerprint
     WHERE a.owner_id=? AND a.run_id=? AND a.artifact_id=?`)
     .bind(owner, args.run_id, args.artifact_id).first();
@@ -32,6 +32,13 @@ export async function readRetiredColabArtifact(env, owner, args) {
   if (row.provider_state !== "succeeded") {
     return artifactResult("blocked", "Colab artifactはまだ取得できません。", args.run_id,
       row.provider_state || "unknown", ["experiment_status"], "ARTIFACT_NOT_READY");
+  }
+  let saved = null;
+  try { saved = JSON.parse(row.provider_response_json); } catch {}
+  const historicalResult = decodeLegacyGoogleColabResult(saved, args.run_id);
+  if (historicalResult?.cleanup_state !== "confirmed") {
+    return artifactResult("blocked", "Colab cleanup未確認のため、保存済みartifactは取得できません。",
+      args.run_id, "succeeded", ["experiment_status"], "CLEANUP_UNCONFIRMED");
   }
   const chunk = await readVerifiedColabHistoryArtifactChunk(env, { key: row.object_key,
     expected: { run_id: args.run_id, owner_id: owner, plan_fingerprint: row.fingerprint,

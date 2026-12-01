@@ -2,6 +2,7 @@ import { safeJson, validGatewayApprovedPlan } from "./experiment_input_contract.
 import { GOOGLE_COLAB_WORKLOAD, validGoogleColabApprovedPlan, decodeLegacyGoogleColabResult } from "./retired_colab_history.js";
 import { providerAdapterConfigured } from "./provider_adapter_client.js";
 import { executionOrigin } from "./execution_origin.js";
+import { PUBLIC_CLEANUP_STATES } from "./provider_lifecycle_contract.js";
 
 export async function listExperiments(env, owner, args) {
   const limit = args.limit || 20;
@@ -26,7 +27,8 @@ export async function listExperiments(env, owner, args) {
     workload: row.workload, repository: row.repository, source_sha: row.source_sha,
     provider: row.provider || executionOrigin({ ...row, id: row.run_id }),
     execution_origin: executionOrigin({ ...row, id: row.run_id }),
-    result_available: Boolean(row.result_json || row.result_artifact_id),
+    result_available: row.state === "succeeded" && row.cleanup_state === "confirmed" &&
+      Boolean(row.result_json || row.result_artifact_id),
     cleanup_state: row.cleanup_state || "unknown" }));
   const now = Math.floor(Date.now() / 1000);
   const delegatedBindings = [owner];
@@ -57,16 +59,17 @@ export async function listExperiments(env, owner, args) {
       const result = response?.result || response?.machine_state?.result ||
         decodeLegacyGoogleColabResult(response, row.run_id);
       const state = row.projected_state;
-      const cleanup = response?.machine_state?.cleanup_state || result?.cleanup_state ||
+      const observedCleanup = response?.machine_state?.cleanup_state || result?.cleanup_state ||
         (response?.cleanup_confirmed === true || (state === "cancelled" && !row.submit_attempted_at)
           ? "confirmed" : "unknown");
+      const cleanup = PUBLIC_CLEANUP_STATES.includes(observedCleanup) ? observedCleanup : "unknown";
       const finishedAt = row.terminal_at || (state === "cancelled" ? row.cancelled_at : null) ||
         (["succeeded", "failed", "expired"].includes(state) ? row.updated_at : null);
       return [{ run_id: row.run_id, state, created_at: row.created_at, updated_at: row.updated_at,
         finished_at: finishedAt, workload: row.workload, repository: plan.repository,
         source_sha: plan.source_sha, image_digest: plan.image_digest, provider: plan.provider,
         execution_origin: plan.provider,
-        result_available: Boolean(result) && (plan.workload !== GOOGLE_COLAB_WORKLOAD || cleanup === "confirmed"),
+        result_available: Boolean(result) && cleanup === "confirmed",
         cleanup_state: cleanup,
         ...(row.source_run_id ? { source_run_id: row.source_run_id } : {}) }];
     });

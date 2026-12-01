@@ -220,7 +220,9 @@ def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity(
         observed = adapter.observe("experiment_status", {
             "run_id": "a" * 32, "provider_handle": {"provider": "kaggle", "run_id": "a" * 32},
         })
-        assert observed["machine_state"]["result"]["cleanup_state"] == cleanup_state
+        assert observed["machine_state"]["cleanup_state"] == cleanup_state
+        assert "result" not in observed["machine_state"]
+        assert "result" not in observed
 
     backend.observation = SimpleNamespace(state="running", result={"cleanup_state": "provider_gone"})
     with pytest.raises(AdapterError, match="provider_cleanup_state_invalid"):
@@ -519,7 +521,32 @@ def test_stalled_kaggle_is_blocked_without_cleanup_or_replacement():
     assert observed["status"] == "blocked"
     assert observed["blocking_reason"] == "PROVIDER_DEADLINE_EXCEEDED_CLEANUP_UNCONFIRMED"
     assert observed["machine_state"]["state"] == "running"
-    assert observed["machine_state"]["result"]["replacement_submission_allowed"] is False
+    assert observed["machine_state"]["replacement_submission_allowed"] is False
+    assert "result" not in observed["machine_state"]
+    assert observed["next_allowed_actions"] == ["experiment_status"]
+
+
+def test_experiment_result_withholds_running_provider_payload_until_terminal_cleanup():
+    backend = FakeBackend("huggingface_space")
+    backend.observation = SimpleNamespace(state="running", result={
+        "provider": "huggingface_space", "metrics": {"score": 0.97},
+        "cleanup_state": "pending",
+    })
+    backend.cleanup = lambda _handle: pytest.fail("a running evaluation must not be cleaned")
+    adapter = ProviderAdapter(None, backend, clock=lambda: 1000)
+
+    observed = adapter.observe("experiment_result", {
+        "run_id": "a" * 32,
+        "provider_handle": {"provider": "huggingface_space", "run_id": "a" * 32},
+    })
+
+    assert observed["status"] == "blocked"
+    assert observed["blocking_reason"] == "RESULT_NOT_READY"
+    assert observed["machine_state"]["state"] == "running"
+    assert observed["machine_state"]["cleanup_state"] == "pending"
+    assert observed["machine_state"]["result_available"] is False
+    assert "result" not in observed
+    assert "result" not in observed["machine_state"]
     assert observed["next_allowed_actions"] == ["experiment_status"]
 
 

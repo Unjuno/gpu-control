@@ -420,6 +420,22 @@ class ProviderAdapter:
             raise AdapterError("provider_cleanup_state_invalid", 502)
         stalled = (state == "running" and result is not None and
                    result.get("lifecycle_condition") == "provider_deadline_exceeded")
+        if state == "running":
+            cleanup_state = result.get("cleanup_state") if result is not None else None
+            state_fields = {"run_id": arguments["run_id"], "state": state, "provider": provider,
+                            "provider_handle": handle,
+                            "cleanup_state": cleanup_state if cleanup_state in PUBLIC_CLEANUP_STATES else "unknown"}
+            if stalled:
+                state_fields.update({"lifecycle_condition": "provider_deadline_exceeded",
+                                     "replacement_submission_allowed": False})
+            if tool == "experiment_result":
+                return _envelope(status="blocked", summary="provider実行が終端状態になり、cleanupが確認されるまで確定結果は取得できません。",
+                    state={**state_fields, "result_available": False},
+                    next_actions=["experiment_status"], blocker="RESULT_NOT_READY")
+            return _envelope(status="blocked" if stalled else "pending",
+                summary="provider状態を確認しました。終端状態とcleanup確認前の出力は返していません。",
+                state=state_fields, next_actions=["experiment_status"],
+                **({"blocker": "PROVIDER_DEADLINE_EXCEEDED_CLEANUP_UNCONFIRMED"} if stalled else {}))
         if state != "running":
             backend.cleanup(handle)
             if not backend.is_clean(handle):

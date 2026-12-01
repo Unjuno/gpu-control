@@ -104,7 +104,8 @@ test("experiment_list labels historical Runner records separately from Modal and
   env.DB.prepare = (sql) => ({ bind(...values) { return { async all() {
     assert.equal(values[sql.includes("FROM gateway_delegated_plans") ? 1 : 0], "test-owner");
     return { results: sql.includes("FROM runs r") ? results.map((row) => ({ ...row,
-      provider: row.run_id === modalRunId ? "modal_cpu" : "unknown", result_json: null,
+      provider: row.run_id === modalRunId ? "modal_cpu" : "unknown",
+      result_json: row.run_id === "3".repeat(32) ? JSON.stringify({ loss: 1 }) : null,
       result_artifact_id: null, cleanup_state: row.run_id === modalRunId ? "confirmed" : "unknown" })) : [] };
   } }; } });
 
@@ -116,6 +117,8 @@ test("experiment_list labels historical Runner records separately from Modal and
   ]);
   assert.equal(JSON.stringify(runs).includes("container_id"), false, "raw cleanup receipts stay private");
   assert.equal(runs.find((run) => run.run_id === modalRunId).cleanup_state, "confirmed");
+  assert.equal(runs.find((run) => run.run_id === "3".repeat(32)).result_available, false,
+    "stored result bytes do not become available until cleanup is confirmed");
 });
 
 test("experiment_list includes owner-bound delegated provider runs from D1", async () => {
@@ -129,19 +132,22 @@ test("experiment_list includes owner-bound delegated provider runs from D1", asy
   env.DB.prepare = (sql) => ({ bind(...values) { return { async all() {
     assert.equal(values[sql.includes("FROM gateway_delegated_plans") ? 1 : 0], "test-owner");
     if (sql.includes("FROM runs r")) return { results: [] };
-    if (sql.includes("FROM gateway_delegated_plans")) return { results: [{
-      run_id: "7".repeat(32), plan_state: "submitted", provider_state: "succeeded", projected_state: "succeeded",
-      created_at: 20, updated_at: 30, workload: "orbitune-kaggle-100-step-v1",
-      terminal_at: 25,
-      provider_response_json: JSON.stringify({ machine_state: { state: "succeeded", cleanup_state: "confirmed", result: { steps: 100 } } }),
-      approved_plan_json: JSON.stringify(plan),
-    }] };
+    if (sql.includes("FROM gateway_delegated_plans")) return { results: [
+      { run_id: "7".repeat(32), plan_state: "submitted", provider_state: "succeeded", projected_state: "succeeded",
+        created_at: 20, updated_at: 30, workload: "orbitune-kaggle-100-step-v1", terminal_at: 25,
+        provider_response_json: JSON.stringify({ machine_state: { state: "succeeded", cleanup_state: "confirmed", result: { steps: 100 } } }),
+        approved_plan_json: JSON.stringify(plan) },
+      { run_id: "6".repeat(32), plan_state: "submitted", provider_state: "succeeded", projected_state: "succeeded",
+        created_at: 19, updated_at: 30, workload: "orbitune-kaggle-100-step-v1", terminal_at: 24,
+        provider_response_json: JSON.stringify({ machine_state: { state: "succeeded", cleanup_state: "pending", result: { steps: 100 } } }),
+        approved_plan_json: JSON.stringify(plan) },
+    ] };
     throw new Error(`unexpected list query: ${sql}`);
   } }; } });
 
   const response = await callMcpTool(worker, env, "test-owner", "experiment_list", {});
   const value = JSON.parse((await response.json()).result.content[0].text);
-  assert.equal(value.machine_state.experiments.length, 1);
+  assert.equal(value.machine_state.experiments.length, 2);
   assert.deepEqual(value.machine_state.experiments[0], {
     run_id: "7".repeat(32), state: "succeeded", created_at: 20, updated_at: 30,
     workload: WORKLOADS.kaggle_training.id, repository: WORKLOADS.kaggle_training.repository,
@@ -150,6 +156,9 @@ test("experiment_list includes owner-bound delegated provider runs from D1", asy
     provider: "kaggle", execution_origin: "kaggle", finished_at: 25,
     result_available: true, cleanup_state: "confirmed",
   });
+  assert.equal(value.machine_state.experiments[1].run_id, "6".repeat(32));
+  assert.equal(value.machine_state.experiments[1].result_available, false);
+  assert.equal(value.machine_state.experiments[1].cleanup_state, "pending");
 });
 
 test("experiment_list marks a legacy Colab result available only after cleanup confirmation", async () => {
@@ -236,6 +245,35 @@ test("experiment_list filters before returning a bounded cursor page", async () 
   assert.equal(value.experiments[0].result_available, true);
   assert.equal(value.experiments[0].cleanup_state, "confirmed");
   assert.deepEqual(value.page, { limit: 1, has_more: true, next_cursor: `20:${"8".repeat(32)}` });
+});
+
+test("local result and artifact metadata stay hidden until cleanup is confirmed", async () => {
+  const env = readModelEnvironment();
+  const runId = "5".repeat(32);
+  const secretResult = "partial-provider-result";
+  const row = { id: runId, state: "succeeded", created_at: 1, updated_at: 2,
+    result_json: JSON.stringify({ output: secretResult }), failure_code: null,
+    cleanup_state: "pending", cancel_requested: 0, result_artifact_id: "artifact-1",
+    result_artifact_sha256: "a".repeat(64), result_artifact_size: 12, lease_id: null,
+    workload: WORKLOADS.kaggle_training.id, repository: WORKLOADS.kaggle_training.repository,
+    source_sha: WORKLOADS.kaggle_training.source_sha, image_digest: imageDigest,
+    parameters_json: "{}", fingerprint: "b".repeat(64), runtime_seconds: 10,
+    idempotency_key: "cleanup-pending", provider: "kaggle", cleanup_receipt_json: null };
+  env.DB.prepare = () => ({ bind() { return { async first() { return row; } }; } });
+
+  const statusResponse = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
+  const status = JSON.parse((await statusResponse.json()).result.content[0].text);
+  assert.equal(status.machine_state.state, "succeeded");
+  assert.equal(status.machine_state.cleanup_state, "pending");
+  assert.equal(status.machine_state.result, null);
+  assert.equal(status.machine_state.result_artifact, null);
+  assert.deepEqual(status.next_allowed_actions, ["experiment_status"]);
+
+  const resultResponse = await callMcpTool(worker, env, "test-owner", "experiment_result", { run_id: runId });
+  const result = JSON.parse((await resultResponse.json()).result.content[0].text);
+  assert.equal(result.status, "blocked");
+  assert.equal(result.blocking_reason, "CLEANUP_UNCONFIRMED");
+  assert.equal(JSON.stringify(result).includes(secretResult), false);
 });
 
 test("delegated run state is projected once before filtering and pagination", async () => {

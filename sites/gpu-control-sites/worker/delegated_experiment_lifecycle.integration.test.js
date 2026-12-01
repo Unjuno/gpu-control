@@ -136,6 +136,84 @@ test("retired Colab result reads project the historical flattened envelope owner
   }
 });
 
+test("delegated artifacts are withheld while provider cleanup is pending", async () => {
+  const runId = "6".repeat(32);
+  const fingerprint = "b".repeat(64);
+  const approvedPlan = providerAdapterTestPlan();
+  const savedResponse = { schema_version: 2, status: "pending", machine_state: {
+    run_id: runId, state: "running", cleanup_state: "pending",
+    result: { external_artifacts: [{ service: "huggingface_hub", run_id: runId,
+      path_in_repo: `runs/${runId}/output.zip`, revision: "c".repeat(40) }] },
+  } };
+  const plan = { id: runId, owner_id: "test-owner", fingerprint, workload: approvedPlan.workload,
+    approved_plan_json: JSON.stringify(approvedPlan), state: "submitted", created_at: 1,
+    expires_at: 9999999999, provider_handle_json: JSON.stringify({ provider: "kaggle", run_id: runId,
+      plan_fingerprint: fingerprint, transport: "modal_spawn_v1" }), provider_state: "running",
+    provider_response_json: JSON.stringify(savedResponse), updated_at: 2, cancelled_at: null,
+    terminal_at: null, source_run_id: null, submit_attempted_at: 2 };
+  const env = environment();
+  env.DB.prepare = (sql) => ({ bind() { return { async first() {
+    if (sql.includes("FROM gateway_delegated_plans")) return plan;
+    if (sql.includes("p.provider='runpod_gpu'")) return null;
+    throw new Error(`unexpected query: ${sql}`);
+  } }; } });
+  const originalFetch = globalThis.fetch;
+  let providerCalls = 0;
+  globalThis.fetch = async () => { providerCalls++; throw new Error("artifact must stay unread until cleanup"); };
+  try {
+    const response = await maybeDelegateRunTool(env, "test-owner", "experiment_artifact", {
+      run_id: runId, artifact_id: "model-bundle", offset: 0, max_bytes: 64,
+    });
+    assert.equal(response.status, "blocked");
+    assert.equal(response.blocking_reason, "CLEANUP_UNCONFIRMED");
+    assert.equal(response.machine_state.cleanup_state, "pending");
+    assert.equal(providerCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("Sites withholds adapter result payloads unless the same response is terminal and clean", async () => {
+  const runId = "5".repeat(32);
+  const fingerprint = "b".repeat(64);
+  const approvedPlan = providerAdapterTestPlan();
+  const plan = { id: runId, owner_id: "test-owner", fingerprint, workload: approvedPlan.workload,
+    approved_plan_json: JSON.stringify(approvedPlan), state: "submitted", created_at: 1,
+    expires_at: 9999999999, provider_handle_json: JSON.stringify({ provider: "kaggle", run_id: runId,
+      plan_fingerprint: fingerprint, transport: "modal_spawn_v1" }), provider_state: null,
+    provider_response_json: null, updated_at: 2, cancelled_at: null, terminal_at: null,
+    source_run_id: null, submit_attempted_at: 2 };
+  const env = environment();
+  env.PROVIDER_ADAPTER_URL = "https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run";
+  env.PROVIDER_ADAPTER_KEY_ID = "sites-v1";
+  env.PROVIDER_ADAPTER_HMAC_KEY_B64 = Buffer.alloc(32, 7).toString("base64");
+  env.PROVIDER_ADAPTER_PROXY_TOKEN_ID = "wk-adaptertest123";
+  env.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET = "ws-adaptertestsecret123";
+  env.DB.prepare = (sql) => ({ bind() { return {
+    async first() {
+      if (sql.includes("FROM gateway_delegated_plans")) return plan;
+      if (sql.includes("p.provider='runpod_gpu'")) return null;
+      throw new Error(`unexpected read: ${sql}`);
+    },
+    async run() {
+      if (sql.includes("UPDATE gateway_delegated_plans")) return { meta: { changes: 1 } };
+      throw new Error(`unexpected write: ${sql}`);
+    },
+  }; } });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ schema_version: 2, status: "pending",
+    human_summary: "provider observation", machine_state: { run_id: runId, state: "running",
+      cleanup_state: "pending", result: { metrics: { score: 0.97 } } },
+    next_allowed_actions: ["experiment_status"], blocking_reason: null });
+  try {
+    const response = await maybeDelegateRunTool(env, "test-owner", "experiment_result", { run_id: runId });
+    assert.equal(response.status, "blocked");
+    assert.equal(response.blocking_reason, "CLEANUP_UNCONFIRMED");
+    assert.equal(response.machine_state.state, "running");
+    assert.equal(response.machine_state.cleanup_state, "pending");
+    assert.equal(response.machine_state.result_available, false);
+    assert.equal(JSON.stringify(response).includes("0.97"), false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("prepared delegated cancellation uses a durable marker compatible with the deployed state constraint", async () => {
   const runId = "6".repeat(32);
   const now = Math.floor(Date.now() / 1000);
@@ -245,7 +323,8 @@ test("delegated private artifact uses the exact persisted immutable reference", 
     id: runId, fingerprint: "d".repeat(64), workload: "orbitune-kaggle-100-step-v1",
     approved_plan_json: JSON.stringify({ runtime_seconds: 300 }), state: "submitted",
     provider_handle_json: JSON.stringify({ provider: "kaggle", run_id: runId }),
-    provider_response_json: JSON.stringify({ result: { external_artifacts: [reference] } }),
+    provider_response_json: JSON.stringify({ machine_state: { state: "succeeded", cleanup_state: "confirmed" },
+      result: { external_artifacts: [reference] } }),
   };
   const env = environment();
   let providerObservationWrites = 0;
@@ -297,8 +376,9 @@ test("delegated private artifact uses the exact persisted immutable reference", 
     assert.equal(second.status, "ok");
     assert.equal(second.machine_state.offset, 3);
     assert.deepEqual(delegatedBody.arguments.external_artifact, reference);
-    assert.equal(plan.provider_response_json,
-      JSON.stringify({ result: { external_artifacts: [reference] } }));
+    assert.equal(plan.provider_response_json, JSON.stringify({
+      machine_state: { state: "succeeded", cleanup_state: "confirmed" }, result: { external_artifacts: [reference] },
+    }));
     assert.equal(providerObservationWrites, 0,
       "artifact chunks must not replace terminal provider evidence or persist bytes");
   } finally {
