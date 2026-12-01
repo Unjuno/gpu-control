@@ -1,3 +1,21 @@
+# 2026-12-01 — A326: record live training-run projection and cleanup evidence
+
+Read the authenticated owner's production `training_list` and same-run status
+for the four outstanding MAP-44M attempts. The list showed all four as
+`dispatching` with `cleanup_state=unknown`. Same-run status reported two
+successful GPU executions with checkpoints and two failures. A second list
+still showed the stale `dispatching` values; all four cleanup states remained
+unknown. The production plugin tool contract also still exposes historical
+Colab routes, while an owner-scoped Colab run-list query returned zero
+records. That does not enumerate Google-side sessions or Modal provider
+resources.
+
+No new run, status-triggered replacement, cancellation, provider resource
+deletion, or credential/budget/admission change was performed. No cleanup is
+claimed. The source candidate has the monotonic D1 training read-model changes,
+but is not deployed. Current Modal resource identities and cleanup evidence
+must be established before any resource action. See A326.
+
 # 2026-12-01 — A325: keep README current-state claims subordinate to the release snapshot
 
 Rewrote the README's current-status section to point to `docs/STATUS.md` for
