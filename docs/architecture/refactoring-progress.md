@@ -1,3 +1,24 @@
+# 2026-12-01 — A324: refresh security and exact-head evidence
+
+Refreshed the current status after the documentation-only PR #81 head advanced
+from `5a0ca3aa` to `d942b056`. GitHub reports PR #81 still open, Draft,
+mergeable, unmerged and undeployed; all 10 required checks on the exact head
+pass and the guarded `publish-image` job is skipped. PR #72 remains open and
+its previously recorded exact-head checks pass.
+
+The offline Standard security review has covered five focused trust surfaces:
+D1/R2, provider delegation and cleanup, CI/package publication, Colab
+retirement/history, and public MCP/OAuth. No issue was found in four surfaces;
+Sites identity-header provenance remains a follow-up question. The full
+1,137-file baseline and final report remain incomplete. Focused offline tests
+remain 14 Modal adapter auth, 7 Colab/history/owner-connection, 24 lifecycle
+and artifacts, 60 MCP/OAuth and RunPod lifecycle/transport, and 297 full Sites
+tests passing; Worker dependency graph remains acyclic at 102 modules.
+
+This evidence is source/CI-only. No experiment, provider health, credential,
+budget, admission, deployment, hosted setting, or external resource was
+changed or inspected.
+
 # 2026-12-01 — A323: classify source and hosted evidence separately
 
 The compact status page distinguished source from deployment but did not give
