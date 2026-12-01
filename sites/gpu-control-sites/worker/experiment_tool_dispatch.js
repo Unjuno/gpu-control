@@ -16,6 +16,7 @@ import { readRunResultArtifact } from "./run_artifacts.js";
 import { validToolArguments } from "./experiment_input_contract.js";
 import { readModalGpuProviderEvidence } from "./modal_gpu_policy.js";
 import { prepareExperiment } from "./experiment_prepare_dispatch.js";
+import { isRetiredProvider } from "./retired_provider_policy.js";
 
 export { readModalGpuProviderEvidence as modalGpuProviderEvidence };
 
@@ -41,7 +42,7 @@ export async function dispatchExperimentTool(name, args, request, env, context, 
   if (name === "experiment_provider_health") return providerHealthDiagnostic(env, owner, args.run_id, args.plan_fingerprint);
   if (name === "experiment_capabilities") return getExperimentCapabilities(env, owner, { modalConfigured });
   if (name === "experiment_prepare") {
-    if (args.provider === "google_colab") throw new Error("PROVIDER_RETIRED");
+    if (isRetiredProvider(args.provider)) throw new Error("PROVIDER_RETIRED");
     return prepareExperiment(env, owner, args, {
       modalGpuProviderEvidence: services.modalGpuProviderEvidence,
       getSourceToken: services.getSourceToken,
@@ -49,7 +50,7 @@ export async function dispatchExperimentTool(name, args, request, env, context, 
   }
   if (name === "experiment_submit") {
     if (!validToolArguments(name, args, env)) throw new Error("INVALID_ARGUMENTS");
-    if (args.provider_approved_plan?.provider === "google_colab") throw new Error("PROVIDER_RETIRED");
+    if (isRetiredProvider(args.provider_approved_plan?.provider)) throw new Error("PROVIDER_RETIRED");
     if (args.provider_approved_plan?.provider === "runpod_gpu") {
       return submitRunpodExperiment(env, owner, args, {
         reserveBudget: (input) => reserveProviderBudget(env, input),

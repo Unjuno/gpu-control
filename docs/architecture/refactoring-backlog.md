@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A283 — Give retired-provider compatibility one policy owner (complete at source):** centralize the retired Colab provider/workload identifiers, exact legacy tool names, and rejection predicates; route the MCP edge and internal guards through those predicates; make historical readers consume the same IDs; and add an architecture guard against duplicate runtime literals. Existing history remains read-only. See ADR 0154 and the progress ledger.
+
 - **A282 — Gate retired-provider results on terminal state (complete at source):**
   historical Colab result payloads no longer become available from cleanup
   evidence alone. Require the persisted run to be terminal, cleanup to be

@@ -70,6 +70,10 @@ test("retired Colab calls are rejected without creating connections or exposing 
     }
     assert.deepEqual(await call("test-owner", "experiment_prepare", { provider: "google_colab", repository: "owner/repo" }),
       { error: "PROVIDER_RETIRED", isError: true });
+    assert.deepEqual(await call("test-owner", "experiment_submit", {
+      run_id: "1".repeat(16), plan_fingerprint: "2".repeat(32),
+      provider_approved_plan: { provider: "google_colab" },
+    }), { error: "PROVIDER_RETIRED", isError: true });
 
     const listed = await worker.fetch(new Request("https://site.invalid/mcp", { method: "POST",
       headers: { "content-type": "application/json", "oai-authenticated-user-id": "test-owner" },

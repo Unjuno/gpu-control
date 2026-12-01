@@ -104,6 +104,8 @@ conversations a reliable front end for external compute.
   and external resources are reconciled.
 - [ADR 0153](decisions/0153-scope-adapter-auth-errors.md): scope adapter auth
   errors to signed-request verification and report artifact failures separately.
+- [ADR 0154](decisions/0154-retired-provider-policy-owner.md): give retired
+  provider compatibility identifiers and rejection one policy owner.
 - [MCP client connection](../../sites/gpu-control-sites/MCP_CLIENTS.md):
   source-level OAuth client requirements, owner link, scopes and release gate.
 - [Refactoring backlog](refactoring-backlog.md): ordered, evidence-linked

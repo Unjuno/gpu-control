@@ -27,6 +27,12 @@ const retiredColabSettingReaders = workerFiles.filter((file) =>
     .test(readFileSync(file, "utf8")));
 assert.deepEqual(retiredColabSettingReaders, [],
   "Retired Colab deployment settings must not return to active Worker modules");
+const retiredProviderPolicy = join(workerRoot, "retired_provider_policy.js");
+const retiredProviderLiterals = /["'](?:google_colab|owner-selected-colab-training-v1|colab_connection_(?:start|status|disconnect)|colab_capabilities)["']/;
+const duplicateRetiredProviderPolicy = workerFiles.filter((file) => file !== retiredProviderPolicy &&
+  retiredProviderLiterals.test(readFileSync(file, "utf8")));
+assert.deepEqual(duplicateRetiredProviderPolicy, [],
+  "Retired Colab provider/workload/tool identifiers must be owned by retired_provider_policy.js");
 const oauthTokenProtocol = readFileSync(join(workerRoot, "mcp_oauth.js"), "utf8");
 assert.doesNotMatch(oauthTokenProtocol, /(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+mcp_oauth_(?:clients|registration_limits)\b/i,
   "MCP OAuth public client registration persistence must stay in mcp_oauth_client_registry.js");

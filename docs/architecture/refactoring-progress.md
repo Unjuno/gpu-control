@@ -1,3 +1,21 @@
+# 2026-12-01 — A283: centralize retired-provider compatibility policy
+
+The retired Colab provider/workload IDs and old tool names were duplicated
+across the MCP entrypoint, experiment routers, and historical read projections.
+Added `retired_provider_policy.js` as the single owner, reused its predicates
+for the external rejection boundary and internal fail-closed guards, and made
+historical result/artifact readers use the same IDs. A Worker architecture
+check now rejects duplicate runtime literals outside that policy owner.
+
+Baseline focused suites passed 16/16 before the change. Post-change focused
+suites pass 18/18; the complete Sites suite passes 287/287; the Worker graph is
+acyclic across 99 reachable runtime modules; build, artifact/contract validation,
+D1 forward-migration checks, and `git diff --check` pass. Independent source
+review found no high- or medium-severity issue; it did not inspect hosted state
+or provider resources, and the architecture guard is a source-text check. No
+provider call, experiment, credential, budget, admission, migration application,
+or deploy was performed. See ADR 0154.
+
 # 2026-12-01 — Refresh production evidence for Colab retirement and training state
 
 Read the connected ChatGPT GPU Control tool registry, `experiment_capabilities`,

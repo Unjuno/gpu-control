@@ -1,10 +1,11 @@
 import { GOOGLE_COLAB_WORKLOAD, decodeLegacyGoogleColabResult } from "./retired_colab_history.js";
 import { MAX_RUN_ARTIFACT_BYTES } from "./artifact_transfer_policy.js";
 import { readVerifiedColabHistoryArtifactChunk } from "./run_artifacts.js";
+import { RETIRED_COLAB_PROVIDER_ID } from "./retired_provider_policy.js";
 
 function artifactResult(status, summary, runId, state, actions, blocker) {
   return { schema_version: 2, status, human_summary: summary,
-    machine_state: { run_id: runId, provider: "google_colab", workload: GOOGLE_COLAB_WORKLOAD,
+    machine_state: { run_id: runId, provider: RETIRED_COLAB_PROVIDER_ID, workload: GOOGLE_COLAB_WORKLOAD,
       state, cleanup_state: "unknown" }, next_allowed_actions: actions, blocking_reason: blocker };
 }
 

@@ -1,16 +1,17 @@
 import { canonicalJson } from "./canonical_json.js";
 import { validateTrainingManifest } from "./training_contract.js";
 import { isLowercaseHex } from "./hex.js";
+import { RETIRED_COLAB_PROVIDER_ID, RETIRED_COLAB_WORKLOAD_ID } from "./retired_provider_policy.js";
 
 // This identifier remains only to recognize existing D1 rows and their saved
 // artifacts. It is not registered, advertised, prepared, or submitted.
-export const GOOGLE_COLAB_WORKLOAD = "owner-selected-colab-training-v1";
+export const GOOGLE_COLAB_WORKLOAD = RETIRED_COLAB_WORKLOAD_ID;
 
 /** Decode only the result fields written by the retired flattened Colab envelope. */
 export function decodeLegacyGoogleColabResult(saved, runId) {
   const machine = saved?.machine_state;
   if (!saved || saved.schema_version !== 2 || !machine || typeof machine !== "object" ||
-      Array.isArray(machine) || machine.run_id !== runId || machine.provider !== "google_colab" ||
+      Array.isArray(machine) || machine.run_id !== runId || machine.provider !== RETIRED_COLAB_PROVIDER_ID ||
       machine.workload !== GOOGLE_COLAB_WORKLOAD ||
       !["succeeded", "failed", "cancelled", "uncertain"].includes(machine.state) ||
       !["confirmed", "unknown", "pending"].includes(machine.cleanup_state)) return null;
@@ -28,7 +29,7 @@ export function decodeLegacyGoogleColabResult(saved, runId) {
 /** Validate the immutable shape of a historical Colab plan without executing it. */
 export function validGoogleColabApprovedPlan(value) {
   if (!value || typeof value !== "object" || Array.isArray(value) || value.schema_version !== 2 ||
-      value.workload !== GOOGLE_COLAB_WORKLOAD || value.provider !== "google_colab" ||
+      value.workload !== GOOGLE_COLAB_WORKLOAD || value.provider !== RETIRED_COLAB_PROVIDER_ID ||
       typeof value.repository !== "string" || !/^[a-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(value.repository) ||
       !isLowercaseHex(value.source_sha || "", 20) || value.manifest_path !== ".gpu-control/experiment.json" ||
       !isLowercaseHex(value.manifest_sha256 || "", 32) ||

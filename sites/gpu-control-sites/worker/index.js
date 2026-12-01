@@ -12,6 +12,7 @@ import { mcpToolErrorResponse, mcpToolSuccessResponse } from "./mcp_tool_result.
 import { readJsonRequest } from "./http_request_body.js";
 import { createTrainingAuthorizationRoutes } from "./training_authorization_routes.js";
 import { secureRandomHex } from "./secure_random.js";
+import { isRetiredProviderCall } from "./retired_provider_policy.js";
 
 const SITE_PUBLIC_ORIGIN = "https://gpu-control-sites.unjuno.chatgpt.site";
 
@@ -79,9 +80,7 @@ async function handleMcp(request, env, context = null, principal = null) {
     try {
       const name = message.params?.name;
       const rawArgs = message.params?.arguments ?? {};
-      if (typeof name === "string" && name.startsWith("colab_") ||
-          name === "experiment_prepare" && rawArgs?.provider === "google_colab" ||
-          name === "experiment_submit" && rawArgs?.provider_approved_plan?.provider === "google_colab") {
+      if (isRetiredProviderCall(name, rawArgs)) {
         throw new Error("PROVIDER_RETIRED");
       }
       const args = normalizeTrainingArguments(name, rawArgs, env);
