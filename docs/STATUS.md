@@ -39,7 +39,7 @@ The last recorded production acceptance is dated 2026-11-23 in [the release matr
 
 ## Verification
 
-- Current PR checks and review state are linked from [PR #81](https://github.com/Unjuno/gpu-control/pull/81) and [PR #72](https://github.com/Unjuno/gpu-control/pull/72); this snapshot does not copy their mutable results. The latest product-code commit's exact-head CI is pending; the previous code head passed, and GitHub remains authoritative.
+- Current PR checks and review state are linked from [PR #81](https://github.com/Unjuno/gpu-control/pull/81) and [PR #72](https://github.com/Unjuno/gpu-control/pull/72); this snapshot does not copy their mutable results. Product-code revision `e51e415d` passed exact-head CI at PR head `70c44b08`; GitHub remains authoritative for subsequent checks.
 - Full Sites suite passes (308/308); Worker build, artifact validation, and append-only migration checks pass for the product source listed above. The Worker graph is acyclic with 103 reachable modules and 380 static import edges. Exact-head CI and review results remain on GitHub.
 - Production Sites MCP checks found zero owner-visible Colab run records and no configured Colab OAuth; because the capability tool did not call Google, it does not prove Google-side runtimes are absent. Same-run Modal status polling found two succeeded and two failed runs, all with cleanup unknown; `training_list` remained stale before and after the polls. No provider resources were changed, and cleanup is unverified.
 - A324 identity-header provenance and A326 cleanup/resource reconciliation for the four existing Modal runs remain open. Source tests and historical run records do not establish current hosting trust or live cleanup.

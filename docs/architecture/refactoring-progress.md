@@ -8,9 +8,9 @@ extended the architecture guard. ADR 0188 records this ownership boundary.
 
 Validation: targeted capability, selection, and package-boundary tests pass;
 the full Python suite passes. The reusable core graph is acyclic at 54 modules
-and 212 explicit runtime edges; `git diff --check` passes. Exact-head CI is
-pending for source `e51e415d`. No provider, credential, budget, admission,
-deployment, or experiment state changed.
+and 212 explicit runtime edges; `git diff --check` passes. Exact-head CI passes
+for source `e51e415d` at PR head `70c44b08`. No provider, credential, budget,
+admission, deployment, or experiment state changed.
 
 # 2026-12-02 — A345: give authorization text checks the shared owner
 
@@ -25,8 +25,8 @@ delegate to the shared function. ADR 0187 records the extension.
 Validation: focused text, authorization, paid-policy, and package-boundary
 tests pass. The full Python suite passes; the reusable core graph is acyclic at
 54 modules and 210 explicit runtime edges; `git diff --check` passes. Exact-head
-CI is pending for source `f9f14084`. No provider, credential, budget,
-admission, deployment, or experiment state changed.
+CI passed for source `f9f14084` at PR head `2072a3b0`. No provider, credential,
+budget, admission, deployment, or experiment state changed.
 
 # 2026-12-02 — A344: give bounded control-plane text validation one owner
 
