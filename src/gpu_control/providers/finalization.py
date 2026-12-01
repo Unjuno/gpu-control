@@ -33,7 +33,6 @@ from .base import (
     ProviderContractError,
     ProviderResultSnapshot,
     format_provider_utc_timestamp,
-    is_canonical_provider_identifier,
     require_adapter_provider,
     require_provider_job_id,
 )
@@ -42,6 +41,7 @@ from ..hex import (
 )
 from ..json_object import JsonObjectError, load_json_object
 from ..utc_timestamp import UtcTimestampError, parse_utc_timestamp
+from ..validation import is_canonical_provider_identifier
 
 _SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
 # Captures can include bounded logs and artifacts, so their contract permits

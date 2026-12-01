@@ -23,6 +23,7 @@ from .validation import (
     validate_relative_path,
     validate_repo,
     validate_sha,
+    is_canonical_provider_identifier,
 )
 from .hex import (
     LOWERCASE_SHA256_PATTERN,
@@ -38,7 +39,6 @@ from .utc_timestamp import (
 
 
 _FINGERPRINT_RE = re.compile(LOWERCASE_SHA256_PATTERN)
-_PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 # Exact plan keys and per-field text limits keep valid plans far below this cap.
 _MAX_APPROVED_EXECUTION_PLAN_JSON_BYTES = 64 * 1024
 _PLAN_KEYS = {
@@ -128,7 +128,7 @@ class ApprovedExecutionPlan:
     def validate_shape(self) -> None:
         if self.schema_version != 1:
             raise ExecutionGateError("unsupported approved execution plan schema_version")
-        if not isinstance(self.provider, str) or not _PROVIDER_RE.fullmatch(self.provider):
+        if not is_canonical_provider_identifier(self.provider):
             raise ExecutionGateError("provider must be a lowercase provider identifier")
         require_control_text(self.provider_resource_id, "provider_resource_id", max_length=512,
                              error_type=ExecutionGateError)

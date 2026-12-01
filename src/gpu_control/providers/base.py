@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-import re
 from typing import Protocol, runtime_checkable
 
 from ..execution import ApprovedExecutionPlan
@@ -10,6 +9,7 @@ from ..lifecycle import CleanupState, JobObservation, JobState, SubmissionReceip
 from ..results import OutputArtifact
 from ..text_contract import require_control_text
 from ..utc_timestamp import UtcTimestampError, format_utc_timestamp
+from ..validation import is_canonical_provider_identifier
 
 
 class ProviderContractError(ValueError):
@@ -104,14 +104,6 @@ class ProviderAdapter(Protocol):
         for providers whose result transport survives resource deletion.
         """
         ...
-
-
-_PROVIDER_IDENTIFIER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
-
-
-def is_canonical_provider_identifier(value: object) -> bool:
-    """Return whether a provider identifier has the public canonical syntax."""
-    return isinstance(value, str) and _PROVIDER_IDENTIFIER_RE.fullmatch(value) is not None
 
 
 def require_adapter_provider(

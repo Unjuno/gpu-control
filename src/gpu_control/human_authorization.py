@@ -20,11 +20,11 @@ from .utc_timestamp import (
     parse_utc_timestamp,
     require_utc_datetime,
 )
+from .validation import is_canonical_provider_identifier
 
 
 _SHA40_RE = re.compile(LOWERCASE_HEX_40_PATTERN)
 _SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
-_PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 _REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _MAX_AUTHORIZATION_TTL_SECONDS = 900
 _FIELDS = {
@@ -146,7 +146,7 @@ class HumanAuthorizationEvidence:
             raise HumanAuthorizationError("target_sha must be a lowercase 40-character commit SHA")
         if not _SHA256_RE.fullmatch(self.image_digest):
             raise HumanAuthorizationError("image_digest must be a lowercase sha256 digest")
-        if not _PROVIDER_RE.fullmatch(self.provider):
+        if not is_canonical_provider_identifier(self.provider):
             raise HumanAuthorizationError("provider must be a canonical lowercase provider identifier")
         _text(self.provider_resource_id, "provider_resource_id")
         if isinstance(self.gpu_count, bool) or not isinstance(self.gpu_count, int) or self.gpu_count != 1:
