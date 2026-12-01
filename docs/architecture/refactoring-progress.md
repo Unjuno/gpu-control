@@ -1,3 +1,18 @@
+# 2026-12-01 — A278: keep lifecycle ordering in the shared contract
+
+Lifecycle state sets already came from one generated contract, but provider
+state/cleanup ordering and owner-training observation/cleanup ordering were
+redeclared in three Worker modules. Moved those values into the canonical JSON
+contract and generate the maps for Worker and Modal runtimes. Training
+terminal, observation, and cleanup state sets now also share that contract;
+distinct state domains and transition logic remain separate.
+
+Validation: full Sites suite passes (279 tests); D1 forward-migration
+validation, build, Worker graph (98 modules), artifact validation, generated
+contract checks, and `git diff --check` pass. No state schema, provider API,
+credential, budget, admission, deployment, or live run changed. Exact-head CI
+will be recorded after the source commit. See ADR 0147.
+
 # 2026-12-01 — A277: keep delegated provider observations monotonic
 
 The shared delegated-provider observation writer previously overwrote its D1

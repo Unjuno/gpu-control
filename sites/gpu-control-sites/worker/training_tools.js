@@ -6,6 +6,7 @@ import { ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { listTrainingSources, MAP_TRAINING_REPOSITORY, parseTrainingRepository, registerTrainingSource,
   resolvePublicDefaultBranchCommit, verifyGithubCommit } from "./training_source.js";
 import { inspectTrainingSource } from "./training_inspection.js";
+import { TRAINING_CLEANUP_ORDER, TRAINING_TERMINAL_STATES } from "./provider_lifecycle_contract.js";
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -75,7 +76,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     }
     const adapterOutcomeUnknown = remote?.state === "not_found" || remote?.state === "uncertain";
     const providerState = adapterOutcomeUnknown ? "uncertain" : remote?.state;
-    const terminalProviderState = ["succeeded", "failed", "cancelled"].includes(providerState);
+    const terminalProviderState = TRAINING_TERMINAL_STATES.includes(providerState);
     const cleanupConfirmed = terminalProviderState &&
       (remote?.cleanup_state === "confirmed" || remote?.cleanup === "confirmed");
     // A provider's execution may have ended while its resource is still live.
@@ -111,10 +112,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       const latestState = latest.machine_state.state;
       const latestCleanup = latest.machine_state.cleanup_state || "unknown";
       const remoteCleanup = remote?.cleanup_state || remote?.cleanup || "unknown";
-      const cleanupOrder = { unknown: 0, pending: 1, confirmed: 2 };
       const latestIsAhead = stateOrder[latestState] > stateOrder[state] ||
-        (latestState === state && cleanupOrder[latestCleanup] > cleanupOrder[remoteCleanup]);
-      const terminalAlreadyPersisted = ["cancelled", "succeeded", "failed"].includes(latestState) ||
+        (latestState === state && TRAINING_CLEANUP_ORDER[latestCleanup] > TRAINING_CLEANUP_ORDER[remoteCleanup]);
+      const terminalAlreadyPersisted = TRAINING_TERMINAL_STATES.includes(latestState) ||
         (latestState === "cleanup_pending" && terminalProviderState);
       if (latest.machine_state.plan_fingerprint === local.machine_state.plan_fingerprint &&
           (latestIsAhead || terminalAlreadyPersisted)) {

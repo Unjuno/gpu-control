@@ -2,3 +2,10 @@
 PUBLIC_RUN_STATES = tuple(["prepared","queued","running","succeeded","failed","cancelled","expired","uncertain"])
 PROVIDER_OBSERVATION_STATES = tuple(["running","succeeded","failed","cancelled"])
 PUBLIC_CLEANUP_STATES = tuple(["pending","confirmed","unknown","unconfirmed","not_required"])
+TRAINING_TERMINAL_STATES = tuple(["succeeded","failed","cancelled"])
+TRAINING_OBSERVATION_STATES = tuple(["staging","running","cancel_requested"])
+TRAINING_CLEANUP_STATES = tuple(["unknown","pending","confirmed"])
+PROVIDER_STATE_ORDER = {"prepared":0,"uncertain":1,"queued":2,"running":3,"succeeded":4,"failed":4,"cancelled":4,"expired":4}
+PROVIDER_CLEANUP_ORDER = {"unknown":0,"unconfirmed":0,"pending":1,"confirmed":2,"not_required":2}
+TRAINING_OBSERVATION_ORDER = {"staging":0,"running":1,"cancel_requested":2}
+TRAINING_CLEANUP_ORDER = {"unknown":0,"pending":1,"confirmed":2}

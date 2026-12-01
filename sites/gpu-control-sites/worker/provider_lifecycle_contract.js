@@ -2,3 +2,10 @@
 export const PUBLIC_RUN_STATES = Object.freeze(["prepared","queued","running","succeeded","failed","cancelled","expired","uncertain"]);
 export const PROVIDER_OBSERVATION_STATES = Object.freeze(["running","succeeded","failed","cancelled"]);
 export const PUBLIC_CLEANUP_STATES = Object.freeze(["pending","confirmed","unknown","unconfirmed","not_required"]);
+export const TRAINING_TERMINAL_STATES = Object.freeze(["succeeded","failed","cancelled"]);
+export const TRAINING_OBSERVATION_STATES = Object.freeze(["staging","running","cancel_requested"]);
+export const TRAINING_CLEANUP_STATES = Object.freeze(["unknown","pending","confirmed"]);
+export const PROVIDER_STATE_ORDER = Object.freeze({"prepared":0,"uncertain":1,"queued":2,"running":3,"succeeded":4,"failed":4,"cancelled":4,"expired":4});
+export const PROVIDER_CLEANUP_ORDER = Object.freeze({"unknown":0,"unconfirmed":0,"pending":1,"confirmed":2,"not_required":2});
+export const TRAINING_OBSERVATION_ORDER = Object.freeze({"staging":0,"running":1,"cancel_requested":2});
+export const TRAINING_CLEANUP_ORDER = Object.freeze({"unknown":0,"pending":1,"confirmed":2});

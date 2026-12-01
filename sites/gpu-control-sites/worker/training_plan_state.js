@@ -1,3 +1,5 @@
+import { TRAINING_CLEANUP_ORDER, TRAINING_OBSERVATION_ORDER, TRAINING_OBSERVATION_STATES }
+  from "./provider_lifecycle_contract.js";
 import { getTrainingAuthorization, supportsMcpTrainingSubmit, trainingAuthorizationUrl } from "./training_authorization.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
 import { ownerTrainingAdmissionEnabled } from "./training_runtime_profile.js";
@@ -99,9 +101,6 @@ export async function loadApprovedTrainingPlan(db, owner, runId, fingerprint) {
 const PERSISTED_PROVIDER_RESULT_FIELDS = ["state", "execution_kind", "exit_code", "gpu_used", "gpu", "checkpoint", "metrics",
   "artifacts", "cleanup", "failure_code", "output", "output_truncated", "steps", "dataset", "run_name",
   "source_sha", "image_digest", "cleanup_state"];
-const TRAINING_OBSERVATION_ORDER = Object.freeze({ staging: 0, running: 1, cancel_requested: 2 });
-const TRAINING_CLEANUP_ORDER = Object.freeze({ unknown: 0, pending: 1, confirmed: 2 });
-
 function validDigest(value) {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 }
@@ -223,7 +222,7 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
 }
 
 export async function persistTrainingObservation(db, owner, runId, fingerprint, observation, now) {
-  if (!observation || !["staging", "running", "cancel_requested"].includes(observation.state)) return false;
+  if (!observation || !TRAINING_OBSERVATION_STATES.includes(observation.state)) return false;
   const cleanup = observation.cleanup_state || observation.cleanup || "unknown";
   if (!Object.hasOwn(TRAINING_CLEANUP_ORDER, cleanup) || cleanup === "confirmed") return false;
   const bounded = { state: observation.state, cleanup_state: cleanup };

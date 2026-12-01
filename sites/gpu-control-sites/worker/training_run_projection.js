@@ -1,5 +1,8 @@
-const TERMINAL_TRAINING_STATES = new Set(["succeeded", "failed", "cancelled"]);
-const OBSERVABLE_STATES = new Set(["staging", "running", "cancel_requested", ...TERMINAL_TRAINING_STATES]);
+import { TRAINING_CLEANUP_ORDER, TRAINING_OBSERVATION_STATES, TRAINING_TERMINAL_STATES }
+  from "./provider_lifecycle_contract.js";
+
+const TERMINAL_TRAINING_STATES = new Set(TRAINING_TERMINAL_STATES);
+const OBSERVABLE_STATES = new Set([...TRAINING_OBSERVATION_STATES, ...TRAINING_TERMINAL_STATES]);
 
 export function isTerminalTrainingState(value) {
   return TERMINAL_TRAINING_STATES.has(value);
@@ -46,6 +49,6 @@ function readProviderObservation(value) {
   try {
     const result = JSON.parse(value);
     return result && OBSERVABLE_STATES.has(result.state) &&
-      ["unknown", "pending", "confirmed"].includes(result.cleanup_state) ? result : null;
+      Object.hasOwn(TRAINING_CLEANUP_ORDER, result.cleanup_state) ? result : null;
   } catch { return null; }
 }

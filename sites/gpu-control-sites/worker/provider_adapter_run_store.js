@@ -1,7 +1,8 @@
 import { canonicalJson } from "./canonical_json.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { GOOGLE_COLAB_WORKLOAD } from "./retired_colab_history.js";
-import { PUBLIC_CLEANUP_STATES, PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
+import { PUBLIC_CLEANUP_STATES, PUBLIC_RUN_STATES, PROVIDER_CLEANUP_ORDER, PROVIDER_STATE_ORDER }
+  from "./provider_lifecycle_contract.js";
 
 const DELEGATED_WORKLOADS = [WORKLOADS.kaggle_training.id,
   WORKLOADS.huggingface_evaluation.id, WORKLOADS.modal_gpu_canary.id, GOOGLE_COLAB_WORKLOAD];
@@ -100,20 +101,16 @@ function persistedStateEnvelope(runId, state) {
     blocking_reason: null };
 }
 
-const STATE_ORDER = Object.freeze({ prepared: 0, uncertain: 1, queued: 2, running: 3,
-  succeeded: 4, failed: 4, cancelled: 4, expired: 4 });
-const CLEANUP_ORDER = Object.freeze({ unknown: 0, unconfirmed: 0, pending: 1, confirmed: 2, not_required: 2 });
-
 function chooseProviderObservation(current, incoming, persistedState, incomingState) {
   if (!current || typeof current !== "object" || Array.isArray(current)) return incoming;
   const currentState = persistedState || current.machine_state?.state || null;
   if (!currentState) return incoming;
   if (!incomingState) return mergeProviderHandle(current, current, incoming);
-  const currentRank = STATE_ORDER[currentState] ?? 0;
-  const incomingRank = STATE_ORDER[incomingState] ?? 0;
+  const currentRank = PROVIDER_STATE_ORDER[currentState] ?? 0;
+  const incomingRank = PROVIDER_STATE_ORDER[incomingState] ?? 0;
   if (incomingRank < currentRank) return mergeProviderHandle(current, current, incoming);
   if (incomingRank > currentRank) return mergeProviderResult(current, incoming);
-  if (currentRank < STATE_ORDER.succeeded) {
+  if (currentRank < PROVIDER_STATE_ORDER.succeeded) {
     return cleanupOrder(incoming) < cleanupOrder(current)
       ? mergeProviderHandle(current, current, incoming) : mergeProviderResult(current, incoming);
   }
@@ -129,7 +126,7 @@ function cleanupOrder(response) {
   const machine = response?.machine_state;
   const cleanup = machine?.cleanup_state || machine?.result?.cleanup_state ||
     response?.result?.cleanup_state || (response?.cleanup_confirmed === true ? "confirmed" : "unknown");
-  return CLEANUP_ORDER[cleanup] ?? 0;
+  return PROVIDER_CLEANUP_ORDER[cleanup] ?? 0;
 }
 
 function mergeProviderResult(current, incoming, preferCurrent = false) {

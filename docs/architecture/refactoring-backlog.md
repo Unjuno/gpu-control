@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A278 — Keep lifecycle ordering in the shared contract (complete):** move
+  provider and owner-training state sets/ranks into the canonical generated
+  lifecycle contract, while keeping their distinct transition semantics.
+  Worker and Modal generated contracts now share the same values; persistence
+  modules consume them instead of maintaining local copies. See ADR 0147.
+
 - **A277 — Keep delegated provider observations monotonic (complete):**
   compare-and-set owner-bound D1 observations so stale concurrent submit/status
   responses cannot regress provider state, terminal outcome, cleanup evidence,
