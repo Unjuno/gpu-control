@@ -6,7 +6,7 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `bede7a82bf7b88acd92cbdee69707fee434f7ede` (A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
+  `953d5c5e` (A289 owner-training budget readiness; A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
   readiness; A3 adapter error-boundary
   classification; A282 retired-result terminal-state gate; A281 terminal-cleanup result/artifact gate; A280 Colab history
   artifact boundary; A279 cleanup-evidence
@@ -44,6 +44,14 @@
   All nine exact-head CI checks passed on A288 code commit `bede7a82` (Actions
   runs `46593442274`, `46593442314`, `46593442344`). No provider run or
   production data was changed.
+- **A289 owner-training readiness:** `953d5c5e` derives the lane's budget
+  readiness from the validated Modal assessment, rather than only the shared
+  policy envelope. A malformed or incomplete Modal budget row can no longer be
+  reported as ready for owner-selected training. Focused capability tests pass
+  6/6; full Sites suite 291/291, training lifecycle tests 14/14, Modal adapter
+  suite 26/26, Worker graph acyclic with 100 modules, build, artifact
+  validation, and D1 migration checks pass. Independent review found no issue.
+  Exact-head CI remains pending. No account or provider setting was changed.
 - **A285 artifact-read follow-up:** source commit `ecc4b8ef` shares the same
   terminal-success-and-cleanup predicate with direct R2 chunk reads. Focused
   artifact tests pass 7/7 and the full Sites suite passes 289/289; build,
@@ -76,6 +84,22 @@
   submit/reconcile instructions. This is direct evidence that the client tool
   catalog has not adopted the source candidate; it is not a fresh provider
   readiness check. No Colab OAuth, runtime, or provider API was accessed.
+- **Current capability response (read-only, 2026-12-01 06:54 UTC):** the
+  connected MCP reported Modal CPU enabled, Modal GPU disabled by
+  `MODAL_GPU_WORKLOAD_ADMISSION_DISABLED`, and Kaggle, Hugging Face ZeroGPU,
+  and RunPod enabled. Colab was disabled and unconfigured. Owner-selected
+  training was blocked by `GITHUB_APP_NOT_CONFIGURED`; its GitHub connection
+  and runtime profile were not configured. The same response reported global
+  Modal budget readiness while an unavailable owner-training Modal assessment
+  appeared alongside a `true` lane-readiness flag; A289 corrects that source
+  projection. The call may incur a separate Modal control-function charge; the
+  actual charge was not inspected. It did not call provider health or start an
+  experiment.
+- **Current run-list response (read-only, 2026-12-01 06:54 UTC):** 50 records
+  were returned and more records are available. The most recent record was a
+  cancelled Hugging Face ZeroGPU run with `cleanup_state=confirmed`; no status,
+  result, artifact, or provider resource was queried. The list reports the
+  provider adapter configured. No run was created or changed.
 - **Live training state (read-only refresh 2026-12-01 04:53 UTC):**
   `training_list` returned four owner-selected MAP-44M dispatch records, all
   still persisted as `dispatching` with cleanup `unknown`. The list is saved
@@ -83,7 +107,8 @@
   was made because it can delegate provider reconciliation; no run was
   restarted, cancelled, or otherwise modified. The actual provider terminal
   states and resource cleanup remain **UNKNOWN**.
-- **Live capability consistency (read-only refresh 2026-12-01 04:53 UTC):**
+- **Previous live capability consistency (read-only refresh 2026-12-01 04:53 UTC;
+  superseded by the 06:54 read below):**
   Modal CPU, Kaggle, Hugging Face and RunPod are reported enabled; Modal GPU is
   disabled with `MODAL_GPU_WORKLOAD_ADMISSION_DISABLED`. The Modal budget
   projection is `$30.00` monthly / `$1.00` per run, while the owner-selected
@@ -94,7 +119,8 @@
   The capability tool may call the Modal adapter control function; its
   description warns that a separate charge may apply, and the actual charge
   was not inspected. No health probe or experiment was run.
-- **Latest experiment list (read-only refresh 2026-12-01 04:53 UTC):** the
+- **Previous experiment-list snapshot (read-only refresh 2026-12-01 04:53 UTC;
+  superseded by the 06:54 read below):** the
   first 50 records were returned and another page is available. This call
   showed historical run rows only; no status, result, artifact, provider
   resource, or cleanup receipt was queried.
