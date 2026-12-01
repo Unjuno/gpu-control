@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A349 — Give Python provider adapter identity checks one owner (complete, source):** unify adapter-name validation, plan/receipt binding, and provider job-ID validation in `gpu_control.providers.base`; migrate lifecycle and result-capture callers, remove duplicate helpers, and test the stricter shared acceptance contract. See ADR 0189 and the 2026-12-02 progress entry.
+
 - **A348 — Close the control-text architecture guard gap (complete, test):** an independent review showed alternate `str.isprintable()` and regex checks could bypass the existing `ord()` guard. Reject alternate control-character implementations and add a synthetic regression case. See the 2026-12-02 progress entry.
 
 - **A347 — Refresh architecture complexity evidence at the current source head (complete, evidence):** replace stale module/test line counts, remove references to the deleted Colab lifecycle module, and record that Sites uses shared server-rendered HTML rather than a component UI/design system. Verify each measurement from the current PR product source; no runtime code changes. See the 2026-12-02 progress entry.

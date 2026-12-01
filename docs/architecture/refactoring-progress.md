@@ -1,3 +1,20 @@
+# 2026-12-02 — A349: centralize Python provider adapter identity checks
+
+Moved adapter-name validation, expected-provider binding, and provider job-ID
+validation from duplicate controller/finalizer helpers into
+`gpu_control.providers.base`. The finalizer now applies the same canonical
+provider-name rule as submit/status/cleanup and rejects an invalid adapter
+before reading result data. The accepted job-ID limit and existing error
+contract remain unchanged. ADR 0189 records the ownership decision.
+
+Independent review found no actionable issue. Targeted provider/controller,
+finalization, RunPod reconciliation, and package-boundary tests pass; the full
+Python suite passes (one skipped). An initial CI run on the product-only
+commit exposed the still-unmigrated text-contract AST expectation; the followup
+test change now recognizes the shared provider job-ID owner. Exact-head CI
+must verify the combined PR head. `git diff --check` passes. No provider,
+credential, budget, admission, deployment, or experiment state changed.
+
 # 2026-12-02 — A348: close the text-ownership guard gap found in review
 
 Independent review found that the text-ownership architecture guard rejected

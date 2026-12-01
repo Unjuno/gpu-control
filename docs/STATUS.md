@@ -9,7 +9,7 @@ Detailed historical notes are preserved in
 ## Current source candidate
 
 - **PR:** [#81 — Colab retirement and four-provider lifecycle work](https://github.com/Unjuno/gpu-control/pull/81), with related work in [#72](https://github.com/Unjuno/gpu-control/pull/72). Follow GitHub for the live head, PR relationship, review, and checks.
-- **Product source:** latest product-code revision `e51e415d2d63fc87d3f2077d7e9490103b1ed062`. The candidate is source-only and has not been deployed.
+- **Product source:** latest product-code revision `e4dbcf9019b23680f0a2134d20c84800384398b5`. The candidate is source-only and has not been deployed.
 - **Activation:** repository policy is `parked`; provider admission and account configuration were not rechecked. Same-run status polls for the four existing Modal runs are recorded below. No new run, provider-resource, credential, budget, admission, or deployment change was made.
 
 ## Component state
@@ -39,7 +39,7 @@ The last recorded production acceptance is dated 2026-11-23 in [the release matr
 
 ## Verification
 
-- Current PR checks and review state are linked from [PR #81](https://github.com/Unjuno/gpu-control/pull/81) and [PR #72](https://github.com/Unjuno/gpu-control/pull/72); this snapshot does not copy their mutable results. Product-code revision `e51e415d` passed exact-head CI at PR head `70c44b08`; GitHub remains authoritative for subsequent checks.
+- Current PR checks and review state are linked from [PR #81](https://github.com/Unjuno/gpu-control/pull/81) and [PR #72](https://github.com/Unjuno/gpu-control/pull/72); this snapshot does not copy their mutable results. Product-code revision `e4dbcf90` has passed the full local Python suite; GitHub remains authoritative for exact-head CI and subsequent review state.
 - Full Sites suite passes (308/308); Worker build, artifact validation, and append-only migration checks pass for the product source listed above. The Worker graph is acyclic with 103 reachable modules and 380 static import edges. Exact-head CI and review results remain on GitHub.
 - Production Sites MCP checks found zero owner-visible Colab run records and no configured Colab OAuth; because the capability tool did not call Google, it does not prove Google-side runtimes are absent. Same-run Modal status polling found two succeeded and two failed runs, all with cleanup unknown; `training_list` remained stale before and after the polls. No provider resources were changed, and cleanup is unverified.
 - A324 identity-header provenance and A326 cleanup/resource reconciliation for the four existing Modal runs remain open. Source tests and historical run records do not establish current hosting trust or live cleanup.

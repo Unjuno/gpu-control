@@ -193,6 +193,19 @@ def test_capture_requires_terminal_precleanup_state_before_adapter_call() -> Non
     assert adapter.calls == []
 
 
+def test_capture_rejects_noncanonical_adapter_identity_before_result_read() -> None:
+    receipt, terminal = receipt_and_terminal()
+    adapter = EphemeralAdapter()
+    adapter.provider_name = "RunPod"
+
+    with pytest.raises(ProviderContractError, match="canonical lowercase identifier"):
+        capture_provider_results_before_cleanup(
+            adapter, receipt, terminal, captured_at_utc=CAPTURED_AT
+        )
+
+    assert adapter.calls == []
+
+
 def test_capture_timestamp_cannot_predate_terminal_observation() -> None:
     receipt, terminal = receipt_and_terminal()
     adapter = EphemeralAdapter()

@@ -886,16 +886,22 @@ def test_control_plane_text_has_one_owner() -> None:
     )
     for path in consumers:
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        if path == CORE_PACKAGE / "providers" / "finalization.py":
+            owner_module = "base"
+            owner_name = "require_provider_job_id"
+        else:
+            owner_module = "text_contract"
+            owner_name = "require_control_text"
         imports_owner = any(
             isinstance(node, ast.ImportFrom)
-            and node.module == "text_contract"
-            and any(alias.name == "require_control_text" for alias in node.names)
+            and node.module == owner_module
+            and any(alias.name == owner_name for alias in node.names)
             for node in ast.walk(tree)
         )
         calls_owner = any(
             isinstance(node, ast.Call)
             and isinstance(node.func, ast.Name)
-            and node.func.id == "require_control_text"
+            and node.func.id == owner_name
             for node in ast.walk(tree)
         )
         local_ord_checks = [
@@ -925,6 +931,52 @@ def validate(value):
 
     assert any("str.isprintable" in finding for finding in visitor.alternate_checks)
     assert any("ASCII control range" in finding for finding in visitor.alternate_checks)
+
+
+def test_provider_adapter_identity_contract_has_one_shared_owner() -> None:
+    providers = CORE_PACKAGE / "providers"
+    owners = {
+        "require_adapter_provider": providers / "base.py",
+        "require_provider_job_id": providers / "base.py",
+        "is_canonical_provider_identifier": providers / "base.py",
+    }
+    definitions: dict[str, list[Path]] = {name: [] for name in owners}
+    legacy_helpers = {"_adapter_provider", "_require_provider_match", "_require_job_id"}
+    duplicates = []
+    for path in sorted(providers.glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if node.name in definitions:
+                    definitions[node.name].append(path)
+                if node.name in legacy_helpers:
+                    duplicates.append(f"{path.relative_to(REPOSITORY_ROOT)}:{node.name}")
+
+    assert definitions == {name: [path] for name, path in owners.items()}
+    assert not duplicates, "duplicate provider identity checks found: " + ", ".join(duplicates)
+
+    for name, path in (
+        ("require_adapter_provider", providers / "controller.py"),
+        ("require_adapter_provider", providers / "finalization.py"),
+        ("require_provider_job_id", providers / "controller.py"),
+        ("require_provider_job_id", providers / "finalization.py"),
+    ):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_owner = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "base"
+            and any(alias.name == name for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        calls_owner = any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == name
+            for node in ast.walk(tree)
+        )
+        assert imports_owner and calls_owner, (
+            f"{path.relative_to(REPOSITORY_ROOT)} must consume shared {name}"
+        )
 
 
 def test_repository_owned_cpu_lanes_share_one_container_hardening_policy() -> None:

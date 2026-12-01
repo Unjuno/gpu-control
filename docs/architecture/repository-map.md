@@ -221,6 +221,12 @@ formatter, and Docker epoch conversion uses its generic ISO parser. An AST
 guard makes this the only Python core/Gateway owner of direct ISO parsing, UTC
 offset validation, and UTC `Z` serialization.
 
+The Python provider lifecycle and result-capture paths share adapter identity
+validation in `src/gpu_control/providers/base.py`. That module binds an
+adapter's canonical provider ID to the plan/receipt and validates provider job
+IDs once; submit, status, cleanup, result collection, and pre-cleanup capture
+use the same contract (ADR 0189).
+
 Python core plan, workload, capability, lifecycle, and result fingerprints use
 `src/gpu_control/canonical_json.py` as their single serialization/digest
 implementation. Its raw-hex `sha256_digest()` is the shared basis for Gateway
