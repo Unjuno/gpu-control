@@ -11070,6 +11070,11 @@ compilation succeeds; no database migration or persisted representation
 changed. `git diff --check` passes. No provider, credential, budget, admission,
 deployment, or experiment state changed. See ADR 0202.
 
+Exact-head GitHub checks passed for Python 3.11/3.12/3.13, Gateway and
+Postgres/API contracts, Sites Worker/D1, project bridge, trusted-reference
+container, and the RunPod image build. The image-publish job skipped; no image
+was published.
+
 # 2026-12-02 — A362: give cross-runtime namespace/name identifiers one grammar authority
 
 Added `contracts/namespace-name.json` and a generator for the Python core,
