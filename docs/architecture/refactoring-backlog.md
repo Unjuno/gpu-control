@@ -52,6 +52,14 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A231 — Guard Modal deployment resource declarations:** `provider_adapter.py`
+  Secret/Volume/Dict identities, `create_if_missing` policy, and function
+  attachments now have an exact packaging contract tied to the source-level
+  inventory. This detects accidental new resources, changed provisioning
+  semantics, misattached credentials/storage, and undocumented names. Hosted
+  resource existence and retention remain externally unverifiable here. See
+  ADR 0114 and the progress ledger.
+
 - **A230 — Guard computed Modal environment reads:** a narrow AST check now
   confines nonliteral reads through an `environ` parameter to the MAP and
   owner-selected profile owners. Profile projection outputs remain checked

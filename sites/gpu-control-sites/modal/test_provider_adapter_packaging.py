@@ -285,6 +285,86 @@ def test_slow_submission_uses_durable_idempotent_modal_spawn() -> None:
     assert 'blocker="SUBMISSION_OUTCOME_UNCONFIRMED"' in core
 
 
+def test_modal_provider_resources_match_the_documented_deployment_inventory() -> None:
+    tree = ast.parse(ADAPTER.read_text(encoding="utf-8"))
+    expected_declarations = {
+        "Volume": {
+            "gpu-control-provider-adapter-data": True,
+            "gpu-control-owner-training-source": True,
+            "gpu-control-owner-training-checkpoints": True,
+        },
+        "Dict": {
+            "gpu-control-provider-adapter-nonces": True,
+            "gpu-control-provider-adapter-submissions": True,
+        },
+        "Secret": {
+            "gpu-control-worker": None,
+            "gpu-control-provider-adapter-auth": None,
+        },
+    }
+    declarations = {kind: {} for kind in expected_declarations}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        factory = node.func.value
+        if (node.func.attr != "from_name" or not isinstance(factory, ast.Attribute) or
+                not isinstance(factory.value, ast.Name) or factory.value.id != "modal" or
+                factory.attr not in declarations):
+            continue
+        assert node.args and isinstance(node.args[0], ast.Constant)
+        create_if_missing = next(
+            (keyword.value.value for keyword in node.keywords
+             if keyword.arg == "create_if_missing" and isinstance(keyword.value, ast.Constant)),
+            None,
+        )
+        declarations[factory.attr][node.args[0].value] = create_if_missing
+    assert declarations == expected_declarations
+
+    attached_resources = {}
+    for function in tree.body:
+        if not isinstance(function, ast.FunctionDef):
+            continue
+        for decorator in function.decorator_list:
+            if (not isinstance(decorator, ast.Call) or not isinstance(decorator.func, ast.Attribute) or
+                    decorator.func.attr != "function"):
+                continue
+            keywords = {keyword.arg: keyword.value for keyword in decorator.keywords}
+            secrets = keywords.get("secrets")
+            volumes = keywords.get("volumes")
+            if isinstance(secrets, ast.List) and isinstance(volumes, ast.Dict):
+                attached_resources[function.name] = {
+                    "secrets": {value.id for value in secrets.elts if isinstance(value, ast.Name)},
+                    "volumes": {
+                        key.value: value.id for key, value in zip(volumes.keys, volumes.values)
+                        if isinstance(key, ast.Constant) and isinstance(value, ast.Name)
+                    },
+                }
+    assert attached_resources == {
+        "provider_submit_worker": {
+            "secrets": {"provider_secret", "adapter_auth_secret"},
+            "volumes": {"/data": "data_volume"},
+        },
+        "provider_adapter_api": {
+            "secrets": {"provider_secret", "adapter_auth_secret"},
+            "volumes": {
+                "/data": "data_volume",
+                "/source-store": "custom_source_volume",
+                "/checkpoint-store": "custom_checkpoint_volume",
+            },
+        },
+    }
+
+    inventory = ADAPTER.parents[3] / "docs" / "architecture" / "configuration-ownership.md"
+    documented = inventory.read_text(encoding="utf-8")
+    assert "App `gpu-control-provider-adapter`" in documented
+    for kind, names in expected_declarations.items():
+        assert f"{kind}s" in documented
+        for name, create_if_missing in names.items():
+            assert f"`{name}`" in documented
+            if create_if_missing is not None:
+                assert f"`create_if_missing={create_if_missing}`" in documented
+
+
 def test_runpod_relay_uses_signed_tool_path_and_one_use_claim() -> None:
     source = ADAPTER.read_text(encoding="utf-8")
     assert '@api.post("/internal/runpod/v1/proxy")' not in source

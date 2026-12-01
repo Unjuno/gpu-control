@@ -1,3 +1,17 @@
+# 2026-12-01 — A231: guard Modal deployment resource declarations
+
+Added a packaging contract for the Modal provider adapter's named Secrets,
+Volumes, and Dicts. It asserts exact names and `create_if_missing` flags,
+verifies which deployed functions attach each Secret/Volume, and requires the
+source-level configuration inventory to document the same resources and
+provisioning flags. Updated the inventory with exact attachment paths and the
+MAP app's explicit no-create Volume behavior. This does not infer current
+hosted account state. See ADR 0114.
+
+Validation: focused provider adapter packaging tests pass (16 tests);
+`git diff --check` passes. The full exact-head provider/Gateway and repository
+CI checks are pending the push for this batch.
+
 # 2026-12-01 — A230: guard computed Modal environment reads
 
 Added `_computed_environment_reader_functions()` to the Modal configuration
