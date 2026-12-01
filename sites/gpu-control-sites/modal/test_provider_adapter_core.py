@@ -13,7 +13,8 @@ import pytest
 from provider_adapter_core import (
     AdapterError, GPU_CONTROL_REPOSITORY, HF_WORKLOAD, KAGGLE_WORKLOAD, canonical,
     MODAL_GPU_IMAGE_DIGEST, MODAL_GPU_SOURCE_SHA, MODAL_GPU_WORKLOAD, ProviderAdapter, REPOSITORY,
-    SOURCE_SHA, prepare, provider_submission_failure_state,
+    SOURCE_SHA, adapter_exception_response, prepare, provider_operation_failure_code,
+    provider_submission_failure_state,
 )
 
 
@@ -377,6 +378,25 @@ def test_provider_submission_failures_stay_uncertain_unless_pre_submit_rejection
     assert provider_submission_failure_state("worker_spawn", "provider_submit_worker_spawn_unknown") == "uncertain"
     assert provider_submission_failure_state("provider_submission", "kaggle_quota_insufficient") == "failed"
     assert provider_submission_failure_state("submission_validation", "invalid_arguments") == "failed"
+
+
+def test_adapter_exception_mapping_limits_auth_errors_to_request_verification():
+    assert adapter_exception_response(RuntimeError("adapter auth is not configured"), None) == (
+        "provider_not_configured", 503)
+    assert adapter_exception_response(ValueError("invalid_delegation"), None) == ("invalid_delegation", 400)
+    assert adapter_exception_response(PermissionError("invalid_delegation"), None) == ("invalid_delegation", 401)
+    assert adapter_exception_response(FileExistsError("delegation_replayed"), None) == ("delegation_replayed", 409)
+    assert adapter_exception_response(ValueError("provider response invalid"), "experiment_status") == (
+        "provider_operation_failed", 503)
+    assert adapter_exception_response(PermissionError("provider auth expired"), "training_status") == (
+        "provider_operation_failed", 503)
+    assert adapter_exception_response(ValueError("artifact unavailable"), "training_artifact") == (
+        "artifact_retrieval_failed", 503)
+
+
+def test_adapter_typed_errors_retain_their_documented_status():
+    assert adapter_exception_response(AdapterError("cleanup_not_confirmed", 503), "experiment_status") == (
+        "cleanup_not_confirmed", 503)
 
 
 def test_submission_validation_has_no_provider_side_effect():

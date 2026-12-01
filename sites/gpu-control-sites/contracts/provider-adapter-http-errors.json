@@ -2,6 +2,7 @@
   "schema_version": 1,
   "errors": [
     { "code": "artifact_reference_mismatch", "statuses": [409] },
+    { "code": "artifact_retrieval_failed", "statuses": [503] },
     { "code": "cleanup_not_confirmed", "statuses": [503] },
     { "code": "delegation_replayed", "statuses": [409] },
     { "code": "invalid_arguments", "statuses": [400] },

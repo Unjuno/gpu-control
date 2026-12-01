@@ -25,6 +25,7 @@ from custom_training_plan import (
 from custom_training_tool_args import uses_custom_training_lane
 from map_training_configuration import map_training_adapter_environment
 from provider_adapter_auth import MAX_BODY_BYTES, authenticate_delegation
+from provider_adapter_core import adapter_exception_response
 from workload_registry import WORKLOADS
 from provider_adapter_submission import (
     ProviderSubmissionLifecycle,
@@ -383,6 +384,7 @@ async def invoke(tool: str, request: Request):
     if content_length is not None and (not content_length.isdigit() or int(content_length) > MAX_BODY_BYTES):
         return _error("request_too_large", 413)
     raw = await request.body()
+    verified_tool = None
     try:
         owner, verified_tool, arguments = _verify(
             raw, request.headers.get("x-gpu-control-sites-signature"), tool)
@@ -420,19 +422,18 @@ async def invoke(tool: str, request: Request):
         if not verified_tool.startswith("training_"):
             data_volume.commit()
         return result
-    except PermissionError:
-        return _error("invalid_delegation", 401)
-    except FileExistsError:
-        return _error("delegation_replayed", 409)
-    except ValueError:
-        return _error("invalid_delegation", 400)
     except Exception as exc:
-        from provider_adapter_core import AdapterError
-        if isinstance(exc, AdapterError):
-            return _error(exc.code, exc.status)
-        if tool in {"training_submit", "training_status", "training_cancel", "training_checkpoint", "training_artifact"}:
-            print(f"MAP adapter failure in {tool}: {type(exc).__module__}.{type(exc).__name__}")
-        return _error("provider_operation_failed", 503)
+        # Built-in exceptions only describe an invalid/replayed delegation
+        # while the signed envelope is being verified. Provider code may raise
+        # the same types and must not be reported as an authentication failure.
+        code, status = adapter_exception_response(exc, verified_tool)
+        if verified_tool is not None:
+            safe_code = (code if status in PROVIDER_ADAPTER_HTTP_ERROR_STATUSES.get(code, ())
+                         else "provider_operation_failed")
+            print(json.dumps({"event": "provider_adapter_operation_failed", "tool": verified_tool,
+                              "code": safe_code,
+                              "exception_type": f"{type(exc).__module__}.{type(exc).__name__}"[:128]}))
+        return _error(code, status)
 
 
 @app.function(

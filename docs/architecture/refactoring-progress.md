@@ -9750,3 +9750,20 @@ is not safe to classify as dead-code cleanup. Recorded the decision in ADR 0152
 and kept resource reconciliation open in A4. No external account was queried;
 no service, credential, provider, database, deployment, or experiment state was
 changed.
+
+# 2026-12-01 — A3: keep provider failures out of the adapter auth boundary
+
+Scoped invalid-signature, malformed-envelope and replay mappings to the signed
+request verification stage. Exceptions from authenticated provider operations
+now retain typed adapter errors or become bounded operation failures; artifact
+and checkpoint failures receive the stable `artifact_retrieval_failed` code.
+Internal failure logs include only the verified tool, contract-allowlisted
+error code, and exception type, not exception text. Added shared HTTP
+error-code generation and MCP category mapping, plus tests for
+pre/post-verification exception behavior.
+
+Validation: focused Modal adapter core, packaging and auth suites pass (55
+tests); MCP error mapping tests pass (3); generated HTTP error bindings are
+current and `git diff --check` passes. This is source-only; no adapter deploy,
+provider call, credential, budget, admission, or experiment state changed.
+See ADR 0153.

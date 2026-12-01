@@ -36,7 +36,7 @@ export function mcpToolErrorCode(error) {
     if (adapterCode === "PROVIDER_NOT_CONFIGURED") return "PROVIDER_ADAPTER_UNAVAILABLE";
     if (adapterCode === "INVALID_RESPONSE" || adapterCode === "RESPONSE_TOO_LARGE") return "PROVIDER_ADAPTER_RESPONSE_INVALID";
     if (adapterCode === "CLEANUP_NOT_CONFIRMED" || adapterCode === "PROVIDER_CLEANUP_STATE_INVALID") return "CLEANUP_UNCONFIRMED";
-    if (adapterCode === "ARTIFACT_REFERENCE_MISMATCH") return "ARTIFACT_RETRIEVAL_FAILED";
+    if (adapterCode === "ARTIFACT_REFERENCE_MISMATCH" || adapterCode === "ARTIFACT_RETRIEVAL_FAILED") return "ARTIFACT_RETRIEVAL_FAILED";
     if (adapterCode === "PROVIDER_OPERATION_FAILED" || adapterCode.startsWith("KAGGLE_")) return "PROVIDER_EXECUTION_FAILED";
     return "GATEWAY_DELEGATION_FAILED";
   }

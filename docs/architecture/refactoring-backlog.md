@@ -1905,6 +1905,14 @@ acceptance.
   and ambiguous-submit TTL terminalization, then prove recovery releases the
   same lease without repeating provider cancellation or creating another job.
   Missing lease records and live provider behavior remain separate open cases.
+- **Adapter operation error boundary (2026-12-01):** authenticated provider
+  operations no longer map downstream `ValueError`, `PermissionError`, or
+  `FileExistsError` to invalid delegation/replay responses. Those codes apply
+  only while validating the signed request. Artifact and checkpoint failures
+  use a bounded retrieval error, while logs retain the verified tool, a
+  contract-allowlisted error code, and exception type. Provider-specific
+  credential-expiry classification and live adapter behavior remain
+  unverified. See ADR 0153 and the progress record.
 - **A191:** a SQLite-backed lifecycle test now deletes the RunPod account lease
   while preserving the active D1 run and job ID. It verifies that status
   returns `RUNPOD_ACCOUNT_LEASE_MISSING`, makes no provider read or cleanup call,

@@ -65,6 +65,29 @@ class AdapterError(RuntimeError):
         self.status = status
 
 
+def provider_operation_failure_code(tool: str) -> str:
+    """Keep retrieval failures distinct from execution and delegation failures."""
+    if tool in {"experiment_artifact", "training_artifact", "training_checkpoint"}:
+        return "artifact_retrieval_failed"
+    return "provider_operation_failed"
+
+
+def adapter_exception_response(error: Exception, verified_tool: str | None) -> tuple[str, int]:
+    """Translate auth exceptions only before verification; bound provider errors."""
+    if verified_tool is None:
+        if isinstance(error, RuntimeError) and str(error) == "adapter auth is not configured":
+            return "provider_not_configured", 503
+        if isinstance(error, PermissionError):
+            return "invalid_delegation", 401
+        if isinstance(error, FileExistsError):
+            return "delegation_replayed", 409
+        if isinstance(error, ValueError):
+            return "invalid_delegation", 400
+    if isinstance(error, AdapterError):
+        return error.code, error.status
+    return provider_operation_failure_code(verified_tool or "unverified"), 503
+
+
 def provider_submission_failure_state(failure_stage: str, error_code: str) -> str:
     """Classify only proven pre-submit failures as terminal.
 
