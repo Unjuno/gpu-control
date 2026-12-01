@@ -11142,3 +11142,19 @@ state changed. CI passed on PR #81 head `814186c5`, containing code revision
 `635a5f28`: Python 3.11/12/13, Gateway, Gateway API/Postgres, Sites
 Worker/D1, Project bridge, and trusted-reference container passed. The
 RunPod image-publish step was skipped; no image was published.
+
+# 2026-12-02 — A366: share canonical USD amount parsing across authorization envelopes
+
+Added `gpu_gateway.canonical_usd_amount.parse_canonical_usd_amount` and
+migrated the Paid and Credit authorization verifiers to the shared decimal
+syntax and conversion. The Paid verifier still rejects zero; Credit retains
+its zero allowance and both retain their own field-specific errors. ADR 0205
+records the semantic boundary.
+
+Validation: the full Gateway suite passes (644 passed, 26 skipped); focused
+canonical-amount and both authorization bridge suites pass (51); the full root
+Python suite passes (791 passed, one skipped, five subtests). The Gateway
+source graph measures 73 modules and 211 explicit import edges (previous batch:
+72 modules and 209 edges). `git diff --check` passes. No authorization policy,
+credential, provider, budget, admission, deployment, or experiment state
+changed. Exact-head CI is pending for this batch.

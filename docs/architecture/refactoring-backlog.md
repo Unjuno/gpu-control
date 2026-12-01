@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A366 — Share canonical USD amount parsing across authorization envelopes (complete, source):** centralize the exact nonnegative decimal-string grammar and conversion while retaining paid-positive and credit-zero business rules in their verifiers. See ADR 0205 and the 2026-12-02 progress entry.
+
 - **A365 — Give Gateway artifact IDs one lexical owner (complete, source):** use one artifact identity contract across private artifact storage and Pydantic artifact metadata. Preserve the existing accepted syntax, keep unrelated identifier domains separate, and guard both consumers. See ADR 0204 and the 2026-12-02 progress entry.
 
 - **A363 — Give Gateway authorization identifiers one lexical owner (complete, source):** centralize the exact bounded authorization-ID grammar used by paid-authorization persistence and RunPod account-lease admission, binding, finalization, and release. Make lease release apply the same validation as reservation, and guard the shared owner across consumers. Keep Sites one-use delegation IDs and other identifier domains separate. See ADR 0202 and the 2026-12-02 progress entry.
