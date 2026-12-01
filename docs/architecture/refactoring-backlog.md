@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A280 — Isolate retired Colab artifact reads (complete at source):** keep
+  legacy object access in the common raw-R2 owner but name the reader for the
+  historical Colab namespace, reject active artifact keys on that path, and
+  remove its unreferenced writer. Preserve owner-scoped, checksum-verified
+  history reads and existing D1 migrations. See ADR 0149 and the progress
+  record.
+
 - **A279 — Preserve cleanup evidence across conflicting terminal observations (complete):**
   retain the persisted cleanup value when a later provider response has weaker
   or equal-rank conflicting cleanup evidence, including across an execution

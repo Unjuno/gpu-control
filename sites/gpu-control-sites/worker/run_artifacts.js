@@ -4,7 +4,7 @@ import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 
 const RUN_ARTIFACT_ID = "result-json-v1";
 const RUN_ARTIFACT_MAX_BYTES = 8 * 1024;
-const RETIRED_COLAB_ARTIFACT_KEY = new RegExp(`^colab/runs/${lowercaseHexFragment(16)}/${lowercaseHexFragment(32)}/artifact-[0-9]{2}$`);
+const COLAB_HISTORY_ARTIFACT_KEY = new RegExp(`^colab/runs/${lowercaseHexFragment(16)}/${lowercaseHexFragment(32)}/artifact-[0-9]{2}$`);
 
 function base64(bytes) {
   let binary = "";
@@ -31,26 +31,10 @@ export function runArtifactBytes(resultJson) {
   return new TextEncoder().encode(resultJson);
 }
 
-/** Shared immutable R2 write boundary for provider-owned run artifacts. */
-export async function putVerifiedRunArtifactObject(env, { key, bytes, metadata }) {
-  if (!runArtifactStorageAvailable(env, { write: true }) || !(bytes instanceof Uint8Array) ||
-      bytes.byteLength < 1 || bytes.byteLength > MAX_RUN_ARTIFACT_BYTES ||
-      typeof key !== "string" || !RETIRED_COLAB_ARTIFACT_KEY.test(key) ||
-      !metadata || typeof metadata !== "object" || Array.isArray(metadata) ||
-      !isLowercaseHex(metadata.run_id || "", 16) || typeof metadata.owner_id !== "string" ||
-      !isLowercaseHex(metadata.plan_fingerprint || "", 32) ||
-      !/^artifact-[0-9]{2}$/.test(metadata.artifact_id || "") ||
-      !isLowercaseHex(metadata.sha256 || "", 32) || await sha256Hex(bytes) !== metadata.sha256) {
-    throw new Error("RUN_ARTIFACT_OBJECT_INVALID");
-  }
-  await env.BUCKET.put(key, bytes, { customMetadata: { run_id: metadata.run_id, owner_id: metadata.owner_id,
-    plan_fingerprint: metadata.plan_fingerprint, artifact_id: metadata.artifact_id, sha256: metadata.sha256 } });
-}
-
-/** Bounded chunk read with owner/plan metadata binding and a full-object checksum check. */
-export async function readVerifiedRunArtifactObjectChunk(env, { key, expected, offset, maxBytes }) {
+/** Read a legacy Colab object only through its historical owner-bound index. */
+export async function readVerifiedColabHistoryArtifactChunk(env, { key, expected, offset, maxBytes }) {
   if (!runArtifactStorageAvailable(env, { read: true }) ||
-      typeof key !== "string" || !RETIRED_COLAB_ARTIFACT_KEY.test(key) ||
+      typeof key !== "string" || !COLAB_HISTORY_ARTIFACT_KEY.test(key) ||
       !expected || typeof expected !== "object" || Array.isArray(expected) ||
       !Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(maxBytes) || maxBytes < 1 ||
       maxBytes > MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES ||

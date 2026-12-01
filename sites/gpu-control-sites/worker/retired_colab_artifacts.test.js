@@ -37,3 +37,15 @@ test("historical Colab artifact retrieval is owner-scoped, checksum-verified, an
     { run_id: runId, artifact_id: "artifact-01", offset: 0, max_bytes: 8 }), null);
   assert.equal(writes, 0);
 });
+
+test("historical Colab artifact reads reject keys outside the retained namespace", async () => {
+  const row = { run_id: runId, artifact_id: "artifact-01", object_key: `runs/${runId}/${fingerprint}/result-json-v1`,
+    sha256, size_bytes: bytes.byteLength, fingerprint, provider_state: "succeeded" };
+  const env = {
+    BUCKET: { async get() { throw new Error("out-of-namespace key must be rejected before R2 access"); } },
+    DB: { prepare() { return { bind() { return { async first() { return row; } }; } }; } },
+  };
+  await assert.rejects(() => readRetiredColabArtifact(env, owner,
+    { run_id: runId, artifact_id: "artifact-01", offset: 0, max_bytes: 8 }),
+  { message: "RUN_ARTIFACT_OBJECT_INVALID" });
+});

@@ -1,3 +1,19 @@
+# 2026-12-01 — A280: isolate the retired Colab artifact reader
+
+After Colab retirement, the generic `run_artifacts.js` module still exposed a
+Colab-key-only reader under a provider-neutral name and retained an exported
+writer with no repository callers. Renamed the reader to
+`readVerifiedColabHistoryArtifactChunk`, deleted the dead writer, and added a
+regression test that rejects an active `runs/...` key before R2 access. Raw R2
+operations remain centralized in `run_artifacts.js`; historical reads remain
+owner-bound, read-only, checksum-verified, and migration-compatible.
+
+Validation: focused artifact suites pass (7/7); the full Sites suite passes
+(281/281); Worker graph remains acyclic/reachable at 98 modules; generated
+contracts, architecture checks, and `git diff --check` pass. No provider,
+credential, budget, admission, migration, deployment, or live run changed.
+Exact-head CI is pending. See ADR 0149.
+
 # 2026-12-01 — A279: preserve cleanup evidence across conflicting observations
 
 Independent review of the lifecycle contract found a missing generator check

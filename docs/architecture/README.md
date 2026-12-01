@@ -91,6 +91,8 @@ conversations a reliable front end for external compute.
 - [Google Colab retirement notice](../GOOGLE_COLAB_CLI.md): current product
   boundary and compatibility behavior. Standalone Colab clients are outside
   GPU Control's owner-bound run, budget, artifact, and cleanup lifecycle.
+- [ADR 0149](decisions/0149-colab-history-artifact-read-boundary.md): keep
+  historical Colab R2 reads namespace-specific and remove the unused writer.
 - [MCP client connection](../../sites/gpu-control-sites/MCP_CLIENTS.md):
   source-level OAuth client requirements, owner link, scopes and release gate.
 - [Refactoring backlog](refactoring-backlog.md): ordered, evidence-linked

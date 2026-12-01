@@ -1,6 +1,6 @@
 import { GOOGLE_COLAB_WORKLOAD } from "./retired_colab_history.js";
 import { MAX_RUN_ARTIFACT_BYTES } from "./artifact_transfer_policy.js";
-import { readVerifiedRunArtifactObjectChunk } from "./run_artifacts.js";
+import { readVerifiedColabHistoryArtifactChunk } from "./run_artifacts.js";
 
 function artifactResult(status, summary, runId, state, actions, blocker) {
   return { schema_version: 2, status, human_summary: summary,
@@ -33,7 +33,7 @@ export async function readRetiredColabArtifact(env, owner, args) {
     return artifactResult("blocked", "Colab artifactはまだ取得できません。", args.run_id,
       row.provider_state || "unknown", ["experiment_status"], "ARTIFACT_NOT_READY");
   }
-  const chunk = await readVerifiedRunArtifactObjectChunk(env, { key: row.object_key,
+  const chunk = await readVerifiedColabHistoryArtifactChunk(env, { key: row.object_key,
     expected: { run_id: args.run_id, owner_id: owner, plan_fingerprint: row.fingerprint,
       artifact_id: row.artifact_id, sha256: row.sha256, size_bytes: row.size_bytes },
     offset: args.offset, maxBytes: args.max_bytes });
