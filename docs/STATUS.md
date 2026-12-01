@@ -5,22 +5,24 @@
 ### Colab retirement and owner-training lifecycle candidate — 2026-12-01
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
-  `codex/colab-retirement-four-provider`; current PR head is
-  `e02e73322b8b4f825036cc4c5f1200ae3c6f7ade` (A318, documentation-only).
+  `codex/colab-retirement-four-provider`. The linked PR is the live authority
+  for its changing head, review decision, and check status. At the A320
+  snapshot, its head was `ce5f266ccc9df603bbbb98bd51a94256bd0cf4d1` and all
+  required exact-head checks passed.
   Latest product-code revision is `355ea5b60ea1715f63663683883ca8c9a0c1a326`
   (A317 Modal Secret attachment guard); preceding source changes are recorded
   in the architecture progress log. PR #81 is stacked on PR #72 at exact head
   `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through base branch
-  `codex/training-cleanup-reconcile`. Both PRs are open and unmerged; neither
-  is deployed. Exact-head PR #81 checks pass: CI `46636815187`, provider/Gateway
-  contracts `46636815162`, Project bridge `46636815172`, and PR-only RunPod
-  canary build `46636815244` (build passed; image publication skipped).
+  `codex/training-cleanup-reconcile`. At that snapshot, both PRs were open and
+  unmerged, and PR #81 was undeployed. Its exact-head CI run IDs are retained
+  in the GitHub PR checks and architecture progress log; do not infer current
+  check state from this dated snapshot.
 - **GitHub policy refresh (read-only, 2026-12-01):** repository default
   workflow token permissions are read-only; main protection is strict and
   requires one approval after the latest push, current required checks,
   conversation resolution, and linear history. Force-push and deletion are
-  disabled. PR #81 currently has no submitted review. Source workflows pin
-  Actions to full SHAs and scope token consumers; hosted SHA-pinning
+  disabled. At the A320 snapshot PR #81 had no submitted review. Source
+  workflows pin Actions to full SHAs and scope token consumers; hosted SHA-pinning
   enforcement is disabled. No GitHub setting was changed.
 - **A292 ZeroGPU uncertainty:** the Space now reports a missing in-memory run
   receipt as unknown rather than failed. The Modal adapter exposes the bounded

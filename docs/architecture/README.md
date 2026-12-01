@@ -17,6 +17,9 @@ conversations a reliable front end for external compute.
   and deployment records remain authoritative for live review, CI, and hosted
   state; architecture documents link to them instead of copying volatile
   checkpoints.
+- [ADR 0181](decisions/0181-live-pull-request-status-authority.md): use the
+  live GitHub PR for its changing head, review decision, and checks; keep only
+  dated snapshots and stable product-code identities in repository status.
 
 - [Repository map](repository-map.md): module ownership, runtime/data flow,
   state authority, duplicated concepts, and measured complexity hotspots.

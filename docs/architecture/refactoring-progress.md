@@ -42,6 +42,20 @@ Validation: `node scripts/check-worker-architecture.mjs` passes and the
 repository graph discovery reports `{modules: 102, reachable: 102, edges: 375}`;
 `git diff --check` passes. No runtime code or hosted state changed.
 
+# 2026-12-01 — A321: make live PR state single-source
+
+Every status-page refresh that wrote an exact PR head created a new
+documentation-only commit and made that head stale. Replaced the claimed
+current head/check/review values with a dated A320 snapshot and linked the PR
+as the authority for changing head, review, and check state. Added ADR 0181 to
+make the ownership rule explicit. The latest product-code revision remains a
+stable source identity, while the current PR page is used for mutable state.
+
+Validation: the A320 snapshot was checked against current GitHub PR #81/#72
+metadata and exact-head CI. The document now labels those values as snapshot
+evidence rather than current state. `git diff --check` passes. No GitHub
+settings, provider configuration, or deployment state changed.
+
 # 2026-12-01 — A317: guard Modal Secret attachment scope
 
 Extended the Modal resource ownership AST contract beyond Secret declaration
