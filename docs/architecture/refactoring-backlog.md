@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A373 — Share Gateway workload field bounds (complete, source):** use the common workload-key minimum/maximum in prepare, list-filter, and persisted-plan schemas. Preserve requiredness, optionality, defaults, and model responsibilities. See ADR 0212 and the 2026-12-02 progress entry.
+
 - **A372 — Align backup quiescence with Gateway run states (complete, source):** build the backup's `NOT IN` list from the Gateway state owner and test the static PostgreSQL slot-release function against that owner. Keep SQL DDL deployable without an application-runtime import and do not apply or rewrite database functions in this batch. See ADR 0211 and the 2026-12-02 progress entry.
 
 - **A371 — Share Gateway prepare field constraints (complete, source):** centralize the duplicated max-cost string grammar and idempotency-key syntax/length limits consumed by the service and ChatGPT-facing prepare models. Preserve each model's defaults and distinct fields. See ADR 0210 and the 2026-12-02 progress entry.

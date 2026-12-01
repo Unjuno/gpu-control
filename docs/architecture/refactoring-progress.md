@@ -11295,3 +11295,21 @@ Sites Worker/D1, Project bridge, trusted-reference container, and RunPod canary
 image build. Image publication was skipped; no image was published. No
 provider, credential, budget, admission, deployment, or experiment state
 changed.
+
+# 2026-12-02 — A373: share Gateway workload field bounds
+
+Moved the common workload string length bounds into
+`gpu_gateway.experiment_input_fields` and migrated service prepare, ChatGPT
+prepare/list, and persisted plan schemas. Each consumer retains its own
+requiredness, optionality, defaults, and model responsibilities. Schema tests
+guard all four consumers. ADR 0212 records the boundary.
+
+Validation: full Gateway suite passes (673 passed, 26 skipped); focused
+workload/input-field, PlanV2, service, admission, and owner-list suites pass
+(81). `git diff --check` passes. The Gateway module count is unchanged and the
+owner has one additional import edge (77 modules/227 edges). Exact-head PR #81
+checks passed on code commit `946d375a`: Python 3.11/12/13, Gateway, Gateway
+API/Postgres contracts, Sites Worker/D1, Project bridge, trusted-reference
+container, and RunPod canary image build. Image publication was skipped; no
+image was published. No provider, credential, budget, admission, migration,
+deployment, or experiment state changed.
