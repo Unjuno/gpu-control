@@ -9,6 +9,9 @@ conversations a reliable front end for external compute.
 - [ADR 0163](decisions/0163-preserve-uncertain-zerogpu-receipts.md): missing
   Hugging Face ZeroGPU receipts remain unresolved, and unsupported cancellation
   cannot be reported as completed.
+- [ADR 0164](decisions/0164-preserve-provider-state-error-in-submit-journal.md):
+  the asynchronous submit journal preserves the typed ZeroGPU state-unavailable
+  code while keeping the run uncertain.
 
 - [Project status](../STATUS.md) is the current-state entry point. GitHub PR
   and deployment records remain authoritative for live review, CI, and hosted

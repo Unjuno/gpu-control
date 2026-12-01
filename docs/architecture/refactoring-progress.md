@@ -1,3 +1,14 @@
+# 2026-12-01 — A293: preserve typed ZeroGPU state error in the submit journal
+
+The asynchronous provider submit worker already kept a ZeroGPU receipt-loss
+outcome uncertain and never resubmitted it, but stored the generic
+`provider_operation_failed` code. The existing safe error projection now
+retains `provider_state_unavailable`; a regression verifies the submit journal
+stores that code and remains uncertain after a lost receipt. See ADR 0164.
+
+Focused submit-journal and adapter classification tests pass (41/41). No
+provider operation, deployment, account or credential was changed.
+
 # 2026-12-01 — A292: preserve uncertain Hugging Face ZeroGPU state
 
 The approved ZeroGPU Space stores receipts only in process memory. A restart

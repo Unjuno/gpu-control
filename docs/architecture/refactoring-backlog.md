@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A293 — Preserve typed ZeroGPU state errors in the submit journal (complete at source):** when a Space has lost an in-memory receipt during asynchronous submission, retain `provider_state_unavailable` in the durable Modal submit record while keeping the run uncertain. Status retry uses the same run and cannot trigger a second allocation. See ADR 0164 and the progress ledger.
+
 - **A292 — Preserve uncertain Hugging Face ZeroGPU state (complete at source):** a missing in-memory Space receipt returns `unknown`, maps to the bounded `PROVIDER_STATE_UNAVAILABLE` MCP error, and cannot become terminal failure or trigger a replacement submission. ZeroGPU cancellation is explicitly unsupported in adapter behavior and the registered workload; its compatibility endpoint does not fabricate a cancelled result. Results remain process-memory-only, so a Space restart can leave a run unresolved. Durable receipt persistence is a separate design item and must not be inferred from this correction. See ADR 0163 and the progress ledger.
 
 - **A284 — Gate local run outputs on terminal cleanup (complete at source):** `experiment_status` now withholds persisted results from active states even when cleanup is marked confirmed, and shares the successful-output predicate with the owner run list. The canonical lifecycle contract explicitly partitions provider observations into terminal and nonterminal states; generation fails if a future state is unclassified. Confirmed terminal failure diagnostics remain readable; artifact metadata remains success-only. See ADR 0155 and the progress ledger.

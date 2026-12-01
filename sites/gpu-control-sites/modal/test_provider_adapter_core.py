@@ -390,6 +390,7 @@ def test_provider_submission_failures_stay_uncertain_unless_pre_submit_rejection
     assert provider_submission_failure_state("worker_spawn", "provider_submit_worker_spawn_unknown") == "uncertain"
     assert provider_submission_failure_state("provider_submission", "kaggle_quota_insufficient") == "failed"
     assert provider_submission_failure_state("submission_validation", "invalid_arguments") == "failed"
+    assert provider_submission_failure_state("provider_submission", "provider_state_unavailable") == "uncertain"
 
 
 def test_adapter_exception_mapping_limits_auth_errors_to_request_verification():
