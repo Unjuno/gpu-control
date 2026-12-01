@@ -1,5 +1,5 @@
 import { safeJson, validGatewayApprovedPlan } from "./experiment_input_contract.js";
-import { validGoogleColabApprovedPlan } from "./retired_colab_history.js";
+import { GOOGLE_COLAB_WORKLOAD, validGoogleColabApprovedPlan, decodeLegacyGoogleColabResult } from "./retired_colab_history.js";
 import { providerAdapterConfigured } from "./provider_adapter_client.js";
 import { executionOrigin } from "./execution_origin.js";
 
@@ -54,7 +54,8 @@ export async function listExperiments(env, owner, args) {
       const plan = safeJson(row.approved_plan_json);
       if (!validGatewayApprovedPlan(plan) && !validGoogleColabApprovedPlan(plan)) return [];
       const response = safeJson(row.provider_response_json);
-      const result = response?.result || response?.machine_state?.result || null;
+      const result = response?.result || response?.machine_state?.result ||
+        decodeLegacyGoogleColabResult(response, row.run_id);
       const state = row.projected_state;
       const cleanup = response?.machine_state?.cleanup_state || result?.cleanup_state ||
         (response?.cleanup_confirmed === true || (state === "cancelled" && !row.submit_attempted_at)
@@ -64,7 +65,9 @@ export async function listExperiments(env, owner, args) {
       return [{ run_id: row.run_id, state, created_at: row.created_at, updated_at: row.updated_at,
         finished_at: finishedAt, workload: row.workload, repository: plan.repository,
         source_sha: plan.source_sha, image_digest: plan.image_digest, provider: plan.provider,
-        execution_origin: plan.provider, result_available: Boolean(result), cleanup_state: cleanup,
+        execution_origin: plan.provider,
+        result_available: Boolean(result) && (plan.workload !== GOOGLE_COLAB_WORKLOAD || cleanup === "confirmed"),
+        cleanup_state: cleanup,
         ...(row.source_run_id ? { source_run_id: row.source_run_id } : {}) }];
     });
   } catch (error) {

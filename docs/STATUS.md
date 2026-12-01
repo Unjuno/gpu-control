@@ -122,6 +122,14 @@
   on its documentation-only descendant `651f63f7c555717febb2256ec1c50ce6aa8dcf2a`
   (Actions runs `46557781525`, `46557781556`, `46557781658`). The candidate
   remains undeployed.
+- **A267 source candidate (in review):** `experiment_list` now shares A266's
+  legacy envelope decoder with `experiment_result` and reports results as
+  available only when cleanup is confirmed. A migrated-D1 test covers both
+  confirmed and unknown cleanup. Focused list/result integration tests pass
+  (17); full Sites suite passes (268), D1 forward-migration checks, build,
+  artifact validation, and graph validation pass. Independent read-only review
+  found no issues. Exact-head CI is pending. No provider or live production
+  state was contacted or changed.
 - **Independent Security Review:** not completed. The Codex Security diff-scan
   launcher rejected the exact commit-range scan on both the linked worktree and
   a clean local clone with `Review changes requires a non-bare Git worktree

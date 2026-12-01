@@ -1,6 +1,6 @@
 # ADR 0144: Decode the retired Colab result envelope for historical reads
 
-**Status:** Accepted for the source candidate; pending independent review and exact-head CI.
+**Status:** Accepted for the source candidate; A267 extends the shared decoder to listing.
 
 ## Context
 
@@ -14,15 +14,19 @@ legacy result after Colab was removed from the active provider path.
 
 Decode the former flattened envelope only when its stored response is version
 2 and its run ID, provider, workload, terminal state, and cleanup state match
-the owner-bound D1 plan. Project a fixed allowlist of fields owned by the old
-Colab lifecycle. Keep the existing confirmed-cleanup requirement for result
-reads. Do not contact Google, restore prepare/submit/cancel, change migrations,
-or relax artifact ownership and checksum checks.
+the owner-bound D1 plan. One decoder projects a fixed allowlist of fields owned
+by the old Colab lifecycle for both result retrieval and the owner-facing run
+list. The list advertises results only when cleanup is confirmed. Keep the
+existing confirmed-cleanup requirement for result reads. Do not contact Google,
+restore prepare/submit/cancel, change migrations, or relax artifact ownership
+and checksum checks.
 
 ## Consequences
 
 Historical result reads work for valid old records while malformed, mismatched,
-nonterminal, or uncleaned records remain unavailable. Only the result fields
-in the allowlist are returned, so arbitrary or future persisted properties do
-not become part of the public response. An integration fixture captures the
-old envelope and verifies the local, owner-bound, provider-free read path.
+nonterminal, or uncleaned records remain unavailable. The list and result
+operation agree about whether the historical result is available. Only the
+result fields in the allowlist are returned, so arbitrary or future persisted
+properties do not become part of the public response. Integration fixtures
+capture the old envelope and verify the local, owner-bound, provider-free read
+path and cleanup gate.

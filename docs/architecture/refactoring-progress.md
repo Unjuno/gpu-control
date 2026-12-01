@@ -1,3 +1,19 @@
+# 2026-12-01 — A267: make legacy Colab result visibility consistent
+
+The retired Colab result decoder now has one owner in
+`retired_colab_history.js` and is shared by `experiment_result` and
+`experiment_list`. The list reports a saved result as available only when the
+historical envelope is valid and cleanup is confirmed. A migrated-D1 fixture
+verifies that confirmed and unknown-cleanup runs are listed differently while
+preserving the historical row and owner scope.
+
+Validation: focused list/result integration tests pass (17); full Sites suite
+passes (268); Worker graph is acyclic across 98 modules; D1 forward-migration
+validation, build, artifact validation, and `git diff --check` pass.
+Independent read-only review found no issues; exact-head CI is pending. No
+provider calls, credentials, budgets, admission, deployments, migrations, or
+experiment state changed. See ADR 0144.
+
 # 2026-12-01 — A266: read the historical flattened Colab result envelope
 
 An independent review found that the removed Colab lifecycle had persisted

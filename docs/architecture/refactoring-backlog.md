@@ -73,11 +73,16 @@ acceptance.
   surface a persisted training rejection as top-level `blocking_reason` and a
   user-readable summary, matching the result originally returned by submit.
   See ADR 0143.
-- **A266 — Decode the retired Colab result envelope for historical reads (in review):**
+- **A266 — Decode the retired Colab result envelope for historical reads (complete):**
   old successful Colab runs stored result fields directly in `machine_state`.
   Project only the historical result fields after verifying the owner-bound run,
   provider/workload identity, terminal state, and confirmed cleanup. Do not
   restore Colab execution or contact Google. See ADR 0144.
+- **A267 — Share legacy Colab result availability across list and result reads (complete):**
+  use the same historical-envelope decoder for `experiment_list` and
+  `experiment_result`; do not advertise a result until cleanup is confirmed.
+  This keeps the owner-facing list and retrieval contract consistent. See ADR
+  0144.
 
 - **A261 — Remove retired Colab instructions from the operator Skill (completed):**
   update the discoverable Skill and reference so agents do not offer retired

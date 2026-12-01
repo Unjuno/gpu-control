@@ -6,6 +6,7 @@ import { callMcpTool } from "../test-support/mcp_tools_call.js";
 import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
 import { providerAdapterTestPlan } from "./provider_adapter_plan.fixture.test.js";
 import { WORKLOADS } from "./workload_registry.js";
+import { GOOGLE_COLAB_WORKLOAD, validGoogleColabApprovedPlan } from "./retired_colab_history.js";
 
 const sourceSha = "b".repeat(40);
 const imageDigest = `sha256:${"a".repeat(64)}`;
@@ -20,6 +21,20 @@ function readModelEnvironment() {
     GPU_CONTROL_ALLOWED_USER_IDS: "test-owner",
     DB: { prepare() { throw new Error("each read-model case must declare its query result"); } },
   };
+}
+
+function retiredColabPlan() {
+  return { schema_version: 2, workload: GOOGLE_COLAB_WORKLOAD, provider: "google_colab",
+    repository: "unjuno/example-model", source_sha: "a".repeat(40),
+    manifest_path: ".gpu-control/experiment.json", manifest_sha256: "b".repeat(64),
+    dependencies_lock_sha256: "c".repeat(64),
+    manifest: { schema_version: 1, task: "train", entrypoint: "train.py", python_version: "3.11",
+      dependencies_lock: "requirements.lock", gpu_profiles: ["T4"], outputs: ["checkpoints", "metrics.json"] },
+    runtime_seconds: 60, runtime_spec: { variant: "VARIANT_GPU", accelerator: "T4", shape: "SHAPE_STANDARD" },
+    cost_classification: "QUOTA_UNKNOWN", known_cost_usd: null, max_cost_usd: null,
+    positive_compute_units_attestation_required: true, positive_compute_units_verified: false,
+    paid_fallback_allowed: false, automatic_top_up_allowed: false, network_egress: "unrestricted",
+    private_data_allowed: false, provider_credentials_allowed: false, runtime_deletion_authorized_by_submit: true };
 }
 
 test("a non-owner Site identity cannot read an owned run status or result", async () => {
@@ -135,6 +150,32 @@ test("experiment_list includes owner-bound delegated provider runs from D1", asy
     provider: "kaggle", execution_origin: "kaggle", finished_at: 25,
     result_available: true, cleanup_state: "confirmed",
   });
+});
+
+test("experiment_list marks a legacy Colab result available only after cleanup confirmation", async () => {
+  const { sqlite, env } = sqliteListEnvironment();
+  const plan = retiredColabPlan();
+  assert.equal(validGoogleColabApprovedPlan(plan), true);
+  const insert = sqlite.prepare(`INSERT INTO gateway_delegated_plans
+    (id, owner_id, idempotency_key, fingerprint, workload, approved_plan_json, state,
+      created_at, expires_at, submit_attempted_at, provider_state, provider_response_json,
+      terminal_at, updated_at)
+    VALUES (?, 'test-owner', ?, ?, ?, ?, 'submitted', ?, ?, ?, 'succeeded', ?, ?, ?)`);
+  for (const [suffix, cleanup] of [["1", "confirmed"], ["2", "unknown"]]) {
+    const runId = suffix.padStart(32, "0");
+    const response = { schema_version: 2, status: "ok", machine_state: {
+      run_id: runId, provider: "google_colab", workload: GOOGLE_COLAB_WORKLOAD,
+      state: "succeeded", cleanup_state: cleanup, metrics: { steps: 100 }, artifacts: [],
+    } };
+    insert.run(runId, `colab-${suffix}`, "d".repeat(64), GOOGLE_COLAB_WORKLOAD,
+      JSON.stringify(plan), 10, 100, 11, JSON.stringify(response), 12, 12);
+  }
+  try {
+    const result = await listExperiments(env, "test-owner", { provider: "google_colab" });
+    assert.deepEqual(result.experiments.map((run) => [run.run_id.at(-1), run.result_available, run.cleanup_state]), [
+      ["2", false, "unknown"], ["1", true, "confirmed"],
+    ]);
+  } finally { sqlite.close(); }
 });
 
 test("experiment_list reports pre-submit cancellation cleanup and terminal time", async () => {

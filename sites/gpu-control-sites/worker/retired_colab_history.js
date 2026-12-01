@@ -6,6 +6,25 @@ import { isLowercaseHex } from "./hex.js";
 // artifacts. It is not registered, advertised, prepared, or submitted.
 export const GOOGLE_COLAB_WORKLOAD = "owner-selected-colab-training-v1";
 
+/** Decode only the result fields written by the retired flattened Colab envelope. */
+export function decodeLegacyGoogleColabResult(saved, runId) {
+  const machine = saved?.machine_state;
+  if (!saved || saved.schema_version !== 2 || !machine || typeof machine !== "object" ||
+      Array.isArray(machine) || machine.run_id !== runId || machine.provider !== "google_colab" ||
+      machine.workload !== GOOGLE_COLAB_WORKLOAD ||
+      !["succeeded", "failed", "cancelled", "uncertain"].includes(machine.state) ||
+      !["confirmed", "unknown", "pending"].includes(machine.cleanup_state)) return null;
+  const result = { state: machine.state };
+  for (const key of ["repository", "source_sha", "runtime_spec", "cost_classification",
+    "known_cost_usd", "max_cost_usd", "compute_units_verified", "positive_compute_units_verified",
+    "gpu_evidence", "metrics", "exit_code", "error_code", "elapsed_seconds", "artifacts",
+    "cleanup_state", "runtime_deleted", "network_egress", "private_data_allowed",
+    "provider_credentials_allowed"]) {
+    if (Object.hasOwn(machine, key)) result[key] = machine[key];
+  }
+  return result;
+}
+
 /** Validate the immutable shape of a historical Colab plan without executing it. */
 export function validGoogleColabApprovedPlan(value) {
   if (!value || typeof value !== "object" || Array.isArray(value) || value.schema_version !== 2 ||

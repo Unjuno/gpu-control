@@ -1,7 +1,7 @@
 import { readDelegatedPlan as delegatedPlan, persistProviderAdapterObservation,
   publicProviderAdapterResponse } from "./provider_adapter_run_store.js";
 import { WORKLOADS } from "./workload_registry.js";
-import { GOOGLE_COLAB_WORKLOAD } from "./retired_colab_history.js";
+import { GOOGLE_COLAB_WORKLOAD, decodeLegacyGoogleColabResult } from "./retired_colab_history.js";
 import { readRetiredColabArtifact } from "./retired_colab_artifacts.js";
 import { callProviderAdapterTool } from "./provider_adapter_client.js";
 import { PROVIDER_ARTIFACT_ID, providerArtifactPath } from "./provider_artifact_contract.js";
@@ -145,7 +145,7 @@ function readRetiredColabRun(plan, name) {
   try { saved = JSON.parse(plan.provider_response_json); } catch {}
   const savedMachine = saved?.machine_state && typeof saved.machine_state === "object" ? saved.machine_state : {};
   const cleanup = savedMachine.cleanup_state || savedMachine.cleanup || "unknown";
-  const result = savedMachine.result || saved?.result || legacyColabResult(plan, saved, savedMachine);
+  const result = savedMachine.result || saved?.result || decodeLegacyGoogleColabResult(saved, plan.id);
   if (name === "experiment_cancel") return { schema_version: 2, status: "blocked",
     human_summary: "この保存済みColab runは廃止済みproviderです。Google側の資源を操作せず、所有者がGoogle Colabで状態を確認してください。",
     machine_state: { run_id: plan.id, state, provider: "google_colab", cleanup_state: cleanup },
@@ -163,25 +163,4 @@ function readRetiredColabRun(plan, name) {
     human_summary: "廃止済みColab runの保存済み状態を読み取りました。Google providerへの接続やresource操作は行っていません。",
     machine_state: machine, next_allowed_actions: state === "prepared" ? [] : [],
     blocking_reason: state === "uncertain" ? "PROVIDER_RETIRED_STATE_UNVERIFIABLE" : null };
-}
-
-// The retired Colab lifecycle persisted its result fields directly inside
-// machine_state. Keep that historical envelope readable, but project only
-// the result fields that the old lifecycle owned instead of returning the
-// entire persisted response (which may contain internal or future fields).
-function legacyColabResult(plan, saved, machine) {
-  if (!saved || saved.schema_version !== 2 || !machine ||
-      machine.run_id !== plan.id || machine.provider !== "google_colab" ||
-      machine.workload !== GOOGLE_COLAB_WORKLOAD ||
-      !["succeeded", "failed", "cancelled", "uncertain"].includes(machine.state) ||
-      !["confirmed", "unknown", "pending"].includes(machine.cleanup_state)) return null;
-  const result = { state: machine.state };
-  for (const key of ["repository", "source_sha", "runtime_spec", "cost_classification",
-    "known_cost_usd", "max_cost_usd", "compute_units_verified", "positive_compute_units_verified",
-    "gpu_evidence", "metrics", "exit_code", "error_code", "elapsed_seconds", "artifacts",
-    "cleanup_state", "runtime_deleted", "network_egress", "private_data_allowed",
-    "provider_credentials_allowed"]) {
-    if (Object.hasOwn(machine, key)) result[key] = machine[key];
-  }
-  return result;
 }
