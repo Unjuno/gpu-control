@@ -16,9 +16,11 @@ or mutate a provider.
 The focused suite passes 11/11, the complete Sites suite passes 288/288, and
 the Modal adapter suite passes 26/26. The Worker graph is acyclic with 100
 reachable modules; build, artifact/contract validation, D1 forward-migration
-validation, and `git diff --check` pass. Exact-head CI is pending. No provider call,
-experiment, credential, budget, admission, migration application, or deployment
-was performed. See ADR 0155.
+validation, and `git diff --check` pass. All nine exact-head CI checks pass on
+documentation head `a9a0af4f810ea9e12c8bad20507b0ac421a76b3e` (Actions runs
+`46588180651`, `46588180687`, `46588180661`). No provider call, experiment,
+credential, budget, admission, migration application, or deployment was
+performed. See ADR 0155.
 
 # 2026-12-01 — A283: centralize retired-provider compatibility policy
 

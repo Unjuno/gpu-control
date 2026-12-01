@@ -6,7 +6,8 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `0329b8e94722532ae04f143e471ae907faff5e80` (A3 adapter error-boundary
+  `bff48d042eee6bdbdb3851d08bf8286c74b8388e` (A284 local result/artifact
+  readiness; A3 adapter error-boundary
   classification; A282 retired-result terminal-state gate; A281 terminal-cleanup result/artifact gate; A280 Colab history
   artifact boundary; A279 cleanup-evidence
   monotonicity; A278 shared lifecycle state contract; A277 monotonic delegated
@@ -17,6 +18,14 @@
   `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through
   base branch `codex/training-cleanup-reconcile`. Neither PR is merged or
   deployed. PR #72 targets `codex/gpu-control-refactor-stack-07`.
+- **A284 output-readiness follow-up:** PR head `a9a0af4f810ea9e12c8bad20507b0ac421a76b3e`
+  passes all nine exact-head CI checks (Actions runs `46588180651`,
+  `46588180687`, `46588180661`). Local Sites tests pass 288/288, Modal adapter
+  tests 26/26, Worker graph is acyclic with 100 reachable modules, build and
+  D1 forward-migration validation pass. Independent follow-up review found no
+  further issue after the lifecycle contract was made exhaustive. The change
+  only gates result visibility; it performs no provider calls and changes no
+  provider state. The PR remains Draft, unmerged and undeployed.
 - **Live Colab state (read-only refresh 2026-12-01 04:53 UTC):** the connected
   ChatGPT GPU Control tool registry still exposes four Colab connection and
   capability tools. Its capability, prepare, reconcile and list contracts
@@ -52,6 +61,11 @@
   return `PROVIDER_RETIRED`; historical run and R2 artifact reads remain
   owner-scoped. Existing Colab migrations and history are preserved. The
   active catalog contains Modal, Kaggle, Hugging Face, and RunPod only.
+- **A284 result boundary:** `experiment_status` and `experiment_list` share one
+  readiness policy. An active provider state cannot expose stored output even
+  if cleanup is marked confirmed; successful results and artifact metadata
+  require provider success plus confirmed cleanup. Terminal failure diagnostics
+  remain available without exposing artifacts.
 - **Result/cleanup consistency:** the source candidate withholds active
   provider payloads, local and delegated results, list availability, and
   current or historical artifact reads until the same run is terminal and
