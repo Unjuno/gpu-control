@@ -28,6 +28,20 @@ responses, checked that the recorded source commit is the latest code-changing
 commit, and ran `git diff --check`. No platform, repository setting, provider,
 or deployment state was changed.
 
+# 2026-12-01 — A320: refresh the Worker dependency graph snapshot
+
+The repository map and current status still reported 372 Worker import edges
+at source `c9170fd9`. Reran the repository-owned architecture guard and the
+same graph discovery implementation against the current product-code source
+`355ea5b6`. It finds 102 runtime modules, all reachable from `worker/index.js`,
+and 375 static import edges; the graph is acyclic. Updated the architecture
+map and current status to this measured snapshot. The count excludes tests and
+non-static loading by design; it describes source only, not the deployed Site.
+
+Validation: `node scripts/check-worker-architecture.mjs` passes and the
+repository graph discovery reports `{modules: 102, reachable: 102, edges: 375}`;
+`git diff --check` passes. No runtime code or hosted state changed.
+
 # 2026-12-01 — A317: guard Modal Secret attachment scope
 
 Extended the Modal resource ownership AST contract beyond Secret declaration

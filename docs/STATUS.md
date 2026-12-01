@@ -68,8 +68,10 @@
   `46612785910`, provider/Gateway contracts `46612785909`, Project bridge
   `46612785943`). This remains source-only and does not recover a result lost
   before any adapter poll observes it.
-- **A299–A312 architecture/configuration batches:** A299 refreshes the Worker
-  graph (102 runtime modules, 372 static edges after subsequent batches); A300
+- **A299–A320 architecture/configuration batches:** the latest measured
+  Worker graph at product-code source `355ea5b6` has 102 reachable modules and
+  375 static import edges, remains acyclic, and keeps every runtime module
+  reachable; A300
   removes an unconsumed mixed Gateway environment template; A302 defines MAP
   Modal/Worker resource identities in one generated contract; A303 moves the
   fixed RunPod endpoint into the generated provider catalog, removes the
