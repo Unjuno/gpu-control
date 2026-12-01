@@ -11138,4 +11138,7 @@ suite passes (791 passed, one skipped, five subtests). The Gateway source graph
 measures 72 modules and 209 explicit import edges (previous batch: 71 modules
 and 207 edges). `git diff --check` passes. No stored artifact layout,
 migration, credential, provider, budget, admission, deployment, or experiment
-state changed. Exact-head CI is pending for this batch.
+state changed. CI passed on PR #81 head `814186c5`, containing code revision
+`635a5f28`: Python 3.11/12/13, Gateway, Gateway API/Postgres, Sites
+Worker/D1, Project bridge, and trusted-reference container passed. The
+RunPod image-publish step was skipped; no image was published.
