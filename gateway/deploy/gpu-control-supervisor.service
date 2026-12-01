@@ -12,6 +12,7 @@ Group=gpu-control-artifacts
 SupplementaryGroups=docker gpu-control-config
 WorkingDirectory=/opt/gpu-control/gateway
 EnvironmentFile=/etc/gpu-control/gateway.env
+EnvironmentFile=/etc/gpu-control/capacity.env
 EnvironmentFile=/etc/gpu-control/worker-db.env
 EnvironmentFile=-/etc/gpu-control/worker-secrets.env
 EnvironmentFile=-/etc/gpu-control/worker-provider.env

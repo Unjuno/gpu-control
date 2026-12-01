@@ -4831,3 +4831,24 @@ acyclic Worker graph and D1/Worker contracts. Live owner `training_list`
 returns three registrations, all non-executable. No provider job or GPU was
 started. PR #70 remains open because `main` requires an approving review after
 the latest push; owner-selected training source changes are not yet deployed.
+
+## 2026-12-02 architecture batch A354 — single Gateway artifact-capacity configuration owner
+
+Removed the duplicate `GATEWAY_ARTIFACT_DIR` and
+`GATEWAY_ARTIFACT_MIN_FREE_BYTES` assignments from `gateway.env.example`.
+`capacity.env.example` is now their only checked-in deployment template owner.
+The API, worker, recovery supervisor, database preflight/migration units, and
+capacity monitor all load the same root-owned `/etc/gpu-control/capacity.env`.
+This aligns artifact admission and writes with the filesystem and headroom that
+the independent capacity monitor measures, without adding credentials to the
+shared file or changing service identities. ADR 0194 records the owner and the
+host rollout requirement; an installed host must provision the capacity file
+before restarting updated units. No host or provider was contacted.
+
+Validation: Gateway deployment-unit and configuration-ownership tests passed
+after updating one test that still expected the values in `gateway.env`; the
+complete `gateway/tests` suite passed. `git diff --check` passed. The static
+unit contracts verify every consumer names the shared file, but this local
+environment has no `systemd-analyze`, so target-host/systemd parser validation
+was not performed. Hosted files and actual mount/free-space behavior remain
+unverified.

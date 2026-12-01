@@ -59,7 +59,6 @@ DEPLOY_TEMPLATE_SETTINGS = {
     },
     "capacity.env.example": {"GATEWAY_ARTIFACT_DIR", "GATEWAY_ARTIFACT_MIN_FREE_BYTES"},
     "gateway.env.example": {
-        "GATEWAY_ARTIFACT_DIR", "GATEWAY_ARTIFACT_MIN_FREE_BYTES",
         "GATEWAY_CANDIDATE_RECEIPT_PUBLIC_KEYS_JSON", "GATEWAY_CLIENT_IP_MODE",
         "GATEWAY_ENABLE_HUGGINGFACE_SPACE", "GATEWAY_ENABLE_KAGGLE", "GATEWAY_ENABLE_MODAL",
         "GATEWAY_ENABLE_RUNPOD_BRIDGE", "GATEWAY_HF_ARTIFACT_REPOSITORIES",
@@ -327,6 +326,17 @@ def test_deployment_environment_templates_match_the_scoped_inventory():
     assert configured_names <= owned_names
     assert set(EXPLICITLY_UNTEMPLATED_SETTINGS) <= owned_names
     assert owned_names <= configured_names | set(EXPLICITLY_UNTEMPLATED_SETTINGS)
+
+
+def test_artifact_capacity_has_one_deployment_template_owner():
+    capacity_keys = {"GATEWAY_ARTIFACT_DIR", "GATEWAY_ARTIFACT_MIN_FREE_BYTES"}
+    templates = {
+        path.name: set(_parse_deployment_template(path.name, path.read_text(encoding="utf-8")))
+        for path in GATEWAY_DEPLOY_ROOT.glob("*.env.example")
+    }
+    owners = {name for name, keys in templates.items() if keys & capacity_keys}
+    assert owners == {"capacity.env.example"}
+    assert templates["capacity.env.example"] == capacity_keys
 
 
 def test_deployment_template_parser_rejects_secret_values_without_echoing_them():

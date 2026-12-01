@@ -206,6 +206,15 @@ configuration remain separate A11 work.
 supervisor. It selects an installed Python adapter factory, so it is not
 injected into the API, migration, or capacity-monitor processes.
 
+The artifact storage root and headroom threshold are defined only by
+`capacity.env.example` and read by every Gateway Settings process plus the
+capacity monitor. The deploy-unit test checks that each consumer loads the same
+file; the template inventory rejects a second owner for either key. On an
+existing host, provision the matching `/etc/gpu-control/capacity.env` before
+restarting any updated Gateway unit. Keep it root-owned with mode `0600`; the
+systemd manager reads it before dropping service privileges. No provider or
+database credentials belong in this file.
+
 ### Gateway worker cryptographic configuration boundary
 
 The normal worker signs provider-evidence and candidate-receipt envelopes and

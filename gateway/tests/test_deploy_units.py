@@ -22,7 +22,8 @@ def test_gateway_api_is_loopback_only_and_has_no_docker_authority():
     env_files = [line.partition("=")[2] for line in
                  (DEPLOY / "gpu-control-api.service").read_text(encoding="utf-8").splitlines()
                  if line.startswith("EnvironmentFile=")]
-    assert env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/api-db.env",
+    assert env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/capacity.env",
+                         "/etc/gpu-control/api-db.env",
                          "/etc/gpu-control/api.env"]
     assert "--host 127.0.0.1 --port 8000" in service["ExecStart"]
     assert "--no-proxy-headers" in service["ExecStart"]
@@ -41,7 +42,8 @@ def test_database_migration_unit_is_restricted_and_never_enabled_automatically()
     env_files = [line.partition("=")[2] for line in
                  (DEPLOY / "gpu-control-db-migrate.service").read_text(encoding="utf-8").splitlines()
                  if line.startswith("EnvironmentFile=")]
-    assert env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/migrate-db.env"]
+    assert env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/capacity.env",
+                         "/etc/gpu-control/migrate-db.env"]
     assert service["ExecStartPre"].endswith("-m gpu_gateway.worker --check-db")
     assert service["ExecStart"].endswith("-m gpu_gateway.worker --init-db")
     assert service["SupplementaryGroups"] == "gpu-control-config"
@@ -59,7 +61,8 @@ def test_database_preflight_unit_is_manual_read_only_and_uses_migration_identity
     env_files = [line.partition("=")[2] for line in
                  (DEPLOY / "gpu-control-db-check.service").read_text(encoding="utf-8").splitlines()
                  if line.startswith("EnvironmentFile=")]
-    assert env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/migrate-db.env"]
+    assert env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/capacity.env",
+                         "/etc/gpu-control/migrate-db.env"]
     assert service["ExecStart"].endswith("-m gpu_gateway.worker --check-db")
     assert service["ProtectSystem"] == "strict"
     assert service["NoNewPrivileges"] == "true"
@@ -78,12 +81,14 @@ def test_only_worker_and_recovery_supervisor_join_docker_group():
     supervisor_env_files = [line.partition("=")[2].removeprefix("-") for line in
                             (DEPLOY / "gpu-control-supervisor.service").read_text(encoding="utf-8").splitlines()
                             if line.startswith("EnvironmentFile=")]
-    assert worker_env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/worker-db.env",
+    assert worker_env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/capacity.env",
+                                "/etc/gpu-control/worker-db.env",
                                 "/etc/gpu-control/worker-secrets.env",
                                 "/etc/gpu-control/worker-provider.env",
                                 "/etc/gpu-control/provider-evidence.env",
                                 "/etc/gpu-control/worker-crypto.env"]
-    assert supervisor_env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/worker-db.env",
+    assert supervisor_env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/capacity.env",
+                                    "/etc/gpu-control/worker-db.env",
                                     "/etc/gpu-control/worker-secrets.env",
                                     "/etc/gpu-control/worker-provider.env"]
     assert worker["StateDirectory"] == supervisor["StateDirectory"] == "gpu-control"
@@ -177,8 +182,14 @@ def test_shared_deployment_environment_uses_public_https_and_persistent_artifact
             key, value = line.split("=", 1)
             values[key] = value
     assert values["GATEWAY_PUBLIC_URL"].startswith("https://")
-    assert values["GATEWAY_ARTIFACT_DIR"] == "/var/lib/gpu-control/artifacts"
-    assert int(values["GATEWAY_ARTIFACT_MIN_FREE_BYTES"]) > 0
+    capacity = {}
+    for line in (DEPLOY / "capacity.env.example").read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            key, value = line.split("=", 1)
+            capacity[key] = value
+    assert capacity["GATEWAY_ARTIFACT_DIR"] == "/var/lib/gpu-control/artifacts"
+    assert int(capacity["GATEWAY_ARTIFACT_MIN_FREE_BYTES"]) > 0
     assert values["GATEWAY_ENABLE_MODAL"] == "false"
     assert values["GATEWAY_ENABLE_RUNPOD_BRIDGE"] == "false"
     assert values["GATEWAY_ENABLE_KAGGLE"] == "false"
@@ -265,6 +276,8 @@ def test_authentication_and_capacity_settings_are_environment_isolated():
         "The superseded mixed API template must not compete with the split deployment files")
     assert not {"GATEWAY_DATABASE_URL", "GATEWAY_COOKIE_KEY", "GATEWAY_OIDC_CLIENT_SECRET"} & capacity.keys()
     assert set(capacity) == {"GATEWAY_ARTIFACT_DIR", "GATEWAY_ARTIFACT_MIN_FREE_BYTES"}
+    gateway = values("gateway.env.example")
+    assert not {"GATEWAY_ARTIFACT_DIR", "GATEWAY_ARTIFACT_MIN_FREE_BYTES"} & gateway.keys()
     for name in ("gpu-control-worker.service", "gpu-control-supervisor.service"):
         unit_text = (DEPLOY / name).read_text(encoding="utf-8")
         assert "/etc/gpu-control/api.env" not in unit_text
@@ -329,3 +342,16 @@ def test_capacity_monitor_timer_is_installed_and_polling_unit_shares_deployment_
     assert capacity_unit["RequiresMountsFor"] == "/var/lib/gpu-control/artifacts"
     assert "check_artifact_capacity.py" in service["ExecStart"]
     assert "SupplementaryGroups" not in service
+
+
+def test_gateway_services_and_capacity_monitor_load_one_artifact_capacity_file():
+    for name in (
+        "gpu-control-api.service",
+        "gpu-control-worker.service",
+        "gpu-control-supervisor.service",
+        "gpu-control-db-check.service",
+        "gpu-control-db-migrate.service",
+        "gpu-control-artifact-capacity.service",
+    ):
+        unit = (DEPLOY / name).read_text(encoding="utf-8").splitlines()
+        assert unit.count("EnvironmentFile=/etc/gpu-control/capacity.env") == 1, name
