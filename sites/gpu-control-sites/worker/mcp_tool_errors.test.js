@@ -4,7 +4,6 @@ import { mcpToolErrorCode } from "./mcp_tool_errors.js";
 
 test("MCP tool errors expose only registered stable domain codes", () => {
   assert.equal(mcpToolErrorCode(new Error("PROVIDER_RETIRED")), "PROVIDER_RETIRED");
-  assert.equal(mcpToolErrorCode(new Error("GOOGLE_COLAB_CONNECTION_REQUIRED")), "INTERNAL_ERROR");
   assert.equal(mcpToolErrorCode(new Error("arbitrary provider response text")), "INTERNAL_ERROR");
 });
 

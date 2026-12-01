@@ -18,10 +18,6 @@ const MODAL_GPU_WORKLOAD = WORKLOADS.modal_gpu_canary.id;
 const MODAL_SANDBOX_COST_CEILING_USD = WORKLOADS.tiny_stories.cost_ceiling_usd;
 
 export const schemas = {
-  colab_connection_start: { type: "object", properties: {}, additionalProperties: false },
-  colab_connection_status: { type: "object", properties: {}, additionalProperties: false },
-  colab_connection_disconnect: { type: "object", properties: {}, additionalProperties: false },
-  colab_capabilities: { type: "object", properties: {}, additionalProperties: false },
   github_connection_start: { type: "object", properties: {}, additionalProperties: false },
   github_connection_status: { type: "object", properties: {}, additionalProperties: false },
   github_connection_disconnect: { type: "object", properties: {}, additionalProperties: false },
@@ -187,10 +183,6 @@ schemas.training_status = schemas.experiment_status;
 schemas.training_cancel = schemas.experiment_cancel;
 
 export const toolDescriptions = {
-  colab_connection_start: "Retired compatibility name. Google Colab is not a GPU Control provider. This call returns PROVIDER_RETIRED and never starts OAuth.",
-  colab_connection_status: "Retired compatibility name. Google Colab is not a GPU Control provider. This call returns PROVIDER_RETIRED.",
-  colab_connection_disconnect: "Retired compatibility name. Google Colab is not a GPU Control provider. This call returns PROVIDER_RETIRED and does not revoke or delete stored credentials.",
-  colab_capabilities: "Retired compatibility name. Google Colab is not a GPU Control provider. This call returns PROVIDER_RETIRED.",
   github_connection_start: "Start the one-time GitHub App connection for this authenticated GPU Control owner. GitHub can grant access only to repositories explicitly selected during installation; the app requires Contents read and Metadata read only. After installation, complete GitHub user authorization so GPU Control can verify that this account can access the exact installation. The short-lived user token is discarded. This does not start compute. If blocked by GITHUB_APP_NOT_CONFIGURED, do not retry this tool; use the returned setup_guide_url for the one-time Site administrator setup.",
   github_connection_status: "Read the GitHub App connection state for the authenticated GPU Control owner. No token or installation identifier is returned. If setup is blocked by GITHUB_APP_NOT_CONFIGURED, the response includes setup_guide_url; the Site administrator must complete that one-time setup before another connection attempt.",
   github_connection_disconnect: "Remove this owner's GitHub repository connection from GPU Control. This does not uninstall the GitHub App from the GitHub account; revoke it there separately if desired.",
@@ -220,16 +212,16 @@ export const toolDescriptions = {
 };
 
 const READ_ONLY_TOOLS = new Set([
-  "colab_connection_status", "colab_capabilities", "github_connection_status", "github_repositories", "training_artifact", "training_checkpoint",
+  "github_connection_status", "github_repositories", "training_artifact", "training_checkpoint",
   "training_status", "training_preview", "training_list", "training_inspect",
   "experiment_capabilities", "experiment_artifact", "experiment_list",
 ]);
 const DESTRUCTIVE_TOOLS = new Set([
-  "colab_connection_start", "colab_connection_disconnect", "github_connection_disconnect", "training_submit", "training_cancel", "experiment_provider_health",
+  "github_connection_disconnect", "training_submit", "training_cancel", "experiment_provider_health",
   "experiment_submit", "experiment_cancel", "experiment_reconcile",
 ]);
 const NON_IDEMPOTENT_TOOLS = new Set([
-  "colab_connection_start", "experiment_prepare", "experiment_status", "experiment_result", "experiment_provider_health",
+  "experiment_prepare", "experiment_status", "experiment_result", "experiment_provider_health",
 ]);
 
 export function isMcpToolReadOnly(name) {
@@ -241,7 +233,7 @@ for (const name of Object.keys(schemas)) {
 }
 
 export function listMcpTools(protocolVersion, legacyVersion) {
-  return Object.keys(schemas).filter((name) => !name.startsWith("colab_")).map((name) => ({
+  return Object.keys(schemas).map((name) => ({
     name,
     description: toolDescriptions[name],
     inputSchema: schemas[name],

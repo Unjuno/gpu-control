@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { listMcpTools, OUTPUT_SCHEMA } from "./mcp_tool_contract.js";
+import { listMcpTools, OUTPUT_SCHEMA, schemas } from "./mcp_tool_contract.js";
 import { MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES } from "./mcp_result_envelope.js";
 import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
 import {
@@ -144,10 +144,11 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
     { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
 });
 
-test("Colab tools are omitted from the MCP discovery surface", () => {
+test("retired Colab names have no active tool schema or discovery entry", () => {
   const tools = new Map(listMcpTools("2026-07-28", "2025-03-26").map((tool) => [tool.name, tool]));
   for (const name of ["colab_connection_start", "colab_connection_status", "colab_connection_disconnect", "colab_capabilities"]) {
     assert.equal(tools.has(name), false, `${name} is not advertised`);
+    assert.equal(Object.hasOwn(schemas, name), false, `${name} has no active tool schema`);
   }
   assert.doesNotMatch(tools.get("experiment_capabilities").description, /Colab|colab/);
   assert.doesNotMatch(tools.get("experiment_prepare").description, /Colab|colab/);

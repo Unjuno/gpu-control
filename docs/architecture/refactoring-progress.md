@@ -1,3 +1,21 @@
+# 2026-12-01 — A243: make Colab retirement authoritative
+
+Removed the four hidden Colab tool schemas, descriptions, and stale read/write
+annotation entries from the MCP contract. The server still rejects cached
+legacy tool names and Colab execution requests with `PROVIDER_RETIRED`; old
+owner-scoped run and artifact reads remain served by their read-only
+compatibility boundary. Updated the architecture backlog so the prior hosted
+Colab integration plan and its release gates are explicitly historical, not
+future work. See ADR 0142.
+
+Validation: the complete Sites test suite passes (264); the Worker graph is
+acyclic across 97 runtime modules; generated registries and contracts pass;
+`git diff --check` passes. The current candidate is PR #81 at
+`87a84a5964fc1b4505755619623cb9e84ace2fd9`; its nine exact-head checks passed
+before A243. New exact-head checks are pending push. No Google credential,
+runtime, session, migration, provider configuration, budget, or admission
+setting was changed.
+
 # 2026-12-01 — A242: give Gateway OAuth scopes one owner
 
 Added `gpu_gateway.scopes` as the canonical Python Gateway scope catalog for
