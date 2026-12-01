@@ -9,6 +9,7 @@ import secrets
 from sqlalchemy import select, update
 
 from .authorization_id import is_authorization_id
+from .provider_identity import is_gateway_provider_id
 from .provider_account_lease_binding import (
     ProviderLeaseIdentity,
     submission_intent_matches_lease,
@@ -69,7 +70,7 @@ class ProviderAccountLeaseStore:
 
     @staticmethod
     def _validate_provider_lease_identity(provider, account_scope, run_id, owner, plan_fingerprint):
-        if (not isinstance(provider, str) or re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", provider) is None or
+        if (not is_gateway_provider_id(provider) or
                 not isinstance(account_scope, str) or re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, account_scope) is None or
                 not isinstance(run_id, str) or re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_id) is None or
                 not isinstance(owner, str) or not owner or len(owner) > 128 or
@@ -279,7 +280,7 @@ class ProviderAccountLeaseStore:
         The lease row is locked before the run row, matching the reservation
         transaction's lock order and avoiding a lease/run deadlock.
         """
-        if (not isinstance(provider, str) or re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", provider) is None or
+        if (not is_gateway_provider_id(provider) or
                 not isinstance(run_id, str) or re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_id) is None or
                 not isinstance(owner, str) or not owner or len(owner) > 128 or
                 not isinstance(plan_fingerprint, str) or re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, plan_fingerprint) is None or

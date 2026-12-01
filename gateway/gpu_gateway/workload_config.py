@@ -9,12 +9,13 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from gpu_control.hex import LOWERCASE_HEX_40_FRAGMENT, LOWERCASE_SHA256_FRAGMENT
+from .provider_identity import GATEWAY_PROVIDER_ID_FIELD_PATTERN
 
 
 class Workload(BaseModel):
     """Operator-owned manifest, never supplied by an MCP client."""
     model_config = ConfigDict(extra="forbid", frozen=True)
-    provider: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+    provider: str = Field(pattern=GATEWAY_PROVIDER_ID_FIELD_PATTERN)
     image_id: str = ""
     image_digest: str = ""
     execution_profile: str = "general"

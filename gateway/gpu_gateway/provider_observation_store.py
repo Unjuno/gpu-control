@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import hashlib
-import re
 
 from collections.abc import Callable
 
 from sqlalchemy import select, text
 
 from .migrations import provider_observations
+from .provider_identity import is_gateway_provider_id
 
 
 class ProviderObservationStore:
@@ -31,8 +31,7 @@ class ProviderObservationStore:
             version = envelope["version"]
             observed_at = envelope["observed_at"]
             expires_at = envelope["expires_at"]
-            if (not isinstance(provider, str) or type(version) is not int or version < 1 or
-                    re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", provider) is None or
+            if (not is_gateway_provider_id(provider) or type(version) is not int or version < 1 or
                     type(observed_at) is not int or observed_at < 0 or
                     type(expires_at) is not int or expires_at <= observed_at):
                 from .provider_evidence import ProviderEvidenceError

@@ -19,6 +19,7 @@ from .key_config import (
     load_ed25519_private_key,
     load_ed25519_public_key_map,
 )
+from .provider_identity import GATEWAY_PROVIDER_ID_PATTERN
 
 _UNINTEGRATED_AUTHORIZATION_ENV = (
     "GATEWAY_PAID_AUTHORIZATION_ISSUER",
@@ -145,7 +146,7 @@ class Settings:
             self.candidate_receipt_public_keys_json,
             purpose="candidate receipt",
             key_id_pattern=(
-                r"(?:provider|adapter):[a-z][a-z0-9_-]{0,31}:"
+                rf"(?:provider|adapter):(?:{GATEWAY_PROVIDER_ID_PATTERN}):"
                 r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}"
             ),
         )

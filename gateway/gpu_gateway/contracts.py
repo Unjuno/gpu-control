@@ -14,6 +14,7 @@ from gpu_control.hex import (
     LOWERCASE_HEX_64_PATTERN,
     LOWERCASE_SHA256_PATTERN,
 )
+from .provider_identity import GATEWAY_PROVIDER_ID_FIELD_PATTERN
 
 
 SHA40 = re.compile(LOWERCASE_HEX_40_PATTERN)
@@ -47,7 +48,7 @@ class CandidateBinding(StrictContract):
     """Exact read-only capability selection approved as part of a plan."""
 
     workload_fingerprint: str = Field(pattern=LOWERCASE_SHA256_PATTERN)
-    provider: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+    provider: str = Field(pattern=GATEWAY_PROVIDER_ID_FIELD_PATTERN)
     resource_id: str = Field(min_length=1, max_length=256)
     evidence_fingerprint: str = Field(pattern=LOWERCASE_SHA256_PATTERN)
 
@@ -68,7 +69,7 @@ class PlanV2(StrictContract):
     workload_manifest_digest: str = Field(pattern=LOWERCASE_HEX_64_PATTERN)
     image_digest: str = Field(pattern=LOWERCASE_SHA256_PATTERN)
     parameters: dict
-    provider: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+    provider: str = Field(pattern=GATEWAY_PROVIDER_ID_FIELD_PATTERN)
     device_requirement: dict
     runtime_seconds: int = Field(ge=1, le=86400)
     max_cost_usd: Decimal = Field(ge=0, le=Decimal("100000"))
@@ -132,7 +133,7 @@ class ResultV2(StrictContract):
     run_id: str = Field(pattern=LOWERCASE_HEX_32_PATTERN)
     source_sha: str = Field(pattern=LOWERCASE_HEX_40_PATTERN)
     plan_fingerprint: str = Field(pattern=LOWERCASE_HEX_64_PATTERN)
-    provider: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+    provider: str = Field(pattern=GATEWAY_PROVIDER_ID_FIELD_PATTERN)
     # Optional for already-persisted schema-v2 records; new local CPU results
     # must bind this value to the immutable image in the plan.
     image_digest: str | None = Field(default=None, pattern=LOWERCASE_SHA256_PATTERN)
