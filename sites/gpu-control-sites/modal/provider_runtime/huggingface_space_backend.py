@@ -342,7 +342,8 @@ class HuggingFaceSpaceBackend:
         handle["observation"] = response
         return handle
 
-    def inspect(self, handle: dict, completion_receipt: Mapping[str, Any] | None = None) -> Observation:
+    def inspect(self, handle: dict, completion_receipt: Mapping[str, Any] | None = None,
+                completion_capability: Mapping[str, Any] | None = None) -> Observation:
         request_id = handle.get("request_id")
         space_id = handle.get("space_id")
         revision = handle.get("space_revision")
@@ -362,6 +363,12 @@ class HuggingFaceSpaceBackend:
                 request_id,
             )
             self.verify_space(space_id, revision)
+            if completion_capability is not None:
+                self._publish_completion_receipt({
+                    "id": handle.get("run_id"),
+                    "fingerprint": handle.get("plan_fingerprint"),
+                    "zero_gpu_completion": completion_capability,
+                }, request_id, response)
         state = response["state"]
         if state in {"queued", "running"}:
             return Observation("running")
@@ -399,8 +406,9 @@ class HuggingFaceSpaceBackend:
                       "failure_code": f"space_{state}", "cleanup_state": "pending"}
         return Observation(state, result)
 
-    def capture(self, handle: dict, completion_receipt: Mapping[str, Any] | None = None) -> Observation:
-        return self.inspect(handle, completion_receipt)
+    def capture(self, handle: dict, completion_receipt: Mapping[str, Any] | None = None,
+                completion_capability: Mapping[str, Any] | None = None) -> Observation:
+        return self.inspect(handle, completion_receipt, completion_capability)
 
     def validate_candidate_observation(self, run: dict, observation: Observation) -> bool:
         if observation.state == "running" or not isinstance(observation.result, Mapping):

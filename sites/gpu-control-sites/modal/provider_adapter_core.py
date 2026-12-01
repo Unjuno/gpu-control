@@ -450,10 +450,13 @@ class ProviderAdapter:
                 state={"run_id": arguments["run_id"], "state": "running", "provider_handle": handle},
                 next_actions=["experiment_status"])
         completion_receipt = arguments.get("zero_gpu_receipt")
-        if completion_receipt is not None and provider != "huggingface_space":
+        completion_capability = arguments.get("zero_gpu_completion")
+        if ((completion_receipt is not None or completion_capability is not None) and
+                provider != "huggingface_space"):
             raise AdapterError("invalid_arguments")
         if provider == "huggingface_space":
-            observation = backend.capture(handle, completion_receipt=completion_receipt)
+            observation = backend.capture(handle, completion_receipt=completion_receipt,
+                completion_capability=completion_capability)
         else:
             observation = backend.capture(handle)
         state = observation.state

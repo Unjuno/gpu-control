@@ -168,6 +168,45 @@ def test_start_checks_free_quota_and_returns_bounded_durable_request_handle():
     assert "hf_read_token" not in repr(request)
 
 
+def test_terminal_status_poll_publishes_completion_receipt(monkeypatch):
+    request_id = "run-1-" + "f" * 12
+    client = FakeClient([{
+        "request_id": request_id,
+        "state": "succeeded",
+        "result": {"score": 0.75, "device": "NVIDIA A10G", "gpu_used": True,
+                   "exit_code": 0, "checksum": "c" * 64, "runtime_seconds": 4.5},
+    }])
+    backend = HuggingFaceSpaceBackend(
+        settings(), api=FakeApi(Quota()), client_factory=lambda _space, _token: client,
+    )
+    current = run()
+    digest = space_contract_digest("owner/approved-zero-gpu", "e" * 40)
+    handle = {
+        "request_id": request_id, "space_id": "owner/approved-zero-gpu",
+        "space_revision": "e" * 40, "run_id": current["id"],
+        "plan_fingerprint": current["fingerprint"], "source_sha": "a" * 40,
+        "image_digest": digest, "started_at": 1000,
+    }
+    published = []
+    monkeypatch.setattr(
+        space_module.HuggingFaceSpaceBackend, "_publish_completion_receipt",
+        staticmethod(lambda saved_run, saved_request_id, receipt:
+            published.append((saved_run, saved_request_id, receipt))),
+    )
+
+    observation = backend.capture(handle, completion_capability=current["zero_gpu_completion"])
+
+    assert observation.state == "succeeded"
+    assert published == [(
+        {"id": "run-1", "fingerprint": "f" * 64,
+         "zero_gpu_completion": current["zero_gpu_completion"]},
+        request_id,
+        {"request_id": request_id, "state": "succeeded",
+         "result": {"score": 0.75, "device": "NVIDIA A10G", "gpu_used": True,
+                    "exit_code": 0, "checksum": "c" * 64, "runtime_seconds": 4.5}},
+    )]
+
+
 @pytest.mark.parametrize("quota", [
     Quota(remaining=29), Quota(remaining=120, overquota_used=1),
     Quota(remaining=float("nan")), Quota(remaining=float("inf")),

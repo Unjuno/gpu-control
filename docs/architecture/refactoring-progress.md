@@ -1,3 +1,26 @@
+# 2026-12-01 — A298: persist terminal ZeroGPU results first seen during polling
+
+Reviewing the completion callback's call sites showed that an initial
+`/evaluate` or explicit `experiment_reconcile` could persist a terminal
+receipt, but a normal `experiment_status`/`experiment_result` poll that first
+observed terminal state did not publish it. Sites now re-derives the existing
+run-bound capability for eligible submitted HF runs until a durable receipt
+exists, and the adapter publishes fresh terminal `/status` responses through
+the same callback. The bearer is not stored in the provider handle or exposed
+to MCP. Existing D1 ownership, receipt CAS, result normalization, and cleanup
+separation remain authoritative. Added Worker-to-adapter capability and
+terminal status-poll regressions. See ADR 0167.
+
+Validation: Sites suite 296/296; focused delegated lifecycle integration
+12/12; focused provider adapter and ZeroGPU backend tests pass; the complete
+CI provider/Gateway pytest set passes locally in the temporary pinned test
+environment; D1 forward migration, Worker build, and artifact validation pass.
+Independent read-only security review found no issues. Exact-head CI is pending
+for this A298 diff. The previous A297 head's three exact-head workflows
+passed. No provider calls,
+experiments, credentials, budgets, admissions, production migration, or
+deployment changed. PR #81 remains Draft, unmerged, and undeployed.
+
 # 2026-12-01 — A297: align ZeroGPU regression fixture and exact-head CI
 
 The first exact-head CI run for A296 exposed one existing Gateway ZeroGPU

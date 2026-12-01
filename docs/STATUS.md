@@ -6,7 +6,7 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `02c74dda` (A297 ZeroGPU completion fixture and exact-head CI repair; A293 preserve typed ZeroGPU state error in submit journal; A292 preserve uncertain ZeroGPU receipt state; A291 owner-training cancellation eligibility; A290 owner-training reconciliation order; A289 owner-training budget readiness; A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
+  `abab8456` (A298 publish terminal ZeroGPU results first observed during status polling; A297 ZeroGPU completion fixture and exact-head CI repair; A293 preserve typed ZeroGPU state error in submit journal; A292 preserve uncertain ZeroGPU receipt state; A291 owner-training cancellation eligibility; A290 owner-training reconciliation order; A289 owner-training budget readiness; A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
   readiness; A3 adapter error-boundary
   classification; A282 retired-result terminal-state gate; A281 terminal-cleanup result/artifact gate; A280 Colab history
   artifact boundary; A279 cleanup-evidence
@@ -54,6 +54,14 @@
   Modal/ZeroGPU tests passed 33/33. Source only: D1 migration is unapplied and
   neither the private Space nor Sites adapter has been deployed. A crash before
   callback persistence still leaves the run unresolved.
+- **A298 ZeroGPU status-poll recovery:** normal status/result calls now pass the
+  existing run-bound capability through the authenticated adapter while no
+  durable receipt exists. A terminal result first observed by a fresh `/status`
+  poll is posted through the same callback, covering loss of the adapter's
+  response before the Space restarts. Sites 296/296 and focused adapter/backend
+  tests pass locally; independent read-only security review found no issues.
+  Exact-head CI is pending. This remains source-only and does not recover a
+  result lost before any adapter poll observes it.
 - **Security review:** the scoped independent review covered the A296 receipt
   callback and its redirect/replay boundaries; both findings were fixed and
   follow-up found no additional issues. A separate broad Codex Security diff

@@ -295,6 +295,57 @@ test("lost delegated submit response remains uncertain when the adapter has no r
   }
 });
 
+test("ZeroGPU status polls carry the existing run-scoped completion capability until a receipt is stored", async () => {
+  const runId = "a".repeat(32);
+  const fingerprint = "b".repeat(64);
+  const requestId = `${runId}-${fingerprint.slice(0, 12)}`;
+  const approved = providerAdapterTestPlan("huggingface_evaluation");
+  const plan = {
+    id: runId, owner_id: "test-owner", fingerprint, workload: approved.workload,
+    approved_plan_json: JSON.stringify(approved), state: "submitted", created_at: 1,
+    expires_at: 9999999999,
+    provider_handle_json: JSON.stringify({ provider: "huggingface_space", run_id: runId,
+      plan_fingerprint: fingerprint, request_id: requestId }),
+    provider_state: "running", provider_response_json: null, updated_at: 2,
+    cancelled_at: null, terminal_at: null, source_run_id: null, submit_attempted_at: 2,
+    zero_gpu_request_id: requestId, zero_gpu_capability_sha256: "c".repeat(64),
+    zero_gpu_capability_expires_at: Math.floor(Date.now() / 1000) + 600,
+    zero_gpu_receipt_json: null,
+  };
+  const env = environment();
+  env.PROVIDER_ADAPTER_URL = "https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run";
+  env.PROVIDER_ADAPTER_KEY_ID = "sites-v1";
+  env.PROVIDER_ADAPTER_HMAC_KEY_B64 = Buffer.alloc(32, 7).toString("base64");
+  env.PROVIDER_ADAPTER_PROXY_TOKEN_ID = "wk-adaptertest123";
+  env.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET = "ws-adaptertestsecret123";
+  env.DB.prepare = (sql) => ({ bind() { return { async first() {
+    if (sql.includes("FROM gateway_delegated_plans")) return plan;
+    if (sql.includes("p.provider='runpod_gpu'")) return null;
+    throw new Error(`unexpected query: ${sql}`);
+  } }; } });
+  const originalFetch = globalThis.fetch;
+  let observed;
+  globalThis.fetch = async (_url, init) => {
+    observed = JSON.parse(init.body);
+    return Response.json({ code: "provider_state_unavailable" }, { status: 503 });
+  };
+  try {
+    await assert.rejects(
+      maybeDelegateRunTool(env, "test-owner", "experiment_status", { run_id: runId }),
+      /GATEWAY_DELEGATION_PROVIDER_STATE_UNAVAILABLE/,
+    );
+    assert.equal(observed.tool, "experiment_status");
+    assert.deepEqual(Object.keys(observed.arguments.zero_gpu_completion).sort(),
+      ["capability", "expires_at", "request_id"]);
+    assert.equal(observed.arguments.zero_gpu_completion.request_id, requestId);
+    assert.match(observed.arguments.zero_gpu_completion.capability, /^[a-f0-9]{64}$/);
+    assert.equal(observed.arguments.zero_gpu_completion.expires_at,
+      plan.zero_gpu_capability_expires_at);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("native RunPod runs take precedence over stale delegated-plan shadows", async () => {
   const runId = "7".repeat(32);
   const env = environment();

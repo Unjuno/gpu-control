@@ -4,7 +4,7 @@ import { WORKLOADS } from "./workload_registry.js";
 import { GOOGLE_COLAB_WORKLOAD, decodeLegacyGoogleColabResult } from "./retired_colab_history.js";
 import { readRetiredColabArtifact } from "./retired_colab_artifacts.js";
 import { RETIRED_COLAB_PROVIDER_ID } from "./retired_provider_policy.js";
-import { callProviderAdapterTool } from "./provider_adapter_client.js";
+import { callProviderAdapterTool, deriveZeroGpuCompletionCapability } from "./provider_adapter_client.js";
 import { PROVIDER_ARTIFACT_ID, providerArtifactPath } from "./provider_artifact_contract.js";
 import { markModalGpuLeaseCancelPending, releaseCleanModalGpuLease } from "./modal_gpu_active_lease.js";
 import { PUBLIC_CLEANUP_STATES, PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
@@ -125,11 +125,25 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
     typeof plan.zero_gpu_receipt_json === "string"
     ? (() => { try { return JSON.parse(plan.zero_gpu_receipt_json); } catch { return null; } })()
     : null;
+  const zeroGpuCompletion = !zeroGpuReceipt &&
+    plan.workload === WORKLOADS.huggingface_evaluation.id &&
+    ["experiment_status", "experiment_result"].includes(name) &&
+    typeof plan.zero_gpu_request_id === "string" &&
+    Number.isSafeInteger(plan.zero_gpu_capability_expires_at) &&
+    plan.zero_gpu_capability_expires_at >= Math.floor(Date.now() / 1000)
+    ? {
+        request_id: plan.zero_gpu_request_id,
+        capability: await deriveZeroGpuCompletionCapability(env, plan.id, plan.fingerprint,
+          plan.zero_gpu_request_id, plan.zero_gpu_capability_expires_at),
+        expires_at: plan.zero_gpu_capability_expires_at,
+      }
+    : null;
   const delegatedArgs = name === "experiment_artifact"
     ? { run_id: args.run_id, artifact_id: args.artifact_id, offset: args.offset,
       length: args.max_bytes, provider_handle: providerHandle, external_artifact: externalArtifact }
     : { ...args, provider_handle: providerHandle,
       ...(zeroGpuReceipt ? { zero_gpu_receipt: zeroGpuReceipt } : {}),
+      ...(zeroGpuCompletion ? { zero_gpu_completion: zeroGpuCompletion } : {}),
       ...(plan.workload === KAGGLE_WORKLOAD ? { runtime_seconds: approvedPlan.runtime_seconds } : {}) };
   if (plan.workload === MODAL_GPU_WORKLOAD && name === "experiment_cancel") {
     await markModalGpuLeaseCancelPending(env, {
