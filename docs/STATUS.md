@@ -122,6 +122,9 @@
 - **A311 architecture inventory alignment:** updated the deployment resource
   table and backlog summaries to reflect the current Provider Adapter identity
   module and generated MAP identity contract. Historical ADRs remain unchanged.
+  Exact-head Actions pass on `98d02fc97f7b8769bc4d41b5e09833768bce51e5`: CI
+  `46630747257`, provider/Gateway contracts `46630747614`, and Project bridge
+  `46630747158`.
 - **Security review:** the scoped independent review covered the A296 receipt
   callback and its redirect/replay boundaries; both findings were fixed and
   follow-up found no additional issues. A separate broad Codex Security diff

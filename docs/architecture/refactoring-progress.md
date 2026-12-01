@@ -9,9 +9,10 @@ Preserved prior ADRs as historical decisions and marked superseded backlog
 items accordingly.
 
 Validation: source references and generated bindings were checked against the
-current Modal modules and MAP identity generator. Exact-head Actions are
-pending. No source, hosted resource, credential, provider, deployment, or
-experiment state changed.
+current Modal modules and MAP identity generator. Exact-head Actions pass on
+`98d02fc97f7b8769bc4d41b5e09833768bce51e5` (CI `46630747257`, provider/Gateway
+contracts `46630747614`, Project bridge `46630747158`). No source, hosted
+resource, credential, provider, deployment, or experiment state changed.
 
 # 2026-12-01 — A310: bind Modal resource declarations to canonical names
 
