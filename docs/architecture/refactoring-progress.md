@@ -1,3 +1,18 @@
+# 2026-12-01 — A327: keep mutable PR evidence out of Project Status
+
+Removed PR head/base SHAs, copied check results, review state and merge-state
+claims from the status snapshot. It now retains the stable product-code
+revision, source/deployment boundary and direct links to PR #81/#72 for current
+state. Added a documentation contract test permitting only the product-source
+SHA in the current-source section and prohibiting commit/run identifiers in
+the verification section. Recorded the rule in ADR 0183.
+
+Validation: focused Project Status contract tests and `git diff --check` pass.
+The current PR/check state was read from GitHub before editing and remains
+authoritative there; the snapshot intentionally does not record those mutable
+values. No product runtime, provider, account, credential, budget, admission,
+deployment or experiment state changed.
+
 # 2026-12-01 — A326: record live training-run projection and cleanup evidence
 
 Read the authenticated owner's production `training_list` and same-run status
