@@ -16,6 +16,7 @@ from gpu_control.hex import (
 )
 
 from .authorization_id import is_authorization_id
+from .authorization_issuer import is_authorization_issuer
 from .migrations import paid_authorizations
 from .paid_authorization_bridge import VerifiedPaidAuthorization
 
@@ -69,7 +70,7 @@ class PaidAuthorizationStore:
         authorization_id = verified.authorization_id
         issuer = verified.issuer
         if (not is_authorization_id(authorization_id) or
-                not isinstance(issuer, str) or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", issuer) is None or
+                not is_authorization_issuer(issuer) or
                 verified.run_id != run_id or verified.owner != owner or
                 envelope.get("approval_id") != approval_id or
                 verified.gateway_plan_fingerprint != plan_fingerprint or

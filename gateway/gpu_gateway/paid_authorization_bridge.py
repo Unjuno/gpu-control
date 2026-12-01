@@ -23,6 +23,7 @@ from gpu_control.hex import (
 
 from .contracts import PlanV2, plan_fingerprint
 from .canonical_usd_amount import parse_canonical_usd_amount
+from .authorization_issuer import AUTHORIZATION_ISSUER_PATTERN, is_authorization_issuer
 from .registry import candidate_plan_requires_paid_authorization
 from .signed_authorization import (
     MAX_SIGNED_AUTHORIZATION_BYTES,
@@ -48,8 +49,7 @@ _RUN_ID = re.compile(LOWERCASE_HEX_32_PATTERN)
 _APPROVAL_ID = re.compile(LOWERCASE_HEX_32_64_PATTERN)
 _SHA40 = re.compile(LOWERCASE_HEX_40_PATTERN)
 _SHA64 = re.compile(LOWERCASE_HEX_64_PATTERN)
-_ISSUER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
-_KEY_ID = re.compile(r"^paid:([A-Za-z0-9][A-Za-z0-9_.-]{0,63}):([A-Za-z0-9][A-Za-z0-9_.-]{0,63})$")
+_KEY_ID = re.compile(rf"^paid:({AUTHORIZATION_ISSUER_PATTERN}):({AUTHORIZATION_ISSUER_PATTERN})$")
 _TEXT = re.compile(r"^[^\x00-\x1f\x7f]{1,256}$")
 
 
@@ -163,7 +163,7 @@ def verify_paid_authorization(
 
     issuer = _required_text(envelope, "issuer")
     key_id = _required_text(envelope, "key_id")
-    if not _ISSUER.fullmatch(issuer) or issuer != expected_issuer:
+    if not is_authorization_issuer(issuer) or issuer != expected_issuer:
         raise PaidAuthorizationBridgeError("authorization issuer is not trusted")
     key_match = _KEY_ID.fullmatch(key_id)
     if key_match is None or key_match.group(1) != issuer:
