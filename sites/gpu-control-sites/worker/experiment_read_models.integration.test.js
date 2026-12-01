@@ -141,13 +141,17 @@ test("experiment_list includes owner-bound delegated provider runs from D1", asy
         created_at: 19, updated_at: 30, workload: "orbitune-kaggle-100-step-v1", terminal_at: 24,
         provider_response_json: JSON.stringify({ machine_state: { state: "succeeded", cleanup_state: "pending", result: { steps: 100 } } }),
         approved_plan_json: JSON.stringify(plan) },
+      { run_id: "5".repeat(32), plan_state: "submitted", provider_state: "running", projected_state: "running",
+        created_at: 18, updated_at: 30, workload: "orbitune-kaggle-100-step-v1", terminal_at: null,
+        provider_response_json: JSON.stringify({ machine_state: { state: "running", cleanup_state: "confirmed", result: { steps: 100 } } }),
+        approved_plan_json: JSON.stringify(plan) },
     ] };
     throw new Error(`unexpected list query: ${sql}`);
   } }; } });
 
   const response = await callMcpTool(worker, env, "test-owner", "experiment_list", {});
   const value = JSON.parse((await response.json()).result.content[0].text);
-  assert.equal(value.machine_state.experiments.length, 2);
+  assert.equal(value.machine_state.experiments.length, 3);
   assert.deepEqual(value.machine_state.experiments[0], {
     run_id: "7".repeat(32), state: "succeeded", created_at: 20, updated_at: 30,
     workload: WORKLOADS.kaggle_training.id, repository: WORKLOADS.kaggle_training.repository,
@@ -159,6 +163,9 @@ test("experiment_list includes owner-bound delegated provider runs from D1", asy
   assert.equal(value.machine_state.experiments[1].run_id, "6".repeat(32));
   assert.equal(value.machine_state.experiments[1].result_available, false);
   assert.equal(value.machine_state.experiments[1].cleanup_state, "pending");
+  assert.equal(value.machine_state.experiments[2].run_id, "5".repeat(32));
+  assert.equal(value.machine_state.experiments[2].result_available, false,
+    "cleanup evidence alone does not make a running result available");
 });
 
 test("experiment_list marks a legacy Colab result available only after cleanup confirmation", async () => {

@@ -69,7 +69,8 @@ export async function listExperiments(env, owner, args) {
         finished_at: finishedAt, workload: row.workload, repository: plan.repository,
         source_sha: plan.source_sha, image_digest: plan.image_digest, provider: plan.provider,
         execution_origin: plan.provider,
-        result_available: Boolean(result) && cleanup === "confirmed",
+        result_available: ["succeeded", "failed", "cancelled"].includes(state) &&
+          Boolean(result) && cleanup === "confirmed",
         cleanup_state: cleanup,
         ...(row.source_run_id ? { source_run_id: row.source_run_id } : {}) }];
     });
