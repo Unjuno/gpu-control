@@ -10,7 +10,8 @@ preserving the historical row and owner scope.
 Validation: focused list/result integration tests pass (17); full Sites suite
 passes (268); Worker graph is acyclic across 98 modules; D1 forward-migration
 validation, build, artifact validation, and `git diff --check` pass.
-Independent read-only review found no issues; exact-head CI is pending. No
+Independent read-only review found no issues. All nine exact-head checks pass
+at `7abcb7bc` (Actions runs `46558789943`, `46558789971`, `46558789973`). No
 provider calls, credentials, budgets, admission, deployments, migrations, or
 experiment state changed. See ADR 0144.
 

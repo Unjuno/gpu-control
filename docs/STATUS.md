@@ -128,8 +128,10 @@
   confirmed and unknown cleanup. Focused list/result integration tests pass
   (17); full Sites suite passes (268), D1 forward-migration checks, build,
   artifact validation, and graph validation pass. Independent read-only review
-  found no issues. Exact-head CI is pending. No provider or live production
-  state was contacted or changed.
+  found no issues. All nine exact-head checks pass at source head
+  `7abcb7bc491da4cdbde1cf977381df59a5ab6865` (Actions runs `46558789943`,
+  `46558789971`, `46558789973`). No provider or live production state was
+  contacted or changed.
 - **Independent Security Review:** not completed. The Codex Security diff-scan
   launcher rejected the exact commit-range scan on both the linked worktree and
   a clean local clone with `Review changes requires a non-bare Git worktree
