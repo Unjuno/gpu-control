@@ -6,7 +6,7 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `80005303` (A293 preserve typed ZeroGPU state error in submit journal; A292 preserve uncertain ZeroGPU receipt state; A291 owner-training cancellation eligibility; A290 owner-training reconciliation order; A289 owner-training budget readiness; A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
+  `4ace914e` (A294 unresolved-run MCP guidance; A293 preserve typed ZeroGPU state error in submit journal; A292 preserve uncertain ZeroGPU receipt state; A291 owner-training cancellation eligibility; A290 owner-training reconciliation order; A289 owner-training budget readiness; A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
   readiness; A3 adapter error-boundary
   classification; A282 retired-result terminal-state gate; A281 terminal-cleanup result/artifact gate; A280 Colab history
   artifact boundary; A279 cleanup-evidence
@@ -34,6 +34,11 @@
   classification tests pass (41/41); all nine exact-head CI checks pass on
   `80005303af9d24f10ed652d3fe3bb8d070aa6e91` (Actions runs `46600977443`,
   `46600977456`, `46600977661`).
+- **A294 recovery guidance:** the MCP `experiment_status` description now tells
+  agents to retain the exact run, retry status or reconcile, and never submit a
+  replacement after `PROVIDER_STATE_UNAVAILABLE`. The focused tool-contract
+  suite passes (6/6). Exact-head CI for `4ace914e6affa516bd61f0a50680a16c8483df3b`
+  is queued; no provider operation or deployment occurred.
 - **Live ChatGPT MCP refresh (2026-12-01, read-only):** the connected tool
   catalog still exposes Colab connection/capability tools and accepts
   `google_colab` in provider/prepare schemas. Live capabilities report Colab
