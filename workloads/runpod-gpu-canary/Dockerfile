@@ -6,7 +6,11 @@ LABEL org.opencontainers.image.source="https://github.com/Unjuno/gpu-control" \
       org.opencontainers.image.revision="${SOURCE_REVISION}" \
       io.gpu-control.workload="runpod-gpu-canary-v1"
 
-RUN apt-get update \
+RUN sed -i \
+      -e 's|http://archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+      -e 's|http://security.ubuntu.com/ubuntu|https://security.ubuntu.com/ubuntu|g' \
+      /etc/apt/sources.list \
+    && apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends python3-minimal python3-pip \
     && python3 -m pip install --no-cache-dir runpod==2.4.0 \
     && rm -rf /var/lib/apt/lists/* \

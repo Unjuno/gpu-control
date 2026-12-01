@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A335 — Keep the RunPod canary image build on HTTPS package mirrors (source implemented):** change only Ubuntu archive transport in the pinned canary image so PR builds can install the existing pinned packages when runner egress blocks HTTP. Preserve the CUDA base digest, package versions, and the main-only image-publish boundary. Re-run the PR build and confirm `publish-image` remains skipped. See the 2026-12-01 progress entry.
+
 - **A334 — Record the public Sites identity contract boundary (evidence captured):** keep A324 open after checking the current OpenAI Sites docs: they document forwarding email/full name, not the integrity of `oai-authenticated-user-id`; SIWC bypass requests carry no visitor identity. Preserve the requirement for either an authoritative integrity guarantee or a separately authenticated non-owner spoof test. See the 2026-12-01 progress entry.
 
 - **A333 — Synchronize the single release snapshot with the tested product source (source implemented):** update the stable product-code SHA and Worker graph counts after A332; remove mutable PR/review state duplicated in setup/README/status prose; keep GitHub as authority for current PR relationship and CI. Preserve dated hosted evidence and unresolved A324/A326 gates. See the 2026-12-01 progress entry.

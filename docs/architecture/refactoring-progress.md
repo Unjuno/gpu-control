@@ -1,3 +1,14 @@
+# 2026-12-01 — A335: use HTTPS for Ubuntu package mirrors in the canary image
+
+The exact-head PR build failed while installing the RunPod canary image's
+existing Ubuntu packages: the GitHub build runner could not connect to the
+Ubuntu archive endpoints over HTTP, so apt had no package candidates. Updated
+only the pinned CUDA image's Ubuntu archive scheme to HTTPS before `apt-get
+update`. Kept the base image digest, package pins, workload code and main-only
+publish boundary unchanged. The exact-head PR image build is the acceptance
+check; GitHub Checks records its live result, and the PR path must keep
+`publish-image` skipped. No image was pushed and no provider was contacted.
+
 # 2026-12-01 — A334: record the public Sites identity contract boundary
 
 Reviewed the current primary OpenAI Sites documentation for identity headers
