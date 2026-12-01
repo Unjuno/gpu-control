@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from gpu_gateway.artifact_capacity_config import ARTIFACT_CAPACITY_ENVIRONMENT_NAMES
 from gpu_gateway.config import (
     Settings,
     _read_bool_environment,
@@ -101,13 +102,15 @@ def _settings_factory():
 
 def _settings_environment_names():
     factory = _settings_factory()
-    return {
+    names = {
         node.args[0].value for node in ast.walk(factory)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and
         node.func.attr == "get" and isinstance(node.func.value, ast.Name) and
         node.func.value.id == "e" and node.args and isinstance(node.args[0], ast.Constant) and
         isinstance(node.args[0].value, str)
     }
+    names.update(ARTIFACT_CAPACITY_ENVIRONMENT_NAMES)
+    return names
 
 
 def _settings_all_environment_names():
@@ -217,6 +220,13 @@ def _environment_aliases(tree):
 def _environment_reads(path, names):
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     aliases = _environment_aliases(tree)
+    aliases.update(
+        argument.arg
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef) and node.name == "from_environment"
+        for argument in node.args.args
+        if argument.arg == "environment"
+    )
     reads = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant):
@@ -259,7 +269,12 @@ def test_settings_environment_is_owned_by_the_settings_factory():
     for path in GATEWAY_ROOT.rglob("*.py"):
         for setting in _environment_reads(path, names):
             observed[setting].append(path.name)
-    assert observed == {setting: ["config.py"] for setting in names}
+    owners = {
+        setting: ["artifact_capacity_config.py"]
+        if setting in ARTIFACT_CAPACITY_ENVIRONMENT_NAMES else ["config.py"]
+        for setting in names
+    }
+    assert observed == owners
 
 
 def test_candidate_receipt_signing_key_ids_have_one_normalization_owner():

@@ -4870,3 +4870,18 @@ passed. No provider or hosted system was accessed.
 The A11 optimization task pool now records A354/A355 as completed source
 ownership slices and keeps hosted deployment and filesystem behavior explicitly
 open.
+
+## 2026-12-02 architecture batch A356 — one artifact-capacity environment parser
+
+Added `ArtifactCapacitySettings.from_environment()` as the single parser for
+`GATEWAY_ARTIFACT_DIR` and `GATEWAY_ARTIFACT_MIN_FREE_BYTES`. Both
+`Settings.from_env()` and the independent systemd capacity monitor consume it;
+the Gateway setting-reader ownership test now follows the explicit mapping
+argument and pins this parser as the only reader. Invalid monitor input still
+produces the established `invalid_minimum_free_bytes` alert event, while
+application validation and filesystem/write probes retain their existing
+responsibilities. ADR 0196 records the boundary.
+
+Validation: focused capacity-monitor, configuration-ownership, and Settings
+tests passed; the full Gateway suite passed. `git diff --check` passed. No host,
+provider, secret, or admission state was accessed.

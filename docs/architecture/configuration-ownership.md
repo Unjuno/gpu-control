@@ -377,7 +377,10 @@ decision is historical and superseded by
   covers deployment ownership and hosted resource verification without
   inferring credential state.
 - **Legacy Gateway:** `Settings.from_env()` in `gateway/gpu_gateway/config.py`
-  is the single parser for its deployment settings. The workload source is
+  parses its deployment settings, delegating the shared artifact root and
+  headroom pair to `ArtifactCapacitySettings` in
+  `gateway/gpu_gateway/artifact_capacity_config.py`, which is also used by the
+  capacity monitor. The workload source is
   owned by `WorkloadRegistrySource`/`workload_registry_source()` in the same
   module; the worker consumes one captured source for readiness and exact
   registry match. An AST contract derives the parser's setting names and

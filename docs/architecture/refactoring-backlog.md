@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A356 — Give artifact-capacity environment parsing one owner (complete, source):** parse the shared artifact root and minimum-free-space settings once in `ArtifactCapacitySettings`, consumed by both Gateway Settings and the restricted capacity monitor. Preserve monitor alert output for malformed values and keep filesystem readiness/write validation separate. Guard the exact environment-reader owner. See ADR 0196 and the 2026-12-02 progress entry.
+
 - **A353 — Give candidate-receipt signing-key ID normalization one owner (complete, source):** combine the retained singular compatibility ID and configured ID tuple once, preserving order and duplicate-elimination semantics; use that projection for validation and signer selection, and guard against reimplemented normalization. See ADR 0193 and the 2026-12-02 progress entry.
 
 - **A352 — Remove the deprecated empty worker environment template (complete, source):** delete the unreferenced example that contains no settings and explicitly says not to install it. Require the exact deployment-template inventory to reject its return; keep historical upgrade notes and leave the separate Legacy Gateway retirement decision open. See ADR 0192 and the 2026-12-02 progress entry.
@@ -2389,7 +2391,9 @@ this retired integration plan must not be resumed.
   A355 centralizes read-only artifact mount identity/free-byte probes while
   preserving the Gateway write probe and monitor's read-only boundary. These
   batches add source contracts; installed host files and mount behavior remain
-  external verification.
+  external verification. A356 gives the shared artifact-capacity environment
+  pair one parser consumed by both Gateway Settings and the capacity monitor;
+  malformed-value alert compatibility is tested.
 
 ### A12. Add architecture checks only after rules have an owner
 

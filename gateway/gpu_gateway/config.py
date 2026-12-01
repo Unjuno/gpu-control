@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from .artifact_capacity_config import ArtifactCapacitySettings
 from .key_config import (
     load_base64_hmac_key,
     load_ed25519_private_key,
@@ -322,6 +323,7 @@ class Settings:
 
         evidence_private = e.get("GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64", "")
         receipt_private = e.get("GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64", "")
+        artifact_capacity = ArtifactCapacitySettings.from_environment(e)
         try:
             evidence_private_pem = (base64.b64decode(evidence_private, validate=True)
                                     if evidence_private else None)
@@ -367,8 +369,8 @@ class Settings:
             modal_app=e.get("GATEWAY_MODAL_APP", "gpu-control"),
             max_inflight=int(e.get("GATEWAY_MAX_INFLIGHT", "1")),
             max_job_cost_usd=Decimal(e.get("GATEWAY_MAX_JOB_COST_USD", "1")),
-            artifact_dir=e.get("GATEWAY_ARTIFACT_DIR", ""),
-            artifact_min_free_bytes=int(e.get("GATEWAY_ARTIFACT_MIN_FREE_BYTES", "0")),
+            artifact_dir=artifact_capacity.artifact_dir,
+            artifact_min_free_bytes=artifact_capacity.minimum_free_bytes,
             hosted=_read_bool_environment(e, "GATEWAY_HOSTED"),
             client_ip_mode=e.get("GATEWAY_CLIENT_IP_MODE") or "direct",
             trusted_proxy_cidrs=tuple(
