@@ -20,6 +20,8 @@ conversations a reliable front end for external compute.
 - [ADR 0181](decisions/0181-live-pull-request-status-authority.md): use the
   live GitHub PR for its changing head, review decision, and checks; keep only
   dated snapshots and stable product-code identities in repository status.
+- [ADR 0182](decisions/0182-archive-release-status-history.md): keep Project
+  Status concise and preserve detailed snapshots in a dated archive.
 
 - [Repository map](repository-map.md): module ownership, runtime/data flow,
   state authority, duplicated concepts, and measured complexity hotspots.

@@ -1,3 +1,20 @@
+# 2026-12-01 — A322: archive detailed Project Status history
+
+`docs/STATUS.md` had grown to nearly 2,000 lines, mixing current release
+boundaries with repeated batch reports and historical hosted snapshots. Moved
+its prior contents verbatim to
+`docs/archive/STATUS-history-through-2026-12-01.md` and replaced the entry page
+with a concise source/release snapshot. The new page distinguishes mutable PR
+state, source policy, deployed state, and historical acceptance. No historical
+claims were promoted to current evidence. Recorded the rule in ADR 0182.
+
+Validation: compared the archive byte-for-byte with the prior committed
+`docs/STATUS.md`; checked all repository references to the status page and
+found no section-anchor links that would be broken by moving dated sections.
+`git diff --check` passes. This is a documentation-only change; no runtime,
+provider, account, credential, deployment, or experiment state was accessed or
+changed.
+
 # 2026-12-01 — A318: refresh hosted GitHub policy evidence
 
 Read the repository Actions permissions and `main` branch protection through
