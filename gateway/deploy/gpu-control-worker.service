@@ -14,6 +14,7 @@ WorkingDirectory=/opt/gpu-control/gateway
 EnvironmentFile=/etc/gpu-control/gateway.env
 EnvironmentFile=/etc/gpu-control/worker-db.env
 EnvironmentFile=-/etc/gpu-control/worker-secrets.env
+EnvironmentFile=-/etc/gpu-control/worker-provider.env
 EnvironmentFile=-/etc/gpu-control/provider-evidence.env
 EnvironmentFile=-/etc/gpu-control/worker-crypto.env
 Environment=GRADIO_ANALYTICS_ENABLED=False

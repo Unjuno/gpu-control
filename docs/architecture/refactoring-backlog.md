@@ -2370,13 +2370,16 @@ this retired integration plan must not be resumed.
   dormant paid/credit runtime settings and rejects their stale environment
   variables while retaining the pure verifier utilities. A258 gives all eight
   Gateway boolean settings one strict parser and a coverage contract. Broader
-  setting inventory, per-setting metadata, and deployment-template coverage
-  remain open. Workflow-source values and scopes are inventoried under A313;
+  setting inventory and per-setting metadata remain open. Workflow-source
+  values and scopes are inventoried under A313;
   this does not establish effective hosted grants. Modal's declared dynamic
   profile projections and Kaggle subprocess allowlist are source-owned and
   guarded (A330 / ADR 0060), while arbitrary computed-key dataflow remains
   outside the AST check. A259 removes retired Colab credentials from the active
   setting inventory and guards against their reintroduction in Worker modules.
+  Gateway deployment templates now have an exact file/key-set regression
+  contract (A351); this verifies checked-in examples and source owners only,
+  not hosted settings, grants, or deployed revisions.
 
 ### A12. Add architecture checks only after rules have an owner
 

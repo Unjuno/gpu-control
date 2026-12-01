@@ -80,10 +80,12 @@ def test_only_worker_and_recovery_supervisor_join_docker_group():
                             if line.startswith("EnvironmentFile=")]
     assert worker_env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/worker-db.env",
                                 "/etc/gpu-control/worker-secrets.env",
+                                "/etc/gpu-control/worker-provider.env",
                                 "/etc/gpu-control/provider-evidence.env",
                                 "/etc/gpu-control/worker-crypto.env"]
     assert supervisor_env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/worker-db.env",
-                                    "/etc/gpu-control/worker-secrets.env"]
+                                    "/etc/gpu-control/worker-secrets.env",
+                                    "/etc/gpu-control/worker-provider.env"]
     assert worker["StateDirectory"] == supervisor["StateDirectory"] == "gpu-control"
     assert worker["StateDirectoryMode"] == supervisor["StateDirectoryMode"] == "2750"
     assert worker["ReadWritePaths"] == supervisor["ReadWritePaths"] == "-/var/lib/gpu-control/artifacts"
@@ -272,6 +274,7 @@ def test_authentication_and_capacity_settings_are_environment_isolated():
                  "gpu-control-db-check.service", "gpu-control-db-migrate.service",
                  "gpu-control-capacity-bridge.service"):
         assert "worker-secrets.env" not in (DEPLOY / name).read_text(encoding="utf-8")
+        assert "worker-provider.env" not in (DEPLOY / name).read_text(encoding="utf-8")
     secret_example = (DEPLOY / "worker-secrets.env.example").read_text(encoding="utf-8")
     assert "MODAL_TOKEN_ID" in secret_example and "MODAL_TOKEN_SECRET" in secret_example
     assert "KAGGLE_API_TOKEN" in secret_example
@@ -291,6 +294,10 @@ def test_authentication_and_capacity_settings_are_environment_isolated():
     assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" not in api_example
     assert "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64" not in api_example
     common_example = (DEPLOY / "gateway.env.example").read_text(encoding="utf-8")
+    assert "GATEWAY_RUNPOD_FACTORY" not in common_example
+    worker_provider_example = (DEPLOY / "worker-provider.env.example").read_text(encoding="utf-8")
+    assert "GATEWAY_RUNPOD_FACTORY" in worker_provider_example
+    assert all(line.lstrip().startswith("#") for line in worker_provider_example.splitlines() if line.strip())
     assert "GATEWAY_PROVIDER_EVIDENCE_PUBLIC_KEYS_JSON" in common_example
     assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" not in common_example
     assert "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64" not in common_example

@@ -178,6 +178,35 @@ passes only `PATH`, `HOME`, fixed `LANG=C`, and the explicitly supported
 environment instead of maintaining a second fallback copy. Its test rejects
 ambient GitHub, AWS, and database credentials.
 
+## Gateway deployment environment templates
+
+`gateway/tests/test_configuration_ownership.py` records the exact checked-in
+`gateway/deploy/*.env.example` file set and the variable names shown by each
+template. The contract includes the intentionally empty deprecated
+`worker.env.example`; it prevents deployment examples from silently losing or
+gaining settings. Every listed name must belong to the Gateway Settings
+factory, workload registry, local CPU policy, artifact-capacity utility, or
+the Modal SDK credential reader. Every Gateway Settings, registry, local CPU
+policy, artifact-capacity, and Modal SDK environment name must also appear in a
+template or an explicit exclusion. Exclusions cover the
+legacy `DATABASE_URL` fallback (deployments use `GATEWAY_DATABASE_URL`), the
+legacy singular `GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_ID` (deployments use the
+key-ID set), inline `GATEWAY_WORKLOADS_JSON` (deployments use the file path),
+and paid/credit authorization settings that the Gateway rejects because that
+integration is not implemented. Token IDs and secrets are both required to be
+empty or placeholders in templates. The parser rejects malformed or
+repeated assignments and accepts only empty values or placeholders for known
+secret-bearing keys; failure messages never include a value. This is a
+source-template contract only: it does not prove
+hosted environment values, secret-manager grants, deployed revisions, or
+provider-account state. Hosted Sites bindings and effective runtime
+configuration remain separate A11 work.
+
+`GATEWAY_RUNPOD_FACTORY` is deliberately isolated in
+`worker-provider.env.example`, loaded only by the worker and recovery
+supervisor. It selects an installed Python adapter factory, so it is not
+injected into the API, migration, or capacity-monitor processes.
+
 ### Gateway worker cryptographic configuration boundary
 
 The normal worker signs provider-evidence and candidate-receipt envelopes and

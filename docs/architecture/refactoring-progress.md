@@ -1,3 +1,24 @@
+# 2026-12-02 — A351: inventory Gateway deployment environment templates
+
+Added a bidirectional source contract for the checked-in Gateway deployment
+environment templates. It requires the expected template file set, checks
+each file's exact variable-name set, requires each Settings variable to be
+present or explicitly classified as a compatibility alias or rejected
+unintegrated setting, and verifies known owners. `GATEWAY_RUNPOD_FACTORY` is
+isolated in a worker-provider template loaded only by the worker and recovery
+supervisor. The parser rejects malformed and duplicate assignment names and
+rejects non-placeholder values for known secret settings without printing the
+value. Independent review found the original one-way coverage, value, and
+syntax gaps; the revised contract addresses them. Updated the configuration
+ownership reference and recorded ADR 0191. This covers checked-in templates
+only, not hosted bindings, secret grants, deployed revisions, or provider
+account state. A11 remains open.
+
+Validation: the complete Gateway test suite passes; the output includes
+environment-dependent skips. No hosted setting, credential,
+provider, budget, admission, deployment, or experiment state was read or
+changed.
+
 # 2026-12-02 — A350: unify canonical provider identifier syntax
 
 The provider adapter review exposed two more copies of the exact
