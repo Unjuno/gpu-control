@@ -1,5 +1,6 @@
 # Generated from contracts/namespace-name.json.
 NAMESPACE_NAME_PATTERN = "[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
+NAMESPACE_NAME_FIELD_PATTERN = "^(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$"
 NAMESPACE_NAME_SCHEMA_PATTERN = "^(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?![\\s\\S])"
 import re
 

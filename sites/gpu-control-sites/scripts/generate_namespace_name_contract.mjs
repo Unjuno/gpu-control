@@ -14,6 +14,7 @@ const exactPattern = `^(?:${contract.body_pattern})(?![\\s\\S])`;
 const schemaPattern = exactPattern;
 const py = `# Generated from contracts/namespace-name.json.\n` +
   `NAMESPACE_NAME_PATTERN = ${JSON.stringify(contract.body_pattern)}\n` +
+  `NAMESPACE_NAME_FIELD_PATTERN = ${JSON.stringify(`^(?:${contract.body_pattern})$`)}\n` +
   `NAMESPACE_NAME_SCHEMA_PATTERN = ${JSON.stringify(schemaPattern)}\n` +
   `import re\n\n_NAMESPACE_NAME_RE = re.compile(NAMESPACE_NAME_PATTERN)\n\n` +
   `def is_namespace_name(value: object) -> bool:\n    return isinstance(value, str) and _NAMESPACE_NAME_RE.fullmatch(value) is not None\n`;

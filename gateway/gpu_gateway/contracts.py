@@ -14,6 +14,7 @@ from gpu_control.hex import (
     LOWERCASE_HEX_64_PATTERN,
     LOWERCASE_SHA256_PATTERN,
 )
+from gpu_control.namespace_name import NAMESPACE_NAME_FIELD_PATTERN
 from .provider_identity import GATEWAY_PROVIDER_ID_FIELD_PATTERN
 from .artifact_identity import ARTIFACT_ID_FIELD_PATTERN
 
@@ -64,7 +65,7 @@ class CandidateBinding(StrictContract):
 
 class PlanV2(StrictContract):
     schema_version: Literal[2]
-    repository: str = Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+    repository: str = Field(pattern=NAMESPACE_NAME_FIELD_PATTERN)
     source_sha: str = Field(pattern=LOWERCASE_HEX_40_PATTERN)
     workload: str = Field(min_length=1, max_length=100)
     workload_manifest_digest: str = Field(pattern=LOWERCASE_HEX_64_PATTERN)
@@ -118,7 +119,7 @@ class ArtifactMetadata(StrictContract):
 
 class ExternalArtifactReference(StrictContract):
     service: Literal["huggingface_hub"]
-    repo_id: str = Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+    repo_id: str = Field(pattern=NAMESPACE_NAME_FIELD_PATTERN)
     repo_type: Literal["model"]
     path_in_repo: str = Field(min_length=1, max_length=512)
     revision: str = Field(pattern=LOWERCASE_HEX_40_PATTERN)

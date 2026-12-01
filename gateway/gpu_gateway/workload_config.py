@@ -9,6 +9,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from gpu_control.hex import LOWERCASE_HEX_40_FRAGMENT, LOWERCASE_SHA256_FRAGMENT
+from gpu_control.namespace_name import is_namespace_name
 from .provider_identity import GATEWAY_PROVIDER_ID_FIELD_PATTERN
 
 
@@ -103,7 +104,7 @@ class Workload(BaseModel):
                                       value != value.strip() or len(value) > 128 or
                                       any(ord(char) < 32 or ord(char) == 127 for char in value)):
                 raise ValueError(f"{field_name} must be bounded canonical text")
-        if self.source_repository and not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", self.source_repository):
+        if self.source_repository and not is_namespace_name(self.source_repository):
             raise ValueError("source_repository must be owner/name")
         if self.source_sha and not re.fullmatch(LOWERCASE_HEX_40_FRAGMENT, self.source_sha):
             raise ValueError("source_sha must be a canonical full commit SHA")

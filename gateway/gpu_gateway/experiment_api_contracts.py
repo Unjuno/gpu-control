@@ -10,6 +10,7 @@ from gpu_control.hex import (
     LOWERCASE_HEX_40_PATTERN,
     LOWERCASE_HEX_64_PATTERN,
 )
+from gpu_control.namespace_name import NAMESPACE_NAME_FIELD_PATTERN
 from .artifact_identity import ARTIFACT_ID_FIELD_PATTERN
 
 
@@ -22,7 +23,7 @@ class EmptyInput(StrictInput):
 
 
 class PrepareInput(StrictInput):
-    repository: str = Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+    repository: str = Field(pattern=NAMESPACE_NAME_FIELD_PATTERN)
     commit: str = Field(pattern=LOWERCASE_HEX_40_PATTERN)
     workload: str = Field(min_length=1, max_length=100)
     parameters: dict = Field(default_factory=dict)
@@ -51,7 +52,7 @@ class ListInput(StrictInput):
     limit: int = Field(default=20, ge=1, le=50)
     cursor: str | None = Field(default=None, max_length=512)
     workload: str | None = Field(default=None, min_length=1, max_length=100)
-    repository: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+    repository: str | None = Field(default=None, pattern=NAMESPACE_NAME_FIELD_PATTERN)
     state: Literal[
         "awaiting_approval", "approved", "authorized", "queued", "submitting", "submit_unknown",
         "running", "succeeded", "failed", "cancelled", "expired",
