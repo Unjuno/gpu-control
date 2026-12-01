@@ -6,7 +6,7 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `921d89a19c6d7b01b31a35c1001a84f736327d9a` (A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
+  `bede7a82bf7b88acd92cbdee69707fee434f7ede` (A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
   readiness; A3 adapter error-boundary
   classification; A282 retired-result terminal-state gate; A281 terminal-cleanup result/artifact gate; A280 Colab history
   artifact boundary; A279 cleanup-evidence
@@ -27,6 +27,23 @@
   exhaustive. The change only gates result visibility; it performs no provider
   calls and changes no provider state. The PR remains Draft, unmerged and
   undeployed.
+- **A287 lifecycle classification:** `939f90ce` introduces a generated
+  public-run terminal/nonterminal partition that remains distinct from provider
+  terminal observations (`expired` remains control-plane-owned). Worker and
+  Modal bindings are generated from the same contract. Independent source
+  review found no issue; all nine exact-head CI checks passed on this commit.
+- **A288 legacy training reconciliation:** `bede7a82` fixes old rows whose
+  terminal `provider_result_json` lacked `provider_observation_json` and the
+  independent cleanup marker. The common projection now reports
+  `cleanup_pending` and preserves execution state for list/status, while
+  withholding outputs. A provider payload's own `cleanup=confirmed` claim is
+  shown as `unknown` without the database marker. Full Sites suite 290/290,
+  training lifecycle tests 14/14, Modal adapter 26/26, Worker graph acyclic
+  with 100 modules, build, artifact validation, and D1 migration checks pass.
+  Independent review found and verified a fix for the cleanup-claim edge case.
+  All nine exact-head CI checks passed on A288 code commit `bede7a82` (Actions
+  runs `46593442274`, `46593442314`, `46593442344`). No provider run or
+  production data was changed.
 - **A285 artifact-read follow-up:** source commit `ecc4b8ef` shares the same
   terminal-success-and-cleanup predicate with direct R2 chunk reads. Focused
   artifact tests pass 7/7 and the full Sites suite passes 289/289; build,
@@ -53,6 +70,12 @@
   from the ChatGPT client. Google OAuth is not configured, so Google account
   sessions and provider runtimes remain **UNKNOWN**. No credentials or
   external resources were revoked or deleted.
+- **Current Codex plugin tool catalog (read-only schema inspection, 2026-12-01):**
+  the available GPU Control tool descriptions still include Colab connection
+  and capability tools, `google_colab` prepare/list inputs, and Colab-specific
+  submit/reconcile instructions. This is direct evidence that the client tool
+  catalog has not adopted the source candidate; it is not a fresh provider
+  readiness check. No Colab OAuth, runtime, or provider API was accessed.
 - **Live training state (read-only refresh 2026-12-01 04:53 UTC):**
   `training_list` returned four owner-selected MAP-44M dispatch records, all
   still persisted as `dispatching` with cleanup `unknown`. The list is saved
