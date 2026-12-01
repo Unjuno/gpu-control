@@ -9,7 +9,7 @@ Detailed historical notes are preserved in
 ## Current source candidate
 
 - **PR:** [#81 — Colab retirement and four-provider lifecycle work](https://github.com/Unjuno/gpu-control/pull/81), with related work in [#72](https://github.com/Unjuno/gpu-control/pull/72). Follow GitHub for the live head, PR relationship, review, and checks.
-- **Product source:** latest product-code revision `79a092a5936641eeac30e3fd4da3000bed72ce45`. The candidate is source-only and has not been deployed.
+- **Product source:** latest product-code revision `fb8312a48155925770fcaa39d906c9859654acf4`. The candidate is source-only and has not been deployed.
 - **Activation:** repository policy is `parked`; provider admission and account configuration were not rechecked. Same-run status polls for the four existing Modal runs are recorded below. No new run, provider-resource, credential, budget, admission, or deployment change was made.
 
 ## Component state
@@ -39,7 +39,7 @@ The last recorded production acceptance is dated 2026-11-23 in [the release matr
 
 ## Verification
 
-- Current PR checks and review state are linked from [PR #81](https://github.com/Unjuno/gpu-control/pull/81) and [PR #72](https://github.com/Unjuno/gpu-control/pull/72); GitHub is authoritative for mutable per-check results. Product-code revision `79a092a5` passes the full local Gateway suite (667 passed, 26 skipped). Exact-head PR checks are recorded in the latest architecture progress entry. The candidate remains source-only; no deployment or image publication occurred.
+- Current PR checks and review state are linked from [PR #81](https://github.com/Unjuno/gpu-control/pull/81) and [PR #72](https://github.com/Unjuno/gpu-control/pull/72); GitHub is authoritative for mutable per-check results. Product-code revision `fb8312a4` passes the full local Gateway suite (669 passed, 26 skipped). Exact-head PR checks are recorded in the latest architecture progress entry. The candidate remains source-only; no deployment or image publication occurred.
 - Full Sites suite passes (308/308); Worker build, artifact validation, and append-only migration checks pass for the product source listed above. The Worker graph is acyclic with 104 reachable modules and 384 static import edges. Product-code revision `039949e6` passes the full local Python suite (791 passed, one skipped, five subtests), Gateway suite (647 passed, 26 skipped), and Sites npm suite (308). PR #81 head `34068bf7` passed Python 3.11/12/13, Gateway, Gateway API/Postgres, Sites Worker/D1, Project bridge, and trusted-reference checks. RunPod image publishing was skipped; no image was published. Review results remain on GitHub.
 - Production Sites MCP checks found zero owner-visible Colab run records and no configured Colab OAuth; because the capability tool did not call Google, it does not prove Google-side runtimes are absent. Same-run Modal status polling found two succeeded and two failed runs, all with cleanup unknown; `training_list` remained stale before and after the polls. No provider resources were changed, and cleanup is unverified.
 - A324 identity-header provenance and A326 cleanup/resource reconciliation for the four existing Modal runs remain open. Source tests and historical run records do not establish current hosting trust or live cleanup.

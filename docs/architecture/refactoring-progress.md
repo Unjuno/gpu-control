@@ -11277,3 +11277,21 @@ API/Postgres contracts, Sites Worker/D1, Project bridge, trusted-reference
 container, and RunPod canary image build. The image-publication job was skipped;
 no image was published. No provider, credential, budget, admission, migration,
 deployment, or experiment state changed.
+
+# 2026-12-02 — A372: align backup quiescence with Gateway run states
+
+Removed the backup generator's duplicated terminal-state SQL list and now
+render it from `gpu_gateway.run_state`. Added a contract check that the static
+PostgreSQL slot-release function uses the same terminal values. The SQL source
+remains a separately deployable DDL artifact; no migration or database
+function was changed or applied. ADR 0211 records this boundary.
+
+Validation: full Gateway suite passes (669 passed, 26 skipped); focused
+Gateway run-state, backup-generation, and backup-integrity tests pass (28
+passed, one skipped). `git diff --check` passes. The source module graph is
+unchanged by this consumer migration. Exact-head PR #81 checks passed on code
+commit `fb8312a4`: Python 3.11/12/13, Gateway, Gateway API/Postgres contracts,
+Sites Worker/D1, Project bridge, trusted-reference container, and RunPod canary
+image build. Image publication was skipped; no image was published. No
+provider, credential, budget, admission, deployment, or experiment state
+changed.
