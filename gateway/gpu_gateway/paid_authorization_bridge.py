@@ -8,7 +8,7 @@ time/revocation checks immediately before allocation.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 import re
 from collections.abc import Callable, Mapping
 
@@ -22,6 +22,7 @@ from gpu_control.hex import (
 )
 
 from .contracts import PlanV2, plan_fingerprint
+from .canonical_usd_amount import parse_canonical_usd_amount
 from .registry import candidate_plan_requires_paid_authorization
 from .signed_authorization import (
     MAX_SIGNED_AUTHORIZATION_BYTES,
@@ -89,13 +90,10 @@ def _required_text(envelope: Mapping, field: str) -> str:
 
 
 def _decimal(value: object, field: str) -> Decimal:
-    if not isinstance(value, str) or not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?", value):
+    parsed = parse_canonical_usd_amount(value)
+    if parsed is None:
         raise PaidAuthorizationBridgeError(f"authorization {field} is invalid")
-    try:
-        parsed = Decimal(value)
-    except InvalidOperation as exc:
-        raise PaidAuthorizationBridgeError(f"authorization {field} is invalid") from exc
-    if not parsed.is_finite() or parsed <= 0:
+    if parsed <= 0:
         raise PaidAuthorizationBridgeError(f"authorization {field} must be positive")
     return parsed
 
