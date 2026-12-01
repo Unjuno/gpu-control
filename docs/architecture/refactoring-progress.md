@@ -11078,3 +11078,10 @@ passes (308 Worker tests plus 15 architecture/script tests), and the Worker
 graph remains acyclic with 104 reachable modules. Modal provider adapter tests
 pass (32). No provider, credential, budget, admission, deployment, or
 experiment state changed. See ADR 0201.
+
+The first exact-head CI run found one status-document test tied to an exact
+sentence after the status page began recording observed check results. Updated
+that test to assert the GitHub-authority invariant instead of a phrase. The
+rerun passed Python 3.11/3.12/3.13, Sites Worker and D1, Gateway, Gateway API
+and Postgres contracts, project bridge tests, trusted-reference container, and
+the image build job. The image-publish job was skipped; no image was published.
