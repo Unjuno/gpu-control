@@ -9,7 +9,7 @@ Detailed historical notes are preserved in
 ## Current source candidate
 
 - **PR:** [#81 — Colab retirement and four-provider lifecycle work](https://github.com/Unjuno/gpu-control/pull/81), with related work in [#72](https://github.com/Unjuno/gpu-control/pull/72). Follow GitHub for the live head, PR relationship, review, and checks.
-- **Product source:** latest product-code revision `e38fcc6ed02c7ce596b24760220badf9a114b430`. The candidate is source-only and has not been deployed.
+- **Product source:** latest product-code revision `94ad8a6e11128c4dfcad34f2555283f78e18aef9`. The candidate is source-only and has not been deployed.
 - **Activation:** repository policy is `parked`; provider admission and account configuration were not rechecked. Same-run status polls for the four existing Modal runs are recorded below. No new run, provider-resource, credential, budget, admission, or deployment change was made.
 
 ## Component state
@@ -39,7 +39,7 @@ The last recorded production acceptance is dated 2026-11-23 in [the release matr
 
 ## Verification
 
-- Current PR checks and review state are linked from [PR #81](https://github.com/Unjuno/gpu-control/pull/81) and [PR #72](https://github.com/Unjuno/gpu-control/pull/72); GitHub is authoritative for mutable per-check results. Product-code revision `e38fcc6e` passes the full local Python suite, full Sites Worker/npm suite, Worker build, focused Modal provider-adapter tests, and Python core package-boundary checks. After generalizing the wording-coupled status-document test, all checks on the latest code-bearing PR head passed. The image publish step was skipped, so no image was published. Full Modal test collection is environment-limited because the local Python environment does not have the `modal` package; the focused adapter test file passes.
+- Current PR checks and review state are linked from [PR #81](https://github.com/Unjuno/gpu-control/pull/81) and [PR #72](https://github.com/Unjuno/gpu-control/pull/72); GitHub is authoritative for mutable per-check results. Product-code revision `94ad8a6e` passes the full local Python suite (791 passed, one skipped, five subtests), full Gateway suite (641 passed, 26 skipped), full Sites Worker/npm suite, Worker build, focused Modal provider-adapter tests, and Python core package-boundary checks. Exact-head GitHub CI is running. Full Modal test collection is environment-limited because the local Python environment does not have the `modal` package; the focused adapter test file passes.
 - Full Sites suite passes (308/308); Worker build, artifact validation, and append-only migration checks pass for the product source listed above. The Worker graph is acyclic with 104 reachable modules and 384 static import edges. Exact-head CI and review results remain on GitHub.
 - Production Sites MCP checks found zero owner-visible Colab run records and no configured Colab OAuth; because the capability tool did not call Google, it does not prove Google-side runtimes are absent. Same-run Modal status polling found two succeeded and two failed runs, all with cleanup unknown; `training_list` remained stale before and after the polls. No provider resources were changed, and cleanup is unverified.
 - A324 identity-header provenance and A326 cleanup/resource reconciliation for the four existing Modal runs remain open. Source tests and historical run records do not establish current hosting trust or live cleanup.
