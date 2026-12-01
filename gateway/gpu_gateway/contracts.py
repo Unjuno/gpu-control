@@ -15,6 +15,7 @@ from gpu_control.hex import (
     LOWERCASE_SHA256_PATTERN,
 )
 from .provider_identity import GATEWAY_PROVIDER_ID_FIELD_PATTERN
+from .artifact_identity import ARTIFACT_ID_FIELD_PATTERN
 
 
 SHA40 = re.compile(LOWERCASE_HEX_40_PATTERN)
@@ -107,7 +108,7 @@ class PlanV2(StrictContract):
 
 class ArtifactMetadata(StrictContract):
     artifact_id: str = Field(min_length=1, max_length=128,
-                             pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+                             pattern=ARTIFACT_ID_FIELD_PATTERN)
     sha256: str = Field(pattern=LOWERCASE_HEX_64_PATTERN)
     size_bytes: int = Field(ge=0, le=1048576)
     media_type: str = Field(min_length=1, max_length=128,
