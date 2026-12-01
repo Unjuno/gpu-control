@@ -18,7 +18,7 @@ from .hex import (
 )
 from .json_object import JsonObjectError, load_json_object
 from .object_contracts import require_exact_keys
-from .text_contract import require_bounded_text
+from .text_contract import require_control_text
 from .utc_timestamp import (
     UtcTimestampError,
     format_utc_timestamp,
@@ -197,7 +197,7 @@ def _load_json_object(value: str, label: str) -> dict[str, Any]:
 
 def validate_result_text(value: object, field: str, max_length: int) -> str:
     """Validate bounded, trimmed text used by result-contract payloads."""
-    return require_bounded_text(value, field, max_length=max_length, error_type=ResultContractError)
+    return require_control_text(value, field, max_length=max_length, error_type=ResultContractError)
 
 
 def _validate_artifact_name(value: object, policy: ResultPolicy) -> str:

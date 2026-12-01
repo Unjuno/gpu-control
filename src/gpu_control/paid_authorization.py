@@ -8,6 +8,7 @@ from typing import Any, Mapping
 import yaml
 
 from .repository_security import RepositorySecurityError, RepositorySecurityEvidence
+from .text_contract import require_control_text
 
 
 class PaidAuthorizationError(ValueError):
@@ -56,13 +57,7 @@ def load_paid_execution_policy(path: str | Path | None = None) -> dict[str, Any]
 
 
 def _text(value: object, field: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise PaidAuthorizationError(f"{field} is required")
-    if value != value.strip():
-        raise PaidAuthorizationError(f"{field} must not contain surrounding whitespace")
-    if any(ord(character) < 32 or ord(character) == 127 for character in value):
-        raise PaidAuthorizationError(f"{field} must not contain control characters")
-    return value
+    return require_control_text(value, field, error_type=PaidAuthorizationError)
 
 
 def _mapping(value: object, field: str) -> Mapping[str, Any]:

@@ -10,6 +10,7 @@ import weakref
 
 from .execution import ApprovedExecutionPlan, ExecutionGateError
 from .paid_authorization import PaidAuthorizationEvidence
+from .text_contract import require_control_text
 from .hex import (
     LOWERCASE_HEX_40_PATTERN,
     LOWERCASE_SHA256_PATTERN,
@@ -78,13 +79,7 @@ def _is_issued_live_permit(permit: LiveExecutionPermit) -> bool:
 
 
 def _text(value: object, field: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise HumanAuthorizationError(f"{field} is required")
-    if value != value.strip():
-        raise HumanAuthorizationError(f"{field} must not contain surrounding whitespace")
-    if any(ord(character) < 32 or ord(character) == 127 for character in value):
-        raise HumanAuthorizationError(f"{field} must not contain control characters")
-    return value
+    return require_control_text(value, field, error_type=HumanAuthorizationError)
 
 
 def _utc(value: object, field: str) -> datetime:

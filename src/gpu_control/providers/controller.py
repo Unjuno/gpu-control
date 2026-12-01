@@ -17,7 +17,7 @@ from ..lifecycle import (
     validate_plan_for_submission,
 )
 from ..results import ResultManifest, ResultPolicy, build_result_manifest
-from ..text_contract import require_bounded_text
+from ..text_contract import require_control_text
 from .base import (
     ProviderAdapter,
     ProviderCleanupSnapshot,
@@ -45,7 +45,7 @@ def _adapter_provider(adapter: ProviderAdapter) -> str:
         provider = adapter.provider_name
     except Exception as exc:
         raise ProviderContractError("provider adapter must expose provider_name") from exc
-    provider = require_bounded_text(provider, "provider adapter name", max_length=64,
+    provider = require_control_text(provider, "provider adapter name", max_length=64,
                                     error_type=ProviderContractError)
     if not _PROVIDER_RE.fullmatch(provider):
         raise ProviderContractError("provider adapter name must be a canonical lowercase identifier")
@@ -62,7 +62,7 @@ def _require_provider_match(adapter: ProviderAdapter, provider: str) -> str:
 
 
 def _require_job_id(value: object) -> str:
-    return require_bounded_text(value, "provider_job_id", max_length=512,
+    return require_control_text(value, "provider_job_id", max_length=512,
                                 error_type=ProviderContractError)
 
 
@@ -142,7 +142,7 @@ def observe_provider_job(
         raise ProviderContractError("provider status job id does not match submission receipt")
     if not isinstance(response.state, JobState):
         raise ProviderContractError("provider status state must be a JobState")
-    status_reference = require_bounded_text(response.status_reference, "provider status reference",
+    status_reference = require_control_text(response.status_reference, "provider status reference",
                                             max_length=512, error_type=ProviderContractError)
 
     observation = JobObservation(
@@ -191,7 +191,7 @@ def cleanup_provider_job(
         raise ProviderContractError("provider cleanup_state must be a CleanupState")
     if response.cleanup_state is CleanupState.NOT_STARTED:
         raise ProviderContractError("provider cleanup response cannot return not_started")
-    cleanup_reference = require_bounded_text(response.cleanup_reference, "provider cleanup reference",
+    cleanup_reference = require_control_text(response.cleanup_reference, "provider cleanup reference",
                                              max_length=512, error_type=ProviderContractError)
 
     current = JobObservation(

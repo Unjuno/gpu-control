@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from gpu_control.text_contract import require_bounded_text
+from gpu_control.text_contract import require_control_text
 
 
 @pytest.mark.parametrize(
@@ -18,8 +18,13 @@ from gpu_control.text_contract import require_bounded_text
 )
 def test_bounded_text_rejects_noncanonical_or_unsafe_values(value: object, message: str) -> None:
     with pytest.raises(RuntimeError, match=message):
-        require_bounded_text(value, "field", max_length=5, error_type=RuntimeError)
+        require_control_text(value, "field", max_length=5, error_type=RuntimeError)
 
 
 def test_bounded_text_returns_the_original_valid_value() -> None:
-    assert require_bounded_text("value", "field", max_length=5, error_type=RuntimeError) == "value"
+    assert require_control_text("value", "field", max_length=5, error_type=RuntimeError) == "value"
+
+
+def test_text_can_be_validated_without_inventing_a_length_limit() -> None:
+    value = "x" * 10_000
+    assert require_control_text(value, "field", error_type=RuntimeError) == value

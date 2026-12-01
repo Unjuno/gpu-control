@@ -768,13 +768,15 @@ def test_control_plane_json_decoder_has_one_owner() -> None:
     )
 
 
-def test_bounded_control_plane_text_has_one_owner() -> None:
+def test_control_plane_text_has_one_owner() -> None:
     consumers = (
         CORE_PACKAGE / "execution.py",
         CORE_PACKAGE / "results.py",
         CORE_PACKAGE / "providers" / "controller.py",
         CORE_PACKAGE / "providers" / "finalization.py",
         CORE_PACKAGE / "providers" / "runpod_reconciliation.py",
+        CORE_PACKAGE / "human_authorization.py",
+        CORE_PACKAGE / "paid_authorization.py",
     )
     definitions = []
     for path in sorted(CORE_PACKAGE.rglob("*.py")):
@@ -783,24 +785,24 @@ def test_bounded_control_plane_text_has_one_owner() -> None:
             path.relative_to(REPOSITORY_ROOT)
             for node in ast.walk(tree)
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and node.name == "require_bounded_text"
+            and node.name == "require_control_text"
         )
 
     assert definitions == [TEXT_CONTRACT_OWNER.relative_to(REPOSITORY_ROOT)], (
-        "Bounded trimmed text must have one implementation in gpu_control.text_contract"
+        "Trimmed control-plane text must have one implementation in gpu_control.text_contract"
     )
     for path in consumers:
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         imports_owner = any(
             isinstance(node, ast.ImportFrom)
             and node.module == "text_contract"
-            and any(alias.name == "require_bounded_text" for alias in node.names)
+            and any(alias.name == "require_control_text" for alias in node.names)
             for node in ast.walk(tree)
         )
         calls_owner = any(
             isinstance(node, ast.Call)
             and isinstance(node.func, ast.Name)
-            and node.func.id == "require_bounded_text"
+            and node.func.id == "require_control_text"
             for node in ast.walk(tree)
         )
         local_ord_checks = [
@@ -810,7 +812,7 @@ def test_bounded_control_plane_text_has_one_owner() -> None:
             and node.func.id == "ord"
         ]
         assert imports_owner and calls_owner and not local_ord_checks, (
-            f"{path.relative_to(REPOSITORY_ROOT)} must delegate bounded control text "
+            f"{path.relative_to(REPOSITORY_ROOT)} must delegate control text "
             "to gpu_control.text_contract"
         )
 

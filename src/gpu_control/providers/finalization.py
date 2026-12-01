@@ -17,7 +17,7 @@ from ..lifecycle import (
     validate_observation_transition,
 )
 from ..object_contracts import require_exact_keys
-from ..text_contract import require_bounded_text
+from ..text_contract import require_control_text
 from ..results import (
     ArtifactDisposition,
     OutputArtifact,
@@ -149,7 +149,7 @@ def _require_provider_match(adapter: ProviderAdapter, provider: str) -> None:
 
 
 def _require_job_id(value: object) -> str:
-    return require_bounded_text(value, "provider_job_id", max_length=512,
+    return require_control_text(value, "provider_job_id", max_length=512,
                                 error_type=ProviderContractError)
 
 
