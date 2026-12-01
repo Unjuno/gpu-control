@@ -6,7 +6,7 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `a0c5749d` (A281 terminal-cleanup result/artifact gate; A280 Colab history
+  `a72ca302bc19c99cb6eb44c5fd3d63b9c1d9feaa` (A281 terminal-cleanup result/artifact gate; A280 Colab history
   artifact boundary; A279 cleanup-evidence
   monotonicity; A278 shared lifecycle state contract; A277 monotonic delegated
   provider observations; A276 definite Modal rejection reservation release;
@@ -75,9 +75,9 @@
 - **Latest validation:** the current source candidate passes all 285 Sites
   tests, Worker architecture/generation guards, build, D1 forward-migration
   checks, and the provider-adapter/Kaggle/Hugging Face offline contract suite.
-  All nine exact-head CI jobs pass on documentation head
-  `ca46fd350f3e4d45174656acb0525c8648d2b6a0` (Actions runs `46577465810`,
-  `46577465820`, `46577465883`). The previous candidate
+  All nine exact-head CI jobs pass on A281 source head
+  `a72ca302bc19c99cb6eb44c5fd3d63b9c1d9feaa` (Actions runs `46577771977`,
+  `46577771956`, `46577771873`). The previous candidate
   `8d6cccd161267859c0b66f98e44c9cfbbdb50602` removes the unreferenced Colab
   artifact writer, renames the legacy reader to
   `readVerifiedColabHistoryArtifactChunk`, and tests rejection of active
