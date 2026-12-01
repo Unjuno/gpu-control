@@ -31,6 +31,18 @@
   All nine exact-head CI checks pass on source commit
   `24c2c1dff31b4627e8af3b59115b74f7d18f550e` (Actions runs `46600044047`,
   `46600044078`, `46600044096`).
+- **Live ChatGPT MCP refresh (2026-12-01, read-only):** the connected tool
+  catalog still exposes Colab connection/capability tools and accepts
+  `google_colab` in provider/prepare schemas. Live capabilities report Colab
+  disabled (`GOOGLE_COLAB_OAUTH_NOT_CONFIGURED`) and show only the five
+  registered non-Colab workloads; Modal CPU, Kaggle, Hugging Face ZeroGPU, and
+  RunPod are enabled, while Modal GPU is blocked by
+  `MODAL_GPU_WORKLOAD_ADMISSION_DISABLED`. This is the deployed pre-PR
+  contract; PR #81 has not been deployed. `experiment_list(limit=50)` returned
+  50 owned records; the ten newest shown were cancelled with cleanup confirmed.
+  No run status/result/artifact, provider health, or execution was requested.
+  The capabilities call may incur a separate Modal control-function charge;
+  actual charges were not inspected.
   See [ADR 0163](architecture/decisions/0163-preserve-uncertain-zerogpu-receipts.md).
 - **A284 output-readiness follow-up:** source `bff48d042eee6bdbdb3851d08bf8286c74b8388e`,
   PR docs head `5c1c5a1a` passed all nine exact-head CI checks (Actions runs
