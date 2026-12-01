@@ -6,9 +6,9 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `f2eb09b327192a601312f8bfb0ed2e77248a1fe9` (A278 shared lifecycle state
-  contract; A277 monotonic delegated provider observations; A276 definite
-  Modal rejection reservation release;
+  `11822935597ebf3dd3c445f4a78cd4a424aacd1b` (A279 cleanup-evidence
+  monotonicity; A278 shared lifecycle state contract; A277 monotonic delegated
+  provider observations; A276 definite Modal rejection reservation release;
   A275 ZeroGPU cancellation metadata; A274 adapter error distinction; A273
   owner-training status and result-safety fix). It is
   stacked on PR #72's exact open head
@@ -57,8 +57,8 @@
   deployed state remains as last observed above until a later release and
   owner-scoped live read.
 - **Latest validation:** all nine exact-head CI checks pass on
-  `f2eb09b327192a601312f8bfb0ed2e77248a1fe9` (Actions runs `46571896978`,
-  `46571896985`, `46571896983`). The Sites suite passes 279/279; the Worker
+  `11822935597ebf3dd3c445f4a78cd4a424aacd1b` (Actions runs `46572828574`,
+  `46572828471`, `46572828513`). The Sites suite passes 280/280; the Worker
   graph is acyclic and reachable at 98 modules / 345 edges; build copies all
   98 modules; provider-plan and artifact validation, D1 forward-migration
   checks, and `git diff --check` pass. A277 uses an owner-bound bounded D1
@@ -69,7 +69,10 @@
   pre-allocation rejection, preserving reservations when dispatch is uncertain.
   A278 generates provider and owner-training state/cleanup ordering from the
   same canonical contract for Worker and Modal; distinct lifecycle semantics
-  remain separate. These are offline source checks, not live route acceptance.
+  remain separate. A279 preserves current cleanup evidence when later provider
+  responses are weaker or conflict at equal rank, even if execution state
+  advances; it also validates the training-cleanup subset in the contract
+  generator. These are offline source checks, not live route acceptance.
   A273 also prevents stale owner-training
   polls from regressing state, hides provider payload until cleanup is durably
   confirmed, and returns the latest D1 projection after a concurrent write.
@@ -180,7 +183,8 @@
   eligible for release on this evidence alone. A separate read-only review of
   commits `97497a38..a93efad2` found no issues in the documentation and Colab
   setting guard, and an independent review of A261 found no issues in the Skill
-  changes; these are not a full PR Security Review.
+  changes. A278 and A279 also received scoped independent read-only reviews
+  with no significant issues; none of these are a full PR Security Review.
 
 - **Latest PR #72 source:** open at exact head
   `eac60eaa6bfbf0088a5a9392ece840a17afa8810` (`codex/training-cleanup-reconcile`),

@@ -13,9 +13,11 @@ both directions of the equal-rank conflict.
 Validation: focused provider observation and delegated lifecycle suites pass
 (17 tests); full Sites suite passes (280 tests); D1 forward-migration
 validation, build, Worker graph (98 modules), artifact validation, generated
-contract checks, and `git diff --check` pass. No provider execution, live run,
-credential, budget, admission, migration, or deployment changed. Exact-head CI
-will be recorded after push. See ADR 0148.
+contract checks, and `git diff --check` pass. All nine exact-head CI checks pass
+at `11822935597ebf3dd3c445f4a78cd4a424aacd1b` (Actions runs `46572828574`,
+`46572828471`, `46572828513`). Scoped independent read-only review found no
+significant issues. No provider execution, live run, credential, budget,
+admission, migration, or deployment changed. See ADR 0148.
 
 # 2026-12-01 — A278: keep lifecycle ordering in the shared contract
 
