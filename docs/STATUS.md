@@ -7,7 +7,7 @@
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; the latest product-code revision
   included in this status snapshot is
-  `4d93f636b3775798e674e619c437f838e4ac9dd9`. It is stacked on PR #72's exact
+  `651f63f7c555717febb2256ec1c50ce6aa8dcf2a`. It is stacked on PR #72's exact
   open head `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through base branch
   `codex/training-cleanup-reconcile`. Neither PR is merged or deployed. PR #72
   targets `codex/gpu-control-refactor-stack-07`.
@@ -118,8 +118,10 @@
   Focused lifecycle tests pass (8), full Sites suite passes (267), and D1
   migration validation, build, artifact validation, and `git diff --check`
   pass. Independent re-review found no remaining issue. Pushed to PR #81 at
-  `4d93f636b3775798e674e619c437f838e4ac9dd9`; exact-head CI is pending. The
-  candidate remains undeployed.
+  `4d93f636d7527739ee6dd0f50f103a77e407f47c`; all nine exact-head checks pass
+  on its documentation-only descendant `651f63f7c555717febb2256ec1c50ce6aa8dcf2a`
+  (Actions runs `46557781525`, `46557781556`, `46557781658`). The candidate
+  remains undeployed.
 - **Independent Security Review:** not completed. The Codex Security diff-scan
   launcher rejected the exact commit-range scan on both the linked worktree and
   a clean local clone with `Review changes requires a non-bare Git worktree
