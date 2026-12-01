@@ -1,14 +1,15 @@
 # Project status
 
-**Checked:** 2026-12-01. This page is a compact source/release snapshot. GitHub
-is authoritative for mutable PR, review, and check state; hosted platform pages
-are authoritative for deployed state. Detailed historical notes are preserved
-in [the status archive](archive/STATUS-history-through-2026-12-01.md).
+**Checked:** 2026-12-02 JST (2026-12-01 15:05 UTC). This page is a compact
+source/release snapshot. GitHub is authoritative for mutable PR, review, and
+check state; hosted platform pages are authoritative for deployed state.
+Detailed historical notes are preserved in
+[the status archive](archive/STATUS-history-through-2026-12-01.md).
 
 ## Current source candidate
 
 - **PR:** [#81 — Colab retirement and four-provider lifecycle work](https://github.com/Unjuno/gpu-control/pull/81), with related work in [#72](https://github.com/Unjuno/gpu-control/pull/72). Follow GitHub for the live head, PR relationship, review, and checks.
-- **Product source:** latest product-code revision `eb48075baaa4430499b0bc8123a700b6d2740033`. The candidate is source-only and has not been deployed.
+- **Product source:** latest product-code revision `4760471f56351ed7093a04eba370854112f6f367`. The candidate is source-only and has not been deployed.
 - **Activation:** repository policy is `parked`; hosted provider-call/admission state was not rechecked for this update. This work made no provider, credential, budget, admission, deployment, or account changes.
 
 ## Component state
@@ -19,8 +20,8 @@ available today.
 
 | Component | Candidate source | Latest live evidence |
 | --- | --- | --- |
-| ChatGPT Sites MCP | `SOURCE_ONLY` for PR #81; its Colab-retirement and lifecycle changes are not deployed. | `DEPLOYED` pre-PR MCP observed 2026-12-01 04:53 UTC; it still exposed Colab tools. No newer hosted check was made. |
-| Google Colab route | `SOURCE_ONLY`: retired from new selection/execution; migration and read-only history compatibility remain. | Owner-scoped `experiment_list(provider=google_colab)` returned zero records. This does not enumerate Google-side sessions/runtimes; those remain `UNKNOWN`. |
+| ChatGPT Sites MCP | `SOURCE_ONLY` for PR #81; its Colab-retirement and lifecycle changes are not deployed. | On 2026-12-01 15:05 UTC, the connected ChatGPT tool catalog still exposed legacy Colab tools. Read-only capabilities returned `GOOGLE_COLAB_OAUTH_NOT_CONFIGURED` and explicitly made no Google API call. |
+| Google Colab route | `SOURCE_ONLY`: retired from new selection/execution; migration and read-only history compatibility remain. | Live MCP reports Colab `DISABLED` because OAuth is not configured; owner-scoped `experiment_list(provider=google_colab)` returned zero records. No Google API was called, so Google-side sessions/runtimes remain `UNKNOWN`. No credentials or Google settings were changed. |
 | Modal | `TESTED_OFFLINE` in candidate CI. | `LIVE_VERIFIED` historical CPU/GPU canaries (2026-11-15/22); pre-PR capability read showed CPU available and GPU admission disabled. Current account/run state is `UNKNOWN`. |
 | Kaggle | `TESTED_OFFLINE` in candidate CI; free-quota route remains fail-closed. | `LIVE_VERIFIED` historical T4 training (2026-11-22); pre-PR capability read showed the route enabled. Current quota and run state are `UNKNOWN`. |
 | Hugging Face Hub / ZeroGPU | `TESTED_OFFLINE` in candidate CI; Hub storage and ZeroGPU evaluation remain separate routes. | `LIVE_VERIFIED` historical private artifact round-trip and ZeroGPU evaluation (2026-11-22/23); pre-PR capability read showed the route enabled. Current artifact/Space state is `UNKNOWN`. |
@@ -38,15 +39,15 @@ The last recorded production acceptance is dated 2026-11-23 in [the release matr
 
 ## Verification
 
-- Current PR checks and review state are linked from [PR #81](https://github.com/Unjuno/gpu-control/pull/81) and [PR #72](https://github.com/Unjuno/gpu-control/pull/72); this snapshot does not copy their mutable results.
+- Current PR checks and review state are linked from [PR #81](https://github.com/Unjuno/gpu-control/pull/81) and [PR #72](https://github.com/Unjuno/gpu-control/pull/72); this snapshot does not copy their mutable results. The latest product-code commit's exact-head checks passed; the dated PR check evidence remains in the progress log.
 - Full Sites suite passes (306/306); Worker build, artifact validation, and graph check pass for the product source listed above. The architecture map owns the measured module/edge counts. Exact-head CI and review results remain on GitHub.
-- Read-only production Sites MCP checks found zero owner-visible Colab run records and the four training-run inconsistencies summarized above. They do not prove external Google or Modal resources are absent or cleaned up.
+- Read-only production Sites MCP checks found zero owner-visible Colab run records and no configured Colab OAuth; because the tool did not call Google, it does not prove Google-side runtimes are absent. The checks also found the four training-run inconsistencies summarized above and do not prove Modal resources were cleaned up.
 - A324 identity-header provenance and A326 cleanup/resource reconciliation for the four existing Modal runs remain open. Source tests and historical run records do not establish current hosting trust or live cleanup.
 
 ## Next release gates
 
 1. Resolve the stacked PR order and obtain required exact-head review/check evidence.
-2. Complete the independent security review and resolve or explicitly accept its findings.
+2. Complete the independent security review and resolve or explicitly accept its findings. The security scan setup inspector validated the exact local diff range, but scan launch still failed with `Review changes requires a non-bare Git worktree with a resolvable HEAD`; no scan report or broad review conclusion exists.
 3. Reconcile source with the deployed Sites/MCP version before publishing or claiming live behavior.
 4. Keep provider calls and paid execution disabled unless current policy, exact-plan authorization, and the separate activation gates permit them.
 

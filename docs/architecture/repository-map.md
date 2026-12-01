@@ -1,6 +1,6 @@
 # Repository architecture map
 
-**Snapshot:** 2026-12-01 (Asia/Tokyo)
+**Snapshot:** 2026-12-02 (Asia/Tokyo)
 **Source and release checkpoint:** changing head, CI, review, deployment, and
 provider acceptance are maintained in [Project status](../STATUS.md), which
 is authoritative for release state. This map describes module ownership and
@@ -20,7 +20,7 @@ behavior from them.
 Python core graph contains 53 implementation modules and 203 explicit runtime
 import edges; the Gateway graph contains 67 modules and 193 edges; and the
 Sites Worker graph at PR #72 base `eac60eaa` contains 110 modules and 409 edges.
-At PR #81 product-code source `eb48075b`, the Colab-retirement candidate has
+At PR #81 product-code source `4760471f`, the Colab-retirement candidate has
 103 reachable runtime modules and 379 static import edges, and is acyclic
 under the Worker graph guard. Relative to the PR #72 base, it removes 14
 Colab-specific runtime modules and adds seven runtime modules for historical

@@ -1,3 +1,31 @@
+# 2026-12-02 — A337: refresh Colab retirement and PR release evidence
+
+The connected production ChatGPT MCP still exposes the pre-PR Colab tool
+surface. Its read-only Colab capabilities call returned
+`GOOGLE_COLAB_OAUTH_NOT_CONFIGURED` and explicitly made no Google API request;
+the owner-scoped `experiment_list(provider=google_colab)` returned zero runs.
+Therefore the Sites-held Colab connection is disabled and no saved Colab run is
+visible, while Google-side runtime/session state remains unknown. No OAuth,
+Google, deployment, provider, budget, admission, or experiment state was
+changed. Updated `docs/STATUS.md` with this dated evidence and the latest exact-
+head check state. The current product-code revision is `4760471f`; `70190bb2`
+is a documentation-only PR head. All its GitHub checks passed, and
+`publish-image` was skipped. The exact-head checks were CI `46674041165`,
+Project bridge `46674040961`, provider/Gateway contracts `46674041179`, and
+RunPod canary image build `46674040778`. The Worker graph snapshot remains 103
+reachable modules and 379 static import edges because the product-code change
+touches only the RunPod Dockerfile; the architecture-map source checkpoint is
+updated to `4760471f`.
+
+The Codex Security setup inspector validated the local target and exact range
+`eac60eaa6bfbf0088a5a9392ece840a17afa8810` →
+`70190bb23ced5daa065bd45c26930ce294db8a7e`, but the scan launcher returned
+`Review changes requires a non-bare Git worktree with a resolvable HEAD` before
+issuing a scan ID. No canonical scan artifacts or security findings were
+created; the full diff review remains outstanding. The account advisory also
+reported Daybreak access not granted, which may prevent protected report
+display but does not itself prevent the scan. No replacement scan was started.
+
 # 2026-12-01 — A336: use the Azure Ubuntu mirror for the canary image
 
 The exact-head PR image build showed that HTTPS alone did not fix package
