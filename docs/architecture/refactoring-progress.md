@@ -11124,3 +11124,18 @@ passes. The Gateway source graph measures 71 modules and 207 explicit import
 edges (previous recorded baseline: 70 modules and 198 edges). No provider,
 credential, budget, admission, deployment, or experiment state changed. Exact-
 head CI has not yet been run for this batch.
+
+# 2026-12-02 — A365: give Gateway artifact IDs one lexical owner
+
+Added `gpu_gateway.artifact_identity` and migrated private artifact storage and
+`ArtifactMetadata` validation to its runtime predicate and anchored schema
+pattern. The prior grammar and bounds are preserved; run IDs, media types, and
+other identifiers remain separate. ADR 0204 records the boundary.
+
+Validation: the complete Gateway suite passes (643 passed, 26 skipped); focused
+artifact identity, storage, and contract tests pass (31); the full root Python
+suite passes (791 passed, one skipped, five subtests). The Gateway source graph
+measures 72 modules and 209 explicit import edges (previous batch: 71 modules
+and 207 edges). `git diff --check` passes. No stored artifact layout,
+migration, credential, provider, budget, admission, deployment, or experiment
+state changed. Exact-head CI is pending for this batch.

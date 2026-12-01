@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A365 — Give Gateway artifact IDs one lexical owner (complete, source):** use one artifact identity contract across private artifact storage and Pydantic artifact metadata. Preserve the existing accepted syntax, keep unrelated identifier domains separate, and guard both consumers. See ADR 0204 and the 2026-12-02 progress entry.
+
 - **A363 — Give Gateway authorization identifiers one lexical owner (complete, source):** centralize the exact bounded authorization-ID grammar used by paid-authorization persistence and RunPod account-lease admission, binding, finalization, and release. Make lease release apply the same validation as reservation, and guard the shared owner across consumers. Keep Sites one-use delegation IDs and other identifier domains separate. See ADR 0202 and the 2026-12-02 progress entry.
 
 - **A362 — Give cross-runtime namespace/name identifiers one grammar authority (complete, source):** define the shared broad identifier grammar once, generate Python core, Sites Worker, and Modal runtime matchers/schema pattern, and migrate same-semantics consumers. Keep stricter GitHub repository-name validation and path-component grammars separate. Generate the artifact-reference contract from the shared authority and add exact cross-runtime conformance. See ADR 0201 and the 2026-12-02 progress entry.
