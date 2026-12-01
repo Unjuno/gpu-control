@@ -6,7 +6,10 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `c9170fd9` (A298 publish terminal ZeroGPU results first observed during status polling; A297 ZeroGPU completion fixture and exact-head CI repair; A293 preserve typed ZeroGPU state error in submit journal; A292 preserve uncertain ZeroGPU receipt state; A291 owner-training cancellation eligibility; A290 owner-training reconciliation order; A289 owner-training budget readiness; A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
+  `7f6e4ad316f5dddf9005d062045101ca35c0119d` (A303 RunPod endpoint catalog
+  ownership; A302 cross-runtime MAP identity; A301 MAP corpus volume ownership;
+  A300 removal of an unused mixed Gateway env template; A299 Worker graph
+  refresh; A298 publish terminal ZeroGPU results first observed during status polling; A297 ZeroGPU completion fixture and exact-head CI repair; A293 preserve typed ZeroGPU state error in submit journal; A292 preserve uncertain ZeroGPU receipt state; A291 owner-training cancellation eligibility; A290 owner-training reconciliation order; A289 owner-training budget readiness; A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
   readiness; A3 adapter error-boundary
   classification; A282 retired-result terminal-state gate; A281 terminal-cleanup result/artifact gate; A280 Colab history
   artifact boundary; A279 cleanup-evidence
@@ -17,7 +20,8 @@
   stacked on PR #72's exact open head
   `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through
   base branch `codex/training-cleanup-reconcile`. Neither PR is merged or
-  deployed. PR #72 targets `codex/gpu-control-refactor-stack-07`.
+  deployed. PR #72 targets `codex/gpu-control-refactor-stack-07`. Current PR
+  head is docs-only commit `239c04e39ea4fd7e1c4d962d8d71fe3f57e55d5b`.
 - **A292 ZeroGPU uncertainty:** the Space now reports a missing in-memory run
   receipt as unknown rather than failed. The Modal adapter exposes the bounded
   `PROVIDER_STATE_UNAVAILABLE` error without persisting a terminal state or
@@ -64,6 +68,19 @@
   `46612785910`, provider/Gateway contracts `46612785909`, Project bridge
   `46612785943`). This remains source-only and does not recover a result lost
   before any adapter poll observes it.
+- **A299–A303 architecture/configuration batches:** A299 refreshes the Worker
+  graph (102 runtime modules, 372 static edges after subsequent batches); A300
+  removes an unconsumed mixed Gateway environment template; A302 defines MAP
+  Modal/Worker resource identities in one generated contract; A303 moves the
+  fixed RunPod endpoint into the generated provider catalog, removes the
+  duplicate Sites environment setting, and checks the catalog against
+  repository-state approval records. Sites tests pass (12 script, 296 Worker),
+  focused Modal tests pass (23), repository-state tests pass (five), and build
+  passes. Exact-head Actions for code commit
+  `7f6e4ad316f5dddf9005d062045101ca35c0119d` succeeded; the latest docs-only
+  head `239c04e39ea4fd7e1c4d962d8d71fe3f57e55d5b` also passed CI
+  `46620654277`, provider/Gateway contracts `46620654254`, and Project bridge
+  `46620654266`. No provider account state was accessed.
 - **Security review:** the scoped independent review covered the A296 receipt
   callback and its redirect/replay boundaries; both findings were fixed and
   follow-up found no additional issues. A separate broad Codex Security diff
