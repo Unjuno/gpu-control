@@ -1,3 +1,18 @@
+# 2026-12-01 — A308: inventory and guard Modal resource declarations
+
+The environment ownership guard did not cover Modal App or persistent-resource
+declaration locations. Added a source inventory for the Sites app, Provider
+Adapter Volumes/Dicts/Secrets, generated MAP identities, and the isolated GPU
+canary. Extended `test_configuration_ownership.py` to restrict App, persistent
+Volume declarations, Dict, and Secret declarations to those owner modules.
+Runtime Volume lookups remain consumers; the canary remains independent from
+the control-plane package and is checked against its registered route. This
+does not inspect hosted resources or secret values.
+
+Validation: Modal configuration-ownership tests pass (4); the exact Modal CI
+provider-state/dispatch selection passes (75). Exact-head GitHub Actions are
+pending for this commit.
+
 # 2026-12-01 — A307: route custom GitHub work through training tools
 
 The fixed-workload `experiment_prepare` schema retains repository and commit

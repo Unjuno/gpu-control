@@ -6,7 +6,7 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `697ed7bfa7b70cb1983579046b10f067ccd8b136` (A307 custom GitHub MCP routing;
+  pending A308 commit (A308 Modal resource ownership guard; A307 custom GitHub MCP routing;
   A306 included-quota provider ceilings; A305 paid
   provider budget ceilings
   in the catalog; A303 RunPod endpoint catalog ownership; A302 cross-runtime
@@ -73,7 +73,7 @@
   `46612785910`, provider/Gateway contracts `46612785909`, Project bridge
   `46612785943`). This remains source-only and does not recover a result lost
   before any adapter poll observes it.
-- **A299–A306 architecture/configuration batches:** A299 refreshes the Worker
+- **A299–A308 architecture/configuration batches:** A299 refreshes the Worker
   graph (102 runtime modules, 372 static edges after subsequent batches); A300
   removes an unconsumed mixed Gateway environment template; A302 defines MAP
   Modal/Worker resource identities in one generated contract; A303 moves the
@@ -96,6 +96,13 @@
   internal. The tool-contract test, full Sites suite (13 script, 297 Worker),
   D1 forward migration, build, and exact-head Actions passed. Source-only
   guidance change; the live ChatGPT client catalog remains pre-PR.
+- **A308 Modal resource ownership:** the configuration inventory now names the
+  source owners for the Sites, Provider Adapter, MAP, and isolated GPU canary
+  Apps/resources. An AST regression constrains Modal App, persistent Volume,
+  Dict, and Secret declaration sites while distinguishing runtime lookups.
+  Focused Modal ownership tests pass (4), as does the CI-selected adapter/MAP
+  test set (75). This source inventory does not establish hosted resource or
+  Secret state; exact-head Actions are pending.
 - **Security review:** the scoped independent review covered the A296 receipt
   callback and its redirect/replay boundaries; both findings were fixed and
   follow-up found no additional issues. A separate broad Codex Security diff

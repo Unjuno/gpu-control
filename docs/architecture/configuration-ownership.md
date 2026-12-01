@@ -72,6 +72,22 @@ literal key list. The owner test checks each projection against the exact
 reader inventory and confirms that the adapter function uses both owners.
 Modal Secret attachments remain a separate credential mechanism.
 
+## Modal application and persistent-resource declarations
+
+| Source identity or resource | Declaration / authority | Use and boundary |
+| --- | --- | --- |
+| `gpu-control-sites` app | `modal/app.py` (`APP_NAME`) | Fixed CPU inference endpoint and owner-run Sandbox lookup. No Modal Volume, Dict, or Secret declaration lives in this module. |
+| `gpu-control-provider-adapter` app | `custom_training_plan.py` owns `OWNER_TRAINING_PROVIDER_RESOURCE_ID`; `provider_adapter.py` derives its app name from that ID. | `provider_adapter.py` attaches `gpu-control-provider-adapter-data`, `gpu-control-owner-training-source`, and `gpu-control-owner-training-checkpoints` Volumes; `gpu-control-provider-adapter-nonces` and `gpu-control-provider-adapter-submissions` Dicts; and the `gpu-control-worker` / `gpu-control-provider-adapter-auth` Secrets. Secret values are not part of this inventory. |
+| MAP training app and Volumes | `contracts/map-training-identity.json`, generated for Worker and Modal | `map_training_app.py` binds `gpu-control-map-corpus` and `gpu-control-map-checkpoints` with `create_if_missing=False`; provider lookup code consumes generated identity. Resource provisioning and hosted contents are external state. |
+| `gpu-control-modal-gpu-canary` app / `run_canary` | Isolated deployment declarations in `gpu_canary.py`; the fixed `provider_resource_id` is in the workload registry. | `test_modal_gpu_backend.py` asserts source equality with the control-plane route. The local app declaration is intentional: ADR 0063 keeps the canary image independent from control-plane modules. It has no attached Secret or persistent Volume. |
+
+`test_configuration_ownership.py` scans Modal runtime ASTs and constrains
+`modal.App`, persistent `Volume.from_name(create_if_missing=...)`, `Dict`, and
+`Secret` declaration sites to these owner modules. Runtime `from_name` lookups
+without a creation policy remain consumers, not declarations. This protects
+source ownership only; it does not query Modal, prove resources exist, or
+establish which Secret values are attached in the hosted account.
+
 ## Canonical policies and packaged resources
 
 The normative GPU resource limits live in `policies/gpu-policy.yaml`; the
@@ -265,9 +281,12 @@ decision is historical and superseded by
   signed-envelope/replay validation belong to `provider_adapter_auth.py`;
   the owner-selected wheel-download subprocess now receives a fixed exact
   environment. MAP Modal resource names are now owned by
-  `map_training_configuration.py`. Remaining work covers dynamic allowlist
-  projections, other Modal Secret/Volume/Dict declarations, and deployment
-  ownership without inferring hosted credential state.
+  `map_training_configuration.py`. App, Volume, Dict, and Secret declaration
+  sites are now inventoried and guarded by `test_configuration_ownership.py`;
+  the isolated canary remains a separately tested boundary. Remaining work
+  covers dynamic allowlist projections, CI-only variables, deployment
+  ownership, and hosted resource verification without inferring credential
+  state.
 - **Legacy Gateway:** `Settings.from_env()` in `gateway/gpu_gateway/config.py`
   is the single parser for its deployment settings. The workload source is
   owned by `WorkloadRegistrySource`/`workload_registry_source()` in the same

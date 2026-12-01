@@ -7,6 +7,16 @@ from map_training_configuration import map_training_adapter_environment
 
 
 MODAL_ROOT = Path(__file__).parent
+RESOURCE_DECLARATION_OWNERS = {
+    "modal.App": {
+        "app.py", "gpu_canary.py", "map_training_app.py", "provider_adapter.py",
+    },
+    "modal.Volume.from_name": {
+        "map_training_app.py", "provider_adapter.py",
+    },
+    "modal.Dict.from_name": {"provider_adapter.py"},
+    "modal.Secret.from_name": {"provider_adapter.py"},
+}
 SETTING_OWNERS = {
     # Build-baked identity and deployment-owned MAP profile.
     "MAP_IMAGE_SOURCE_SHA": "map_training_configuration.py",
@@ -238,6 +248,34 @@ def test_all_statically_named_environment_reads_have_declared_owners():
         for setting, readers in SETTING_OWNERS.items()
     }
     assert observed == expected
+
+
+def _dotted_name(node):
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        parent = _dotted_name(node.value)
+        return f"{parent}.{node.attr}" if parent else None
+    return None
+
+
+def test_modal_app_and_persistent_resource_declarations_stay_in_owned_modules():
+    observed = {constructor: set() for constructor in RESOURCE_DECLARATION_OWNERS}
+    for path in MODAL_ROOT.rglob("*.py"):
+        if path.name.startswith("test_"):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            constructor = _dotted_name(node.func)
+            if constructor == "modal.Volume.from_name" and not any(
+                keyword.arg == "create_if_missing" for keyword in node.keywords
+            ):
+                continue
+            if constructor in observed:
+                observed[constructor].add(path.relative_to(MODAL_ROOT).as_posix())
+    assert observed == RESOURCE_DECLARATION_OWNERS
 
 
 def test_adapter_environment_projection_uses_domain_profile_owners():
