@@ -194,9 +194,10 @@ specific limit and the smallest action needed to change it.
   idempotent, observable, cancellable, and verifiably cleaned up.
 - The agent distinguishes queued, running, succeeded, failed, and cleanup
   states, and never reports a CPU result as a GPU result.
-- Modal and Colab appear only for task types their current adapters actually
-  support; RunPod, Kaggle, and Hugging Face remain limited to their fixed
-  workloads. No paid fallback occurs for a free-only request.
+- Modal is the only current owner-selected repository execution route. Colab
+  is retired and must never appear as an execution candidate. RunPod, Kaggle,
+  and Hugging Face remain limited to their fixed workloads. No paid fallback
+  occurs for a free-only request.
 - ChatGPT and Work can use the deployed tools without relying on local Codex
   filesystem access or a browser page for each ordinary run.
 

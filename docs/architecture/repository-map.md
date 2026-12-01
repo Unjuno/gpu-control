@@ -91,7 +91,7 @@ and the A147 measurement in [`refactoring-progress.md`](refactoring-progress.md)
 The A44 architecture guard and package builder share one check requiring every
 runtime module to be reachable from `worker/index.js`; the current inventory
 contains no orphaned modules. A synthetic graph fixture protects this
-packaging contract. The guard also owns all 57 statically named Sites Worker
+packaging contract. The guard also owns all statically named Sites Worker
 settings and rejects unowned or duplicate reads across dot, optional-chain,
 bracket and direct-destructuring syntax. The two computed account-evidence
 bindings have one allowlisted reader; D1/R2 resource bindings are classified

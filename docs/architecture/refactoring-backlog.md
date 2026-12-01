@@ -52,6 +52,10 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A260 — Align owner-selected architecture criteria with Colab retirement (completed):**
+  remove retired Colab from the current owner-selected acceptance criteria and
+  keep historic implementation references explicitly historical. Remove the
+  stale fixed Worker-setting count from the architecture map.
 - **A259 — Make retired Colab configuration ownership explicit (completed):**
   remove obsolete Google Colab settings from the active ownership inventory,
   mark the historical token-encryption ADR superseded, and guard active Worker

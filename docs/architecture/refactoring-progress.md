@@ -1,3 +1,15 @@
+# 2026-12-01 — A260: align architecture maps with retired Colab route
+
+Updated the owner-selected experiment acceptance criteria to name Modal as the
+only owner-selected execution route and explicitly exclude Colab. Removed the
+stale fixed Worker-setting count from the repository architecture map; the
+configuration inventory remains the authority for ownership and scope.
+
+Validation: stale active-criteria wording is absent; Sites suite 264 passed;
+Worker graph is acyclic across 97 runtime modules; D1 forward migration,
+build, artifact validation, and `git diff --check` pass. No runtime behavior
+changed.
+
 # 2026-12-01 — A259: retire Colab settings from active ownership
 
 Removed the retired Google Colab OAuth/admission variables from the active
