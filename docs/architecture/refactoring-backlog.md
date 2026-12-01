@@ -55,9 +55,10 @@ acceptance.
 - **A276 — Atomically release unused training reservations after definite rejection (complete):**
   when Modal rejects the one-time submit before allocation because admission is
   disabled or authorization expired, atomically persist the rejection and
-  release only the matching run's unused reservation. A stale rejection cannot
-  overwrite persisted provider observations/results or release their budget.
-  Uncertain dispatch keeps its reservation. See ADR 0145.
+  release only the matching run's unused reservation. Status/list mark cleanup
+  as not required, while a stale rejection cannot overwrite persisted provider
+  observations/results or release their budget. Uncertain dispatch keeps its
+  reservation. See ADR 0145.
 
 - **A275 — Align ZeroGPU cancellation metadata with its adapter contract (complete):**
   mark the approved Hugging Face Space route as cancellable through its

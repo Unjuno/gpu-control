@@ -9,10 +9,11 @@ source reservation release now run in one D1 batch. This transition is
 conditional on the absence of a provider observation, result, or confirmed
 cleanup; a stale rejection returns the persisted run projection without
 overwriting newer provider evidence. Uncertain dispatch continues to retain
-its reservation.
+its reservation. The common status/list projection reports cleanup as
+`not_required` for this definite no-allocation outcome.
 
 Validation: focused dispatch-claim and owner-training integration suites pass
-(15 tests); full Sites suite passes (277 tests); Worker graph remains acyclic
+(16 tests); full Sites suite passes (277 tests); Worker graph remains acyclic
 across 98 modules; `git diff --check` passes. Exact-head CI is pending. No
 provider call, credential, budget policy, admission setting, migration,
 deployment, or live run changed. See ADR 0145.

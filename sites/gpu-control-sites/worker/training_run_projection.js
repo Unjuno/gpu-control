@@ -17,7 +17,8 @@ export function projectTrainingRun(row, now) {
       : row.dispatch_rejection ? "blocked"
       : row.dispatch_claimed_at !== null && row.dispatch_claimed_at !== undefined ? "dispatching"
       : row.expires_at <= now ? "expired" : "prepared");
-  const cleanupState = row.dispatch_claimed_at === null || row.dispatch_claimed_at === undefined ? "not_required"
+  const cleanupState = row.dispatch_claimed_at === null || row.dispatch_claimed_at === undefined ||
+      row.dispatch_rejection && !observation && !providerResult ? "not_required"
     : cleanupConfirmed ? "confirmed"
     : observation?.cleanup_state || "unknown";
 

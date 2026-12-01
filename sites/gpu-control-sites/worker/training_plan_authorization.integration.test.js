@@ -354,7 +354,11 @@ test("MAP training plans preserve owner, budget, authorization, and cleanup inva
     const rejectedStatus = await call("test-owner", "training_status", { run_id: rejectedArgs.run_id });
     assert.equal(rejectedStatus.machine_state.state, "blocked");
     assert.equal(rejectedStatus.machine_state.reason, "TRAINING_ADMISSION_DISABLED");
+    assert.equal(rejectedStatus.machine_state.cleanup_state, "not_required");
     assert.deepEqual(rejectedStatus.next_allowed_actions, []);
+    const rejectedList = await call("test-owner", "training_list", {});
+    assert.equal(rejectedList.machine_state.runs.find((run) => run.run_id === rejectedArgs.run_id).cleanup_state,
+      "not_required");
     assert.equal((await call("other-owner", "training_status",
       { run_id: submission.run_id })).error, "SITE_USER_NOT_AUTHORIZED");
     assert.equal((await call("other-owner", "training_checkpoint",

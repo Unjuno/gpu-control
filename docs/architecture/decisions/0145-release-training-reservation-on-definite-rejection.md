@@ -27,7 +27,9 @@ both writes to owner, run ID, plan fingerprint, source, and exact bounded
 reason. Only an unobserved run with no persisted result and no confirmed
 cleanup can transition through this operation. If a provider observation or
 result already exists, leave the record and reservation untouched and return
-the current owner-bound state projection.
+the current owner-bound state projection. The shared state projection labels
+cleanup `not_required` for these persisted pre-allocation rejections, rather
+than `unknown` merely because the dispatch authorization had been consumed.
 
 Keep the dispatch claim and consumed authorization. The rejected exact plan
 cannot be resubmitted; a new authorized plan is required. Uncertain adapter
@@ -40,6 +42,8 @@ resource may exist.
   reservation ceiling.
 - A crash cannot persist the rejection without releasing its unused
   reservation, or release the reservation without persisting the rejection.
+- List and status both report that provider cleanup is not required for a
+  confirmed pre-allocation rejection.
 - Stale rejection responses cannot overwrite an observed run or free a
   reservation after provider work has become visible.
 - This does not change provider execution, account state, deployment, or the
