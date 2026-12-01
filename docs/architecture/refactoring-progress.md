@@ -1,3 +1,24 @@
+# 2026-12-01 — Refresh production evidence for Colab retirement and training state
+
+Read the connected ChatGPT GPU Control tool registry, `experiment_capabilities`,
+`experiment_list`, and `training_list` at 2026-12-01 04:53 UTC. The deployed
+registry still exposes four Colab connection/capability tools and old Colab
+references in capability, prepare, reconcile, and list contracts. The live
+capability response reports Colab disabled, but the MCP surface is stale. The
+first 50 experiment rows include another page. Four persisted owner-selected
+training dispatches remain `dispatching` with cleanup `unknown`; no status call
+was made because it can delegate provider reconciliation, so provider state
+and actual resource cleanup remain unknown. The same capabilities response
+reports ready Modal budget values while its owner-training subsection says
+`budget_policy.state=unavailable`; GitHub App and owner runtime profile are
+not configured. Modal GPU admission remains disabled. The capabilities tool
+may call a billable Modal control function; actual charges were not inspected.
+
+No run, provider resource, credential, budget, admission, migration, or
+deployment was changed. This is a live-state evidence refresh, not proof that
+the candidate has been deployed or that historical resources are absent. See
+the current snapshot in `docs/STATUS.md`.
+
 # 2026-12-01 — A281: gate result and artifact visibility on terminal cleanup
 
 **Finding:** a provider may return a result-shaped payload while its run is

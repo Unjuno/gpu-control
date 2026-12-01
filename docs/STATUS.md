@@ -16,44 +16,36 @@
   `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through
   base branch `codex/training-cleanup-reconcile`. Neither PR is merged or
   deployed. PR #72 targets `codex/gpu-control-refactor-stack-07`.
-- **Live Colab state (read-only refresh 2026-12-01 04:06 UTC):** the connected
-  GPU Control MCP reports Colab as unconfigured/disabled, and an exact
-  `experiment_list(provider=google_colab)` returned zero Colab runs. However,
-  the live MCP tool catalogue still exposes the four
-  `colab_*` capability/connection operations; `experiment_capabilities` and
-  `experiment_prepare` descriptions still mention Colab, and the
-  `experiment_list` provider enum still accepts `google_colab`. Admission is
-  closed, but the deployed tool contract has stale Colab affordances. Google
-  OAuth is not configured, so Google account sessions and provider runtimes
-  could not be inspected; those external resources remain **UNKNOWN**, not
-  confirmed absent. No credentials or external resources were revoked or
-  deleted.
-- **Live training state:** the last recorded owner-scoped `training_list`
-  returned four MAP-44M dispatch records, each still `dispatching` with cleanup
-  `unknown`. Earlier individual status reads reported two provider successes
-  and two failures, also with cleanup `unknown`. This list/status disagreement
-  remains a production inconsistency. The current audit did not call
-  `training_status` again because it can delegate a provider reconciliation;
-  no run was restarted, cancelled, or otherwise modified. Cleanup remains
-  **UNKNOWN** until the provider proves release.
-- **Live capability consistency (read-only refresh 2026-12-01 04:06 UTC):**
-  `experiment_capabilities` reports Modal CPU enabled, configured and paid;
-  no provider health check was run. Kaggle and Hugging Face show enabled free
-  included-quota routes, but their remaining quota is not reported. RunPod is
-  enabled and paid; its `$1.00` per-run Sites reservation is not a provider
-  billing cap. Modal GPU is disabled with
-  `MODAL_GPU_WORKLOAD_ADMISSION_DISABLED`, while the budget projection reports
-  a `$30.00` monthly / `$1.00` per-run Modal policy and a true budget-level GPU
-  admission flag. The owner-selected lane reports `GITHUB_APP_NOT_CONFIGURED`,
-  no linked GitHub app, and no matching Site execution profile, so it cannot
-  prepare a repository run. Its
-  nested `budget_policy.state=unavailable` conflicts with the same response's
-  `provider_budget_policy_ready=true` and top-level ready budget projection;
-  the source candidate normalizes that policy-state reporting.
-- **Latest experiment list (read-only refresh 2026-12-01 04:06 UTC):** the
-  first 50 rows have another page; aggregate states are 8 succeeded, 21 failed,
-  12 cancelled, and 9 expired. Thirteen rows have cleanup `unknown`. No run
-  status/result/artifact or provider resource was queried in this refresh.
+- **Live Colab state (read-only refresh 2026-12-01 04:53 UTC):** the connected
+  ChatGPT GPU Control tool registry still exposes four Colab connection and
+  capability tools. Its capability, prepare, reconcile and list contracts
+  still mention or accept `google_colab`. The live capability response reports
+  Colab disabled and unconfigured, but this does not remove the stale tools
+  from the ChatGPT client. Google OAuth is not configured, so Google account
+  sessions and provider runtimes remain **UNKNOWN**. No credentials or
+  external resources were revoked or deleted.
+- **Live training state (read-only refresh 2026-12-01 04:53 UTC):**
+  `training_list` returned four owner-selected MAP-44M dispatch records, all
+  still persisted as `dispatching` with cleanup `unknown`. The list is saved
+  control-plane state, not fresh provider evidence. No `training_status` call
+  was made because it can delegate provider reconciliation; no run was
+  restarted, cancelled, or otherwise modified. The actual provider terminal
+  states and resource cleanup remain **UNKNOWN**.
+- **Live capability consistency (read-only refresh 2026-12-01 04:53 UTC):**
+  Modal CPU, Kaggle, Hugging Face and RunPod are reported enabled; Modal GPU is
+  disabled with `MODAL_GPU_WORKLOAD_ADMISSION_DISABLED`. The Modal budget
+  projection is `$30.00` monthly / `$1.00` per run, while the owner-selected
+  training subsection reports `provider_budget_policy_ready=true` and
+  `budget_policy.state=unavailable` in the same response. GitHub App access and
+  the owner training runtime profile are not configured, so owner-selected
+  preparation is blocked. Free-provider quota remaining was not reported.
+  The capability tool may call the Modal adapter control function; its
+  description warns that a separate charge may apply, and the actual charge
+  was not inspected. No health probe or experiment was run.
+- **Latest experiment list (read-only refresh 2026-12-01 04:53 UTC):** the
+  first 50 records were returned and another page is available. This call
+  showed historical run rows only; no status, result, artifact, provider
+  resource, or cleanup receipt was queried.
 - **Candidate changes:** new Colab prepare/submit/capability/reconcile and
   OAuth routes are removed from the active product path. Stale Colab calls
   return `PROVIDER_RETIRED`; historical run and R2 artifact reads remain
