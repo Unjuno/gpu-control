@@ -182,12 +182,11 @@ ambient GitHub, AWS, and database credentials.
 
 `gateway/tests/test_configuration_ownership.py` records the exact checked-in
 `gateway/deploy/*.env.example` file set and the variable names shown by each
-template. The contract includes the intentionally empty deprecated
-`worker.env.example`; it prevents deployment examples from silently losing or
-gaining settings. Every listed name must belong to the Gateway Settings
-factory, workload registry, local CPU policy, artifact-capacity utility, or
-the Modal SDK credential reader. Every Gateway Settings, registry, local CPU
-policy, artifact-capacity, and Modal SDK environment name must also appear in a
+template, preventing examples from silently losing or gaining settings. Every
+listed name must belong to the Gateway Settings factory, workload registry,
+local CPU policy, artifact-capacity utility, or the Modal SDK credential
+reader. Every Gateway Settings, registry, local CPU policy, artifact-capacity,
+and Modal SDK environment name must also appear in a
 template or an explicit exclusion. Exclusions cover the
 legacy `DATABASE_URL` fallback (deployments use `GATEWAY_DATABASE_URL`), the
 legacy singular `GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_ID` (deployments use the

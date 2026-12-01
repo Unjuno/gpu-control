@@ -1,6 +1,6 @@
 # ADR 0191: Inventory Gateway deployment environment templates
 
-- **Status:** accepted
+- **Status:** superseded by ADR 0192
 - **Date:** 2026-12-02
 - **Scope:** checked-in `gateway/deploy/*.env.example` source files
 
@@ -26,13 +26,12 @@ file path), and paid/credit authorization settings deliberately rejected as
 unintegrated. `GATEWAY_RUNPOD_FACTORY` lives in a separate worker-provider
 template loaded only by the worker and recovery supervisor; it selects an
 executable adapter import path and must not reach the API or migration units.
-The deprecated empty `worker.env.example` remains explicitly represented until
-its deployment contract is resolved.
 
 The parser rejects malformed or duplicate assignment names. For credential
-identifiers and secret-bearing settings, it permits only empty values and documented
-placeholders; assertion messages identify the file and setting but never echo
-the value. The test does not query hosting platforms or provider accounts.
+identifiers and secret-bearing settings, it permits only empty values and
+documented placeholders; assertion messages identify the file and setting but
+never echo the value. The test does not query hosting platforms or provider
+accounts.
 
 ## Consequences
 

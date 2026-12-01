@@ -1,3 +1,16 @@
+# 2026-12-02 — A352: remove the deprecated empty worker environment template
+
+Removed `gateway/deploy/worker.env.example`, which contained only a
+deprecation notice, had no current systemd consumer, and was absent from
+current setup/operations instructions. The exact template file-set contract
+now rejects its reintroduction. Historical upgrade notes remain as records;
+this does not retire the Legacy Gateway service or claim external operators do
+not exist. ADR 0191's temporary inventory inclusion is superseded by ADR 0192.
+
+Validation: Gateway configuration-ownership and deployment-unit tests pass.
+No installed environment file, hosted setting, credential, provider, budget,
+admission, deployment, service, or experiment state was changed.
+
 # 2026-12-02 — A351: inventory Gateway deployment environment templates
 
 Added a bidirectional source contract for the checked-in Gateway deployment
