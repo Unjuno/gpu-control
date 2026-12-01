@@ -390,10 +390,10 @@ These are investigation targets, not automatic deletion instructions.
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
 5. **Current size and cohesion hotspots (line counts measured at product-code
-   source `5b56e8e6`, 2026-12-02):** Sites `worker/index.js` (161) is the HTTP
+   source `b831ecdc`, 2026-12-02):** Sites `worker/index.js` (161) is the HTTP
    composition root; `mcp_tool_dispatch.js` (31) routes tools, and the extracted
    `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
-   Contract-heavy Worker modules include `mcp_tool_contract.js` (254),
+   Contract-heavy Worker modules include `mcp_tool_contract.js` (255),
    `delegated_experiment_lifecycle.js` (264), and `runpod_lifecycle.js` (374).
    `google_colab_lifecycle.js` is absent after Colab retirement; retired history
    readers remain separate. Worker integration suites stay organized by use
@@ -402,9 +402,9 @@ These are investigation targets, not automatic deletion instructions.
    (220), and registration (39). These sizes are navigation evidence, not
    extraction thresholds.
 
-   Current substantial Python modules include Gateway `service.py` (531),
-   `provider_account_lease_store.py` (683), `experiment_api.py` (392),
-   `config.py` (421), `worker.py` (290), and `store.py` (233); artifact
+   Current substantial Python modules include Gateway `service.py` (546),
+   `provider_account_lease_store.py` (681), `experiment_api.py` (393),
+   `config.py` (422), `worker.py` (285), and `store.py` (233); artifact
    capacity parsing and read-only filesystem measurements now have focused
    owners in `artifact_capacity_config.py` (29) and `artifact_filesystem.py`
    (25). Reusable core
@@ -415,9 +415,10 @@ These are investigation targets, not automatic deletion instructions.
 
    Gateway experiment API tests currently comprise eight focused files
    (344/41/116/285/199/92/351/184 lines) plus the 119-line shared helper.
-   PostgreSQL lifecycle, migration, and OAuth coverage is divided among six
-   files (314/136/281/200/109/294 lines). The test modules are grouped by
-   contracts; these counts should not
+   PostgreSQL contracts are grouped in coordination (281 lines), migrations
+   (200), OAuth rotation (294), runtime roles (388), runtime Store paths (240),
+   and read-only schema (48) suites. The test modules are grouped by contracts;
+   these counts should not
    be read as a reason to move tests or split production modules.
 6. **Documentation state drift:** `chatgpt-selected-repository-experiments.md`
    and `sites/README.md` have previously described source inspection as the end

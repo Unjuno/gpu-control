@@ -11357,7 +11357,9 @@ run/lease context through the existing RunPod lifecycle owner; the store still
 owns the atomic lease/run transaction, slot release, and compare-and-set checks.
 Expanded the architecture test to scan all Gateway runtime modules for direct
 calls to lease-store operations and to require the coordinator's corresponding
-store calls. ADR 0215 records the boundary.
+store calls. Refreshed the repository-map size measurements against product
+source `b831ecdc`; the Gateway graph remains acyclic and unchanged. ADR 0215
+records the boundary.
 
 Validation: full Gateway suite passes (679 passed, 26 skipped) with the CI
 provider-runtime `PYTHONPATH`; focused package-boundary and provider-account
