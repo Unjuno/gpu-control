@@ -91,10 +91,14 @@
   historical production delegation failures.
   A275 aligns the HF Space's advertised cancel-plus-status lifecycle with its
   revision-pinned adapter endpoints; Kaggle remains explicitly status-only.
-  The Codex
-  Security diff-scan launcher rejected the
-  local worktree with `Review changes requires a non-bare Git worktree with a
-  resolvable HEAD`; a full independent security scan is not claimed. No
+  The Codex Security diff-scan launcher rejected the exact range with
+  `Review changes requires a non-bare Git worktree with a resolvable HEAD`.
+  An independent read-only review of the exact PR #81 diff found no concrete
+  security findings in its examined scope; this is not a whole-product security
+  certification. A managed Standard scan is active on an unversioned snapshot
+  of candidate HEAD `305b1620060d68d244d989e82c9d3ace8c7fd2db`, but it is broader
+  than the PR diff and has not produced a completed report. Daybreak access is
+  not granted, so protected scan output may not be displayable. No
   provider execution, secret change, D1 migration application, deploy, or
   production configuration change was performed.
 - **Previous code-head verification:** code commit
