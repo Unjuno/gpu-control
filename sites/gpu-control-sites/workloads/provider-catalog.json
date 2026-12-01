@@ -42,7 +42,8 @@
       "adapter_hosted": false,
       "gpu_count": 1,
       "api_version": "v2",
-      "execution_interface": "registered_workload_only"
+      "execution_interface": "registered_workload_only",
+      "endpoint_id": "wwlos460xbfw5q"
     },
     "kaggle": {
       "provider": "kaggle",

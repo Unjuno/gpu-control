@@ -62,7 +62,7 @@ test("registered RunPod workload ID resolves its fixed plan without allocating a
   Object.assign(env, {
     RUNPOD_API_KEY: "safe-runpod-key-with-enough-bytes",
     RUNPOD_WORKLOAD_IMAGE: `ghcr.io/unjuno/gpu-control-runpod-canary@sha256:${"a".repeat(64)}`,
-    RUNPOD_GPU_ID: "NVIDIA RTX 2000 Ada Generation", RUNPOD_SERVERLESS_ENDPOINT_ID: "endpoint_test_123",
+    RUNPOD_GPU_ID: "NVIDIA RTX 2000 Ada Generation",
     RUNPOD_SERVERLESS_HOURLY_PRICE_USD: "0.580000", RUNPOD_SERVERLESS_GPU_POOL_ID: "ADA_16",
     RUNPOD_WORKLOAD_SOURCE_SHA: sourceSha, RUNPOD_WORKLOAD_ADMISSION_ENABLED: "true",
     RUNPOD_LIVE_COMPLETION_TRANSPORT_VERIFIED: "true",
@@ -156,7 +156,6 @@ test("Runpod prepare fails closed before provider access when completion transpo
     RUNPOD_API_KEY: "safe-runpod-key-with-enough-bytes",
     RUNPOD_WORKLOAD_IMAGE: `ghcr.io/unjuno/gpu-control-runpod-canary@sha256:${"a".repeat(64)}`,
     RUNPOD_GPU_ID: "NVIDIA RTX 2000 Ada Generation",
-    RUNPOD_SERVERLESS_ENDPOINT_ID: "endpoint_test_123",
     RUNPOD_SERVERLESS_HOURLY_PRICE_USD: "0.580000",
     RUNPOD_SERVERLESS_GPU_POOL_ID: "ADA_16",
     RUNPOD_WORKLOAD_SOURCE_SHA: sourceSha,

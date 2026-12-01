@@ -231,7 +231,6 @@ provider adapter from `gpu-control-worker`:
 
 - `RUNPOD_WORKLOAD_IMAGE`
 - `RUNPOD_WORKLOAD_SOURCE_SHA`
-- `RUNPOD_SERVERLESS_ENDPOINT_ID`
 - `RUNPOD_SERVERLESS_GPU_POOL_ID`
 - `RUNPOD_SERVERLESS_HOURLY_PRICE_USD` (fail-closed maximum hourly price,
   never treated as current provider price evidence; use a fixed six-decimal

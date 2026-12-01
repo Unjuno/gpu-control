@@ -55,6 +55,8 @@ for (const [routeId, route] of Object.entries(providerCatalog.routes)) {
   assert.ok(providerCatalog.providers[route.provider], `${routeId}: unknown provider ${route.provider}`);
   assert.equal(typeof route.requires_gpu, "boolean");
   assert.equal(typeof route.adapter_hosted, "boolean");
+  if (routeId === "runpod_gpu") assert.match(route.endpoint_id, /^[A-Za-z0-9_-]{4,128}$/,
+    "RunPod route must pin one valid Serverless endpoint ID");
 }
 for (const workload of Object.values(workloads)) {
   const route = providerCatalog.routes[workload.provider];

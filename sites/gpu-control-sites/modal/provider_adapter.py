@@ -19,6 +19,7 @@ import modal
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from canonical_json import canonical_json_bytes
+from provider_catalog import PROVIDER_ROUTES
 from custom_training_plan import (
     OWNER_TRAINING_PROVIDER_RESOURCE_ID, owner_training_adapter_environment,
 )
@@ -40,7 +41,7 @@ ADAPTER_ENVIRONMENT = {
     **map_training_adapter_environment(os.environ),
     **owner_training_adapter_environment(os.environ),
 }
-RUNPOD_ENDPOINT_ID = "wwlos460xbfw5q"
+RUNPOD_ENDPOINT_ID = PROVIDER_ROUTES["runpod_gpu"]["endpoint_id"]
 
 REPOSITORY_ROOT = next(
     (parent for parent in Path(__file__).resolve().parents if (parent / "sites" / "gpu-control-sites" / "modal").is_dir()),

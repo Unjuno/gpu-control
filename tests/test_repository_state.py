@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import yaml
@@ -9,6 +10,7 @@ PAID = ROOT / "policies" / "paid-execution-policy.yaml"
 RUNPOD = ROOT / "policies" / "runpod-v2-policy.yaml"
 AGENT = ROOT / "policies" / "agent-policy.yaml"
 CONTAINER = ROOT / "policies" / "container-verification-policy.yaml"
+PROVIDER_CATALOG = ROOT / "sites" / "gpu-control-sites" / "workloads" / "provider-catalog.json"
 WORKFLOWS = ROOT / ".github" / "workflows"
 
 
@@ -16,6 +18,14 @@ def load(path: Path) -> dict:
     value = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert isinstance(value, dict)
     return value
+
+
+def test_runpod_endpoint_matches_the_runtime_provider_catalog() -> None:
+    state = load(STATE)
+    catalog = json.loads(PROVIDER_CATALOG.read_text(encoding="utf-8"))
+    endpoint_id = catalog["routes"]["runpod_gpu"]["endpoint_id"]
+    assert state["runpod_credential_provisioning_exception"]["fixed_resource"]["endpoint_id"] == endpoint_id
+    assert state["runpod_serverless_canary_exception"]["fixed_resource"]["endpoint_id"] == endpoint_id
 
 
 def test_repository_is_explicitly_parked_with_active_workload_recorded() -> None:

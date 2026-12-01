@@ -21,7 +21,7 @@ Python core graph contains 53 implementation modules and 203 explicit runtime
 import edges; the Gateway graph contains 67 modules and 193 edges; and the
 Sites Worker graph at PR #72 base `eac60eaa` contains 110 modules and 409 edges.
 At PR #81 product-code source `c9170fd9`, the Colab-retirement candidate has
-102 reachable runtime modules and 371 static import edges, and is acyclic
+102 reachable runtime modules and 372 static import edges, and is acyclic
 under the Worker graph guard. Relative to the PR #72 base, it removes 14
 Colab-specific runtime modules and adds six runtime modules for historical
 Colab reads, the training-state projection, retired-provider compatibility,

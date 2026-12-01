@@ -1,3 +1,22 @@
+# 2026-12-01 — A303: make the RunPod endpoint catalog-owned
+
+The RunPod endpoint ID was embedded in the Modal adapter and separately
+configured as a Sites environment variable. A mismatch made the route unusable
+only when provider endpoint evidence was checked. Added the fixed endpoint ID
+to `workloads/provider-catalog.json`, the existing cross-runtime provider
+registry source, and switched Worker configuration plus Modal relay paths to
+the generated route value. Removed the redundant Sites binding, its ownership
+entry, test fixtures, and setup documentation. The repository-state policy
+still records the endpoint as an independent approval/resource fact; a test
+now rejects drift between that policy and the runtime catalog. No RunPod API,
+credential, endpoint, budget, or execution state was accessed or changed.
+
+Validation: Sites `npm test` passes (12 script tests, 296 Worker tests); 23
+Modal relay, packaging, and configuration-ownership tests pass; five repository
+state tests pass; `npm run build` and `git diff --check` pass. Worker graph:
+102 reachable modules, 372 edges, acyclic. Exact-head CI has not yet run for
+this batch.
+
 # 2026-12-01 — A302: make MAP execution identity cross-runtime canonical
 
 The Worker plan still hardcoded `gpu-control-map-training/train_map` while

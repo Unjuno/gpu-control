@@ -296,6 +296,13 @@ def test_runpod_relay_uses_signed_tool_path_and_one_use_claim() -> None:
     assert 'operation == "receipt"' in source
 
 
+def test_runpod_adapter_uses_the_generated_provider_catalog_endpoint() -> None:
+    source = ADAPTER.read_text(encoding="utf-8")
+    assert "from provider_catalog import PROVIDER_ROUTES" in source
+    assert 'RUNPOD_ENDPOINT_ID = PROVIDER_ROUTES["runpod_gpu"]["endpoint_id"]' in source
+    assert 'RUNPOD_ENDPOINT_ID = "wwlos460xbfw5q"' not in source
+
+
 def test_custom_training_adapter_forwards_bounded_artifact_chunk_arguments() -> None:
     source = ADAPTER.read_text(encoding="utf-8")
     assert "from custom_training_tool_args import lifecycle_arguments" in source
