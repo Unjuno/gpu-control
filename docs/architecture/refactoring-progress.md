@@ -13,6 +13,21 @@ or change any permission. PR #81 remains Draft and unmerged.
 Validation: source findings were checked against current workflow-security
 tests and the protected branch API response. No GitHub setting was changed.
 
+# 2026-12-01 — A319: synchronize the current release snapshot
+
+The opening status still identified A310 as the latest product-code revision
+and described A305 as the branch head, despite later source changes and a
+current PR head at A318. Refreshed the concise release snapshot from the live
+PR #81/#72 refs and exact-head Actions results. It now separates product-code
+revision `355ea5b6` from documentation-only PR head `e02e7332`, records the
+current required checks and GitHub protection facts, and keeps deployed MCP
+behavior labeled pre-PR. Historical detailed batch records remain unchanged.
+
+Validation: compared the snapshot against read-only GitHub PR and Actions API
+responses, checked that the recorded source commit is the latest code-changing
+commit, and ran `git diff --check`. No platform, repository setting, provider,
+or deployment state was changed.
+
 # 2026-12-01 — A317: guard Modal Secret attachment scope
 
 Extended the Modal resource ownership AST contract beyond Secret declaration

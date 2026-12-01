@@ -5,28 +5,23 @@
 ### Colab retirement and owner-training lifecycle candidate — 2026-12-01
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
-  `codex/colab-retirement-four-provider`; latest product-code revision is
-  `885eeac94fa483a755607de7bc8e1445c2a12a14` (A310 Modal resource binding guard; A309 Modal Provider Adapter resource identity; A308 Modal resource ownership guard; A307 custom GitHub MCP routing;
-  A306 included-quota provider ceilings; A305 paid
-  provider budget ceilings
-  in the catalog; A303 RunPod endpoint catalog ownership; A302 cross-runtime
-  MAP identity; A301 MAP corpus volume ownership; A300 removal of an unused
-  mixed Gateway env template; A299 Worker graph
-  refresh; A298 publish terminal ZeroGPU results first observed during status polling; A297 ZeroGPU completion fixture and exact-head CI repair; A293 preserve typed ZeroGPU state error in submit journal; A292 preserve uncertain ZeroGPU receipt state; A291 owner-training cancellation eligibility; A290 owner-training reconciliation order; A289 owner-training budget readiness; A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
-  readiness; A3 adapter error-boundary
-  classification; A282 retired-result terminal-state gate; A281 terminal-cleanup result/artifact gate; A280 Colab history
-  artifact boundary; A279 cleanup-evidence
-  monotonicity; A278 shared lifecycle state contract; A277 monotonic delegated
-  provider observations; A276 definite Modal rejection reservation release;
-  A275 ZeroGPU cancellation metadata; A274 adapter error distinction; A273
-  owner-training status and result-safety fix). It is
-  stacked on PR #72's exact open head
-  `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through
-  base branch `codex/training-cleanup-reconcile`. Neither PR is merged or
-  deployed. PR #72 targets `codex/gpu-control-refactor-stack-07`. The A305
-  product-code commit is the branch head at this status refresh; a later
-  documentation-only status commit may advance the PR ref without changing
-  this product-code revision.
+  `codex/colab-retirement-four-provider`; current PR head is
+  `e02e73322b8b4f825036cc4c5f1200ae3c6f7ade` (A318, documentation-only).
+  Latest product-code revision is `355ea5b60ea1715f63663683883ca8c9a0c1a326`
+  (A317 Modal Secret attachment guard); preceding source changes are recorded
+  in the architecture progress log. PR #81 is stacked on PR #72 at exact head
+  `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through base branch
+  `codex/training-cleanup-reconcile`. Both PRs are open and unmerged; neither
+  is deployed. Exact-head PR #81 checks pass: CI `46636815187`, provider/Gateway
+  contracts `46636815162`, Project bridge `46636815172`, and PR-only RunPod
+  canary build `46636815244` (build passed; image publication skipped).
+- **GitHub policy refresh (read-only, 2026-12-01):** repository default
+  workflow token permissions are read-only; main protection is strict and
+  requires one approval after the latest push, current required checks,
+  conversation resolution, and linear history. Force-push and deletion are
+  disabled. PR #81 currently has no submitted review. Source workflows pin
+  Actions to full SHAs and scope token consumers; hosted SHA-pinning
+  enforcement is disabled. No GitHub setting was changed.
 - **A292 ZeroGPU uncertainty:** the Space now reports a missing in-memory run
   receipt as unknown rather than failed. The Modal adapter exposes the bounded
   `PROVIDER_STATE_UNAVAILABLE` error without persisting a terminal state or
