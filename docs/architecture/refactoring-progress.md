@@ -1,3 +1,15 @@
+# 2026-12-01 — A304: reconcile Project Status with the current candidate
+
+`docs/STATUS.md` still labeled `c9170fd9` as the latest candidate product code,
+although PR #81 had advanced through A299–A303. Updated the authoritative
+release record with the current product-code commit, docs-only PR head, Draft /
+unmerged / undeployed state, current test counts, and exact-head CI evidence.
+The deployed ChatGPT MCP snapshot remains separately labeled pre-PR and
+Colab-visible; no live behavior was inferred from source. Repository-state
+focused tests and `git diff --check` pass. Exact-head GitHub Actions pass for
+STATUS commit `9f19a05f142663fcfdb0e7c571fca71f3f32ce69`: CI `46621141999`,
+provider/Gateway contracts `46621141411`, and Project bridge `46621141960`.
+
 # 2026-12-01 — A303: make the RunPod endpoint catalog-owned
 
 The RunPod endpoint ID was embedded in the Modal adapter and separately
