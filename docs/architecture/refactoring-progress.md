@@ -7,8 +7,11 @@ bounded expiry; no runtime behavior changed. CI then passed for the exact head
 `02c74ddad76cfe79bf99afc4c38ce746913df31e`: CI run `46610543892`,
 provider/Gateway contracts run `46610544052`, and Project bridge run
 `46610543914`. The changed Gateway-owned provider runtime test passed in the
-provider/Gateway workflow. Local direct Gateway test collection remains
-unavailable because this checkout lacks PyJWT; no dependency was installed.
+provider/Gateway workflow. Re-ran the complete provider/Gateway pytest command
+locally with the workflow's `--noconftest` mode in a temporary venv populated
+from `requirements-provider-test.txt`; it passed. A first plain pytest
+invocation loaded Gateway's conftest and failed because this checkout lacks
+PyJWT; that is not the CI invocation, and no project environment was changed.
 No provider calls, experiments, credentials, budgets, admissions, production
 migration, or deployment changed. PR #81 remains Draft, unmerged, and
 undeployed.
