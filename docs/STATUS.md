@@ -6,7 +6,7 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `6f61601b3058c850cd51a9e4adc5ddc4455fef2b` (A309 Modal Provider Adapter resource identity; A308 Modal resource ownership guard; A307 custom GitHub MCP routing;
+  `885eeac94fa483a755607de7bc8e1445c2a12a14` (A310 Modal resource binding guard; A309 Modal Provider Adapter resource identity; A308 Modal resource ownership guard; A307 custom GitHub MCP routing;
   A306 included-quota provider ceilings; A305 paid
   provider budget ceilings
   in the catalog; A303 RunPod endpoint catalog ownership; A302 cross-runtime
@@ -113,6 +113,12 @@
   `6f61601b3058c850cd51a9e4adc5ddc4455fef2b` all pass: CI `46629025461`,
   provider/Gateway contracts `46629025408`, and Project bridge `46629025443`.
   Existing resource names and hosted Modal state were not changed or inspected.
+- **A310 Modal resource binding guard:** the AST contract now checks that each
+  Provider Adapter App, Volume, Dict, and Secret declaration uses its assigned
+  canonical identity. The full Modal suite passes (206), as do exact-head
+  Actions on `885eeac94fa483a755607de7bc8e1445c2a12a14`: CI `46629915427`,
+  provider/Gateway contracts `46629915521`, and Project bridge `46629915496`.
+  Hosted Modal state remains uninspected.
 - **Security review:** the scoped independent review covered the A296 receipt
   callback and its redirect/replay boundaries; both findings were fixed and
   follow-up found no additional issues. A separate broad Codex Security diff

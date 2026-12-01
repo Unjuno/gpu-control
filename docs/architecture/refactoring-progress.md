@@ -7,8 +7,10 @@ constant. This catches cross-wiring errors even when all names remain uniquely
 owned.
 
 Validation: focused ownership tests pass (6); the full Modal suite passes
-(206); Python compileall and `git diff --check` pass. Exact-head Actions are
-pending. This test-only guard does not inspect or change hosted Modal state.
+(206); Python compileall and `git diff --check` pass. Exact-head Actions pass on
+`885eeac94fa483a755607de7bc8e1445c2a12a14` (CI `46629915427`,
+provider/Gateway contracts `46629915521`, Project bridge `46629915496`). This
+test-only guard does not inspect or change hosted Modal state.
 
 # 2026-12-01 — A309: centralize Modal Provider Adapter resource identities
 
