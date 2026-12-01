@@ -17,6 +17,7 @@ from ..lifecycle import (
     validate_plan_for_submission,
 )
 from ..results import ResultManifest, ResultPolicy, build_result_manifest
+from ..text_contract import require_bounded_text
 from .base import (
     ProviderAdapter,
     ProviderCleanupSnapshot,
@@ -39,24 +40,13 @@ class SubmittedJob:
     initial_observation: JobObservation
 
 
-def _require_text(value: object, field: str, *, max_length: int = 512) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise ProviderContractError(f"{field} is required")
-    if value != value.strip():
-        raise ProviderContractError(f"{field} must not contain surrounding whitespace")
-    if len(value) > max_length:
-        raise ProviderContractError(f"{field} exceeds maximum length {max_length}")
-    if any(ord(character) < 32 or ord(character) == 127 for character in value):
-        raise ProviderContractError(f"{field} must not contain control characters")
-    return value
-
-
 def _adapter_provider(adapter: ProviderAdapter) -> str:
     try:
         provider = adapter.provider_name
     except Exception as exc:
         raise ProviderContractError("provider adapter must expose provider_name") from exc
-    provider = _require_text(provider, "provider adapter name", max_length=64)
+    provider = require_bounded_text(provider, "provider adapter name", max_length=64,
+                                    error_type=ProviderContractError)
     if not _PROVIDER_RE.fullmatch(provider):
         raise ProviderContractError("provider adapter name must be a canonical lowercase identifier")
     return provider
@@ -72,7 +62,8 @@ def _require_provider_match(adapter: ProviderAdapter, provider: str) -> str:
 
 
 def _require_job_id(value: object) -> str:
-    return _require_text(value, "provider_job_id", max_length=512)
+    return require_bounded_text(value, "provider_job_id", max_length=512,
+                                error_type=ProviderContractError)
 
 
 def submit_approved_plan(
@@ -151,7 +142,8 @@ def observe_provider_job(
         raise ProviderContractError("provider status job id does not match submission receipt")
     if not isinstance(response.state, JobState):
         raise ProviderContractError("provider status state must be a JobState")
-    status_reference = _require_text(response.status_reference, "provider status reference")
+    status_reference = require_bounded_text(response.status_reference, "provider status reference",
+                                            max_length=512, error_type=ProviderContractError)
 
     observation = JobObservation(
         provider=receipt.provider,
@@ -199,7 +191,8 @@ def cleanup_provider_job(
         raise ProviderContractError("provider cleanup_state must be a CleanupState")
     if response.cleanup_state is CleanupState.NOT_STARTED:
         raise ProviderContractError("provider cleanup response cannot return not_started")
-    cleanup_reference = _require_text(response.cleanup_reference, "provider cleanup reference")
+    cleanup_reference = require_bounded_text(response.cleanup_reference, "provider cleanup reference",
+                                             max_length=512, error_type=ProviderContractError)
 
     current = JobObservation(
         provider=receipt.provider,

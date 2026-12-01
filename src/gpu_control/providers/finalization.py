@@ -17,6 +17,7 @@ from ..lifecycle import (
     validate_observation_transition,
 )
 from ..object_contracts import require_exact_keys
+from ..text_contract import require_bounded_text
 from ..results import (
     ArtifactDisposition,
     OutputArtifact,
@@ -148,15 +149,8 @@ def _require_provider_match(adapter: ProviderAdapter, provider: str) -> None:
 
 
 def _require_job_id(value: object) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise ProviderContractError("provider_job_id is required")
-    if value != value.strip():
-        raise ProviderContractError("provider_job_id must not contain surrounding whitespace")
-    if len(value) > 512:
-        raise ProviderContractError("provider_job_id exceeds maximum length 512")
-    if any(ord(character) < 32 or ord(character) == 127 for character in value):
-        raise ProviderContractError("provider_job_id must not contain control characters")
-    return value
+    return require_bounded_text(value, "provider_job_id", max_length=512,
+                                error_type=ProviderContractError)
 
 
 @dataclass(frozen=True)

@@ -29,6 +29,7 @@ from .hex import (
 )
 from .json_object import JsonObjectError, load_json_object
 from .object_contracts import require_exact_keys
+from .text_contract import require_bounded_text
 from .utc_timestamp import (
     UtcTimestampError,
     parse_utc_timestamp,
@@ -72,20 +73,8 @@ class ExecutionGateError(ValueError):
     """Raised when a request is not ready to cross the paid-compute boundary."""
 
 
-def _require_text(value: object, field: str, *, max_length: int = 512) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise ExecutionGateError(f"{field} is required")
-    if value != value.strip():
-        raise ExecutionGateError(f"{field} must not contain surrounding whitespace")
-    if len(value) > max_length:
-        raise ExecutionGateError(f"{field} exceeds maximum length {max_length}")
-    if any(ord(character) < 32 or ord(character) == 127 for character in value):
-        raise ExecutionGateError(f"{field} must not contain control characters")
-    return value
-
-
 def _parse_utc(value: object, field: str) -> datetime:
-    text = _require_text(value, field, max_length=64)
+    text = require_bounded_text(value, field, max_length=64, error_type=ExecutionGateError)
     try:
         return parse_utc_timestamp(text)
     except UtcTimestampError as exc:
@@ -141,7 +130,8 @@ class ApprovedExecutionPlan:
             raise ExecutionGateError("unsupported approved execution plan schema_version")
         if not isinstance(self.provider, str) or not _PROVIDER_RE.fullmatch(self.provider):
             raise ExecutionGateError("provider must be a lowercase provider identifier")
-        _require_text(self.provider_resource_id, "provider_resource_id")
+        require_bounded_text(self.provider_resource_id, "provider_resource_id", max_length=512,
+                             error_type=ExecutionGateError)
 
         try:
             if validate_repo(self.target_repo) != self.target_repo:
@@ -157,9 +147,12 @@ class ApprovedExecutionPlan:
 
         if not isinstance(self.image_digest, str) or not _FINGERPRINT_RE.fullmatch(self.image_digest):
             raise ExecutionGateError("image_digest must be a lowercase sha256 digest")
-        _require_text(self.container_verification_reference, "container_verification_reference")
-        _require_text(self.pricing_verification_reference, "pricing_verification_reference")
-        _require_text(self.authorization_reference, "authorization_reference")
+        require_bounded_text(self.container_verification_reference, "container_verification_reference",
+                             max_length=512, error_type=ExecutionGateError)
+        require_bounded_text(self.pricing_verification_reference, "pricing_verification_reference",
+                             max_length=512, error_type=ExecutionGateError)
+        require_bounded_text(self.authorization_reference, "authorization_reference",
+                             max_length=512, error_type=ExecutionGateError)
 
         if isinstance(self.gpu_count, bool) or not isinstance(self.gpu_count, int) or self.gpu_count != 1:
             raise ExecutionGateError("approved execution plan requires exactly one GPU")

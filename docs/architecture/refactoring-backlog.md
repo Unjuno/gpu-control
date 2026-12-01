@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A344 — Give bounded control-plane text validation one owner (complete, source):** migrate exact-semantics execution, result, provider-controller, finalization, and RunPod reconciliation checks to `gpu_control.text_contract`; retain each caller's domain exception contract and remove local character/length implementations. Add an architecture guard against duplicate ownership. See ADR 0186 and the 2026-12-02 progress entry.
+
 - **A343 — Guard the terminal training projection owner (complete, architecture test):** assert the public terminal projection has exactly one Worker implementation and that live status plus persisted run reads consume it. Keep behavior in integration tests; this guard protects the ownership rule from duplicate reimplementation. See the 2026-12-02 progress entry.
 
 - **A342 — Give terminal training projection one owner (complete, source):** route live provider terminal responses and persisted owner-run reads through one pure rule for `cleanup_pending`, while keeping durable verification and result gating in their existing owners. Cover unverified provider `confirmed` claims and both list/status paths. See ADR 0185 and the 2026-12-02 progress entry.

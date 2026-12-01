@@ -25,6 +25,8 @@ conversations a reliable front end for external compute.
 - [ADR 0185](decisions/0185-single-owner-training-terminal-projection.md): use
   one terminal-state projection rule for live and persisted owner-training
   views, while keeping durable cleanup proof in D1.
+- [ADR 0186](decisions/0186-bounded-text-contract-owner.md): use one lexical
+  validator for bounded control-plane text while preserving domain errors.
 
 - [Repository map](repository-map.md): module ownership, runtime/data flow,
   state authority, duplicated concepts, and measured complexity hotspots.

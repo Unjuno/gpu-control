@@ -11,6 +11,7 @@ GATEWAY_PACKAGE = REPOSITORY_ROOT / "gateway" / "gpu_gateway"
 HEX_SYNTAX_OWNER = CORE_PACKAGE / "hex.py"
 UTC_TIMESTAMP_OWNER = CORE_PACKAGE / "utc_timestamp.py"
 JSON_OBJECT_OWNER = CORE_PACKAGE / "json_object.py"
+TEXT_CONTRACT_OWNER = CORE_PACKAGE / "text_contract.py"
 CONTAINER_RUNTIME_OWNER = CORE_PACKAGE / "container_runtime.py"
 PRICING_OWNER = CORE_PACKAGE / "pricing.py"
 RUNPOD_PROVIDER_ROOT = CORE_PACKAGE / "providers"
@@ -765,6 +766,53 @@ def test_control_plane_json_decoder_has_one_owner() -> None:
         "use gpu_control.json_object; duplicate decoders found in:\n"
         + "\n".join(map(str, direct_loads))
     )
+
+
+def test_bounded_control_plane_text_has_one_owner() -> None:
+    consumers = (
+        CORE_PACKAGE / "execution.py",
+        CORE_PACKAGE / "results.py",
+        CORE_PACKAGE / "providers" / "controller.py",
+        CORE_PACKAGE / "providers" / "finalization.py",
+        CORE_PACKAGE / "providers" / "runpod_reconciliation.py",
+    )
+    definitions = []
+    for path in sorted(CORE_PACKAGE.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        definitions.extend(
+            path.relative_to(REPOSITORY_ROOT)
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == "require_bounded_text"
+        )
+
+    assert definitions == [TEXT_CONTRACT_OWNER.relative_to(REPOSITORY_ROOT)], (
+        "Bounded trimmed text must have one implementation in gpu_control.text_contract"
+    )
+    for path in consumers:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_owner = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "text_contract"
+            and any(alias.name == "require_bounded_text" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        calls_owner = any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "require_bounded_text"
+            for node in ast.walk(tree)
+        )
+        local_ord_checks = [
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "ord"
+        ]
+        assert imports_owner and calls_owner and not local_ord_checks, (
+            f"{path.relative_to(REPOSITORY_ROOT)} must delegate bounded control text "
+            "to gpu_control.text_contract"
+        )
 
 
 def test_repository_owned_cpu_lanes_share_one_container_hardening_policy() -> None:

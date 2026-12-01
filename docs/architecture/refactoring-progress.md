@@ -1,3 +1,21 @@
+# 2026-12-02 — A344: give bounded control-plane text validation one owner
+
+Moved the identical trimmed-text/maximum-length/control-character rule from
+execution plans, provider controller responses, RunPod reconciliation, and
+provider finalization into `gpu_control.text_contract.require_bounded_text`.
+`results.validate_result_text` now delegates to the same implementation.
+Each domain still selects its original exception class and field-specific
+message; fields with different accepted text remain locally owned. Removed the
+five duplicate validators and added both value-level tests and an AST guard
+that rejects reimplementation in the migrated consumers. ADR 0186 and the
+repository map record the new owner.
+
+Validation: focused contracts and package-boundary tests pass (121); the full
+Python suite passes (760 passed, 1 skipped, 5 subtests). The reusable core
+dependency graph is acyclic at 54 modules and 208 edges. `git diff --check`
+passes. No provider, credential, budget, admission, deployment, or experiment
+state changed. Exact-head CI remains authoritative on the live pull request.
+
 # 2026-12-02 — A343: guard the terminal training projection owner
 
 Added a focused architecture contract that fails if the terminal training
