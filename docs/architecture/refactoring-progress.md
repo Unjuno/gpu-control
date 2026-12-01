@@ -15,9 +15,10 @@ Sites/Worker suite passes (292/292); the repository Python suite passes (738
 passed, 1 skipped, 5 subtests); and the provider-runtime/adapter CI selection
 passes, including the updated Hugging Face cancellation contract. Worker
 architecture, build, artifact validation, D1 forward-migration validation,
-generated bindings, and `git diff --check` pass. Independent review, commit,
-push, and exact-head CI remain pending. No provider operation, deployment,
-account or secret change occurred.
+generated bindings, and `git diff --check` pass. Commit `24c2c1df` is pushed to
+Draft PR #81; all nine exact-head CI checks pass (Actions runs `46600044047`,
+`46600044078`, `46600044096`). No provider operation, deployment, account or
+secret change occurred.
 
 # 2026-12-01 — A291: centralize training cancellation eligibility
 

@@ -6,7 +6,7 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `8e68041f` (A291 owner-training cancellation eligibility; A290 owner-training reconciliation order; A289 owner-training budget readiness; A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
+  `24c2c1df` (A292 preserve uncertain ZeroGPU receipt state; A291 owner-training cancellation eligibility; A290 owner-training reconciliation order; A289 owner-training budget readiness; A288 legacy training-state reconciliation; A287 public terminal-state authority; A286 canonical provider terminal policy; A285 R2 artifact-read gating; A284 local result/artifact
   readiness; A3 adapter error-boundary
   classification; A282 retired-result terminal-state gate; A281 terminal-cleanup result/artifact gate; A280 Colab history
   artifact boundary; A279 cleanup-evidence
@@ -24,10 +24,13 @@
   retrying submission. ZeroGPU cancellation is explicitly unsupported; neither
   the adapter nor the Space fabricates cancellation. Provider-runtime tests,
   the Sites suite (292/292), Python suite (738 passed, 1 skipped, 5 subtests),
-  Worker build, artifact and migration checks pass. Exact-head CI is pending.
+  Worker build, artifact and migration checks pass.
   Deployment requires updating the allowlisted private Space and recording its
   new immutable revision and contract digest first; do not deploy the adapter
   alone.
+  All nine exact-head CI checks pass on source commit
+  `24c2c1dff31b4627e8af3b59115b74f7d18f550e` (Actions runs `46600044047`,
+  `46600044078`, `46600044096`).
   See [ADR 0163](architecture/decisions/0163-preserve-uncertain-zerogpu-receipts.md).
 - **A284 output-readiness follow-up:** source `bff48d042eee6bdbdb3851d08bf8286c74b8388e`,
   PR docs head `5c1c5a1a` passed all nine exact-head CI checks (Actions runs
