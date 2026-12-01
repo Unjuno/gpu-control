@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted for A236; exact-head CI is pending.
+Accepted for A236. Implementation and all nine exact-head CI checks pass at
+`c49882a45d961a931ba2cb536c4f56cc534dbae0`.
 
 ## Context
 

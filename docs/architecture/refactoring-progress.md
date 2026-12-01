@@ -13,8 +13,11 @@ across 109 runtime modules; generated registry and contract checks pass. The
 focused Modal adapter/configuration suite passes (22), repository policy and
 prompt-context tests pass (15), and `git diff --check` passes. The failed first
 Modal run exposed and corrected a test-path error; the final focused run is
-green. No experiment, provider credential, deployment, budget, or admission
-setting was used. Exact-head GitHub checks are pending the push.
+green. All nine exact-head checks pass at `c49882a45d961a931ba2cb536c4f56cc534dbae0`:
+Python 3.11/3.12/3.13, Sites Worker and D1, Trusted reference container,
+Gateway, Gateway API, Gateway PostgreSQL, and Project bridge (Actions runs
+`46545923088`, `46545923194`, `46545923159`). No experiment, provider
+credential, deployment, budget, or admission setting was used.
 
 # 2026-12-01 — A235: align project status with A234
 
