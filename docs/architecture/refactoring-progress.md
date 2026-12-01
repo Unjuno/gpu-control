@@ -12,9 +12,13 @@ Added assertions for Kaggle's status-only behavior and ZeroGPU's verified
 cancel/status lifecycle.
 
 Validation: focused capability and MCP-contract tests pass (11); full-suite
-and exact-head CI validation pending. No Hugging Face or Kaggle requests,
-experiments, credentials, budgets, admission settings, migrations, or deployed
-resources changed.
+Sites suite passes (273); Worker graph remains acyclic at 98 reachable
+modules; D1 forward migration tests pass; build copies all 98 modules;
+provider-plan and artifact validation pass. All nine exact-head CI checks pass
+at source `ac52486513f9782c936c2cff6bb1a61b5a7b1eba` (Actions runs
+`46568004101`, `46568003851`, `46568003887`). No Hugging Face or Kaggle
+requests, experiments, credentials, budgets, admission settings, migrations,
+or deployed resources changed.
 
 # 2026-12-01 — A274: distinguish adapter response defects from outages
 

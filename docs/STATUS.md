@@ -6,8 +6,9 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `27c841e97759a7f904645b4e11a8a7cac314e098` (A274 adapter error distinction;
-  A273 owner-training status and result-safety fix). Later commits in this PR are
+  `ac52486513f9782c936c2cff6bb1a61b5a7b1eba` (A275 ZeroGPU cancellation
+  metadata; A274 adapter error distinction; A273 owner-training status and
+  result-safety fix). Later commits in this PR are
   documentation-only. It is
   stacked on PR #72's exact open head
   `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through
@@ -55,8 +56,8 @@
   deployed state remains as last observed above until a later release and
   owner-scoped live read.
 - **Latest product-code validation:** all nine exact-head CI checks pass on
-  `27c841e97759a7f904645b4e11a8a7cac314e098` (Actions runs `46567075260`,
-  `46567075192`, `46567075149`). The Sites suite passes 273/273; the Worker
+  `ac52486513f9782c936c2cff6bb1a61b5a7b1eba` (Actions runs `46568004101`,
+  `46568003851`, `46568003887`). The Sites suite passes 273/273; the Worker
   graph is acyclic and reachable at 98 modules / 345 edges; build copies all
   98 modules; provider-plan and artifact validation, D1 forward-migration
   checks, and `git diff --check` pass. A273 also prevents stale owner-training
@@ -66,6 +67,8 @@
   `PROVIDER_ADAPTER_RESPONSE_INVALID`, separately from adapter unavailability,
   authentication failure, and timeout. This does not reveal the cause of
   historical production delegation failures.
+  A275 aligns the HF Space's advertised cancel-plus-status lifecycle with its
+  revision-pinned adapter endpoints; Kaggle remains explicitly status-only.
   These are offline source checks, not live route acceptance. The Codex
   Security diff-scan launcher rejected the
   local worktree with `Review changes requires a non-bare Git worktree with a
