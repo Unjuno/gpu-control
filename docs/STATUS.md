@@ -6,7 +6,7 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  pending A308 commit (A308 Modal resource ownership guard; A307 custom GitHub MCP routing;
+  `43b68d06319407b312c6b6db023517198cddbdad` (A308 Modal resource ownership guard; A307 custom GitHub MCP routing;
   A306 included-quota provider ceilings; A305 paid
   provider budget ceilings
   in the catalog; A303 RunPod endpoint catalog ownership; A302 cross-runtime
@@ -101,8 +101,10 @@
   Apps/resources. An AST regression constrains Modal App, persistent Volume,
   Dict, and Secret declaration sites while distinguishing runtime lookups.
   Focused Modal ownership tests pass (4), as does the CI-selected adapter/MAP
-  test set (75). This source inventory does not establish hosted resource or
-  Secret state; exact-head Actions are pending.
+  test set (75). CI, provider/Gateway contracts, and Project bridge all pass on
+  exact head `43b68d06319407b312c6b6db023517198cddbdad` (Actions
+  `46627512655`, `46627512990`, `46627512640`). This source inventory does not
+  establish hosted resource or Secret state.
 - **Security review:** the scoped independent review covered the A296 receipt
   callback and its redirect/replay boundaries; both findings were fixed and
   follow-up found no additional issues. A separate broad Codex Security diff

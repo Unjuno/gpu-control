@@ -10228,3 +10228,17 @@ tests); MCP error mapping tests pass (3); generated HTTP error bindings are
 current and `git diff --check` passes. This is source-only; no adapter deploy,
 provider call, credential, budget, admission, or experiment state changed.
 See ADR 0153.
+
+# 2026-12-01 — A308: inventory Modal resource declaration owners
+
+Added one source inventory for Modal Apps, Volumes, Dicts, and Secrets and an
+AST contract that restricts declarations to their owning modules. Runtime
+lookups without resource-creation options remain distinct from declarations.
+The architecture inventory records the isolated canary package boundary and
+does not infer hosted resource or Secret state.
+
+Validation: Modal ownership tests pass (4); the selected adapter/MAP suite
+passes (75); CI, provider/Gateway contracts, and Project bridge all pass on
+exact head `43b68d06319407b312c6b6db023517198cddbdad` (Actions
+`46627512655`, `46627512990`, `46627512640`). No provider calls, credentials,
+budgets, admission, deployments, or experiment state changed. See ADR 0174.
