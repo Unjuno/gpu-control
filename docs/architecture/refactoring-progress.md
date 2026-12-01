@@ -10,8 +10,12 @@ cleanup, and artifact failures keep their existing categories. Regression tests
 cover the malformed and oversized response mappings without exposing provider
 response text.
 
-Focused mapping and signed adapter transport tests pass (11); full-suite and
-exact-head CI validation pending. This source change improves diagnosis for
+Focused mapping and signed adapter transport tests pass (11); full Sites suite
+passes (273); Worker graph remains acyclic at 98 reachable modules; D1 forward
+migration tests pass; build copies all 98 modules; provider-plan and artifact
+validation pass. All nine exact-head CI checks pass at source
+`27c841e97759a7f904645b4e11a8a7cac314e098` (Actions runs `46567075260`,
+`46567075192`, `46567075149`). This source change improves diagnosis for
 future failures; without fresh live diagnostics it does not identify the cause
 of any historical `GATEWAY_DELEGATION_FAILED`. No provider, credential, budget,
 admission, migration, deployment, or run state changed.
