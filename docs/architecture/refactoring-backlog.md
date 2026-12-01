@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A361 — Give Gateway settings validation explicit domain owners (complete, source):** keep `Settings.validate()` as the stable ordered entry point while grouping client-IP, endpoint/storage, limits, cryptographic keys, provider evidence, and provider execution checks into private methods. Preserve check and error order. Guard the composition and update existing ownership tests. See ADR 0200 and the 2026-12-02 progress entry.
+
 - **A360 — Give comma-separated Gateway settings one normalizer (complete, source):** route subject, Hugging Face repository/Space allowlists, trusted proxy CIDRs, and candidate-receipt signing key IDs through one pure trim/split/empty-filter function. Preserve order and duplicates; keep each field's domain validation separate. Add a source ownership regression. See ADR 0199 and the 2026-12-02 progress entry.
 
 - **A359 — Confine Gateway process-environment access to its entry point (complete, test):** strengthen the configuration ownership guard so it enumerates direct and imported `os.environ`/`getenv` access forms and requires every access in `config.py` to remain inside `Settings.from_env()`. Keep `Settings.from_environment(mapping)` independent of process-global state. See ADR 0198 and the 2026-12-02 progress entry.

@@ -11034,3 +11034,21 @@ the suite without that path fails collection for two existing provider-runtime
 imports (`workload_registry`), so the CI-compatible invocation is the recorded
 full-suite result. No provider, credential, budget, admission, deployment, or
 experiment state changed. See ADR 0199.
+
+# 2026-12-02 — A361: give Gateway settings validation explicit domain owners
+
+Kept `Settings.validate()` as the stable entry point and moved its existing
+contiguous rules into ordered private checks for client IP policy,
+endpoint/storage settings, resource limits, signing keys, provider evidence,
+and provider execution. The orchestration preserves the prior first-error
+order, and the moved checks retain their existing validation expressions and
+messages. The AST contract locks the orchestration order. Existing key and
+candidate-receipt ownership tests now inspect the cryptographic validation
+owner after the extraction.
+
+Validation: focused configuration, Settings, provider evidence, candidate
+receipt, Sites delegation, RunPod/Kaggle inventory, client IP and extension
+tests pass; the complete Gateway suite passes with the CI runtime `PYTHONPATH`.
+The initial full-suite run exposed an AST test coupled to the old method body;
+it now checks the new domain owner. No provider, credential, budget, admission,
+deployment, or experiment state changed. See ADR 0200.

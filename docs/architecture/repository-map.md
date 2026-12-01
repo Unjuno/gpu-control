@@ -16,11 +16,11 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-02):** at PR #81 product-code source `e080c208`,
+**Runtime graph snapshot (2026-12-02):** at PR #81 product-code source `5b56e8e6`,
 the reusable Python core graph contains 54 implementation modules
 and 215 explicit runtime import edges; the Gateway graph contains 69 modules
 and 195 edges; and the Sites Worker graph at PR #72 base `eac60eaa` contains
-110 modules and 409 edges. At the same PR #81 product-code source `e080c208`,
+110 modules and 409 edges. At the same PR #81 product-code source `5b56e8e6`,
 the Colab-retirement Sites Worker has 103 reachable
 runtime modules and 380 static import edges, and is acyclic
 under the Worker graph guard. Relative to the PR #72 base, it removes 14
@@ -354,7 +354,7 @@ Sites Worker.
 | Sites control plane | JavaScript ES modules, Cloudflare Worker | D1/Drizzle forward-only SQL, R2; npm; Node test runner; registry generator |
 | Modal adapter and workloads | Python, Modal | Modal Dict/Volumes and provider APIs; pinned requirements; pytest; custom packaging checks |
 | Generic control library | Python 3.11+ | `pyproject.toml`, `uv.lock`, pytest; package exposes `gpu-control` CLI |
-| Gateway compatibility/service area | Python 3.11+, FastAPI/SQLAlchemy modules retained in source | `gateway/pyproject.toml`; `Settings.from_environment(mapping)` in `config.py` owns general service/provider parsing and validation, `Settings.from_env()` is its process-environment adapter, and `_comma_separated_values()` owns the shared trim/split/empty-filter operation for list-valued settings; `artifact_capacity_config.py` owns artifact root/headroom parsing, and `artifact_filesystem.py` owns shared read-only mount/free-space probes; `workload_config.py` owns the operator workload model and registry source/loader. Gateway CI tests selected provider-runtime compatibility imports, capacity-event and provider-account lease lifecycle contracts, local owner-auth bootstrap/login/session abuse limits, OAuth lifecycle/PKCE/registration/grant rotation, local-admission policy/plan/worker/result contracts and worker recovery/fencing/cleanup, in-process experiment API contracts, PostgreSQL runtime-role ACL/Store/read-only contracts, and PostgreSQL-backed migration/concurrency/OAuth suites. It does not deploy the legacy FastAPI service. |
+| Gateway compatibility/service area | Python 3.11+, FastAPI/SQLAlchemy modules retained in source | `gateway/pyproject.toml`; `Settings.from_environment(mapping)` in `config.py` owns general service/provider parsing and validation, `Settings.from_env()` is its process-environment adapter, `_comma_separated_values()` owns shared list-value normalization, and `Settings.validate()` composes domain-specific checks in a stable order; `artifact_capacity_config.py` owns artifact root/headroom parsing, and `artifact_filesystem.py` owns shared read-only mount/free-space probes; `workload_config.py` owns the operator workload model and registry source/loader. Gateway CI tests selected provider-runtime compatibility imports, capacity-event and provider-account lease lifecycle contracts, local owner-auth bootstrap/login/session abuse limits, OAuth lifecycle/PKCE/registration/grant rotation, local-admission policy/plan/worker/result contracts and worker recovery/fencing/cleanup, in-process experiment API contracts, PostgreSQL runtime-role ACL/Store/read-only contracts, and PostgreSQL-backed migration/concurrency/OAuth suites. It does not deploy the legacy FastAPI service. |
 | Project bridge | Python/GitHub Actions | Separate workflow and Docker-based check |
 | External contracts | MCP JSON schemas, D1 schema, GitHub App API, Modal adapter HMAC envelope, provider APIs | MCP schemas/descriptions/annotations are canonical in `worker/mcp_tool_contract.js`; plan/lifecycle and cross-runtime provider semantics remain distributed across JavaScript, Python and docs. |
 
@@ -385,7 +385,7 @@ These are investigation targets, not automatic deletion instructions.
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
 5. **Current size and cohesion hotspots (line counts measured at product-code
-   source `e080c208`, 2026-12-02):** Sites `worker/index.js` (161) is the HTTP
+   source `5b56e8e6`, 2026-12-02):** Sites `worker/index.js` (161) is the HTTP
    composition root; `mcp_tool_dispatch.js` (31) routes tools, and the extracted
    `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
    Contract-heavy Worker modules include `mcp_tool_contract.js` (254),
@@ -399,7 +399,7 @@ These are investigation targets, not automatic deletion instructions.
 
    Current substantial Python modules include Gateway `service.py` (531),
    `provider_account_lease_store.py` (683), `experiment_api.py` (392),
-   `config.py` (402), `worker.py` (290), and `store.py` (233); artifact
+   `config.py` (421), `worker.py` (290), and `store.py` (233); artifact
    capacity parsing and read-only filesystem measurements now have focused
    owners in `artifact_capacity_config.py` (29) and `artifact_filesystem.py`
    (25). Reusable core
