@@ -1,3 +1,18 @@
+# 2026-12-01 — A318: refresh hosted GitHub policy evidence
+
+Read the repository Actions permissions and `main` branch protection through
+the GitHub API. Actions are enabled with all actions allowed, repository-level
+SHA pinning is disabled, default workflow token permissions are read-only, and
+the generated token cannot approve PRs. `main` uses strict current checks,
+requires one approval after the latest push, enforces the rule for admins,
+requires conversation resolution and linear history, and disallows force-push
+and deletion. The source workflow contracts independently enforce full action
+SHAs and the exact token scopes. This confirms a merge gate; it does not grant
+or change any permission. PR #81 remains Draft and unmerged.
+
+Validation: source findings were checked against current workflow-security
+tests and the protected branch API response. No GitHub setting was changed.
+
 # 2026-12-01 — A317: guard Modal Secret attachment scope
 
 Extended the Modal resource ownership AST contract beyond Secret declaration

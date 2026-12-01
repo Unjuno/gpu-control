@@ -153,6 +153,15 @@
   Provider Adapter functions to receive the provider and adapter-auth Secrets.
   Focused ownership tests pass. Hosted attachments and Secret values remain
   uninspected. See ADR 0180.
+- **GitHub repository policy refresh (read-only, 2026-12-01):** Actions are
+  enabled; allowed actions are `all`; repository-enforced SHA pinning is off;
+  default workflow-token permissions are read-only and the token cannot approve
+  pull requests. The `main` classic protection rule is strict, enforced for
+  admins, requires one approval after the latest push and the six current CI
+  checks, requires conversation resolution and linear history, and prohibits
+  force-push/deletion. Source workflows independently pin external Actions and
+  constrain token scopes. These settings were read, not changed. PR #81 remains
+  Draft and cannot be merged under this rule without its required review.
 - **Security review:** the scoped independent review covered the A296 receipt
   callback and its redirect/replay boundaries; both findings were fixed and
   follow-up found no additional issues. A separate broad Codex Security diff
