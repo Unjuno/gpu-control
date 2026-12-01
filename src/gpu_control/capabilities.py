@@ -7,6 +7,7 @@ import re
 
 from .canonical_json import sha256_fingerprint
 from .pricing import PricingVerificationError, parse_utc_timestamp
+from .text_contract import require_control_text
 from .workloads import AcceleratorKind, NetworkRequirement, ResultTransport, _json_value
 
 
@@ -91,10 +92,10 @@ class CostBreakdown:
 
 
 def _require_text(value: object, field: str) -> str:
-    if (not isinstance(value, str) or not value or value != value.strip() or
-            any(ord(char) < 32 or ord(char) == 127 for char in value)):
-        raise ValueError(f"{field} must be nonempty canonical text")
-    return value
+    try:
+        return require_control_text(value, field, error_type=ValueError)
+    except ValueError as exc:
+        raise ValueError(f"{field} must be nonempty canonical text") from exc
 
 
 def _optional_positive_int(value: int | None, field: str) -> None:
@@ -287,10 +288,14 @@ class CapabilityEvidence:
                 raise ValueError("result_transports must contain supported ResultTransport values or None")
         if self.supported_runtime_requirements is not None:
             values = self.supported_runtime_requirements
-            if (not isinstance(values, tuple) or
-                    any(not isinstance(item, str) or not item or item != item.strip() or
-                        any(ord(char) < 32 or ord(char) == 127 for char in item)
-                        for item in values) or len(set(values)) != len(values)):
+            if not isinstance(values, tuple):
+                raise ValueError("supported_runtime_requirements must be unique canonical strings or None")
+            try:
+                for item in values:
+                    require_control_text(item, "supported_runtime_requirements", error_type=ValueError)
+            except ValueError as exc:
+                raise ValueError("supported_runtime_requirements must be unique canonical strings or None") from exc
+            if len(set(values)) != len(values):
                 raise ValueError("supported_runtime_requirements must be unique canonical strings or None")
         if (self.estimated_queue_wait_seconds is not None and
                 (type(self.estimated_queue_wait_seconds) is not int or

@@ -777,6 +777,8 @@ def test_control_plane_text_has_one_owner() -> None:
         CORE_PACKAGE / "providers" / "runpod_reconciliation.py",
         CORE_PACKAGE / "human_authorization.py",
         CORE_PACKAGE / "paid_authorization.py",
+        CORE_PACKAGE / "capabilities.py",
+        CORE_PACKAGE / "workloads.py",
     )
     definitions = []
     for path in sorted(CORE_PACKAGE.rglob("*.py")):
