@@ -12,13 +12,15 @@ at another.
 ## Decision
 
 `gpu_gateway.artifact_identity` owns the artifact ID grammar and exact runtime
-predicate. The storage boundary uses the predicate and the Pydantic metadata
-contract uses the owner's anchored field pattern. Run IDs, repository IDs,
-media types, and other identifier domains remain separately owned.
+predicate. Artifact storage and backup verification use the predicate;
+persisted metadata and MCP input contracts use the owner's anchored field
+pattern. Run IDs, repository IDs, media types, and other identifier domains
+remain separately owned.
 
 ## Consequences
 
-- Storage and metadata validation use one artifact ID grammar.
+- Storage, backup verification, persisted metadata, and MCP input validation
+  use one artifact ID grammar.
 - Existing valid IDs and length limits remain unchanged.
 - Focused contract tests cover valid and invalid boundaries and assert source
   ownership.

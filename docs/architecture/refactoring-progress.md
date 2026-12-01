@@ -11161,3 +11161,17 @@ changed. Exact-head CI passed on PR #81 head `79998f85` (code revision
 `b1abb02f`): Python 3.11/12/13, Gateway, Gateway API/Postgres, Sites
 Worker/D1, Project bridge, and trusted-reference container passed. The
 RunPod image-publish step was skipped; no image was published.
+
+## A365 consumer audit follow-up
+
+A post-batch repository search found two remaining copies missed by the initial
+A365 scope: the MCP `ArtifactInput` schema and both backup-generation manifest
+verification paths. Migrated them to the existing artifact identity owner and
+expanded the regression guard to cover storage, persisted metadata, MCP input,
+and backup verification. A repository search now finds the grammar only in
+`artifact_identity.py` among runtime Python sources. Focused storage, API
+contract, backup, and archive-integrity tests pass (55 passed, one skipped); the
+full Gateway suite passes (644 passed, 26 skipped), and the root Python suite
+passes (791 passed, one skipped, five subtests). Gateway graph is now 73 modules
+and 212 explicit edges. No artifact layout, migration, provider state, or
+credentials changed. Exact-head CI is pending.
