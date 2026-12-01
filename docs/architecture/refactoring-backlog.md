@@ -58,7 +58,7 @@ acceptance.
   dispatching behavior at their callers. Cover dispatching, running,
   cleanup-pending, and confirmed terminal results with a migrated-D1 parity
   test. See ADR 0143.
-- **A263 — Keep terminal training states in the projection owner (source, local validation, and independent review complete; exact-head CI pending):**
+- **A263 — Keep terminal training states in the projection owner (complete):**
   keep the canonical terminal-state set private and share its predicate between
   persisted-result validation, observation transitions, and owner-visible
   projection. Avoid a mutable exported set or second vocabulary in

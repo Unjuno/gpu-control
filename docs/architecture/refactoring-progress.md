@@ -30,7 +30,8 @@ Validation so far: full Sites suite passes (265); Worker graph is acyclic across
 and `git diff --check` pass. The first independent review found and prompted
 closure of a mutable-export concern. Confirmation review found that the private
 Set and boolean predicate preserve the existing state vocabulary and behavior.
-Exact-head CI is pending.
+Exact-head CI passes at source commit `c88414bd`
+(Actions runs `46554705122`, `46554705196`, `46554704944`).
 No provider calls, credentials, budgets, admission, deployments, migrations,
 or experiment state changed. See ADR 0143.
 

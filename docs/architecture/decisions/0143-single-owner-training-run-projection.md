@@ -5,7 +5,8 @@
 Accepted for A262. Offline Sites validation, independent read-only review, and
 exact-head CI pass. A263 consolidates the terminal-state set under this same
 authority; its offline validation and independent read-only review pass, with
-exact-head CI pending.
+exact-head CI also passing at `c88414bd` (Actions runs `46554705122`,
+`46554705196`, `46554704944`).
 
 ## Context
 

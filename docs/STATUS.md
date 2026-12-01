@@ -5,9 +5,9 @@
 ### Colab retirement and owner-training lifecycle candidate — 2026-12-01
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
-  `codex/colab-retirement-four-provider`; the latest code and operator-Skill
-  revision included in this status snapshot is
-  `df58c05f58b4c70d1351f0cd52cb3447d6c41842`. It is stacked on PR #72's exact
+  `codex/colab-retirement-four-provider`; the latest product-code revision
+  included in this status snapshot is
+  `c88414bd786ac45f1d4067ab1fa28fc4c8fffaf5`. It is stacked on PR #72's exact
   open head `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through base branch
   `codex/training-cleanup-reconcile`. Neither PR is merged or deployed. PR #72
   targets `codex/gpu-control-refactor-stack-07`.
@@ -87,6 +87,13 @@
   build, artifact validation, and `git diff --check` pass. Independent
   read-only review found no significant or moderate issues. No live run was
   read or modified, and this source change has not been deployed.
+- **Latest product-code revision:** `c88414bd786ac45f1d4067ab1fa28fc4c8fffaf5` adds A263,
+  keeping the terminal-state set private to the projection module and exposing
+  only a boolean predicate to persistence code. The 265-test Sites suite,
+  migration checks, build, artifact validation, and Worker graph pass. A second
+  independent read-only review confirmed the API removes the mutable-set
+  concern without changing state semantics. All nine exact-head checks pass
+  (Actions runs `46554705122`, `46554705196`, `46554704944`).
 - **Independent Security Review:** not completed. The Codex Security diff-scan
   launcher rejected the exact commit-range scan on both the linked worktree and
   a clean local clone with `Review changes requires a non-bare Git worktree
