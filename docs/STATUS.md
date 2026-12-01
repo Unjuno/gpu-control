@@ -8,7 +8,7 @@ in [the status archive](archive/STATUS-history-through-2026-12-01.md).
 ## Current source candidate
 
 - **PR:** [#81 — Colab retirement and four-provider lifecycle work](https://github.com/Unjuno/gpu-control/pull/81), open Draft. It is stacked on [#72](https://github.com/Unjuno/gpu-control/pull/72), which is also open. The PR pages are the live authority for branch heads, review decisions, and checks.
-- **Snapshot:** PR #81 head `c4b359bdba9b0869ac48e80170d07c28d145614b`; all 10 applicable exact-head checks passed (the guarded `publish-image` job was skipped). PR #72 head `eac60eaa6bfbf0088a5a9392ece840a17afa8810`; all 9 exact-head checks passed. GitHub currently records no review decision for either PR. PR #81 targets PR #72's head; PR #72 targets the existing `codex/gpu-control-refactor-stack-07` stack branch. Neither PR is merged.
+- **Snapshot:** PR #81 product source remains `c4b359bdba9b0869ac48e80170d07c28d145614b`; its latest documentation-only status refresh is `5a0ca3aaa547030f621d358fbcecc81401690877`. All 10 applicable checks passed on the product-source head (the guarded `publish-image` job was skipped); checks for the status refresh are running. PR #72 head `eac60eaa6bfbf0088a5a9392ece840a17afa8810` has all 9 checks passed. GitHub currently records no review decision for either PR. PR #81 targets PR #72's head; PR #72 targets the existing `codex/gpu-control-refactor-stack-07` stack branch. Neither PR is merged.
 - **Product source:** latest product-code revision `355ea5b60ea1715f63663683883ca8c9a0c1a326`. PR #81 is source-only, unmerged, and not deployed.
 - **Activation:** `policies/repository-state.yaml` is `parked`; live paid compute and provider calls are disabled. This work made no provider, credential, budget, admission, deployment, or account changes.
 
@@ -41,7 +41,7 @@ The last recorded production acceptance is dated 2026-11-23 in [the release matr
 
 - PR #81 required exact-head checks: passing at the recorded head; check links and any newer state are on [PR #81](https://github.com/Unjuno/gpu-control/pull/81).
 - PR #72 required checks: passing at the recorded head; check links and any newer state are on [PR #72](https://github.com/Unjuno/gpu-control/pull/72).
-- Local focused validation at PR #81 head: Modal delegation-authentication tests 14/14; Colab retirement/history and owner-connection tests 7/7; run lifecycle/read-model/artifact tests 24/24. These do not replace full CI or live acceptance.
+- Local focused validation against unchanged PR #81 product source: Modal delegation-authentication tests 14/14; Colab retirement/history and owner-connection tests 7/7; run lifecycle/read-model/artifact tests 24/24; MCP auth/OAuth and RunPod lifecycle/transport tests 60/60. These do not replace full CI or live acceptance.
 - Worker static-import graph at product source `355ea5b6`: 102 reachable modules, 375 static import edges, acyclic. This is a source measurement, not hosted evidence.
 - The broad independent security review of PR #81 and live four-provider acceptance remain incomplete. Offline tests and source review do not substitute for either.
 
