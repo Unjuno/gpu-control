@@ -11238,3 +11238,24 @@ admission, deployment, or experiment state changed. Exact-head CI passed on PR #
 `039949e6`): Python 3.11/12/13, Gateway, Gateway API/Postgres, Sites
 Worker/D1, Project bridge, and trusted-reference container passed. The
 RunPod image-publish step was skipped; no image was published.
+
+# 2026-12-02 — A370: centralize Gateway-owned experiment run states
+
+Added `gpu_gateway.run_state` as the authority for Gateway-owned run-state
+values and terminal membership. Migrated the `experiment_list` input schema,
+service and MCP lifecycle checks, run-slot release, artifact pruning,
+delegated approval validation, and provider-account lease completion. A schema
+and ownership test guards the public allowed-state enum and shared terminal
+set. Provider observations and cross-runtime provider lifecycle state machines
+remain separate. ADR 0209 records the boundary.
+
+Validation: full Gateway suite passes (649 passed, 26 skipped); focused state,
+API architecture/owner, delegation, provider-lease cleanup, and tool-surface
+suites pass (29). The Gateway graph gains one owner module and seven internal
+import edges (from 75 modules/217 edges to 76/224). `git diff --check` passes.
+Exact-head PR #81 checks passed on code commit `70443e1d`: Python 3.11/12/13,
+Gateway, Gateway API, Gateway/Postgres contracts, Sites Worker/D1, Project
+bridge, trusted-reference container, and the RunPod canary image build. The
+RunPod image publication job was skipped; no image was published. No
+migration, provider, credential, budget, admission, deployment, or experiment
+state changed.
