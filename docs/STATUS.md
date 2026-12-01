@@ -6,7 +6,7 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `43b68d06319407b312c6b6db023517198cddbdad` (A308 Modal resource ownership guard; A307 custom GitHub MCP routing;
+  `6f61601b3058c850cd51a9e4adc5ddc4455fef2b` (A309 Modal Provider Adapter resource identity; A308 Modal resource ownership guard; A307 custom GitHub MCP routing;
   A306 included-quota provider ceilings; A305 paid
   provider budget ceilings
   in the catalog; A303 RunPod endpoint catalog ownership; A302 cross-runtime
@@ -105,6 +105,14 @@
   exact head `43b68d06319407b312c6b6db023517198cddbdad` (Actions
   `46627512655`, `46627512990`, `46627512640`). This source inventory does not
   establish hosted resource or Secret state.
+- **A309 Modal resource identity:** `modal_resource_identity.py` now owns the
+  owner-training resource ID, derived App name, and Provider Adapter Volume,
+  Dict, and Secret names. A regression prevents duplicate literals across
+  Modal runtime modules. The full Modal suite passes (205), and Python
+  compileall passes. Exact-head Actions on
+  `6f61601b3058c850cd51a9e4adc5ddc4455fef2b` all pass: CI `46629025461`,
+  provider/Gateway contracts `46629025408`, and Project bridge `46629025443`.
+  Existing resource names and hosted Modal state were not changed or inspected.
 - **Security review:** the scoped independent review covered the A296 receipt
   callback and its redirect/replay boundaries; both findings were fixed and
   follow-up found no additional issues. A separate broad Codex Security diff

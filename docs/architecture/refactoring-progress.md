@@ -10,9 +10,11 @@ these names in other Modal runtime modules and updated the ownership inventory.
 No hosted resource identifier or creation/lookup option changed.
 
 Validation: the full Modal suite passes (205); Python compileall and
-`git diff --check` pass. Exact-head Actions are pending. No Modal account,
-resource, credential, budget, admission, deployment, or experiment state was
-inspected or changed. See ADR 0175.
+`git diff --check` pass. Exact-head GitHub Actions pass on
+`6f61601b3058c850cd51a9e4adc5ddc4455fef2b` (CI `46629025461`,
+provider/Gateway contracts `46629025408`, Project bridge `46629025443`). No
+Modal account, resource, credential, budget, admission, deployment, or
+experiment state was inspected or changed. See ADR 0175.
 
 # 2026-12-01 — A308: inventory and guard Modal resource declarations
 
