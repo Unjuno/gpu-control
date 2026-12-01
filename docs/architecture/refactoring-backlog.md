@@ -78,6 +78,8 @@ acceptance.
 
 - **A310 — Bind Modal declarations to their canonical names (source implemented):** verify that each Provider Adapter App, Volume, Dict, and Secret declaration uses its corresponding identity constant, in addition to prohibiting duplicate literals. See ADR 0175 and the 2026-12-01 progress entry.
 
+- **A311 — Keep resource ownership documentation aligned with implementation (complete):** update the deployment/resource inventory and historical backlog summaries to name the current Modal Provider Adapter identity module and generated MAP identity contract as authorities. Preserve earlier ADRs as dated decisions. See the 2026-12-01 progress entry.
+
 - **A296 — Persist ZeroGPU completion on the existing run ledger (source implemented):** ADR 0166 adds bounded receipt fields to the existing `gateway_delegated_plans` row, accepts a run-scoped HMAC-derived capability at the fixed Sites callback, and feeds the stored receipt through the existing Python normalizer. The Modal adapter sends it after the pinned Space evaluation call returns; no Space endpoint or second ledger is introduced. Invalid capabilities are HMAC-checked before D1 and redirect forwarding is disabled. Offline tests pass. Follow-up independent review confirmed the redirect and D1 amplification fixes and found no new issues. Exact-head CI passes on A297 (CI 46610543892, provider/Gateway contracts 46610544052, Project bridge 46610543914). Migration deployment and live post-deploy acceptance remain outstanding. Any lost receipt remains unresolved and must never resubmit; callback data does not prove cleanup.
 
 - **A294 — Guide agents through unresolved run status (complete at source):** when `experiment_status` returns `PROVIDER_STATE_UNAVAILABLE`, retain the existing run identity, retry status or reconcile, and never submit a replacement. A tool-contract test locks this recovery guidance. The underlying ZeroGPU receipt can still be unrecoverable after Space restart. See ADR 0165 and the progress ledger.
@@ -1039,25 +1041,14 @@ acceptance.
   HMAC verification and nonce claims; the Modal API composition root delegates
   to it. Unit contracts now cover success, malformed configuration, replay,
   invalid fields, and integer/bool version distinction.
-- **A141 — Derive the owner-training adapter App from its resource ID:**
-  implemented. `custom_training_plan.py` owns the fixed provider resource ID;
-  `provider_adapter.py` derives its Modal App name from that ID, aligning plan
-  validation, app registration, and Sandbox lookup.
+- **A141 — Derive the owner-training adapter App from its resource ID (superseded by A309):** implemented. `modal_resource_identity.py` now owns the provider resource ID and derived App name; `custom_training_plan.py` re-exports the ID for in-package callers, and the adapter consumes the canonical App name. See ADR 0175.
 - **A140 — Derive the Modal canary route from workload registration:**
   implemented. The adapter backend now derives its App and function lookup from
   the registry's `provider_resource_id`. A regression contract verifies that
   this route still matches the function declaration in the isolated Modal
   deployment source.
-- **A139 — Give MAP Modal provider identity one source:** implemented.
-  `map_training_configuration.py` owns the app name, training and checkpoint
-  reader function names, and the derived training provider resource ID. The
-  Modal backend and fixed training validator consume those identifiers; a
-  source contract ties them to the public function definitions.
-- **A138 — Give the MAP checkpoint Volume identity one source:** implemented.
-  `map_training_configuration.py` now owns the Volume name used by both the
-  Modal app attachment and checkpoint-download backend. A focused source
-  contract prevents either consumer from reintroducing the literal. Other
-  Modal named resources and hosted resource state remain separate inventory.
+- **A139 — Give MAP Modal provider identity one source (superseded by A302):** implemented. `contracts/map-training-identity.json` is now the cross-runtime authority; generated Worker/Modal bindings feed `map_training_configuration.py` and its app/backend consumers. Generator and contract tests enforce freshness and declared function identity.
+- **A138 — Give the MAP checkpoint Volume identity one source (superseded by A302):** implemented. The checkpoint Volume name now comes from the generated `map_training_identity.py` binding backed by `contracts/map-training-identity.json`; app attachment and backend reads use that identity through the configuration module. Other Modal named resources and hosted resource state remain separate inventory.
 
 - **A97 — Give Sites Worker settings one owner:** implemented for the Worker
   runtime. One owner map covers all 57 statically named bindings; the two

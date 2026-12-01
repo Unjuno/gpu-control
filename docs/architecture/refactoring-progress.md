@@ -1,3 +1,18 @@
+# 2026-12-01 — A311: align resource ownership inventory with current code
+
+The deployment resource table and older active-backlog summaries still named
+`custom_training_plan.py` and `map_training_configuration.py` as direct identity
+authorities after A302/A309 changed the owners. Updated the current inventory to
+name `modal_resource_identity.py` for Provider Adapter resources and the
+`contracts/map-training-identity.json` generated contract for MAP identities.
+Preserved prior ADRs as historical decisions and marked superseded backlog
+items accordingly.
+
+Validation: source references and generated bindings were checked against the
+current Modal modules and MAP identity generator. Exact-head Actions are
+pending. No source, hosted resource, credential, provider, deployment, or
+experiment state changed.
+
 # 2026-12-01 — A310: bind Modal resource declarations to canonical names
 
 A309 centralized the adapter resource identities and prevented duplicate

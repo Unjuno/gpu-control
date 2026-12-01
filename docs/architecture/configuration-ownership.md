@@ -231,11 +231,11 @@ read.
 
 | Runtime owner | Declared external resource | Source-level attachment or use | State not established here |
 | --- | --- | --- | --- |
-| Modal provider adapter | Secrets `gpu-control-worker` and `gpu-control-provider-adapter-auth` | Both `provider_submit_worker` and `provider_adapter_api` attach these Secrets. The first supplies provider credentials; the second supplies the adapter request-signing key and key ID. | Whether these named Secrets exist or which values they contain. |
-| Modal provider adapter | App `gpu-control-provider-adapter`; Volumes `gpu-control-provider-adapter-data`, `gpu-control-owner-training-source`, `gpu-control-owner-training-checkpoints` | `custom_training_plan.py` owns the owner-training provider resource ID; `provider_adapter.py` derives the App name from it and mounts the shared provider/source/checkpoint state. | Whether the named App or Volumes exist, their contents, lifecycle/retention settings, or account binding. |
-| Modal provider adapter | Dicts `gpu-control-provider-adapter-nonces`, `gpu-control-provider-adapter-submissions` | Adapter functions use these named stores for replay protection and submission claims. | Current records, availability, or retention configuration. |
+| Modal provider adapter | Secrets `gpu-control-worker` and `gpu-control-provider-adapter-auth` | `modal_resource_identity.py` owns both names; `provider_adapter.py` attaches them to `provider_submit_worker` and `provider_adapter_api`. The first supplies provider credentials; the second supplies the adapter request-signing key and key ID. | Whether these named Secrets exist or which values they contain. |
+| Modal provider adapter | App `gpu-control-provider-adapter`; Volumes `gpu-control-provider-adapter-data`, `gpu-control-owner-training-source`, `gpu-control-owner-training-checkpoints` | `modal_resource_identity.py` owns the provider resource ID, derived App name, and Volume names; `provider_adapter.py` declares them and mounts shared provider/source/checkpoint state. `custom_training_plan.py` re-exports the provider resource ID. | Whether the named App or Volumes exist, their contents, lifecycle/retention settings, or account binding. |
+| Modal provider adapter | Dicts `gpu-control-provider-adapter-nonces`, `gpu-control-provider-adapter-submissions` | `modal_resource_identity.py` owns the names; `provider_adapter.py` declares the stores used for replay protection and submission claims. | Current records, availability, or retention configuration. |
 | Modal GPU canary | `gpu-control-modal-gpu-canary/run_canary` | `workload_registry.py` owns the registered provider resource ID; `modal_gpu_backend.py` derives its function lookup from it. A source contract verifies the ID against the function declared in `gpu_canary.py`, whose isolated deployment image does not import the control-plane registry. | Whether the named app or function is currently deployed in Modal. |
-| Modal MAP app | App `gpu-control-map-training`; functions `train_map`, `read_map_checkpoint`; volumes `gpu-control-map-corpus`, `gpu-control-map-checkpoints` | `map_training_configuration.py` owns the app/function identities, derived training provider resource ID and checkpoint volume identity. The app definitions and backend lookups consume that authority; the corpus volume remains app-local. | Whether the named app, functions or volumes exist in Modal, or whether the volumes contain data. |
+| Modal MAP app | App `gpu-control-map-training`; functions `train_map`, `read_map_checkpoint`; volumes `gpu-control-map-corpus`, `gpu-control-map-checkpoints` | `contracts/map-training-identity.json` is the canonical identity source; generated `map_training_identity.py` bindings provide the names, and `map_training_configuration.py` re-exports them to app/backend consumers. The corpus Volume remains app-local. | Whether the named app, functions or volumes exist in Modal, or whether the volumes contain data. |
 | GitHub Actions image publishing | Workflow-scoped `GITHUB_TOKEN` | `publish-map-training.yml` and `publish-runpod-canary.yml` use the generated token to authenticate to GHCR only in main-branch image-publish jobs; the pull-request RunPod job builds without publishing. | Repository/org policy and actual token grants at run time. |
 | ChatGPT Sites deployment | Platform bindings `DB`, `BUCKET` | The Site README and Worker use D1/R2 binding names, but this checkout has no Wrangler deployment manifest declaring them. | Hosted binding IDs, secret values, environment revisions, or deployment state. |
 
@@ -282,8 +282,9 @@ decision is historical and superseded by
   projections now come from their domain owners. Adapter HMAC key reads and
   signed-envelope/replay validation belong to `provider_adapter_auth.py`;
   the owner-selected wheel-download subprocess now receives a fixed exact
-  environment. MAP Modal resource names are now owned by
-  `map_training_configuration.py`. App, Volume, Dict, and Secret declaration
+  environment. MAP Modal resource identities come from the generated
+  `contracts/map-training-identity.json` contract;
+  `map_training_configuration.py` re-exports those generated bindings. App, Volume, Dict, and Secret declaration
   sites are now inventoried and guarded by `test_configuration_ownership.py`;
   the isolated canary remains a separately tested boundary. Remaining work
   covers dynamic allowlist projections, CI-only variables, deployment
