@@ -10,8 +10,10 @@ check now rejects duplicate runtime literals outside that policy owner.
 Baseline focused suites passed 16/16 before the change. Post-change focused
 suites pass 18/18; the complete Sites suite passes 287/287; the Worker graph is
 acyclic across 99 reachable runtime modules; build, artifact/contract validation,
-D1 forward-migration checks, and `git diff --check` pass. Independent source
-review found no high- or medium-severity issue; it did not inspect hosted state
+D1 forward-migration checks, and `git diff --check` pass. All nine exact-head
+checks pass at source `ca509946eca5e4a7de12b5c38d67f0e525a866c1`: Project bridge
+run `46586075743`, CI run `46586075750`, and provider/Gateway contracts run
+`46586075801`. Independent source review found no high- or medium-severity issue; it did not inspect hosted state
 or provider resources, and the architecture guard is a source-text check. No
 provider call, experiment, credential, budget, admission, migration application,
 or deploy was performed. See ADR 0154.

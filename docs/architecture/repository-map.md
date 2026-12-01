@@ -20,13 +20,13 @@ behavior from them.
 Python core graph contains 53 implementation modules and 203 explicit runtime
 import edges; the Gateway graph contains 67 modules and 193 edges; and the
 Sites Worker graph at PR #72 base `eac60eaa` contains 110 modules and 409 edges.
-At PR #81 source `c15b776a`, the Colab-retirement candidate has 98 reachable
-runtime modules and 345 static import edges, and is acyclic under the Worker
+At PR #81 source `ca509946`, the Colab-retirement candidate has 99 reachable
+runtime modules and 356 static import edges, and is acyclic under the Worker
 graph guard. Relative to the base, it removes 14 Colab-specific runtime modules
-and adds two runtime modules for historical Colab reads and the training-state
-projection, a net reduction of 12 modules. The Python and Gateway counts are
-historical to their measured source snapshots. All 98 candidate Worker modules
-are reachable from `worker/index.js`. The Gateway separates
+and adds three runtime modules for historical Colab reads, the training-state
+projection, and retired-provider compatibility policy, a net reduction of 11
+modules. The Python and Gateway counts are historical to their measured source
+snapshots. All 99 candidate Worker modules are reachable from `worker/index.js`. The Gateway separates
 strict experiment input contracts and response construction from its
 owner-scoped experiment API read model (ADR 0110), dedicated MCP HTTP
 transport (ADR 0118), readiness policy (ADR 0117), provider-observation
