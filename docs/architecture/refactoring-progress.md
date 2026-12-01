@@ -10,9 +10,11 @@ recorded ADR 0168. This confirms source identity only; it does not verify the
 Modal account's resource inventory or volume contents.
 
 Validation: focused MAP provider and configuration-ownership tests pass
-19/19 with the CI-pinned Modal SDK and pytest. The provider/Gateway CI contract
-suite is pending for this commit. No Modal account, secret, volume, admission,
-or experiment was accessed or changed.
+19/19 with the CI-pinned Modal SDK and pytest. Exact-head CI passed for source
+commit `99814c405c7b5d9998af0af898815e0186445e03`: CI `46616352116`,
+provider/Gateway contracts `46616352061`, and Project bridge `46616352257`.
+No Modal account, secret, volume, admission, or experiment was accessed or
+changed.
 
 # 2026-12-01 — A300: remove the unused mixed Gateway environment template
 
