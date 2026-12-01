@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A371 — Share Gateway prepare field constraints (complete, source):** centralize the duplicated max-cost string grammar and idempotency-key syntax/length limits consumed by the service and ChatGPT-facing prepare models. Preserve each model's defaults and distinct fields. See ADR 0210 and the 2026-12-02 progress entry.
+
 - **A370 — Give Gateway-owned experiment run states one authority (complete, source):** centralize Gateway run-state values and terminal membership across the typed list-input schema, service/MCP lifecycle checks, slot release, artifact pruning, delegated approval, and provider-account lease completion. Keep provider observations and cross-runtime lifecycle states distinct. See ADR 0209 and the 2026-12-02 progress entry.
 
 - **A369 — Migrate Gateway namespace/name checks to the generated contract (complete, source):** route Gateway plan/artifact/MCP/workload repository fields through the existing cross-runtime owner, with a generated Pydantic-compatible field pattern and exact end-of-input tests. Keep GitHub-specific and path-component grammars separate. See ADR 0208 and the 2026-12-02 progress entry.

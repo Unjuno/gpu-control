@@ -11259,3 +11259,21 @@ bridge, trusted-reference container, and the RunPod canary image build. The
 RunPod image publication job was skipped; no image was published. No
 migration, provider, credential, budget, admission, deployment, or experiment
 state changed.
+
+# 2026-12-02 — A371: share Gateway prepare field constraints
+
+Added `gpu_gateway.experiment_input_fields` as the source of the maximum-cost
+string pattern and idempotency-key pattern/length bounds used by the
+service-level `Prepare` and ChatGPT-facing `PrepareInput`. Each model keeps its
+own defaults and remaining fields. Schema parity and accepted/rejected
+boundary tests guard the shared language. ADR 0210 records the decision.
+
+Validation: full Gateway suite passes (667 passed, 26 skipped); focused field,
+service, experiment admission, and API architecture tests pass (55).
+`git diff --check` passes. The Gateway source graph adds one shared-owner module
+and two import edges (from 76 modules/224 edges to 77/226). Exact-head PR #81
+checks passed on code commit `79a092a5`: Python 3.11/12/13, Gateway, Gateway
+API/Postgres contracts, Sites Worker/D1, Project bridge, trusted-reference
+container, and RunPod canary image build. The image-publication job was skipped;
+no image was published. No provider, credential, budget, admission, migration,
+deployment, or experiment state changed.
