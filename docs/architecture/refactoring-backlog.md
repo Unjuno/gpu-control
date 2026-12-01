@@ -2383,7 +2383,13 @@ this retired integration plan must not be resumed.
   setting inventory and guards against their reintroduction in Worker modules.
   Gateway deployment templates now have an exact file/key-set regression
   contract (A351); this verifies checked-in examples and source owners only,
-  not hosted settings, grants, or deployed revisions.
+  not hosted settings, grants, or deployed revisions. A354 removes the
+  duplicated artifact root/headroom assignments and makes `capacity.env` the
+  only template owner loaded by all Gateway Settings units and the monitor.
+  A355 centralizes read-only artifact mount identity/free-byte probes while
+  preserving the Gateway write probe and monitor's read-only boundary. These
+  batches add source contracts; installed host files and mount behavior remain
+  external verification.
 
 ### A12. Add architecture checks only after rules have an owner
 
