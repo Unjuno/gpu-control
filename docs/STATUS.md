@@ -5,11 +5,11 @@
 ### Colab retirement and owner-training lifecycle candidate — 2026-12-01
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
-  `codex/colab-retirement-four-provider`; latest product-code revision is
-  `ac52486513f9782c936c2cff6bb1a61b5a7b1eba` (A275 ZeroGPU cancellation
-  metadata; A274 adapter error distinction; A273 owner-training status and
-  result-safety fix). Later commits in this PR are
-  documentation-only. It is
+  `codex/colab-retirement-four-provider`; latest revision is
+  `80cfb80c4091c91198c04e15fafcc43d83acbf93` (A277 monotonic delegated
+  provider observations; A276 definite Modal rejection reservation release;
+  A275 ZeroGPU cancellation metadata; A274 adapter error distinction; A273
+  owner-training status and result-safety fix). It is
   stacked on PR #72's exact open head
   `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through
   base branch `codex/training-cleanup-reconcile`. Neither PR is merged or
@@ -55,12 +55,18 @@
   This source change does not resolve or recheck the production discrepancy;
   deployed state remains as last observed above until a later release and
   owner-scoped live read.
-- **Latest product-code validation:** all nine exact-head CI checks pass on
-  `ac52486513f9782c936c2cff6bb1a61b5a7b1eba` (Actions runs `46568004101`,
-  `46568003851`, `46568003887`). The Sites suite passes 273/273; the Worker
+- **Latest validation:** all nine exact-head CI checks pass on
+  `80cfb80c4091c91198c04e15fafcc43d83acbf93` (Actions runs `46570957864`,
+  `46570957866`, `46570957892`). The Sites suite passes 279/279; the Worker
   graph is acyclic and reachable at 98 modules / 345 edges; build copies all
   98 modules; provider-plan and artifact validation, D1 forward-migration
-  checks, and `git diff --check` pass. A273 also prevents stale owner-training
+  checks, and `git diff --check` pass. A277 uses an owner-bound bounded D1
+  compare-and-set loop so stale delegated-provider responses cannot regress
+  terminal state, cleanup evidence, or persisted results; exact deployed
+  projections are returned, and repeated contention fails closed. A276
+  atomically releases only the exact unused reservation on a definite
+  pre-allocation rejection, preserving reservations when dispatch is uncertain.
+  A273 also prevents stale owner-training
   polls from regressing state, hides provider payload until cleanup is durably
   confirmed, and returns the latest D1 projection after a concurrent write.
   A274 maps malformed/mismatched/oversized adapter responses to

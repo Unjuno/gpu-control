@@ -14,10 +14,12 @@ the persisted projection; repeated CAS conflicts fail closed.
 
 Validation: provider observation and delegated lifecycle suites pass (16 tests)
 including stale queued/running responses, cleanup upgrades, conflicting
-terminal states, retained result data, and provider-handle recovery. Full Sites
-suite passes (279 tests); Worker graph is acyclic across 98 modules; D1
-forward-migration validation, build, provider-plan/artifact validation, and
-`git diff --check` pass. Exact-head CI is pending. No provider calls,
+terminal states, retained result data, provider-handle recovery, and bounded
+response-overflow rejection. Full Sites suite passes (279 tests); Worker graph
+is acyclic across 98 modules; D1 forward-migration validation, build,
+provider-plan/artifact validation, and `git diff --check` pass. All nine
+exact-head CI checks pass at `80cfb80c4091c91198c04e15fafcc43d83acbf93`
+(Actions runs `46570957864`, `46570957866`, `46570957892`). No provider calls,
 credentials, budgets, admission, migrations, deployment, or live run changed.
 See ADR 0146.
 
