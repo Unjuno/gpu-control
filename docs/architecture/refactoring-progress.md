@@ -1,3 +1,15 @@
+# 2026-12-01 — A310: bind Modal resource declarations to canonical names
+
+A309 centralized the adapter resource identities and prevented duplicate
+runtime literals. A second AST contract now verifies that the App, each
+Volume, each Dict, and each Secret declaration uses its assigned identity
+constant. This catches cross-wiring errors even when all names remain uniquely
+owned.
+
+Validation: focused ownership tests pass (6); the full Modal suite passes
+(206); Python compileall and `git diff --check` pass. Exact-head Actions are
+pending. This test-only guard does not inspect or change hosted Modal state.
+
 # 2026-12-01 — A309: centralize Modal Provider Adapter resource identities
 
 The Provider Adapter declared eight Modal Volume, Dict, and Secret names inline,

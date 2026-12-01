@@ -311,6 +311,32 @@ def test_owner_training_modal_resource_names_have_one_runtime_owner():
     assert duplicated_names == {}
 
 
+def test_provider_adapter_resources_use_their_canonical_identity_constants():
+    expected = {
+        "app": ("modal.App", "APP_NAME"),
+        "data_volume": ("modal.Volume.from_name", "PROVIDER_ADAPTER_DATA_VOLUME_NAME"),
+        "custom_source_volume": ("modal.Volume.from_name", "OWNER_TRAINING_SOURCE_VOLUME_NAME"),
+        "custom_checkpoint_volume": ("modal.Volume.from_name", "OWNER_TRAINING_CHECKPOINT_VOLUME_NAME"),
+        "nonce_store": ("modal.Dict.from_name", "PROVIDER_ADAPTER_NONCE_STORE_NAME"),
+        "submission_store": ("modal.Dict.from_name", "PROVIDER_ADAPTER_SUBMISSION_STORE_NAME"),
+        "provider_secret": ("modal.Secret.from_name", "PROVIDER_WORKER_SECRET_NAME"),
+        "adapter_auth_secret": ("modal.Secret.from_name", "PROVIDER_ADAPTER_AUTH_SECRET_NAME"),
+    }
+    source = MODAL_ROOT / "provider_adapter.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+    observed = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+            continue
+        target = node.targets[0]
+        value = node.value
+        if not isinstance(target, ast.Name) or not isinstance(value, ast.Call):
+            continue
+        if value.args:
+            observed[target.id] = (_dotted_name(value.func), _dotted_name(value.args[0]))
+    assert {name: observed.get(name) for name in expected} == expected
+
+
 def test_adapter_environment_projection_uses_domain_profile_owners():
     map_settings = {
         name for name, owner in SETTING_OWNERS.items()
