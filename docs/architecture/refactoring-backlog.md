@@ -58,6 +58,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A235 — Align project status with A234:** PR #82's current status row still
+  stopped at A232 and therefore omitted the product-scope correction. Refresh
+  `docs/STATUS.md` to the A234 source head and record its exact-head checks.
+  See ADR 0118 and the progress ledger.
+
 - **A234 — Reconcile the product backlog with Colab retirement:** the backlog
   still called Colab integration future work and described its route as part
   of the agent-first invariant. Record the selected four-provider scope,

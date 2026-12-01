@@ -1,3 +1,15 @@
+# 2026-12-01 — A235: align project status with A234
+
+Updated `docs/STATUS.md` to show PR #82's A234 source head, current Draft/base
+relationship, and all nine passing exact-head checks. Updated the source-batch
+summary through A234, including the four-provider target and Colab retirement.
+PR #81 remains a separate Draft candidate and the two branches remain
+unmerged/undeployed. See ADR 0118.
+
+Validation: source head `8a2f6b4ba2ca36319d1110c97007a771c60da794` has nine
+passing exact-head checks; `git diff --check` passes. This status-only followup
+needs its own exact-head checks after push.
+
 # 2026-12-01 — A234: reconcile provider scope and Colab retirement
 
 Updated the architecture backlog to match the selected product scope:

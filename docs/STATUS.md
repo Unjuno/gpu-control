@@ -10,7 +10,7 @@ every current candidate; the open changes form parallel stacks:
 | #74–#80 | `codex/gpu-control-refactor-stack-01` → `main`, then sequentially through stack-07 | Open, Draft, mergeable | Eight-PR architecture refactor stack; #80 is the current stack tip. |
 | #72 | `codex/training-cleanup-reconcile` → `codex/gpu-control-refactor-stack-07` | Open, not Draft, mergeable | Cleanup/reconciliation work and subsequent A225 Sites architecture batches. It is not based directly on `main`. |
 | #81 | `codex/colab-retirement-four-provider` → `codex/training-cleanup-reconcile` | Open, Draft, mergeable | Colab retirement/four-provider cleanup candidate; inherits #72 but not PR #82. Exact-head checks passed at `87a84a5964fc1b4505755619623cb9e84ace2fd9`. |
-| #82 | `codex/architecture-entropy-a226` → `codex/gpu-control-refactor-stack-07` | Open, Draft, mergeable | A226–A232 architecture/configuration ownership batches. This is parallel to #72 and does not include #72 or #81. Head `b89ab8687ba00e1ac298dbc75d3a4f104524d96b`; all nine exact-head checks passed. |
+| #82 | `codex/architecture-entropy-a226` → `codex/gpu-control-refactor-stack-07` | Open, Draft, mergeable | A226–A234 architecture/configuration ownership and provider-scope batches. This is parallel to #72 and does not include #72 or #81. Latest A234 source head `8a2f6b4ba2ca36319d1110c97007a771c60da794`; all nine exact-head checks passed. |
 
 These PRs are source candidates only. None of the above facts establishes a
 merge, production deployment, updated ChatGPT Sites tool schema, or current
@@ -22,13 +22,14 @@ again before a later release decision.
 
 ## Source-batch evidence — 2026-12-01
 
-- PR #82 remains open, Draft, and mergeable at A232 head
-  `b89ab8687ba00e1ac298dbc75d3a4f104524d96b`. A226–A228 reorganize contract
-  tests; A229 records stack topology; A230 guards computed Modal environment
-  reads; A231 checks Modal provider-adapter resource declarations; A232 gives
-  MAP Volume names one configuration owner. The full Python suite passes
-  (730 passed, 1 skipped, 5 subtests); the MAP/provider configuration set
-  passes (75), and all nine exact-head checks pass. PR #82 remains based on
+- PR #82 remains open, Draft, and mergeable at A234 source head
+  `8a2f6b4ba2ca36319d1110c97007a771c60da794`. A226–A228 reorganize contract
+  tests; A229/A233 record stack topology; A230 guards computed Modal
+  environment reads; A231 checks Modal provider-adapter resource declarations;
+  A232 gives MAP Volume names one configuration owner; A234 reconciles the
+  backlog with the four-provider scope and Colab retirement. The full Python
+  suite passes (730 passed, 1 skipped, 5 subtests); the MAP/provider
+  configuration set passes (75), and all nine exact-head checks pass. PR #82 remains based on
   stack-07 and does not contain PR #72 or the Colab-retirement PR #81. See the
   [architecture progress ledger](architecture/refactoring-progress.md).
 - PR #81 remains open and Draft at
