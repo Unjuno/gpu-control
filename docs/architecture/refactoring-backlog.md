@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A369 — Migrate Gateway namespace/name checks to the generated contract (complete, source):** route Gateway plan/artifact/MCP/workload repository fields through the existing cross-runtime owner, with a generated Pydantic-compatible field pattern and exact end-of-input tests. Keep GitHub-specific and path-component grammars separate. See ADR 0208 and the 2026-12-02 progress entry.
+
 - **A368 — Share bounded text validation across authorization envelopes (complete, source):** centralize the identical length, control-character, and outer-whitespace predicate used by Paid and Credit verifiers while retaining field-specific errors. See ADR 0207 and the 2026-12-02 progress entry.
 
 - **A367 — Give authorization issuer IDs one lexical owner (complete, source):** share the issuer grammar across Paid/Credit signature verification and Paid authorization persistence, including both namespaced signing-key patterns. Keep authorization IDs and other identifier domains separate. See ADR 0206 and the 2026-12-02 progress entry.

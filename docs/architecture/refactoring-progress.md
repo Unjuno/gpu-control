@@ -11215,3 +11215,23 @@ changed. Exact-head CI passed on PR #81 head `5c909c5a` (code revision
 `b5d31511`): Python 3.11/12/13, Gateway, Gateway API/Postgres, Sites
 Worker/D1, Project bridge, and trusted-reference container passed. The
 RunPod image-publish step was skipped; no image was published.
+
+# 2026-12-02 — A369: migrate Gateway namespace/name checks to the generated contract
+
+Audited Gateway repository syntax and found duplicate broad `namespace/name`
+patterns in plan/result contracts, Hugging Face artifact references, MCP
+prepare/list inputs, and workload manifests. Migrated the Gateway models to the
+existing `sites/gpu-control-sites/contracts/namespace-name.json` authority.
+Added a generated Pydantic-compatible anchored field pattern because the
+strict JSON Schema pattern uses lookahead unsupported by Pydantic's Rust regex
+engine. The Gateway workload runtime uses the canonical predicate; GitHub's
+stricter source authorization and path grammars remain distinct. ADR 0208
+records the boundary.
+
+Validation: generated contract freshness passes; Sites npm suite passes (308);
+Gateway suite passes (647 passed, 26 skipped); root Python suite passes (791
+passed, one skipped, five subtests). Focused Gateway namespace, plan, artifact,
+and API tests pass (45). The Gateway internal module graph remains 75 modules
+and 217 edges; the dependency now targets the existing Python core grammar
+owner. `git diff --check` passes. No migration, provider, credential, budget,
+admission, deployment, or experiment state changed. Exact-head CI is pending.
