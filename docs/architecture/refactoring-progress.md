@@ -14,8 +14,9 @@ credential, endpoint, budget, or execution state was accessed or changed.
 Validation: Sites `npm test` passes (12 script tests, 296 Worker tests); 23
 Modal relay, packaging, and configuration-ownership tests pass; five repository
 state tests pass; `npm run build` and `git diff --check` pass. Worker graph:
-102 reachable modules, 372 edges, acyclic. Exact-head CI has not yet run for
-this batch.
+102 reachable modules, 372 edges, acyclic. Exact-head GitHub Actions pass for
+commit `7f6e4ad316f5dddf9005d062045101ca35c0119d`: CI `46620374620`,
+provider/Gateway contracts `46620374636`, and Project bridge `46620374568`.
 
 # 2026-12-01 — A302: make MAP execution identity cross-runtime canonical
 
