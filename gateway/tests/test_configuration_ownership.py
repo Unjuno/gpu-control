@@ -263,6 +263,51 @@ def test_settings_environment_is_owned_by_the_settings_factory():
     assert observed == {setting: ["config.py"] for setting in names}
 
 
+def test_candidate_receipt_signing_key_ids_have_one_normalization_owner():
+    observed = []
+    consumers = {}
+    for path in GATEWAY_ROOT.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for class_node in ast.walk(tree):
+            if not isinstance(class_node, ast.ClassDef) or class_node.name != "Settings":
+                continue
+            for method in class_node.body:
+                if not isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                if method.name in {"validate", "candidate_receipt_signer"}:
+                    consumers[method.name] = any(
+                        isinstance(attribute, ast.Attribute)
+                        and attribute.attr == "_configured_candidate_receipt_signing_key_ids"
+                        and isinstance(attribute.value, ast.Name)
+                        and attribute.value.id == "self"
+                        for attribute in ast.walk(method)
+                    )
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            has_normalizer = any(
+                isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Attribute)
+                and isinstance(call.func.value, ast.Name)
+                and call.func.value.id == "dict"
+                and call.func.attr == "fromkeys"
+                for call in ast.walk(node)
+            )
+            references_key_fields = any(
+                isinstance(attribute, ast.Attribute)
+                and attribute.attr in {
+                    "candidate_receipt_signing_key_id",
+                    "candidate_receipt_signing_key_ids",
+                }
+                for attribute in ast.walk(node)
+            )
+            if has_normalizer and references_key_fields:
+                observed.append((path.relative_to(GATEWAY_ROOT).as_posix(), node.name))
+
+    assert observed == [("config.py", "_configured_candidate_receipt_signing_key_ids")]
+    assert consumers == {"validate": True, "candidate_receipt_signer": True}
+
+
 def test_deployment_environment_templates_match_the_scoped_inventory():
     templates = {path.name: path for path in GATEWAY_DEPLOY_ROOT.glob("*.env.example")}
     assert set(templates) == set(DEPLOY_TEMPLATE_SETTINGS)

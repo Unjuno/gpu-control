@@ -151,11 +151,14 @@ class Settings:
         return load_ed25519_private_key(
             self.candidate_receipt_signing_key_pem, purpose="candidate receipt signing key")
 
+    @property
+    def _configured_candidate_receipt_signing_key_ids(self) -> tuple[str, ...]:
+        legacy = ((self.candidate_receipt_signing_key_id,)
+                  if self.candidate_receipt_signing_key_id else ())
+        return tuple(dict.fromkeys(legacy + self.candidate_receipt_signing_key_ids))
+
     def candidate_receipt_signer(self, provider: str) -> tuple[str, Ed25519PrivateKey]:
-        configured = tuple(dict.fromkeys(
-            ((self.candidate_receipt_signing_key_id,) if self.candidate_receipt_signing_key_id else ()) +
-            self.candidate_receipt_signing_key_ids
-        ))
+        configured = self._configured_candidate_receipt_signing_key_ids
         matches = [key_id for key_id in configured if key_id.startswith(f"adapter:{provider}:")]
         if len(matches) != 1:
             raise ValueError("candidate receipt signing key is not scoped to this provider")
@@ -205,10 +208,7 @@ class Settings:
         trusted_keys = self.provider_evidence_trusted_keys
         receipt_keys = self.candidate_receipt_trusted_keys
         if self.candidate_receipt_signing_key_pem is not None:
-            signing_ids = tuple(dict.fromkeys(
-                ((self.candidate_receipt_signing_key_id,) if self.candidate_receipt_signing_key_id else ()) +
-                self.candidate_receipt_signing_key_ids
-            ))
+            signing_ids = self._configured_candidate_receipt_signing_key_ids
             if (not signing_ids or any(not key_id.startswith("adapter:") or key_id not in receipt_keys
                                        for key_id in signing_ids)):
                 raise ValueError("candidate receipt signing key ID must be a trusted adapter key")

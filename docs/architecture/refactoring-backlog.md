@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A353 — Give candidate-receipt signing-key ID normalization one owner (source):** combine the retained singular compatibility ID and configured ID tuple once, preserving order and duplicate-elimination semantics; use that projection for validation and signer selection, and guard against reimplemented normalization. See ADR 0193 and the 2026-12-02 progress entry.
+
 - **A352 — Remove the deprecated empty worker environment template (complete, source):** delete the unreferenced example that contains no settings and explicitly says not to install it. Require the exact deployment-template inventory to reject its return; keep historical upgrade notes and leave the separate Legacy Gateway retirement decision open. See ADR 0192 and the 2026-12-02 progress entry.
 
 - **A350 — Give canonical provider identifier syntax one owner (complete, source):** centralize the exact plan/authorization/adapter grammar in `gpu_control.validation`, migrate its callers, and guard against duplicate regexes. Keep capability evidence's stricter grammar local because its accepted language differs. See ADR 0190 and the 2026-12-02 progress entry.

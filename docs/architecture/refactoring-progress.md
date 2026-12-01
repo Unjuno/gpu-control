@@ -1,3 +1,19 @@
+# 2026-12-02 — A353: give candidate-receipt key ID normalization one owner
+
+`Settings.validate()` and `Settings.candidate_receipt_signer()` duplicated the
+ordered merge and duplicate removal of the legacy singular candidate-receipt
+key ID and current tuple. Added one private Settings projection and migrated
+both consumers. Existing order and compatibility semantics are preserved. A
+test proves repeated IDs normalize once; an AST ownership guard rejects a
+second field-specific `dict.fromkeys` implementation. ADR 0193 records the
+boundary.
+
+Validation: candidate-receipt and Gateway configuration-ownership tests pass;
+the full Gateway suite and `git diff --check` pass. The AST guard verifies the
+normalizer is defined once and both validation and provider-specific signer
+selection consume it. No private key value, provider, budget, admission,
+hosted configuration, deployment, or experiment state was read or changed.
+
 # 2026-12-02 — A352: remove the deprecated empty worker environment template
 
 Removed `gateway/deploy/worker.env.example`, which contained only a

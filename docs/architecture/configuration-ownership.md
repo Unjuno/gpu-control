@@ -230,7 +230,11 @@ Ed25519 validation. The candidate receipt and provider evidence settings keep
 distinct key IDs and public trust maps. `worker_recovery.py` consumes the
 candidate-receipt signer; provider-evidence collection consumes its separate
 signer. The deployment-unit contract verifies the file, group, and environment
-boundaries.
+boundaries. The optional legacy singular candidate-receipt key ID and current
+key-ID tuple are combined, order-preserving deduplicated, and validated by
+`Settings._configured_candidate_receipt_signing_key_ids`; both startup
+validation and provider-specific signer selection consume this one projection.
+An AST guard prevents a second normalization copy.
 
 ## Provider-runtime workload environments
 
