@@ -6,7 +6,7 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `bff48d042eee6bdbdb3851d08bf8286c74b8388e` (A284 local result/artifact
+  `ecc4b8ef9a1dad7360cf52377e8597eb44d95dcb` (A285 R2 artifact-read gating; A284 local result/artifact
   readiness; A3 adapter error-boundary
   classification; A282 retired-result terminal-state gate; A281 terminal-cleanup result/artifact gate; A280 Colab history
   artifact boundary; A279 cleanup-evidence
@@ -18,14 +18,24 @@
   `eac60eaa6bfbf0088a5a9392ece840a17afa8810` through
   base branch `codex/training-cleanup-reconcile`. Neither PR is merged or
   deployed. PR #72 targets `codex/gpu-control-refactor-stack-07`.
-- **A284 output-readiness follow-up:** PR head `a9a0af4f810ea9e12c8bad20507b0ac421a76b3e`
-  passes all nine exact-head CI checks (Actions runs `46588180651`,
-  `46588180687`, `46588180661`). Local Sites tests pass 288/288, Modal adapter
-  tests 26/26, Worker graph is acyclic with 100 reachable modules, build and
-  D1 forward-migration validation pass. Independent follow-up review found no
-  further issue after the lifecycle contract was made exhaustive. The change
-  only gates result visibility; it performs no provider calls and changes no
-  provider state. The PR remains Draft, unmerged and undeployed.
+- **A284 output-readiness follow-up:** source `bff48d042eee6bdbdb3851d08bf8286c74b8388e`,
+  PR docs head `5c1c5a1a` passed all nine exact-head CI checks (Actions runs
+  `46588569021`, `46588568885`, `46588568865`). Local Sites tests pass 288/288,
+  Modal adapter tests 26/26, Worker graph is acyclic with 100 reachable
+  modules, build and D1 forward-migration validation pass. Independent
+  follow-up review found no further issue after the lifecycle contract was made
+  exhaustive. The change only gates result visibility; it performs no provider
+  calls and changes no provider state. The PR remains Draft, unmerged and
+  undeployed.
+- **A285 artifact-read follow-up:** source commit `ecc4b8ef` shares the same
+  terminal-success-and-cleanup predicate with direct R2 chunk reads. Focused
+  artifact tests pass 7/7 and the full Sites suite passes 289/289; build,
+  generated contract/artifact checks, D1 forward-migration validation, Modal
+  adapter tests, and `git diff --check` pass. All nine exact-head CI checks pass
+  at `ecc4b8ef9a1dad7360cf52377e8597eb44d95dcb` (Actions runs
+  `46589029882`, `46589029867`, `46589029859`). Independent source review found
+  no issue. No R2 object is returned while cleanup is pending. No provider,
+  artifact storage, credentials, budgets, or deployment were changed.
 - **Live Colab state (read-only refresh 2026-12-01 04:53 UTC):** the connected
   ChatGPT GPU Control tool registry still exposes four Colab connection and
   capability tools. Its capability, prepare, reconcile and list contracts
@@ -73,6 +83,9 @@
   persisted terminal provider state even when a saved nested payload exists.
   Cleanup-pending states remain pollable on the same run. ADRs 0150 and 0151
   record these boundaries; no existing run or artifact was modified.
+- Direct local artifact reads also require successful execution and confirmed
+  cleanup before R2 access; the path preserves owner binding and full SHA-256
+  verification. Pending cleanup blocks retrieval before object reads.
 - **Training-state projection follow-up:** the current source candidate now
   derives provider state and cleanup state for `training_status` and
   `training_list` through the same pure projection. A local regression test

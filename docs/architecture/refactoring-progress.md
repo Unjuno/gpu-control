@@ -9,10 +9,11 @@ and list. The request is blocked before R2 access unless execution succeeded
 and cleanup is confirmed. Owner binding and full-object checksum verification
 remain intact; no provider or stored object is mutated. See ADR 0156.
 
-Focused artifact tests pass 6/6; full Sites suite passes 289/289; build,
+Focused artifact tests pass 7/7; full Sites suite passes 289/289; build,
 contract/artifact validation, D1 forward-migration checks, Modal adapter tests,
-and `git diff --check` pass. Exact-head CI and an independent source review are
-pending.
+and `git diff --check` pass. Independent source review found no issue. All nine
+exact-head CI checks pass on `ecc4b8ef9a1dad7360cf52377e8597eb44d95dcb`
+(Actions runs `46589029882`, `46589029867`, `46589029859`).
 
 # 2026-12-01 — A284: require terminal cleanup before exposing local outputs
 
