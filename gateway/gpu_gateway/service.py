@@ -30,6 +30,8 @@ from .experiment_input_fields import (
     IDEMPOTENCY_KEY_MAX_LENGTH,
     IDEMPOTENCY_KEY_MIN_LENGTH,
     IDEMPOTENCY_KEY_PATTERN,
+    GATEWAY_RUNTIME_MAX_SECONDS,
+    GATEWAY_RUNTIME_MIN_SECONDS,
     MAX_COST_USD_PATTERN,
     WORKLOAD_ID_MAX_LENGTH,
     WORKLOAD_ID_MIN_LENGTH,
@@ -61,7 +63,8 @@ class Prepare(BaseModel):
     workload: str = Field(min_length=WORKLOAD_ID_MIN_LENGTH,
                           max_length=WORKLOAD_ID_MAX_LENGTH)
     parameters: dict[str, Any] = Field(default_factory=dict)
-    runtime_seconds: int = Field(default=60, ge=1, le=3600)
+    runtime_seconds: int = Field(default=60, ge=GATEWAY_RUNTIME_MIN_SECONDS,
+                                 le=GATEWAY_RUNTIME_MAX_SECONDS)
     max_cost_usd: str = Field(default="0.10", pattern=MAX_COST_USD_PATTERN)
     idempotency_key: str = Field(min_length=IDEMPOTENCY_KEY_MIN_LENGTH,
                                  max_length=IDEMPOTENCY_KEY_MAX_LENGTH,

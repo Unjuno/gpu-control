@@ -17,6 +17,8 @@ from .experiment_input_fields import (
     IDEMPOTENCY_KEY_MAX_LENGTH,
     IDEMPOTENCY_KEY_MIN_LENGTH,
     IDEMPOTENCY_KEY_PATTERN,
+    GATEWAY_RUNTIME_MAX_SECONDS,
+    GATEWAY_RUNTIME_MIN_SECONDS,
     MAX_COST_USD_PATTERN,
     WORKLOAD_ID_MAX_LENGTH,
     WORKLOAD_ID_MIN_LENGTH,
@@ -37,7 +39,8 @@ class PrepareInput(StrictInput):
     workload: str = Field(min_length=WORKLOAD_ID_MIN_LENGTH,
                           max_length=WORKLOAD_ID_MAX_LENGTH)
     parameters: dict = Field(default_factory=dict)
-    runtime_seconds: int = Field(default=300, ge=1, le=3600)
+    runtime_seconds: int = Field(default=300, ge=GATEWAY_RUNTIME_MIN_SECONDS,
+                                 le=GATEWAY_RUNTIME_MAX_SECONDS)
     max_cost_usd: str = Field(default="0.00", pattern=MAX_COST_USD_PATTERN)
     resource_policy: Literal["free_first"] = "free_first"
     requires_gpu: bool | None = None
