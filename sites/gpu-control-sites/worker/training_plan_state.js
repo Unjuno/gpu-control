@@ -64,6 +64,10 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       ? "Modal計算ルート共通の予算ポリシーを確認できません。"
       : readinessBlocker === "TRAINING_PROVIDER_ADAPTER_NOT_CONFIGURED"
       ? "保存済み計画は確認できましたが、実行アダプターが設定されていません。"
+      : row.dispatch_rejection === "TRAINING_ADMISSION_DISABLED"
+      ? "学習プロバイダーの受付が停止されたため、実行されませんでした。"
+      : row.dispatch_rejection === "TRAINING_AUTHORIZATION_EXPIRED"
+      ? "実行確認の有効期限が切れたため、実行されませんでした。"
       : "保存済みの学習計画の状態です。",
     machine_state: { run_id: runId, state, execution_kind: plan.execution_kind || "map_training",
       plan_fingerprint: row.fingerprint,
@@ -77,7 +81,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
         ? { authorization_url: trainingAuthorizationUrl(runId, row.fingerprint) } : {}),
       ...(row.dispatch_rejection ? { reason: row.dispatch_rejection } : {}) },
     next_allowed_actions: nextAllowedActions,
-    blocking_reason: readinessBlocker };
+    blocking_reason: readinessBlocker || row.dispatch_rejection || null };
 }
 
 export async function loadApprovedTrainingPlan(db, owner, runId, fingerprint) {

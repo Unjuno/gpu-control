@@ -106,6 +106,8 @@ test("a persisted admission rejection is blocked in both training list and statu
     assert.equal(listedRun.reason, "TRAINING_ADMISSION_DISABLED");
     assert.equal(status.machine_state.state, "blocked");
     assert.equal(status.machine_state.reason, "TRAINING_ADMISSION_DISABLED");
+    assert.equal(status.blocking_reason, "TRAINING_ADMISSION_DISABLED");
+    assert.match(status.human_summary, /受付が停止/);
   } finally { db.close(); }
 });
 

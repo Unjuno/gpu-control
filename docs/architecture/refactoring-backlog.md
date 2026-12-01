@@ -69,6 +69,10 @@ acceptance.
   fixes the concrete case where `training_status` said `blocked` while
   `training_list` showed `dispatching`. Cover the state and reason in the
   migrated-D1 parity test. See ADR 0143.
+- **A265 — Preserve the rejection reason at the status response boundary (source, local validation, and independent review complete; exact-head CI pending):**
+  surface a persisted training rejection as top-level `blocking_reason` and a
+  user-readable summary, matching the result originally returned by submit.
+  See ADR 0143.
 
 - **A261 — Remove retired Colab instructions from the operator Skill (completed):**
   update the discoverable Skill and reference so agents do not offer retired

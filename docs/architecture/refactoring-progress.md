@@ -17,6 +17,23 @@ paths are unchanged. Exact-head CI passes at source commit `df58c05f`
 budgets, admission, deployments, migrations, or experiment state changed. See
 ADR 0143.
 
+# 2026-12-01 — A265: preserve rejected-run reason in status responses
+
+After A264, the list and status state/reason matched, but the status response's
+top-level `blocking_reason` still returned null and its human summary was
+generic. The exact-submit response had the right reason, so a later status read
+lost the agent-facing explanation. Status now returns the saved rejection code
+as `blocking_reason` and provides a concise summary for the two server-written
+rejection values. The migrated-D1 test checks state, machine reason, top-level
+reason, and summary together.
+
+Validation: focused owner-training tests pass (12); full Sites suite passes
+(266); Worker graph is acyclic across 98 runtime modules; D1 forward-migration
+validation, build, artifact validation, and `git diff --check` pass. Independent
+read-only review found no issue. Exact-head CI is pending. No provider calls,
+live-run reads, credentials, budgets, admission, deployments, migrations, or
+experiment state changed. See ADR 0143.
+
 # 2026-12-01 — A263: share the terminal training-state set
 
 Kept the terminal-state set private to the persisted-state projection owner

@@ -38,6 +38,8 @@ for rows with a dispatch claim but no provider observation.
   provider observations/results.
 - Terminal observations remain `cleanup_pending` until cleanup is persisted;
   results are exposed only after confirmed cleanup.
+- Persisted dispatch rejections remain visible as a bounded reason in list and
+  status responses, with a status summary that explains why execution stopped.
 - No D1 schema, external tool schema, provider call, migration, or live run is
   changed by this refactor.
 - Tests compare the list and exact status projection through dispatching,
