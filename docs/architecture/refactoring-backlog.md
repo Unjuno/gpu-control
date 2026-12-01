@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A358 — Separate Gateway settings parsing from process-global environment access (complete, source):** make `Settings.from_environment(mapping)` the parser owner and retain `Settings.from_env()` as the unchanged process entry point. Extend the configuration ownership guard to follow environment mapping aliases and require only the wrapper to read `os.environ`. Preserve parsing, validation, error, and secret-redaction behavior. See ADR 0197 and the 2026-12-02 progress entry.
+
 - **A357 — Refresh architecture evidence after Gateway artifact-capacity extraction (complete, evidence):** remeasure the Python core, Gateway, and Sites Worker dependency graphs and module/test line counts at PR #81 product source `03eb82a8`; correct the source revision, Gateway graph counts, and ownership inventory. Keep the A347 snapshot as historical progress evidence. See the 2026-12-02 progress entry.
 
 - **A356 — Give artifact-capacity environment parsing one owner (complete, source):** parse the shared artifact root and minimum-free-space settings once in `ArtifactCapacitySettings`, consumed by both Gateway Settings and the restricted capacity monitor. Preserve monitor alert output for malformed values and keep filesystem readiness/write validation separate. Guard the exact environment-reader owner. See ADR 0196 and the 2026-12-02 progress entry.

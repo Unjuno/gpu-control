@@ -96,7 +96,7 @@ def _settings_factory():
     settings = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "Settings")
     return next(
         node for node in settings.body
-        if isinstance(node, ast.FunctionDef) and node.name == "from_env"
+        if isinstance(node, ast.FunctionDef) and node.name == "from_environment"
     )
 
 
@@ -205,8 +205,9 @@ def _is_environment_binding(node):
             (_is_environment_binding(node.body) or _is_environment_binding(node.orelse)))
 
 
-def _environment_aliases(tree):
+def _environment_aliases(tree, parameter_names=()):
     aliases = set()
+    aliases.update(parameter_names)
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign) and _is_environment_binding(node.value):
             aliases.update(target.id for target in node.targets if isinstance(target, ast.Name))
@@ -214,19 +215,34 @@ def _environment_aliases(tree):
               _is_environment_binding(node.value) and
               isinstance(node.target, ast.Name)):
             aliases.add(node.target.id)
+    changed = True
+    while changed:
+        changed = False
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Name) and node.value.id in aliases:
+                targets = {target.id for target in node.targets if isinstance(target, ast.Name)}
+            elif (isinstance(node, ast.AnnAssign) and isinstance(node.value, ast.Name) and
+                  node.value.id in aliases and isinstance(node.target, ast.Name)):
+                targets = {node.target.id}
+            else:
+                continue
+            new_aliases = targets - aliases
+            if new_aliases:
+                aliases.update(new_aliases)
+                changed = True
     return aliases
 
 
 def _environment_reads(path, names):
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    aliases = _environment_aliases(tree)
-    aliases.update(
+    explicit_environment_parameters = {
         argument.arg
         for node in ast.walk(tree)
         if isinstance(node, ast.FunctionDef) and node.name == "from_environment"
         for argument in node.args.args
         if argument.arg == "environment"
-    )
+    }
+    aliases = _environment_aliases(tree, explicit_environment_parameters)
     reads = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant):
@@ -465,7 +481,7 @@ def test_boolean_environment_parser_rejects_ambiguous_values(raw):
         _read_bool_environment({"GATEWAY_ENABLE_MODAL": raw}, "GATEWAY_ENABLE_MODAL")
 
 
-def test_settings_from_env_uses_one_strict_boolean_contract(monkeypatch):
+def test_settings_environment_parser_uses_one_strict_boolean_contract(monkeypatch):
     names = {
         "GATEWAY_ENABLE_MODAL",
         "GATEWAY_ENABLE_RUNPOD_BRIDGE",
@@ -481,11 +497,11 @@ def test_settings_from_env_uses_one_strict_boolean_contract(monkeypatch):
     settings = next(
         node for node in factory.body
         if isinstance(node, ast.ClassDef) and node.name == "Settings")
-    from_env = next(
+    from_environment = next(
         node for node in settings.body
-        if isinstance(node, ast.FunctionDef) and node.name == "from_env")
+        if isinstance(node, ast.FunctionDef) and node.name == "from_environment")
     boolean_names = {
-        node.args[1].value for node in ast.walk(from_env)
+        node.args[1].value for node in ast.walk(from_environment)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and
         node.func.id == "_read_bool_environment" and len(node.args) >= 2 and
         isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str)
@@ -501,6 +517,38 @@ def test_settings_from_env_uses_one_strict_boolean_contract(monkeypatch):
         Settings.from_env()
 
 
+def test_settings_from_environment_uses_only_the_supplied_snapshot(monkeypatch):
+    monkeypatch.setenv("GATEWAY_ENABLE_MODAL", "true")
+    monkeypatch.setenv("GATEWAY_DATABASE_URL", "not-used-by-explicit-snapshot")
+
+    settings = Settings.from_environment({})
+
+    assert settings.enable_modal is False
+    assert settings.database_url == "sqlite:///./gateway-local.db"
+    assert Settings.from_env().enable_modal is True
+
+
+def test_process_environment_access_stays_at_settings_wrapper():
+    tree = ast.parse((GATEWAY_ROOT / "config.py").read_text(encoding="utf-8"))
+    settings = next(node for node in tree.body
+                    if isinstance(node, ast.ClassDef) and node.name == "Settings")
+    methods = {
+        node.name: node for node in settings.body
+        if isinstance(node, ast.FunctionDef)
+    }
+    wrapper = methods["from_env"]
+    parser = methods["from_environment"]
+    assert sum(_is_os_environ(node) for node in ast.walk(wrapper)) == 1
+    assert not any(_is_os_environ(node) for node in ast.walk(parser))
+    delegates = [
+        node for node in ast.walk(wrapper)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "from_environment"
+    ]
+    assert len(delegates) == 1
+    assert len(delegates[0].args) == 1 and _is_os_environ(delegates[0].args[0])
+
+
 def test_environment_read_scanner_covers_common_python_access_forms(tmp_path):
     module = tmp_path / "settings_reader.py"
     module.write_text(
@@ -509,10 +557,13 @@ def test_environment_read_scanner_covers_common_python_access_forms(tmp_path):
         "os.getenv('DIRECT_GETENV')\n"
         "env.get('ALIASED_GET')\n"
         "os.environ.get('DIRECT_GET')\n"
-        "os.environ['DIRECT_SUBSCRIPT']\n",
+        "os.environ['DIRECT_SUBSCRIPT']\n"
+        "def from_environment(environment):\n"
+        "    explicit_snapshot = environment\n"
+        "    explicit_snapshot.get('MAPPED')\n",
         encoding="utf-8",
     )
-    expected = {"DIRECT_GETENV", "ALIASED_GET", "DIRECT_GET", "DIRECT_SUBSCRIPT"}
+    expected = {"DIRECT_GETENV", "ALIASED_GET", "DIRECT_GET", "DIRECT_SUBSCRIPT", "MAPPED"}
     assert _environment_reads(module, expected) == expected
 
 

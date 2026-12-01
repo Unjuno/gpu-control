@@ -1,3 +1,23 @@
+# 2026-12-02 — A358: parse Gateway settings from an explicit environment snapshot
+
+`Settings.from_env()` previously combined process-global `os.environ` access
+with the full Gateway parse and validation path. Added
+`Settings.from_environment(mapping)` as the deterministic parser and kept
+`from_env()` as the existing process entry point delegating to it. Existing
+consumers, defaults, validation, and error behavior remain in the same settings
+owner. The environment ownership scanner now follows mapping aliases, and an
+AST contract requires the parser to stay free of process-global reads. ADR 0197
+records the boundary. Independent review found no blocking issue; it noted that
+the alias scanner conservatively follows aliases across function scopes.
+
+Validation: the focused configuration ownership, service, and provider-account
+scope suites pass; the full Gateway test suite passes with its configured
+environment-dependent skips. `git diff --check` passes. The first full-suite
+attempt omitted the CI `PYTHONPATH` and failed to collect two compatibility
+tests; rerunning with the documented CI import paths passed. No provider,
+credential, budget, admission, deployment, or experiment state was accessed or
+changed.
+
 # 2026-12-02 — A357: refresh architecture evidence after Gateway extraction
 
 Remeasured the current PR #81 product source `03eb82a8` instead of carrying

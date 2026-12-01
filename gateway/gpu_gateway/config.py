@@ -306,7 +306,13 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
-        e = os.environ
+        """Load settings from this process environment."""
+        return cls.from_environment(os.environ)
+
+    @classmethod
+    def from_environment(cls, environment: Mapping[str, str]) -> "Settings":
+        """Parse and validate settings from an explicit environment snapshot."""
+        e = environment
         if any(e.get(name, "") for name in _UNINTEGRATED_AUTHORIZATION_ENV):
             raise ValueError(
                 "Paid and provider-credit authorization configuration is not integrated into the Gateway runtime")
