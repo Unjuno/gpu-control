@@ -8,6 +8,23 @@ import { maybeDelegateRunTool } from "./delegated_experiment_operations.js";
 import { providerAdapterTestPlan } from "./provider_adapter_plan.fixture.test.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { GOOGLE_COLAB_WORKLOAD } from "./retired_colab_history.js";
+import { reconcileProviderRuns } from "./run_reconciliation.js";
+
+test("explicit reconciliation summary does not imply a scheduled background job", async () => {
+  const env = { DB: { prepare(sql) { return { bind() { return { async first() {
+    if (sql.includes("FROM gateway_delegated_plans")) return { id: "delegated-run", owner_id: "test-owner" };
+    if (sql.includes("FROM runs r JOIN plans p")) return { id: "runpod-run", owner_id: "test-owner" };
+    return null;
+  } }; } }; } } };
+  const result = await reconcileProviderRuns(env, "test-owner", {
+    maybeDelegateRunTool: async () => ({ status: "pending", machine_state: { state: "running" } }),
+    synchronizeRunpod: async () => ({ id: "runpod-run", state: "running", cleanup_state: "unknown" }),
+  });
+
+  assert.equal(result.status, "pending");
+  assert.match(result.human_summary, /Delegated-provider and RunPod reconciliation completed/);
+  assert.doesNotMatch(result.human_summary, /scheduled|background/i);
+});
 
 test("prepared delegated plans answer lifecycle reads locally without contacting a provider", async () => {
   const runId = "8".repeat(32);

@@ -52,6 +52,11 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A271 — Describe explicit multi-provider reconciliation accurately (complete):**
+  remove the summary's claim that user-invoked reconciliation is scheduled, and
+  lock the wording with a two-provider regression test. The tool remains an
+  explicit owner-authenticated action, not a background job.
+
 - **A270 — Mark superseded Colab claims in foundational architecture records (complete):**
   update the baseline lifecycle, run-state, conversation-first and
   selected-repository documents so historical Colab source work cannot be read

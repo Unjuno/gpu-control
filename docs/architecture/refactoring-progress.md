@@ -1,3 +1,17 @@
+# 2026-12-01 — A271: describe explicit multi-provider reconciliation accurately
+
+Corrected the combined delegated-provider/RunPod reconciliation summary. The
+`experiment_reconcile` MCP tool is called explicitly by the owner; saying it
+was "Scheduled" implied a background scheduler that does not exist. Added a
+two-provider regression test asserting the summary describes the explicit
+operation without suggesting scheduled or background execution.
+
+Validation: focused lifecycle integration test passes (10 tests); full Sites
+suite passes (269 tests), Worker graph remains acyclic (98 modules), D1 forward
+migrations pass, and `git diff --check` passes. Exact-head CI pending. No
+provider calls, credentials, budgets, admission, deployment, migration, or
+experiment state changed.
+
 # 2026-12-01 — A270: align foundational architecture records with Colab retirement
 
 Audited the foundational lifecycle, state-authority, conversation-first and

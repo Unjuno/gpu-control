@@ -63,7 +63,7 @@ export async function reconcileProviderRuns(env, owner, providers) {
   const status = statuses.includes("error") ? "error" : statuses.includes("blocked") ? "blocked"
     : statuses.includes("pending") ? "pending" : "ok";
   return { schema_version: 2, status,
-    human_summary: "Scheduled delegated-provider and RunPod reconciliation completed.",
+    human_summary: "Delegated-provider and RunPod reconciliation completed.",
     machine_state: {
       ...(delegated ? { delegated: delegated.machine_state } : {}), ...(runpod ? { runpod: runpod.machine_state } : {}) },
     next_allowed_actions: ["experiment_status"],
