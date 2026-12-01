@@ -118,12 +118,16 @@ export async function readProviderBudgetPolicy(db) {
       throw new TypeError("invalid_provider_budget_policy");
     }
     const freeBudgets = FREE_PROVIDER_BUDGET_IDS.map((provider) => {
+      const ceiling = PROVIDERS[provider]?.sites_budget_ceiling;
       const row = free.get(provider);
-      if (!row || row.max_cost_microusd !== 0 || row.paid_fallback_allowed !== 0) {
+      if (!ceiling || !row || row.max_cost_microusd !== ceiling.per_run_limit_microusd ||
+          row.paid_fallback_allowed !== Number(PROVIDERS[provider].paid_fallback_allowed)) {
         throw new TypeError("invalid_provider_budget_policy");
       }
-      return { provider, policy_available: true, scope: "registered_free_workload_policy", monthly_limit_usd: "0.00",
-        per_run_limit_usd: "0.00", paid_fallback_allowed: false };
+      return { provider, policy_available: true, scope: "registered_free_workload_policy",
+        monthly_limit_usd: usdFromMicrousd(ceiling.monthly_limit_microusd),
+        per_run_limit_usd: usdFromMicrousd(ceiling.per_run_limit_microusd),
+        paid_fallback_allowed: PROVIDERS[provider].paid_fallback_allowed };
     });
     return { schema_version: 1, state: "ready", provider_budgets: [
       { ...paidBudget(PROVIDERS.modal.budget_provider, { ...modal, monthly_reserved_microusd: modalUsage.monthly_reserved_microusd }), routes: Object.values(PROVIDER_ROUTES).filter((route) => PROVIDERS[route.provider].budget_provider === PROVIDERS.modal.budget_provider).map((route) => route.id),

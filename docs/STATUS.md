@@ -6,7 +6,8 @@
 
 - **Candidate branch:** [Draft PR #81](https://github.com/Unjuno/gpu-control/pull/81),
   `codex/colab-retirement-four-provider`; latest product-code revision is
-  `7e4deff54fc11055d142506ceb2ff222cfd77ca1` (A305 provider budget ceilings
+  pending A306 commit (A306 included-quota provider ceilings; A305 paid
+  provider budget ceilings
   in the catalog; A303 RunPod endpoint catalog ownership; A302 cross-runtime
   MAP identity; A301 MAP corpus volume ownership; A300 removal of an unused
   mixed Gateway env template; A299 Worker graph
@@ -71,7 +72,7 @@
   `46612785910`, provider/Gateway contracts `46612785909`, Project bridge
   `46612785943`). This remains source-only and does not recover a result lost
   before any adapter poll observes it.
-- **A299–A305 architecture/configuration batches:** A299 refreshes the Worker
+- **A299–A306 architecture/configuration batches:** A299 refreshes the Worker
   graph (102 runtime modules, 372 static edges after subsequent batches); A300
   removes an unconsumed mixed Gateway environment template; A302 defines MAP
   Modal/Worker resource identities in one generated contract; A303 moves the
@@ -80,12 +81,12 @@
   repository-state approval records. A305 makes paid Sites monthly/per-run
   budget ceilings catalog-owned, validates runtime D1 policy against them,
   derives owner-training bounds and MCP cost descriptions, and guards the
-  applied migration values without rewriting migration history. Sites tests
-  pass (13 script, 297 Worker), focused catalog/budget/MCP tests pass (17),
-  D1 forward migration and build pass. Exact-head Actions for A305
-  `7e4deff54fc11055d142506ceb2ff222cfd77ca1` succeeded: CI `46623297473`,
-  provider/Gateway contracts `46623297444`, and Project bridge `46623297527`.
-  No provider account state was accessed.
+  applied migration values without rewriting migration history. A306 adds
+  zero monthly/per-run monetary ceilings for Kaggle and Hugging Face ZeroGPU
+  to the same catalog and validates the existing D1 policy rows against them;
+  this does not represent or change live provider quota. Sites tests pass
+  (13 script, 297 Worker), D1 forward migration and build pass. Exact-head
+  Actions for A306 are pending. No provider account state was accessed.
 - **Security review:** the scoped independent review covered the A296 receipt
   callback and its redirect/replay boundaries; both findings were fixed and
   follow-up found no additional issues. A separate broad Codex Security diff

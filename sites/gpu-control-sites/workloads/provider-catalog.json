@@ -23,13 +23,21 @@
       "budget_provider": "kaggle",
       "billing_model": "included_quota",
       "credit_eligible": false,
-      "paid_fallback_allowed": false
+      "paid_fallback_allowed": false,
+      "sites_budget_ceiling": {
+        "monthly_limit_microusd": 0,
+        "per_run_limit_microusd": 0
+      }
     },
     "huggingface_space": {
       "budget_provider": "huggingface_space",
       "billing_model": "included_quota",
       "credit_eligible": false,
-      "paid_fallback_allowed": false
+      "paid_fallback_allowed": false,
+      "sites_budget_ceiling": {
+        "monthly_limit_microusd": 0,
+        "per_run_limit_microusd": 0
+      }
     }
   },
   "routes": {

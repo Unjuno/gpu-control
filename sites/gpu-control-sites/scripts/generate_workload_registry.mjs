@@ -59,8 +59,13 @@ for (const [providerId, provider] of Object.entries(providerCatalog.providers)) 
     assert.ok(Number.isSafeInteger(ceiling.per_run_limit_microusd) && ceiling.per_run_limit_microusd > 0,
       `${providerId}: invalid Sites per-run budget ceiling`);
   } else {
-    assert.equal(provider.sites_budget_ceiling, undefined,
-      `${providerId}: included-quota provider cannot declare a paid budget ceiling`);
+    const ceiling = provider.sites_budget_ceiling;
+    assert.ok(ceiling && Object.keys(ceiling).sort().join(",") ===
+      "monthly_limit_microusd,per_run_limit_microusd", `${providerId}: missing included-quota cost ceiling`);
+    assert.deepEqual(ceiling, { monthly_limit_microusd: 0, per_run_limit_microusd: 0 },
+      `${providerId}: included-quota routes must reject monetary spend`);
+    assert.equal(provider.paid_fallback_allowed, false,
+      `${providerId}: included-quota routes cannot fall back to paid execution`);
   }
 }
 for (const [routeId, route] of Object.entries(providerCatalog.routes)) {

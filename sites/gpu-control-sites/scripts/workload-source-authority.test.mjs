@@ -29,7 +29,7 @@ test("Orbitune source identity is normalized from one registry entry", () => {
   }
 });
 
-test("paid Sites budget ceilings have one catalog authority and match the append-only migrations", async () => {
+test("Sites provider budget ceilings have one catalog authority and match the append-only migrations", async () => {
   const modal = PROVIDERS.modal.sites_budget_ceiling;
   const runpod = PROVIDERS.runpod_gpu.sites_budget_ceiling;
   assert.deepEqual(modal, { monthly_limit_microusd: 30_000_000, per_run_limit_microusd: 1_000_000 });
@@ -42,4 +42,15 @@ test("paid Sites budget ceilings have one catalog authority and match the append
 
   const runpodMigration = await readFile(new URL("../drizzle/0013_provider_budgets.sql", import.meta.url), "utf8");
   assert.match(runpodMigration, new RegExp(`\\('runpod_gpu', NULL, ${runpod.per_run_limit_microusd}, 0\\)`));
+
+  const freeMigration = await readFile(new URL("../drizzle/0017_free_provider_policies.sql", import.meta.url), "utf8");
+  assert.match(freeMigration, /max_cost_microusd INTEGER NOT NULL DEFAULT 0 CHECK \(max_cost_microusd = 0\)/);
+  assert.match(freeMigration, /paid_fallback_allowed INTEGER NOT NULL DEFAULT 0 CHECK \(paid_fallback_allowed = 0\)/);
+  for (const providerId of ["kaggle", "huggingface_space"]) {
+    const provider = PROVIDERS[providerId];
+    assert.equal(provider.paid_fallback_allowed, false);
+    assert.deepEqual(provider.sites_budget_ceiling, { monthly_limit_microusd: 0, per_run_limit_microusd: 0 });
+    assert.ok(freeMigration.includes(`('${providerId}', 0, 0, 0)`),
+      `${providerId}: append-only migration seed must match the catalog`);
+  }
 });

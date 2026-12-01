@@ -55,11 +55,13 @@ The fixed RunPod Serverless endpoint ID is owned by
 Sites runtime does not accept an independently configured endpoint ID;
 `policies/repository-state.yaml` retains the distinct approved-resource record,
 and `tests/test_repository_state.py` checks that record against the catalog.
-The provider catalog also owns the paid Sites monthly and per-run budget
-ceilings. Generated Worker validation and MCP descriptions consume those
-ceilings; D1 remains the runtime source of configured policy and reservations,
-and fails closed if its paid policy differs. Migration seeds and constraints
-are checked against the catalog without rewriting applied migrations. MAP's
+The provider catalog also owns Sites monetary policy: paid Modal/RunPod
+monthly and per-run ceilings, plus zero-cost ceilings and no-paid-fallback for
+Kaggle/Hugging Face included-quota routes. Generated Worker validation and MCP
+descriptions consume those values; D1 remains the runtime source of configured
+policy and reservations and fails closed if its provider rows differ. Migration
+seeds and constraints are checked against the catalog without rewriting
+applied migrations. Provider compute quota is live external state; MAP's
 narrower lane ceiling and Modal account-usage evidence remain separate facts.
 
 The environment passed to Modal's `provider_adapter_api` is composed from

@@ -65,12 +65,21 @@ test("capability budget terms come from the same provider-specific D1 policies u
 });
 
 test("missing or contradictory policy fails closed without guessed dollar amounts", async () => {
-  const result = await readProviderBudgetPolicy(database({ freePolicies: [
-    { provider: "kaggle", max_cost_microusd: 0, paid_fallback_allowed: 1 },
-  ] }));
-  assert.equal(result.state, "unavailable");
-  assert.ok(result.provider_budgets.every((policy) => !Object.hasOwn(policy, "monthly_limit_usd") &&
-    policy.blocker === "PROVIDER_BUDGET_POLICY_UNAVAILABLE"));
+  for (const freePolicies of [
+    [
+      { provider: "kaggle", max_cost_microusd: 0, paid_fallback_allowed: 1 },
+      { provider: "huggingface_space", max_cost_microusd: 0, paid_fallback_allowed: 0 },
+    ],
+    [
+      { provider: "kaggle", max_cost_microusd: 1, paid_fallback_allowed: 0 },
+      { provider: "huggingface_space", max_cost_microusd: 0, paid_fallback_allowed: 0 },
+    ],
+  ]) {
+    const result = await readProviderBudgetPolicy(database({ freePolicies }));
+    assert.equal(result.state, "unavailable");
+    assert.ok(result.provider_budgets.every((policy) => !Object.hasOwn(policy, "monthly_limit_usd") &&
+      policy.blocker === "PROVIDER_BUDGET_POLICY_UNAVAILABLE"));
+  }
 });
 
 test("paid D1 policy must match the catalog-owned monthly, per-run, and unlimited-monthly ceilings", async () => {

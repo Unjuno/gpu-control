@@ -1,3 +1,20 @@
+# 2026-12-01 — A306: make included-quota zero-cost policy catalog-owned
+
+Kaggle and Hugging Face ZeroGPU's zero monetary ceiling was enforced by the
+existing D1 constraint and seed, but not declared in the Provider Catalog.
+Added explicit zero monthly/per-run ceilings for both included-quota routes.
+The registry generator rejects nonzero ceilings or paid fallback, and the
+Worker validates existing D1 rows against the catalog before publishing the
+owner's budget policy. Tests guard the append-only migration constraints and
+seeds against catalog drift. Provider compute quota remains external live
+state and is not inferred from the zero monetary ceiling. No migration was
+rewritten and no provider state was accessed.
+
+Validation: Sites `npm test` passes (13 script tests, 297 Worker tests);
+`npm run test:migrations`, `npm run build`, and `git diff --check` pass.
+Worker architecture remains acyclic across 102 runtime modules. Exact-head
+GitHub Actions are pending for this commit.
+
 # 2026-12-01 — A305: give paid Sites budget ceilings one catalog authority
 
 The Modal and RunPod Sites-side monthly/per-run ceilings were interpreted in
