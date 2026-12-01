@@ -1,3 +1,14 @@
+# 2026-12-01 — A315: separate CI source inventory from deployment-state work
+
+Updated the remaining A11 checklist after A313: checked-in Actions environment
+values/scopes are source-inventoried; outstanding work is Wrangler bindings,
+hosted GitHub grants, and Modal resources/Secrets. The distinction prevents a
+checked-in YAML contract from being described as a live platform audit.
+
+Validation: wording checked against ADRs 0177/0178 and the workflow inventory;
+`git diff --check` passes. No runtime or hosted configuration was inspected or
+changed.
+
 # 2026-12-01 — A314: prevent RunPod canary checkout credential persistence
 
 The RunPod canary PR-build and manual main-only image-publish jobs both used

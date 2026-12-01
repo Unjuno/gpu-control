@@ -353,9 +353,11 @@ decision is historical and superseded by
   omitted, it uses the generated bundled default. Per-run `GPU_CONTROL_*`
   values remain a separate workload input class, not hosted deployment
   settings.
-- **Deployment manifests and CI:** inventory Wrangler bindings, Modal Secret
-  declarations, and CI-only variables in a separate stage; do not infer
-  runtime defaults from test fixtures or secret-store state.
+- **Deployment manifests and hosted resources:** inventory Wrangler bindings
+  and Modal Secret declarations in a separate stage. Checked-in CI-only
+  workflow values and scopes are source-inventoried under A313; hosted GitHub
+  settings, effective token grants, Wrangler binding IDs, and Secret values
+  remain external state and must not be inferred from test fixtures or names.
 
 The unused legacy `gateway/.env.example` mixed the API-only PostgreSQL/OIDC
 configuration with worker provider switches and workload settings. No current
