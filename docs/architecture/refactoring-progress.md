@@ -1,3 +1,20 @@
+# 2026-12-02 — A338: run the full local candidate verification
+
+Verified the pushed PR #81 head `e2ac739fd43eff47bbbaf407350eaad31e090439`
+without changing source, credentials, provider state, budget, admission, or
+deployment. The Sites suite passes (306/306); its architecture check reports
+103 reachable runtime modules and no cycles. The full Python suite passes
+(752 passed, 1 skipped, 5 subtests passed). Provider-contract generation
+checks, Site artifact validation, a fresh Worker/Modal artifact build, and
+forward D1 migration tests also pass. `git diff --check` passes and the
+worktree remains clean after the build. GitHub reports the same head on open
+Draft PR #81; CI, Project bridge, provider/Gateway contracts, and RunPod image
+build checks pass, while the main-only image publish step is skipped as
+intended. No GitHub reviews are recorded. These results establish source and
+packaging behavior only: they do not resolve A324's hosted identity-header
+provenance, A326's Modal cleanup evidence, the broad independent security
+review, or production deployment and live acceptance.
+
 # 2026-12-02 — A337: refresh Colab retirement and PR release evidence
 
 The connected production ChatGPT MCP still exposes the pre-PR Colab tool
