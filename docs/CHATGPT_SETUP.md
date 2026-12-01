@@ -70,9 +70,10 @@ continues to use its trusted Sites owner identity. Other MCP clients are
 intended to use the same endpoint through the owner-bound OAuth flow described
 in [`MCP_CLIENTS.md`](MCP_CLIENTS.md); they do not get a separate run ledger.
 The OAuth implementation was merged by PR #70, but a matching migration and
-deployed Site handshake have not been verified here. The current source stack
-is tracked separately in PR #72; see the current release record above rather
-than relying on merge state as proof of deployment.
+deployed Site handshake have not been verified here. The current Colab
+retirement and four-provider source candidate is Draft PR #81, stacked on PR
+#72; it is not deployed. See the current release record above rather than
+relying on merge state as proof of deployment.
 
 1. In ChatGPT, open Plugins and select the personal plugin created by
    **GPU Control — ChatGPT実験管理**.

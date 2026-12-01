@@ -1,3 +1,21 @@
+# 2026-12-01 — A325: keep README current-state claims subordinate to the release snapshot
+
+Rewrote the README's current-status section to point to `docs/STATUS.md` for
+the mutable release boundary, identify PR #81 as the open Draft stacked on PR
+#72, and state that the candidate is not deployed. Kept the four historical
+provider acceptance records and their limits, but labeled them as dated
+evidence rather than current readiness. Updated the ChatGPT setup guide's
+source-candidate reference to PR #81. The existing Colab retirement notice
+remains explicit and does not advertise Colab as an execution route.
+
+Validation: the focused root policy/operator documentation tests pass (19
+tests), Sites full suite passes (297 tests), D1 forward migration passes, and
+the SDK-independent Modal custom-training/provider tests pass. Full Modal test
+collection remains unavailable because the local environment has no `modal`
+package. No code, provider, account, credential, budget, admission, deployment,
+or experiment state changed. Exact-head CI for the documentation update is
+pending at the time of this entry. See A325.
+
 # 2026-12-01 — A324: refresh security and exact-head evidence
 
 Refreshed the current status after the documentation-only PR #81 head advanced
