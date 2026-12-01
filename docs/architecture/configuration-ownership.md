@@ -44,6 +44,10 @@ build-time image identity: `workloads/map-training/Dockerfile` embeds it from
 the immutable build argument, and `modal/map_training_configuration.py` owns
 its canonical parsing before `modal/map_training_app.py` compares it with the
 authorized plan source. It is not a deployment-time setting.
+The MAP Modal app, training/checkpoint functions, provider resource ID, corpus
+volume, and checkpoint volume names also belong to
+`modal/map_training_configuration.py`; app declarations and backend lookups
+consume those constants rather than repeating external resource identities.
 
 The environment passed to Modal's `provider_adapter_api` is composed from
 `map_training_adapter_environment()` and
@@ -245,9 +249,10 @@ decision is historical and superseded by
   projections now come from their domain owners. Adapter HMAC key reads and
   signed-envelope/replay validation belong to `provider_adapter_auth.py`;
   the owner-selected wheel-download subprocess now receives a fixed exact
-  environment. Remaining work covers dynamic allowlist projections, Modal
-  Secret/Volume/Dict declarations, and deployment ownership without inferring
-  hosted credential state.
+  environment. MAP Modal resource names are now owned by
+  `map_training_configuration.py`. Remaining work covers dynamic allowlist
+  projections, other Modal Secret/Volume/Dict declarations, and deployment
+  ownership without inferring hosted credential state.
 - **Legacy Gateway:** `Settings.from_env()` in `gateway/gpu_gateway/config.py`
   is the single parser for its deployment settings. The workload source is
   owned by `WorkloadRegistrySource`/`workload_registry_source()` in the same

@@ -1,3 +1,19 @@
+# 2026-12-01 — A301: centralize the MAP corpus volume identity
+
+The MAP app, training/checkpoint functions, provider resource ID, and
+checkpoint volume were already owned by `map_training_configuration.py`, but
+the corpus volume name remained inline in `map_training_app.py`. Added
+`MAP_CORPUS_VOLUME_NAME` beside the other MAP resource identities, switched
+the app declaration to consume it, and extended the ownership regression to
+reject a repeated literal. Updated the configuration ownership inventory and
+recorded ADR 0168. This confirms source identity only; it does not verify the
+Modal account's resource inventory or volume contents.
+
+Validation: focused MAP provider and configuration-ownership tests pass
+19/19 with the CI-pinned Modal SDK and pytest. The provider/Gateway CI contract
+suite is pending for this commit. No Modal account, secret, volume, admission,
+or experiment was accessed or changed.
+
 # 2026-12-01 — A300: remove the unused mixed Gateway environment template
 
 Removed `gateway/.env.example`, an API-labelled but mixed template that
