@@ -17,7 +17,6 @@ from ..lifecycle import (
     validate_observation_transition,
 )
 from ..object_contracts import require_exact_keys
-from ..text_contract import require_control_text
 from ..results import (
     ArtifactDisposition,
     OutputArtifact,
@@ -34,6 +33,9 @@ from .base import (
     ProviderContractError,
     ProviderResultSnapshot,
     format_provider_utc_timestamp,
+    is_canonical_provider_identifier,
+    require_adapter_provider,
+    require_provider_job_id,
 )
 from ..hex import (
     LOWERCASE_SHA256_PATTERN,
@@ -42,7 +44,6 @@ from ..json_object import JsonObjectError, load_json_object
 from ..utc_timestamp import UtcTimestampError, parse_utc_timestamp
 
 _SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
-_PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 # Captures can include bounded logs and artifacts, so their contract permits
 # more encoded data than a result manifest while still limiting JSON decoding.
 _MAX_CAPTURE_JSON_BYTES = 2 * 1024 * 1024
@@ -130,29 +131,6 @@ def _validate_result_payload(
         raise ResultContractError("captured collected artifact total exceeds result policy")
 
 
-def _adapter_provider(adapter: ProviderAdapter) -> str:
-    try:
-        provider = adapter.provider_name
-    except Exception as exc:
-        raise ProviderContractError("provider adapter must expose provider_name") from exc
-    if not isinstance(provider, str) or not _PROVIDER_RE.fullmatch(provider):
-        raise ProviderContractError("provider adapter name must be a canonical lowercase identifier")
-    return provider
-
-
-def _require_provider_match(adapter: ProviderAdapter, provider: str) -> None:
-    adapter_provider = _adapter_provider(adapter)
-    if adapter_provider != provider:
-        raise ProviderContractError(
-            f"provider adapter {adapter_provider!r} does not match lifecycle provider {provider!r}"
-        )
-
-
-def _require_job_id(value: object) -> str:
-    return require_control_text(value, "provider_job_id", max_length=512,
-                                error_type=ProviderContractError)
-
-
 @dataclass(frozen=True)
 class ProviderResultCapture:
     """Durable bounded result metadata captured before destructive cleanup."""
@@ -175,7 +153,7 @@ class ProviderResultCapture:
         if isinstance(self.schema_version, bool) or not isinstance(self.schema_version, int) or self.schema_version != 1:
             raise ResultContractError("unsupported provider result capture schema_version")
         provider = validate_result_text(self.provider, "capture provider", 64)
-        if not _PROVIDER_RE.fullmatch(provider):
+        if not is_canonical_provider_identifier(provider):
             raise ResultContractError("capture provider must be a canonical lowercase identifier")
         validate_result_text(self.provider_job_id, "capture provider_job_id", 512)
         for field, value in (
@@ -327,7 +305,7 @@ def capture_provider_results_before_cleanup(
 ) -> ProviderResultCapture:
     """Capture bounded provider result metadata while terminal resources still exist."""
 
-    _require_provider_match(adapter, receipt.provider)
+    require_adapter_provider(adapter, expected_provider=receipt.provider)
     effective_policy = policy or load_result_policy()
     captured_at_text = format_provider_utc_timestamp(captured_at_utc, "captured_at_utc")
     try:
@@ -346,7 +324,7 @@ def capture_provider_results_before_cleanup(
     response = adapter.collect_results(receipt, terminal_observation)
     if not isinstance(response, ProviderResultSnapshot):
         raise ProviderContractError("provider collect_results must return ProviderResultSnapshot")
-    provider_job_id = _require_job_id(response.provider_job_id)
+    provider_job_id = require_provider_job_id(response.provider_job_id)
     if provider_job_id != receipt.provider_job_id:
         raise ProviderContractError("provider result job id does not match submission receipt")
     if not isinstance(response.artifacts, tuple):
