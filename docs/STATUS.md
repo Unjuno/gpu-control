@@ -12,6 +12,25 @@ in [the status archive](archive/STATUS-history-through-2026-12-01.md).
 - **Product source:** latest product-code revision `355ea5b60ea1715f63663683883ca8c9a0c1a326`. PR #81 is source-only, unmerged, and not deployed.
 - **Activation:** `policies/repository-state.yaml` is `parked`; live paid compute and provider calls are disabled. This work made no provider, credential, budget, admission, deployment, or account changes.
 
+## Component state
+
+These labels describe different evidence layers. `LIVE_VERIFIED` entries below
+are dated acceptance records, not proof that a provider or deployment remains
+available today.
+
+| Component | Candidate source | Latest live evidence |
+| --- | --- | --- |
+| ChatGPT Sites MCP | `SOURCE_ONLY` for PR #81; its Colab-retirement and lifecycle changes are not deployed. | `DEPLOYED` pre-PR MCP observed 2026-12-01 04:53 UTC; it still exposed Colab tools. No newer hosted check was made. |
+| Google Colab route | `SOURCE_ONLY`: retired from new selection/execution; migration and read-only history compatibility remain. | Old pre-PR MCP still exposed Colab metadata at the observation above. |
+| Modal | `TESTED_OFFLINE` in candidate CI. | `LIVE_VERIFIED` historical CPU/GPU canaries (2026-11-15/22); pre-PR capability read showed CPU available and GPU admission disabled. Current account/run state is `UNKNOWN`. |
+| Kaggle | `TESTED_OFFLINE` in candidate CI; free-quota route remains fail-closed. | `LIVE_VERIFIED` historical T4 training (2026-11-22); pre-PR capability read showed the route enabled. Current quota and run state are `UNKNOWN`. |
+| Hugging Face Hub / ZeroGPU | `TESTED_OFFLINE` in candidate CI; Hub storage and ZeroGPU evaluation remain separate routes. | `LIVE_VERIFIED` historical private artifact round-trip and ZeroGPU evaluation (2026-11-22/23); pre-PR capability read showed the route enabled. Current artifact/Space state is `UNKNOWN`. |
+| RunPod | `TESTED_OFFLINE` in candidate CI; paid route remains subject to exact-plan authorization. | `LIVE_VERIFIED` historical RTX 2000 Ada canary (2026-11-22); pre-PR capability read showed the route enabled. Current endpoint/job state is `UNKNOWN`. |
+| ZeroGPU durable receipt migration | `SOURCE_ONLY`; migration `0048` is additive and has not been applied. | `UNKNOWN`; no current D1 schema/deployment check was made. |
+| Owner-selected training | `TESTED_OFFLINE` source path; repository policy keeps admission disabled while parked. | `DISABLED` by policy; current hosted GitHub App/profile state is `UNKNOWN`. |
+| Existing provider runs and cleanup | No current run is asserted successful by this snapshot. | `UNKNOWN`; this update did not query provider run status or cleanup. |
+| PR #81 broad independent security review | Not completed. | `BLOCKED` in this environment: Codex Security scan startup rejects the validated non-bare worktree before issuing a scan ID; no report exists. |
+
 ## Product scope and evidence boundary
 
 The intended compute services are Modal, Kaggle, Hugging Face Hub/ZeroGPU, and RunPod. The source candidate removes Colab from provider selection and new execution; historical records, forward-only migrations, and owner-scoped read compatibility remain. Do not infer hosted behavior from this source change.

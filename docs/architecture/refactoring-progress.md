@@ -1,3 +1,19 @@
+# 2026-12-01 — A323: classify source and hosted evidence separately
+
+The compact status page distinguished source from deployment but did not give
+the per-provider and per-release state classification required for handoff.
+Added a matrix for Sites, Colab retirement, Modal, Kaggle, Hugging Face,
+RunPod, the unapplied receipt migration, owner-selected training, run cleanup,
+and independent security review. Each historical provider acceptance is dated;
+unqueried current account, artifact, run, and cleanup state is explicitly
+unknown. The security-tool startup blocker is recorded without claiming a
+completed scan.
+
+Validation: reconciled the dates and claims against the archived 2026-12-01
+read-only production observation, historical release evidence, and
+`policies/repository-state.yaml`. No provider or hosted state was queried or
+changed. `git diff --check` passes.
+
 # 2026-12-01 — A322: archive detailed Project Status history
 
 `docs/STATUS.md` had grown to nearly 2,000 lines, mixing current release
