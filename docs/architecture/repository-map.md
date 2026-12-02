@@ -44,14 +44,19 @@ reachable Worker modules and 392 static imports while removing the Modal GPU
 evidence helper's forwarding exports through experiment and MCP dispatch; the
 composition root now binds the policy-owned function directly. Its measured
 hotspots are `index.js` (161 lines), `mcp_tool_dispatch.js` (29), and
-`experiment_tool_dispatch.js` (90). The Gateway separates
-strict experiment input contracts and response construction from its
+`experiment_tool_dispatch.js` (90). The Gateway separates strict experiment
+input contracts and response construction from its
 owner-scoped experiment API read model (ADR 0110), dedicated MCP HTTP
 transport (ADR 0118), readiness policy (ADR 0117), provider-observation
 persistence (ADR 0111), paid-authorization envelope persistence (ADR 0114),
 provider-account lease persistence (ADR 0115), whose worker-facing lifecycle
 is composed only through `RunPodAccountLeaseCoordinator` (ADR 0215), and
 workload manifest/registry loading in `workload_config.py` (ADR 0116).
+At current PR #84 head `0d86c0673c6c242a7c054a097f44e64b5e97453c`, all three
+runtime graphs were remeasured: reusable Python core 55 modules/216 edges,
+Gateway 77/229, and Sites Worker 106/392; all are acyclic. Sites hotspot line
+counts were also refreshed at this head; the A401 Gateway fixture and A402
+capability change do not alter the Python runtime graph.
 Request-body parsing has one
 `RequestBodyReader` owner (ADR 0119), and browser authentication and local
 OAuth HTTP routing have one owner (ADR 0120). Local owner login/session, local
@@ -408,8 +413,8 @@ These are investigation targets, not automatic deletion instructions.
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
 5. **Sites size and cohesion hotspots (line counts measured at PR #84 head
-   `b811d17e`, 2026-12-03):** Sites `worker/index.js` (162) is the HTTP
-   composition root; `mcp_tool_dispatch.js` (31) routes tools, and the extracted
+   `0d86c067`, 2026-12-03):** Sites `worker/index.js` (161) is the HTTP
+   composition root; `mcp_tool_dispatch.js` (29) routes tools, and the extracted
    `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
    Contract-heavy Worker modules include `mcp_tool_contract.js` (255),
    `delegated_experiment_lifecycle.js` (264), and `runpod_lifecycle.js` (374).
@@ -420,12 +425,12 @@ These are investigation targets, not automatic deletion instructions.
    syntax and remains a small leaf module.
    `google_colab_lifecycle.js` is absent after Colab retirement; retired history
    readers remain separate. Worker integration suites stay organized by use
-   case: owner-selected source (244), plan authorization (373), prepare (234),
-   execution tools (130), owner connections (85), capabilities/public status
+   case: owner-selected source (254), plan authorization (373), prepare (234),
+   execution tools (432), owner connections (85), capabilities/public status
    (220), and registration (39). These sizes are navigation evidence, not
    extraction thresholds.
 
-   **Python line counts measured at PR #84 head `6753054b`,
+   **Python line counts measured at PR #84 head `0d86c067`,
    2026-12-03:** substantial modules include Gateway `service.py` (546),
    `provider_account_lease_store.py` (681), `experiment_api.py` (393),
    `config.py` (422), `worker.py` (285), and `store.py` (233); artifact
@@ -438,7 +443,7 @@ These are investigation targets, not automatic deletion instructions.
    caller-facing interface cost before splitting these modules.
 
    Gateway experiment API tests currently comprise eight focused files
-   (344/41/116/285/199/92/351/184 lines) plus the 119-line shared helper.
+   (344/41/118/287/201/92/351/184 lines) plus the 100-line shared helper.
    PostgreSQL contracts are grouped in coordination (281 lines), migrations
    (200), OAuth rotation (294), runtime roles (388), runtime Store paths (240),
    and read-only schema (48) suites. The test modules are grouped by contracts;

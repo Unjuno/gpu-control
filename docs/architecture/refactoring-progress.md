@@ -43,6 +43,27 @@ without broadening access or changing token scope. ADR 0228 records the
 contract. The live MCP deployment still needs its configured release before
 ChatGPT clients receive the updated descriptions and capability value.
 
+# 2026-12-03 — A403: refresh architecture measurements at the exact PR head
+
+At exact PR #84 head `0d86c0673c6c242a7c054a097f44e64b5e97453c`, reran the
+repository-owned Sites graph guard and imported the Python package-boundary
+graph builder. Counts remain: Python core 55 modules/216 edges, Gateway 77/229,
+and Sites Worker 106/392; all graphs are acyclic. Refreshed the map's named
+Sites, Python, Gateway, Modal, and test-suite line counts from this checkout.
+The Sites tests pass 319 Worker and 16 architecture/script cases; Gateway
+package-boundary tests pass (36 tests). These source measurements do not imply
+that the candidate is deployed.
+
+# 2026-12-03 — A404: refresh Modal run-list evidence without provider calls
+
+Called only the owner-scoped read-only `training_list` MCP tool. It returned
+four existing MAP-44M runs with persisted `dispatching` state and
+`cleanup_state=unknown`, matching the unresolved list projection recorded in
+A326. No `training_status` provider polling, cancellation, cleanup, new run,
+or provider mutation was performed. The source candidate's shared persisted
+projection is not deployed, so A326 remains open; this list response cannot
+prove current Modal resource state or cleanup.
+
 # 2026-12-03 — A399: reconfirm the production GitHub App blocker
 
 Called only the owner-scoped, read-only production `github_connection_status`

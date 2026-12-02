@@ -52,6 +52,10 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A404 — Reconfirm the live Modal run-list discrepancy without provider calls (complete, evidence):** read owner-scoped `training_list` only; record that the four persisted Modal runs still project as `dispatching` with cleanup unknown, while keeping prior same-run observations distinct. No status polling, provider call, cleanup, or replacement submission. A326 remains open. See the 2026-12-03 progress entry.
+
+- **A403 — Refresh exact-head architecture graph and hotspot evidence (complete, evidence):** remeasure Python core, Gateway, and Sites Worker graphs plus named module/test line counts at PR #84 head `0d86c067`; retain analyzer scope and distinguish the Draft candidate from live deployment. See the 2026-12-03 progress entry.
+
 - **A402 — Name GitHub App installation coverage accurately in capabilities (complete, source):** replace the stale selected-repository-only capability value with a mode-neutral installation-coverage value, retain actual all-or-selected scope in connection status, and guard the public projection. See ADR 0228 and the 2026-12-03 progress entry.
 
 - **A401 — Route remaining artifact-filesystem simulations through the shared fixture owner (complete, source):** migrate capacity monitor, local admission, and readiness tests to `stat_with_distinct_artifact_device`, and extend the architecture guard to reject copied device simulations. See ADR 0227 and the 2026-12-03 progress entry.
@@ -241,7 +245,7 @@ acceptance.
 
 - **A325 — Keep README current-state claims subordinate to the release snapshot (complete):** replace stale PR #68/#72 and pre-retirement deployment claims with the current PR #81 source/deployment boundary, and label dated provider runs and limits as historical acceptance evidence. Point the setup guide at the current stacked candidate. Preserve historical run records. See the 2026-12-01 progress entry.
 
-- **A326 — Reconcile the four existing Modal training projections (open, external cleanup evidence required):** source candidate projects persisted status consistently in `training_list` and same-run status. On 2026-12-02, production same-run status polling returned two succeeded and two failed runs, all with `cleanup_state=unknown`; a list fetched after polling still showed all four as `dispatching`. The candidate is not deployed, so its source tests do not close this live discrepancy. Do not cancel, delete, or recreate provider resources until their current Modal identities and owner authorization for the exact operation are established. Do not report cleanup complete from result state alone. See the 2026-12-02 progress entry.
+- **A326 — Reconcile the four existing Modal training projections (open, external cleanup evidence required):** source candidate projects persisted status consistently in `training_list` and same-run status. On 2026-12-02, same-run status polling returned two succeeded and two failed runs, all with `cleanup_state=unknown`; the list still showed all four as `dispatching`. A read-only `training_list` refresh on 2026-12-03 again showed the four persisted records as `dispatching` with cleanup unknown. The candidate is not deployed, so its source tests do not close this live discrepancy. Do not cancel, delete, or recreate provider resources until their current Modal identities and owner authorization for the exact operation are established. Do not report cleanup complete from result state alone. See the 2026-12-02 and 2026-12-03 progress entries.
 
 - **A327 — Keep mutable PR evidence out of Project Status (complete):** remove copied PR heads, check counts/results, and review state from the current snapshot; link to GitHub for mutable state and retain only the stable product-code revision and release boundary. Add a regression test so future docs-only commits cannot make the status page stale by construction. See ADR 0183 and the 2026-12-01 progress entry.
 
