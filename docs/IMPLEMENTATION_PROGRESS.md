@@ -4903,3 +4903,27 @@ Validation: the complete Sites MCP suite passed (**309 Worker tests and 15
 architecture/script tests**); `git diff --check` passed. This is source-only;
 PR #81 remains unmerged and migration 0049 is unapplied, so the deployed Site
 does not yet provide the all-repository behavior.
+
+## 2026-12-03 A378 — connect all of the owner's GitHub accounts
+
+An all-repository GitHub App installation only covers the personal account or
+organization where it was installed. Supporting all the owner's private
+repositories therefore requires multiple installations, not a broader token.
+The source now keeps one linked GitHub identity and encrypted OAuth token pair
+per Sites owner, with separate personal/organization installation records. The
+owner can repeat `github_connection_start` for each account, choose **All
+repositories** in each installation, and see the combined currently accessible
+repository set. Selected installations preserve their narrower scope. Source
+reads still mint one-repository, read-only installation tokens; this grants no
+execution or compute permission. Disconnect removes every linked installation
+and clears the encrypted user-token fields.
+
+Migration 0050 preserves existing encrypted token bytes and installation scope
+while moving to the normalized model. The full Sites suite passes: 310 Worker
+tests and 15 architecture/script tests; D1 migration tests pass, including
+legacy token preservation and two installations for one owner; the append-only
+guard reports 50 unchanged migrations plus migration 0050; `git diff --check`
+passes. A Codex Security diff scan could not start because its launcher rejected
+the worktree despite setup validation; no replacement scan was started. The
+migration is not applied and the Site is not deployed, so this capability is
+not available in the live ChatGPT connection yet.

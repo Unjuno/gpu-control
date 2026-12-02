@@ -397,19 +397,24 @@ authenticated client that can assemble the ranges and compare SHA-256.
 
 ## Connecting owner repositories on GitHub
 
-The authenticated Sites owner connects the read-only GitHub App once. In the
-GitHub installation screen, choose **All repositories** to make every current
-and future repository in that installation available, including private
-repositories. Choose **Only select repositories** only when you want a narrower
-installation scope. GPU Control further limits the visible set to repositories
-that the linked GitHub user can currently access. This grants source-read
-access only; it does not register a source, make arbitrary code executable, or
-authorize compute. Each training registration still names one exact source
-repository, and every source read mints a short-lived token restricted to that
-repository. The App must be configured with Contents: read, Metadata: read,
-all-repository installation support, Setup URL
+The authenticated Sites owner can connect the read-only GitHub App to a
+personal account and to multiple organizations. For each account or
+organization, call `github_connection_start` and complete its installation.
+In each GitHub installation screen, choose **All repositories** to make every
+current and future repository in that account or organization available,
+including private repositories. Choose **Only select repositories** only when
+you want a narrower scope. GPU Control combines the installation scopes and
+further limits the visible set to repositories that the one linked GitHub user
+can currently access. This grants source-read access only; it does not register
+a source, make arbitrary code executable, or authorize compute. Each training
+registration still names one exact source repository, and every source read
+mints a short-lived token restricted to that repository. The App must be
+configured with Contents: read, Metadata: read, all-repository installation
+support, Setup URL
 https://gpu-control-sites.unjuno.chatgpt.site/github/setup, and OAuth Callback
 URL https://gpu-control-sites.unjuno.chatgpt.site/github/oauth/callback.
+GPU Control currently bounds an owner to 20 connected installations and a
+combined listing of 500 repositories; an over-limit listing fails closed.
 The Sites Worker needs GITHUB_APP_ID, GITHUB_APP_SLUG,
 GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET,
 GITHUB_APP_OAUTH_CALLBACK_URL, the private key, and a random 32-byte
@@ -420,9 +425,12 @@ installation. The short-lived user token and rotating refresh token are
 encrypted at rest with owner-and-identity-bound AES-GCM; each repository list
 and source-token request rechecks the current GitHub user and repository IDs.
 If GitHub access is revoked, the source is no longer selectable. Applying
-migration 0042 clears earlier installation bindings; reconnect once after that
-migration. Never put any GitHub token, private key, or installation token in
-ChatGPT, a training container, repository files, or logs.
+the historical migration 0042 cleared earlier installation bindings; if the
+connection status is now disconnected, reconnect the required installations.
+Migration 0050 keeps each existing installation binding while moving the
+encrypted user OAuth token to the linked identity. Never put any GitHub token,
+private key, or installation token in ChatGPT, a training container,
+repository files, or logs.
 
 If `experiment_capabilities` or `github_connection_status` reports
 `GITHUB_APP_NOT_CONFIGURED`, this is a one-time Site administrator setup
@@ -430,13 +438,15 @@ blocker, not a missing owner login. Do not repeat `github_connection_status` or
 `github_connection_start`; neither tool can add the server-side configuration.
 Use the `github_setup_guide_url` returned by capabilities or status to complete
 the App/OAuth configuration and required forward migration. Then call
-`github_connection_start` once to connect the GitHub account.
+`github_connection_start` for each desired GitHub account or organization.
 
-After setup is ready, call `github_connection_status`. If it is disconnected,
-call `github_connection_start` and open its one-time link; install the App on
-**All repositories**, then authorize GPU Control on GitHub to prove your
-account can access that installation. Then call `github_repositories` to
-confirm the accessible repositories and `training_register` with the chosen
+After setup is ready, call `github_connection_status`. For each personal or
+organization account you want to connect, call `github_connection_start` and
+open its one-time link; install the App on **All repositories**, then authorize
+GPU Control on GitHub to prove the linked user can access that installation.
+Call `github_connection_status` to see connected account scopes, then
+`github_repositories` to confirm the combined accessible repositories and
+`training_register` with the chosen
 repository name. This registration fixes the source commit; it does not by
 itself make the repository executable. Today, owner-selected repository
 training is a separate Modal route, and `training_preview` / `training_prepare`

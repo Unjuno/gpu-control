@@ -71,6 +71,9 @@ conversations a reliable front end for external compute.
 - [ADR 0007](decisions/0007-github-installation-owner-proof.md): GitHub
   installation callbacks require one-time user authorization before an
   owner-bound source connection is trusted.
+- [ADR 0217](decisions/0217-multiple-github-installations-per-owner.md): one
+  owner identity can connect multiple personal/organization installations;
+  source reads remain repository-scoped.
 - [ADR 0008](decisions/0008-runpod-owner-selected-execution.md): the RunPod
   fixed canary is not an owner-selected execution route; retry, isolation,
   billing, and durable results must be proven before adding one.

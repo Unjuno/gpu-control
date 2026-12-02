@@ -11402,3 +11402,31 @@ workflow, no replacement scan was started. Manual source-to-sink review found
 no issue in changed authorization paths; independent security scan remains
 unverified. No secrets were created or changed; migration 0049 is not applied
 and the Site is not deployed.
+
+# 2026-12-03 — A378: link multiple GitHub App installations to one owner
+
+The user clarified that repositories across their private GitHub accounts
+should be available. One GitHub App installation can cover only its personal
+account or one organization, so the existing single-installation model could
+not satisfy that request. The D1 model now separates the immutable linked GitHub
+user/OAuth token vault from per-account App installations. A single Sites
+owner can add personal and organization installations; repository discovery
+forms a bounded union of each installation's currently authorized repositories
+and the user's current access. Source reads select the matching installation
+and continue to mint a token for exactly one repository. Existing selected
+installations retain their selection, and disconnect clears all installations
+and encrypted OAuth tokens. Migration 0050 copies encrypted token bytes to the
+owner identity before rebuilding the installation table.
+
+Validation: all 310 Worker tests and 15 architecture/script tests pass; the
+Worker graph remains acyclic across 104 runtime modules. Migration tests pass,
+including preservation of the existing encrypted-token row and distinct
+personal/organization installations; the append-only guard reports 50 existing
+migrations plus only the new migration 0050; `git diff --check` passes. The
+Codex Security setup validator accepted the exact working-tree diff, but the
+scan launcher rejected that same worktree as an unresolvable Git worktree
+before creating a scan. Following the scan contract, no replacement scan was
+started; independent security-tool review remains unavailable. Manual review
+of the changed authorization path and offline tests found no issue, which is
+not equivalent to an independent security review. Migration 0050 is not
+applied, and the Site is not deployed.

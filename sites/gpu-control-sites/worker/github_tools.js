@@ -1,6 +1,7 @@
 import { createGithubInstallationUrl, disconnectGithubApp, GITHUB_APP_SETUP_GUIDE_URL,
   githubAppConfigured, githubAppOwnerConnectionConfigured, githubAppSlug,
-  githubConnectionStatus, getOwnedGithubInstallation, listOwnedGithubRepositories } from "./github_app_connection.js";
+  githubConnectionStatus, getOwnedGithubInstallations, listOwnedGithubRepositories,
+  MAX_GITHUB_INSTALLATIONS_PER_OWNER } from "./github_app_connection.js";
 
 const GITHUB_TOOLS = new Set([
   "github_connection_start", "github_connection_status",
@@ -20,9 +21,16 @@ export async function handleGithubTool(name, env, owner) {
       machine_state: { configured: githubAppConfigured(env), setup_configured: false, setup_required: true,
         setup_guide_url: GITHUB_APP_SETUP_GUIDE_URL },
       next_allowed_actions: [], blocking_reason: "GITHUB_APP_NOT_CONFIGURED" };
+    const installations = await getOwnedGithubInstallations(env.DB, owner);
+    if (installations.length >= MAX_GITHUB_INSTALLATIONS_PER_OWNER) return { schema_version: 2, status: "blocked",
+      human_summary: `接続できるGitHubアカウント/Organizationは最大${MAX_GITHUB_INSTALLATIONS_PER_OWNER}件です。`,
+      machine_state: { connected: true, installation_count: installations.length },
+      next_allowed_actions: ["github_repositories", "github_connection_disconnect"],
+      blocking_reason: "GITHUB_INSTALLATION_LIMIT_REACHED" };
     const link = await createGithubInstallationUrl(env.DB, owner, githubAppSlug(env));
-    return { schema_version: 2, status: "ok", human_summary: "GitHub Appの接続リンクを作成しました。本人が管理する全リポジトリへの読み取り権限でinstall後、GitHub利用者本人の確認を完了してください。各実験で指定するリポジトリには、その都度1つだけの短期読み取りtokenを使います。",
-      machine_state: { connected: false, authorization_url: link.authorization_url,
+    return { schema_version: 2, status: "ok", human_summary: "GitHub Appの接続リンクを作成しました。All repositoriesを選ぶと、そのアカウント/Organizationの現在と今後のrepoを対象にできます。複数Organizationがある場合は接続linkを繰り返し作成してください。GitHub利用者本人の確認後、各repoには個別の短期読み取りtokenを使います。",
+      machine_state: { connected: installations.length > 0, installation_count: installations.length,
+        authorization_url: link.authorization_url,
         expires_at: link.expires_at, requested_repository_permissions: { contents: "read", metadata: "read" },
         repository_selection: "all" }, next_allowed_actions: ["github_connection_status"], blocking_reason: null };
   }
@@ -37,10 +45,10 @@ export async function handleGithubTool(name, env, owner) {
     return { schema_version: 2, status: setupConfigured ? "ok" : "blocked",
       human_summary: !setupConfigured && !connection.connected
       ? "GPU Control側のGitHub OAuth・暗号化設定が未完了です。管理者がセットアップガイドの設定を完了した後に接続できます。"
-      : "GitHub repository connection state.",
+      : `接続状態: GitHub App installation ${connection.installation_count}件。接続ユーザー本人の現在のアクセス権もrepo一覧で確認します。`,
       machine_state: { configured: true, setup_configured: setupConfigured, ...connection,
         ...(!setupConfigured ? { setup_required: true, setup_guide_url: GITHUB_APP_SETUP_GUIDE_URL } : {}) },
-      next_allowed_actions: connection.connected ? ["github_repositories", "github_connection_disconnect"]
+      next_allowed_actions: connection.connected ? ["github_repositories", "github_connection_start", "github_connection_disconnect"]
         : setupConfigured ? ["github_connection_start"] : [],
       blocking_reason: setupConfigured ? null : "GITHUB_APP_NOT_CONFIGURED" };
   }
@@ -52,13 +60,14 @@ export async function handleGithubTool(name, env, owner) {
     machine_state: { repositories: [], setup_required: true, setup_guide_url: GITHUB_APP_SETUP_GUIDE_URL },
     next_allowed_actions: [],
     blocking_reason: "GITHUB_APP_NOT_CONFIGURED" };
-  const connection = await getOwnedGithubInstallation(env.DB, owner);
-  if (!connection) return { schema_version: 2, status: "blocked",
+  const connection = await githubConnectionStatus(env.DB, owner);
+  if (!connection.connected) return { schema_version: 2, status: "blocked",
     human_summary: "GitHub accountがまだGPU Controlへ接続されていません。",
-    machine_state: { repositories: [] }, next_allowed_actions: ["github_connection_start"],
+    machine_state: { repositories: [], installation_count: 0 }, next_allowed_actions: ["github_connection_start"],
     blocking_reason: "GITHUB_CONNECTION_REQUIRED" };
   const repositories = await listOwnedGithubRepositories(env, env.DB, owner);
   return { schema_version: 2, status: "ok", human_summary: `GitHub App installと接続ユーザーの両方からアクセス可能なrepositoryを${repositories.length}件取得しました。repositoryの登録やGPU実行の許可とは別です。`,
-    machine_state: { account_login: connection.account_login, repositories },
-    next_allowed_actions: ["training_register"], blocking_reason: null };
+    machine_state: { installation_count: connection.installation_count,
+      installations: connection.installations, repositories },
+    next_allowed_actions: ["training_register", "github_connection_start"], blocking_reason: null };
 }
