@@ -11532,3 +11532,18 @@ data, admission, provider resources, or deployment state were changed.
 
 Validation: the four Project Status contract tests pass and `git diff --check`
 passes. No production setting or runtime was changed.
+
+# 2026-12-03 — A384: reconcile deployed GitHub connection readiness
+
+Called the deployed Site's read-only `github_connection_status` MCP tool. It
+returned `status=blocked` and `blocking_reason=GITHUB_APP_NOT_CONFIGURED`, with
+`connected=false` and no next actions. No repository listing, OAuth flow,
+credential, or installation identifier was requested. Therefore the current
+production connection cannot read private repositories; the all-repository
+support in PR #81 is source-only until the GitHub App is configured and the
+candidate is released.
+
+Updated `docs/STATUS.md` so live access evidence distinguishes the source
+feature from the deployed configuration. No GitHub App registration,
+permissions, Sites environment variables, secrets, migration, deployment, or
+provider state was changed.

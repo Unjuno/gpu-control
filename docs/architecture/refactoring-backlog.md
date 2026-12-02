@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A384 — Reconcile live GitHub connection readiness (complete, evidence):** call the deployed, read-only `github_connection_status` tool and record its authoritative configuration state without exposing installation IDs or credentials. The current Site returns `GITHUB_APP_NOT_CONFIGURED`, so live private-source access is not ready regardless of PR #81's source support. See the 2026-12-03 progress entry; GitHub App setup remains an explicit external configuration step.
+
 - **A383 — Refresh live Sites release and anonymous-auth evidence (complete, evidence):** read the current published Site metadata and latest saved-version provenance, then send a read-only MCP request with a synthetic non-owner identity without credentials. Record the active/public release separately from PR #81 and treat the HTTP 401 at the Sites sign-in edge as anonymous-rejection evidence only. A324 stays open pending trusted identity-header integrity evidence or a separately authenticated non-owner spoof test. See the 2026-12-03 progress entry.
 
 - **A382 — Restore status and D1 contract checks after refactors (complete, source/docs):** make the status page follow ADR 0181 by linking to live PR state rather than copying mutable Draft/head/check snapshots; update the full migration replay test to assert that migration 0050 moves encrypted user tokens to `github_owner_identities` and leaves per-installation rows normalized. Focused tests and exact-head CI pass on `f6fc7022`; see the 2026-12-03 progress entry.

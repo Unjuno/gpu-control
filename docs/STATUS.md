@@ -1,6 +1,6 @@
 # Project status
 
-**Checked:** 2026-12-03 JST (2026-12-02 20:02 UTC). This page is a compact
+**Checked:** 2026-12-03 JST (2026-12-02 20:07 UTC). This page is a compact
 source/release snapshot. GitHub is authoritative for mutable PR, review, and
 check state; hosted platform pages are authoritative for deployed state.
 Detailed historical notes are preserved in
@@ -28,7 +28,7 @@ available today.
 | RunPod | `TESTED_OFFLINE` in candidate CI; paid route remains subject to exact-plan authorization. | `LIVE_VERIFIED` historical RTX 2000 Ada canary (2026-11-22); pre-PR capability read showed the route enabled. Current endpoint/job state is `UNKNOWN`. |
 | ZeroGPU durable receipt migration | `SOURCE_ONLY`; migration `0048` is additive and has not been applied. | `UNKNOWN`; no current D1 schema/deployment check was made. |
 | Owner-selected training | `TESTED_OFFLINE` source path; repository policy keeps admission disabled while parked. | `DISABLED` by policy; current hosted GitHub App/profile state is `UNKNOWN`. |
-| Owner GitHub repository access | `SOURCE_ONLY`: PR #81 supports multiple personal/organization GitHub App installations per Sites owner, all-repository scopes, and a bounded live union; source tokens remain one-repository/read-only. Migration `0050` is unapplied. | `UNKNOWN`: the deployed App connection and private-repository listing were not checked in this refresh. |
+| Owner GitHub repository access | `SOURCE_ONLY`: PR #81 supports multiple personal/organization GitHub App installations per Sites owner, all-repository scopes, and a bounded live union; source tokens remain one-repository/read-only. Migration `0050` is unapplied. | On 2026-12-02 20:07 UTC, the live `github_connection_status` MCP call returned `GITHUB_APP_NOT_CONFIGURED`; no GitHub account or App installation is connected in the deployed version, so private-repository listing and all-repository access are unavailable. |
 | Existing provider runs and cleanup | Current run readback does not establish cleanup. | On 2026-12-02 15:28 UTC, owner-scoped `training_list` returned four MAP runs as `dispatching / cleanup_state=unknown`. Same-run status polling returned two `succeeded` and two `failed`; cleanup remained unknown for all four. A second list still returned all four as `dispatching`. Actual Modal resource/cleanup state is `UNKNOWN`. No new run, cancellation, resource deletion, or cleanup operation was performed. |
 | Sites identity-header provenance | `UNKNOWN`: source resolves the Sites identity header against the configured single owner, but source code cannot prove the hosting boundary rejects forged client headers. See A324. | OpenAI's [Sites data and connections documentation](https://learn.chatgpt.com/docs/sites/data-and-connections) describes forwarding email and full name, but does not specify integrity for `oai-authenticated-user-id`. A direct unauthenticated request carrying a synthetic non-owner value got HTTP 401 at the Sites sign-in edge before reaching Worker auth. That does not test an authenticated caller forging the owner ID. Its SIWC bypass token passes the sign-in gate without a visitor identity. No separately authenticated non-owner spoof test is recorded; do not infer anti-spoofing from anonymous rejection. |
 
