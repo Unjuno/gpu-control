@@ -11430,3 +11430,21 @@ started; independent security-tool review remains unavailable. Manual review
 of the changed authorization path and offline tests found no issue, which is
 not equivalent to an independent security review. Migration 0050 is not
 applied, and the Site is not deployed.
+
+# 2026-12-03 — A379: give GitHub repository bounds one policy owner
+
+The same repository page size and 500-item ceilings were separately encoded
+in the GitHub App listing, linked-user access listing, and owner-level union.
+Added `github_repository_access_policy.js` as the shared authority for page
+size, per-installation/per-owner bounds, and the derived page count. All three
+consumers now use it. An architecture contract checks that each consumer
+imports the policy and does not reintroduce local numeric definitions. The
+per-installation and per-owner caps remain separate names because they bound
+different sets, even though they currently share the same value. ADR 0218
+records the choice.
+
+Validation: all 310 Worker tests and 16 architecture/script tests pass; the
+Worker graph remains acyclic across 105 runtime modules. D1 migration tests
+pass, the migration guard reports 50 existing migrations plus only the
+already-added 0050, and `git diff --check` passes. No provider, credential,
+admission, deployment, or experiment state was accessed or changed.

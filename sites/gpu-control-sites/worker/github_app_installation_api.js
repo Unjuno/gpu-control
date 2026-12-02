@@ -1,5 +1,8 @@
 import { createGithubAppJwt } from "./github_app_jwt.js";
 import { githubJson } from "./github_json.js";
+import { GITHUB_REPOSITORY_PAGE_SIZE as REPOSITORY_PAGE_SIZE,
+  MAX_GITHUB_REPOSITORIES_PER_INSTALLATION, MAX_GITHUB_REPOSITORY_PAGES_PER_INSTALLATION }
+  from "./github_repository_access_policy.js";
 
 const API_ORIGIN = "https://api.github.com";
 const API_VERSION = "2022-11-28";
@@ -77,9 +80,9 @@ export async function listGithubInstallationRepositories(env, installationId, op
     throw new Error("GITHUB_INSTALLATION_TOKEN_SCOPE_INVALID");
   }
   const repos = [];
-  for (let page = 1; page <= 20; page += 1) {
+  for (let page = 1; page <= MAX_GITHUB_REPOSITORY_PAGES_PER_INSTALLATION; page += 1) {
     const url = new URL(`${API_ORIGIN}/installation/repositories`);
-    url.searchParams.set("per_page", "25");
+    url.searchParams.set("per_page", String(REPOSITORY_PAGE_SIZE));
     url.searchParams.set("page", String(page));
     let response;
     try {
@@ -88,8 +91,8 @@ export async function listGithubInstallationRepositories(env, installationId, op
           "x-github-api-version": API_VERSION }, signal: AbortSignal.timeout(5_000) });
     } catch { throw new Error("GITHUB_APP_API_FAILED"); }
     const result = await githubJson(response);
-    if (!Array.isArray(result?.repositories) || result.repositories.length > 25 ||
-        !Number.isSafeInteger(result.total_count) || result.total_count > 500) {
+    if (!Array.isArray(result?.repositories) || result.repositories.length > REPOSITORY_PAGE_SIZE ||
+        !Number.isSafeInteger(result.total_count) || result.total_count > MAX_GITHUB_REPOSITORIES_PER_INSTALLATION) {
       throw new Error("GITHUB_APP_API_RESPONSE_INVALID");
     }
     for (const repo of result.repositories) {

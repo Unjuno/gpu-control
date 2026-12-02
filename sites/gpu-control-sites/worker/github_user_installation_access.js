@@ -1,8 +1,8 @@
 import { githubApiWithUserToken } from "./github_user_oauth.js";
 import { isValidGithubInstallationId } from "./github_app_installation_api.js";
-
-const PAGE_SIZE = 25;
-const MAX_REPOSITORIES = 500;
+import { GITHUB_REPOSITORY_PAGE_SIZE as PAGE_SIZE,
+  MAX_GITHUB_REPOSITORIES_PER_INSTALLATION as MAX_REPOSITORIES,
+  MAX_GITHUB_REPOSITORY_PAGES_PER_INSTALLATION } from "./github_repository_access_policy.js";
 
 /** Read the complete, bounded repository set the authenticated GitHub user can access through an installation. */
 export async function listUserAccessibleInstallationRepositories(installationId, userToken, fetchImpl = fetch) {
@@ -11,7 +11,7 @@ export async function listUserAccessibleInstallationRepositories(installationId,
   }
   const repositories = [];
   let totalCount = null;
-  for (let page = 1; page <= MAX_REPOSITORIES / PAGE_SIZE; page += 1) {
+  for (let page = 1; page <= MAX_GITHUB_REPOSITORY_PAGES_PER_INSTALLATION; page += 1) {
     const access = await githubApiWithUserToken(
       `/user/installations/${installationId}/repositories?per_page=${PAGE_SIZE}&page=${page}`,
       userToken, fetchImpl);

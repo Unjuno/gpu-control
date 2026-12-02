@@ -18,6 +18,7 @@ import {
   refreshGithubOAuthToken,
 } from "./github_user_oauth.js";
 import { listUserAccessibleInstallationRepositories } from "./github_user_installation_access.js";
+import { MAX_GITHUB_REPOSITORIES_PER_OWNER } from "./github_repository_access_policy.js";
 import {
   githubTokenStorageConfigured as githubAppTokenStorageConfigured,
   openGithubUserToken,
@@ -34,7 +35,6 @@ export {
 
 const INSTALL_STATE_TTL_SECONDS = 600;
 export const MAX_GITHUB_INSTALLATIONS_PER_OWNER = 20;
-const MAX_GITHUB_REPOSITORIES_PER_OWNER = 500;
 export const GITHUB_APP_SETUP_GUIDE_URL =
   "https://github.com/Unjuno/gpu-control/blob/main/docs/CHATGPT_SETUP.md#connecting-owner-repositories-on-github";
 

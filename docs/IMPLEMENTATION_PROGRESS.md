@@ -4927,3 +4927,20 @@ passes. A Codex Security diff scan could not start because its launcher rejected
 the worktree despite setup validation; no replacement scan was started. The
 migration is not applied and the Site is not deployed, so this capability is
 not available in the live ChatGPT connection yet.
+
+## 2026-12-03 A379 — centralize GitHub repository listing bounds
+
+The GitHub App repository listing, linked-user access listing, and combined
+owner list had independent definitions for a 25-item page and 500-item
+ceilings. They now import one Sites Worker policy that owns page size,
+per-installation and per-owner caps, and the derived pagination bound. An
+architecture regression test requires those three consumers to use the shared
+owner and rejects local limit declarations. Per-installation and per-owner
+ceilings remain separate policy fields because they bound different sets.
+
+Validation: the full Sites suite passes (310 Worker tests and 16
+architecture/script tests), the Worker graph is acyclic across 105 runtime
+modules, D1 migration tests pass, and the append-only guard reports 50
+unchanged migrations plus the already-added migration 0050. `git diff --check`
+passes. This source change does not alter GitHub grants, production
+configuration, or provider execution.
