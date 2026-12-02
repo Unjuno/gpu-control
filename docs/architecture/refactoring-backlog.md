@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A396 — Record independent Security Review for PR #84 (complete, evidence):** review the exact code candidate `d17be5e1` against PR #84's base, focusing on all-repository installation scope, linked-user access, token restrictions, and the latest module-boundary refactors. No actionable issue was found. This is not a GitHub approval, merge, deployment, or live authorization. See the 2026-12-03 progress entry.
+
 - **A395 — Refresh the architecture map after forwarding-export removal (complete, evidence):** measure the exact PR #84 head after A394, update contract ownership notes and the Worker graph/hotspot source stamp. See the 2026-12-03 progress entry.
 
 - **A394 — Remove internal Worker forwarding exports (complete, source):** move input normalization and MCP result contract consumers to their actual owner modules, remove three unused forwarding exports, and guard the import ownership. Preserve the MCP and experiment input contracts. See ADR 0224 and the 2026-12-03 progress entry.

@@ -1,3 +1,16 @@
+# 2026-12-03 — A396: independent Security Review of PR #84
+
+An independent read-only Security Review examined the exact PR #84 code
+candidate `d17be5e1c57cd9ed524942ba9f6f7f5606e77ba9` against
+`codex/colab-retirement-four-provider`. It found no actionable security
+issues. The review specifically checked the all-repository installation
+boundary, the linked user's exact-repository authorization, short-lived
+single-repository read-token scope, and the recent capability-owner changes.
+The reviewer made no changes. This result is not a GitHub approval, protected
+branch requirement, production GitHub App configuration, migration, or
+deployment. It does not authorize private-repository or compute access in the
+live Site.
+
 # 2026-12-03 — A395: refresh the map at the post-A394 PR #84 source
 
 Measured exact A394 source head `b811d17ee756b0ac3493c70c948ab04391c40062`.
