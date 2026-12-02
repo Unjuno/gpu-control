@@ -11566,3 +11566,23 @@ migration 0050, deploy the Site, or enable execution. Added a documentation
 regression assertion for the permission/registration distinction, internal ID
 handling, and execution-lane caveat. Validation: focused documentation
 contract tests plus `git diff --check`.
+
+# 2026-12-03 — A386: refresh live owner-source and provider capabilities
+
+Read the currently connected GPU Control MCP's `experiment_capabilities` and
+`github_connection_status` tools. The owner allowlist is configured for one
+owner and the current caller is authorized, but the GitHub App is not
+configured and no installation is connected. Owner-selected training is not
+ready to prepare (`GITHUB_APP_NOT_CONFIGURED`); its owner-specific runtime
+profile is also absent and admission is disabled. Modal GPU reports disabled,
+while the existing Kaggle, Hugging Face, and RunPod fixed-workload entries
+remain enabled in this deployed capability response. The deployed response
+still contains the legacy Colab capability with OAuth unconfigured, so PR
+#81's Colab retirement is not live.
+
+Updated `docs/STATUS.md` with this fresh evidence, keeping owner authentication
+distinct from GitHub repository access and compute admission. The capability
+read is not a provider health probe and did not prepare or submit a run; no
+provider resource, credential, permission, admission, budget, migration, or
+deployment was changed. The tool description warns its adapter control call
+may incur a separate control-function charge; none was measured here.

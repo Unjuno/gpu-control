@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A386 — Refresh live owner-source and provider capability evidence (complete, evidence):** read the deployed owner-scoped capability and GitHub connection status without preparing or submitting an experiment. Record current owner authorization separately from GitHub App readiness, and distinguish Modal GPU admission from the four fixed workload routes. See the 2026-12-03 progress entry.
+
 - **A385 — Explain all-repository access versus experiment registration (complete, documentation):** make clear that All repositories is the installation-wide private-source permission, while `training_register` pins a source commit for one experiment and does not create a permanent repository allowlist. Document natural-language selection/internal IDs and state that source access does not imply arbitrary-code execution or live GPU admission. See the 2026-12-03 progress entry.
 
 - **A384 — Reconcile live GitHub connection readiness (complete, evidence):** call the deployed, read-only `github_connection_status` tool and record its authoritative configuration state without exposing installation IDs or credentials. The current Site returns `GITHUB_APP_NOT_CONFIGURED`, so live private-source access is not ready regardless of PR #81's source support. See the 2026-12-03 progress entry; GitHub App setup remains an explicit external configuration step.
