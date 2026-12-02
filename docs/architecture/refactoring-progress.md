@@ -13,10 +13,11 @@ Verification: all 97 Gateway test modules are assigned once with no duplicate,
 missing, or stale entries. The structural guard passes (3 tests); the exact
 manifest-driven API suite passes (519 passed, 1 skipped); and the provider
 runtime CI command passes (273 passed). Workflow YAML parses successfully.
-The PostgreSQL suite could not be run locally because this environment has no
-dedicated database URL or PostgreSQL readiness tool; its exact suite remains
-covered by the existing CI service job. No provider work, hosted configuration,
-secrets, database migration, or deployment was changed.
+The local environment has no dedicated PostgreSQL test URL, but the exact
+manifest-driven PostgreSQL suite passed in PR #84 CI for head
+`f3d246d8d232e288a897a8968cec9384267430ba`, alongside the provider-runtime job.
+No provider work, hosted configuration, secrets, database migration, or
+deployment was changed.
 
 # 2026-12-03 — A414: separate Gateway HTTP route ownership tests
 Moved six HTTP route composition assertions and their `_route_paths` helper
