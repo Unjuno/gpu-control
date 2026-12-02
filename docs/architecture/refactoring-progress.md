@@ -11506,3 +11506,29 @@ repository-state, agent-policy, and full migration-replay contracts;
 Project bridge, provider/Gateway contracts, and PostgreSQL contracts). The
 image-publish workflow's actual publish-image job was skipped. This fixes
 test/documentation drift and does not change runtime or migration code.
+
+# 2026-12-03 — A383: refresh live Sites and anonymous-auth evidence
+
+The Sites read-only `get_site` operation reports the current published Site
+active and public at `gpu-control-sites.unjuno.chatgpt.site`, version 95. Its
+saved-version record identifies source SHA
+`1910c7cf70c337386791eba0fbd5ebcf384c7b06`; this is distinct from the PR #81
+candidate and does not establish that candidate's behavior is deployed.
+
+A direct read-only POST to `/mcp` with a synthetic non-owner
+`oai-authenticated-user-id` value returned HTTP 401 from the Sites sign-in
+edge, before the Worker returned an MCP response. This establishes that this
+unauthenticated direct request did not pass the edge. It does **not** establish
+that an authenticated caller cannot supply or forge the owner identity header,
+and it is not the separate-account test required by A324. The Sites `get_site`
+response included an SIWC bypass token; its value was not printed, copied, or
+used.
+
+Updated the release snapshot with the live publication/source provenance and
+the precise scope of the anonymous probe. A324 remains open: authoritative
+header-integrity evidence or a separately authenticated non-owner spoof test
+is still required. No credentials, environment settings, permissions, D1
+data, admission, provider resources, or deployment state were changed.
+
+Validation: the four Project Status contract tests pass and `git diff --check`
+passes. No production setting or runtime was changed.

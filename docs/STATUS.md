@@ -1,6 +1,6 @@
 # Project status
 
-**Checked:** 2026-12-03 JST (2026-12-02 19:42 UTC). This page is a compact
+**Checked:** 2026-12-03 JST (2026-12-02 20:02 UTC). This page is a compact
 source/release snapshot. GitHub is authoritative for mutable PR, review, and
 check state; hosted platform pages are authoritative for deployed state.
 Detailed historical notes are preserved in
@@ -20,7 +20,7 @@ available today.
 
 | Component | Candidate source | Latest live evidence |
 | --- | --- | --- |
-| ChatGPT Sites MCP | `SOURCE_ONLY` for PR #81; its Colab-retirement and lifecycle changes are not deployed. | On 2026-12-01 15:05 UTC, the connected ChatGPT tool catalog still exposed legacy Colab tools. Read-only capabilities returned `GOOGLE_COLAB_OAUTH_NOT_CONFIGURED` and explicitly made no Google API call. |
+| ChatGPT Sites MCP | `SOURCE_ONLY` for PR #81; its Colab-retirement and lifecycle changes are not deployed. | Sites readback on 2026-12-02 20:02 UTC reports the current Site active/public at [gpu-control-sites.unjuno.chatgpt.site](https://gpu-control-sites.unjuno.chatgpt.site), version 95, saved-source SHA `1910c7cf70c337386791eba0fbd5ebcf384c7b06`. This is not PR #81. A direct request with a synthetic non-owner identity was rejected with HTTP 401 by the Sites sign-in edge before Worker identity handling; this does not prove authenticated-header integrity. On 2026-12-01 15:05 UTC, the connected ChatGPT tool catalog still exposed legacy Colab tools. Read-only capabilities returned `GOOGLE_COLAB_OAUTH_NOT_CONFIGURED` and explicitly made no Google API call. |
 | Google Colab route | `SOURCE_ONLY`: retired from new selection/execution; migration and read-only history compatibility remain. | Live MCP reports Colab `DISABLED` because OAuth is not configured; owner-scoped `experiment_list(provider=google_colab)` returned zero records. No Google API was called, so Google-side sessions/runtimes remain `UNKNOWN`. No credentials or Google settings were changed. |
 | Modal | `TESTED_OFFLINE` in candidate CI. | `LIVE_VERIFIED` historical CPU/GPU canaries (2026-11-15/22); pre-PR capability read showed CPU available and GPU admission disabled. Current account/admission configuration is `UNKNOWN`; see the separate existing-run readback below. |
 | Kaggle | `TESTED_OFFLINE` in candidate CI; free-quota route remains fail-closed. | `LIVE_VERIFIED` historical T4 training (2026-11-22); pre-PR capability read showed the route enabled. Current quota and run state are `UNKNOWN`. |
@@ -30,7 +30,7 @@ available today.
 | Owner-selected training | `TESTED_OFFLINE` source path; repository policy keeps admission disabled while parked. | `DISABLED` by policy; current hosted GitHub App/profile state is `UNKNOWN`. |
 | Owner GitHub repository access | `SOURCE_ONLY`: PR #81 supports multiple personal/organization GitHub App installations per Sites owner, all-repository scopes, and a bounded live union; source tokens remain one-repository/read-only. Migration `0050` is unapplied. | `UNKNOWN`: the deployed App connection and private-repository listing were not checked in this refresh. |
 | Existing provider runs and cleanup | Current run readback does not establish cleanup. | On 2026-12-02 15:28 UTC, owner-scoped `training_list` returned four MAP runs as `dispatching / cleanup_state=unknown`. Same-run status polling returned two `succeeded` and two `failed`; cleanup remained unknown for all four. A second list still returned all four as `dispatching`. Actual Modal resource/cleanup state is `UNKNOWN`. No new run, cancellation, resource deletion, or cleanup operation was performed. |
-| Sites identity-header provenance | `UNKNOWN`: source resolves the Sites identity header against the configured single owner, but source code cannot prove the hosting boundary rejects forged client headers. See A324. | OpenAI's [Sites data and connections documentation](https://learn.chatgpt.com/docs/sites/data-and-connections) describes forwarding email and full name, but does not specify integrity for `oai-authenticated-user-id`. Its SIWC bypass token passes the sign-in gate without a visitor identity. No separately authenticated non-owner spoof test is recorded; do not infer anti-spoofing from anonymous rejection. |
+| Sites identity-header provenance | `UNKNOWN`: source resolves the Sites identity header against the configured single owner, but source code cannot prove the hosting boundary rejects forged client headers. See A324. | OpenAI's [Sites data and connections documentation](https://learn.chatgpt.com/docs/sites/data-and-connections) describes forwarding email and full name, but does not specify integrity for `oai-authenticated-user-id`. A direct unauthenticated request carrying a synthetic non-owner value got HTTP 401 at the Sites sign-in edge before reaching Worker auth. That does not test an authenticated caller forging the owner ID. Its SIWC bypass token passes the sign-in gate without a visitor identity. No separately authenticated non-owner spoof test is recorded; do not infer anti-spoofing from anonymous rejection. |
 
 ## Product scope and evidence boundary
 
