@@ -4944,3 +4944,14 @@ modules, D1 migration tests pass, and the append-only guard reports 50
 unchanged migrations plus the already-added migration 0050. `git diff --check`
 passes. This source change does not alter GitHub grants, production
 configuration, or provider execution.
+
+## 2026-12-03 A380 — refresh the release and architecture snapshot
+
+Refreshed `docs/STATUS.md` and `docs/architecture/repository-map.md` from the
+current PR #81 metadata, exact-head Actions/status queries, latest local Sites
+validation, and measured Worker graph. The snapshot records PR head
+`888c1ab4` as open/Draft/unmerged, with no attached exact-head CI run/status,
+310 Worker tests, 16 architecture/script tests, and 105 reachable Worker
+modules / 387 static imports. It keeps provider/run observations at their
+original evidence dates and labels them historical. Migration 0050 remains
+unapplied and the Sites deployment was not checked or changed.

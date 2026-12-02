@@ -11448,3 +11448,20 @@ Worker graph remains acyclic across 105 runtime modules. D1 migration tests
 pass, the migration guard reports 50 existing migrations plus only the
 already-added 0050, and `git diff --check` passes. No provider, credential,
 admission, deployment, or experiment state was accessed or changed.
+
+# 2026-12-03 — A380: refresh release and architecture evidence
+
+Re-read current branch and GitHub state rather than carrying forward the prior
+status page. PR #81 is open, Draft, unmerged, and mergeable, with exact source
+head `888c1ab4`; the exact-head Actions/status queries return no runs/checks.
+The local Sites suite passes 310 Worker and 16 architecture/script tests, the
+D1 migration tests and append-only guard pass, and graph discovery reports 105
+reachable Worker modules, 387 static imports, and no cycles. Updated
+`docs/STATUS.md` with the dated source-only state and missing hosted checks;
+updated the architecture map's graph count and source revision. The prior
+provider/run evidence remains explicitly historical and was not refreshed.
+
+The security diff-scan setup validator accepted the local target, but scan
+launch rejected the worktree before issuing a scan ID. No substitute scan or
+independent security conclusion was created. This evidence refresh does not
+apply migration 0050, deploy the Site, or change provider state.

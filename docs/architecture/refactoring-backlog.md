@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A380 — Refresh current release and architecture evidence after GitHub ownership work (complete, evidence):** use the live PR API, exact-head Actions/status lookup, current local test output, and Worker graph to refresh `docs/STATUS.md` and `repository-map.md`. Keep historical provider evidence dated, distinguish the PR head from deployed source, and record missing hosted CI/security review rather than infer success. See the 2026-12-03 progress entry.
+
 - **A379 — Give GitHub repository listing bounds one policy owner (complete, source):** centralize page size and per-installation/per-owner repository ceilings used by GitHub App listing, linked-user access listing, and their union. Preserve bounded requests and fail-closed over-limit behavior while preventing the same numerical limit from drifting across modules. See ADR 0218 and the 2026-12-03 progress entry.
 
 - **A378 — Link multiple GitHub App installations to one owner identity (complete, source):** let one Sites owner connect their personal account and the organizations they administer, including **All repositories** for private, current, and future repositories in each installation. Store the linked GitHub OAuth identity/token once per owner and each App installation separately; discover the union of live installation/user-access intersections and mint only exact-repository read tokens. Retain selected-installation scope, cross-owner identity checks, bounded listings, and disconnect-all semantics. Add an append-only migration and integration coverage. See ADR 0217. The migration is not applied and the Site is not deployed.

@@ -1,6 +1,6 @@
 # Repository architecture map
 
-**Snapshot:** 2026-12-02 (Asia/Tokyo)
+**Snapshot:** 2026-12-03 (Asia/Tokyo)
 **Source and release checkpoint:** changing head, CI, review, deployment, and
 provider acceptance are maintained in [Project status](../STATUS.md), which
 is authoritative for release state. This map describes module ownership and
@@ -16,20 +16,21 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-02):** at PR #81 product-code source `b831ecdc`,
+**Runtime graph snapshot (2026-12-03):** at PR #81 product-code source `888c1ab4`,
 the reusable Python core graph contains 55 implementation modules
 and 216 explicit runtime import edges; the Gateway graph contains 77 modules
 and 229 edges; and the Sites Worker graph at PR #72 base `eac60eaa` contains
-110 modules and 409 edges. At the same PR #81 product-code source `b831ecdc`,
-the Colab-retirement Sites Worker has 104 reachable
-runtime modules and 384 static import edges, and is acyclic
+110 modules and 409 edges. At PR #81 product-code source `888c1ab4`,
+the Colab-retirement Sites Worker has 105 reachable runtime modules and 387
+static import edges, and is acyclic
 under the Worker graph guard. Relative to the PR #72 base, it removes 14
-Colab-specific runtime modules and adds eight runtime modules for historical
+Colab-specific runtime modules and adds nine runtime modules for historical
 Colab reads, the training-state projection, retired-provider compatibility,
 local run-output readiness, ZeroGPU completion receipts, the shared MAP
-training identity contract, the GitHub source-read boundary, and the generated
-namespace/name contract, a net reduction of six modules. All counts above were remeasured from the named
-source snapshots. All 104 candidate Worker modules are reachable
+training identity contract, the GitHub source-read boundary, the generated
+namespace/name contract, and shared GitHub repository-access bounds, a net
+reduction of five modules. All counts above were remeasured from the named
+source snapshots. All 105 candidate Worker modules are reachable
 from `worker/index.js`. The Gateway separates
 strict experiment input contracts and response construction from its
 owner-scoped experiment API read model (ADR 0110), dedicated MCP HTTP
