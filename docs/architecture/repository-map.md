@@ -52,11 +52,12 @@ persistence (ADR 0111), paid-authorization envelope persistence (ADR 0114),
 provider-account lease persistence (ADR 0115), whose worker-facing lifecycle
 is composed only through `RunPodAccountLeaseCoordinator` (ADR 0215), and
 workload manifest/registry loading in `workload_config.py` (ADR 0116).
-At current PR #84 head `0d86c0673c6c242a7c054a097f44e64b5e97453c`, all three
-runtime graphs were remeasured: reusable Python core 55 modules/216 edges,
-Gateway 77/229, and Sites Worker 106/392; all are acyclic. Sites hotspot line
-counts were also refreshed at this head; the A401 Gateway fixture and A402
-capability change do not alter the Python runtime graph.
+At exact PR #84 source head `a8f0c716eecb5180a3accc1e4c096594fb4f4c9e`, all
+three runtime graphs were remeasured: reusable Python core 55 modules/216
+edges, Gateway 77/229, and Sites Worker 106/396; all are acyclic. A405 keeps
+the Worker module count stable and adds four direct imports to give GPU
+admission its own policy owner. Current named hotspot counts are below. The
+Python and Gateway source graphs are unchanged from the preceding checkpoint.
 Request-body parsing has one
 `RequestBodyReader` owner (ADR 0119), and browser authentication and local
 OAuth HTTP routing have one owner (ADR 0120). Local owner login/session, local
@@ -415,24 +416,28 @@ These are investigation targets, not automatic deletion instructions.
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
 5. **Sites size and cohesion hotspots (line counts measured at PR #84 head
-   `0d86c067`, 2026-12-03):** Sites `worker/index.js` (161) is the HTTP
+   `a8f0c716`, 2026-12-03):** Sites `worker/index.js` (161) is the HTTP
    composition root; `mcp_tool_dispatch.js` (29) routes tools, and the extracted
    `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
    Contract-heavy Worker modules include `mcp_tool_contract.js` (255),
-   `delegated_experiment_lifecycle.js` (264), and `runpod_lifecycle.js` (374).
+   `delegated_experiment_lifecycle.js` (265), and `runpod_lifecycle.js` (374).
    GitHub App lifecycle orchestration is concentrated in
    `github_app_connection.js` (370), with cryptographic/OAuth/API primitives
    delegated to focused modules; investigate its cohesion before further
    extraction. `github_repository_identity.js` (33) owns GitHub owner/name
    syntax and remains a small leaf module.
+   The Modal GPU admission and budget owners are `modal_gpu_policy.js` (41)
+   and `provider_budget_policy.js` (191); owner-training prepare/status/submit
+   remain distinct modules at 82/272/221 lines. These sizes identify where to
+   inspect responsibilities, not a mandate to split files.
    `google_colab_lifecycle.js` is absent after Colab retirement; retired history
    readers remain separate. Worker integration suites stay organized by use
-   case: owner-selected source (254), plan authorization (373), prepare (234),
-   execution tools (432), owner connections (85), capabilities/public status
-   (220), and registration (39). These sizes are navigation evidence, not
-   extraction thresholds.
+   case: owner-selected source (254), plan authorization (373), experiment
+   prepare (234), training tools (432), execution tools (130), owner
+   connections (85), capabilities/public status (230), and registration (39).
+   These sizes are navigation evidence, not extraction thresholds.
 
-   **Python line counts measured at PR #84 head `0d86c067`,
+   **Python line counts measured at PR #84 head `a8f0c716`,
    2026-12-03:** substantial modules include Gateway `service.py` (546),
    `provider_account_lease_store.py` (681), `experiment_api.py` (393),
    `config.py` (422), `worker.py` (285), and `store.py` (233); artifact

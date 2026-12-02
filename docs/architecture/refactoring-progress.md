@@ -43,6 +43,25 @@ without broadening access or changing token scope. ADR 0228 records the
 contract. The live MCP deployment still needs its configured release before
 ChatGPT clients receive the updated descriptions and capability value.
 
+# 2026-12-03 — A406: refresh the architecture map at exact PR #84 head
+
+At pushed PR #84 source head `a8f0c716eecb5180a3accc1e4c096594fb4f4c9e`,
+remeasured all runtime graphs: reusable Python core 55 modules/216 edges,
+Gateway 77/229, and Sites Worker 106/396; all are acyclic. Compared with the
+previous exact-head snapshot, A405 leaves the Worker module count unchanged
+and adds four static import edges. Refreshed the current hotspot counts,
+distinguished `training_tools.integration.test.js` from
+`experiment_execution_tools.integration.test.js`, and corrected the
+capabilities/public-status suite count. Python and Gateway runtime source are
+unchanged by A405.
+
+Verification: the Worker graph discovery reports 106 reachable modules; the
+Python boundary graph builder reports 55/216 and 77/229. Exact-head GitHub
+Actions for PR #84 head `a8f0c716` all pass (Sites Worker/D1, Python 3.11/3.12/
+3.13, trusted reference container, Project bridge, Gateway, API, and PostgreSQL
+contracts). This is structural evidence only; it does not establish deployed
+behavior or live GitHub App readiness.
+
 # 2026-12-03 — A405: separate GPU workload admission from budget policy
 
 A read-only live `experiment_capabilities` response showed the Modal GPU route
