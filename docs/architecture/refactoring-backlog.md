@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A408 — Separate GitHub App configuration and installation reads (complete, source):** move composed App/OAuth/vault readiness and owner-scoped installation queries into narrow owners; migrate callers directly; enforce the dependency direction. Preserve all-or-selected access, exact-repository read-token scope, and live authorization behavior. See ADR 0231 and the 2026-12-03 progress entry.
+
 - **A407 — Separate GitHub App connection lifecycle from repository source access (complete, source):** move linked-user token refresh/identity checks, live repository authorization, bounded listing, and exact-repository token minting to `github_app_repository_access.js`; migrate MCP/tool callers and integration imports; enforce one-way module ownership. Preserve the existing all-or-selected access contract and exact read-token scope. See ADR 0230 and the 2026-12-03 progress entry.
 
 - **A406 — Refresh the exact-head architecture map after A405 (complete, evidence):** remeasure the Python, Gateway, and Sites Worker graphs and current cohesion hotspots at PR #84 head `a8f0c716`; correct stale “current head” and test-suite labels, and record A405's four added Worker import edges. See the 2026-12-03 progress entry.

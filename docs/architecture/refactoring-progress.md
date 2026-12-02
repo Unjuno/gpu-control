@@ -1,3 +1,24 @@
+# 2026-12-03 — A408: separate GitHub App readiness and installation reads
+
+At source commit `58754a19`, moved composed App/OAuth/token-vault readiness to
+`github_app_configuration.js` and the bounded owner-scoped installation query
+to `github_app_installation_store.js`. GitHub connection lifecycle and source
+authorization now import those direct owners; MCP, GitHub tools, and owner
+capabilities also import them directly. Removed an unused TTL export and
+extended the architecture guard to require the intended dependency direction.
+The Worker graph is acyclic with 109 reachable modules and 413 static imports.
+
+The A408 changes preserve all-or-selected repository coverage, linked-user
+access intersection, exact-repository read-only tokens, public contracts, and
+database schema. No GitHub App setting, private-repository grant, secret,
+provider, migration, deployment, or experiment changed. Production App
+readiness remains an independent deployment configuration prerequisite.
+
+Validation: Sites `npm test` passes 319 Worker tests and 16 architecture/script
+tests; `npm run validate`, `npm run build`, and `git diff --check` pass. The
+build packages all 109 Worker modules. This records source-candidate evidence,
+not live GitHub access or deployment readiness.
+
 # 2026-12-03 — A400: give the dedicated artifact-filesystem test fixture one owner
 
 Added `gateway/tests/dedicated_filesystem_test_support.py` as the sole owner
