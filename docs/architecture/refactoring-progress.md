@@ -1,3 +1,19 @@
+# 2026-12-03 — A393: refresh the map at the post-A392 PR #84 source
+
+Measured the exact A392 source head `5ff396fcd420edf04a06bff6122eef9ddf58262d`.
+The Worker remains acyclic at 106 reachable runtime modules; static import
+edges are now 393 because the deleted GitHub re-export edges are replaced by
+three direct dependencies from their actual callers. `github_app_connection.js`
+is 370 lines after removing the helper re-export surface. Updated the
+architecture map while retaining A391's preceding source measurement as dated
+history. This is source architecture evidence only; it does not change the
+release or GitHub App configuration state.
+
+Validation: `worker-module-graph.mjs` reports 106 modules/393 edges;
+`check-worker-architecture.mjs` confirms the graph is acyclic; the Sites build
+packages 106 modules; and `git diff --check` passes. Full Sites test results
+for A392 are recorded in the adjacent entry.
+
 # 2026-12-03 — A392: keep GitHub App capabilities with their domain owners
 
 Removed the lower-level helper re-exports from `github_app_connection.js`.

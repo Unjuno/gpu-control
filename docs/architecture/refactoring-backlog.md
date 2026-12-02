@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A393 — Refresh the architecture map after GitHub boundary cleanup (complete, evidence):** measure the exact PR #84 head after A392, update the Worker graph and the changed module size, and retain prior measurements as dated evidence. See the 2026-12-03 progress entry.
+
 - **A392 — Remove lower-level GitHub capability re-exports (complete, source):**
   have OAuth routes, external MCP OAuth, and focused tests import JWT,
   Installation API, user identity, and token-vault capabilities from their
