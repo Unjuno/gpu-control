@@ -82,6 +82,7 @@ jobs:
           python -m pytest -q
           gateway/tests/test_experiment_api_capabilities.py
           gateway/tests/test_experiment_api_artifact_readiness.py
+          gateway/tests/test_artifact_storage.py
           gateway/tests/test_experiment_api_admission.py
           gateway/tests/test_experiment_api_lifecycle.py
           gateway/tests/test_experiment_api_owner_reads.py

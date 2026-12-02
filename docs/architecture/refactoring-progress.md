@@ -1,3 +1,22 @@
+# 2026-12-03 — A400: give the dedicated artifact-filesystem test fixture one owner
+
+Added `gateway/tests/dedicated_filesystem_test_support.py` as the sole owner
+for probe-directory creation and the test-only device override. Migrated the
+experiment API fixture and four individual test modules to import it directly;
+removed their previous helper copies. The local and PostgreSQL worker-crash
+tests now import the same helper into their child processes instead of
+embedding duplicate `Path.stat` wrappers. `test_test_module_contracts.py`
+rejects duplicate fixture owners, and Gateway CI now runs
+`test_artifact_storage.py` in the API-contract job. No production runtime code
+or behavior changed.
+
+Validation: the affected Gateway tests pass **35 tests** with **4 integration
+cases skipped** because the prebuilt CPU smoke image and dedicated PostgreSQL
+container are not configured. A separate child-process check confirmed the
+test-support import path and that only the artifact root and probe directory
+receive the simulated device. `git diff --check` passes. No provider,
+credential, migration, deployment, or experiment state changed.
+
 # 2026-12-03 — A399: reconfirm the production GitHub App blocker
 
 Called only the owner-scoped, read-only production `github_connection_status`

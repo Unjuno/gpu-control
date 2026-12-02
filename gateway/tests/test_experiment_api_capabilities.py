@@ -13,8 +13,10 @@ from sqlalchemy import update
 from experiment_api_test_support import (
     REPOSITORY,
     SOURCE_SHA,
+)
+from dedicated_filesystem_test_support import (
     create_artifact_probe_directory,
-    fake_dedicated_filesystem,
+    fake_dedicated_artifact_filesystem,
 )
 from gpu_control.capabilities import (
     Availability,
@@ -77,7 +79,7 @@ def test_capabilities_stop_cpu_admission_when_worker_or_supervisor_heartbeat_is_
     artifact_root.mkdir()
     create_artifact_probe_directory(artifact_root)
     system.service.settings = replace(system.settings, artifact_dir=str(artifact_root))
-    fake_dedicated_filesystem(monkeypatch, artifact_root)
+    fake_dedicated_artifact_filesystem(monkeypatch, artifact_root)
 
     with system.store.transaction() as connection:
         connection.execute(update(control).where(control.c.id == 1).values(
