@@ -57,6 +57,28 @@ const duplicateUserInstallationListings = workerFiles.filter((file) => file !== 
   readFileSync(file, "utf8").includes("/user/installations/"));
 assert.deepEqual(duplicateUserInstallationListings, [],
   "GitHub user installation repository pagination and validation must stay in github_user_installation_access.js");
+const githubRepositoryIdentity = join(workerRoot, "github_repository_identity.js");
+const githubRepositoryIdentityConsumers = new Map([
+  ["training_source.js", /parseGithubRepositoryIdentity/],
+  ["github_user_installation_access.js", /isValidGithubOwnerLogin[\s\S]*isValidGithubRepositoryName[\s\S]*isValidGithubRepositoryFullName/],
+  ["github_user_oauth.js", /parseGithubRepositoryApiPath/],
+  ["github_app_installation_api.js", /isValidGithubOwnerLogin[\s\S]*isValidGithubRepositoryFullName[\s\S]*parseGithubRepositoryIdentity/],
+  ["github_app_connection.js", /isValidGithubRepositoryFullName/],
+]);
+assert.ok(workerFiles.includes(githubRepositoryIdentity),
+  "GitHub repository identity syntax must remain reachable through its dedicated owner");
+for (const [name, helper] of githubRepositoryIdentityConsumers) {
+  const source = readFileSync(join(workerRoot, name), "utf8");
+  assert.match(source, /from ["']\.\/github_repository_identity\.js["']/,
+    `${name} must depend on github_repository_identity.js`);
+  assert.match(source, helper, `${name} must use its shared GitHub repository identity helper`);
+}
+const duplicateGithubRepositoryIdentityRules = workerFiles.filter((file) => file !== githubRepositoryIdentity &&
+  ["A-Za-z0-9-]{0,38}[A-Za-z0-9]", "A-Za-z0-9-]{0,37}[A-Za-z0-9]",
+    "A-Za-z0-9_.-]{1,100}", "A-Za-z0-9-]+\\/[A-Za-z0-9_.-]+"].some((fragment) =>
+    readFileSync(file, "utf8").includes(fragment)));
+assert.deepEqual(duplicateGithubRepositoryIdentityRules, [],
+  "GitHub owner, repository-name, and full-name syntax must not be reimplemented outside github_repository_identity.js");
 
 // Hash/signature fixtures must exercise the production serializer so their
 // evidence cannot drift from the runtime's canonical JSON contract.

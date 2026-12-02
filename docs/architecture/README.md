@@ -80,6 +80,8 @@ conversations a reliable front end for external compute.
   all-repository installations expose current and future private sources
   without per-repository installation selection; exact-source reads remain
   read-only and do not authorize compute.
+- [ADR 0222](decisions/0222-github-repository-identity-owner.md): GitHub
+  owner/repository syntax and exact metadata-route parsing have one owner.
 - [ADR 0008](decisions/0008-runpod-owner-selected-execution.md): the RunPod
   fixed canary is not an owner-selected execution route; retry, isolation,
   billing, and durable results must be proven before adding one.

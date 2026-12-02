@@ -1,4 +1,5 @@
 import { githubJson } from "./github_json.js";
+import { isValidGithubOwnerLogin, parseGithubRepositoryApiPath } from "./github_repository_identity.js";
 
 const API_ORIGIN = "https://api.github.com";
 const API_VERSION = "2022-11-28";
@@ -23,9 +24,9 @@ export function githubUserOAuthClientSettings(env) {
 
 export async function githubApiWithUserToken(path, token, fetchImpl) {
   const allowedUserPath = typeof path === "string" && (path === "/user" || path.startsWith("/user/"));
-  const allowedRepositoryPath = typeof path === "string" &&
-    /^\/repos\/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}[A-Za-z0-9])?\/[A-Za-z0-9_.-]{1,100}$/.test(path);
-  if (!(allowedUserPath || allowedRepositoryPath) || path.includes("..") || typeof token !== "string" ||
+  const allowedRepositoryPath = parseGithubRepositoryApiPath(path) !== null;
+  if (!(allowedUserPath || allowedRepositoryPath) || (allowedUserPath && path.includes("..")) ||
+      typeof token !== "string" ||
       token.length > 512 || !/^ghu_[A-Za-z0-9_]{16,508}$/.test(token)) {
     throw new Error("GITHUB_USER_AUTHORIZATION_INVALID");
   }
@@ -42,8 +43,7 @@ export async function githubApiWithUserToken(path, token, fetchImpl) {
 
 export async function readGithubOAuthIdentity(userToken, fetchImpl = fetch) {
   const user = await githubApiWithUserToken("/user", userToken, fetchImpl);
-  if (!Number.isSafeInteger(user?.id) || user.id < 1 || typeof user.login !== "string" ||
-      !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}[A-Za-z0-9])?$/.test(user.login)) {
+  if (!Number.isSafeInteger(user?.id) || user.id < 1 || !isValidGithubOwnerLogin(user.login)) {
     throw new Error("GITHUB_USER_IDENTITY_INVALID");
   }
   return { id: String(user.id), login: user.login };

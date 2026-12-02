@@ -1,3 +1,25 @@
+# 2026-12-03 — A390: give GitHub repository identity syntax one owner
+
+Added `github_repository_identity.js` as the authority for GitHub owner-login,
+repository-name, full-name, and exact metadata-path syntax. Migrated source
+registration, exact user-access checks, OAuth request fencing, App installation
+token minting, and App/user response validation. This removes five divergent
+runtime copies, rejects invalid trailing-hyphen owner names, and permits valid
+repository names containing `..` as a substring while still rejecting `.` and
+`..` path segments. Operation-specific errors and exact one-repository,
+read-only token scope remain unchanged. The Worker architecture guard now
+requires each consumer to use the shared identity owner and rejects the
+previous duplicated grammar fragments. ADR 0222 records the contract.
+
+Validation: `npm test` passes all 16 architecture/script checks and 319 Worker
+tests; the graph is acyclic with 106 reachable runtime modules and 392 static
+imports. `npm run build` packages all 106 reachable modules, and
+`git diff --check` passes. The first architecture-guard run exposed another
+copy in GitHub OAuth identity validation; it was migrated to the same owner
+before the passing run. No GitHub account/app permissions, migrations,
+credentials, provider, budget, admission, deployment, or experiment state was
+changed.
+
 # 2026-12-02 — A359: confine Gateway process-environment access to its entry point
 
 Strengthened the Gateway environment ownership test from a file-level check to

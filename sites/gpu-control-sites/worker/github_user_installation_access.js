@@ -1,22 +1,22 @@
 import { githubApiWithUserToken } from "./github_user_oauth.js";
 import { isValidGithubInstallationId } from "./github_app_installation_api.js";
+import {
+  isValidGithubOwnerLogin,
+  isValidGithubRepositoryFullName,
+  isValidGithubRepositoryName,
+} from "./github_repository_identity.js";
 import { GITHUB_REPOSITORY_PAGE_SIZE as PAGE_SIZE,
   MAX_GITHUB_REPOSITORIES_PER_INSTALLATION as MAX_REPOSITORIES,
   MAX_GITHUB_REPOSITORY_PAGES_PER_INSTALLATION } from "./github_repository_access_policy.js";
 
-const REPOSITORY_OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}[A-Za-z0-9])?$/;
-const REPOSITORY_NAME_PATTERN = /^[A-Za-z0-9_.-]{1,100}$/;
-
 /** Resolve one explicitly named repository through the linked GitHub user's current access. */
 export async function getUserAccessibleRepository(owner, repository, userToken, fetchImpl = fetch) {
-  if (typeof owner !== "string" || !REPOSITORY_OWNER_PATTERN.test(owner) ||
-      typeof repository !== "string" || !REPOSITORY_NAME_PATTERN.test(repository)) {
+  if (!isValidGithubOwnerLogin(owner) || !isValidGithubRepositoryName(repository)) {
     throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
   }
   const result = await githubApiWithUserToken(`/repos/${owner}/${repository}`, userToken, fetchImpl);
   if (!Number.isSafeInteger(result?.id) || result.id < 1 ||
-      typeof result.full_name !== "string" ||
-      !/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(result.full_name) ||
+      !isValidGithubRepositoryFullName(result.full_name) ||
       result.full_name.toLowerCase() !== `${owner}/${repository}`.toLowerCase() ||
       typeof result.owner?.login !== "string" || result.owner.login.toLowerCase() !== owner.toLowerCase()) {
     throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
@@ -44,8 +44,7 @@ export async function listUserAccessibleInstallationRepositories(installationId,
     totalCount = access.total_count;
     for (const repository of access.repositories) {
       if (!Number.isSafeInteger(repository?.id) || repository.id < 1 ||
-          typeof repository.full_name !== "string" ||
-          !/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(repository.full_name)) {
+          !isValidGithubRepositoryFullName(repository?.full_name)) {
         throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
       }
       repositories.push({ id: String(repository.id), repository: repository.full_name.toLowerCase() });

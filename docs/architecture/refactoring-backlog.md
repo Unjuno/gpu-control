@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A390 — Give GitHub repository identity syntax one owner (complete, source):** centralize GitHub owner, repository, full-name and exact metadata-path validation; migrate source registration, access checks, OAuth path fencing, App token minting and API response validation; preserve operation error semantics and reject grammar drift in architecture checks. See ADR 0222 and the 2026-12-03 progress entry.
+
 - **A389 — Recheck the persisted Modal training projection without provider calls (complete, evidence):** repeat the owner-scoped `training_list` read after the earlier same-run status reads. Record whether the four existing runs still disagree with terminal provider observations, without polling/reconciling or changing provider resources. Keep A326 open because a list read cannot prove current provider cleanup. See the 2026-12-03 progress entry.
 
 - **A388 — Keep live MCP catalog and candidate tool contracts distinct (complete, evidence):** compare the connected production MCP catalog and read-only capability/connection responses against the exact PR #84 candidate. Record that production still exposes legacy Colab connection tools and returns the older GitHub setup response, while the candidate removes Colab from new execution and returns explicit all-repository setup guidance. Do not present candidate behavior as live; keep the production GitHub App and owner-selected execution blockers explicit. See the 2026-12-03 progress entry.

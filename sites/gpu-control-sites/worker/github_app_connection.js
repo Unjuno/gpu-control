@@ -22,6 +22,7 @@ import {
   listUserAccessibleInstallationRepositories,
 } from "./github_user_installation_access.js";
 import { MAX_GITHUB_REPOSITORIES_PER_OWNER } from "./github_repository_access_policy.js";
+import { isValidGithubRepositoryFullName } from "./github_repository_identity.js";
 import {
   githubTokenStorageConfigured as githubAppTokenStorageConfigured,
   openGithubUserToken,
@@ -291,7 +292,7 @@ function readAuthorizedRepositorySnapshot(connection) {
   if (!Array.isArray(authorized) || authorized.length > MAX_GITHUB_REPOSITORIES_PER_OWNER ||
       authorized.some((item) => !item || typeof item !== "object" ||
         !/^[1-9][0-9]{0,19}$/.test(item.id || "") ||
-        typeof item.repository !== "string" || !/^[a-z0-9-]+\/[a-z0-9_.-]+$/.test(item.repository))) {
+        !isValidGithubRepositoryFullName(item.repository) || item.repository !== item.repository.toLowerCase())) {
     throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED");
   }
   return authorized;
@@ -344,8 +345,7 @@ export async function createOwnedRepositoryReadToken(env, db, owner, repository,
   if (!githubAppConfigured(env) || !githubAppOwnerConnectionConfigured(env)) {
     throw new Error("GITHUB_APP_NOT_CONFIGURED");
   }
-  if (typeof repository !== "string" ||
-      !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}[A-Za-z0-9])?\/[A-Za-z0-9_.-]{1,100}$/.test(repository)) {
+  if (!isValidGithubRepositoryFullName(repository)) {
     throw new Error("GITHUB_REPOSITORY_NOT_SELECTED");
   }
   const installations = await getOwnedGithubInstallations(db, owner);

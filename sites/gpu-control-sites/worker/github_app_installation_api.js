@@ -1,5 +1,10 @@
 import { createGithubAppJwt } from "./github_app_jwt.js";
 import { githubJson } from "./github_json.js";
+import {
+  isValidGithubOwnerLogin,
+  isValidGithubRepositoryFullName,
+  parseGithubRepositoryIdentity,
+} from "./github_repository_identity.js";
 import { GITHUB_REPOSITORY_PAGE_SIZE as REPOSITORY_PAGE_SIZE,
   MAX_GITHUB_REPOSITORIES_PER_INSTALLATION, MAX_GITHUB_REPOSITORY_PAGES_PER_INSTALLATION }
   from "./github_repository_access_policy.js";
@@ -20,7 +25,7 @@ export function hasGithubAppReadOnlyPermissions(value) {
 export function isValidGithubInstallation(value, expectedId) {
   return value && typeof value === "object" && String(value.id) === expectedId &&
     value.suspended_at == null && ["selected", "all"].includes(value.repository_selection) &&
-    typeof value.account?.login === "string" && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}[A-Za-z0-9])?$/.test(value.account.login) &&
+    isValidGithubOwnerLogin(value.account?.login) &&
     hasGithubAppReadOnlyPermissions(value.permissions);
 }
 
@@ -49,12 +54,12 @@ export async function verifyGithubInstallation(env, installationId, options = {}
 }
 
 export async function createGithubInstallationToken(env, installationId, repository, options = {}) {
-  if (!isValidGithubInstallationId(installationId) || typeof repository !== "string" ||
-      !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9_.-]{1,100}$/.test(repository)) {
+  const identity = parseGithubRepositoryIdentity(repository);
+  if (!isValidGithubInstallationId(installationId) || !identity) {
     throw new Error("GITHUB_CONNECTION_INVALID");
   }
   const result = await appRequest(env, `/app/installations/${installationId}/access_tokens`, {
-    ...options, method: "POST", body: { repositories: [repository.split("/")[1]],
+    ...options, method: "POST", body: { repositories: [identity.name],
       permissions: { contents: "read", metadata: "read" } },
   });
   const expires = Date.parse(result?.expires_at);
@@ -97,7 +102,7 @@ export async function listGithubInstallationRepositories(env, installationId, op
     }
     for (const repo of result.repositories) {
       if (!Number.isSafeInteger(repo?.id) || repo.id < 1 ||
-          typeof repo?.full_name !== "string" || !/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(repo.full_name) ||
+          !isValidGithubRepositoryFullName(repo?.full_name) ||
           typeof repo.private !== "boolean" || typeof repo.default_branch !== "string") {
         throw new Error("GITHUB_APP_API_RESPONSE_INVALID");
       }
