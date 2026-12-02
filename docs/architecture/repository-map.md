@@ -30,8 +30,10 @@ local run-output readiness, ZeroGPU completion receipts, the shared MAP
 training identity contract, the GitHub source-read boundary, the generated
 namespace/name contract, and shared GitHub repository-access bounds, a net
 reduction of five modules. All counts above were remeasured from the named
-source snapshots. All 105 candidate Worker modules are reachable
-from `worker/index.js`. The Gateway separates
+source snapshots. The PR #84 head `6753054b1ffe513473dd0a34a3c57e7a9f7882f5`
+contains 106 reachable Worker modules and 392 static import edges; relative to
+its preceding head `11446756f01972e6aad5a6bc2e740cd07d7472e5`, A390 adds one
+GitHub repository identity module and five imports. The Gateway separates
 strict experiment input contracts and response construction from its
 owner-scoped experiment API read model (ADR 0110), dedicated MCP HTTP
 transport (ADR 0118), readiness policy (ADR 0117), provider-observation
@@ -391,12 +393,17 @@ These are investigation targets, not automatic deletion instructions.
    such as Kaggle/HF backends that delegate to `modal/provider_runtime`; tests
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
-5. **Current size and cohesion hotspots (line counts measured at product-code
-   source `b831ecdc`, 2026-12-02):** Sites `worker/index.js` (161) is the HTTP
+5. **Sites size and cohesion hotspots (line counts measured at PR #84 head
+   `6753054b`, 2026-12-03):** Sites `worker/index.js` (161) is the HTTP
    composition root; `mcp_tool_dispatch.js` (31) routes tools, and the extracted
    `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
    Contract-heavy Worker modules include `mcp_tool_contract.js` (255),
    `delegated_experiment_lifecycle.js` (264), and `runpod_lifecycle.js` (374).
+   GitHub App lifecycle orchestration is concentrated in
+   `github_app_connection.js` (379), with cryptographic/OAuth/API primitives
+   delegated to focused modules; investigate its cohesion before further
+   extraction. `github_repository_identity.js` (33) owns GitHub owner/name
+   syntax and remains a small leaf module.
    `google_colab_lifecycle.js` is absent after Colab retirement; retired history
    readers remain separate. Worker integration suites stay organized by use
    case: owner-selected source (244), plan authorization (373), prepare (234),
@@ -404,7 +411,8 @@ These are investigation targets, not automatic deletion instructions.
    (220), and registration (39). These sizes are navigation evidence, not
    extraction thresholds.
 
-   Current substantial Python modules include Gateway `service.py` (546),
+   **Python line counts measured at PR #84 head `6753054b`,
+   2026-12-03:** substantial modules include Gateway `service.py` (546),
    `provider_account_lease_store.py` (681), `experiment_api.py` (393),
    `config.py` (422), `worker.py` (285), and `store.py` (233); artifact
    capacity parsing and read-only filesystem measurements now have focused

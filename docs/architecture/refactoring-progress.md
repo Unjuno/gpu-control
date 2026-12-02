@@ -1,3 +1,21 @@
+# 2026-12-03 — A391: refresh the architecture map at PR #84 head
+
+Re-measured the exact PR #84 source head `6753054b1ffe513473dd0a34a3c57e7a9f7882f5`.
+The Sites Worker graph is acyclic with 106 reachable modules and 392 import
+edges, up from 105/387 at the preceding head `11446756f01972e6aad5a6bc2e740cd07d7472e5`;
+the difference is A390's GitHub repository identity module and its five
+imports. Rechecked the named Worker, Sites Modal, Python core, and Gateway
+source/test line counts in the map. `src/gpu_control`, `gateway`, and the
+Sites Modal runtime are unchanged from the PR #84 base, so their measured graph
+and source facts remain valid. Updated the map's source stamps and cohesion
+inventory; no module was moved or split based on size alone.
+
+Validation: the Worker graph script reports 106 modules and 392 static
+imports; the Worker architecture check passes; named `wc -l` measurements
+match the map; and `git diff --check` passes. No runtime behavior, migration,
+credential, provider, budget, admission, deployment, or experiment state
+changed.
+
 # 2026-12-03 — A390: give GitHub repository identity syntax one owner
 
 Added `github_repository_identity.js` as the authority for GitHub owner-login,
