@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A387 — Prefer an explicit MCP OAuth principal over Sites identity headers (complete, source):** when a request supplies `Authorization`, authenticate that bearer and never fall back to the Sites identity header; preserve the Sites adapter only when no bearer is present. Add conflicting-owner and invalid-token regressions. This does not close A324's host-header provenance question. See ADR 0220 and the 2026-12-03 progress entry.
+
 - **A386 — Refresh live owner-source and provider capability evidence (complete, evidence):** read the deployed owner-scoped capability and GitHub connection status without preparing or submitting an experiment. Record current owner authorization separately from GitHub App readiness, and distinguish Modal GPU admission from the four fixed workload routes. See the 2026-12-03 progress entry.
 
 - **A385 — Explain all-repository access versus experiment registration (complete, documentation):** make clear that All repositories is the installation-wide private-source permission, while `training_register` pins a source commit for one experiment and does not create a permanent repository allowlist. Document natural-language selection/internal IDs and state that source access does not imply arbitrary-code execution or live GPU admission. See the 2026-12-03 progress entry.

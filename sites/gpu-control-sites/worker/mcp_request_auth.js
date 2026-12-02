@@ -36,17 +36,20 @@ export function sitesPlatformIdentityPresent(request) {
 }
 
 export async function authenticateMcpPrincipal(request, env) {
+  const authorization = request.headers.get("authorization");
+  if (authorization !== null) {
+    const match = authorization.match(/^Bearer (gpc_at_[A-Za-z0-9_-]{43})$/);
+    if (!match || !env.DB) return null;
+    const principal = await authenticateMcpAccessToken(env.DB, match[1], `${new URL(request.url).origin}/mcp`);
+    if (!principal) return null;
+    return isMcpOwnerAllowed(principal.owner_id, env) ? principal : { denied: "forbidden" };
+  }
   if (sitesPlatformIdentityPresent(request)) {
     const owner = sitesOwnerFromRequest(request, env);
     return owner ? { owner_id: owner, auth_method: "chatgpt_sites", scopes: [READ_SCOPE, EXECUTE_SCOPE] }
       : { denied: "forbidden" };
   }
-  const authorization = request.headers.get("authorization") || "";
-  const match = authorization.match(/^Bearer (gpc_at_[A-Za-z0-9_-]{43})$/);
-  if (!match || !env.DB) return null;
-  const principal = await authenticateMcpAccessToken(env.DB, match[1], `${new URL(request.url).origin}/mcp`);
-  if (!principal) return null;
-  return isMcpOwnerAllowed(principal.owner_id, env) ? principal : { denied: "forbidden" };
+  return null;
 }
 
 export function mcpAuthorizationChallenge(request, { error = null, scope = READ_SCOPE } = {}) {

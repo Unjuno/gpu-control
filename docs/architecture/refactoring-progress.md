@@ -11586,3 +11586,20 @@ read is not a provider health probe and did not prepare or submit a run; no
 provider resource, credential, permission, admission, budget, migration, or
 deployment was changed. The tool description warns its adapter control call
 may incur a separate control-function charge; none was measured here.
+
+# 2026-12-03 — A387: prefer explicit MCP OAuth principals
+
+The MCP authentication boundary accepted both ChatGPT Sites identity headers
+and owner-bound OAuth Bearer tokens, but previously chose the Sites header
+whenever present. Updated the boundary so an explicit Authorization header is
+validated as the MCP OAuth credential and never falls back to Sites identity
+on malformed or invalid bearer input. Requests without Authorization retain
+the existing ChatGPT Sites path. Added regression coverage for a valid
+non-owner bearer paired with the allowlisted Sites ID and for an invalid
+bearer paired with that ID. ADR 0220 records the precedence contract.
+
+This is defense in depth for conflicting credentials; it does not prove that
+the public Sites host overwrites client-supplied identity headers on requests
+without a bearer. A324 remains open. Validation: the focused auth test passes
+8/8 and the complete Sites suite passes 311 Worker tests and 16 architecture /
+script tests; exact-head CI is pending.
