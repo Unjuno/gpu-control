@@ -1,8 +1,5 @@
-import {
-  getOwnedGithubInstallations,
-  githubAppConfigured,
-  githubAppOwnerConnectionConfigured,
-} from "./github_app_connection.js";
+import { githubAppConfigured, githubAppOwnerConnectionConfigured } from "./github_app_configuration.js";
+import { getOwnedGithubInstallations } from "./github_app_installation_store.js";
 import { createGithubInstallationToken, listGithubInstallationRepositories } from "./github_app_installation_api.js";
 import { readGithubOAuthIdentity, refreshGithubOAuthToken } from "./github_user_oauth.js";
 import {

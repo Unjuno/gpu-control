@@ -69,6 +69,8 @@ assert.deepEqual(duplicateUserInstallationListings, [],
   "GitHub user installation repository pagination and validation must stay in github_user_installation_access.js");
 const githubConnection = readFileSync(join(workerRoot, "github_app_connection.js"), "utf8");
 const githubRepositoryAccess = readFileSync(join(workerRoot, "github_app_repository_access.js"), "utf8");
+const githubAppConfiguration = readFileSync(join(workerRoot, "github_app_configuration.js"), "utf8");
+const githubInstallationStore = readFileSync(join(workerRoot, "github_app_installation_store.js"), "utf8");
 assert.doesNotMatch(githubConnection, /\bexport\s*\{[^}]+\}\s*from\s*["']\.\//,
   "GitHub App connection orchestration must not re-export lower-level GitHub capabilities");
 assert.doesNotMatch(githubConnection, /\bexport\s*\{\s*(?:githubAppTokenStorageConfigured|readGithubOAuthIdentity|createGithubAppJwt|createGithubInstallationToken|listGithubInstallationRepositories|verifyGithubInstallation)\s*\}/,
@@ -76,11 +78,26 @@ assert.doesNotMatch(githubConnection, /\bexport\s*\{\s*(?:githubAppTokenStorageC
 assert.doesNotMatch(githubConnection,
   /(?:export\s+)?(?:async\s+)?function\s+(?:createOwnedRepositoryReadToken|listOwnedGithubRepositories|listOwnedGithubRepositoryAccess|getVerifiedOwnedGithubUserToken|currentGithubUserToken|readAuthorizedRepositorySnapshot)\b/,
   "GitHub repository authorization and scoped source-token minting must stay in github_app_repository_access.js");
+assert.doesNotMatch(githubConnection,
+  /(?:export\s+)?function\s+(?:githubAppConfigured|githubAppOAuthConfigured|githubAppOAuthClientSettings|githubAppSlug|githubAppOwnerConnectionConfigured|exchangeGithubOAuthCode|getOwnedGithubInstallations)\b/,
+  "GitHub App configuration and installation-record reads must stay in their domain owners");
 assert.match(githubRepositoryAccess,
   /export\s+async\s+function\s+createOwnedRepositoryReadToken[\s\S]*?createGithubInstallationToken/,
   "GitHub repository source access must own exact-repository token minting");
+assert.match(githubConnection, /from ["']\.\/github_app_configuration\.js["']/,
+  "GitHub App connection lifecycle must consume the configuration owner");
+assert.match(githubConnection, /from ["']\.\/github_app_installation_store\.js["']/,
+  "GitHub App connection lifecycle must consume the installation-record owner");
+assert.match(githubRepositoryAccess, /from ["']\.\/github_app_configuration\.js["']/,
+  "GitHub repository authorization must consume the shared configuration owner");
+assert.match(githubRepositoryAccess, /from ["']\.\/github_app_installation_store\.js["']/,
+  "GitHub repository authorization must consume the installation-record owner");
 assert.doesNotMatch(githubConnection, /from ["']\.\/github_app_repository_access\.js["']/,
-  "GitHub App connection orchestration must not depend upward on repository source access");
+  "GitHub App connection lifecycle must not depend upward on repository source access");
+assert.match(githubAppConfiguration, /githubAppJwtConfigured[\s\S]*githubUserOAuthConfigured[\s\S]*githubTokenStorageConfigured/,
+  "GitHub App readiness must compose the App, OAuth, and credential-storage owners in one configuration module");
+assert.match(githubInstallationStore, /MAX_GITHUB_INSTALLATIONS_PER_OWNER\s*=\s*20[\s\S]*getOwnedGithubInstallations/,
+  "GitHub installation owner bounds and persistence reads must share one module");
 for (const [name, symbol] of [
   ["mcp_tool_dispatch.js", "createOwnedRepositoryReadToken"],
   ["github_tools.js", "listOwnedGithubRepositories"],
@@ -88,6 +105,21 @@ for (const [name, symbol] of [
   const source = readFileSync(join(workerRoot, name), "utf8");
   assert.match(source, new RegExp(`import\\s*\\{[^}]*\\b${symbol}\\b[^}]*\\}\\s*from [\"']\\./github_app_repository_access\\.js[\"']`),
     `${name} must import ${symbol} from the GitHub repository access owner`);
+}
+for (const [name, symbol, owner] of [
+  ["github_tools.js", "githubAppConfigured", "github_app_configuration.js"],
+  ["owner_training_capabilities.js", "githubAppOwnerConnectionConfigured", "github_app_configuration.js"],
+  ["mcp_oauth.js", "githubAppOAuthClientSettings", "github_app_configuration.js"],
+  ["github_oauth_routes.js", "exchangeGithubOAuthCode", "github_app_configuration.js"],
+  ["github_app_connection.js", "githubAppOAuthClientSettings", "github_app_configuration.js"],
+  ["github_tools.js", "getOwnedGithubInstallations", "github_app_installation_store.js"],
+  ["owner_training_capabilities.js", "getOwnedGithubInstallations", "github_app_installation_store.js"],
+  ["github_app_connection.js", "getOwnedGithubInstallations", "github_app_installation_store.js"],
+  ["github_app_repository_access.js", "getOwnedGithubInstallations", "github_app_installation_store.js"],
+]) {
+  const source = readFileSync(join(workerRoot, name), "utf8");
+  assert.match(source, new RegExp(`import\\s*\\{[^}]*\\b${symbol}\\b[^}]*\\}\\s*from ["']\\./${owner.replaceAll(".", "\\.")}['"]`),
+    `${name} must import ${symbol} from its owning module ${owner}`);
 }
 const githubOAuthRoutes = readFileSync(join(workerRoot, "github_oauth_routes.js"), "utf8");
 assert.match(githubOAuthRoutes, /verifyGithubInstallation[\s\S]*from ["']\.\/github_app_installation_api\.js["']/,

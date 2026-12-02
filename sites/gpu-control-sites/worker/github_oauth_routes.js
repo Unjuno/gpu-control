@@ -1,9 +1,8 @@
 import {
   beginGithubInstallationOAuth,
   completeGithubInstallationOAuth,
-  exchangeGithubOAuthCode,
-  githubAppOAuthClientSettings,
 } from "./github_app_connection.js";
+import { exchangeGithubOAuthCode, githubAppOAuthClientSettings } from "./github_app_configuration.js";
 import { verifyGithubInstallation } from "./github_app_installation_api.js";
 import { githubTokenStorageConfigured } from "./github_user_token_vault.js";
 import { completeMcpOAuthGitHubLogin, isMcpOAuthGitHubState } from "./mcp_oauth.js";

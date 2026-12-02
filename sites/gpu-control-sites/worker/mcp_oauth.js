@@ -1,4 +1,4 @@
-import { githubAppOAuthClientSettings } from "./github_app_connection.js";
+import { githubAppOAuthClientSettings } from "./github_app_configuration.js";
 import { readGithubOAuthIdentity } from "./github_user_oauth.js";
 import { sha256Bytes, sha256Hex as sha256 } from "./sha256.js";
 import { encodeBase64Url } from "./base64url.js";

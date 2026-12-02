@@ -2,25 +2,17 @@ import { sha256Bytes, sha256Hex as sha256 } from "./sha256.js";
 import { encodeBase64Url } from "./base64url.js";
 import { secureRandomBase64Url, secureRandomHex } from "./secure_random.js";
 import { isValidOwnerId } from "./owner_identity.js";
-import { githubAppJwtConfigured, githubAppSlug as configuredGithubAppSlug } from "./github_app_jwt.js";
 import {
   isValidGithubInstallation,
   isValidGithubInstallationId,
   verifyGithubInstallation,
 } from "./github_app_installation_api.js";
-import {
-  exchangeGithubOAuthCode as exchangeGithubUserOAuthCode,
-  githubUserOAuthClientSettings,
-  githubUserOAuthConfigured,
-  readGithubOAuthIdentity,
-} from "./github_user_oauth.js";
+import { readGithubOAuthIdentity } from "./github_user_oauth.js";
 import { listUserAccessibleInstallationRepositories } from "./github_user_installation_access.js";
-import {
-  githubTokenStorageConfigured as githubAppTokenStorageConfigured,
-  sealGithubUserToken,
-} from "./github_user_token_vault.js";
+import { sealGithubUserToken } from "./github_user_token_vault.js";
+import { githubAppOAuthClientSettings } from "./github_app_configuration.js";
+import { getOwnedGithubInstallations, MAX_GITHUB_INSTALLATIONS_PER_OWNER } from "./github_app_installation_store.js";
 const INSTALL_STATE_TTL_SECONDS = 600;
-export const MAX_GITHUB_INSTALLATIONS_PER_OWNER = 20;
 export const GITHUB_APP_SETUP_GUIDE_URL =
   "https://github.com/Unjuno/gpu-control/blob/main/docs/CHATGPT_SETUP.md#connecting-owner-repositories-on-github";
 
@@ -30,34 +22,6 @@ function utf8(value) {
 
 function validSlug(slug) {
   return typeof slug === "string" && /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(slug);
-}
-
-export function githubAppConfigured(env) {
-  return githubAppJwtConfigured(env);
-}
-
-export function githubAppOAuthConfigured(env) {
-  return githubAppConfigured(env) && githubUserOAuthConfigured(env);
-}
-
-/** Return only the public values needed to start or verify the OAuth redirect. */
-export function githubAppOAuthClientSettings(env) {
-  if (!githubAppOAuthConfigured(env)) return null;
-  return githubUserOAuthClientSettings(env);
-}
-
-/** Return the public app slug only after the full app identity is valid. */
-export function githubAppSlug(env) {
-  return configuredGithubAppSlug(env);
-}
-
-export function githubAppOwnerConnectionConfigured(env) {
-  return githubAppOAuthConfigured(env) && githubAppTokenStorageConfigured(env);
-}
-
-export async function exchangeGithubOAuthCode(env, code, codeVerifier, options = {}) {
-  if (!githubAppOAuthConfigured(env)) throw new Error("GITHUB_USER_AUTHORIZATION_INVALID");
-  return exchangeGithubUserOAuthCode(env, code, codeVerifier, options);
 }
 
 async function pkceChallenge(verifier) {
@@ -216,17 +180,3 @@ export async function disconnectGithubApp(db, owner) {
   ]);
   return { connected: false, disconnected: true };
 }
-
-export async function getOwnedGithubInstallations(db, owner) {
-  if (!isValidOwnerId(owner)) throw new Error("GITHUB_CONNECTION_INVALID");
-  const result = await db.prepare(`SELECT installation_id, account_login, repository_selection,
-      user_authorized_repositories_json, connected_at
-    FROM github_app_installations WHERE owner_id=? ORDER BY connected_at, installation_id
-    LIMIT ?`).bind(owner, MAX_GITHUB_INSTALLATIONS_PER_OWNER + 1).all();
-  if (!Array.isArray(result?.results) || result.results.length > MAX_GITHUB_INSTALLATIONS_PER_OWNER) {
-    throw new Error("GITHUB_INSTALLATION_LIMIT_REACHED");
-  }
-  return result.results;
-}
-
-export const GITHUB_INSTALL_STATE_TTL_SECONDS = INSTALL_STATE_TTL_SECONDS;
