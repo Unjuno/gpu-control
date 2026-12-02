@@ -284,7 +284,7 @@ test("installation token is scoped to one repository and only Contents read", as
   assert.match(request.init.headers.authorization, /^Bearer [A-Za-z0-9_.-]+$/);
 });
 
-test("owner repository token minting proves the exact repository is selected first", async () => {
+test("owner repository token minting proves the exact repository is in the live authorized set first", async () => {
   const db = database();
   await seedConnection(db);
   let scopedTokenRequests = 0;

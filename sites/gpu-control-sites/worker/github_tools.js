@@ -58,7 +58,7 @@ export async function handleGithubTool(name, env, owner) {
     machine_state: { repositories: [] }, next_allowed_actions: ["github_connection_start"],
     blocking_reason: "GITHUB_CONNECTION_REQUIRED" };
   const repositories = await listOwnedGithubRepositories(env, env.DB, owner);
-  return { schema_version: 2, status: "ok", human_summary: `接続済みGitHub accountから${repositories.length}件の選択済みrepositoryを取得しました。`,
+  return { schema_version: 2, status: "ok", human_summary: `GitHub App installと接続ユーザーの両方からアクセス可能なrepositoryを${repositories.length}件取得しました。repositoryの登録やGPU実行の許可とは別です。`,
     machine_state: { account_login: connection.account_login, repositories },
     next_allowed_actions: ["training_register"], blocking_reason: null };
 }

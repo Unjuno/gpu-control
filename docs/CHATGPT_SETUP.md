@@ -397,14 +397,17 @@ authenticated client that can assemble the ranges and compare SHA-256.
 
 ## Connecting owner repositories on GitHub
 
-The authenticated Sites owner connects the read-only GitHub App once and
-installs it on all repositories they want GPU Control to be able to use,
-including private repositories. This is repository-read authorization; it does
-not authorize arbitrary code execution. Each training registration still names
-the exact source repository, and every source read mints a short-lived token
-restricted to that one repository. The linked GitHub user must also currently
-have access to the repository. The App must be configured with Contents: read,
-Metadata: read, all-repository installation, Setup URL
+The authenticated Sites owner connects the read-only GitHub App once. In the
+GitHub installation screen, choose **All repositories** to make every current
+and future repository in that installation available, including private
+repositories. Choose **Only select repositories** only when you want a narrower
+installation scope. GPU Control further limits the visible set to repositories
+that the linked GitHub user can currently access. This grants source-read
+access only; it does not register a source, make arbitrary code executable, or
+authorize compute. Each training registration still names one exact source
+repository, and every source read mints a short-lived token restricted to that
+repository. The App must be configured with Contents: read, Metadata: read,
+all-repository installation support, Setup URL
 https://gpu-control-sites.unjuno.chatgpt.site/github/setup, and OAuth Callback
 URL https://gpu-control-sites.unjuno.chatgpt.site/github/oauth/callback.
 The Sites Worker needs GITHUB_APP_ID, GITHUB_APP_SLUG,
@@ -431,13 +434,18 @@ the App/OAuth configuration and required forward migration. Then call
 
 After setup is ready, call `github_connection_status`. If it is disconnected,
 call `github_connection_start` and open its one-time link; install the App on
-all repositories, then authorize GPU Control on GitHub to prove your account
-can access that installation. Then call `github_repositories` to
-verify the selection and training_register with the repository name. The server pins
-the current default-branch commit and creates the registration ID; the user
-does not need to find a commit or create an ID. For a run request, continue
-directly to `training_prepare`, which validates `.gpu-control/experiment.json`,
-its lockfile, and the current runtime, GPU, quote, and budget in one call. Use
+**All repositories**, then authorize GPU Control on GitHub to prove your
+account can access that installation. Then call `github_repositories` to
+confirm the accessible repositories and `training_register` with the chosen
+repository name. This registration fixes the source commit; it does not by
+itself make the repository executable. Today, owner-selected repository
+training is a separate Modal route, and `training_preview` / `training_prepare`
+report whether its manifest, runtime, admission, and budget are configured.
+The server pins the current default-branch commit and creates the registration
+ID; the user does not need to find a commit or create an ID. For a run request,
+continue directly to `training_prepare`, which validates
+`.gpu-control/experiment.json`, its lockfile, and the current runtime, GPU,
+quote, and budget in one call. Use
 `training_inspect` only for a detailed diagnostic or when the user asks to
 inspect without running. A per-request token is limited to that single
 repository and is not returned to the client.

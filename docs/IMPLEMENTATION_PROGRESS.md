@@ -4885,3 +4885,21 @@ responsibilities. ADR 0196 records the boundary.
 Validation: focused capacity-monitor, configuration-ownership, and Settings
 tests passed; the full Gateway suite passed. `git diff --check` passed. No host,
 provider, secret, or admission state was accessed.
+
+## 2026-12-03 A377 follow-up — align GitHub all-repository UX with the contract
+
+Corrected the MCP descriptions, GitHub connection completion page, repository
+list summary, setup guide, and architecture map so they explain that an
+all-repository installation makes current and future repositories available,
+while a selected installation retains its narrower scope. All repository
+discovery still intersects the installation with the linked GitHub user's
+current access, and each source read still receives a short-lived token for
+only that repository. The user-facing registration and execution boundary is
+now explicit: repository visibility/read access does not register a source,
+make it executable, or authorize compute. An unavailable repository diagnosis
+asks the user to check both installation scope and current account access.
+
+Validation: the complete Sites MCP suite passed (**309 Worker tests and 15
+architecture/script tests**); `git diff --check` passed. This is source-only;
+PR #81 remains unmerged and migration 0049 is unapplied, so the deployed Site
+does not yet provide the all-repository behavior.

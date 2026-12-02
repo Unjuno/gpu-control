@@ -53,7 +53,8 @@ test("advertises the bounded registered inference contract", async () => {
   assert.match(prepare.inputSchema.properties.idempotency_key.description, /reuse the same key if retrying that request/);
   const trainingRegister = tools.find((tool) => tool.name === "training_register");
   assert.deepEqual(trainingRegister.inputSchema.required, ["repository"]);
-  assert.match(trainingRegister.description, /selected in that owner's read-only GitHub App installation/);
+  assert.match(trainingRegister.description, /all-repository installation makes current and future accessible repositories available/);
+  assert.match(trainingRegister.description, /Registration does not start training or make a repo executable/);
   assert.match(trainingRegister.description, /resolves and pins the current default-branch commit/);
   assert.match(trainingRegister.description, /supplied commit is verified against GitHub/);
   assert.match(trainingRegister.description, /For a run request, continue directly to training_prepare/);
@@ -61,6 +62,11 @@ test("advertises the bounded registered inference contract", async () => {
   assert.match(trainingRegister.description, /Never ask the user to create or remember the internal ID/);
   const githubStatus = tools.find((tool) => tool.name === "github_connection_status");
   const githubStart = tools.find((tool) => tool.name === "github_connection_start");
+  const githubRepositories = tools.find((tool) => tool.name === "github_repositories");
+  assert.match(githubStart.description, /choose all repositories to make current and future repositories available/);
+  assert.match(githubStart.description, /does not register a source or start compute/);
+  assert.match(githubRepositories.description, /An all-repository installation includes current and future repositories/);
+  assert.match(githubRepositories.description, /does not register a repository, make it executable, or authorize compute/);
   assert.match(githubStatus.description, /setup_guide_url/);
   assert.match(githubStatus.description, /must complete that one-time setup before another connection attempt/);
   assert.match(githubStart.description, /do not retry this tool/);

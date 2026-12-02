@@ -74,7 +74,7 @@ test("source contract validates pinned inputs without imposing a provider runtim
   assert.equal("execution_available" in result, false);
 });
 
-test("uses a short-lived GitHub installation token only for the selected repository reads", async () => {
+test("uses a short-lived GitHub installation token only for the exact repository reads", async () => {
   const token = "installation-token-must-not-leak";
   const requests = [];
   const result = await readPublicTrainingContract(repository, commit, async (url, options) => {

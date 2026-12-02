@@ -282,7 +282,7 @@ export async function getOwnedGithubInstallation(db, owner) {
     FROM github_app_installations WHERE owner_id=?`).bind(owner).first();
 }
 
-/** Mint a short-lived read token only for a repository selected by this Sites owner. */
+/** Mint a short-lived read token only for a repository in this owner's live installation/user-access intersection. */
 export async function createOwnedRepositoryReadToken(env, db, owner, repository, options = {}) {
   if (!githubAppConfigured(env) || !githubAppOwnerConnectionConfigured(env)) {
     throw new Error("GITHUB_APP_NOT_CONFIGURED");

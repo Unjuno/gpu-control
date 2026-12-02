@@ -82,9 +82,9 @@ export function createGithubOAuthRoutes({ htmlPage, escapeHtml }) {
         return finish(completed.response, "mcp");
       }
       const connected = await completeGithubInstallationOAuth(env, env.DB, state, tokens);
-      return finish(htmlPage("GitHub接続完了", `<p>${escapeHtml(connected.account_login)}の選択済みrepositoryをGPU Controlへ接続しました。</p>
+      return finish(htmlPage("GitHub接続完了", `<p>${escapeHtml(connected.account_login)}のGitHub App installationをGPU Controlへ接続しました（scope: ${escapeHtml(connected.repository_selection)}）。</p>
         <p>GitHub利用者本人がinstallationへアクセスできることを確認しました。期限付きuser tokenは暗号化して保存し、読み取り時にGitHub権限を再確認します。</p>
-        <p>許可されたのは選択repositoryのContents readとMetadata readです。installation tokenもGPU Controlの実験コンテナへ渡しません。</p>
+        <p>all scopeでは現在と今後の全repository、selected scopeでは選択したrepositoryが読み取り対象です。GPU Controlは接続ユーザーも現在アクセスできるrepositoryだけを表示します。Contents readとMetadata readのみで、実験コンテナへtokenは渡しません。読み取りアクセスは登録やGPU実行の許可とは別です。</p>
         <p>チャットへ戻り、github_repositoriesで接続結果を確認できます。</p>`));
     } catch {
       return finish(htmlPage("GitHub接続を完了できません",
