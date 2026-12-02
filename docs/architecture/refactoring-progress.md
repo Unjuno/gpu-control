@@ -1,3 +1,23 @@
+# 2026-12-03 — A412: align source-choice language with All repositories access
+
+Updated A1 to define repository choice as an experiment-level decision over
+the union of connected GitHub App installation coverage and the linked user's
+current access. An **All repositories** installation removes per-repository
+installation selection for current and future repositories in that account or
+organization; each experiment still pins one immutable commit and must pass
+the declared manifest, dependency-lock, runtime, provider, budget, and
+admission checks. This makes clear that repository access is not a permanent
+execution allowlist or authorization to run arbitrary code.
+
+Refreshed `docs/STATUS.md` from the live owner-scoped
+`github_connection_status` at 2026-12-02 23:23 UTC: the deployed MCP still
+returns `GITHUB_APP_NOT_CONFIGURED`, `configured=false`, and `connected=false`.
+The PR #84 source candidate remains distinct from this deployed state. At
+exact head `ac7d661420d1bef308bb03253dc109982484642c`, GitHub reports all nine
+Actions checks passed; PR #84 remains Draft with no review decision. No
+GitHub App installation, account permission, Site secret, migration, provider
+setting, deployment, or experiment was changed.
+
 # 2026-12-03 — A411: split GitHub repository-access tests by contract
 
 Moved six repository-access acceptance cases out of the 643-line

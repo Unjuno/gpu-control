@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A412 — Align owner-selected source language with All repositories access (complete, documentation):** describe source choice as a per-experiment user decision over repositories covered by connected GitHub App installations and current linked-user access. State that an All repositories installation removes per-repository installation selection while commit pinning and execution-profile validation remain per experiment. Refresh the live connection blocker separately from the candidate contract. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
 - **A411 — Split GitHub repository-access tests by contract (complete, test organization):** move source authorization, all-repository access, scoped-token, refresh, and multi-installation cases into a dedicated integration test; share only the fixtures they need. Preserve every assertion and ensure test support is excluded from the Worker runtime bundle. See ADR 0233 and the 2026-12-03 progress entry.
 
 - **A410 — Centralize GitHub installation capacity reads (complete, source):** move the setup-time installation count query into the installation store, prevent connection orchestration from querying that table for capacity, and test that an owner at the bound creates no setup intent. Keep the existing bound, error, and all-or-selected access contract. See ADR 0232 and the 2026-12-03 progress entry.
@@ -1979,17 +1981,21 @@ acceptance.
   compatible-client lifecycle through result retrieval and cleanup. Current PR
   heads, CI, deployment and live account state remain only in Project status.
   Source/tests do not close product acceptance.
-- **Work:** from a request such as “try training this repository,” discover
-  repositories selected in the owner's GitHub App, pin the current default
-  commit, inspect the contract, and select only a currently compatible and
-  admitted external GPU route. The agent generates and carries internal
-  registration/run IDs; it never asks the user to find or provide them. It
-  previews bounded defaults, presents the exact destructive MCP confirmation
-  once, submits idempotently, polls the same run, retrieves bounded
-  metrics/artifacts, and verifies cleanup. Ask only for a missing product
-  choice such as repository when the request is ambiguous. Keep missing
-  capability explicit; never silently fall back to a different or paid
-  provider.
+- **Work:** from a request such as “try training this repository,” resolve the
+  named repository from the coverage of the owner's connected GitHub App
+  installations and current linked-user access. An **All repositories**
+  installation makes every current and future repository in that account or
+  organization eligible for this source check without selecting each
+  repository during installation; GitHub's **Only select repositories** option
+  remains narrower. Then pin the current default commit, inspect the contract,
+  and select only a currently compatible and admitted external GPU route. The
+  agent generates and carries internal registration/run IDs; it never asks
+  the user to find or provide them. It previews bounded defaults, presents
+  the exact destructive MCP confirmation once, submits idempotently, polls
+  the same run, retrieves bounded metrics/artifacts, and verifies cleanup.
+  Ask only for a missing product choice such as repository when the request is
+  ambiguous. Keep missing capability explicit; never silently fall back to a
+  different or paid provider.
 - **Product requirement:** the user can make an ordinary-language request in
   ChatGPT/Work or another authenticated compatible MCP client, such as “try
   this experiment.” The agent discovers the owner-selected repository and
