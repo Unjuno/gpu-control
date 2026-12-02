@@ -6,7 +6,6 @@ import { createMigratedSitesDatabase } from "../test-support/migrated_sites_data
 import {
   beginGithubInstallationOAuth,
   completeGithubInstallationOAuth,
-  createOwnedRepositoryReadToken,
   createGithubInstallationUrl,
   disconnectGithubApp,
   exchangeGithubOAuthCode,
@@ -15,8 +14,8 @@ import {
   githubAppOAuthConfigured,
   githubAppSlug,
   githubConnectionStatus,
-  listOwnedGithubRepositories,
 } from "./github_app_connection.js";
+import { createOwnedRepositoryReadToken, listOwnedGithubRepositories } from "./github_app_repository_access.js";
 import { createGithubAppJwt } from "./github_app_jwt.js";
 import {
   createGithubInstallationToken,

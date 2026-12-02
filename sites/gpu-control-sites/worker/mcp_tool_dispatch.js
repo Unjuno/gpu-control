@@ -1,6 +1,6 @@
 import { handleGithubTool, isGithubTool } from "./github_tools.js";
 import { handleTrainingTool, isTrainingTool } from "./training_tools.js";
-import { createOwnedRepositoryReadToken } from "./github_app_connection.js";
+import { createOwnedRepositoryReadToken } from "./github_app_repository_access.js";
 import { callProviderAdapterTool, providerAdapterConfigured } from "./provider_adapter_client.js";
 import { dispatchExperimentTool, isExperimentTool } from "./experiment_tool_dispatch.js";
 

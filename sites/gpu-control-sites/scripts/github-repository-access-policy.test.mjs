@@ -10,7 +10,7 @@ test("GitHub repository listing bounds have one runtime policy owner", async () 
     readFile(policyPath, "utf8"),
     readFile(new URL("github_app_installation_api.js", root), "utf8"),
     readFile(new URL("github_user_installation_access.js", root), "utf8"),
-    readFile(new URL("github_app_connection.js", root), "utf8"),
+    readFile(new URL("github_app_repository_access.js", root), "utf8"),
   ]);
 
   assert.match(policy, /GITHUB_REPOSITORY_PAGE_SIZE\s*=\s*25\b/);

@@ -1,7 +1,8 @@
 import { createGithubInstallationUrl, disconnectGithubApp, GITHUB_APP_SETUP_GUIDE_URL,
   githubAppConfigured, githubAppOwnerConnectionConfigured, githubAppSlug,
-  githubConnectionStatus, getOwnedGithubInstallations, listOwnedGithubRepositories,
+  githubConnectionStatus, getOwnedGithubInstallations,
   MAX_GITHUB_INSTALLATIONS_PER_OWNER } from "./github_app_connection.js";
+import { listOwnedGithubRepositories } from "./github_app_repository_access.js";
 
 const GITHUB_TOOLS = new Set([
   "github_connection_start", "github_connection_status",
