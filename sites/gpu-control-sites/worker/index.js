@@ -1,5 +1,6 @@
 import { listMcpTools, OUTPUT_SCHEMA, schemas } from "./mcp_tool_contract.js";
-import { normalizeTrainingArguments, validToolArguments } from "./experiment_input_contract.js";
+import { validToolArguments } from "./experiment_input_contract.js";
+import { normalizeTrainingArguments } from "./training_input_contract.js";
 import { executionOrigin } from "./execution_origin.js";
 import { authenticateMcpPrincipal, mcpAuthorizationChallenge } from "./mcp_request_auth.js";
 import { dispatchMcpTool, modalGpuProviderEvidence } from "./mcp_tool_dispatch.js";

@@ -70,6 +70,21 @@ assert.match(githubOAuthRoutes, /githubTokenStorageConfigured[\s\S]*from ["']\.\
 const mcpOAuth = readFileSync(join(workerRoot, "mcp_oauth.js"), "utf8");
 assert.match(mcpOAuth, /readGithubOAuthIdentity[\s\S]*from ["']\.\/github_user_oauth\.js["']/,
   "MCP OAuth must use the GitHub user OAuth identity owner directly");
+for (const name of ["experiment_input_contract.js", "mcp_result_envelope.js", "mcp_tool_result.js"]) {
+  assert.doesNotMatch(readFileSync(join(workerRoot, name), "utf8"),
+    /^\s*export\s+(?:\*|\{)[^;]*\bfrom\s*["']\.\//m,
+    `${name} must not re-export a helper whose owner is another Worker module`);
+}
+for (const [name, symbol, owner] of [
+  ["index.js", "normalizeTrainingArguments", "training_input_contract.js"],
+  ["modal_cpu_submission.js", "normalizeTrainingArguments", "training_input_contract.js"],
+  ["mcp_tool_contract.test.js", "MCP_RESULT_STATUSES", "mcp_result_contract.js"],
+  ["mcp_tool_result.test.js", "normalizeMcpToolResult", "mcp_result_envelope.js"],
+]) {
+  const source = readFileSync(join(workerRoot, name), "utf8");
+  assert.match(source, new RegExp(`import\\s*\\{[^}]*\\b${symbol}\\b[^}]*\\}\\s*from ["']\\./${owner}["']`),
+    `${name} must import ${symbol} from its owning module ${owner}`);
+}
 const githubRepositoryIdentity = join(workerRoot, "github_repository_identity.js");
 const githubRepositoryIdentityConsumers = new Map([
   ["training_source.js", /parseGithubRepositoryIdentity/],

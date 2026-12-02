@@ -1,3 +1,18 @@
+# 2026-12-03 — A394: remove internal Worker forwarding exports
+
+Removed three internal Worker forwarding exports. The fixed experiment input
+module no longer re-exports training argument normalization; its runtime
+callers now import from `training_input_contract.js`. MCP contract tests read
+schema constants from `mcp_result_contract.js`, and the result normalization
+test imports from `mcp_result_envelope.js` rather than the MCP transport
+projection wrapper. The architecture check now guards against reintroducing
+these facades and verifies the direct owner imports.
+
+Validation: Sites `npm test` passes all 319 Worker tests and 16
+architecture/script tests; the Worker graph is acyclic with 106 modules and
+392 imports; `npm run build` packages all 106 runtime modules; and
+`git diff --check` passes. No public MCP behavior changed.
+
 # 2026-12-03 — A393: refresh the map at the post-A392 PR #84 source
 
 Measured the exact A392 source head `5ff396fcd420edf04a06bff6122eef9ddf58262d`.

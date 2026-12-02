@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { listMcpTools, OUTPUT_SCHEMA, schemas } from "./mcp_tool_contract.js";
-import { MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES } from "./mcp_result_envelope.js";
+import { MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES } from "./mcp_result_contract.js";
 import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
 import {
   PROVIDER_ARTIFACT_ID, PROVIDER_ARTIFACT_PATH_PATTERN, PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN,
