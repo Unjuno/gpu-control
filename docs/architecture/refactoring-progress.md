@@ -1,3 +1,18 @@
+# 2026-12-03 — A414: separate Gateway HTTP route ownership tests
+Moved six HTTP route composition assertions and their `_route_paths` helper
+from `gateway/tests/test_configuration_ownership.py` into the focused
+`gateway/tests/test_http_route_ownership.py`. Gateway configuration and
+workload registry ownership tests remain in the original module. Added the
+new module to Gateway API contract CI only; it is not part of the similarly
+named Modal ownership suite. Preserved every moved assertion and changed no
+runtime behavior. Updated ADR 0234, the architecture map, and the task pool.
+
+Verification: the two Gateway modules pass together (37 tests), and
+`git diff --check` passes. Independent security review found no security
+findings; it caught the initially misplaced Modal workflow entry, which was
+removed before final verification. No production settings, provider state,
+database schema, or deployment changed.
+
 # 2026-12-03 — A413: identify the missing production GitHub App configuration
 
 The live owner-scoped `github_connection_status` at 2026-12-02 23:27 UTC still

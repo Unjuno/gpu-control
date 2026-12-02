@@ -106,6 +106,7 @@ jobs:
           gateway/tests/test_extensions.py
           gateway/tests/test_test_module_contracts.py
           gateway/tests/test_configuration_ownership.py
+          gateway/tests/test_http_route_ownership.py
           gateway/tests/test_key_config.py
           gateway/tests/test_capacity_event_state.py
           gateway/tests/test_capacity_event_journal.py

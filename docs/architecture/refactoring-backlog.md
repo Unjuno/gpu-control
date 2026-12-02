@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A414 — Separate Gateway HTTP-route ownership checks from configuration ownership tests (complete, test organization):** move the six route-composition assertions and their route-discovery helper into `gateway/tests/test_http_route_ownership.py`, keep Gateway environment/configuration checks in `test_configuration_ownership.py`, and run both suites in Gateway CI. Preserve assertions and runtime behavior. See ADR 0234 and the 2026-12-03 progress entry.
+
 - **A413 — Identify the missing production GitHub App configuration (complete, evidence/docs):** compare the owner-scoped MCP blocker against a value-redacted Sites production variable inventory and the source-owned required setting contract. Record missing setting names only, update setup guidance, and preserve the no-secret-output boundary. See the 2026-12-03 progress entry and `docs/STATUS.md`.
 
 - **A412 — Align owner-selected source language with All repositories access (complete, documentation):** describe source choice as a per-experiment user decision over repositories covered by connected GitHub App installations and current linked-user access. State that an All repositories installation removes per-repository installation selection while commit pinning and execution-profile validation remain per experiment. Refresh the live connection blocker separately from the candidate contract. See the 2026-12-03 progress entry and `docs/STATUS.md`.
