@@ -1,3 +1,19 @@
+# 2026-12-03 — A397: bind Modal GPU evidence at the composition root
+
+Removed the unused forwarding-export path for `readModalGpuProviderEvidence`
+through `experiment_tool_dispatch.js` and `mcp_tool_dispatch.js`. The Worker
+entrypoint now imports the function from its policy owner and injects it under
+that explicit name; lifecycle and prepare consumers use the same service
+contract. The integration test imports the policy helper directly instead of
+using the Worker entrypoint as a test facade. Extended the architecture guard
+to enforce the owner import and prohibit the old re-exports. ADR 0225 records
+the decision.
+
+Validation: Sites `npm test` passes all 319 Worker tests and 16
+architecture/script tests; the Worker graph is acyclic with 106 reachable
+modules and 392 static imports; `npm run build` packages all 106 modules; and
+`git diff --check` passes. No MCP wire behavior or provider state changed.
+
 # 2026-12-03 — A396: independent Security Review of PR #84
 
 An independent read-only Security Review examined the exact PR #84 code

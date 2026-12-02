@@ -9,7 +9,7 @@ import {
   worker
 } from "../test-support/worker_integration_fixtures.js";
 import { callMcpTool } from "../test-support/mcp_tools_call.js";
-import { modalGpuProviderEvidence } from "./index.js";
+import { readModalGpuProviderEvidence } from "./modal_gpu_policy.js";
 import { createHash } from "node:crypto";
 import { canonicalJson } from "./canonical_json.js";
 import { reserveModalGpuLease } from "./modal_gpu_active_lease.js";
@@ -20,17 +20,17 @@ test("Modal GPU account evidence is exact, short-lived, and leaves one cent of h
     gpu: "T4", hourly_price_usd: "0.000164", price_source: "https://modal.com/pricing",
     verified_at: 900, expires_at: 1200 };
   const evidence = { ...body, evidence_id: createHash("sha256").update(canonicalJson(body)).digest("hex") };
-  assert.deepEqual(await modalGpuProviderEvidence({ MODAL_GPU_ACCOUNT_EVIDENCE_JSON: JSON.stringify(evidence) }, 1000), evidence);
-  assert.equal(await modalGpuProviderEvidence({ MODAL_GPU_ACCOUNT_EVIDENCE_JSON: JSON.stringify(evidence) }, 1201), null);
+  assert.deepEqual(await readModalGpuProviderEvidence({ MODAL_GPU_ACCOUNT_EVIDENCE_JSON: JSON.stringify(evidence) }, 1000), evidence);
+  assert.equal(await readModalGpuProviderEvidence({ MODAL_GPU_ACCOUNT_EVIDENCE_JSON: JSON.stringify(evidence) }, 1201), null);
   const projectUsageAboveInternalLimit = { ...body, credits_used_usd: "1.00" };
   projectUsageAboveInternalLimit.evidence_id = createHash("sha256")
     .update(canonicalJson(projectUsageAboveInternalLimit)).digest("hex");
-  assert.deepEqual(await modalGpuProviderEvidence({ MODAL_GPU_ACCOUNT_EVIDENCE_JSON:
+  assert.deepEqual(await readModalGpuProviderEvidence({ MODAL_GPU_ACCOUNT_EVIDENCE_JSON:
     JSON.stringify(projectUsageAboveInternalLimit) }, 1000), projectUsageAboveInternalLimit);
   const exhausted = { ...body, credits_used_usd: "30.00" };
   exhausted.evidence_id = createHash("sha256").update(canonicalJson(exhausted)).digest("hex");
-  assert.equal(await modalGpuProviderEvidence({ MODAL_GPU_ACCOUNT_EVIDENCE_JSON: JSON.stringify(exhausted) }, 1000), null);
-  assert.equal(await modalGpuProviderEvidence({ MODAL_GPU_ACCOUNT_EVIDENCE_JSON: JSON.stringify({ ...evidence,
+  assert.equal(await readModalGpuProviderEvidence({ MODAL_GPU_ACCOUNT_EVIDENCE_JSON: JSON.stringify(exhausted) }, 1000), null);
+  assert.equal(await readModalGpuProviderEvidence({ MODAL_GPU_ACCOUNT_EVIDENCE_JSON: JSON.stringify({ ...evidence,
     hourly_price_usd: "0.000165" }) }, 1000), null);
 });
 

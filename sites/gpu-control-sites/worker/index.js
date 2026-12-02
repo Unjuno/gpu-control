@@ -3,7 +3,7 @@ import { validToolArguments } from "./experiment_input_contract.js";
 import { normalizeTrainingArguments } from "./training_input_contract.js";
 import { executionOrigin } from "./execution_origin.js";
 import { authenticateMcpPrincipal, mcpAuthorizationChallenge } from "./mcp_request_auth.js";
-import { dispatchMcpTool, modalGpuProviderEvidence } from "./mcp_tool_dispatch.js";
+import { dispatchMcpTool } from "./mcp_tool_dispatch.js";
 import { createMcpOAuthRoutes } from "./mcp_oauth_routes.js";
 import { createGithubOAuthRoutes } from "./github_oauth_routes.js";
 import { mcpToolErrorCode } from "./mcp_tool_errors.js";
@@ -15,6 +15,7 @@ import { createTrainingAuthorizationRoutes } from "./training_authorization_rout
 import { secureRandomHex } from "./secure_random.js";
 import { isRetiredProviderCall } from "./retired_provider_policy.js";
 import { acceptZeroGpuCompletionReceipt, zeroGpuReceiptLimits } from "./zero_gpu_completion_receipt.js";
+import { readModalGpuProviderEvidence } from "./modal_gpu_policy.js";
 
 const SITE_PUBLIC_ORIGIN = "https://gpu-control-sites.unjuno.chatgpt.site";
 
@@ -88,7 +89,7 @@ async function handleMcp(request, env, context = null, principal = null) {
       const args = normalizeTrainingArguments(name, rawArgs, env);
       if (!schemas[name] || !args || typeof args !== "object" || Array.isArray(args) || !validToolArguments(name, args, env)) throw new Error("INVALID_ARGUMENTS");
       const value = await dispatchMcpTool(name, args, request, env, context, principal, {
-        modalGpuProviderEvidence, randomHex: secureRandomHex, authorizationUrl, submitSummary,
+        readModalGpuProviderEvidence, randomHex: secureRandomHex, authorizationUrl, submitSummary,
       });
       return mcpToolSuccessResponse(id, name, value, requestedVersion);
     } catch (error) {
@@ -98,8 +99,6 @@ async function handleMcp(request, env, context = null, principal = null) {
   }
   return mcpRpcError(id, -32601, "Method not found");
 }
-
-export { modalGpuProviderEvidence };
 
 export default {
   async fetch(request, env, context) {

@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A397 — Bind Modal GPU evidence at the Worker composition root (complete, source):** remove the unused forwarding exports through experiment and MCP dispatch, import the policy-owned reader directly from `index.js`, and use its owner name in the injected service contract. Keep the module boundary in the architecture guard. See ADR 0225 and the 2026-12-03 progress entry.
+
 - **A396 — Record independent Security Review for PR #84 (complete, evidence):** review the exact code candidate `d17be5e1` against PR #84's base, focusing on all-repository installation scope, linked-user access, token restrictions, and the latest module-boundary refactors. No actionable issue was found. This is not a GitHub approval, merge, deployment, or live authorization. See the 2026-12-03 progress entry.
 
 - **A395 — Refresh the architecture map after forwarding-export removal (complete, evidence):** measure the exact PR #84 head after A394, update contract ownership notes and the Worker graph/hotspot source stamp. See the 2026-12-03 progress entry.

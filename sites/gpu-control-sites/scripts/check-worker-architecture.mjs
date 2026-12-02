@@ -13,11 +13,21 @@ const { graph, runtimeFiles: workerFiles, reachableFiles, entrypoint } = discove
 assertWorkerRuntimeReachable({ entrypoint, runtimeFiles: workerFiles, reachableFiles });
 
 const mcpDispatcher = readFileSync(join(workerRoot, "mcp_tool_dispatch.js"), "utf8");
-assert.match(mcpDispatcher, /dispatchExperimentTool\s*,\s*isExperimentTool\s*,\s*modalGpuProviderEvidence/,
+assert.match(mcpDispatcher, /import\s*\{\s*dispatchExperimentTool\s*,\s*isExperimentTool\s*\}\s*from\s*["']\.\/experiment_tool_dispatch\.js["']/,
   "MCP transport dispatcher must delegate experiment tool routing to its feature boundary");
 assert.doesNotMatch(mcpDispatcher, /if\s*\(name\s*===\s*["']experiment_/,
   "MCP transport dispatcher must not own individual experiment routing branches");
 const experimentDispatcher = readFileSync(join(workerRoot, "experiment_tool_dispatch.js"), "utf8");
+assert.doesNotMatch(experimentDispatcher, /export\s*\{[^}]*readModalGpuProviderEvidence/,
+  "Experiment dispatch must not re-export provider evidence from its domain owner");
+const workerEntrypoint = readFileSync(join(workerRoot, "index.js"), "utf8");
+assert.match(workerEntrypoint,
+  /import\s*\{\s*readModalGpuProviderEvidence\s*\}\s*from\s*["']\.\/modal_gpu_policy\.js["']/,
+  "Worker composition root must bind Modal GPU evidence directly from its policy owner");
+assert.match(workerEntrypoint, /readModalGpuProviderEvidence\s*,\s*randomHex:/,
+  "Worker composition root must inject the canonical Modal GPU evidence service");
+assert.doesNotMatch(workerEntrypoint, /export\s*\{[^}]*readModalGpuProviderEvidence/,
+  "Worker entrypoint must not expose an internal policy helper as a module API");
 assert.match(experimentDispatcher, /const EXPERIMENT_TOOLS\s*=\s*new Set\(/,
   "Experiment tool membership must have one feature-level owner");
 assert.match(experimentDispatcher, /submitRunpodExperiment[\s\S]*submitDelegatedExperiment[\s\S]*submitModalCpuRun/,
