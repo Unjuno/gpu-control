@@ -1,7 +1,7 @@
 """Guard the Gateway test-module structure against silent test shadowing."""
 
 import ast
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 
@@ -27,6 +27,80 @@ def test_gateway_test_modules_define_each_top_level_test_once():
         "Gateway test functions with the same top-level name overwrite earlier "
         "definitions during Python module loading:\n" + "\n".join(duplicates)
     )
+
+
+def test_gateway_ci_manifests_assign_every_test_module_once():
+    repository_root = Path(__file__).resolve().parents[2]
+    test_directory = Path(__file__).resolve().parent
+    manifest_directory = test_directory / "ci"
+    suite_manifests = (
+        "provider-runtime.txt",
+        "api-contracts.txt",
+        "postgres-contracts.txt",
+    )
+    assigned = []
+
+    for manifest_name in suite_manifests:
+        manifest = manifest_directory / manifest_name
+        entries = [
+            line.strip()
+            for line in manifest.read_text(encoding="utf-8").splitlines()
+        ]
+        assert entries and all(entries), f"{manifest} must contain nonempty paths"
+        for entry in entries:
+            path = repository_root / entry
+            assert path.is_file(), f"{manifest} refers to missing test module {entry}"
+            assert (
+                path.parent == test_directory
+                and path.name.startswith("test_")
+                and path.suffix == ".py"
+            ), (
+                f"{manifest} contains a path outside Gateway test modules: {entry}"
+            )
+        assigned.extend(entries)
+
+    opt_in_manifest = manifest_directory / "opt-in.txt"
+    opt_in_entries = {}
+    duplicate_opt_in_entries = []
+    for line_number, line in enumerate(
+        opt_in_manifest.read_text(encoding="utf-8").splitlines(), start=1
+    ):
+        path, separator, reason = line.partition("\t")
+        assert separator and path.strip() and reason.strip(), (
+            f"{opt_in_manifest}:{line_number} must contain a path and a reason separated by a tab"
+        )
+        if path.strip() in opt_in_entries:
+            duplicate_opt_in_entries.append(path.strip())
+        opt_in_entries[path.strip()] = reason.strip()
+    assert duplicate_opt_in_entries == [], (
+        f"{opt_in_manifest} assigns opt-in modules more than once: {sorted(duplicate_opt_in_entries)}"
+    )
+
+    all_modules = {
+        path.relative_to(repository_root).as_posix()
+        for path in test_directory.glob("test_*.py")
+    }
+    assignment_counts = Counter(assigned)
+    duplicated = sorted(entry for entry, count in assignment_counts.items() if count != 1)
+    assert duplicated == [], f"Gateway CI suite manifests assign modules more than once: {duplicated}"
+    assert not (set(assigned) & set(opt_in_entries)), (
+        "Opt-in test modules must not also run in routine CI"
+    )
+
+    listed = set(assigned) | set(opt_in_entries)
+    assert listed == all_modules, (
+        "Every Gateway test module must belong to exactly one routine CI suite "
+        "or have a documented "
+        f"opt-in reason. Missing: {sorted(all_modules - listed)}; stale: {sorted(listed - all_modules)}"
+    )
+
+    workflow = (repository_root / ".github/workflows/gateway-ci.yml").read_text(
+        encoding="utf-8"
+    )
+    for manifest_name in suite_manifests:
+        assert f"gateway/tests/ci/{manifest_name}" in workflow, (
+            f"Gateway CI must execute the {manifest_name} source of truth"
+        )
 
 
 def test_dedicated_artifact_filesystem_fixture_has_one_owner():

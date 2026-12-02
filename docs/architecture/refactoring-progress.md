@@ -1,3 +1,23 @@
+# 2026-12-03 — A415: make Gateway CI test ownership explicit
+
+Created one checked-in manifest for each routine Gateway CI suite and an
+opt-in manifest with a reason for tests requiring disposable infrastructure or
+an explicitly configured smoke image. Expanded routine coverage to include
+previously unlisted in-process and PostgreSQL contracts. A structural test
+now verifies that every `gateway/tests/test_*.py` module is assigned exactly
+once to a routine suite or documented opt-in, and that CI references all three
+routine manifests. This removes the workflow's hand-maintained test list as a
+second authority; it does not change runtime behavior.
+
+Verification: all 97 Gateway test modules are assigned once with no duplicate,
+missing, or stale entries. The structural guard passes (3 tests); the exact
+manifest-driven API suite passes (519 passed, 1 skipped); and the provider
+runtime CI command passes (273 passed). Workflow YAML parses successfully.
+The PostgreSQL suite could not be run locally because this environment has no
+dedicated database URL or PostgreSQL readiness tool; its exact suite remains
+covered by the existing CI service job. No provider work, hosted configuration,
+secrets, database migration, or deployment was changed.
+
 # 2026-12-03 — A414: separate Gateway HTTP route ownership tests
 Moved six HTTP route composition assertions and their `_route_paths` helper
 from `gateway/tests/test_configuration_ownership.py` into the focused
