@@ -1,3 +1,19 @@
+# 2026-12-03 — A413: identify the missing production GitHub App configuration
+
+The live owner-scoped `github_connection_status` at 2026-12-02 23:27 UTC still
+returns `GITHUB_APP_NOT_CONFIGURED`, `configured=false`, and `connected=false`.
+Read the production Site environment inventory without outputting values:
+revision 69 (last updated 2026-11-28) contains none of the seven GitHub App
+variables required by the source contract: `GITHUB_APP_ID`,
+`GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`,
+`GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_OAUTH_CALLBACK_URL`, and
+`GITHUB_APP_TOKEN_ENCRYPTION_KEY`. Updated `docs/STATUS.md` and
+`docs/CHATGPT_SETUP.md` to name the exact Site-side configuration and which
+values must be secrets. No secret value was read into output or changed; no
+account permission, migration, connection, deployment, or experiment was
+modified. The user must complete GitHub App administration and Site secret
+configuration before the App can be installed through MCP.
+
 # 2026-12-03 — A412: align source-choice language with All repositories access
 
 Updated A1 to define repository choice as an experiment-level decision over

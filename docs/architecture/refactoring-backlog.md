@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A413 — Identify the missing production GitHub App configuration (complete, evidence/docs):** compare the owner-scoped MCP blocker against a value-redacted Sites production variable inventory and the source-owned required setting contract. Record missing setting names only, update setup guidance, and preserve the no-secret-output boundary. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
 - **A412 — Align owner-selected source language with All repositories access (complete, documentation):** describe source choice as a per-experiment user decision over repositories covered by connected GitHub App installations and current linked-user access. State that an All repositories installation removes per-repository installation selection while commit pinning and execution-profile validation remain per experiment. Refresh the live connection blocker separately from the candidate contract. See the 2026-12-03 progress entry and `docs/STATUS.md`.
 
 - **A411 — Split GitHub repository-access tests by contract (complete, test organization):** move source authorization, all-repository access, scoped-token, refresh, and multi-installation cases into a dedicated integration test; share only the fixtures they need. Preserve every assertion and ensure test support is excluded from the Worker runtime bundle. See ADR 0233 and the 2026-12-03 progress entry.
