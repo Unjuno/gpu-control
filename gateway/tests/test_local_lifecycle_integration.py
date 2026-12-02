@@ -21,7 +21,7 @@ from gpu_gateway.store import runs
 from gpu_gateway.worker import Worker
 from dedicated_filesystem_test_support import (
     fake_dedicated_artifact_filesystem,
-    stat_with_separate_artifact_device,
+    stat_with_distinct_artifact_device,
 )
 
 CPU_SMOKE_SOURCE_REPOSITORY = os.environ.get("GPU_CONTROL_CPU_SMOKE_SOURCE_REPOSITORY", "Unjuno/gpu-control")
@@ -79,13 +79,15 @@ def test_os_worker_crash_after_container_start_reconciles_same_run(system, tmp_p
     child = r'''
 import os, sys, pathlib
 sys.path.insert(0, os.path.join(os.getcwd(), "tests"))
-from dedicated_filesystem_test_support import stat_with_separate_artifact_device
+from dedicated_filesystem_test_support import stat_with_distinct_artifact_device
 from gpu_gateway.backend_factory import build_backends
 from gpu_gateway.config import Settings
 from gpu_gateway.store import Store
 from gpu_gateway.worker import Worker
 settings = Settings(database_url=sys.argv[1], artifact_dir=os.environ.get("GATEWAY_ARTIFACT_DIR", ""))
-pathlib.Path.stat = stat_with_separate_artifact_device(settings.artifact_dir, pathlib.Path.stat)
+pathlib.Path.stat = stat_with_distinct_artifact_device(
+    (settings.artifact_dir, os.path.join(settings.artifact_dir, ".gpu-control-probes")),
+    pathlib.Path.stat)
 class CrashAfterDockerStart:
     def __init__(self): self.backend = build_backends(settings)["local_cpu"]
     def start(self, job):

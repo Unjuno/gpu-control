@@ -21,7 +21,7 @@ from gpu_gateway.store import Store, control, runs
 from gpu_gateway.worker import Worker
 from dedicated_filesystem_test_support import (
     fake_dedicated_artifact_filesystem,
-    stat_with_separate_artifact_device,
+    stat_with_distinct_artifact_device,
 )
 
 CPU_SMOKE_SOURCE_REPOSITORY = os.environ.get("GPU_CONTROL_CPU_SMOKE_SOURCE_REPOSITORY", "Unjuno/gpu-control")
@@ -220,7 +220,7 @@ def test_postgres_worker_crash_after_docker_start_recovers_same_run(tmp_path, mo
     child = r'''
 import os, sys, pathlib
 sys.path.insert(0, os.path.join(os.getcwd(), "tests"))
-from dedicated_filesystem_test_support import stat_with_separate_artifact_device
+from dedicated_filesystem_test_support import stat_with_distinct_artifact_device
 from gpu_gateway.backend_factory import build_backends
 from gpu_gateway.config import Settings
 from gpu_gateway.store import Store
@@ -229,7 +229,9 @@ database_url = sys.stdin.buffer.readline().decode("utf-8").rstrip("\n")
 if not database_url:
     raise SystemExit("database URL was not provided on stdin")
 settings = Settings(database_url=database_url, artifact_dir=os.environ["GATEWAY_ARTIFACT_DIR"])
-pathlib.Path.stat = stat_with_separate_artifact_device(settings.artifact_dir, pathlib.Path.stat)
+pathlib.Path.stat = stat_with_distinct_artifact_device(
+    (settings.artifact_dir, os.path.join(settings.artifact_dir, ".gpu-control-probes")),
+    pathlib.Path.stat)
 backend = build_backends(settings)["local_cpu"]
 class CrashAfterStart:
     def start(self, job):

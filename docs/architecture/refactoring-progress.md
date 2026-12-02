@@ -17,6 +17,20 @@ test-support import path and that only the artifact root and probe directory
 receive the simulated device. `git diff --check` passes. No provider,
 credential, migration, deployment, or experiment state changed.
 
+# 2026-12-03 — A401: route remaining filesystem simulations through one owner
+
+Migrated the capacity monitor, local admission, and readiness test copies of
+the dedicated-filesystem `Path.stat` simulation to
+`dedicated_filesystem_test_support.py`. Generalized the shared helper to accept
+the exact set of paths each test models, preserving root-only behavior where
+appropriate and root-plus-probe behavior for readiness and worker processes.
+Extended the AST/source contract guard to reject duplicate device-spoof
+implementations. ADR 0227 records the boundary; no production code changed.
+
+Validation: the focused Gateway set passes **56 tests** with **4 environment-
+gated integration tests skipped** because the prebuilt CPU smoke image and
+dedicated PostgreSQL container are unavailable. `git diff --check` passes.
+
 # 2026-12-03 — A399: reconfirm the production GitHub App blocker
 
 Called only the owner-scoped, read-only production `github_connection_status`

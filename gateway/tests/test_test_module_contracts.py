@@ -32,7 +32,7 @@ def test_gateway_test_modules_define_each_top_level_test_once():
 def test_dedicated_artifact_filesystem_fixture_has_one_owner():
     test_directory = Path(__file__).parent
     support = test_directory / "dedicated_filesystem_test_support.py"
-    owned_helpers = {"stat_with_separate_artifact_device", "fake_dedicated_artifact_filesystem",
+    owned_helpers = {"stat_with_distinct_artifact_device", "fake_dedicated_artifact_filesystem",
                      "create_artifact_probe_directory"}
     definitions = defaultdict(list)
 
@@ -54,4 +54,17 @@ def test_dedicated_artifact_filesystem_fixture_has_one_owner():
     assert legacy_copies == [], (
         "Gateway tests must use the named dedicated artifact filesystem fixture: "
         + ", ".join(legacy_copies)
+    )
+
+    duplicated_stat_spoofs = []
+    for path in sorted(test_directory.glob("*.py")):
+        if path in {support, guard}:
+            continue
+        source = path.read_text(encoding="utf-8")
+        if "st_dev=2" in source or "st_dev = 2" in source:
+            duplicated_stat_spoofs.append(path.name)
+    assert duplicated_stat_spoofs == [], (
+        "Dedicated-filesystem device spoofing must be implemented only by "
+        "dedicated_filesystem_test_support.py; found "
+        + ", ".join(duplicated_stat_spoofs)
     )

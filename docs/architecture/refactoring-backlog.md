@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A401 — Route remaining artifact-filesystem simulations through the shared fixture owner (complete, source):** migrate capacity monitor, local admission, and readiness tests to `stat_with_distinct_artifact_device`, and extend the architecture guard to reject copied device simulations. See ADR 0227 and the 2026-12-03 progress entry.
+
 - **A400 — Give the dedicated artifact-filesystem test fixture one owner (complete, source):** migrate in-process and isolated worker tests to one narrow test-support module, remove copies from the prior fixture owner and test modules, guard against reintroducing duplicates, and add the direct artifact-storage suite to Gateway CI. See ADR 0226 and the 2026-12-03 progress entry.
 
 - **A399 — Reconfirm live GitHub App readiness after all-repository source changes (complete, evidence):** call only the owner-scoped read-only connection-status tool and preserve the current live blocker separately from PR candidate support. See the 2026-12-03 progress entry.

@@ -13,6 +13,7 @@ from gpu_gateway import readiness as readiness_module
 from gpu_gateway.app import create_app
 from gpu_gateway.config import Settings
 from gpu_gateway.workload_config import Workload
+from dedicated_filesystem_test_support import stat_with_distinct_artifact_device
 
 
 def test_configuration_failure_is_closed():
@@ -151,16 +152,14 @@ def test_readiness_probes_configured_artifact_path_for_enabled_local_cpu(
         probe_path.chmod(0o3770)
     settings = replace(web.settings, artifact_dir=str(artifact_path), artifact_min_free_bytes=0)
     if path_exists and separate_filesystem:
-        original_stat = Path.stat
         probe_path = artifact_path / ".gpu-control-probes"
-
-        def stat_with_dedicated_mount(path, *args, **kwargs):
-            result = original_stat(path, *args, **kwargs)
-            if path in {artifact_path, probe_path}:
-                return SimpleNamespace(st_dev=2, st_mode=result.st_mode)
-            return result
-
-        monkeypatch.setattr(Path, "stat", stat_with_dedicated_mount)
+        monkeypatch.setattr(
+            Path,
+            "stat",
+            stat_with_distinct_artifact_device(
+                (artifact_path, probe_path), Path.stat
+            ),
+        )
     web.service.workloads["cpu-smoke"] = Workload(
         provider="local_cpu", image_digest="sha256:" + "b" * 64,
         execution_profile="smoke", requires_gpu=False,
