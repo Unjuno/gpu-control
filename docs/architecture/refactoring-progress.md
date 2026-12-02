@@ -11639,3 +11639,18 @@ worktree error; therefore independent security review is still incomplete.
 Validation: full Sites `npm test` passes (314 Worker tests and 16
 architecture/script tests); the Worker graph is acyclic at 105 runtime
 modules; `git diff --check` passes. No production state changed.
+
+# 2026-12-03 — A389: recheck the persisted training-run projection
+
+Read the owner-scoped `training_list` after the earlier same-run status reads.
+It still returns the same four MAP training runs as `dispatching` with
+`cleanup_state=unknown`, despite their earlier terminal provider observations
+(two succeeded and two failed). The same response contains three registrations
+(two with `can_prepare=false`) and an empty execution-spec list; the list alone
+does not identify why each registration is blocked. No provider status call,
+reconciliation, job creation, cancellation, or resource cleanup was attempted.
+A326 remains open: this list endpoint cannot establish current Modal resource
+state or cleanup.
+
+Updated the dated release snapshot. This read-only observation incurred no
+provider call; no provider setting or resource changed.
