@@ -4,6 +4,26 @@ import { GITHUB_REPOSITORY_PAGE_SIZE as PAGE_SIZE,
   MAX_GITHUB_REPOSITORIES_PER_INSTALLATION as MAX_REPOSITORIES,
   MAX_GITHUB_REPOSITORY_PAGES_PER_INSTALLATION } from "./github_repository_access_policy.js";
 
+const REPOSITORY_OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}[A-Za-z0-9])?$/;
+const REPOSITORY_NAME_PATTERN = /^[A-Za-z0-9_.-]{1,100}$/;
+
+/** Resolve one explicitly named repository through the linked GitHub user's current access. */
+export async function getUserAccessibleRepository(owner, repository, userToken, fetchImpl = fetch) {
+  if (typeof owner !== "string" || !REPOSITORY_OWNER_PATTERN.test(owner) ||
+      typeof repository !== "string" || !REPOSITORY_NAME_PATTERN.test(repository)) {
+    throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
+  }
+  const result = await githubApiWithUserToken(`/repos/${owner}/${repository}`, userToken, fetchImpl);
+  if (!Number.isSafeInteger(result?.id) || result.id < 1 ||
+      typeof result.full_name !== "string" ||
+      !/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/.test(result.full_name) ||
+      result.full_name.toLowerCase() !== `${owner}/${repository}`.toLowerCase() ||
+      typeof result.owner?.login !== "string" || result.owner.login.toLowerCase() !== owner.toLowerCase()) {
+    throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
+  }
+  return { id: String(result.id), repository: result.full_name.toLowerCase() };
+}
+
 /** Read the complete, bounded repository set the authenticated GitHub user can access through an installation. */
 export async function listUserAccessibleInstallationRepositories(installationId, userToken, fetchImpl = fetch) {
   if (!isValidGithubInstallationId(installationId) || typeof userToken !== "string" || userToken.length === 0) {

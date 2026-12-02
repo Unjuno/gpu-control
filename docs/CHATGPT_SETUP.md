@@ -419,8 +419,15 @@ App must be configured with Contents: read, Metadata: read,
 all-repository installation support, Setup URL
 https://gpu-control-sites.unjuno.chatgpt.site/github/setup, and OAuth Callback
 URL https://gpu-control-sites.unjuno.chatgpt.site/github/oauth/callback.
-GPU Control currently bounds an owner to 20 connected installations and a
-combined listing of 500 repositories; an over-limit listing fails closed.
+GPU Control currently bounds an owner to 20 connected installations and the
+repository discovery/listing response to 500 repositories; an over-limit list
+fails closed. A named `owner/repository` source does not require enumerating
+that list: the Worker verifies the linked GitHub user's current access to that
+exact repository, checks the connected installation's scope, and mints a
+short-lived Contents-read token for that repository only. Thus a repository
+can be used by its full name even when it falls beyond the discovery-list
+limit. This is still only source-read access; it does not grant GitHub write
+permissions or make an arbitrary repository executable.
 The Sites Worker needs GITHUB_APP_ID, GITHUB_APP_SLUG,
 GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET,
 GITHUB_APP_OAUTH_CALLBACK_URL, the private key, and a random 32-byte

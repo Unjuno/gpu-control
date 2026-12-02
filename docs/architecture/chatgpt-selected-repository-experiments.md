@@ -32,10 +32,11 @@ every run. A user-configured provider budget lease bounds repeated runs.
 - GPU Control uses its own read-only GitHub App installation. The owner may
   install it on all repositories they want available, including private
   repositories; the ChatGPT GitHub connector's OAuth token is never passed to
-  the Sites Worker. For each source operation, the linked GitHub user's current
-  access and the live installation repository set are intersected, and the
-  Worker mints a short-lived installation token scoped to exactly one named
-  repository. All-repository installation access does not authorize compute.
+  the Sites Worker. For an explicitly named repository, the Worker verifies
+  the linked user's current exact-repository access and the connected
+  installation's scope, then mints a short-lived token scoped to that one
+  repository. This does not require enumerating the bounded discovery list.
+  All-repository installation access does not authorize compute.
 - `training_register` resolves and pins the default-branch SHA when omitted;
   custom private-source reads use a short-lived installation token scoped to
   that selected repository. Registration alone does not authorize compute.

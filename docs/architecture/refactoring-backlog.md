@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A387 — Make All repositories usable without full-list enumeration (complete, source):** separate bounded repository discovery from authorization of a user-named repository. Verify the linked user's exact repo access and the connected installation's exact scope, preserve selected-installation repository IDs, and mint only a one-repository read token. All-mode OAuth completion must not fail because the account exceeds the listing cap. See ADR 0221 and the 2026-12-03 progress entry. Runtime release remains pending.
+
 - **A386 — Refresh live owner-source and provider capability evidence (complete, evidence):** read the deployed owner-scoped capability and GitHub connection status without preparing or submitting an experiment. Record current owner authorization separately from GitHub App readiness, and distinguish Modal GPU admission from the four fixed workload routes. See the 2026-12-03 progress entry.
 
 - **A385 — Explain all-repository access versus experiment registration (complete, documentation):** make clear that All repositories is the installation-wide private-source permission, while `training_register` pins a source commit for one experiment and does not create a permanent repository allowlist. Document natural-language selection/internal IDs and state that source access does not imply arbitrary-code execution or live GPU admission. See the 2026-12-03 progress entry.

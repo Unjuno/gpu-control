@@ -59,7 +59,8 @@ test("owner-selected training uses the selected GitHub repository and immutable 
         if (body.repositories) return new Response(JSON.stringify({ token: "single-repo-token",
           expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
           permissions: { contents: "read", metadata: "read" },
-          repositories: [{ full_name: "sample-owner/sample-model" }] }), { status: 201 });
+          repositories: installedRepo.toLowerCase() === `sample-owner/${body.repositories[0].toLowerCase()}`
+            ? [{ full_name: installedRepo }] : [] }), { status: 201 });
         return new Response(JSON.stringify({ token: "listing-token",
           expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
           permissions: { contents: "read", metadata: "read" } }), { status: 201 });
@@ -67,9 +68,14 @@ test("owner-selected training uses the selected GitHub repository and immutable 
       if (parsed.pathname === "/installation/repositories") return new Response(JSON.stringify({
         total_count: 1, repositories: [{ id: 123, full_name: installedRepo, private: true, default_branch: "main" }],
       }), { status: 200 });
-      if (parsed.pathname === "/repos/sample-owner/sample-model") return new Response(JSON.stringify({
-        private: true, archived: false, default_branch: "main",
-      }), { status: 200 });
+      if (/^\/repos\/sample-owner\/[a-z0-9_.-]+$/i.test(parsed.pathname)) {
+        const repo = parsed.pathname.split("/").at(-1).toLowerCase();
+        if (repo === "sample-model" || repo === "not-selected") return new Response(JSON.stringify({
+          id: repo === "sample-model" ? 123 : 124, full_name: `sample-owner/${repo}`,
+          owner: { login: "sample-owner" }, private: true, archived: false, default_branch: "main",
+        }), { status: 200 });
+        return new Response(JSON.stringify({ message: "Not Found" }), { status: 404 });
+      }
       if (parsed.pathname === "/repos/sample-owner/sample-model/commits") return new Response(JSON.stringify([
         { sha: "d".repeat(40) },
       ]), { status: 200 });
@@ -97,11 +103,12 @@ test("owner-selected training uses the selected GitHub repository and immutable 
       assert.deepEqual(selectedRepo.next_allowed_actions, ["training_preview"]);
       assert.match(selectedRepo.human_summary, /training_previewで実験契約、GPU、runtime、見積もりをまとめて確認/);
       assert.equal(JSON.stringify(selectedRepo).includes("single-repo-token"), false);
-      assert.equal(requests.filter((entry) => entry.url.pathname.endsWith("/access_tokens")).length, 2);
+      assert.equal(requests.filter((entry) => entry.url.pathname.endsWith("/access_tokens")).length, 1);
       assert.ok(requests.some((entry) => entry.url.pathname === "/repos/sample-owner/sample-model" &&
-        entry.options.headers.authorization === "Bearer single-repo-token"));
-      assert.ok(requests.some((entry) => entry.url.pathname === "/installation/repositories" &&
-        entry.options.headers.authorization === "Bearer listing-token"));
+        entry.options.headers.authorization === "Bearer ghu_aaaaaaaaaaaaaaaaaaaa"),
+      "the linked user proves access to the explicitly named repository");
+      assert.equal(requests.filter((entry) => entry.url.pathname === "/installation/repositories").length, 0,
+        "source registration does not enumerate the installation's full repository set");
       const inspection = await call("selected-owner", "training_inspect",
         { registration_id: selectedRepo.machine_state.registration_id });
       assert.equal(inspection.blocking_reason, "CUSTOM_TRAINING_RUNTIME_NOT_CONNECTED");

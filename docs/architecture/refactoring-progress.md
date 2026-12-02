@@ -11586,3 +11586,31 @@ read is not a provider health probe and did not prepare or submit a run; no
 provider resource, credential, permission, admission, budget, migration, or
 deployment was changed. The tool description warns its adapter control call
 may incur a separate control-function charge; none was measured here.
+
+# 2026-12-03 — A387: authorize a named repository without listing the account
+
+All-repository OAuth completion previously fetched and persisted a full linked-
+user repository snapshot. The selected-source token path also enumerated the
+entire user/App repository intersection for every named source. Both behaviors
+made the 500-repository discovery bound a blocker for private repositories
+that the owner had already named.
+
+Changed All-repositories completion to bind the verified GitHub user and
+installation without enumerating repositories. For a named source, the Worker
+now checks the linked user's exact `GET /repos/{owner}/{repo}` access, checks
+the installation account, preserves the immutable repository-ID snapshot for
+Only-select installations, and asks GitHub for a one-repository token with
+Contents/Metadata read permissions. The returned token's repository and
+permissions remain validated before use. Repository discovery remains bounded
+and separate; the source operation no longer requires listing the full account.
+
+Added regression coverage for all-mode connections with no repository snapshot,
+an exact private repository beyond the discovery bound, user access denial,
+selected-installation scope, and training registration using only the exact
+scoped token. Updated setup documentation and ADR 0221. No D1 migration was
+needed. GitHub App settings, production credentials, private repository grants,
+Sites deployment, and compute settings were not changed. On the isolated
+candidate branch, all 314 Worker tests and 16 architecture/script tests pass;
+the Worker graph remains acyclic at 105 runtime modules. `git diff --check`
+passes. This is source validation, not proof of configured GitHub access or a
+deployed Site.

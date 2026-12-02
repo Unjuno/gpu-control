@@ -17,7 +17,10 @@ import {
   readGithubOAuthIdentity,
   refreshGithubOAuthToken,
 } from "./github_user_oauth.js";
-import { listUserAccessibleInstallationRepositories } from "./github_user_installation_access.js";
+import {
+  getUserAccessibleRepository,
+  listUserAccessibleInstallationRepositories,
+} from "./github_user_installation_access.js";
 import { MAX_GITHUB_REPOSITORIES_PER_OWNER } from "./github_repository_access_policy.js";
 import {
   githubTokenStorageConfigured as githubAppTokenStorageConfigured,
@@ -178,9 +181,13 @@ export async function completeGithubInstallationOAuth(env, db, oauthState, token
   if (intent.consumed_at !== null) throw new Error("GITHUB_INSTALLATION_STATE_REPLAYED");
   if (!isValidGithubInstallationId(intent.pending_installation_id)) throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
   const identity = await readGithubOAuthIdentity(tokens.access_token, fetchImpl);
-  const authorizedRepositories = await listUserAccessibleInstallationRepositories(
-    intent.pending_installation_id, tokens.access_token, fetchImpl);
   const installation = await verifyGithubInstallation(env, intent.pending_installation_id, { fetchImpl });
+  // All-repository installations do not need a repository snapshot. Resolve
+  // exact user access only when a source repository is selected. This avoids
+  // making connection success depend on the bounded discovery-list limit.
+  const authorizedRepositories = installation.repository_selection === "selected"
+    ? await listUserAccessibleInstallationRepositories(intent.pending_installation_id, tokens.access_token, fetchImpl)
+    : [];
   const owner = intent.owner_id;
   const accessToken = await sealGithubUserToken(env, owner, identity.id, "access", tokens.access_token);
   const refreshToken = await sealGithubUserToken(env, owner, identity.id, "refresh", tokens.refresh_token);
@@ -277,9 +284,20 @@ export async function getOwnedGithubInstallations(db, owner) {
   return result.results;
 }
 
-async function listOwnedGithubRepositoryAccess(env, db, owner, options = {}) {
-  const installations = await getOwnedGithubInstallations(db, owner);
-  if (installations.length === 0) throw new Error("GITHUB_CONNECTION_REQUIRED");
+function readAuthorizedRepositorySnapshot(connection) {
+  let authorized;
+  try { authorized = JSON.parse(connection.user_authorized_repositories_json); }
+  catch { throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED"); }
+  if (!Array.isArray(authorized) || authorized.length > MAX_GITHUB_REPOSITORIES_PER_OWNER ||
+      authorized.some((item) => !item || typeof item !== "object" ||
+        !/^[1-9][0-9]{0,19}$/.test(item.id || "") ||
+        typeof item.repository !== "string" || !/^[a-z0-9-]+\/[a-z0-9_.-]+$/.test(item.repository))) {
+    throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED");
+  }
+  return authorized;
+}
+
+async function getVerifiedOwnedGithubUserToken(env, db, owner, options = {}) {
   const identity = await getOwnedGithubUserIdentity(db, owner);
   if (!identity || !/^[1-9][0-9]{0,19}$/.test(identity.github_user_id || "")) {
     throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED");
@@ -287,17 +305,16 @@ async function listOwnedGithubRepositoryAccess(env, db, owner, options = {}) {
   const userToken = await currentGithubUserToken(env, db, owner, identity, options);
   const currentIdentity = await readGithubOAuthIdentity(userToken, options.fetchImpl || fetch);
   if (currentIdentity.id !== identity.github_user_id) throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED");
+  return userToken;
+}
+
+async function listOwnedGithubRepositoryAccess(env, db, owner, options = {}) {
+  const installations = await getOwnedGithubInstallations(db, owner);
+  if (installations.length === 0) throw new Error("GITHUB_CONNECTION_REQUIRED");
+  const userToken = await getVerifiedOwnedGithubUserToken(env, db, owner, options);
   const repositoriesById = new Map();
   for (const connection of installations) {
-    let authorized;
-    try { authorized = JSON.parse(connection.user_authorized_repositories_json); }
-    catch { throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED"); }
-    if (!Array.isArray(authorized) || authorized.length > MAX_GITHUB_REPOSITORIES_PER_OWNER ||
-        authorized.some((item) => !item || typeof item !== "object" ||
-          !/^[1-9][0-9]{0,19}$/.test(item.id || "") ||
-          typeof item.repository !== "string" || !/^[a-z0-9-]+\/[a-z0-9_.-]+$/.test(item.repository))) {
-      throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED");
-    }
+    const authorized = readAuthorizedRepositorySnapshot(connection);
     const userRepositories = await listUserAccessibleInstallationRepositories(
       connection.installation_id, userToken, options.fetchImpl || fetch);
     const currentlyAuthorizedIds = new Set(userRepositories.map((item) => item.id));
@@ -322,17 +339,41 @@ export async function listOwnedGithubRepositories(env, db, owner, options = {}) 
   return accessible.map(({ installation_id: _installationId, ...repository }) => repository);
 }
 
-/** Mint a short-lived read token only for a repository in this owner's live installation/user-access intersection. */
+/** Mint a short-lived read token after exact user access and installation scope are both verified. */
 export async function createOwnedRepositoryReadToken(env, db, owner, repository, options = {}) {
   if (!githubAppConfigured(env) || !githubAppOwnerConnectionConfigured(env)) {
     throw new Error("GITHUB_APP_NOT_CONFIGURED");
   }
-  const repositories = await listOwnedGithubRepositoryAccess(env, db, owner, options);
-  const source = repositories.find((item) => item.repository.toLowerCase() === repository.toLowerCase());
-  if (!source) {
+  if (typeof repository !== "string" ||
+      !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}[A-Za-z0-9])?\/[A-Za-z0-9_.-]{1,100}$/.test(repository)) {
     throw new Error("GITHUB_REPOSITORY_NOT_SELECTED");
   }
-  return createGithubInstallationToken(env, source.installation_id, repository, options);
+  const installations = await getOwnedGithubInstallations(db, owner);
+  if (installations.length === 0) throw new Error("GITHUB_CONNECTION_REQUIRED");
+  const userToken = await getVerifiedOwnedGithubUserToken(env, db, owner, options);
+  const [accountLogin, repositoryName] = repository.split("/");
+  const matchingInstallations = installations.filter((item) =>
+    item.account_login.toLowerCase() === accountLogin.toLowerCase());
+  if (matchingInstallations.length === 0) throw new Error("GITHUB_REPOSITORY_NOT_SELECTED");
+
+  const fetchImpl = options.fetchImpl || fetch;
+  const userRepository = await getUserAccessibleRepository(accountLogin, repositoryName, userToken, fetchImpl);
+  for (const installation of matchingInstallations) {
+    if (installation.repository_selection === "selected") {
+      const originallyAuthorized = readAuthorizedRepositorySnapshot(installation);
+      if (!originallyAuthorized.some((item) => item.id === userRepository.id)) continue;
+    } else if (installation.repository_selection !== "all") {
+      throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED");
+    }
+    try {
+      return await createGithubInstallationToken(env, installation.installation_id,
+        userRepository.repository, options);
+    } catch (error) {
+      if (error?.message === "GITHUB_INSTALLATION_TOKEN_SCOPE_INVALID") continue;
+      throw error;
+    }
+  }
+  throw new Error("GITHUB_REPOSITORY_NOT_SELECTED");
 }
 
 export const GITHUB_INSTALL_STATE_TTL_SECONDS = INSTALL_STATE_TTL_SECONDS;

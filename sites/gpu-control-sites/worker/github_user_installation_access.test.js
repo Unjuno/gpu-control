@@ -1,12 +1,39 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { listUserAccessibleInstallationRepositories } from "./github_user_installation_access.js";
+import { getUserAccessibleRepository, listUserAccessibleInstallationRepositories } from "./github_user_installation_access.js";
 
 const token = `ghu_${"a".repeat(20)}`;
 
 function response(value, status = 200) {
   return new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
 }
+
+test("exact repository access checks the linked user without enumerating installation repositories", async () => {
+  let request;
+  const repository = await getUserAccessibleRepository("Private-Owner", "new-private-model", token,
+    async (url, init) => {
+      request = { url: String(url), init };
+      return response({ id: 8675309, full_name: "Private-Owner/new-private-model",
+        owner: { login: "Private-Owner" }, private: true });
+    });
+  assert.deepEqual(repository, { id: "8675309", repository: "private-owner/new-private-model" });
+  assert.equal(request.url, "https://api.github.com/repos/Private-Owner/new-private-model");
+  assert.equal(request.init.headers.authorization, `Bearer ${token}`);
+});
+
+test("exact repository access fails closed when the linked user cannot read it", async () => {
+  await assert.rejects(getUserAccessibleRepository("Private-Owner", "not-visible", token,
+    async () => response({ message: "Not Found" }, 404)), { message: "GITHUB_REPOSITORY_NOT_SELECTED" });
+});
+
+test("exact repository access rejects malformed paths before network access", async () => {
+  let called = false;
+  await assert.rejects(getUserAccessibleRepository("owner/other", "repo", token, async () => {
+    called = true;
+    return response({});
+  }), { message: "GITHUB_USER_INSTALLATION_ACCESS_INVALID" });
+  assert.equal(called, false);
+});
 
 test("GitHub user installation access returns the complete normalized set across bounded pages", async () => {
   const seen = [];
