@@ -107,6 +107,14 @@ for path in paths[paths.index(oauth_migration) + 1:]:
             (authorization_id,owner_id,plan_id,fingerprint,authorization_source,authorized_at,expires_at,consumed_at)
             VALUES (?,?,?,?,?,?,?,?)""",
             ("c" * 32, "owner", "a" * 32, "d" * 64, "chatgpt_mcp_write_confirmation", 150, 200, 150))
+    if path.name == "0049_github_all_repository_installation.sql":
+        conn.execute("""INSERT INTO github_app_installations
+            (owner_id,installation_id,account_login,repository_selection,connected_at,
+             user_authorized_repositories_json,access_token_ciphertext,access_token_iv,
+             refresh_token_ciphertext,refresh_token_iv,access_token_expires_at,refresh_token_expires_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+            ("migration-owner", "54321", "Unjuno", "selected", 300, '[{"id":"7","repository":"unjuno/old"}]',
+             "access-cipher", "access-iv", "refresh-cipher", "refresh-iv", 400, 500))
     conn.executescript(path.read_text(encoding="utf-8"))
 oauth_tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'mcp_oauth_%'")}
 assert oauth_tables == {"mcp_oauth_clients", "mcp_oauth_registration_limits", "mcp_oauth_authorization_requests",
@@ -173,6 +181,7 @@ assert "cleanup_confirmed_at" in {row[1] for row in conn.execute("PRAGMA table_i
 assert "provider_observation_json" in {row[1] for row in conn.execute("PRAGMA table_info(training_plans)")}
 assert any(path.name == "0047_training_provider_observation.sql" for path in paths)
 assert any(path.name == "0048_huggingface_zero_gpu_completion_receipts.sql" for path in paths)
+assert any(path.name == "0049_github_all_repository_installation.sql" for path in paths)
 assert {"zero_gpu_request_id", "zero_gpu_capability_sha256", "zero_gpu_capability_expires_at",
         "zero_gpu_receipt_sha256", "zero_gpu_receipt_json", "zero_gpu_receipt_received_at"} <= {
     row[1] for row in conn.execute("PRAGMA table_info(gateway_delegated_plans)")}
@@ -218,7 +227,21 @@ assert {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE typ
        }, "Colab history tables remain readable after retirement"
 assert conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='github_app_installations'").fetchone()[0].find("UNIQUE") >= 0
 assert conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='github_installation_states_oauth_state'").fetchone() == (1,)
-assert conn.execute("SELECT COUNT(*) FROM github_app_installations").fetchone() == (0,)
+assert conn.execute("""SELECT owner_id,installation_id,account_login,repository_selection,connected_at,
+    user_authorized_repositories_json,access_token_ciphertext,access_token_iv,refresh_token_ciphertext,
+    refresh_token_iv,access_token_expires_at,refresh_token_expires_at FROM github_app_installations""").fetchone() == (
+    "migration-owner", "54321", "Unjuno", "selected", 300, '[{"id":"7","repository":"unjuno/old"}]',
+    "access-cipher", "access-iv", "refresh-cipher", "refresh-iv", 400, 500)
+conn.execute("""INSERT INTO github_app_installations
+    (owner_id,installation_id,account_login,repository_selection,connected_at)
+    VALUES (?,?,?,?,?)""", ("all-owner", "54322", "Unjuno", "all", 301))
+try:
+    conn.execute("""INSERT INTO github_app_installations
+        (owner_id,installation_id,account_login,repository_selection,connected_at)
+        VALUES (?,?,?,?,?)""", ("invalid-owner", "54323", "Unjuno", "none", 302))
+    raise AssertionError("GitHub repository scope must remain constrained")
+except sqlite3.IntegrityError:
+    pass
 assert conn.execute("SELECT COUNT(*) FROM github_installation_states").fetchone() == (0,)
 assert {row[1] for row in conn.execute("PRAGMA table_info(google_colab_accounts)")} == {
     "owner_id", "google_subject_id", "account_email", "refresh_token_ciphertext",

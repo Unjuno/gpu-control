@@ -8,6 +8,7 @@ import {
   isValidGithubInstallation,
   isValidGithubInstallationId,
   listGithubInstallationRepositories,
+  verifyGithubInstallation,
 } from "./github_app_installation_api.js";
 import {
   exchangeGithubOAuthCode as exchangeGithubUserOAuthCode,
@@ -33,7 +34,7 @@ export {
 
 const INSTALL_STATE_TTL_SECONDS = 600;
 export const GITHUB_APP_SETUP_GUIDE_URL =
-  "https://github.com/Unjuno/gpu-control/blob/main/docs/CHATGPT_SETUP.md#connecting-an-owner-selected-github-repository";
+  "https://github.com/Unjuno/gpu-control/blob/main/docs/CHATGPT_SETUP.md#connecting-owner-repositories-on-github";
 
 function utf8(value) {
   return new TextEncoder().encode(value);
@@ -168,6 +169,7 @@ export async function completeGithubInstallationOAuth(env, db, oauthState, token
   const identity = await readGithubOAuthIdentity(tokens.access_token, fetchImpl);
   const authorizedRepositories = await listUserAccessibleInstallationRepositories(
     intent.pending_installation_id, tokens.access_token, fetchImpl);
+  const installation = await verifyGithubInstallation(env, intent.pending_installation_id, { fetchImpl });
   const owner = intent.owner_id;
   const accessToken = await sealGithubUserToken(env, owner, identity.id, "access", tokens.access_token);
   const refreshToken = await sealGithubUserToken(env, owner, identity.id, "refresh", tokens.refresh_token);
@@ -190,7 +192,7 @@ export async function completeGithubInstallationOAuth(env, db, oauthState, token
       (owner_id, installation_id, account_login, repository_selection, user_authorized_repositories_json,
        access_token_ciphertext, access_token_iv, refresh_token_ciphertext, refresh_token_iv,
        access_token_expires_at, refresh_token_expires_at, connected_at)
-      SELECT owner_id, pending_installation_id, pending_account_login, 'selected', ?, ?, ?, ?, ?, ?, ?, ?
+      SELECT owner_id, pending_installation_id, pending_account_login, ?, ?, ?, ?, ?, ?, ?, ?, ?
       FROM github_installation_states WHERE oauth_state_hash=? AND completion_nonce=?
       ON CONFLICT(owner_id) DO UPDATE SET installation_id=excluded.installation_id,
         account_login=excluded.account_login, repository_selection=excluded.repository_selection,
@@ -200,7 +202,8 @@ export async function completeGithubInstallationOAuth(env, db, oauthState, token
         access_token_expires_at=excluded.access_token_expires_at,
         refresh_token_expires_at=excluded.refresh_token_expires_at,
         connected_at=excluded.connected_at`)
-      .bind(JSON.stringify(authorizedRepositories), accessToken.ciphertext, accessToken.iv,
+      .bind(installation.repository_selection,
+        JSON.stringify(authorizedRepositories), accessToken.ciphertext, accessToken.iv,
         refreshToken.ciphertext, refreshToken.iv, now + tokens.access_expires_in,
         now + tokens.refresh_expires_in, now, stateHash, completionNonce),
     db.prepare(`INSERT INTO github_owner_identities (owner_id, github_user_id, verified_at)
@@ -222,7 +225,8 @@ export async function completeGithubInstallationOAuth(env, db, oauthState, token
     }
     throw new Error("GITHUB_INSTALLATION_STATE_REPLAYED");
   }
-  return { connected: true, account_login: intent.pending_account_login, repository_selection: "selected" };
+  return { connected: true, account_login: intent.pending_account_login,
+    repository_selection: installation.repository_selection };
 }
 
 export async function githubConnectionStatus(db, owner) {
@@ -262,11 +266,12 @@ export async function listOwnedGithubRepositories(env, db, owner, options = {}) 
   }
   const userRepositories = await listUserAccessibleInstallationRepositories(
     connection.installation_id, userToken, options.fetchImpl || fetch);
-  const originallyAuthorizedIds = new Set(authorized.map((item) => item.id));
   const currentlyAuthorizedIds = new Set(userRepositories.map((item) => item.id));
   const installationRepositories = await listGithubInstallationRepositories(env, connection.installation_id, options);
-  return installationRepositories.filter((repository) => originallyAuthorizedIds.has(repository.id) &&
-    currentlyAuthorizedIds.has(repository.id));
+  const originallyAuthorizedIds = new Set(authorized.map((item) => item.id));
+  const installationWasAll = connection.repository_selection === "all";
+  return installationRepositories.filter((repository) => currentlyAuthorizedIds.has(repository.id) &&
+    (installationWasAll || originallyAuthorizedIds.has(repository.id)));
 }
 
 export async function getOwnedGithubInstallation(db, owner) {

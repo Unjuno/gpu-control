@@ -21,10 +21,10 @@ export async function handleGithubTool(name, env, owner) {
         setup_guide_url: GITHUB_APP_SETUP_GUIDE_URL },
       next_allowed_actions: [], blocking_reason: "GITHUB_APP_NOT_CONFIGURED" };
     const link = await createGithubInstallationUrl(env.DB, owner, githubAppSlug(env));
-    return { schema_version: 2, status: "ok", human_summary: "GitHub Appの接続リンクを作成しました。選択リポジトリ限定でinstall後、GitHub利用者本人の確認を完了してください。",
+    return { schema_version: 2, status: "ok", human_summary: "GitHub Appの接続リンクを作成しました。本人が管理する全リポジトリへの読み取り権限でinstall後、GitHub利用者本人の確認を完了してください。各実験で指定するリポジトリには、その都度1つだけの短期読み取りtokenを使います。",
       machine_state: { connected: false, authorization_url: link.authorization_url,
         expires_at: link.expires_at, requested_repository_permissions: { contents: "read", metadata: "read" },
-        repository_selection: "selected" }, next_allowed_actions: ["github_connection_status"], blocking_reason: null };
+        repository_selection: "all" }, next_allowed_actions: ["github_connection_status"], blocking_reason: null };
   }
   if (name === "github_connection_status") {
     if (!githubAppConfigured(env)) return { schema_version: 2, status: "blocked",

@@ -269,7 +269,8 @@ access that installation. Its short-lived token is discarded after verification.
 The forward migration invalidates prior unverified GitHub installation
 bindings and pending setup states. Check [current migration and deployment
 status](../../docs/STATUS.md) before expecting the flow to be available.
-`github_repositories` lists the selected repositories; `training_register`
+`github_repositories` lists repositories available through the owner's
+read-only GitHub App installation and current GitHub access; `training_register`
 accepts the repository name and pins its current default-branch commit. The
 server creates the registration ID. For a run request, `training_prepare`
 validates the manifest and lockfile at that immutable commit while also

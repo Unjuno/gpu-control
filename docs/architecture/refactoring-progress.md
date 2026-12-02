@@ -11370,3 +11370,35 @@ changed. PR #81 checks passed on documentation head `e920aebc` (product code
 `b831ecdc`): Python 3.11/12/13, Gateway, Gateway API/Postgres contracts, Sites
 Worker/D1, Project bridge, trusted-reference container, and RunPod canary image
 build. Image publication was skipped; no image was published.
+
+# 2026-12-03 — A377: support all-repository read-only GitHub App installations
+
+The source previously rejected GitHub App installations in `all` mode and
+treated a connection-time repository snapshot as the permanent source allowlist.
+Now connection accepts verified `all` or `selected` mode. For all-mode links,
+repository discovery intersects the live installation repository set with the
+linked GitHub user's current access, so newly added repositories become
+available without reconnecting. Selected-mode links retain their saved
+repository boundary. Every source read still mints a short-lived token limited
+to the exact named repository with read-only Contents/Metadata permissions.
+Migration 0049 expands the D1 selection constraint and copies every existing
+owner binding, encrypted OAuth token, repository snapshot, and timestamp
+unchanged. Setup/tool text and the architecture map now explain that broad
+repository-read authority does not grant compute or spending. ADR 0216 records
+the boundary.
+
+Validation: all 309 Sites Worker tests and 15 Sites architecture/contract tests
+pass (the clean base passed 308 Worker tests and the same 15 architecture tests);
+the Worker import graph remains acyclic across 104 runtime modules at both
+revisions. The append-only migration guard confirms 49 existing migrations
+were unchanged and migration 0049 is the only addition.
+Migration 0049 is exercised with both an existing selected-mode row (including
+encrypted-token columns) and a valid all-mode row, and rejects an invalid mode.
+The legacy selected-row fields remain byte-for-byte preserved by the forward
+migration. `git diff --check` passes. The Codex Security setup validator
+accepted this exact worktree and diff, but its scan launcher rejected the same
+worktree as an unresolvable Git worktree before creating a scan; per its
+workflow, no replacement scan was started. Manual source-to-sink review found
+no issue in changed authorization paths; independent security scan remains
+unverified. No secrets were created or changed; migration 0049 is not applied
+and the Site is not deployed.

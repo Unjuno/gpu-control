@@ -99,7 +99,7 @@ test("read-only capabilities do not call Modal", async () => {
       adapter_profile_matches: false,
       ready_to_prepare: false,
       paid_fallback_allowed: false,
-      github_setup_guide_url: "https://github.com/Unjuno/gpu-control/blob/main/docs/CHATGPT_SETUP.md#connecting-an-owner-selected-github-repository",
+      github_setup_guide_url: "https://github.com/Unjuno/gpu-control/blob/main/docs/CHATGPT_SETUP.md#connecting-owner-repositories-on-github",
       next_actions: [],
       blocker: "GITHUB_APP_NOT_CONFIGURED",
     });

@@ -16,7 +16,7 @@ export function hasGithubAppReadOnlyPermissions(value) {
 
 export function isValidGithubInstallation(value, expectedId) {
   return value && typeof value === "object" && String(value.id) === expectedId &&
-    value.suspended_at == null && value.repository_selection === "selected" &&
+    value.suspended_at == null && ["selected", "all"].includes(value.repository_selection) &&
     typeof value.account?.login === "string" && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}[A-Za-z0-9])?$/.test(value.account.login) &&
     hasGithubAppReadOnlyPermissions(value.permissions);
 }

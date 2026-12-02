@@ -29,9 +29,13 @@ every run. A user-configured provider budget lease bounds repeated runs.
 
 ## Source-level implementation contract
 
-- GPU Control uses its own read-only GitHub App installation selection. The
-  ChatGPT GitHub connector's OAuth token is not passed to the Sites Worker.
-  A repository must be selected in the owner's GitHub App installation.
+- GPU Control uses its own read-only GitHub App installation. The owner may
+  install it on all repositories they want available, including private
+  repositories; the ChatGPT GitHub connector's OAuth token is never passed to
+  the Sites Worker. For each source operation, the linked GitHub user's current
+  access and the live installation repository set are intersected, and the
+  Worker mints a short-lived installation token scoped to exactly one named
+  repository. All-repository installation access does not authorize compute.
 - `training_register` resolves and pins the default-branch SHA when omitted;
   custom private-source reads use a short-lived installation token scoped to
   that selected repository. Registration alone does not authorize compute.
@@ -87,12 +91,13 @@ not a credential source for the Sites Worker. Pass only the selected canonical
 `owner/repository` and immutable commit to later plan steps. Never copy a
 GitHub bearer token into chat, tool arguments, logs or the runner.
 
-For private repositories, add a GitHub App installation flow scoped to
-explicitly selected repositories with read-only Contents and Metadata access.
-The Sites service stores the installation identity, not a reusable user PAT;
-short-lived installation tokens are minted server-side only for source
-checkout and are never exposed to the agent or workload. Public repositories
-can use unauthenticated, pinned GitHub archive fetches.
+For private repositories, install the GitHub App with read-only Contents and
+Metadata access on all of the owner's repositories. The Sites service stores the
+installation identity, not a reusable user PAT; current user access is
+revalidated and short-lived installation tokens are minted server-side only
+for the one selected source repository. Tokens are never exposed to the agent
+or workload. Public repositories can use unauthenticated, pinned GitHub archive
+fetches.
 
 ### 2. Repository-owned experiment contract
 

@@ -395,11 +395,16 @@ cancellation. If the submit response is interrupted, check that run before
 starting another. After success, retrieve and verify the checkpoint with an
 authenticated client that can assemble the ranges and compare SHA-256.
 
-## Connecting an owner-selected GitHub repository
+## Connecting owner repositories on GitHub
 
-The authenticated Sites owner can connect a GitHub App once and select only
-the repositories GPU Control may read. The App must be configured with
-Contents: read, Metadata: read, selected-repository installation, Setup URL
+The authenticated Sites owner connects the read-only GitHub App once and
+installs it on all repositories they want GPU Control to be able to use,
+including private repositories. This is repository-read authorization; it does
+not authorize arbitrary code execution. Each training registration still names
+the exact source repository, and every source read mints a short-lived token
+restricted to that one repository. The linked GitHub user must also currently
+have access to the repository. The App must be configured with Contents: read,
+Metadata: read, all-repository installation, Setup URL
 https://gpu-control-sites.unjuno.chatgpt.site/github/setup, and OAuth Callback
 URL https://gpu-control-sites.unjuno.chatgpt.site/github/oauth/callback.
 The Sites Worker needs GITHUB_APP_ID, GITHUB_APP_SLUG,
@@ -422,12 +427,12 @@ blocker, not a missing owner login. Do not repeat `github_connection_status` or
 `github_connection_start`; neither tool can add the server-side configuration.
 Use the `github_setup_guide_url` returned by capabilities or status to complete
 the App/OAuth configuration and required forward migration. Then call
-`github_connection_start` once to connect the selected repository.
+`github_connection_start` once to connect the GitHub account.
 
 After setup is ready, call `github_connection_status`. If it is disconnected,
-call `github_connection_start` and open its one-time link; install the App with
-the specific repository selected, then authorize GPU Control on GitHub to
-prove your account can access that installation. Then call `github_repositories` to
+call `github_connection_start` and open its one-time link; install the App on
+all repositories, then authorize GPU Control on GitHub to prove your account
+can access that installation. Then call `github_repositories` to
 verify the selection and training_register with the repository name. The server pins
 the current default-branch commit and creates the registration ID; the user
 does not need to find a commit or create an ID. For a run request, continue

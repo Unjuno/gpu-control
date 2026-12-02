@@ -1,7 +1,7 @@
 # Architecture and product-fitness backlog
 
 **Owner:** repository maintainers  
-**Last refreshed:** 2026-12-02
+**Last refreshed:** 2026-12-03
 **Scope:** make an ordinary ChatGPT request reliably run an authorized
 owner-selected experiment on a compatible external compute provider, then
 return verified results, while reducing architectural ambiguity.
@@ -51,6 +51,8 @@ acceptance.
   that an ordinary chat has the integration enabled or deployed.
 
 ## Active architecture cleanup
+
+- **A377 — Support all-repository read-only GitHub App installations (complete, source):** distinguish installation-wide read availability from per-source authorization. Enumerate the live intersection of installation repositories and current linked-user access, but mint a one-repository read token for source operations; preserve selected-mode behavior and all existing D1 bindings with an append-only migration. See ADR 0216 and the 2026-12-03 progress entry. The migration and Site deployment are not yet applied.
 
 - **A376 — Route Gateway RunPod lease finalization through its coordinator (complete, source):** make `RunPodAccountLeaseCoordinator` the only worker-facing caller of `ProviderAccountLeaseStore` operations, including pre-submission abort and cleanup-confirmed completion. Preserve the atomic cross-table transaction and resource/lease identity checks. Add a repository-wide architecture guard. See ADR 0215 and the 2026-12-02 progress entry.
 

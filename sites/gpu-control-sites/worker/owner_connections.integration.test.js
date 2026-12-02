@@ -16,7 +16,7 @@ test("GitHub App connection tools are owner-scoped and fail closed until configu
     const startBlocked = await call("test-owner", "github_connection_start");
     assert.equal(startBlocked.blocking_reason, "GITHUB_APP_NOT_CONFIGURED");
     assert.equal(startBlocked.machine_state.setup_required, true);
-    assert.match(startBlocked.machine_state.setup_guide_url, /CHATGPT_SETUP\.md#connecting-an-owner-selected-github-repository$/);
+    assert.match(startBlocked.machine_state.setup_guide_url, /CHATGPT_SETUP\.md#connecting-owner-repositories-on-github$/);
     const connectionStatus = await call("test-owner", "github_connection_status");
     assert.equal(connectionStatus.status, "blocked");
     assert.equal(connectionStatus.blocking_reason, "GITHUB_APP_NOT_CONFIGURED");
