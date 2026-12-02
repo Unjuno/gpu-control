@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A395 — Refresh the architecture map after forwarding-export removal (complete, evidence):** measure the exact PR #84 head after A394, update contract ownership notes and the Worker graph/hotspot source stamp. See the 2026-12-03 progress entry.
+
 - **A394 — Remove internal Worker forwarding exports (complete, source):** move input normalization and MCP result contract consumers to their actual owner modules, remove three unused forwarding exports, and guard the import ownership. Preserve the MCP and experiment input contracts. See ADR 0224 and the 2026-12-03 progress entry.
 
 - **A393 — Refresh the architecture map after GitHub boundary cleanup (complete, evidence):** measure the exact PR #84 head after A392, update the Worker graph and the changed module size, and retain prior measurements as dated evidence. See the 2026-12-03 progress entry.

@@ -1,3 +1,18 @@
+# 2026-12-03 — A395: refresh the map at the post-A394 PR #84 source
+
+Measured exact A394 source head `b811d17ee756b0ac3493c70c948ab04391c40062`.
+The Worker graph remains acyclic with 106 reachable runtime modules and 392
+static imports. Updated the map to distinguish fixed experiment argument
+validation, training input normalization, generated MCP result constants,
+result-envelope normalization, and MCP transport projection. The current
+hotspot measurements include `index.js` at 162 lines and
+`github_app_connection.js` at 370 lines. A394 removes unused forwarders
+without changing the module count or public contracts.
+
+Validation: the graph measurement reports 106 modules/392 edges;
+`check-worker-architecture.mjs` passes; exact-head CI and Project bridge
+workflows pass; and `git diff --check` passes. The Site remains source-only.
+
 # 2026-12-03 — A394: remove internal Worker forwarding exports
 
 Removed three internal Worker forwarding exports. The fixed experiment input
