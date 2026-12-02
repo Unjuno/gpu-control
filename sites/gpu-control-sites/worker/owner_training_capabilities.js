@@ -34,7 +34,7 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
   const capability = {
     execution_kind: "owner_selected_python",
     compute_provider: "modal_gpu",
-    repository_access: "authenticated_owner_selected_github_repositories",
+    repository_access: "authenticated_owner_github_app_installation_coverage",
     requires_manifest: ".gpu-control/experiment.json",
     requires_hash_locked_dependencies: true,
     registration_id_is_internal: true,

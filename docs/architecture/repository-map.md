@@ -314,9 +314,11 @@ Sites Worker.
   authenticated compatible MCP client. Tool descriptions and the operator
   Skill should let the agent discover the lifecycle without requiring users to supply internal
   identifiers. `experiment_capabilities.owner_selected_training` describes the
-  custom GitHub source flow separately from fixed workload inventory; its
-  per-owner connection state is read-only, and preview remains authoritative
-  for each source's current runtime, manifest, quote and budget.
+  custom GitHub source flow separately from fixed workload inventory; the
+  capability names generic GitHub App installation coverage, while connection
+  state reports the actual all-or-selected mode. Per-owner connection state is
+  read-only, and preview remains authoritative for each source's current
+  runtime, manifest, quote and budget.
 - **External-compute acceptance:** a configured GPU provider is not necessarily
   able to run an owner-selected repository. Source contains the Modal
   owner-selected lane; existing RunPod, Kaggle and Hugging Face

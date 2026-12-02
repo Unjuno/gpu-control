@@ -76,7 +76,7 @@ test("read-only capabilities do not call Modal", async () => {
     assert.deepEqual(result.machine_state.owner_selected_training, {
       execution_kind: "owner_selected_python",
       compute_provider: "modal_gpu",
-      repository_access: "authenticated_owner_selected_github_repositories",
+      repository_access: "authenticated_owner_github_app_installation_coverage",
       requires_manifest: ".gpu-control/experiment.json",
       requires_hash_locked_dependencies: true,
       registration_id_is_internal: true,

@@ -31,6 +31,18 @@ Validation: the focused Gateway set passes **56 tests** with **4 environment-
 gated integration tests skipped** because the prebuilt CPU smoke image and
 dedicated PostgreSQL container are unavailable. `git diff --check` passes.
 
+# 2026-12-03 — A402: describe GitHub installation coverage accurately
+
+The Sites MCP setup and repository-list descriptions already explain the
+All-repository installation path, but the machine-readable owner-training
+capability still said `authenticated_owner_selected_github_repositories`.
+Changed it to `authenticated_owner_github_app_installation_coverage`; the
+connected state remains the authority for the owner's actual installation
+mode. This aligns the capability with all-or-selected installation support
+without broadening access or changing token scope. ADR 0228 records the
+contract. The live MCP deployment still needs its configured release before
+ChatGPT clients receive the updated descriptions and capability value.
+
 # 2026-12-03 — A399: reconfirm the production GitHub App blocker
 
 Called only the owner-scoped, read-only production `github_connection_status`
