@@ -9,7 +9,7 @@ Detailed historical notes are preserved in
 ## Current source candidate
 
 - **PR:** [#84 — all-repository exact source access](https://github.com/Unjuno/gpu-control/pull/84), based on [#81 — Colab retirement and four-provider lifecycle work](https://github.com/Unjuno/gpu-control/pull/81), with related work in [#72](https://github.com/Unjuno/gpu-control/pull/72). Follow GitHub for the live head, PR relationship, review, and checks.
-- **Product source:** PR #81 base source revision `888c1ab4245bfca15ebe3476eebcde99b7873228`; PR #84 head `6bb3c3e17dbaca0adef5f758a4e98d75b3b0d328` contains the all-repository source-access work and A407–A408 ownership refactors. The candidate is source-only and has not been deployed.
+- **Product source:** PR #81 base source revision `888c1ab4245bfca15ebe3476eebcde99b7873228`; PR #84 adds all-repository source-access support and the A407–A408 ownership refactors. The candidate is source-only and has not been deployed.
 - **Activation:** repository policy is `parked`; provider admission and account configuration were not rechecked. Same-run status polls for the four existing Modal runs are recorded below. No new run, provider-resource, credential, budget, admission, or deployment change was made.
 
 ## Component state
@@ -40,7 +40,6 @@ The last recorded production acceptance is dated 2026-11-23 in [the release matr
 
 ## Verification
 
-- At PR #84 exact head `6bb3c3e17dbaca0adef5f758a4e98d75b3b0d328`, all nine GitHub Actions checks pass. The exact head remains Draft and source-only. Local Sites validation at product-code commit `58754a19` passes 319 Worker tests, 16 architecture/script tests, `npm run validate`, and `npm run build` (109 packaged Worker modules).
 - Current PR checks and review state are linked from [PR #84](https://github.com/Unjuno/gpu-control/pull/84), [PR #81](https://github.com/Unjuno/gpu-control/pull/81), and [PR #72](https://github.com/Unjuno/gpu-control/pull/72); GitHub is authoritative for mutable per-check results. Product-code revision `b831ecdc` passes the full local Gateway suite (679 passed, 26 skipped). An initial Python CI run exposed two status-document contract mismatches; those were corrected and revalidated. RunPod image publishing was skipped; no image was published. An independent read-only Security Review of the PR #84 code candidate (`d17be5e1`) found no actionable security issues; it did not approve, merge, deploy, or validate live GitHub App configuration.
 - At exact PR #81 head `888c1ab4`, the complete local Sites suite passed (**310 Worker tests and 16 architecture/script tests**), migration tests passed, and the append-only guard reported 50 existing migrations plus only migration `0050`. The Worker graph was acyclic with 105 reachable modules and 387 static import edges. No Python/Gateway suite was rerun for that Sites-only follow-up. Earlier CI evidence remains tied to its historical revisions.
 - Production Sites MCP checks found zero owner-visible Colab run records and no configured Colab OAuth; because the capability tool did not call Google, it does not prove Google-side runtimes are absent. Same-run Modal status polling found two succeeded and two failed runs, all with cleanup unknown; `training_list` remained stale before and after the polls. No provider resources were changed, and cleanup is unverified.
