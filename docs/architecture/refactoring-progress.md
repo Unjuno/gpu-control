@@ -1,3 +1,22 @@
+# 2026-12-03 — A409: refresh exact PR and live GitHub readiness evidence
+
+At PR #84 head `6bb3c3e17dbaca0adef5f758a4e98d75b3b0d328`, all nine GitHub
+Actions checks pass; the PR is still open and Draft. A read-only call to the
+connected production MCP's `github_connection_status` returned
+`GITHUB_APP_NOT_CONFIGURED`, `configured=false`, and `connected=false`. This
+confirms the source candidate's all-repository support is not an active
+production grant. The status page now records the exact head, checks, and
+current blocker.
+
+The usable sequence remains: administrator configures the GitHub App in the
+Sites deployment; the owner installs that App on each personal account or
+organization with **All repositories**; the owner completes linked-user
+authorization; and the candidate's required forward-only migration is
+released. The App itself requests only Contents read and Metadata read, and
+source requests receive a token for one exact repository. No GitHub settings,
+App grants, credentials, migration, deployment, provider state, or experiment
+were changed in this evidence refresh.
+
 # 2026-12-03 — A408: separate GitHub App readiness and installation reads
 
 At source commit `58754a19`, moved composed App/OAuth/token-vault readiness to

@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A409 — Refresh exact PR and live GitHub readiness evidence (complete, evidence):** check all PR #84 Actions at its exact head and use the authenticated production MCP's read-only `github_connection_status` to establish current App readiness. Keep all-repository candidate support distinct from an installed/authorized production App. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
 - **A408 — Separate GitHub App configuration and installation reads (complete, source):** move composed App/OAuth/vault readiness and owner-scoped installation queries into narrow owners; migrate callers directly; enforce the dependency direction. Preserve all-or-selected access, exact-repository read-token scope, and live authorization behavior. See ADR 0231 and the 2026-12-03 progress entry.
 
 - **A407 — Separate GitHub App connection lifecycle from repository source access (complete, source):** move linked-user token refresh/identity checks, live repository authorization, bounded listing, and exact-repository token minting to `github_app_repository_access.js`; migrate MCP/tool callers and integration imports; enforce one-way module ownership. Preserve the existing all-or-selected access contract and exact read-token scope. See ADR 0230 and the 2026-12-03 progress entry.
