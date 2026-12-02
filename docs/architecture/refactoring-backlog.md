@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A410 — Centralize GitHub installation capacity reads (complete, source):** move the setup-time installation count query into the installation store, prevent connection orchestration from querying that table for capacity, and test that an owner at the bound creates no setup intent. Keep the existing bound, error, and all-or-selected access contract. See ADR 0232 and the 2026-12-03 progress entry.
+
 - **A409 — Refresh exact PR and live GitHub readiness evidence (complete, evidence):** check all PR #84 Actions at its exact head and use the authenticated production MCP's read-only `github_connection_status` to establish current App readiness. Keep all-repository candidate support distinct from an installed/authorized production App. See the 2026-12-03 progress entry and `docs/STATUS.md`.
 
 - **A408 — Separate GitHub App configuration and installation reads (complete, source):** move composed App/OAuth/vault readiness and owner-scoped installation queries into narrow owners; migrate callers directly; enforce the dependency direction. Preserve all-or-selected access, exact-repository read-token scope, and live authorization behavior. See ADR 0231 and the 2026-12-03 progress entry.

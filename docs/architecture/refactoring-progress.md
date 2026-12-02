@@ -1,3 +1,22 @@
+# 2026-12-03 — A410: centralize GitHub installation capacity reads
+
+At source commit `f9975b76`, moved the setup-time installation `COUNT(*)`
+query from `github_app_connection.js` into
+`assertGithubInstallationCapacity()` in `github_app_installation_store.js`.
+The connection lifecycle still owns creating the one-time setup state, while
+the installation store now owns all capacity/read query policy. The Worker
+architecture guard rejects a duplicate capacity query in connection
+orchestration. Added a migrated-D1 test proving the existing 20-installation
+bound returns `GITHUB_INSTALLATION_LIMIT_REACHED` before writing a setup
+intent.
+
+Validation: Sites `npm test` passes 320 Worker tests and 16 architecture/script
+tests; `npm run validate`, `npm run build`, and `git diff --check` pass. The
+Worker graph remains acyclic at 109 modules/413 static imports. The check is a
+preflight usability bound, not an atomic quota for concurrent setup flows. No
+schema, authorization semantics, credentials, grants, deployment, provider
+resource, or experiment changed.
+
 # 2026-12-03 — A409: refresh exact PR and live GitHub readiness evidence
 
 At PR #84 head `6bb3c3e17dbaca0adef5f758a4e98d75b3b0d328`, all nine GitHub
