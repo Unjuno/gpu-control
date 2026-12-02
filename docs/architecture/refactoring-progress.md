@@ -1,3 +1,19 @@
+# 2026-12-03 — A398: refresh the map after direct GPU policy binding
+
+Measured exact source head `5076888f`. The Sites Worker remains acyclic with
+106 reachable runtime modules and 392 static import edges. `index.js` is 161
+lines, `mcp_tool_dispatch.js` 29, and `experiment_tool_dispatch.js` 90. A397
+removes forwarding exports without changing the graph size and makes the
+composition root import `readModalGpuProviderEvidence` from its policy owner.
+Updated the architecture map to name this boundary and retain earlier graph
+measurements as dated evidence.
+
+Validation: `worker-module-graph.mjs` reports 106 modules/392 imports;
+`check-worker-architecture.mjs` passes; `git diff --check` passes. The
+Sites tests/build for exact A397 source passed (319 Worker tests, 16
+architecture/script tests, and 106 packaged modules). No runtime setting,
+provider state, migration, or deployment changed.
+
 # 2026-12-03 — A397: bind Modal GPU evidence at the composition root
 
 Removed the unused forwarding-export path for `readModalGpuProviderEvidence`
