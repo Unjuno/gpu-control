@@ -11488,3 +11488,18 @@ does not claim the behavior is live in ChatGPT.
 Validation: the repository-state contract and agent-policy tests pass;
 `git diff --check` passes. Full provider or deployment verification was not
 performed.
+
+# 2026-12-03 — A382: restore status and D1 migration contracts
+
+Exact-head CI on the preceding source candidate exposed three failures that
+were already present before A381: the current-status page copied mutable PR
+state contrary to ADR 0181, and the full migration replay test expected OAuth
+tokens to remain on installation rows after migration 0050 had normalized them
+onto `github_owner_identities`. Removed the mutable PR snapshot and made the
+status page link to GitHub for current head/review/check state. Updated the
+replay contract to assert the post-0050 schema on both normalized tables.
+
+Validation: 19 focused local tests pass, including the current-status,
+repository-state, agent-policy, and full migration-replay contracts;
+`git diff --check` passes. A fresh exact-head CI run remains pending. This fixes
+test/documentation drift and does not change runtime or migration code.

@@ -8,7 +8,7 @@ Detailed historical notes are preserved in
 
 ## Current source candidate
 
-- **PR:** [#81 — Colab retirement and four-provider lifecycle work](https://github.com/Unjuno/gpu-control/pull/81), with related work in [#72](https://github.com/Unjuno/gpu-control/pull/72). Rechecked 2026-12-03: PR #81 is open, Draft, unmerged, and mergeable; base is `codex/training-cleanup-reconcile`; exact head is `888c1ab4245bfca15ebe3476eebcde99b7873228`. No GitHub Actions run or status check is attached to that exact head.
+- **PR:** [#81 — Colab retirement and four-provider lifecycle work](https://github.com/Unjuno/gpu-control/pull/81), with related work in [#72](https://github.com/Unjuno/gpu-control/pull/72). Follow GitHub for the live head, PR relationship, review, and checks.
 - **Product source:** latest PR #81 source revision `888c1ab4245bfca15ebe3476eebcde99b7873228`. The candidate is source-only and has not been deployed.
 - **Activation:** repository policy is `parked`; provider admission and account configuration were not rechecked. Same-run status polls for the four existing Modal runs are recorded below. No new run, provider-resource, credential, budget, admission, or deployment change was made.
 
