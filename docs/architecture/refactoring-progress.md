@@ -11547,3 +11547,22 @@ Updated `docs/STATUS.md` so live access evidence distinguishes the source
 feature from the deployed configuration. No GitHub App registration,
 permissions, Sites environment variables, secrets, migration, deployment, or
 provider state was changed.
+
+# 2026-12-03 — A385: explain all-repository access versus experiment registration
+
+Clarified the setup guide's GitHub flow: installing the App on **All
+repositories** for the personal account and each desired organization is the
+ongoing source-read scope; `training_register` pins one exact repository and
+commit for an experiment and is not a durable per-repository permission
+allowlist. ChatGPT discovers repository choices from the authorized set and
+keeps the returned registration ID internal. The guide also says that this
+source connection is distinct from the currently parked Modal GPU custom-
+source lane and does not grant arbitrary-code execution or make the other
+fixed-workload providers execute arbitrary repositories.
+
+This documentation change makes the intended architecture and present release
+limit explicit. It does not expand the live GitHub App permission, apply
+migration 0050, deploy the Site, or enable execution. Added a documentation
+regression assertion for the permission/registration distinction, internal ID
+handling, and execution-lane caveat. Validation: focused documentation
+contract tests plus `git diff --check`.

@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A385 — Explain all-repository access versus experiment registration (complete, documentation):** make clear that All repositories is the installation-wide private-source permission, while `training_register` pins a source commit for one experiment and does not create a permanent repository allowlist. Document natural-language selection/internal IDs and state that source access does not imply arbitrary-code execution or live GPU admission. See the 2026-12-03 progress entry.
+
 - **A384 — Reconcile live GitHub connection readiness (complete, evidence):** call the deployed, read-only `github_connection_status` tool and record its authoritative configuration state without exposing installation IDs or credentials. The current Site returns `GITHUB_APP_NOT_CONFIGURED`, so live private-source access is not ready regardless of PR #81's source support. See the 2026-12-03 progress entry; GitHub App setup remains an explicit external configuration step.
 
 - **A383 — Refresh live Sites release and anonymous-auth evidence (complete, evidence):** read the current published Site metadata and latest saved-version provenance, then send a read-only MCP request with a synthetic non-owner identity without credentials. Record the active/public release separately from PR #81 and treat the HTTP 401 at the Sites sign-in edge as anonymous-rejection evidence only. A324 stays open pending trusted identity-header integrity evidence or a separately authenticated non-owner spoof test. See the 2026-12-03 progress entry.

@@ -79,6 +79,14 @@ def test_chatgpt_setup_excludes_retired_colab_and_reports_owner_training_gates()
     assert "This MAP-44M legacy lane" not in setup
 
 
+def test_all_repository_installation_is_not_a_per_source_permission_allowlist() -> None:
+    setup = " ".join(CHATGPT_SETUP.read_text(encoding="utf-8").split())
+    assert "permanent GitHub permission allowlist" in setup
+    assert "registration ID is internal and should not be requested from the user" in setup
+    assert "the control-plane-owned Modal GPU runtime" in setup
+    assert "Connecting All repositories makes private-source discovery possible" in setup
+
+
 def test_mcp_client_guide_excludes_retired_colab_from_provider_routes() -> None:
     clients = " ".join((ROOT / "sites" / "gpu-control-sites" / "MCP_CLIENTS.md")
                        .read_text(encoding="utf-8").split())

@@ -407,10 +407,16 @@ you want a narrower scope. GPU Control combines the installation scopes and
 further limits the visible set to repositories that the one linked GitHub user
 can currently access. This grants source-read access only; it does not register
 a source, make arbitrary code executable, or authorize compute. Each training
-registration still names one exact source repository, and every source read
-mints a short-lived token restricted to that repository. The App must be
-configured with Contents: read, Metadata: read, all-repository installation
-support, Setup URL
+registration pins one exact repository and immutable commit as the input to a
+particular experiment profile. That registration is **not** a permanent
+GitHub permission allowlist: with an All repositories installation, any
+currently accessible repository can be chosen for a new experiment without
+changing the installation. ChatGPT can discover a repository through
+`github_repositories` and register it from a plain-language request; the
+registration ID is internal and should not be requested from the user. Each
+source read mints a short-lived token restricted to that one repository. The
+App must be configured with Contents: read, Metadata: read,
+all-repository installation support, Setup URL
 https://gpu-control-sites.unjuno.chatgpt.site/github/setup, and OAuth Callback
 URL https://gpu-control-sites.unjuno.chatgpt.site/github/oauth/callback.
 GPU Control currently bounds an owner to 20 connected installations and a
@@ -448,9 +454,9 @@ Call `github_connection_status` to see connected account scopes, then
 `github_repositories` to confirm the combined accessible repositories and
 `training_register` with the chosen
 repository name. This registration fixes the source commit; it does not by
-itself make the repository executable. Today, owner-selected repository
-training is a separate Modal route, and `training_preview` / `training_prepare`
-report whether its manifest, runtime, admission, and budget are configured.
+itself make the repository executable. Today, the custom-source route uses
+Modal; `training_preview` / `training_prepare` report whether its manifest,
+runtime, admission, and budget are configured.
 The server pins the current default-branch commit and creates the registration
 ID; the user does not need to find a commit or create an ID. For a run request,
 continue directly to `training_prepare`, which validates
@@ -459,6 +465,16 @@ quote, and budget in one call. Use
 `training_inspect` only for a detailed diagnostic or when the user asks to
 inspect without running. A per-request token is limited to that single
 repository and is not returned to the client.
+
+The owner-selected custom-source execution lane is separate from repository
+access. It requires the repository's bounded
+`.gpu-control/experiment.json` manifest and hash-locked dependencies, then
+uses the control-plane-owned Modal GPU runtime; it does not execute the
+repository's Dockerfile or arbitrary shell commands. The lane is currently
+parked/disabled in production. Fixed registered workloads on Kaggle,
+Hugging Face, and RunPod are separate routes and do not automatically run
+arbitrary repositories. Connecting All repositories makes private-source
+discovery possible; it does not by itself make every repository GPU-runnable.
 
 Example manifest:
 
