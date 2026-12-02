@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A392 — Remove lower-level GitHub capability re-exports (complete, source):**
+  have OAuth routes, external MCP OAuth, and focused tests import JWT,
+  Installation API, user identity, and token-vault capabilities from their
+  owning modules; remove the shallow re-exports from connection orchestration
+  and guard the boundary. Preserve all-repository and selected-repository
+  source semantics. See ADR 0223 and the 2026-12-03 progress entry.
+
 - **A391 — Refresh the architecture map at the exact PR #84 source (complete, evidence):** remeasure the reachable Worker graph and named Site/Python/Gateway/Modal hotspots at the exact candidate head, record A390's graph delta, and confirm unaffected runtime roots match the PR base. See the 2026-12-03 progress entry.
 
 - **A390 — Give GitHub repository identity syntax one owner (complete, source):** centralize GitHub owner, repository, full-name and exact metadata-path validation; migrate source registration, access checks, OAuth path fencing, App token minting and API response validation; preserve operation error semantics and reject grammar drift in architecture checks. See ADR 0222 and the 2026-12-03 progress entry.

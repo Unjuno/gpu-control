@@ -6,8 +6,6 @@ import { createMigratedSitesDatabase } from "../test-support/migrated_sites_data
 import {
   beginGithubInstallationOAuth,
   completeGithubInstallationOAuth,
-  createGithubAppJwt,
-  createGithubInstallationToken,
   createOwnedRepositoryReadToken,
   createGithubInstallationUrl,
   disconnectGithubApp,
@@ -17,10 +15,14 @@ import {
   githubAppOAuthConfigured,
   githubAppSlug,
   githubConnectionStatus,
-  listGithubInstallationRepositories,
   listOwnedGithubRepositories,
-  verifyGithubInstallation,
 } from "./github_app_connection.js";
+import { createGithubAppJwt } from "./github_app_jwt.js";
+import {
+  createGithubInstallationToken,
+  listGithubInstallationRepositories,
+  verifyGithubInstallation,
+} from "./github_app_installation_api.js";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const privatePem = privateKey.export({ type: "pkcs8", format: "pem" });

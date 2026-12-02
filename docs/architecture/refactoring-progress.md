@@ -1,3 +1,26 @@
+# 2026-12-03 — A392: keep GitHub App capabilities with their domain owners
+
+Removed the lower-level helper re-exports from `github_app_connection.js`.
+GitHub OAuth routes now import installation verification and token-vault
+readiness from their owning modules; external MCP OAuth imports authenticated
+GitHub identity reads from the user OAuth module; the focused connection test
+imports JWT and Installation API helpers directly. Connection state,
+multi-installation access resolution, and exact repository token selection
+remain in the connection orchestrator. All-repository and selected-repository
+authorization behavior is unchanged.
+
+Extended the Worker architecture guard to reject a return of these re-exports
+and require the current call sites to depend on the owning modules. No
+permission grants, account settings, migrations, Site deployment, provider
+settings, or experiments changed.
+
+Validation: Sites `npm test` passes all 319 Worker tests and 16
+architecture/script tests; `npm run build` packages all 106 reachable Worker
+modules; `check-worker-architecture.mjs` confirms an acyclic 106-module graph;
+the import graph has 393 static edges; and `git diff --check` passes. No
+provider, account, external permission, migration, deployment, or experiment
+state changed.
+
 # 2026-12-03 — A391: refresh the architecture map at PR #84 head
 
 Re-measured the exact PR #84 source head `6753054b1ffe513473dd0a34a3c57e7a9f7882f5`.

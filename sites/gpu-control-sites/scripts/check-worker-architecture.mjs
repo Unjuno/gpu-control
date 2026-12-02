@@ -57,6 +57,19 @@ const duplicateUserInstallationListings = workerFiles.filter((file) => file !== 
   readFileSync(file, "utf8").includes("/user/installations/"));
 assert.deepEqual(duplicateUserInstallationListings, [],
   "GitHub user installation repository pagination and validation must stay in github_user_installation_access.js");
+const githubConnection = readFileSync(join(workerRoot, "github_app_connection.js"), "utf8");
+assert.doesNotMatch(githubConnection, /\bexport\s*\{[^}]+\}\s*from\s*["']\.\//,
+  "GitHub App connection orchestration must not re-export lower-level GitHub capabilities");
+assert.doesNotMatch(githubConnection, /\bexport\s*\{\s*(?:githubAppTokenStorageConfigured|readGithubOAuthIdentity|createGithubAppJwt|createGithubInstallationToken|listGithubInstallationRepositories|verifyGithubInstallation)\s*\}/,
+  "GitHub App connection orchestration must not expose lower-level capability aliases");
+const githubOAuthRoutes = readFileSync(join(workerRoot, "github_oauth_routes.js"), "utf8");
+assert.match(githubOAuthRoutes, /verifyGithubInstallation[\s\S]*from ["']\.\/github_app_installation_api\.js["']/,
+  "GitHub OAuth routes must use the installation API owner directly");
+assert.match(githubOAuthRoutes, /githubTokenStorageConfigured[\s\S]*from ["']\.\/github_user_token_vault\.js["']/,
+  "GitHub OAuth routes must use the token-vault configuration owner directly");
+const mcpOAuth = readFileSync(join(workerRoot, "mcp_oauth.js"), "utf8");
+assert.match(mcpOAuth, /readGithubOAuthIdentity[\s\S]*from ["']\.\/github_user_oauth\.js["']/,
+  "MCP OAuth must use the GitHub user OAuth identity owner directly");
 const githubRepositoryIdentity = join(workerRoot, "github_repository_identity.js");
 const githubRepositoryIdentityConsumers = new Map([
   ["training_source.js", /parseGithubRepositoryIdentity/],

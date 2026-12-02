@@ -28,15 +28,6 @@ import {
   openGithubUserToken,
   sealGithubUserToken,
 } from "./github_user_token_vault.js";
-export { githubAppTokenStorageConfigured };
-export { readGithubOAuthIdentity };
-export { createGithubAppJwt } from "./github_app_jwt.js";
-export {
-  createGithubInstallationToken,
-  listGithubInstallationRepositories,
-  verifyGithubInstallation,
-} from "./github_app_installation_api.js";
-
 const INSTALL_STATE_TTL_SECONDS = 600;
 export const MAX_GITHUB_INSTALLATIONS_PER_OWNER = 20;
 export const GITHUB_APP_SETUP_GUIDE_URL =
