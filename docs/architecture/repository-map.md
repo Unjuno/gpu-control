@@ -52,12 +52,13 @@ persistence (ADR 0111), paid-authorization envelope persistence (ADR 0114),
 provider-account lease persistence (ADR 0115), whose worker-facing lifecycle
 is composed only through `RunPodAccountLeaseCoordinator` (ADR 0215), and
 workload manifest/registry loading in `workload_config.py` (ADR 0116).
-At exact PR #84 source head `a8f0c716eecb5180a3accc1e4c096594fb4f4c9e`, all
+At exact PR #84 source head `19453a42eb1c1a19f6a0a80e583bbbb49df0cf79`, all
 three runtime graphs were remeasured: reusable Python core 55 modules/216
-edges, Gateway 77/229, and Sites Worker 106/396; all are acyclic. A405 keeps
-the Worker module count stable and adds four direct imports to give GPU
-admission its own policy owner. Current named hotspot counts are below. The
-Python and Gateway source graphs are unchanged from the preceding checkpoint.
+edges, Gateway 77/229, and Sites Worker 107/402; all are acyclic. A405 kept
+the Worker module count stable and added four direct imports to give GPU
+admission its own policy owner. A407 added one reachable GitHub source-access
+owner and six import edges. Current named hotspot counts are below. Python and
+Gateway source graphs remain unchanged from the preceding checkpoint.
 Request-body parsing has one
 `RequestBodyReader` owner (ADR 0119), and browser authentication and local
 OAuth HTTP routing have one owner (ADR 0120). Local owner login/session, local
@@ -290,7 +291,7 @@ Sites Worker.
 | Private ZeroGPU artifact reference | Parameter names, private repository ID, immutable Hub revision, run-scoped ZIP path, and digest shapes | `sites/gpu-control-sites/contracts/provider-artifact-reference.json`, `scripts/generate_provider_artifact_contract.mjs` | Generates Worker and Modal Python bindings plus the legacy Gateway workload schemas. Modal tests bind the separately pinned Space source to the same patterns; that self-contained remote boundary is verified, not silently rewritten. Generic Hugging Face `publish()` keeps its safe arbitrary-path contract. |
 | Sites owner identity syntax | Accepted syntax for the authenticated MCP subject used as the durable Sites owner key | `worker/owner_identity.js` | GitHub, RunPod adapter and training authorization flows consume `isValidOwnerId`; the architecture guard prevents local copies of the rule. This validates syntax only and does not authenticate the caller. |
 | Retired Colab policy and history compatibility | Recognition/rejection of retired Colab provider calls plus owner-scoped reads of historical run metadata and R2 artifacts | `worker/retired_provider_policy.js`, `worker/retired_colab_history.js`, `worker/retired_colab_artifacts.js`, `worker/run_artifacts.js`, historical D1 migrations | `retired_provider_policy.js` owns the provider/workload IDs, exact old tool names, and shared rejection predicates; architecture CI rejects duplicate runtime literals. Historical migration tables and artifact keys remain readable. `run_artifacts.js` exposes only the explicitly named `readVerifiedColabHistoryArtifactChunk` for the old R2 namespace; no Colab-only writer or generic-looking retired reader remains. See ADR 0154. |
-| Owner-selected source identity | Multiple all-or-selected read-only GitHub App installations per Sites owner, one immutable GitHub user subject/token vault per owner, live user/install repository union, exact-repository-scoped installation tokens | `worker/github_app_connection.js`, `worker/github_repository_access_policy.js`, `worker/github_app_installation_api.js`, `worker/github_user_installation_access.js`, `worker/github_user_oauth.js`, `worker/github_user_token_vault.js`, `worker/github_app_jwt.js`, `worker/github_tools.js`, `worker/training_source.js`, `drizzle/0035_github_owner_identity.sql`, `drizzle/0049_github_all_repository_installation.sql`, `drizzle/0050_github_multiple_installations.sql` | `github_app_connection.js` owns installation/owner lifecycle orchestration and combines the bounded union of live installation/user-access intersections; `github_repository_access_policy.js` owns page size and per-installation/per-owner repository ceilings; `github_app_installation_api.js` owns GitHub App installation verification and scoped token minting; `github_user_installation_access.js` owns bounded user-access pagination. `github_user_oauth.js` owns user OAuth client settings, authorization-code/refresh exchanges and authenticated identity reads; `github_user_token_vault.js` owns encryption-key access and owner/subject-bound ciphertext; `github_app_jwt.js` owns App identity settings, PEM parsing and RS256 signing. Callers import security capabilities from their direct owner; the connection module no longer re-exports them (ADR 0223). OAuth credentials belong to the single immutable numeric GitHub subject in `github_owner_identities`; installation records are separate and reject cross-owner installation reuse. `github_tools.js` owns Sites tool orchestration; `training_source.js` owns source registration and immutable commit resolution. Every listing rechecks current GitHub user access; each source token is read-only and restricted to one repository. Workload code never receives a GitHub token. The immutable subject is also the external MCP login link. See ADRs 0216–0223. |
+| Owner-selected source identity | Multiple all-or-selected read-only GitHub App installations per Sites owner, one immutable GitHub user subject/token vault per owner, live user/install repository union, exact-repository-scoped installation tokens | `worker/github_app_connection.js`, `worker/github_app_repository_access.js`, `worker/github_repository_access_policy.js`, `worker/github_app_installation_api.js`, `worker/github_user_installation_access.js`, `worker/github_user_oauth.js`, `worker/github_user_token_vault.js`, `worker/github_app_jwt.js`, `worker/github_tools.js`, `worker/training_source.js`, `drizzle/0035_github_owner_identity.sql`, `drizzle/0049_github_all_repository_installation.sql`, `drizzle/0050_github_multiple_installations.sql` | `github_app_connection.js` owns App setup, OAuth callback, installation records, and connect/disconnect/status lifecycle; `github_app_repository_access.js` owns stored user-token refresh, identity revalidation, the live installation/user access intersection, and exact-repository source tokens. `github_repository_access_policy.js` owns page size and per-installation/per-owner repository ceilings; `github_app_installation_api.js` owns installation verification and scoped token minting; `github_user_installation_access.js` owns bounded GitHub user-access pagination. `github_user_oauth.js` owns user OAuth exchanges and identity reads; `github_user_token_vault.js` owns owner/subject-bound ciphertext; `github_app_jwt.js` owns App identity validation and signing. Callers import capabilities from their direct owner; connection orchestration does not re-export them (ADR 0223). OAuth credentials belong to the single immutable numeric GitHub subject in `github_owner_identities`; installation records reject cross-owner reuse. `github_tools.js` owns Sites tool orchestration; `training_source.js` owns source registration and immutable commit resolution. Every listing rechecks current GitHub user access; each source token is read-only and restricted to one repository. Workload code never receives a GitHub token. The immutable subject is also the external MCP login link. See ADRs 0216–0217 and 0221–0230. |
 | GitHub repository identifier grammar | GitHub owner login, repository name, `owner/repository` identity, and exact repository metadata API path syntax | `worker/github_repository_identity.js` | GitHub-specific syntax and safe parsing have one leaf owner. Source registration, user access verification, OAuth API path fencing, App token minting, and installation response validation consume it; unrelated artifact IDs and Git-ref grammars remain separate. The architecture guard rejects duplicated syntax in Worker runtime modules. |
 | External MCP client authentication | DCR, consent, GitHub owner proof, PKCE, short-lived access/rotating refresh tokens, audience and scope checks | `worker/mcp_oauth.js`, `worker/mcp_oauth_routes.js`, `worker/github_oauth_routes.js`, `worker/mcp_request_auth.js`, `worker/index.js`, `worker/github_app_connection.js`, `drizzle/0036_mcp_oauth_clients.sql` | `mcp_oauth.js` owns OAuth state/token protocol; `mcp_oauth_routes.js` owns discovery, registration, consent, token and revocation HTTP contracts; `github_oauth_routes.js` owns GitHub setup/callback and selects the corresponding owner-proof flow from persisted state; `mcp_request_auth.js` resolves ChatGPT/OAuth request identity and produces bearer challenges; `index.js` composes route dispatch and passes a resolved owner principal to existing tools. Clients share the same D1 plans, provider policies, run ledger and artifacts; OAuth execute scope does not bypass plan authorization or provider admission. Source is not deployed until migration and external-client handshake are verified. |
 | Custom workload contract and inspection use case | Allowed task, entrypoint, Python version, GPU profiles, output paths, pinned lock and safe user-facing inspection response | `worker/training_contract.js`, `worker/training_inspection.js` | `readTrainingSourceContract` owns provider-neutral immutable manifest/lock verification; `readPublicTrainingContract` composes Modal readiness for compatibility. `.gpu-control/experiment.json` is required at the immutable commit; no repository Dockerfile or arbitrary shell command. |
@@ -416,16 +417,19 @@ These are investigation targets, not automatic deletion instructions.
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
 5. **Sites size and cohesion hotspots (line counts measured at PR #84 head
-   `a8f0c716`, 2026-12-03):** Sites `worker/index.js` (161) is the HTTP
+   `19453a42`, 2026-12-03):** Sites `worker/index.js` (161) is the HTTP
    composition root; `mcp_tool_dispatch.js` (29) routes tools, and the extracted
    `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
    Contract-heavy Worker modules include `mcp_tool_contract.js` (255),
    `delegated_experiment_lifecycle.js` (265), and `runpod_lifecycle.js` (374).
    GitHub App lifecycle orchestration is concentrated in
-   `github_app_connection.js` (370), with cryptographic/OAuth/API primitives
-   delegated to focused modules; investigate its cohesion before further
-   extraction. `github_repository_identity.js` (33) owns GitHub owner/name
-   syntax and remains a small leaf module.
+   `github_app_connection.js` (232) and `github_app_repository_access.js` (143)
+   own the split connection/source-access contracts, with cryptographic/OAuth/API primitives
+   delegated to focused modules. The connection lifecycle is now separate from
+   linked-user source authorization in `github_app_repository_access.js`;
+   continue evaluating their public interface without moving token policy into
+   MCP orchestration. `github_repository_identity.js` (33) owns GitHub
+   owner/name syntax and remains a small leaf module.
    The Modal GPU admission and budget owners are `modal_gpu_policy.js` (41)
    and `provider_budget_policy.js` (191); owner-training prepare/status/submit
    remain distinct modules at 82/272/221 lines. These sizes identify where to
@@ -437,7 +441,7 @@ These are investigation targets, not automatic deletion instructions.
    connections (85), capabilities/public status (230), and registration (39).
    These sizes are navigation evidence, not extraction thresholds.
 
-   **Python line counts measured at PR #84 head `a8f0c716`,
+   **Python line counts measured at PR #84 head `19453a42`,
    2026-12-03:** substantial modules include Gateway `service.py` (546),
    `provider_account_lease_store.py` (681), `experiment_api.py` (393),
    `config.py` (422), `worker.py` (285), and `store.py` (233); artifact

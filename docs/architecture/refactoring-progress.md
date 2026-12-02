@@ -43,6 +43,30 @@ without broadening access or changing token scope. ADR 0228 records the
 contract. The live MCP deployment still needs its configured release before
 ChatGPT clients receive the updated descriptions and capability value.
 
+# 2026-12-03 — A407: separate GitHub connection from repository source access
+
+At source commit `19453a42eb1c1a19f6a0a80e583bbbb49df0cf79`, moved linked-user
+token refresh and identity revalidation, all-or-selected repository
+authorization, bounded listing, and exact-repository token minting from
+`github_app_connection.js` to `github_app_repository_access.js`. Migrated
+MCP dispatch and GitHub tool callers plus integration-test imports. The
+connection module retains installation setup/callback, status, persistence
+reads and disconnect; the new access module depends on that installation view,
+but connection orchestration never depends upward on source authorization.
+The architecture check enforces this direction and requires the two direct
+source-access call sites to import the new owner.
+
+The connection module shrank from 370 to 232 lines; the cohesive source-access
+module is 143 lines. No authorization predicate, token scope, MCP contract,
+database schema, or live provider setting changed. Existing all-repository,
+selected-repository and identity-rotation integration tests run through the
+migrated module.
+
+Validation: Sites `npm test` passes 319 Worker tests and 16 architecture/script
+tests; `npm run validate`, `npm run build`, and `git diff --check` pass. The
+Worker graph is acyclic with 107 reachable modules and 402 static imports.
+No secrets, grants, migrations, deployments, or experiments changed.
+
 # 2026-12-03 — A406: refresh the architecture map at exact PR #84 head
 
 At pushed PR #84 source head `a8f0c716eecb5180a3accc1e4c096594fb4f4c9e`,

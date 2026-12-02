@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A407 — Separate GitHub App connection lifecycle from repository source access (complete, source):** move linked-user token refresh/identity checks, live repository authorization, bounded listing, and exact-repository token minting to `github_app_repository_access.js`; migrate MCP/tool callers and integration imports; enforce one-way module ownership. Preserve the existing all-or-selected access contract and exact read-token scope. See ADR 0230 and the 2026-12-03 progress entry.
+
 - **A406 — Refresh the exact-head architecture map after A405 (complete, evidence):** remeasure the Python, Gateway, and Sites Worker graphs and current cohesion hotspots at PR #84 head `a8f0c716`; correct stale “current head” and test-suite labels, and record A405's four added Worker import edges. See the 2026-12-03 progress entry.
 
 - **A405 — Separate GPU workload admission from monetary budget policy (complete, source):** give the environment kill switch plus D1 workspace gate one owner in `modal_gpu_policy.js`; remove admission reads from the provider-budget read model and its assessment; make capabilities and prepare/status/submit combine budget and admission independently; keep legacy output aliases for compatibility; and keep the D1 gate in the atomic reservation SQL. MCP guidance now treats `providers[].enabled` and `ready_to_prepare` as readiness signals. See ADR 0229 and the 2026-12-03 progress entry.
