@@ -1,3 +1,21 @@
+# 2026-12-03 — A411: split GitHub repository-access tests by contract
+
+Moved six repository-access acceptance cases out of the 643-line
+`github_app_connection.test.js` into
+`github_app_repository_access.integration.test.js`. The remaining connection
+suite now owns setup/OAuth, installation API, and lifecycle cases; the new
+suite owns exact-repository authorization, all-repository coverage, scoped
+tokens, token refresh, and multi-installation access. Extracted their shared
+test environment, migrated D1 fixture, fake response, and connection seeder
+into `worker/test-support/github_app_test_support.js`. The nested test-support
+module is outside the Worker graph root and is not packaged.
+
+All assertions were retained. The two focused suites pass 19 tests together;
+full Sites `npm test` passes 320 Worker tests and 16 architecture/script tests.
+`npm run validate`, `npm run build`, and `git diff --check` pass. The Worker
+runtime graph remains acyclic at 109 modules/413 static imports. No production
+code, schema, OAuth or repository authorization behavior changed.
+
 # 2026-12-03 — A410: centralize GitHub installation capacity reads
 
 At source commit `f9975b76`, moved the setup-time installation `COUNT(*)`

@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A411 — Split GitHub repository-access tests by contract (complete, test organization):** move source authorization, all-repository access, scoped-token, refresh, and multi-installation cases into a dedicated integration test; share only the fixtures they need. Preserve every assertion and ensure test support is excluded from the Worker runtime bundle. See ADR 0233 and the 2026-12-03 progress entry.
+
 - **A410 — Centralize GitHub installation capacity reads (complete, source):** move the setup-time installation count query into the installation store, prevent connection orchestration from querying that table for capacity, and test that an owner at the bound creates no setup intent. Keep the existing bound, error, and all-or-selected access contract. See ADR 0232 and the 2026-12-03 progress entry.
 
 - **A409 — Refresh exact PR and live GitHub readiness evidence (complete, evidence):** check all PR #84 Actions at its exact head and use the authenticated production MCP's read-only `github_connection_status` to establish current App readiness. Keep all-repository candidate support distinct from an installed/authorized production App. See the 2026-12-03 progress entry and `docs/STATUS.md`.
