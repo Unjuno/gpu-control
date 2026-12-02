@@ -11,7 +11,7 @@ import { readGithubOAuthIdentity } from "./github_user_oauth.js";
 import { listUserAccessibleInstallationRepositories } from "./github_user_installation_access.js";
 import { sealGithubUserToken } from "./github_user_token_vault.js";
 import { githubAppOAuthClientSettings } from "./github_app_configuration.js";
-import { getOwnedGithubInstallations, MAX_GITHUB_INSTALLATIONS_PER_OWNER } from "./github_app_installation_store.js";
+import { assertGithubInstallationCapacity, getOwnedGithubInstallations } from "./github_app_installation_store.js";
 const INSTALL_STATE_TTL_SECONDS = 600;
 export const GITHUB_APP_SETUP_GUIDE_URL =
   "https://github.com/Unjuno/gpu-control/blob/main/docs/CHATGPT_SETUP.md#connecting-owner-repositories-on-github";
@@ -32,9 +32,7 @@ export async function createGithubInstallationUrl(db, owner, appSlug, now = Math
   if (!isValidOwnerId(owner) || !validSlug(appSlug) || !Number.isSafeInteger(now)) {
     throw new Error("GITHUB_CONNECTION_INVALID");
   }
-  const count = await db.prepare(`SELECT COUNT(*) AS count FROM github_app_installations WHERE owner_id=?`)
-    .bind(owner).first();
-  if (count?.count >= MAX_GITHUB_INSTALLATIONS_PER_OWNER) throw new Error("GITHUB_INSTALLATION_LIMIT_REACHED");
+  await assertGithubInstallationCapacity(db, owner);
   const state = secureRandomHex(32);
   await db.prepare(`INSERT INTO github_installation_states
     (state_hash, owner_id, created_at, expires_at, consumed_at)

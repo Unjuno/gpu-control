@@ -81,6 +81,8 @@ assert.doesNotMatch(githubConnection,
 assert.doesNotMatch(githubConnection,
   /(?:export\s+)?function\s+(?:githubAppConfigured|githubAppOAuthConfigured|githubAppOAuthClientSettings|githubAppSlug|githubAppOwnerConnectionConfigured|exchangeGithubOAuthCode|getOwnedGithubInstallations)\b/,
   "GitHub App configuration and installation-record reads must stay in their domain owners");
+assert.doesNotMatch(githubConnection, /SELECT\s+COUNT\(\*\)\s+AS\s+count\s+FROM\s+github_app_installations/i,
+  "GitHub App installation capacity reads must stay in github_app_installation_store.js");
 assert.match(githubRepositoryAccess,
   /export\s+async\s+function\s+createOwnedRepositoryReadToken[\s\S]*?createGithubInstallationToken/,
   "GitHub repository source access must own exact-repository token minting");
@@ -96,8 +98,9 @@ assert.doesNotMatch(githubConnection, /from ["']\.\/github_app_repository_access
   "GitHub App connection lifecycle must not depend upward on repository source access");
 assert.match(githubAppConfiguration, /githubAppJwtConfigured[\s\S]*githubUserOAuthConfigured[\s\S]*githubTokenStorageConfigured/,
   "GitHub App readiness must compose the App, OAuth, and credential-storage owners in one configuration module");
-assert.match(githubInstallationStore, /MAX_GITHUB_INSTALLATIONS_PER_OWNER\s*=\s*20[\s\S]*getOwnedGithubInstallations/,
-  "GitHub installation owner bounds and persistence reads must share one module");
+assert.match(githubInstallationStore,
+  /MAX_GITHUB_INSTALLATIONS_PER_OWNER\s*=\s*20[\s\S]*assertGithubInstallationCapacity[\s\S]*getOwnedGithubInstallations/,
+  "GitHub installation capacity policy and persistence reads must share one module");
 for (const [name, symbol] of [
   ["mcp_tool_dispatch.js", "createOwnedRepositoryReadToken"],
   ["github_tools.js", "listOwnedGithubRepositories"],
@@ -115,6 +118,7 @@ for (const [name, symbol, owner] of [
   ["github_tools.js", "getOwnedGithubInstallations", "github_app_installation_store.js"],
   ["owner_training_capabilities.js", "getOwnedGithubInstallations", "github_app_installation_store.js"],
   ["github_app_connection.js", "getOwnedGithubInstallations", "github_app_installation_store.js"],
+  ["github_app_connection.js", "assertGithubInstallationCapacity", "github_app_installation_store.js"],
   ["github_app_repository_access.js", "getOwnedGithubInstallations", "github_app_installation_store.js"],
 ]) {
   const source = readFileSync(join(workerRoot, name), "utf8");

@@ -44,6 +44,24 @@ test("GitHub App consumers receive only validated public OAuth settings", () => 
   assert.equal(githubAppSlug({ ...env, GITHUB_APP_SLUG: "INVALID_SLUG" }), null);
 });
 
+test("installation capacity is enforced before creating another setup intent", async () => {
+  const db = database();
+  try {
+    for (let id = 1; id <= 20; id += 1) {
+      await db.prepare(`INSERT INTO github_app_installations
+        (owner_id, installation_id, account_login, repository_selection, connected_at,
+         user_authorized_repositories_json) VALUES (?, ?, ?, 'all', ?, '[]')`)
+        .bind("full-owner", String(id), `account-${id}`, id).run();
+    }
+    await assert.rejects(
+      createGithubInstallationUrl(db, "full-owner", env.GITHUB_APP_SLUG, 1_800_000_000),
+      { message: "GITHUB_INSTALLATION_LIMIT_REACHED" },
+    );
+    assert.equal((await db.prepare(`SELECT COUNT(*) AS count FROM github_installation_states
+      WHERE owner_id=?`).bind("full-owner").first()).count, 0);
+  } finally { db.close(); }
+});
+
 function database() {
   const migrated = createMigratedSitesDatabase();
   return { ...migrated, ...migrated.DB };
