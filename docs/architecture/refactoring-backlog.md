@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A405 — Separate GPU workload admission from monetary budget policy (complete, source):** give the environment kill switch plus D1 workspace gate one owner in `modal_gpu_policy.js`; remove admission reads from the provider-budget read model and its assessment; make capabilities and prepare/status/submit combine budget and admission independently; keep legacy output aliases for compatibility; and keep the D1 gate in the atomic reservation SQL. MCP guidance now treats `providers[].enabled` and `ready_to_prepare` as readiness signals. See ADR 0229 and the 2026-12-03 progress entry.
+
 - **A404 — Reconfirm the live Modal run-list discrepancy without provider calls (complete, evidence):** read owner-scoped `training_list` only; record that the four persisted Modal runs still project as `dispatching` with cleanup unknown, while keeping prior same-run observations distinct. No status polling, provider call, cleanup, or replacement submission. A326 remains open. See the 2026-12-03 progress entry.
 
 - **A403 — Refresh exact-head architecture graph and hotspot evidence (complete, evidence):** remeasure Python core, Gateway, and Sites Worker graphs plus named module/test line counts at PR #84 head `0d86c067`; retain analyzer scope and distinguish the Draft candidate from live deployment. See the 2026-12-03 progress entry.

@@ -25,7 +25,8 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
   const periodKey = utcMonthKey(now);
   const budgetReservation = modalReservation ? {
     runId, source: modalReservation.source, fingerprint, periodKey,
-    requestedMicrousd: modalReservation.requestedMicrousd, now, requireGpuAdmission: true,
+    requestedMicrousd: modalReservation.requestedMicrousd, now,
+    requireModalGpuWorkloadAdmission: true,
   } : null;
   const budgetInsert = budgetReservation ? prepareModalComputeBudgetReservation(db, budgetReservation) : null;
   const modalBudgetClaimGate = budgetReservation ? `

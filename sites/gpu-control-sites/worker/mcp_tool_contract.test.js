@@ -127,6 +127,12 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
   assert.match(byName.experiment_cancel.description, /does not prove the provider stopped/);
   assert.match(byName.experiment_capabilities.description, /next_actions is empty/);
   assert.match(byName.experiment_capabilities.description, /do not loop on github_connection_status or github_connection_start/);
+  assert.match(byName.experiment_capabilities.description,
+    /GPU workload admission is a separate gate at machine_state\.modal_gpu_workload_admission/);
+  assert.match(byName.experiment_capabilities.description,
+    /Use providers\[\]\.enabled and owner_selected_training\.ready_to_prepare as the route-level readiness signals/);
+  assert.match(byName.experiment_capabilities.description,
+    /legacy modal_gpu_admission_enabled field and owner_selected_training\.provider_budget_admission_enabled field echo only the workspace admission bit for compatibility/);
   assert.equal(trainingSubmit.annotations.destructiveHint, true);
   assert.match(trainingSubmit.description, /destructive MCP write action/);
   assert.match(trainingSubmit.description, /client may also show its own native write-approval UI/);

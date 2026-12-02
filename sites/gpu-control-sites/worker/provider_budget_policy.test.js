@@ -46,14 +46,21 @@ function database({ modalMonthly = 30_000_000, modalPerRun = 1_000_000,
 }
 
 test("capability budget terms come from the same provider-specific D1 policies used by reservation", async () => {
-  const result = await readProviderBudgetPolicy(database());
+  const db = database();
+  const prepare = db.prepare.bind(db);
+  db.prepare = (sql) => {
+    assert.doesNotMatch(sql, /modal_gpu_admission_policy/,
+      "budget projection must not read the independent GPU workload admission gate");
+    return prepare(sql);
+  };
+  const result = await readProviderBudgetPolicy(db);
   assert.equal(result.state, "ready");
   assert.deepEqual(result.provider_budgets, [
     { provider: "modal", policy_available: true, scope: "modal_compute_shared_across_routes",
       monthly_limit_usd: "30.00", per_run_limit_usd: "1.00", monthly_limit_microusd: 30_000_000,
       per_run_limit_microusd: 1_000_000, monthly_reserved_microusd: 0, monthly_reserved_usd: "0.00",
       monthly_remaining_microusd: 30_000_000, monthly_remaining_usd: "30.00",
-      routes: ["modal_cpu", "modal_gpu"], modal_gpu_admission_enabled: true },
+      routes: ["modal_cpu", "modal_gpu"] },
     { provider: "runpod_gpu", policy_available: true, scope: "provider_reservation",
       monthly_limit_usd: null, per_run_limit_usd: "1.00", monthly_limit_microusd: null,
       per_run_limit_microusd: 1_000_000 },
@@ -156,7 +163,7 @@ test("Modal capabilities expose reserved and remaining Sites budget without call
   assert.equal(modal.monthly_remaining_usd, "0.01");
 });
 
-test("Modal training budget assessment is shared across capability, prepare, and status gates", async () => {
+test("Modal training budget assessment owns ceilings and remaining reservations only", async () => {
   const policy = await readProviderBudgetPolicy(database({ modalReserved: 29_500_000 }));
   const common = { maxCostMicrousd: 600_000, monthlyLimitMicrousd: 10_000_000,
     monthlyMaximumMicrousd: 20_000_000 };
@@ -164,21 +171,14 @@ test("Modal training budget assessment is shared across capability, prepare, and
   assert.equal(capability.ready, true);
   assert.equal(capability.monthlyRemainingPositive, true);
   assert.equal(capability.remainingSatisfied, true);
-  assert.equal(assessModalTrainingBudget(policy, { ...common, requireGpuAdmission: true }).ready, true);
-  assert.equal(assessModalTrainingBudget(policy, { ...common, requireGpuAdmission: true,
+  assert.equal(assessModalTrainingBudget(policy, { ...common }).ready, true);
+  assert.equal(assessModalTrainingBudget(policy, { ...common,
     requireRemaining: true }).blocker, "TRAINING_BUDGET_EXCEEDS_MODAL_PROVIDER_POLICY",
   "status blocks when the full exact run ceiling no longer fits the remaining Sites reservation");
   assert.equal(assessModalTrainingBudget(policy, { ...common, monthlyLimitMicrousd: 20_000_001,
     monthlyMaximumMicrousd: 20_000_000 }).blocker, "TRAINING_BUDGET_EXCEEDS_MODAL_PROVIDER_POLICY");
   assert.equal(assessModalTrainingBudget(policy, { ...common, maxCostMicrousd: 1_000_001 }).blocker,
     "TRAINING_BUDGET_EXCEEDS_MODAL_PROVIDER_POLICY");
-  const admissionClosed = await readProviderBudgetPolicy({ prepare(sql) {
-    const statement = database().prepare(sql);
-    if (sql.includes("FROM modal_gpu_admission_policy")) return { ...statement, first: async () => ({ admission_enabled: 0 }) };
-    return statement;
-  } });
-  assert.equal(assessModalTrainingBudget(admissionClosed, { ...common, requireGpuAdmission: true }).blocker,
-    "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED");
 });
 
 test("Modal CPU, fixed GPU, and training share one atomic monthly reservation ledger", async (t) => {

@@ -7,8 +7,11 @@ import { ownerTrainingAdmissionEnabled, ownerTrainingExecutionConfig } from "./t
 import { trainingControlPlaneSha } from "./training_security_configuration.js";
 import { OWNER_TRAINING_MAX_COST_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
 import { assessModalTrainingBudget } from "./provider_budget_policy.js";
+import { readModalGpuWorkloadAdmission } from "./modal_gpu_policy.js";
 
-export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
+export async function getOwnerTrainingCapability(env, owner, budgetPolicy,
+  gpuWorkloadAdmission = null) {
+  gpuWorkloadAdmission ??= await readModalGpuWorkloadAdmission(env.DB, env);
   const runtimeConfig = ownerTrainingExecutionConfig(env);
   const modalBudgetAssessment = assessModalTrainingBudget(budgetPolicy, {
     maxCostMicrousd: runtimeConfig.max_cost_microusd,
@@ -47,7 +50,9 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
     site_control_plane_configured: siteControlPlaneConfigured,
     admission_enabled: admissionEnabled,
     provider_budget_policy_ready: providerBudgetPolicyReady,
-    provider_budget_admission_enabled: modalProviderBudget?.modal_gpu_admission_enabled === true,
+    gpu_workload_admission_available: gpuWorkloadAdmission.available,
+    gpu_workload_admission_enabled: gpuWorkloadAdmission.enabled,
+    provider_budget_admission_enabled: gpuWorkloadAdmission.workspace_enabled,
     budget_policy: !modalBudgetAssessment.policyAvailable ? {
       state: "unavailable", provider: "modal", scope: "modal_compute_shared_across_routes",
     } : {
@@ -89,7 +94,7 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
       siteProfileConfigured && siteControlPlaneConfigured && admissionEnabled &&
       capability.adapter_profile_configured && capability.adapter_control_plane_configured &&
       capability.adapter_admission_enabled && capability.adapter_profile_matches &&
-      providerBudgetPolicyReady && modalProviderBudget?.modal_gpu_admission_enabled === true && budgetAvailable;
+      providerBudgetPolicyReady && gpuWorkloadAdmission.enabled && budgetAvailable;
     capability.blocker = !githubConfigured ? "GITHUB_APP_NOT_CONFIGURED"
       : !githubConnected ? "GITHUB_CONNECTION_REQUIRED"
       : !adapterConfigured ? "PROVIDER_ADAPTER_NOT_CONFIGURED"
@@ -101,7 +106,8 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
       : !admissionEnabled || !capability.adapter_admission_enabled
         ? "OWNER_TRAINING_ADMISSION_DISABLED"
       : !providerBudgetPolicyReady ? "PROVIDER_BUDGET_POLICY_UNAVAILABLE"
-      : modalProviderBudget?.modal_gpu_admission_enabled !== true ? "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED"
+      : !gpuWorkloadAdmission.available ? "MODAL_GPU_WORKLOAD_ADMISSION_POLICY_UNAVAILABLE"
+      : !gpuWorkloadAdmission.enabled ? "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED"
       : !modalBudgetAssessment.monthlyRemainingPositive ? "PROVIDER_BUDGET_EXHAUSTED"
       : !budgetAvailable ? "OWNER_TRAINING_BUDGET_EXCEEDS_PROVIDER_POLICY"
       : !capability.adapter_profile_matches ? "OWNER_TRAINING_ADAPTER_PROFILE_MISMATCH" : null;
@@ -109,6 +115,7 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
     delete safeAdapterCapability.profile_fingerprint;
     delete safeAdapterCapability.provider_budget_policy_state;
     delete safeAdapterCapability.provider_budget_admission_enabled;
+    delete safeAdapterCapability.gpu_workload_admission_enabled;
     delete safeAdapterCapability.budget_policy;
     delete safeAdapterCapability.provider_budgets;
     const safeDelegated = { ...delegated };

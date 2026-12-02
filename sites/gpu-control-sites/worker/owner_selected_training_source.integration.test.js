@@ -180,7 +180,7 @@ test("owner-selected training uses the selected GitHub repository and immutable 
         approved_plan: customPlan.approved_plan,
       }, async () => { throw new Error("missing D1 budget policy must block before adapter preflight"); },
       () => true, async () => "single-repo-token");
-      assert.equal(missingBudgetPolicy.blocking_reason, "PROVIDER_BUDGET_POLICY_UNAVAILABLE");
+      assert.equal(missingBudgetPolicy.blocking_reason, "MODAL_GPU_WORKLOAD_ADMISSION_POLICY_UNAVAILABLE");
       assert.equal(db.prepare("SELECT dispatch_claimed_at FROM training_plans WHERE id=?")
         .get(customPlan.machine_state.run_id).dispatch_claimed_at, null);
       assert.equal(db.prepare("SELECT COUNT(*) AS count FROM training_authorizations WHERE plan_id=?")

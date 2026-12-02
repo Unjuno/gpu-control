@@ -43,6 +43,34 @@ without broadening access or changing token scope. ADR 0228 records the
 contract. The live MCP deployment still needs its configured release before
 ChatGPT clients receive the updated descriptions and capability value.
 
+# 2026-12-03 — A405: separate GPU workload admission from budget policy
+
+A read-only live `experiment_capabilities` response showed the Modal GPU route
+disabled while the Modal `provider_budgets` item reported
+`modal_gpu_admission_enabled=true`. These are independent facts: the latter is
+the D1 workspace admission bit; route readiness also depends on an environment
+kill switch and provider/profile configuration. The public shape was easy for
+an agent to misread as a runnable GPU route.
+
+Moved the environment and D1 gate projection to `modal_gpu_policy.js` and
+removed its read and readiness semantics from `provider_budget_policy.js`.
+Capabilities now names `machine_state.modal_gpu_workload_admission`, and
+owner-selected capability/prepare/status/submit flows combine the separate
+workload gate with monetary budget readiness. The atomic reservation SQL keeps
+its D1 admission predicate to prevent a read-to-reservation race. Existing
+`modal_gpu_admission_enabled` and
+`owner_selected_training.provider_budget_admission_enabled` fields remain as
+compatibility aliases for the D1 bit; tool guidance marks them as non-readiness
+signals and directs agents to `providers[].enabled` and
+`ready_to_prepare`.
+
+Verification: full Sites `npm test` passes (319 Worker tests and 16
+architecture/script tests); the Worker architecture check reports 106
+reachable acyclic modules; `npm run build` packages all 106; and
+`git diff --check` passes. No provider run, D1 mutation, production setting
+change, or deployment occurred. This is source-only; production capability
+behavior is unchanged until release.
+
 # 2026-12-03 — A403: refresh architecture measurements at the exact PR head
 
 At exact PR #84 head `0d86c0673c6c242a7c054a097f44e64b5e97453c`, reran the

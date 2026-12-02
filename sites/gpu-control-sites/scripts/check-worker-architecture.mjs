@@ -177,6 +177,20 @@ const platformIdentitySources = workerFiles.filter((file) =>
 assert.deepEqual(platformIdentitySources, [],
   "ChatGPT platform identity and owner allowlist may only be interpreted by mcp_request_auth.js");
 
+// Monetary ceilings/reservations and the Modal GPU workload kill switch have
+// different owners. Budget projection must not read or project admission state.
+const providerBudgetPolicy = readFileSync(join(workerRoot, "provider_budget_policy.js"), "utf8");
+const modalGpuPolicy = readFileSync(join(workerRoot, "modal_gpu_policy.js"), "utf8");
+const providerBudgetProjection = providerBudgetPolicy.slice(
+  providerBudgetPolicy.indexOf("export async function readProviderBudgetPolicy"),
+  providerBudgetPolicy.indexOf("export function assessModalTrainingBudget"));
+assert.doesNotMatch(providerBudgetProjection, /modal_gpu_admission_policy|modal_gpu_admission_enabled/,
+  "Provider budget projection must not read or expose Modal GPU workload admission");
+assert.doesNotMatch(providerBudgetPolicy, /modal_gpu_admission_enabled|requireGpuAdmission/,
+  "Modal GPU admission fields must use the distinct workload-admission contract");
+assert.match(modalGpuPolicy, /FROM modal_gpu_admission_policy/,
+  "Modal GPU workload admission state must be read by its policy owner");
+
 // The browser's exact-plan confirmation is one HTTP/security boundary. Keep
 // challenge issuance and consumption out of the transport composition root.
 const trainingAuthorizationBoundary = join(workerRoot, "training_authorization_routes.js");

@@ -176,7 +176,8 @@ export async function submitDelegatedExperiment(env, owner, args, services) {
       try {
         const reservation = prepareModalComputeBudgetReservation(env.DB, {
           runId: args.run_id, source: "modal_gpu_canary", fingerprint: args.plan_fingerprint,
-          periodKey, requestedMicrousd: 10000, now: attemptAt, requireGpuAdmission: true,
+          periodKey, requestedMicrousd: 10000, now: attemptAt,
+          requireModalGpuWorkloadAdmission: true,
         });
         batch = await env.DB.batch([
           reservation,

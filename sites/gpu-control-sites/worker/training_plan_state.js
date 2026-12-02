@@ -2,6 +2,7 @@ import { TRAINING_CANCELLABLE_STATES, TRAINING_CLEANUP_ORDER, TRAINING_OBSERVATI
   from "./provider_lifecycle_contract.js";
 import { getTrainingAuthorization, supportsMcpTrainingSubmit, trainingAuthorizationUrl } from "./training_authorization.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
+import { readModalGpuWorkloadAdmission } from "./modal_gpu_policy.js";
 import { ownerTrainingAdmissionEnabled } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { encodeHex } from "./hex.js";
@@ -34,18 +35,21 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const ownerSelected = plan.execution_kind === "owner_selected_python";
   const admission = ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
   const providerConfigured = isConfigured(env);
-  const budgetPolicy = state === "prepared" ? await readProviderBudgetPolicy(db) : null;
+  const [budgetPolicy, gpuWorkloadAdmission] = state === "prepared"
+    ? await Promise.all([readProviderBudgetPolicy(db), readModalGpuWorkloadAdmission(db, env)])
+    : [null, null];
   const monthlyLimit = ownerSelected ? plan.monthly_budget_microusd : mapConfig.monthly_microusd;
   const budgetAssessment = budgetPolicy ? assessModalTrainingBudget(budgetPolicy, {
     maxCostMicrousd: plan.max_cost_microusd, monthlyLimitMicrousd: monthlyLimit,
-    requireRemaining: true, requireGpuAdmission: true,
+    requireRemaining: true,
   }) : null;
   const modalPolicyReady = budgetAssessment?.policyAvailable === true;
-  const gpuAdmissionReady = budgetAssessment?.gpuAdmissionEnabled === true;
+  const gpuAdmissionReady = gpuWorkloadAdmission?.enabled === true;
   const budgetWithinPolicy = budgetAssessment?.limitsSatisfied === true;
   const submitAdmissionReady = admission && gpuAdmissionReady && budgetWithinPolicy;
   const readinessBlocker = state !== "prepared" ? null
     : !modalPolicyReady ? "PROVIDER_BUDGET_POLICY_UNAVAILABLE"
+    : !gpuWorkloadAdmission?.available ? "MODAL_GPU_WORKLOAD_ADMISSION_POLICY_UNAVAILABLE"
     : !gpuAdmissionReady ? "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED"
     : !budgetWithinPolicy ? "TRAINING_BUDGET_EXCEEDS_MODAL_PROVIDER_POLICY"
     : !admission ? (ownerSelected ? "OWNER_TRAINING_ADMISSION_DISABLED" : "MAP_TRAINING_ADMISSION_DISABLED")
@@ -63,6 +67,8 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       ? "保存済み計画は確認できましたが、owner-selected GPUの受付は停止中です。"
       : readinessBlocker === "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED"
       ? "Modal GPUの共通受付ポリシーが停止中です。"
+      : readinessBlocker === "MODAL_GPU_WORKLOAD_ADMISSION_POLICY_UNAVAILABLE"
+      ? "Modal GPU workload受付ポリシーを確認できません。"
       : readinessBlocker === "PROVIDER_BUDGET_POLICY_UNAVAILABLE"
       ? "Modal計算ルート共通の予算ポリシーを確認できません。"
       : readinessBlocker === "TRAINING_PROVIDER_ADAPTER_NOT_CONFIGURED"
