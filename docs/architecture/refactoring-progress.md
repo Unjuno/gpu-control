@@ -11614,3 +11614,28 @@ candidate branch, all 314 Worker tests and 16 architecture/script tests pass;
 the Worker graph remains acyclic at 105 runtime modules. `git diff --check`
 passes. This is source validation, not proof of configured GitHub access or a
 deployed Site.
+
+# 2026-12-03 — A388: separate live MCP evidence from candidate contracts
+
+Read the connected production `experiment_capabilities` and
+`github_connection_status` tools, and inspected the connected MCP tool catalog
+alongside exact PR #84 source. Production still reports the one configured
+Sites owner as authorized, but `github_connection_status` returns
+`GITHUB_APP_NOT_CONFIGURED` with `connected=false`; it does not include the
+`setup_guide_url` field now returned by the candidate. The live catalog also
+still exposes legacy Colab connection and capability tools even though live
+capabilities mark Colab disabled and PR #81 removes Colab from new execution.
+No Google API or compute action was called.
+
+Recorded the distinction in `docs/STATUS.md` and the task pool. This is a
+dated release-evidence refresh, not a source fix: GitHub App configuration,
+owner-selected runtime profile/admission, migration, and Site publication
+remain external gates. The stale live catalog must not be described as PR #81
+or #84 behavior. The exact PR #84 head remains `343fbbdeda4f4f5cd88fd0539a0c865e5a6fffa9`;
+its two exact-head workflow runs report success. The Codex Security diff-scan
+setup inspector accepted the same Git range, but scan launch returned a
+worktree error; therefore independent security review is still incomplete.
+
+Validation: full Sites `npm test` passes (314 Worker tests and 16
+architecture/script tests); the Worker graph is acyclic at 105 runtime
+modules; `git diff --check` passes. No production state changed.

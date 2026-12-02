@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A388 — Keep live MCP catalog and candidate tool contracts distinct (complete, evidence):** compare the connected production MCP catalog and read-only capability/connection responses against the exact PR #84 candidate. Record that production still exposes legacy Colab connection tools and returns the older GitHub setup response, while the candidate removes Colab from new execution and returns explicit all-repository setup guidance. Do not present candidate behavior as live; keep the production GitHub App and owner-selected execution blockers explicit. See the 2026-12-03 progress entry.
+
 - **A387 — Make All repositories usable without full-list enumeration (complete, source):** separate bounded repository discovery from authorization of a user-named repository. Verify the linked user's exact repo access and the connected installation's exact scope, preserve selected-installation repository IDs, and mint only a one-repository read token. All-mode OAuth completion must not fail because the account exceeds the listing cap. See ADR 0221 and the 2026-12-03 progress entry. Runtime release remains pending.
 
 - **A386 — Refresh live owner-source and provider capability evidence (complete, evidence):** read the deployed owner-scoped capability and GitHub connection status without preparing or submitting an experiment. Record current owner authorization separately from GitHub App readiness, and distinguish Modal GPU admission from the four fixed workload routes. See the 2026-12-03 progress entry.
