@@ -11501,5 +11501,8 @@ replay contract to assert the post-0050 schema on both normalized tables.
 
 Validation: 19 focused local tests pass, including the current-status,
 repository-state, agent-policy, and full migration-replay contracts;
-`git diff --check` passes. A fresh exact-head CI run remains pending. This fixes
+`git diff --check` passes. Exact-head CI passes on `f6fc70226ae06af6662919bf84c38c8e1231da2a`
+(Python 3.11/3.12/3.13, Sites Worker and D1, trusted reference container,
+Project bridge, provider/Gateway contracts, and PostgreSQL contracts). The
+image-publish workflow's actual publish-image job was skipped. This fixes
 test/documentation drift and does not change runtime or migration code.

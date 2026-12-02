@@ -52,7 +52,7 @@ acceptance.
 
 ## Active architecture cleanup
 
-- **A382 — Restore status and D1 contract checks after refactors (complete, source/docs):** make the status page follow ADR 0181 by linking to live PR state rather than copying mutable Draft/head/check snapshots; update the full migration replay test to assert that migration 0050 moves encrypted user tokens to `github_owner_identities` and leaves per-installation rows normalized. See the 2026-12-03 progress entry. Exact-head CI for the new commit remains the final verification.
+- **A382 — Restore status and D1 contract checks after refactors (complete, source/docs):** make the status page follow ADR 0181 by linking to live PR state rather than copying mutable Draft/head/check snapshots; update the full migration replay test to assert that migration 0050 moves encrypted user tokens to `github_owner_identities` and leaves per-installation rows normalized. Focused tests and exact-head CI pass on `f6fc7022`; see the 2026-12-03 progress entry.
 
 - **A381 — Align GitHub source authority policy with all-repository installations (complete, policy):** define access as the live intersection of connected App installation coverage and the linked user's GitHub access. State that All repositories covers current and future repositories without per-repository installation selection, while selected mode remains narrower and read tokens remain exact-repository/read-only. Update normative agent and repository policies and assert the contract. See ADR 0219 and the 2026-12-03 progress entry. Runtime behavior is unchanged; migration 0050 and the Site release remain pending.
 
