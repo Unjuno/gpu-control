@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A381 — Align GitHub source authority policy with all-repository installations (complete, policy):** define access as the live intersection of connected App installation coverage and the linked user's GitHub access. State that All repositories covers current and future repositories without per-repository installation selection, while selected mode remains narrower and read tokens remain exact-repository/read-only. Update normative agent and repository policies and assert the contract. See ADR 0219 and the 2026-12-03 progress entry. Runtime behavior is unchanged; migration 0050 and the Site release remain pending.
+
 - **A380 — Refresh current release and architecture evidence after GitHub ownership work (complete, evidence):** use the live PR API, exact-head Actions/status lookup, current local test output, and Worker graph to refresh `docs/STATUS.md` and `repository-map.md`. Keep historical provider evidence dated, distinguish the PR head from deployed source, and record missing hosted CI/security review rather than infer success. See the 2026-12-03 progress entry.
 
 - **A379 — Give GitHub repository listing bounds one policy owner (complete, source):** centralize page size and per-installation/per-owner repository ceilings used by GitHub App listing, linked-user access listing, and their union. Preserve bounded requests and fail-closed over-limit behavior while preventing the same numerical limit from drifting across modules. See ADR 0218 and the 2026-12-03 progress entry.

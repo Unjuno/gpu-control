@@ -11465,3 +11465,26 @@ The security diff-scan setup validator accepted the local target, but scan
 launch rejected the worktree before issuing a scan ID. No substitute scan or
 independent security conclusion was created. This evidence refresh does not
 apply migration 0050, deploy the Site, or change provider state.
+
+# 2026-12-03 — A381: align source authority policy with all-repository access
+
+The owner-selected execution policy still described source repositories as
+individually selected in a GitHub App installation, even though the current
+source supports an **All repositories** installation and computes the live
+intersection of installation coverage with the linked user's access. Reworded
+the agent policy and repository-state contract to use those two authorities
+explicitly. Added ADR 0219: an All repositories installation makes current and
+future repositories in that personal account or organization available without
+per-repository installation selection; selected installations remain narrower.
+The source token remains short-lived, read-only, and scoped to one repository.
+Source access still does not register or execute code or authorize provider
+spend.
+
+This is a policy/documentation alignment only. No runtime, credential,
+installation, D1, provider, admission, or deployment state changed. The source
+implementation is still PR #81 and migration 0050 remains unapplied, so this
+does not claim the behavior is live in ChatGPT.
+
+Validation: the repository-state contract and agent-policy tests pass;
+`git diff --check` passes. Full provider or deployment verification was not
+performed.

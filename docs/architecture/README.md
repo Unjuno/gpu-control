@@ -76,6 +76,10 @@ conversations a reliable front end for external compute.
   source reads remain repository-scoped.
 - [ADR 0218](decisions/0218-github-repository-access-bounds.md): GitHub
   repository pagination and aggregate limits have one policy owner.
+- [ADR 0219](decisions/0219-github-source-authority-is-installation-coverage.md):
+  all-repository installations expose current and future private sources
+  without per-repository installation selection; exact-source reads remain
+  read-only and do not authorize compute.
 - [ADR 0008](decisions/0008-runpod-owner-selected-execution.md): the RunPod
   fixed canary is not an owner-selected execution route; retry, isolation,
   billing, and durable results must be proven before adding one.
