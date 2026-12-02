@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A399 — Reconfirm live GitHub App readiness after all-repository source changes (complete, evidence):** call only the owner-scoped read-only connection-status tool and preserve the current live blocker separately from PR candidate support. See the 2026-12-03 progress entry.
+
 - **A398 — Refresh the architecture map after direct GPU policy binding (complete, evidence):** measure the exact PR #84 source head after A397, record graph and dispatch hotspot counts, and identify the direct policy-owner injection boundary. See the 2026-12-03 progress entry.
 
 - **A397 — Bind Modal GPU evidence at the Worker composition root (complete, source):** remove the unused forwarding exports through experiment and MCP dispatch, import the policy-owned reader directly from `index.js`, and use its owner name in the injected service contract. Keep the module boundary in the architecture guard. See ADR 0225 and the 2026-12-03 progress entry.

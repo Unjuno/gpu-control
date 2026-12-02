@@ -1,3 +1,14 @@
+# 2026-12-03 — A399: reconfirm the production GitHub App blocker
+
+Called only the owner-scoped, read-only production `github_connection_status`
+tool after updating the all-repository candidate. It again returns
+`status=blocked`, `GITHUB_APP_NOT_CONFIGURED`, `configured=false`, and
+`connected=false`. The live Site still cannot list private repositories or
+authorize an all-repository installation. The source candidate and its
+successful checks do not change that state. Updated `docs/STATUS.md`; no
+credentials, permissions, migration, deployment, provider setting, or
+experiment changed.
+
 # 2026-12-03 — A398: refresh the map after direct GPU policy binding
 
 Measured exact source head `5076888f`. The Sites Worker remains acyclic with
