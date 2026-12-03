@@ -3,11 +3,11 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
 
-import { readDelegatedPlan, persistProviderAdapterObservation, publicProviderAdapterResponse } from "./provider_adapter_run_store.js";
+import { readDelegatedPlan, persistProviderAdapterRunResponse, publicProviderAdapterResponse } from "./provider_adapter_run_store.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { PUBLIC_CLEANUP_STATES, PUBLIC_NONTERMINAL_STATES, PUBLIC_RUN_STATES, PUBLIC_TERMINAL_STATES,
   PROVIDER_CLEANUP_ORDER, PROVIDER_STATE_ORDER,
-  PROVIDER_NONTERMINAL_STATES, PROVIDER_TERMINAL_STATES,
+  PROVIDER_ADAPTER_RUN_STATES, PROVIDER_NONTERMINAL_STATES, PROVIDER_OBSERVATION_STATES, PROVIDER_TERMINAL_STATES,
   TRAINING_CLEANUP_ORDER, TRAINING_CLEANUP_STATES, TRAINING_OBSERVATION_ORDER, TRAINING_OBSERVATION_STATES,
   TRAINING_CANCELLABLE_STATES, TRAINING_RECONCILIATION_ORDER, TRAINING_RECONCILIATION_STATES,
   TRAINING_TERMINAL_STATES } from "./provider_lifecycle_contract.js";
@@ -39,7 +39,7 @@ test("provider observations are bounded, persisted owner-scoped, and handles are
   try {
     const response = { status: "pending", machine_state: { run_id: "1".repeat(32), state: "running",
       provider_handle: { provider: "kaggle", run_id: "1".repeat(32), job_id: "job-123" }, result: { step: 3 } } };
-    const persisted = await persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32), response);
+    const persisted = await persistProviderAdapterRunResponse({ DB: db }, "owner-a", "1".repeat(32), response);
     assert.deepEqual(persisted, response);
     const stored = await readDelegatedPlan({ DB: db }, "owner-a", "1".repeat(32));
     assert.equal(stored.provider_state, "running");
@@ -54,9 +54,9 @@ test("provider observations are bounded, persisted owner-scoped, and handles are
 test("malformed handles and oversized observations are rejected before persistence", async () => {
   const { db, close } = database();
   try {
-    await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
+    await assert.rejects(persistProviderAdapterRunResponse({ DB: db }, "owner-a", "1".repeat(32),
       { machine_state: { provider_handle: [] } }), { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" });
-    await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
+    await assert.rejects(persistProviderAdapterRunResponse({ DB: db }, "owner-a", "1".repeat(32),
       { machine_state: { result: { payload: "x".repeat(64 * 1024) } } }),
     { message: "GATEWAY_DELEGATION_RESPONSE_TOO_LARGE" });
     const stored = await readDelegatedPlan({ DB: db }, "owner-a", "1".repeat(32));
@@ -65,7 +65,7 @@ test("malformed handles and oversized observations are rejected before persisten
   } finally { close(); }
 });
 
-test("provider observation identity and lifecycle states are bound before persistence", async () => {
+test("provider adapter run response identity and lifecycle states are bound before persistence", async () => {
   const { db, close } = database();
   try {
     assert.deepEqual(PUBLIC_RUN_STATES, stateContract.public_run_states);
@@ -78,6 +78,8 @@ test("provider observation identity and lifecycle states are bound before persis
     assert.deepEqual(PUBLIC_CLEANUP_STATES, stateContract.public_cleanup_states);
     assert.deepEqual(PROVIDER_TERMINAL_STATES, stateContract.provider_terminal_states);
     assert.deepEqual(PROVIDER_NONTERMINAL_STATES, stateContract.provider_nonterminal_states);
+    assert.deepEqual(PROVIDER_OBSERVATION_STATES, stateContract.provider_observation_states);
+    assert.deepEqual(PROVIDER_ADAPTER_RUN_STATES, stateContract.provider_adapter_run_states);
     assert.deepEqual(PROVIDER_STATE_ORDER, stateContract.provider_state_order);
     assert.deepEqual(PROVIDER_CLEANUP_ORDER, stateContract.provider_cleanup_order);
     assert.deepEqual(TRAINING_TERMINAL_STATES, stateContract.training_terminal_states);
@@ -95,38 +97,45 @@ test("provider observation identity and lifecycle states are bound before persis
       TRAINING_RECONCILIATION_ORDER[states[index - 1]] <= TRAINING_RECONCILIATION_ORDER[state]));
     assert.deepEqual(TRAINING_TERMINAL_STATES.map((state) => TRAINING_RECONCILIATION_ORDER[state]),
       Array(TRAINING_TERMINAL_STATES.length).fill(TRAINING_RECONCILIATION_ORDER[TRAINING_RECONCILIATION_STATES.at(-1)]));
-    for (const state of PUBLIC_RUN_STATES) {
+    for (const state of PROVIDER_ADAPTER_RUN_STATES) {
       const isolated = database();
-      await persistProviderAdapterObservation({ DB: isolated.db }, "owner-a", "1".repeat(32),
+      await persistProviderAdapterRunResponse({ DB: isolated.db }, "owner-a", "1".repeat(32),
         { machine_state: { run_id: "1".repeat(32), state } });
       const stored = await readDelegatedPlan({ DB: isolated.db }, "owner-a", "1".repeat(32));
       assert.equal(stored.provider_state, state, state);
       isolated.close();
     }
+    for (const state of PUBLIC_RUN_STATES.filter((candidate) => !PROVIDER_ADAPTER_RUN_STATES.includes(candidate))) {
+      const isolated = database();
+      await assert.rejects(persistProviderAdapterRunResponse({ DB: isolated.db }, "owner-a", "1".repeat(32),
+        { machine_state: { run_id: "1".repeat(32), state } }),
+      { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" }, state);
+      isolated.close();
+    }
     for (const cleanupState of PUBLIC_CLEANUP_STATES) {
       const isolated = database();
-      await persistProviderAdapterObservation({ DB: isolated.db }, "owner-a", "1".repeat(32),
+      await persistProviderAdapterRunResponse({ DB: isolated.db }, "owner-a", "1".repeat(32),
         { machine_state: { run_id: "1".repeat(32), state: "running", cleanup_state: cleanupState } });
       isolated.close();
     }
-    await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
+    await assert.rejects(persistProviderAdapterRunResponse({ DB: db }, "owner-a", "1".repeat(32),
       { machine_state: { run_id: "2".repeat(32), state: "running" } }),
     { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" });
-    await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
+    await assert.rejects(persistProviderAdapterRunResponse({ DB: db }, "owner-a", "1".repeat(32),
       { machine_state: { run_id: "1".repeat(32), state: "running", cleanup_state: "provider_gone" } }),
     { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" });
-    await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
+    await assert.rejects(persistProviderAdapterRunResponse({ DB: db }, "owner-a", "1".repeat(32),
       { machine_state: { run_id: "1".repeat(32), state: "running", result: {
         run_id: "2".repeat(32), cleanup_state: "confirmed" } } }),
     { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" });
-    await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
+    await assert.rejects(persistProviderAdapterRunResponse({ DB: db }, "owner-a", "1".repeat(32),
       { machine_state: { run_id: "1".repeat(32), state: "running", result: {
         run_id: "1".repeat(32), cleanup_state: "provider_gone" } } }),
     { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" });
-    await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
+    await assert.rejects(persistProviderAdapterRunResponse({ DB: db }, "owner-a", "1".repeat(32),
       { machine_state: { run_id: "1".repeat(32), state: "provider_created" } }),
     { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" });
-    await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
+    await assert.rejects(persistProviderAdapterRunResponse({ DB: db }, "owner-a", "1".repeat(32),
       { machine_state: { run_id: "1".repeat(32), state: "claimed" } }),
     { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" });
   } finally { close(); }
@@ -136,14 +145,14 @@ test("stale and conflicting delegated observations cannot regress terminal state
   const { db, close } = database();
   const owner = "owner-a";
   const runId = "1".repeat(32);
-  const save = (state, cleanupState, extra = {}) => persistProviderAdapterObservation({ DB: db }, owner, runId,
+  const save = (state, cleanupState, extra = {}) => persistProviderAdapterRunResponse({ DB: db }, owner, runId,
     { status: "pending", machine_state: { run_id: runId, state,
       ...(cleanupState ? { cleanup_state: cleanupState } : {}), ...extra } });
   try {
     await save("running", "pending");
-    const staleQueue = await save("queued", "unknown");
-    assert.equal(staleQueue.machine_state.state, "running");
-    assert.equal(staleQueue.machine_state.cleanup_state, "pending");
+    const staleRunningObservation = await save("running", "unknown");
+    assert.equal(staleRunningObservation.machine_state.state, "running");
+    assert.equal(staleRunningObservation.machine_state.cleanup_state, "pending");
 
     await save("succeeded", "unknown", { result: { cleanup_state: "unknown", loss: 0.2 } });
     const advancedWithWeakerCleanup = await save("succeeded", "unknown");
@@ -182,7 +191,7 @@ test("stale and conflicting delegated observations cannot regress terminal state
 test("not-required cleanup is not replaced by contradictory confirmed evidence", async () => {
   const { db, close } = database();
   const runId = "1".repeat(32);
-  const save = (cleanupState) => persistProviderAdapterObservation({ DB: db }, "owner-a", runId,
+  const save = (cleanupState) => persistProviderAdapterRunResponse({ DB: db }, "owner-a", runId,
     { status: "ok", machine_state: { run_id: runId, state: "failed", cleanup_state: cleanupState,
       result: { cleanup_state: cleanupState } } });
   try {
@@ -196,7 +205,7 @@ test("not-required cleanup is not replaced by contradictory confirmed evidence",
 test("result enrichment remains bounded and cannot replace the last saved observation on overflow", async () => {
   const { db, close } = database();
   const runId = "1".repeat(32);
-  const save = (result) => persistProviderAdapterObservation({ DB: db }, "owner-a", runId,
+  const save = (result) => persistProviderAdapterRunResponse({ DB: db }, "owner-a", runId,
     { status: "ok", machine_state: { run_id: runId, state: "succeeded",
       cleanup_state: "confirmed", result } });
   try {
@@ -219,7 +228,7 @@ test("shared provider observation cases agree at the Worker persistence boundary
         if (example.cleanup_state !== null) machine.result = { cleanup_state: example.cleanup_state };
         if (example.result_run_id !== null) machine.result = { ...machine.result, run_id: example.result_run_id };
       }
-      await persistProviderAdapterObservation({ DB: db }, "owner-a", observationCases.expected_run_id,
+      await persistProviderAdapterRunResponse({ DB: db }, "owner-a", observationCases.expected_run_id,
         { machine_state: machine });
     } finally { close(); }
   }
@@ -232,7 +241,7 @@ test("shared provider observation cases agree at the Worker persistence boundary
         if (example.cleanup_state !== null) machine.result = { cleanup_state: example.cleanup_state };
         if (example.result_run_id !== null) machine.result = { ...machine.result, run_id: example.result_run_id };
       }
-      await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", observationCases.expected_run_id,
+      await assert.rejects(persistProviderAdapterRunResponse({ DB: db }, "owner-a", observationCases.expected_run_id,
         { machine_state: machine }), { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" }, example.name);
     } finally { close(); }
   }

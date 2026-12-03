@@ -1,7 +1,7 @@
 import { canonicalJson as canonical } from "./canonical_json.js";
 import { validGatewayApprovedPlan } from "./experiment_input_contract.js";
 import { callProviderAdapterTool, providerAdapterConfigured } from "./provider_adapter_client.js";
-import { readDelegatedPlan as delegatedPlan, persistProviderAdapterObservation,
+import { readDelegatedPlan as delegatedPlan, persistProviderAdapterRunResponse,
   publicProviderAdapterResponse } from "./provider_adapter_run_store.js";
 import { HUMAN_AUTHORIZATION_TTL_SECONDS } from "./human_authorization_policy.js";
 import { prepareModalComputeBudgetReservation, utcMonthKey } from "./provider_budget_policy.js";
@@ -259,7 +259,7 @@ export async function submitDelegatedExperiment(env, owner, args, services) {
   if (provider === "modal_gpu") {
     await activateModalGpuLease(env, { runId: args.run_id, fingerprint: args.plan_fingerprint, now });
   }
-  const persisted = await persistProviderAdapterObservation(env, owner, args.run_id, response);
+  const persisted = await persistProviderAdapterRunResponse(env, owner, args.run_id, response);
   return publicProviderAdapterResponse(persisted);
 }
 

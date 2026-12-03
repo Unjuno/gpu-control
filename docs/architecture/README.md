@@ -28,6 +28,8 @@ conversations a reliable front end for external compute.
   module.
 - [ADR 0243](decisions/0243-provider-observation-result-container.md): require
   provider observation results to be objects or null at both runtime boundaries.
+- [ADR 0244](decisions/0244-provider-adapter-run-state-vocabulary.md): validate
+  provider observations against their narrower lifecycle-state contract.
 - [ADR 0164](decisions/0164-preserve-provider-state-error-in-submit-journal.md):
   the asynchronous submit journal preserves the typed ZeroGPU state-unavailable
   code while keeping the run uncertain.

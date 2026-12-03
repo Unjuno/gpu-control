@@ -205,7 +205,7 @@ def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity(
     from provider_adapter_core import AdapterError
     from provider_runtime.provider_lifecycle_contract import (
         PUBLIC_CLEANUP_STATES, PUBLIC_NONTERMINAL_STATES, PUBLIC_RUN_STATES, PUBLIC_TERMINAL_STATES,
-        PROVIDER_NONTERMINAL_STATES, PROVIDER_OBSERVATION_STATES,
+        PROVIDER_ADAPTER_RUN_STATES, PROVIDER_NONTERMINAL_STATES, PROVIDER_OBSERVATION_STATES,
         PROVIDER_TERMINAL_STATES,
     )
 
@@ -216,6 +216,7 @@ def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity(
     assert set(PUBLIC_TERMINAL_STATES).isdisjoint(PUBLIC_NONTERMINAL_STATES)
     assert set(PUBLIC_TERMINAL_STATES) | set(PUBLIC_NONTERMINAL_STATES) == set(PUBLIC_RUN_STATES)
     assert list(PROVIDER_OBSERVATION_STATES) == contract["provider_observation_states"]
+    assert list(PROVIDER_ADAPTER_RUN_STATES) == contract["provider_adapter_run_states"]
     assert list(PROVIDER_TERMINAL_STATES) == contract["provider_terminal_states"]
     assert list(PROVIDER_NONTERMINAL_STATES) == contract["provider_nonterminal_states"]
     assert set(PROVIDER_OBSERVATION_STATES).issubset(contract["public_run_states"])

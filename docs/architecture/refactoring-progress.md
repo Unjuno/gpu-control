@@ -1,3 +1,23 @@
+# 2026-12-03 — A440: distinguish provider-adapter run states from projections
+
+The Sites persistence boundary used the broad public run-state list for
+provider-adapter responses. That was too permissive for plan/public projection
+states such as `prepared` and `expired`, but changing it directly to raw
+provider-observation states was too strict: submit and adapter-recovery
+responses legitimately use `queued` and `uncertain`. The correct interface is
+a separate generated adapter-run vocabulary: `queued`, `uncertain`, plus the
+provider-observation states. Sites now validates against that list through
+`persistProviderAdapterRunResponse`, retaining `PUBLIC_RUN_STATES` only for
+legacy public-state envelopes. The generator enforces the precise union, and
+Worker tests cover accepted adapter states, rejection of every public-only
+state, and successful submit/recovery flows. Updated the architecture map,
+added ADR 0244, and updated A10 evidence.
+
+Validation: Modal provider-adapter tests, Worker observation-persistence tests,
+the full Sites suite, generated contract freshness, and the Gateway
+provider-runtime CI-equivalent suite pass. No provider was called; public run
+state compatibility and persistence schema are unchanged.
+
 # 2026-12-03 — A439: reject invalid provider observation result containers
 
 The Modal adapter previously treated a scalar or array `observation.result` as
