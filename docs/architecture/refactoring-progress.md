@@ -1,3 +1,24 @@
+# 2026-12-03 — A446: map the release-critical PR stack and review boundary
+
+Rechecked the open PR stack before treating the all-repository source support
+as releasable. PR #84 (`176fb372`) is Draft and based on PR #81; #81 is Draft
+and based on #72; #72 is based on PR #80; PRs #80 through #75 form the refactor
+stack and #74 is its first PR against `main`. All reported checks pass for the
+current heads of #74–#81 and #84. PR #74 remains Draft with GitHub
+`reviewDecision=REVIEW_REQUIRED`; the remaining stack PRs checked here do not
+report a review decision. This is a real release-chain dependency, not a code
+or test failure. No PR was promoted, merged, or deployed.
+
+An independent read-only reviewer examined the exact A444 code range
+`00d6f159..fc4f8db5` and found no actionable security findings; its coverage
+did not include tests or external services. The dedicated Codex Security diff
+scan could not initialize because it rejected the isolated worktree as lacking
+a resolvable HEAD, even though Git confirms this is a non-bare worktree at
+`176fb372`. No scan was created and no security-scan pass is claimed.
+
+Validation: live GitHub PR metadata and exact-head checks for #74–#84 in the
+stack; local worktree/HEAD verification. No Site or provider mutation.
+
 # 2026-12-03 — A445: refresh the architecture graph after permission-policy ownership
 
 Measured PR #84 source `fc4f8db55848038523a61a4024fdacabe3961382` after A444.

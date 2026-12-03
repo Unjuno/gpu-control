@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A446 — Preserve the source-to-release dependency and review state (complete, evidence/docs):** re-read the current PR #74–#84 stack, verify which exact heads have green checks, and record the required review on the main-based PR #74 separately from code/test status. Keep PR #84 explicitly source-only until its base stack is integrated; record the independent A444 code review and the failed dedicated scan without claiming a scan pass. See the 2026-12-03 progress entry.
+
 - **A445 — Keep the architecture map tied to the permission-policy owner (complete, evidence/docs):** remeasure the Python core, Gateway and Worker graphs at A444's exact source commit, update the Worker edge count and GitHub configuration-module size, and preserve the source-versus-release boundary. See the 2026-12-03 progress entry.
 
 - **A444 — Give GitHub App repository permissions one configuration owner (complete, source):** centralize the exact read-only permission map and user-facing summary; reuse it for installation verification, source-token minting, connection responses, and MCP descriptions; guard against inline policy copies and setup-guide drift. See ADR 0245 and the 2026-12-03 progress entry.
