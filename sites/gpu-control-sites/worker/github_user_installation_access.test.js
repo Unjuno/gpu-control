@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getUserAccessibleRepository, listUserAccessibleInstallationRepositories } from "./github_user_installation_access.js";
+import { getUserAccessibleRepository, listUserAccessibleInstallationRepositories,
+  verifyUserAccessibleInstallation } from "./github_user_installation_access.js";
 
 const token = `ghu_${"a".repeat(20)}`;
 
@@ -73,4 +74,42 @@ test("GitHub user installation access rejects invalid identities before network 
     return response({ total_count: 0, repositories: [] });
   }), { message: "GITHUB_USER_INSTALLATION_ACCESS_INVALID" });
   assert.equal(called, false);
+});
+
+test("all-repository installation access uses one exact-installation probe", async () => {
+  let request;
+  await verifyUserAccessibleInstallation("98765", "Owner", token, async (url, init) => {
+    request = { url: String(url), init };
+    return response({ total_count: 42, repositories: [{ id: 12, full_name: "Owner/one",
+      owner: { login: "Owner" } }] });
+  });
+  assert.equal(request.url, "https://api.github.com/user/installations/98765/repositories?per_page=1");
+  assert.equal(request.init.headers.authorization, `Bearer ${token}`);
+});
+
+test("all-repository installation probe accepts an empty installation without pagination", async () => {
+  let calls = 0;
+  await verifyUserAccessibleInstallation("98765", "Owner", token, async () => {
+    calls += 1;
+    return response({ total_count: 0, repositories: [] });
+  });
+  assert.equal(calls, 1);
+});
+
+test("all-repository installation access fails closed for inaccessible or mismatched installations", async (t) => {
+  await t.test("inaccessible installation", async () => {
+    await assert.rejects(verifyUserAccessibleInstallation("98765", "Owner", token,
+      async () => response({ message: "Not Found" }, 404)),
+    { message: "GITHUB_USER_INSTALLATION_ACCESS_INVALID" });
+  });
+  for (const listing of [
+    { total_count: 2, repositories: [] },
+    { total_count: 1, repositories: [{ id: 12, full_name: "Other/one", owner: { login: "Other" } }] },
+    { total_count: 1, repositories: [{ id: 12, full_name: "Owner/one", owner: { login: "Other" } }] },
+  ]) {
+    await t.test(JSON.stringify(listing), async () => {
+      await assert.rejects(verifyUserAccessibleInstallation("98765", "Owner", token,
+        async () => response(listing)), { message: "GITHUB_USER_INSTALLATION_ACCESS_INVALID" });
+    });
+  }
 });

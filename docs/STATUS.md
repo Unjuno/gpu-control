@@ -1,6 +1,6 @@
 # Project status
 
-**Checked:** 2026-12-03 JST (2026-12-03 04:34 UTC). This page is a compact
+**Checked:** 2026-12-03 JST (current source validation after 04:50 UTC). This page is a compact
 source/release snapshot. GitHub is authoritative for mutable PR, review, and
 check state; hosted platform pages are authoritative for deployed state.
 Detailed historical notes are preserved in
@@ -9,7 +9,7 @@ Detailed historical notes are preserved in
 ## Current source candidate
 
 - **PR:** [#84 — support all-repository GitHub installs with scoped source reads](https://github.com/Unjuno/gpu-control/pull/84), based on [#81 — Colab retirement and four-provider lifecycle work](https://github.com/Unjuno/gpu-control/pull/81), with related work in [#72](https://github.com/Unjuno/gpu-control/pull/72). PR #74 is the first main-based stack entry. Follow GitHub for the live head, PR relationship, review, and checks.
-- **Product source:** PR #81 base source revision `888c1ab4245bfca15ebe3476eebcde99b7873228`; PR #84 adds all-repository source-access support, permission ownership, and subsequent lifecycle fixes. At 2026-12-03 04:34 UTC, all nine PR #84 head checks passed for head `ce79e8eb`. The candidate is source-only and has not been deployed.
+- **Product source:** PR #81 base source revision `888c1ab4245bfca15ebe3476eebcde99b7873228`; PR #84 adds all-repository source-access support, permission ownership, and subsequent lifecycle fixes. The current local candidate adds exact OAuth-user-to-installation verification for All-repositories installs; full Sites tests pass. Push, exact-head CI, and independent security re-review are pending. The candidate is source-only and has not been deployed.
 - **Activation:** the live owner-scoped capability response reports the owner-selected Modal GPU profile is unconfigured, GitHub App unconfigured, `ready_to_prepare=false`, and admission disabled; the fixed Modal GPU workload is also disabled. Modal's provider budget row reports $30 monthly / $1 per-run and zero reserved, while the nested owner-training budget projection says unavailable. Same-run status polls for the four existing Modal runs are recorded below. No run, provider resource, credential, budget, admission, or deployment was changed in this refresh.
 
 ## Component state

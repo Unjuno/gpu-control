@@ -56,6 +56,11 @@ export async function seedGithubAppTestConnection(db, owner = "site-owner", repo
     async (url) => {
       const path = new URL(url).pathname;
       if (path === "/user") return githubAppMockResponse({ id: 7654321, login: "Unjuno" });
+      if (path === `/user/installations/${installationId}/repositories`) return githubAppMockResponse({
+        total_count: repositories.length,
+        repositories: repositories.slice(0, 1).map((item) => ({ id: Number(item.id), full_name: item.repository,
+          owner: { login: item.repository.split("/", 1)[0] } })),
+      });
       if (path === `/app/installations/${installationId}`) return githubAppMockResponse({
         id: installationId,
         account: { login: accountLogin },

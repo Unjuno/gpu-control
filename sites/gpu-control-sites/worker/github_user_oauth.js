@@ -22,7 +22,7 @@ export function githubUserOAuthClientSettings(env) {
   return { clientId: env.GITHUB_APP_CLIENT_ID, callbackUrl: env.GITHUB_APP_OAUTH_CALLBACK_URL };
 }
 
-export async function githubApiWithUserToken(path, token, fetchImpl) {
+export async function githubApiWithUserToken(path, token, fetchImpl, { notFoundCode } = {}) {
   const allowedUserPath = typeof path === "string" && (path === "/user" || path.startsWith("/user/"));
   const allowedRepositoryPath = parseGithubRepositoryApiPath(path) !== null;
   if (!(allowedUserPath || allowedRepositoryPath) || (allowedUserPath && path.includes("..")) ||
@@ -38,6 +38,7 @@ export async function githubApiWithUserToken(path, token, fetchImpl) {
   } catch { throw new Error("GITHUB_USER_AUTHORIZATION_FAILED"); }
   if (response.status === 401 || response.status === 403) throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED");
   if (allowedRepositoryPath && response.status === 404) throw new Error("GITHUB_REPOSITORY_NOT_SELECTED");
+  if (response.status === 404 && typeof notFoundCode === "string") throw new Error(notFoundCode);
   return githubJson(response);
 }
 

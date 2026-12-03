@@ -12741,6 +12741,22 @@ REST reference describes `GET /user/installations` as listing app
 installations the OAuth user can access; no production GitHub request was
 made.
 
+### 2026-12-03 — A452 implementation: verify All-repository installation access
+
+Following the user's instruction to set up the integration and verify its
+operation, added a one-item `GET /user/installations/{id}/repositories?per_page=1`
+probe during All-repositories OAuth completion. A 404, malformed response, or
+sample repository owned by a different account fails closed before the owner
+identity or installation is persisted. Empty installations are supported, and
+the probe does not enumerate or persist the complete repository list. The
+existing per-source token remains scoped to one repository with Contents and
+Metadata read only. Updated the shared OAuth fixtures and added negative,
+empty, large-count, and owner-mismatch coverage. `npm test` passes all 330
+Worker tests and 19 script/architecture tests; Worker architecture remains
+acyclic across 109 runtime modules. Independent security re-review and exact
+head CI remain pending. No production secrets, GitHub App settings, Site
+runtime settings, or GPU/provider operations were changed.
+
 ### 2026-12-03 — A453: refresh runtime dependency measurements
 
 Measured PR #84 source `ea2e0a73e24b0af70f0ec6684e52d6f81ce61744` using the

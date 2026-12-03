@@ -8,7 +8,8 @@ import {
   verifyGithubInstallation,
 } from "./github_app_installation_api.js";
 import { readGithubOAuthIdentity } from "./github_user_oauth.js";
-import { listUserAccessibleInstallationRepositories } from "./github_user_installation_access.js";
+import { listUserAccessibleInstallationRepositories, verifyUserAccessibleInstallation }
+  from "./github_user_installation_access.js";
 import { sealGithubUserToken } from "./github_user_token_vault.js";
 import { GITHUB_APP_SETUP_GUIDE_URL, githubAppOAuthClientSettings } from "./github_app_configuration.js";
 import { assertGithubInstallationCapacity, disconnectGithubInstallation, getOwnedGithubInstallations,
@@ -87,12 +88,13 @@ export async function completeGithubInstallationOAuth(env, db, oauthState, token
   if (!isValidGithubInstallationId(intent.pending_installation_id)) throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
   const identity = await readGithubOAuthIdentity(tokens.access_token, fetchImpl);
   const installation = await verifyGithubInstallation(env, intent.pending_installation_id, { fetchImpl });
-  // All-repository installations do not need a repository snapshot. Resolve
-  // exact user access only when a source repository is selected. This avoids
-  // making connection success depend on the bounded discovery-list limit.
+  // Bind the OAuth identity only after it proves access to this exact App
+  // installation. All-repository installs use a one-item repository probe so
+  // connection does not enumerate or persist the full account repository set.
   const authorizedRepositories = installation.repository_selection === "selected"
     ? await listUserAccessibleInstallationRepositories(intent.pending_installation_id, tokens.access_token, fetchImpl)
-    : [];
+    : await verifyUserAccessibleInstallation(intent.pending_installation_id, installation.account.login,
+      tokens.access_token, fetchImpl).then(() => []);
   const owner = intent.owner_id;
   const accessToken = await sealGithubUserToken(env, owner, identity.id, "access", tokens.access_token);
   const refreshToken = await sealGithubUserToken(env, owner, identity.id, "refresh", tokens.refresh_token);

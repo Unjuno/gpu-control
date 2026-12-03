@@ -30,7 +30,11 @@ test("owner-selected training uses the selected GitHub repository and immutable 
       access_expires_in: 28_800, refresh_expires_in: 15_897_600,
     }, async (url) => String(url).endsWith("/user")
       ? new Response(JSON.stringify({ id: 567890, login: "sample-owner" }), { status: 200 })
-      : String(url).includes("/app/installations/")
+      : String(url).includes("/user/installations/98765/repositories")
+        ? new Response(JSON.stringify({ total_count: 1, repositories: [
+          { id: 123, full_name: "sample-owner/sample-model", owner: { login: "sample-owner" } },
+        ] }), { status: 200 })
+        : String(url).includes("/app/installations/")
         ? new Response(JSON.stringify({ id: "98765", account: { login: "sample-owner" },
           repository_selection: "all", permissions: { contents: "read", metadata: "read" } }), { status: 200 })
         : new Response(JSON.stringify({ total_count: 1, repositories: [

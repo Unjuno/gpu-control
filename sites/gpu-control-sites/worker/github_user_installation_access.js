@@ -24,6 +24,34 @@ export async function getUserAccessibleRepository(owner, repository, userToken, 
   return { id: String(result.id), repository: result.full_name.toLowerCase() };
 }
 
+/** Verify exact user access to an installation without enumerating its repository set. */
+export async function verifyUserAccessibleInstallation(installationId, accountLogin, userToken,
+  fetchImpl = fetch) {
+  if (!isValidGithubInstallationId(installationId) || !isValidGithubOwnerLogin(accountLogin) ||
+      typeof userToken !== "string" || userToken.length === 0) {
+    throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
+  }
+  const access = await githubApiWithUserToken(`/user/installations/${installationId}/repositories?per_page=1`,
+    userToken, fetchImpl, { notFoundCode: "GITHUB_USER_INSTALLATION_ACCESS_INVALID" });
+  if (!Number.isSafeInteger(access?.total_count) || access.total_count < 0 ||
+      !Array.isArray(access.repositories) || access.repositories.length > 1 ||
+      (access.total_count === 0 && access.repositories.length !== 0) ||
+      (access.total_count > 0 && access.repositories.length !== 1)) {
+    throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
+  }
+  if (access.total_count === 0) return;
+  const repository = access.repositories[0];
+  const repositoryOwner = typeof repository?.full_name === "string"
+    ? repository.full_name.split("/", 1)[0] : null;
+  if (!Number.isSafeInteger(repository?.id) || repository.id < 1 ||
+      !isValidGithubRepositoryFullName(repository?.full_name) ||
+      !isValidGithubOwnerLogin(repositoryOwner) || repositoryOwner.toLowerCase() !== accountLogin.toLowerCase() ||
+      typeof repository.owner?.login !== "string" ||
+      repository.owner.login.toLowerCase() !== accountLogin.toLowerCase()) {
+    throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
+  }
+}
+
 /** Read the complete, bounded repository set the authenticated GitHub user can access through an installation. */
 export async function listUserAccessibleInstallationRepositories(installationId, userToken, fetchImpl = fetch) {
   if (!isValidGithubInstallationId(installationId) || typeof userToken !== "string" || userToken.length === 0) {

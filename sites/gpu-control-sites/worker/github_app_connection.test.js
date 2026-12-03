@@ -82,6 +82,8 @@ test("installation capacity is rechecked atomically when overlapping setup flows
     const fetchFor = (id) => async (url) => {
       const path = new URL(url).pathname;
       if (path === "/user") return mockResponse({ id: 7654321, login: "Unjuno" });
+      if (path === `/user/installations/${id}/repositories`) return mockResponse({ total_count: 1,
+        repositories: [{ id: 123, full_name: `account-${id}/repo`, owner: { login: `account-${id}` } }] });
       assert.equal(path, `/app/installations/${id}`);
       return mockResponse({ id, account: { login: `account-${id}` }, repository_selection: "all",
         suspended_at: null, permissions: { contents: "read", metadata: "read" } });
@@ -146,6 +148,10 @@ test("install callback requires user access to the exact installation before bin
         assert.equal(init.headers.authorization, "Bearer ghu_aaaaaaaaaaaaaaaaaaaa");
       }
       if (String(url) === "https://api.github.com/user") return mockResponse({ id: 7654321, login: "Unjuno" });
+      if (String(url) === "https://api.github.com/user/installations/98765/repositories?per_page=1") {
+        return mockResponse({ total_count: 1, repositories: [{ id: 123, full_name: "Unjuno/repo",
+          owner: { login: "Unjuno" } }] });
+      }
       assert.equal(String(url), "https://api.github.com/app/installations/98765");
       return mockResponse({ id: "98765", account: { login: "Unjuno" }, repository_selection: "all",
         suspended_at: null, permissions: { contents: "read", metadata: "read" } });
@@ -168,6 +174,29 @@ test("install callback requires user access to the exact installation before bin
     assert.deepEqual(await githubConnectionStatus(db, "site-owner"), {
       connected: false, installation_count: 0, installations: [],
     });
+  } finally { db.close(); }
+});
+
+test("all-repository install callback does not bind identity without exact user installation access", async () => {
+  const db = database();
+  try {
+    const intent = await createGithubInstallationUrl(db, "site-owner", env.GITHUB_APP_SLUG, 1_800_000_000);
+    const state = new URL(intent.authorization_url).searchParams.get("state");
+    const installation = { id: "98765", account: { login: "Unjuno" }, repository_selection: "all",
+      suspended_at: null, permissions: { contents: "read", metadata: "read" } };
+    const authorization = await beginGithubInstallationOAuth(db, state, "98765", installation, env, 1_800_000_030);
+    const oauthState = new URL(authorization.authorization_url).searchParams.get("state");
+    await assert.rejects(completeGithubInstallationOAuth(env, db, oauthState, testTokens, async (url) => {
+      const path = new URL(url).pathname;
+      if (path === "/user") return mockResponse({ id: 7654321, login: "Unjuno" });
+      if (path === "/user/installations/98765/repositories") return mockResponse({ message: "Not Found" }, 404);
+      return mockResponse({ id: "98765", account: { login: "Unjuno" }, repository_selection: "all",
+        suspended_at: null, permissions: { contents: "read", metadata: "read" } });
+    }, 1_800_000_031), { message: "GITHUB_USER_INSTALLATION_ACCESS_INVALID" });
+    assert.equal((await db.prepare("SELECT COUNT(*) AS count FROM github_app_installations WHERE owner_id=?")
+      .bind("site-owner").first()).count, 0);
+    assert.equal((await db.prepare("SELECT COUNT(*) AS count FROM github_owner_identities WHERE owner_id=?")
+      .bind("site-owner").first()).count, 0);
   } finally { db.close(); }
 });
 
