@@ -18,8 +18,8 @@ This directory contains two separately owned pieces:
    compatibility tests. No current production deployment is established by
    these files. Do not deploy the Caddy/systemd/PostgreSQL templates as part of
    GPU Control Sites.
-2. **Provider-runtime compatibility imports:** several `gpu_gateway` modules
-   wrap the canonical implementation under
+2. **Shared provider runtime:** `gpu_gateway._provider_runtime` loads the
+   canonical implementation under
    `sites/gpu-control-sites/modal/provider_runtime/`. The current
    `gateway-ci.yml` exercises those provider-runtime modules and packaging
    contracts, selected in-process experiment API contracts, and a separate
@@ -32,9 +32,10 @@ separate Project Checks workflow is owned by `project_control/`; see
 summarized in [`COMMENT_BRIDGE.md`](COMMENT_BRIDGE.md).
 
 The provider-runtime package is the authoritative implementation for the
-Kaggle/Hugging Face adapter protocols. Keep the compatibility imports while
-tests or a real caller require them. The Gateway service code and its
-compatibility callers are tracked separately in
+Kaggle/Hugging Face adapter protocols. Gateway imports use only the canonical
+`gpu_gateway._provider_runtime` namespace; legacy module aliases were removed
+after all in-repository callers migrated and no published external import
+contract was found. The Gateway service is tracked separately in
 [`docs/architecture/refactoring-backlog.md`](../docs/architecture/refactoring-backlog.md).
 
 ## Local compatibility work

@@ -49,7 +49,7 @@ jobs:
           gateway/tests/test_kaggle_bridge.py
           gateway/tests/test_orbitune_kaggle_workload.py
           gateway/tests/test_orbitune_zero_gpu_space.py
-          gateway/tests/test_provider_runtime_compat.py
+          gateway/tests/test_provider_runtime_namespace.py
           gateway/tests/test_deploy_units.py
           gateway/tests/test_backup_generation.py
           gateway/tests/test_backup_artifact_archive.py

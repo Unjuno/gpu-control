@@ -9873,3 +9873,21 @@ Validation: 8 focused Gateway test modules pass, covering provider-runtime
 compatibility, Kaggle, Hugging Face, workload registry, and test-module CI
 ownership. The ADR-link contract and `git diff --check` pass. No provider, credential, budget, admission,
 deployment, or experiment was used.
+
+# 2026-12-04 — A300: remove uncalled Gateway provider import aliases
+
+After A299 moved all domain tests to the canonical namespace, searched the
+Gateway package, tests, workflows, manifests, and current architecture docs for
+callers of the five compatibility modules. None remained, and the Gateway
+package is documented as a local compatibility service rather than a published
+library. Deleted the five pass-through modules and their identity-only test.
+Kept `gpu_gateway._provider_runtime` and the existing packaging contract. Added
+`test_provider_runtime_namespace.py` to prevent retired aliases or imports
+through them from returning accidentally. Updated the current README, map,
+backlog, and decision record; ADR 0176 supersedes ADR 0175.
+
+Validation: 8 focused Gateway modules pass (provider runtime, Kaggle, Hugging
+Face, registry, workload, namespace guard, and test-module CI ownership); ADR
+link check passes. Gateway graph is acyclic at 56 modules / 169 edges; updated
+the repository-map snapshot and its graph-count test passes. No provider,
+credential, budget, admission, deployment, or experiment was used.

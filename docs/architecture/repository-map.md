@@ -10,10 +10,10 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-04):** measured at PR #82 A297 code head
-`f7e36a2b921aba769241c11a21dd560eed683469`, the reusable Python core graph
+**Runtime graph snapshot (2026-12-04):** measured at the A300 source candidate,
+the reusable Python core graph
 contains 54 implementation modules and 212 explicit runtime import edges; the
-Gateway graph contains 61 modules and 174 edges; the Modal adapter plus Sites-
+Gateway graph contains 56 modules and 169 edges; the Modal adapter plus Sites-
 owned provider-runtime graph contains 47 modules and 80 edges; and the Sites
 Worker graph contains 111 modules and 414 edges. All four graphs are acyclic
 under their respective static guards, and all 111 Worker modules are reachable
@@ -300,7 +300,7 @@ Sites Worker.
 | Sites control plane | JavaScript ES modules, Cloudflare Worker | D1/Drizzle forward-only SQL, R2; npm; Node test runner; registry generator |
 | Modal adapter and workloads | Python, Modal | Modal Dict/Volumes and provider APIs; pinned requirements; pytest; custom packaging checks |
 | Generic control library | Python 3.11+ | `pyproject.toml`, `uv.lock`, pytest; package exposes `gpu-control` CLI |
-| Gateway compatibility/service area | Python 3.11+, FastAPI/SQLAlchemy modules retained in source | `gateway/pyproject.toml`; Gateway CI tests selected provider-runtime compatibility imports, capacity-event and provider-account lease lifecycle contracts, local OAuth lifecycle/PKCE/limits and local-admission policy/plan/worker/result contracts and worker recovery/fencing/cleanup, in-process experiment API contracts, PostgreSQL runtime-role ACL/Store/read-only contracts, and PostgreSQL-backed migration/concurrency/OAuth suites. It does not deploy the legacy FastAPI service. |
+| Gateway compatibility/service area | Python 3.11+, FastAPI/SQLAlchemy modules retained in source | `gateway/pyproject.toml`; Gateway CI tests the shared canonical provider runtime, capacity-event and provider-account lease lifecycle contracts, local OAuth lifecycle/PKCE/limits and local-admission policy/plan/worker/result contracts and worker recovery/fencing/cleanup, in-process experiment API contracts, PostgreSQL runtime-role ACL/Store/read-only contracts, and PostgreSQL-backed migration/concurrency/OAuth suites. It does not deploy the legacy FastAPI service. |
 | Project bridge | Python/GitHub Actions | Separate workflow and Docker-based check |
 | External contracts | MCP JSON schemas, D1 schema, GitHub App API, Modal adapter HMAC envelope, provider APIs | MCP schemas/descriptions/annotations are canonical in `worker/mcp_tool_contract.js`; plan/lifecycle and cross-runtime provider semantics remain distributed across JavaScript, Python and docs. |
 
@@ -326,10 +326,11 @@ These are investigation targets, not automatic deletion instructions.
    evidence. These different coordination records are not duplicates, but
    route-by-route response-loss, terminal-state, cleanup, retention and
    journal-loss behavior still needs conformance review.
-4. **Provider implementation wrappers:** `gateway/gpu_gateway` has modules
-   such as Kaggle/HF backends that delegate to `modal/provider_runtime`; tests
-   and Docker packaging enforce those compatibility imports. Preserve only
-   wrappers with verified callers/contracts.
+4. **Shared provider runtime:** Gateway loads Kaggle/Hugging Face adapters from
+   `sites/gpu-control-sites/modal/provider_runtime/` through the private
+   `gpu_gateway._provider_runtime` namespace. Redundant top-level Gateway
+   import aliases were removed after in-repository callers migrated; the
+   namespace test prevents them from returning without an explicit contract.
 5. **Large files (measured at PR #82 A285 code head
    `6f881c2c49748023c16c9bf7d4009c3718422f4a`, 2026-12-04):**
    `worker/index.js` is 143 lines and `worker/mcp_tool_dispatch.js` is 33 lines;

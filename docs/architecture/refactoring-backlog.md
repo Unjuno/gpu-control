@@ -58,7 +58,9 @@ acceptance.
 
 ## Active architecture cleanup
 
-- **A299 — Keep Gateway provider compatibility imports out of internal tests (implemented in this candidate):** move Gateway tests to the canonical `gpu_gateway._provider_runtime` namespace so the five legacy module paths are no longer internal dependencies. Keep the compatibility modules and their dedicated identity test as the explicit boundary for consumers outside the checkout. See ADR 0175 and the progress log.
+- **A300 — Remove uncalled Gateway provider import aliases (implemented in this candidate):** after A299 migrated all repository callers, delete the five top-level Gateway alias modules and their self-referential compatibility test. Preserve the canonical provider-runtime loader and contract tests; no external published import contract or in-repository caller was found. See ADR 0176 and the progress log.
+
+- **A299 — Migrate Gateway provider domain tests to the canonical namespace (implemented in this candidate):** move tests to `gpu_gateway._provider_runtime` before evaluating whether the five historical aliases have real callers. See ADR 0175 and the progress log.
 
 - **A298 — Keep the repository-map graph snapshot synchronized (implemented in this candidate):** refresh stale module/edge counts across the reusable core, Gateway, Modal adapter/runtime, and Sites Worker, then assert the documented counts match the existing static graph builders in CI. Move the Modal graph builder to shared architecture support so its cycle guard and snapshot use one parser. See ADR 0174 and the progress log.
 
@@ -1735,7 +1737,7 @@ acceptance.
   facts do not prove that nobody outside this repository uses the legacy
   package or deployment files.
 - **Decision:** do not treat Gateway as a production deployment. Keep its two
-  remaining concerns separate: provider-runtime compatibility imports and
+  remaining concerns separate: shared provider-runtime packaging and
   legacy Gateway service code. The Sites transport is named
   `provider_adapter_client.js` because it calls the authenticated Modal provider
   adapter. Historical D1 table names and `GATEWAY_DELEGATION_*` error codes are
@@ -1970,18 +1972,20 @@ this retired integration plan must not be resumed.
   `huggingface_artifacts`, `kaggle_bridge`, and `orbitune_workload`) alias those
   exact module objects through `_sites_provider_runtime.py`. The Gateway
   registry, worker, free-provider inventory, and domain tests import the
-  canonical namespace. One dedicated compatibility test retains the five
-  import paths as a contract for external callers not observable from this
-  checkout. Docker images
+  canonical namespace. A299 migrated domain tests; A300 removed the five
+  top-level aliases after the complete repository search found no remaining
+  callers or published import contract. Docker images
   package the shared runtime. Root `src/gpu_control` remains a
   separate reusable control library rather than a second implementation of
   these provider adapters. It has no reverse imports from Gateway or the Sites
   provider runtime; Gateway consumes its capability, selection, pricing, and
   execution contracts.
-- **A299:** migrated all in-repository test imports to the canonical provider
-  runtime namespace. The five old module paths now have no Gateway production
-  or domain-test callers; one dedicated compatibility contract test verifies
-  they still resolve to the same canonical module for external consumers.
+- **A299:** migrated all in-repository domain test imports to the canonical
+  provider-runtime namespace, making the remaining aliases independently
+  auditable before removal.
+- **A300:** deleted the uncalled aliases and their self-referential identity
+  test. `test_provider_runtime_namespace` prevents the aliases or imports
+  through them from returning without an explicit contract.
 - **Work:** build an import/call graph. Keep one provider implementation for
   Kaggle/HF semantics; retain only compatibility facades with real callers.
   Retire a facade only alongside its Gateway caller or after those callers use
