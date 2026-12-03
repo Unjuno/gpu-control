@@ -7,10 +7,13 @@ Moved the four pure archive tests to `test_backup_artifact_archive.py`, added
 both offline backup modules to the Gateway contract job, and added the
 PostgreSQL-backed test to the PostgreSQL job. All 19 original test function
 bodies are preserved. Focused local Gateway tests pass (25 passed, 1 skipped
-because no local PostgreSQL URL was configured); exact-head CI evidence will
-be recorded after push. An independent read-only review found no issue; the
-workflow YAML parses and selects all three contracts. No live database,
-provider, credential, budget, admission, deployment, or experiment was used.
+because no local PostgreSQL URL was configured). Exact-head checks passed at
+`2d5b3483ece31d596eed79771b305465720d9d35`: CI `47177888603`, Sites
+provider/Gateway contracts `47177888523`, and Project bridge tests
+`47177889145`. The PostgreSQL backup-integrity test ran in the PostgreSQL
+contract job. An independent read-only review found no issue; the workflow
+YAML parses and selects all three contracts. No live database, provider,
+credential, budget, admission, deployment, or experiment was used.
 
 # 2026-12-04 — A278: separate RunPod architecture test ownership
 
