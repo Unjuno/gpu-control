@@ -17,7 +17,9 @@ pytest` passes 788 tests, 1 skipped, and 5 subtests. Pinned Modal 1.6.4 / pytest
 9.0.2 custom-training backend and lifecycle tests pass 24/24. Worker build,
 artifact validation, and `git diff --check` pass. ADR 0170 records the
 canonical field and legacy-read boundary. No provider, credential, budget,
-admission, deployment, or experiment was used.
+admission, deployment, or experiment was used. Source `d8a14cc316262c62cceb2da1bcd119dd58648b32`
+passed exact-head CI `47200583244`, provider/Gateway contracts `47200583779`,
+and Project bridge tests `47200583409`.
 
 # 2026-12-04 — A293: guard architecture decision references
 
