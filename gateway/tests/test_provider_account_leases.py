@@ -8,6 +8,7 @@ from sqlalchemy import select
 from gpu_gateway.migrations import (
     SCHEMA_VERSION, migration_status, provider_account_leases,
 )
+from gpu_gateway.provider_account_challenge import canonical_provider_account_challenge
 from gpu_gateway.store import Store
 
 
@@ -18,9 +19,9 @@ def test_provider_lease_has_no_standalone_release_path():
 
 
 def test_provider_challenge_digest_preserves_canonical_json_bytes():
-    assert Store._provider_challenge_digest({
+    assert canonical_provider_account_challenge({
         "template_id": "gpu-template", "name": "run-fixed",
-    }) == "07515a0e1e890d421bc82f266ff361854339a1b00ef68d7e27dd1c4f22980063"
+    })[1] == "07515a0e1e890d421bc82f266ff361854339a1b00ef68d7e27dd1c4f22980063"
 
 
 def test_provider_account_lease_excludes_a_second_run_until_confirmed_release(tmp_path):

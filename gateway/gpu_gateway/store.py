@@ -14,6 +14,7 @@ from sqlalchemy.pool import NullPool
 from gpu_control.canonical_json import canonical_json
 
 from .migrations import migrate, paid_authorizations, provider_account_leases
+from .provider_account_challenge import canonical_provider_account_challenge
 from .provider_observation_store import ProviderObservationStore
 from gpu_control.hex import (
     LOWERCASE_HEX_32_64_FRAGMENT,
@@ -359,47 +360,6 @@ class Store:
                 not isinstance(plan_fingerprint, str) or re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, plan_fingerprint) is None):
             raise ValueError("provider account lease identity is invalid")
 
-    @staticmethod
-    def _provider_challenge_digest(request_challenge: dict) -> str | None:
-        binding = Store._canonical_provider_challenge(request_challenge)
-        return binding[1] if binding is not None else None
-
-    @staticmethod
-    def _canonical_provider_challenge(request_challenge: dict):
-        if not isinstance(request_challenge, dict) or not request_challenge:
-            return None
-        import json
-        try:
-            encoded = canonical_json(request_challenge)
-            encoded_bytes = encoded.encode("utf-8")
-            if len(encoded_bytes) > 16_384:
-                return None
-
-            def contains_secret_key(value, depth=0):
-                # Provider challenges are untrusted adapter output. Bound traversal
-                # independently of JSON encoding to avoid recursion exhaustion.
-                if depth > 64:
-                    return True
-                if isinstance(value, dict):
-                    return any(
-                        re.search(r"(secret|credential|password|api.?key|access.?token|bearer|token|completion.?key|signing.?key|private.?key)", str(key), re.I)
-                        or contains_secret_key(item, depth + 1)
-                        for key, item in value.items()
-                    )
-                # json.dumps accepts tuples and serializes them as arrays too.
-                # Scan the same container shapes before persisting the normalized JSON.
-                if isinstance(value, (list, tuple)):
-                    return any(contains_secret_key(item, depth + 1) for item in value)
-                return False
-
-            if contains_secret_key(request_challenge):
-                return None
-            normalized = json.loads(encoded)
-        except (TypeError, ValueError, RecursionError):
-            return None
-        digest = hashlib.sha256(encoded_bytes).hexdigest()
-        return normalized, digest
-
     def reserve_provider_account_lease(self, *, provider: str, account_scope: str, run_id: str,
                                        owner: str, plan_fingerprint: str,
                                        core_plan_fingerprint: str, authorization_id: str, now: int):
@@ -469,7 +429,7 @@ class Store:
                 type(now) is not int or now < 0 or not isinstance(lease_token, str) or
                 re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, lease_token) is None):
             return False
-        challenge_binding = self._canonical_provider_challenge(request_challenge)
+        challenge_binding = canonical_provider_account_challenge(request_challenge)
         if challenge_binding is None:
             return False
         request_challenge, challenge_digest = challenge_binding
@@ -508,7 +468,7 @@ class Store:
                 re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_lease_token) is None or
                 type(attempt) is not int or attempt < 1 or type(now) is not int or now < 0):
             return None
-        challenge_binding = self._canonical_provider_challenge(request_challenge)
+        challenge_binding = canonical_provider_account_challenge(request_challenge)
         if challenge_binding is None:
             return None
         request_challenge, challenge_digest = challenge_binding
@@ -653,7 +613,7 @@ class Store:
             ).with_for_update()).mappings().first()
             if current is None or current["submission_intent"] != intent or lease_row is None:
                 return None
-            challenge_binding = self._canonical_provider_challenge(lease_row["request_challenge"])
+            challenge_binding = canonical_provider_account_challenge(lease_row["request_challenge"])
             if (challenge_binding is None or lease_row["request_challenge_sha256"] != challenge_digest or
                     challenge_binding[1] != challenge_digest or
                     lease_row["provider"] != provider or lease_row["run_id"] != run_id or
@@ -742,7 +702,7 @@ class Store:
             if lease_row is None or run_row is None:
                 return False
             intent = run_row["submission_intent"]
-            challenge_binding = self._canonical_provider_challenge(lease_row["request_challenge"])
+            challenge_binding = canonical_provider_account_challenge(lease_row["request_challenge"])
             if (not isinstance(intent, dict) or intent.get("provider") != provider or
                     intent.get("account_scope") != account_scope or
                     intent.get("run_id") != run_id or intent.get("owner") != owner or
@@ -863,7 +823,7 @@ class Store:
                 if lease_row is None or run_row is None:
                     raise _AbortProviderCleanupFinish()
                 intent = run_row["submission_intent"]
-                challenge_binding = self._canonical_provider_challenge(lease_row["request_challenge"])
+                challenge_binding = canonical_provider_account_challenge(lease_row["request_challenge"])
                 if (not isinstance(intent, dict) or intent.get("provider") != provider or
                         intent.get("account_scope") != account_scope or
                         intent.get("run_id") != run_id or intent.get("owner") != owner or
@@ -970,7 +930,7 @@ class Store:
                 if lease_row is None or run_row is None:
                     raise _AbortPreSubmissionFinish()
                 intent = run_row["submission_intent"]
-                challenge_binding = self._canonical_provider_challenge(lease_row["request_challenge"])
+                challenge_binding = canonical_provider_account_challenge(lease_row["request_challenge"])
                 if (not isinstance(intent, dict) or intent.get("provider") != provider or
                         intent.get("account_scope") != account_scope or
                         intent.get("run_id") != run_id or intent.get("owner") != owner or

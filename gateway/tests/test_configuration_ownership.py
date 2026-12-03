@@ -123,6 +123,20 @@ def test_provider_observation_persistence_has_one_repository_owner():
     assert "provider_observations" in store_path.read_text(encoding="utf-8")
 
 
+def test_provider_challenge_validation_has_one_domain_owner():
+    store_path = GATEWAY_ROOT / "store.py"
+    challenge_path = GATEWAY_ROOT / "provider_account_challenge.py"
+    store_tree = ast.parse(store_path.read_text(encoding="utf-8"))
+    challenge_tree = ast.parse(challenge_path.read_text(encoding="utf-8"))
+    store = next(node for node in store_tree.body
+                 if isinstance(node, ast.ClassDef) and node.name == "Store")
+    assert not {node.name for node in store.body if isinstance(node, ast.FunctionDef)} & {
+        "_canonical_provider_challenge", "_provider_challenge_digest",
+    }
+    assert [node.name for node in challenge_tree.body
+            if isinstance(node, ast.FunctionDef)] == ["canonical_provider_account_challenge"]
+
+
 def test_local_cpu_policy_path_is_owned_by_admission():
     observed = []
     for path in GATEWAY_ROOT.rglob("*.py"):

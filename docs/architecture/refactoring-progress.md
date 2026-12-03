@@ -1,3 +1,21 @@
+# 2026-12-03 — A253: give provider account challenge validation one owner
+
+Moved bounded provider-challenge canonicalization, secret-like key rejection,
+normalized JSON creation, and digest calculation from the generic Gateway
+`Store` into `provider_account_challenge.py`. All lease persistence and
+recovery-validation call sites use the same helper. Removed Store's unused
+test-only digest wrapper and migrated tests to the domain owner. The 16 KiB
+limit, depth 64 rejection, secret-key pattern, tuple/list scan, and SHA-256 of
+the established canonical UTF-8 bytes are retained. ADR 0132 records the
+boundary.
+
+Validation: focused lease, intent, recovery, cleanup, and ownership-guard tests
+pass; Security Review found no issues. The Gateway graph is acyclic at 49
+modules / 133 edges. The full Gateway suite passes. Core and Worker graphs
+remain acyclic at 53 modules / 207 edges and 109 reachable Worker modules.
+No provider operation, credentials, budgets, admission, migration, or
+deployment changed. Exact-head remote CI is pending.
+
 # 2026-12-03 — A252: remove the unused lease-only release path
 
 Repository search found no production caller for
