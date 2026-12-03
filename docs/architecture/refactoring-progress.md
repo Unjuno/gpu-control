@@ -50,7 +50,6 @@ actionable findings. Exact-head CI, provider/Gateway contracts, and
 Project bridge checks all pass for source `f2b38b3034086067d7e7dbd434ba75f9cdb65e08`
 (runs `47203222838`, `47203223067`, and `47203222941`). No provider,
 credential, budget, admission, deployment, or experiment was used.
-
 # 2026-12-04 — A295: guard the owner-training cleanup field boundary
 
 Added a root architecture test that scans production Worker and Modal code and
@@ -9972,5 +9971,7 @@ update to the measured Modal graph in `repository-map.md` (48 modules / 80
 edges); full-suite rerun, all 19 Project Checks runner tests, and focused rerun
 pass. Independent review confirmed all eight moved test bodies are unchanged,
 the CI entry and graph count are correct, and found no issues; normalized the
-new test file's top-level spacing. Exact-head CI remains pending. No provider,
-credential, budget, admission, deployment, or experiment was used.
+new test file's top-level spacing. No provider, credential, budget, admission,
+deployment, or experiment was used. Source commit
+`bb3c961f90f3e409138a9a0b49a7a70ef1f0fc94` passed CI `47215935026`, Project
+bridge `47215935065`, and GPU Control provider/Gateway contracts `47215935073`.
