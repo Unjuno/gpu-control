@@ -17,7 +17,9 @@ Validation: all Gateway tests pass with the CI `PYTHONPATH`; PostgreSQL-backed
 service cases are skipped locally when their service URL is absent. The root
 import-boundary and Gateway architecture guards pass. Core graph remains
 acyclic at 53 modules / 207 edges; Gateway graph is acyclic at 55 modules /
-148 edges. Exact-head CI is pending after commit and push.
+148 edges. Exact-head commit `03865c66aae270ee1a43703e351680390f2e1ca4`
+passed all three workflows: CI `47141170933`, Gateway contracts
+`47141171118`, and Project bridge `47141171026`.
 
 # 2026-12-04 — A257: give signed authorization text one owner
 
