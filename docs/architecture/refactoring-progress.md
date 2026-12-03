@@ -12753,3 +12753,13 @@ release policy in the same lifecycle path. Compared with the immediately
 preceding `fc4f8db5` map snapshot (109/414), only the latter edge is new.
 Updated the current architecture map; historical snapshots remain in this
 progress ledger.
+
+### 2026-12-03 — A454: refresh live GitHub App connection status
+
+At 04:50 UTC, the deployed owner-scoped `github_connection_status` tool still
+returns `GITHUB_APP_NOT_CONFIGURED`, `configured=false`, and `connected=false`.
+This confirms that the PR #84 All-repositories implementation remains
+source-only and that GitHub-side installation cannot yet be completed through
+GPU Control. No repository listing, setup flow, provider capability, Site
+environment, credential, or experiment tool was called. Updated the compact
+status row with this fresh observation.
