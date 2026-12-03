@@ -20,6 +20,7 @@ PROVIDER_RUNTIME_MODULES = {
     "git_commit.py",
     "kaggle_backend.py",
     "kaggle_bridge.py",
+    "kaggle_quota.py",
     "orbitune_workload.py",
     "provider_lifecycle_contract.py",
     "settings.py",
@@ -196,6 +197,30 @@ def test_configuration_owner_guard_accepts_only_declared_kaggle_token_readers() 
 def test_modal_runtime_import_graph_is_acyclic() -> None:
     graph = _modal_import_graph(ADAPTER.parent)
     _assert_acyclic(graph)
+
+
+def test_kaggle_quota_parser_has_one_provider_contract_owner() -> None:
+    runtime = ADAPTER.with_name("provider_runtime")
+    gateway_inventory = (ADAPTER.parents[3] / "gateway" / "gpu_gateway" / "free_provider_inventory.py")
+    owned_helpers = {"_duration_seconds", "_displayed_remaining_seconds", "remaining_gpu_seconds"}
+    definitions = []
+    for path in [*runtime.glob("*.py"), gateway_inventory]:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        definitions.extend(
+            ("kaggle_quota.py" if path.name == "kaggle_quota.py" else str(path), node.name)
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in owned_helpers
+        )
+    assert set(definitions) == {("kaggle_quota.py", name) for name in owned_helpers}
+
+    inventory_tree = ast.parse(gateway_inventory.read_text(encoding="utf-8"))
+    imports = {
+        node.module: {alias.name for alias in node.names}
+        for node in ast.walk(inventory_tree)
+        if isinstance(node, ast.ImportFrom)
+    }
+    assert imports.get("gpu_gateway._provider_runtime.kaggle_quota") == {"remaining_gpu_seconds"}
+    assert "gpu_gateway._provider_runtime.kaggle_backend" not in imports
 
 
 def test_static_adapter_http_errors_match_the_shared_code_status_contract() -> None:
