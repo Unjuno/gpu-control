@@ -58,7 +58,13 @@ acceptance.
 
 ## Active architecture cleanup
 
-- **A237 — Reconcile the architecture map with the selected provider scope:**
+- **A238 — Restore a compact, current release snapshot (completed):** `docs/STATUS.md`
+  still contains a long historical log and topology from before PR #84. Refresh
+  the current GitHub candidate stack and the live GitHub App readiness, archive
+  the existing file without editing its contents, and keep batch evidence in
+  the progress ledger. Follow ADR 0034 and 0116.
+
+- **A237 — Reconcile the architecture map with the selected provider scope (completed):**
   the map's product-flow diagram still presented Colab as an active route and
   its graph measurements stopped at A225. Update it to the selected four
   services and the measured A236 source, while explicitly labeling Colab code

@@ -1,3 +1,26 @@
+# 2026-12-03 — A238: refresh and compact the release snapshot
+
+Reduced `docs/STATUS.md` to the current source/release snapshot, with a dated
+GitHub PR topology, exact-head workflow outcomes, the four-provider target, and
+the current read-only Sites response `GITHUB_APP_NOT_CONFIGURED`. Documented
+PR #84's separate All repositories proposal: Contents/Metadata read-only,
+short-lived exact-repository source tokens, an unapplied forward migration, and
+the remaining Site/App installation steps. Moved the previous 1,537-line
+status document byte-for-byte to
+`docs/STATUS-history-through-2026-12-01.md`; architecture batch detail
+remains in this progress ledger, consistent with ADR 0034.
+
+Validation: PR states, bases and heads were refreshed through GitHub MCP for
+#72, #74–#84; the main ref was fetched with `git ls-remote`. Exact-head workflow
+runs were queried for #72, #81, #82, and #84. All applicable CI, provider/
+Gateway, and Project bridge runs succeeded; #81's image publish job was
+skipped. The live owner-bound Site connection status was read and returned
+`GITHUB_APP_NOT_CONFIGURED`. The archived file matches the prior committed
+blob byte-for-byte; internal links and `git diff --check` pass. This is a
+documentation-only snapshot: no merge, deployment, migration, repository
+grant, provider action, or credential operation occurred. See ADR 0034 and
+ADR 0116.
+
 # 2026-12-03 — A237: reconcile the provider target and architecture map
 
 Refreshed `repository-map.md` from the measured A236 PR #82 source and corrected
