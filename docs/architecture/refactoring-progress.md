@@ -1,3 +1,25 @@
+# 2026-12-04 — A265: keep canonical experiment listing off the legacy list read path
+
+Committed as `cf2c9fa3a9f7cf5cae7ece4be333ad9f477dec30` on Draft PR #82.
+The canonical filtered/cursor-paged `experiment_list` had called
+`ExperimentService.list()` only to read the worker heartbeat, causing a second
+query and revalidation of up to 50 unrelated runs. It now reads the heartbeat
+with the owner-scoped page query using the same connection. The response field,
+pagination, and separate legacy list behavior are unchanged. Added a runtime
+contract that fails if canonical listing calls the legacy method, plus ADR
+0143 and an updated ownership map/backlog.
+
+Validation: Gateway suite 624 passed, 26 skipped; root Gateway architecture
+and import-graph checks 15 passed; Gateway compileall and `git diff --check`
+passed. Exact-head GitHub checks passed: CI `47153729002`, Sites provider
+runtime offline tests `47153728806`, and Project bridge `47153728852`. Codex
+Security setup validated the exact diff snapshot, but starting the independent
+scan failed with `Review changes requires a non-bare Git worktree with a
+resolvable HEAD`; independent review is not complete, and no no-findings claim
+is made. Manual boundary review confirmed owner filtering and error behavior
+remain unchanged. No provider, credential, budget, admission, deployment,
+migration, or experiment operation occurred.
+
 # 2026-12-04 — A264: give Gateway Ed25519 private-key parsing one owner
 
 Committed as `9942c750f524c5e60428e79eddbd2b53cd534c41` on Draft PR #82.

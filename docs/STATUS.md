@@ -22,7 +22,7 @@ are not one combined candidate:
 | --- | --- | --- | --- |
 | [#72](https://github.com/Unjuno/gpu-control/pull/72) | `eac60eaa6bfbf0088a5a9392ece840a17afa8810` | stack-07 (`6eb9cb69`) | Open; provider lifecycle and cleanup reconciliation |
 | [#81](https://github.com/Unjuno/gpu-control/pull/81) | `551684712d070b98588108aded47c9c75f083cca` | #72 (`eac60eaa`) | Draft; retire Colab execution and reconcile four-provider lifecycle |
-| [#82](https://github.com/Unjuno/gpu-control/pull/82) | `9942c750f524c5e60428e79eddbd2b53cd534c41` | stack-07 (`6eb9cb69`) | Draft; architecture and ownership refactoring, parallel to #72/#81; exact-head checks pass |
+| [#82](https://github.com/Unjuno/gpu-control/pull/82) | `cf2c9fa3a9f7cf5cae7ece4be333ad9f477dec30` | stack-07 (`6eb9cb69`) | Draft; architecture and ownership refactoring, parallel to #72/#81; exact-head checks pass |
 | [#83](https://github.com/Unjuno/gpu-control/pull/83) | `a7bc548cb4347cc1459ca211895519b9144b8fad` | #81 (`55168471`) | Draft; harden MCP authentication principal selection |
 | [#84](https://github.com/Unjuno/gpu-control/pull/84) | `566ad87ee3681c86ba34a46e8128fa6e8b799aa8` | #81 (`55168471`) | Draft; All repositories GitHub App installations, parallel stack on #81 |
 
@@ -31,9 +31,9 @@ workflow runs succeeded for #72, #82, and #84. PR #83's normal CI and Project
 bridge checks pass. PR #81 has the normal CI, provider/Gateway, and Project
 bridge checks passing; its RunPod image workflow's build job succeeded and
 the `publish-image` job was skipped. For PR #82, exact-head checks for
-`9942c750f524c5e60428e79eddbd2b53cd534c41` are CI run `47151987944`, Sites
-provider runtime offline tests `47151987947`, and Project bridge tests
-`47151988175`. These results validate only their recorded source heads, not a
+`cf2c9fa3a9f7cf5cae7ece4be333ad9f477dec30` are CI run `47153729002`, Sites
+provider runtime offline tests `47153728806`, and Project bridge tests
+`47153728852`. These results validate only their recorded source heads, not a
 merge or deployment.
 
 ## GitHub source access
