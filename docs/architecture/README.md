@@ -40,6 +40,8 @@ conversations a reliable front end for external compute.
   retaining their own bounds and domain errors.
 - [ADR 0122](decisions/0122-gateway-admission-selection-digest-owner.md): CPU
   admission and GPU selection share the core SHA-256 digest implementation.
+- [ADR 0123](decisions/0123-dynamic-oauth-client-id-digest-owner.md): dynamic
+  OAuth client IDs use the core digest while preserving their stable identifier.
 - [ADR 0120](decisions/0120-reconcile-provider-target-and-source-map.md): keep
   the selected four-provider product target distinct from legacy Colab source
   and separately stacked GitHub all-repository changes.

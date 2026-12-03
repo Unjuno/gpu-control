@@ -35,6 +35,9 @@ _GATEWAY_DOMAIN_DIGEST_FUNCTIONS = {
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "provider_selection.py": (
         "plan_for_selected_gpu", "current_bound_candidate",
     ),
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "local_oauth.py": (
+        "register_client",
+    ),
 }
 _GATEWAY_CANONICAL_BYTES_FUNCTIONS = {
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "candidate_receipts.py": "_canonical",
@@ -202,7 +205,7 @@ def test_gateway_fingerprints_use_the_shared_core_digest():
     assert duplicates == [], "Gateway plan digests must use the core authority:\n" + "\n".join(duplicates)
 
 
-def test_gateway_admission_and_selection_digests_use_the_shared_core_digest():
+def test_gateway_domain_digests_use_the_shared_core_digest():
     duplicates = []
     for path, function_names in _GATEWAY_DOMAIN_DIGEST_FUNCTIONS.items():
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))

@@ -81,6 +81,7 @@ def test_local_oauth_bootstrap_login_dcr_pkce_refresh_and_mcp(tmp_path):
     })
     assert registered.status_code == 201
     client_id = registered.json()["client_id"]
+    assert client_id == "mcp_6f13998ced6a5075692539237081387a4a32657a85bfb026"
 
     verifier = secrets.token_urlsafe(48)
     params = {

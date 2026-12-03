@@ -1,3 +1,19 @@
+# 2026-12-03 — A243: give dynamic OAuth client IDs the shared digest owner
+
+Replaced the duplicate sorted compact JSON and SHA-256 encoding in
+`LocalOAuth.register_client` with `gpu_control.canonical_json.sha256_digest`.
+The stable `mcp_` prefix and 48-character digest truncation remain unchanged.
+Added a literal expected client ID to the end-to-end OAuth registration test
+and extended the AST architecture contract. ADR 0123 documents the ownership
+and compatibility boundary.
+
+Validation: OAuth registration, client limits/refresh and canonical digest
+suites pass together (19 tests). The only warning is an existing Starlette
+`BlockingPortal` deprecation. `git diff --check` passes. Security Review found
+no actionable issues. Exact-head CI is pending for this candidate. No OAuth
+grant, redirect, PKCE, persistence, provider, credential, budget, admission,
+deployment, or experiment behavior changed.
+
 # 2026-12-03 — A242: use the core digest for Gateway admission and selection
 
 Replaced local canonical JSON plus SHA-256 implementations in CPU admission
