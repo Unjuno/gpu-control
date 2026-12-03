@@ -227,7 +227,8 @@ def test_kaggle_quota_parser_has_one_provider_contract_owner() -> None:
 def test_huggingface_artifact_parameters_have_one_runtime_validator() -> None:
     runtime = ADAPTER.with_name("provider_runtime")
     callers = (ADAPTER.with_name("provider_adapter_core.py"),
-               runtime / "huggingface_space_backend.py")
+               runtime / "huggingface_space_backend.py",
+               runtime / "huggingface_artifacts.py")
     pattern_constants = {
         "PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN",
         "PROVIDER_ARTIFACT_REVISION_PATTERN",
@@ -241,6 +242,8 @@ def test_huggingface_artifact_parameters_have_one_runtime_validator() -> None:
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
         }
         assert "is_provider_artifact_parameters" in calls
+        if path.name == "huggingface_artifacts.py":
+            assert "is_allowlisted_artifact_repository" in calls
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module and node.module.endswith("artifact_contract"):
                 assert not pattern_constants.intersection(alias.name for alias in node.names)

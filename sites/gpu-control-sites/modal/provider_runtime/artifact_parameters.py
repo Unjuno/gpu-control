@@ -18,6 +18,18 @@ _PATH = re.compile(PROVIDER_ARTIFACT_PATH_PATTERN)
 _SHA256 = re.compile(PROVIDER_ARTIFACT_SHA256_PATTERN)
 
 
+def is_allowlisted_artifact_repository(
+    repository: object,
+    *,
+    allowed_repositories: Collection[str],
+) -> bool:
+    return (
+        isinstance(repository, str)
+        and _REPOSITORY_ID.fullmatch(repository) is not None
+        and repository in allowed_repositories
+    )
+
+
 def is_provider_artifact_parameters(
     parameters: object,
     *,
@@ -35,9 +47,8 @@ def is_provider_artifact_parameters(
     path = parameters["artifact_path"]
     checksum = parameters["artifact_sha256"]
     return (
-        isinstance(repository, str)
-        and _REPOSITORY_ID.fullmatch(repository) is not None
-        and repository in allowed_repositories
+        is_allowlisted_artifact_repository(
+            repository, allowed_repositories=allowed_repositories)
         and isinstance(revision, str)
         and _REVISION.fullmatch(revision) is not None
         and isinstance(path, str)

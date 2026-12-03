@@ -13,7 +13,10 @@ from provider_runtime.provider_lifecycle_contract import (
     PUBLIC_CLEANUP_STATES,
 )
 from provider_runtime.huggingface_artifacts import HuggingFaceArtifactStore
-from provider_runtime.artifact_parameters import is_provider_artifact_parameters
+from provider_runtime.artifact_parameters import (
+    is_allowlisted_artifact_repository,
+    is_provider_artifact_parameters,
+)
 from provider_runtime.git_commit import is_git_commit_sha
 from provider_runtime.orbitune_workload import (
     ORBITUNE_REPOSITORY, ORBITUNE_SOURCE_SHA, _pin_source_identity,
@@ -175,6 +178,10 @@ def test_shared_huggingface_artifact_parameter_contract_is_exact_and_allowlisted
         "artifact_sha256": "c" * 64,
     }
     allowed = ("Unjuno/private-artifacts",)
+    assert is_allowlisted_artifact_repository(
+        "Unjuno/private-artifacts", allowed_repositories=allowed)
+    assert not is_allowlisted_artifact_repository(
+        "attacker/repo", allowed_repositories=allowed)
     assert is_provider_artifact_parameters(parameters, allowed_repositories=allowed)
     assert not is_provider_artifact_parameters(parameters, allowed_repositories=())
     assert not is_provider_artifact_parameters(
@@ -240,3 +247,6 @@ def test_private_artifact_read_verifies_full_file_before_returning_chunk(tmp_pat
     broken = {**reference, "sha256": "d" * 64}
     with pytest.raises(RuntimeError, match="checksum mismatch"):
         store.read(broken, offset=0, max_bytes=7)
+    malformed = {**reference, "sha256": "D" * 64}
+    with pytest.raises(ValueError, match="reference is invalid"):
+        store.read(malformed, offset=0, max_bytes=7)
