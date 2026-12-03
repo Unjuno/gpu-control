@@ -12,6 +12,9 @@ Validation: the same checked-in Python AST builder and Worker discovery script
 reproduced the recorded values; Python graphs report no cycle and Worker reports
 109/109 reachable. `git diff --check` passes. This records source graph
 structure only and makes no claim about hosted release or provider readiness.
+The A250 map-update commit `c4ea104937e9ec89c2e5ca170963abcf344fd291` passed
+all nine exact-head checks: CI `47126997735`, Gateway `47126997579`, and Project
+bridge `47126997652`.
 
 # 2026-12-03 — A249: centralize Gateway owner identity hashing
 
