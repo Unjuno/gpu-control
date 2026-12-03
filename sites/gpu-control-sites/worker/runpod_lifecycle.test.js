@@ -125,6 +125,26 @@ test("RunPod cancellation of a queued D1 run wins before account lease or provid
   } finally { raw.close(); }
 });
 
+test("repeating cancellation repairs an older leaked reservation on a confirmed RunPod tombstone", async () => {
+  const { raw, env } = environment(); const client = new FakeRunpod();
+  try {
+    const prepared = await prepareRunpodExperiment(env, "site-owner", { repository: RUNPOD_REPOSITORY,
+      commit: SOURCE, workload: RUNPOD_WORKLOAD, parameters: {}, runtime_seconds: 30,
+      max_cost_usd: "1.00", idempotency_key: "runpod-replay-cancelled-tombstone" }, { client, now: 100 });
+    await cancelLocalRun(env, "site-owner", prepared.run_id, { synchronizeRunpod: synchronizeRunpodExperiment });
+    raw.prepare(`INSERT INTO provider_budget_reservations
+      (run_id, provider, period_key, reserved_microusd, created_at) VALUES (?, 'runpod_gpu', '2026-12', 100000, 101)`)
+      .run(prepared.run_id);
+
+    const repeated = await cancelLocalRun(env, "site-owner", prepared.run_id,
+      { synchronizeRunpod: synchronizeRunpodExperiment });
+
+    assert.equal(repeated.status, "ok");
+    assert.equal(raw.prepare("SELECT COUNT(*) AS count FROM provider_budget_reservations WHERE run_id=?")
+      .get(prepared.run_id).count, 0);
+  } finally { raw.close(); }
+});
+
 test("RunPod cancellation recorded during pre-submit checks prevents the provider create call", async () => {
   const { raw, env } = environment(); const client = new FakeRunpod();
   try {

@@ -52,6 +52,7 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A448 — Reconcile leaked budget reservations on repeated RunPod cancellation (complete, source):** when an owner repeats cancellation for a confirmed terminal RunPod run, repair any reservation leaked by an interrupted/older cancellation path before returning. Preserve unknown provider-allocation evidence for general terminal runs; use exact owner/run/state guards. See the 2026-12-03 progress entry.
 - **A447 — Release RunPod budget reservations atomically with cancellation (complete, source):** use the same D1 batch that records a confirmed pre-submit cancellation to delete only the matching owner/run's RunPod reservation, covering both prepared tombstones and queued runs; retain the existing guarded cleanup helper for lifecycle recovery. Add interruption-focused regression assertions. See the 2026-12-03 progress entry.
 - **A446 — Preserve the source-to-release dependency and review state (complete, evidence/docs):** re-read the current PR #74–#84 stack, verify which exact heads have green checks, and record the required review on the main-based PR #74 separately from code/test status. Keep PR #84 explicitly source-only until its base stack is integrated; record the independent A444 code review and the failed dedicated scan without claiming a scan pass. See the 2026-12-03 progress entry.
 

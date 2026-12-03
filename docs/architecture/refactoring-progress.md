@@ -1,3 +1,19 @@
+# 2026-12-03 — A448: repair historical reservation leaks on repeated RunPod cancellation
+
+The A447 independent review found that replaying cancellation on an already
+confirmed prepared tombstone returned before the reservation cleanup helper.
+Extended the fix so an idempotent repeat also removes any stale owner/run-bound
+RunPod reservation on confirmed terminal records. General terminal RunPod
+records keep `provider_resource_created` unknown unless their evidence proves
+otherwise. Added a regression case that simulates a reservation left by an
+older interrupted path and verifies that repeating cancellation repairs it.
+
+Validation: the RunPod lifecycle and local cancellation integration suites pass
+(24 tests); full Sites `npm test` passes (19 architecture/script tests and
+322 Worker tests); `git diff --check` passes. No provider resource, production
+state, GitHub permission, or deployment changed. Independent review covered
+A447's atomic batch and is being extended to this replay-recovery follow-up.
+
 # 2026-12-03 — A447: release RunPod budget reservations in the cancellation transaction
 
 Independent review of PR #74's lifecycle foundation found a cancellation race:

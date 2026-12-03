@@ -1,6 +1,6 @@
 import { runpodNoJobReceipt } from "./runpod_cleanup_receipt.js";
 import { runCleanupConfirmedAfterTerminal } from "./run_output_policy.js";
-import { cancelledRunpodReservationReleaseStatement } from "./provider_budget_policy.js";
+import { cancelledRunpodReservationReleaseStatement, releaseCancelledRunpodReservation } from "./provider_budget_policy.js";
 
 export async function cancelLocalRun(env, owner, runId, { synchronizeRunpod }) {
   const selectRun = () => env.DB.prepare("SELECT id, state, cancel_requested, cleanup_state, failure_code, provider_phase FROM runs WHERE id = ? AND owner_id = ?")
@@ -30,28 +30,41 @@ export async function cancelLocalRun(env, owner, runId, { synchronizeRunpod }) {
     ]);
     row = await selectRun();
     if (row) {
-      if (row.failure_code === "caller_cancelled_before_submit") return {
+      if (row.failure_code === "caller_cancelled_before_submit") {
+        await releaseCancelledRunpodReservation(env.DB, { runId, ownerId: owner });
+        return {
         schema_version: 2, status: "ok",
         human_summary: "Prepared experiment cancelled before provider submission; no compute was allocated.",
         machine_state: { run_id: row.id, state: row.state, cancellation_requested: false,
           provider_resource_created: false, cleanup_state: row.cleanup_state },
         next_allowed_actions: [], blocking_reason: null,
-      };
+        };
+      }
     } else throw new Error("RUN_NOT_FOUND");
   }
   if (row.state === "cancelled" && row.cleanup_state === "confirmed" &&
-      row.failure_code === "caller_cancelled_before_submit") return {
-    schema_version: 2, status: "ok",
-    human_summary: "Prepared experiment was already cancelled before provider submission; no compute was allocated.",
-    machine_state: { run_id: row.id, state: row.state, cancellation_requested: false,
-      provider_resource_created: false, cleanup_state: row.cleanup_state },
-    next_allowed_actions: [], blocking_reason: null,
-  };
+      row.failure_code === "caller_cancelled_before_submit") {
+    await releaseCancelledRunpodReservation(env.DB, { runId, ownerId: owner });
+    return {
+      schema_version: 2, status: "ok",
+      human_summary: "Prepared experiment was already cancelled before provider submission; no compute was allocated.",
+      machine_state: { run_id: row.id, state: row.state, cancellation_requested: false,
+        provider_resource_created: false, cleanup_state: row.cleanup_state },
+      next_allowed_actions: [], blocking_reason: null,
+    };
+  }
   let cancelProvider = null;
   try {
     cancelProvider = await env.DB.prepare(`SELECT p.provider FROM plans p JOIN runs r ON r.plan_id=p.id
       WHERE r.id=? AND r.owner_id=?`).bind(runId, owner).first();
   } catch {}
+  if (cancelProvider?.provider === "runpod_gpu" && row.state === "cancelled" && row.cleanup_state === "confirmed") {
+    await releaseCancelledRunpodReservation(env.DB, { runId, ownerId: owner });
+    return { schema_version: 2, status: "ok", human_summary: "RunPod run is already cancelled and cleanup is confirmed.",
+      machine_state: { run_id: row.id, state: row.state, provider_phase: row.provider_phase,
+        cancellation_requested: false, provider_resource_created: "unknown", cleanup_state: row.cleanup_state },
+      next_allowed_actions: ["experiment_status"], blocking_reason: null };
+  }
   if (cancelProvider?.provider === "runpod_gpu") {
     if (row.state === "queued") {
       const now = Math.floor(Date.now() / 1000);
