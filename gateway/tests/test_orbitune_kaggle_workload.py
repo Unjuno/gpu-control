@@ -10,7 +10,7 @@ import zipfile
 
 import pytest
 
-from gpu_gateway.config import Workload
+from gpu_gateway.workload_registry import Workload
 from gpu_gateway import orbitune_workload
 from gpu_gateway.orbitune_workload import (
     stage_orbitune_checkout, stage_orbitune_zero_gpu_space,

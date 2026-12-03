@@ -11,7 +11,8 @@ import pytest
 from sqlalchemy import insert, select, text, update
 
 from gpu_gateway.backends import DemoBackend
-from gpu_gateway.config import Settings, Workload
+from gpu_gateway.workload_registry import Workload
+from gpu_gateway.config import Settings
 from gpu_gateway.paid_authorization_bridge import VerifiedPaidAuthorization
 from gpu_gateway.service import ExperimentService, Prepare, Principal
 from gpu_gateway.run_schema import control, runs

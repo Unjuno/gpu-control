@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import select, update
 
 from gpu_gateway.admission import evaluate_admission, load_local_cpu_policy, plan_for_workload
-from gpu_gateway.config import Workload
+from gpu_gateway.workload_registry import Workload
 from gpu_gateway.contracts import (CandidateBinding, CostEvidence, PlanV2, plan_fingerprint, plan_payload)
 from gpu_gateway.service import GatewayError, digest
 from gpu_gateway.run_schema import control, runs

@@ -14,7 +14,7 @@ from gpu_control.capabilities import (
     OverageBehavior,
 )
 from gpu_control.workloads import AcceleratorKind, NetworkRequirement, ResultTransport
-from gpu_gateway.config import Workload
+from gpu_gateway.workload_registry import Workload
 from gpu_gateway.provider_evidence import build_signed_observation
 from gpu_gateway.registry import ProviderRegistration
 

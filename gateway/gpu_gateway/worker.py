@@ -13,7 +13,8 @@ from sqlalchemy import or_, select, update
 
 from .backend_contracts import Backend
 from .backend_factory import build_backends
-from .config import Settings, load_workloads, workload_registry_source
+from .workload_registry import load_workloads, workload_registry_source
+from .config import Settings
 from .registry import default_registry
 from .service import TERMINAL
 from .run_schema import control, runs

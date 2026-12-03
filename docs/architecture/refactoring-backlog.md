@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A262 — Give workload contracts and registry loading one owner (implemented in this candidate):** move the immutable `Workload` schema, `WorkloadRegistrySource`, environment resolution, and loader out of deployment `Settings` parsing into `workload_registry.py`. Migrate all runtime/test imports, remove the former config exports, update environment ownership evidence, and guard both definition and import ownership. Preserve parsing precedence, default demo registry, validation, and error behavior. See ADR 0140 and the progress log.
+
 - **A261 — Remove the old Store table-name exports (implemented in this candidate):** alias its internal imports from `run_schema.py` privately, after migrating all callers to the schema owner. Guard against reintroducing public `store.runs`, `store.control`, or `store.metadata` names. This completes A260 without adding a compatibility facade. See ADR 0139 and the progress log.
 
 - **A260 — Give Gateway run/control tables one schema owner (implemented in this candidate):** move SQLAlchemy `runs` and `control` table declarations plus their metadata from `Store` into `run_schema.py`. Migrate runtime and test imports, remove the former Store-owned definitions, preserve migration history and `Store.initialize()` behavior, and add an AST guard that rejects duplicate table declarations. See ADR 0138 and the progress log.

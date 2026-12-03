@@ -129,6 +129,42 @@ def test_gateway_run_and_control_tables_have_one_schema_owner() -> None:
     }
     assert {"_metadata", "_runs", "_control"} <= private_schema_names
 
+def test_gateway_workload_contract_and_registry_have_one_owner() -> None:
+    workload_path = GATEWAY_PACKAGE / "workload_registry.py"
+    workload_tree = ast.parse(
+        workload_path.read_text(encoding="utf-8"), filename=str(workload_path))
+    workload_owners = {
+        node.name for node in workload_tree.body
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef))
+    }
+    assert {
+        "Workload", "WorkloadRegistrySource", "workload_registry_source",
+        "load_workloads",
+    } <= workload_owners
+
+    config_path = GATEWAY_PACKAGE / "config.py"
+    config_tree = ast.parse(config_path.read_text(encoding="utf-8"), filename=str(config_path))
+    config_definitions = {
+        node.name for node in config_tree.body
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef))
+    }
+    assert "Settings" in config_definitions
+    assert not config_definitions & {
+        "Workload", "WorkloadRegistrySource", "workload_registry_source",
+        "load_workloads",
+    }
+
+    stale_imports = []
+    for path in GATEWAY_PACKAGE.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.ImportFrom) and node.module == "config" and
+                    any(alias.name in {"Workload", "WorkloadRegistrySource",
+                                       "workload_registry_source", "load_workloads"}
+                        for alias in node.names)):
+                stale_imports.append(path.name)
+    assert stale_imports == []
+
 def test_gateway_worker_delegates_artifact_lifecycle() -> None:
     worker_path = GATEWAY_PACKAGE / "worker.py"
     worker_tree = ast.parse(worker_path.read_text(encoding="utf-8"), filename=str(worker_path))

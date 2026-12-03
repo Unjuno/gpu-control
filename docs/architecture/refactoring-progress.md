@@ -1,3 +1,19 @@
+# 2026-12-04 — A262: give workload contracts and registry loading one owner
+
+Moved the immutable `Workload` schema, `WorkloadRegistrySource`, environment
+resolution, and loader from `config.py` into `workload_registry.py`. Migrated
+runtime and test consumers, removed former config exports, and moved the
+registry-environment ownership assertion to the actual reader. Added an AST
+contract for the unique model/loader definition and import boundary. Inline
+JSON precedence, file fallback, default demo registry, validation, and error
+behavior remain covered and unchanged. ADR 0140 records the boundary.
+
+Validation: the complete Gateway suite and Gateway architecture/import-graph
+guards pass; PostgreSQL service-dependent tests are skipped locally when their
+service URL is absent. Python compilation and `git diff --check` pass. Core
+graph remains acyclic at 53 modules / 207 edges; Gateway graph is acyclic at
+57 modules / 159 edges. Exact-head CI is pending after commit and push.
+
 # 2026-12-04 — A261: remove Store schema re-exports
 
 Changed the Store's internal references to `runs`, `control`, and metadata to

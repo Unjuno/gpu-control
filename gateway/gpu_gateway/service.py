@@ -12,7 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, insert, select, update
 from gpu_control.canonical_json import sha256_digest
 
-from .config import Settings, Workload
+from .workload_registry import Workload
+from .config import Settings
 from .errors import GatewayError
 from .run_schema import control, runs
 from .store import Store

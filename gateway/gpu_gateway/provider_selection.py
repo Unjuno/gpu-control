@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING
 
 from gpu_control.canonical_json import sha256_digest
 
-from .config import Settings, Workload
+from .workload_registry import Workload
+from .config import Settings
 from .contracts import CandidateBinding, CostEvidence, PlanV2
 from .provider_evidence import ProviderEvidenceError
 if TYPE_CHECKING:

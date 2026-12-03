@@ -10,7 +10,7 @@ from sqlalchemy import update
 from .admission import evaluate_admission, load_local_cpu_policy
 from .artifacts import inspect_artifact_storage
 from .backend_contracts import Backend
-from .config import load_workloads
+from .workload_registry import load_workloads
 from .contracts import PlanV2, plan_fingerprint
 from .provider_selection import current_bound_candidate
 from .registry import candidate_plan_authorization_kind, supports_candidate_execution

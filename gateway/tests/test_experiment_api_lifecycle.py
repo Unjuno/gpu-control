@@ -7,7 +7,7 @@ from sqlalchemy import select, update
 
 from artifact_test_support import create_artifact_probe_directory, fake_dedicated_filesystem
 from experiment_api_test_support import REPOSITORY, SOURCE_SHA
-from gpu_gateway.config import Workload
+from gpu_gateway.workload_registry import Workload
 from gpu_gateway.experiment_api import _cursor_encode, invoke
 from gpu_gateway.protocol import dispatch
 from gpu_gateway.registry import ProviderRegistration

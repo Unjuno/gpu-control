@@ -3,7 +3,7 @@ import ast
 import json
 from pathlib import Path
 
-from gpu_gateway.config import load_workloads, workload_registry_source
+from gpu_gateway.workload_registry import load_workloads, workload_registry_source
 
 
 GATEWAY_ROOT = Path(__file__).parents[1] / "gpu_gateway"
@@ -96,12 +96,12 @@ def test_environment_read_scanner_covers_common_python_access_forms(tmp_path):
     assert _environment_reads(module, expected) == expected
 
 
-def test_workload_registry_environment_is_read_only_by_config_owner():
+def test_workload_registry_environment_is_read_only_by_registry_owner():
     observed = {setting: [] for setting in REGISTRY_SETTINGS}
     for path in GATEWAY_ROOT.rglob("*.py"):
         for setting in _environment_reads(path, REGISTRY_SETTINGS):
             observed[setting].append(path.name)
-    assert observed == {setting: ["config.py"] for setting in REGISTRY_SETTINGS}
+    assert observed == {setting: ["workload_registry.py"] for setting in REGISTRY_SETTINGS}
 
 
 def test_provider_observation_persistence_has_one_repository_owner():

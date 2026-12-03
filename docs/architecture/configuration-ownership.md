@@ -225,12 +225,13 @@ projected into a bounded workload environment by the execution path.
   read-only hosted-resource audit and any required lifecycle/retention policy;
   never infer hosted credential state from source names.
 - **Legacy Gateway:** `Settings.from_env()` in `gateway/gpu_gateway/config.py`
-  is the single parser for its deployment settings. The workload source is
-  owned by `WorkloadRegistrySource`/`workload_registry_source()` in the same
-  module; the worker consumes one captured source for readiness and exact
-  registry match. An AST contract derives the parser's setting names and
-  requires direct environment reads for those names to remain in `config.py`;
-  it also protects the workload-registry inputs. The scanner covers
+  is the single parser for its deployment settings. `workload_registry.py`
+  owns the immutable workload model, `WorkloadRegistrySource`, and registry
+  settings; the worker consumes one captured source for readiness and exact
+  registry match. An AST
+  contract derives the parser's setting names and requires direct environment
+  reads for those names to remain in `config.py`; a separate ownership contract
+  pins the registry inputs to `workload_registry.py`. The scanner covers
   `os.getenv`, `os.environ.get`, aliases of `os.environ`, and literal
   `os.environ[...]` access. A separate AST contract requires
   `GATEWAY_LOCAL_CPU_POLICY_FILE` to be read only by `admission.py`, which owns

@@ -55,7 +55,7 @@ def test_readiness_requires_current_database_migration_worker_and_registry(web):
     with web.service.store.transaction() as connection:
         connection.execute(update(control).where(control.c.id == 1).values(supervisor_seen_at=int(time.time())))
 
-    from gpu_gateway.config import Workload
+    from gpu_gateway.workload_registry import Workload
     web.service.workloads["unregistered"] = Workload(provider="ghost")
     invalid_registry = web.client.get("/readyz")
     assert invalid_registry.status_code == 503
@@ -77,7 +77,7 @@ def test_readiness_checks_artifact_storage_for_enabled_local_cpu(
         web, tmp_path, monkeypatch, storage_available, expected_status):
     from sqlalchemy import update
     from gpu_gateway import app as gateway_app
-    from gpu_gateway.config import Workload
+    from gpu_gateway.workload_registry import Workload
     from gpu_gateway.registry import ProviderRegistration
     from gpu_gateway.run_schema import control
 
@@ -130,7 +130,7 @@ def test_readiness_probes_configured_artifact_path_for_enabled_local_cpu(
         web, tmp_path, monkeypatch, path_exists, separate_filesystem):
     from sqlalchemy import update
     from gpu_gateway.app import create_app
-    from gpu_gateway.config import Workload
+    from gpu_gateway.workload_registry import Workload
     from gpu_gateway.registry import ProviderRegistration
     from gpu_gateway.run_schema import control
 
@@ -189,7 +189,7 @@ def test_readiness_fails_when_enabled_cpu_workload_is_not_admissible(
         web, tmp_path, monkeypatch, allowed_workloads, source_repository, source_sha, expected_blocker):
     from sqlalchemy import update
     from gpu_gateway import app as gateway_app
-    from gpu_gateway.config import Workload
+    from gpu_gateway.workload_registry import Workload
     from gpu_gateway.registry import ProviderRegistration
     from gpu_gateway.run_schema import control
 
