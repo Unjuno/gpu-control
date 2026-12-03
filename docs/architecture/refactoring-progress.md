@@ -11,6 +11,9 @@ not describe RPC, data flow, or dynamically loaded external libraries. The
 four focused Python architecture suites pass (31 passed), and the Worker graph
 checker confirms 109 acyclic modules. No runtime source or external resource
 changed. ADR 0163 records the inventory extension.
+Architecture-map head `4b304a8c7b0c61e122886e91b8fedab1bb44590c` passed
+exact-head GitHub Actions: CI `47188061915`, provider/Gateway contracts
+`47188061896`, and Project bridge tests `47188063151`.
 
 Independent Security diff scan was attempted for A285 range
 `f01ba8bb..6f881c2`. Setup accepted the exact range, but the scan launcher

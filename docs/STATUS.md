@@ -22,7 +22,7 @@ are not one combined candidate:
 | --- | --- | --- | --- |
 | [#72](https://github.com/Unjuno/gpu-control/pull/72) | `eac60eaa6bfbf0088a5a9392ece840a17afa8810` | stack-07 (`6eb9cb69`) | Open; provider lifecycle and cleanup reconciliation |
 | [#81](https://github.com/Unjuno/gpu-control/pull/81) | `551684712d070b98588108aded47c9c75f083cca` | #72 (`eac60eaa`) | Draft; retire Colab execution and reconcile four-provider lifecycle |
-| [#82](https://github.com/Unjuno/gpu-control/pull/82) | `06fb664afe52985836b0482c568138be575158f5` | stack-07 (`6eb9cb69`) | Draft; architecture and ownership refactoring, parallel to #72/#81; A283–A285 provider-runtime ownership; exact-head checks pass |
+| [#82](https://github.com/Unjuno/gpu-control/pull/82) | `4b304a8c7b0c61e122886e91b8fedab1bb44590c` | stack-07 (`6eb9cb69`) | Draft; architecture and ownership refactoring, parallel to #72/#81; A283–A286 provider-runtime ownership and graph inventory; exact-head checks pass |
 | [#83](https://github.com/Unjuno/gpu-control/pull/83) | `a7bc548cb4347cc1459ca211895519b9144b8fad` | #81 (`55168471`) | Draft; harden MCP authentication principal selection |
 | [#84](https://github.com/Unjuno/gpu-control/pull/84) | `566ad87ee3681c86ba34a46e8128fa6e8b799aa8` | #81 (`55168471`) | Draft; All repositories GitHub App installations, parallel stack on #81 |
 
@@ -142,6 +142,10 @@ the shared artifact validator migration in the Hub store. Its architecture-
 record head `615a992e8d2211536e514e0f0e9732c065d790d9` passed CI run
 `47186240720`, Sites provider/Gateway contracts `47186240196`, and Project
 bridge tests `47186240345`.
+
+PR #82 A286 graph-inventory head `4b304a8c7b0c61e122886e91b8fedab1bb44590c`
+passed CI run `47188061915`, Sites provider/Gateway contracts `47188061896`,
+and Project bridge tests `47188063151`.
 
 ## GitHub source access
 
