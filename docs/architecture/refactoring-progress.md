@@ -39,8 +39,11 @@ Added a workflow-security contract that compares every declared GitHub Actions
 name with the CI-only configuration table. This makes workflow environment
 changes and inventory changes move together. The contract uses the existing
 YAML parser and workflow-security test suite; it introduces no additional
-inventory source. The focused suite passes 7/7. Runtime code, provider
-configuration, and hosted state are unchanged. ADR 0166 records the check.
+inventory source. The focused suite passes 7/7. Exact-head PR commit
+`acc16a71a76872f0b87d88830297e4b55fba61a4` passed CI `47193642422`,
+provider/Gateway contracts `47193642523`, and Project bridge tests
+`47193642486`. Runtime code, provider configuration, and hosted state are
+unchanged. ADR 0166 records the check.
 
 # 2026-12-04 — A287: synchronize the Sites Worker settings inventory
 
