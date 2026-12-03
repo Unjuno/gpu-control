@@ -9927,3 +9927,6 @@ Validation: 14 focused ownership/workflow/ADR tests pass; the full Python
 read form; added detection and fixtures for `key=` access and the re-reviewed
 diff has no remaining actionable findings within the documented scanner scope.
 No provider, credential, budget, admission, deployment, or experiment was used.
+Source commit `4564256f2f9cadd58ccdab6f9bcde2b2b41bb6b9` passed all three
+exact-head PR checks: CI `47212946073`, Project bridge `47212947014`, and GPU
+Control provider/Gateway contracts `47212946558`.
