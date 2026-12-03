@@ -1,3 +1,20 @@
+# 2026-12-04 — A288: inventory CI values and deployment boundaries
+
+Completed the source-level portion of the remaining configuration inventory.
+Reviewed the tracked GitHub Actions environment and built-in token uses, the
+Modal Secret/Volume/Dict declarations, Sites D1/R2 binding names, and the
+Modal MAP/RunPod resource owners. Added CI variable scope and purpose to the
+configuration ledger, marking ephemeral database credentials as test fixtures
+and distinguishing built-in job tokens from hosted provider secrets. No
+tracked Wrangler deployment manifest is present, so the ledger explicitly
+keeps hosted binding, credential, and lifecycle state as unverified platform
+facts. Existing workflow security and resource packaging checks remain the
+executable guards; no new runtime configuration path was added.
+`uv run --locked pytest -q tests/test_workflow_security.py` passes (6 tests),
+and the provider packaging plus MAP resource contract tests pass (35 tests)
+under Modal 1.6.4. `git diff --check` passes. Exact-head checks follow after the
+documentation update is pushed. ADR 0165 records the boundary.
+
 # 2026-12-04 — A287: synchronize the Sites Worker settings inventory
 
 The executable Worker setting-owner map guarded 57 statically named settings,

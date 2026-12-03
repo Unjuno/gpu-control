@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A288 — Complete source-level deployment-resource and CI configuration inventory (implemented in this candidate):** record CI-only variable/token scopes beside the Sites and Modal source inventory, distinguish local fixtures from hosted configuration, and keep live account-state verification explicitly separate. See ADR 0165 and the progress log.
+
 - **A287 — Keep the Sites settings inventory synchronized with its executable owner map (implemented in this candidate):** make the Worker architecture check compare the operator-facing settings table with all statically owned settings and the bounded dynamic account-evidence keys. See ADR 0164 and the progress log.
 
 - **A286 — Include the Modal provider-runtime graph in the architecture snapshot (implemented in this candidate):** record the existing guarded adapter/runtime module and import-edge count beside core, Gateway, and Worker, with a reproducible command and clear static-graph limits. See ADR 0163 and the progress log.

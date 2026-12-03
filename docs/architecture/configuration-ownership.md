@@ -188,6 +188,31 @@ configuration. An absent manifest means this inventory cannot mechanically
 prove hosted bindings or secret provisioning; those require a read-only
 platform-state audit rather than inference from names in source.
 
+## CI-only environment and token scope
+
+These values belong to GitHub Actions jobs or individual steps. They are not
+Sites deployment settings and do not prove any provider credential is present.
+The workflow files are their authority; values that look credential-like in
+the Gateway database job are fixed local test fixtures.
+
+| Workflow / scope | Values or credential | Owner and purpose |
+| --- | --- | --- |
+| `dry-run.yml` / `validate` job | `TARGET_REPO`, `TARGET_SHA`, `DOCKERFILE_PATH`, `GPU_PROFILE`, `MAX_RUNTIME_MINUTES`, `MAX_COST_USD` | Explicit workflow-dispatch inputs consumed by source and request validation. The job runs only on `main` and creates no GPU resource. |
+| `dry-run.yml` / source-verification step | Built-in `GITHUB_TOKEN` from `github.token` | Passed only to exact public-source verification for GitHub API rate limits; it is not available to earlier steps or at job scope. |
+| `ci.yml` / Sites Worker job | `MIGRATION_BASE_SHA` | Trigger-derived comparison base for append-only D1 migration validation. |
+| `ci.yml` / reference-container step | `GPU_CONTROL_SECRET_SENTINEL` | Non-secret host-only test sentinel used to prove ambient values are not inherited by the isolated reference workload. |
+| `gateway-ci.yml` / provider and API test steps | `PYTHONPATH` | Adds the repository-owned Gateway, Modal adapter, and core packages to the test import path for those steps only. |
+| `gateway-ci.yml` / PostgreSQL job and service | `GATEWAY_TEST_DATABASE_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Local ephemeral PostgreSQL contract-test service. The literal credentials in this workflow are test-only and do not configure a hosted database. |
+| `project-checks.yml` / cleanup step | `RUN_ID` | GitHub run ID, used only to derive the disposable project-test container name during cleanup. |
+| `project-checks.yml` / report step | Built-in `GITHUB_TOKEN` from `github.token` | Passed only to the sanitized issue-report publisher; the job declares `issues: write`, and checkout credentials are not persisted. |
+| `publish-map-training.yml` / image job | `MAP_SOURCE_REVISION`, `MAP_PYTHON_BASE` | Immutable workload source revision and Python base-image digest used to build and label the MAP image. The job is main-only and declares `packages: write`. |
+| `publish-map-training.yml`, `publish-runpod-canary.yml` / image publish steps | Built-in `secrets.GITHUB_TOKEN` | Docker login to GHCR in the main-only publication jobs. The RunPod pull-request build has `push: false` and no package-write permission. |
+| `publish-runpod-canary.yml` / build jobs | `SOURCE_REVISION` | Pull-request head SHA for the non-publishing build, or `github.sha` in the main-only publication job; passed as the image's immutable source identity. |
+
+No tracked Wrangler deployment manifest was found in this checkout. D1/R2
+binding declarations and hosted environment values therefore remain platform
+state to verify separately; CI fixtures cannot establish them.
+
 `DB` and `BUCKET` are platform-injected resource capabilities, not scalar
 configuration settings. D1 access remains distributed among domain modules;
 R2 reads, writes, and deletes are owned by `run_artifacts.js` and separately
@@ -259,9 +284,11 @@ projected into a bounded workload environment by the execution path.
   omitted, it uses the generated bundled default. Per-run `GPU_CONTROL_*`
   values remain a separate workload input class, not hosted deployment
   settings.
-- **Deployment manifests and CI:** inventory Wrangler bindings, Modal Secret
-  declarations, and CI-only variables in a separate stage; do not infer
-  runtime defaults from test fixtures or secret-store state.
+- **Hosted configuration state:** source-level ownership for the Sites,
+  Modal, and CI configuration is inventoried above. Verify deployed Wrangler
+  bindings, Modal resources, configured secrets, values, and lifecycle policy
+  through a read-only platform audit; never infer hosted state from names or
+  CI fixtures.
 
 Do not mark A11 complete until each of these runtime stages has a verified
 owner/default/validation/consumer record and any contradictory or orphaned
