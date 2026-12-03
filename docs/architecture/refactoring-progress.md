@@ -1,3 +1,16 @@
+# 2026-12-04 — A270: give bounded result-payload validation one owner
+
+Moved the duplicated retained-log and artifact collection checks from
+`ResultManifest.validate_shape` and `ProviderResultCapture.validate_shape`
+into `results.validate_result_payload`. Both callers retain their original
+context-specific error wording. The capture parser's pre-construction artifact
+array count bound remains at the JSON trust boundary. Added an architecture
+guard, ADR 0148, and updated the backlog and map.
+
+Focused provider-architecture, result-manifest, capture-hardening, and artifact
+path tests pass locally (43 tests); exact-head workflow evidence will be added
+after push.
+
 # 2026-12-04 — A269: give core provider-job terminal states one owner
 
 Centralized terminal `JobState` membership in lifecycle's immutable private

@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A270 — Give bounded result-payload validation one owner (implemented in this candidate):** `ResultManifest` and `ProviderResultCapture` separately enforced the same log limits, artifact count, item contract, unique names, and total collected size. Move that cohesive policy into `results.py`, retain context-specific error wording and the capture parser's early raw-array bound, then guard both consumers and the single owner. See ADR 0148 and the progress log.
+
 - **A269 — Give core provider-job terminal states one owner (implemented in this candidate):** `lifecycle.py`, provider result finalization, and result-manifest validation each maintained the same terminal `JobState` membership. Keep the immutable private set beside the `JobState` lifecycle contract, expose one predicate to downstream contracts, and guard ownership in provider architecture tests. Gateway run states remain a separate domain. See ADR 0147 and the progress log.
 
 - **A268 — Give Gateway terminal run states one owner (implemented in this candidate):** the four terminal statuses were independently listed in service/API, worker/recovery, migration, artifact, delegation, lease, Store, and backup logic. Centralize runtime membership in `run_state.py`, derive backup SQL from it, and guard the fixed MCP enum and database-role SQL mirror. Keep core provider-job states separate. See ADR 0146 and the progress log.

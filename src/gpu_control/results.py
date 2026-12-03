@@ -6,7 +6,7 @@ from enum import Enum
 from importlib.resources import files
 from pathlib import Path, PurePosixPath
 import re
-from typing import Any, Mapping, Sequence
+from typing import Any, Literal, Mapping, Sequence
 
 import yaml
 
@@ -274,6 +274,47 @@ class OutputArtifact:
         return artifact
 
 
+def validate_result_payload(
+    *,
+    artifacts: tuple[OutputArtifact, ...],
+    log_bytes_retained: int,
+    logs_truncated: bool,
+    policy: ResultPolicy,
+    context: Literal["capture", "manifest"],
+) -> None:
+    """Validate the shared bounded artifact and log contract for stored results."""
+    prefix = "captured " if context == "capture" else ""
+    policy.validate_shape()
+    if (
+        isinstance(log_bytes_retained, bool)
+        or not isinstance(log_bytes_retained, int)
+        or log_bytes_retained < 0
+    ):
+        raise ResultContractError(f"{prefix}log_bytes_retained must be a non-negative integer")
+    if log_bytes_retained > policy.max_log_bytes:
+        raise ResultContractError(f"{prefix}retained logs exceed result policy")
+    if not isinstance(logs_truncated, bool):
+        raise ResultContractError(f"{prefix}logs_truncated must be a boolean")
+    if not isinstance(artifacts, tuple):
+        raise ResultContractError(f"{prefix}artifacts must be a tuple")
+    if len(artifacts) > policy.max_artifact_entries:
+        raise ResultContractError(f"{prefix}artifact count exceeds result policy")
+
+    seen_names: set[str] = set()
+    collected_total = 0
+    for artifact in artifacts:
+        if not isinstance(artifact, OutputArtifact):
+            raise ResultContractError(f"{prefix}artifacts must contain OutputArtifact values")
+        artifact.validate_shape(policy)
+        if artifact.name in seen_names:
+            raise ResultContractError(f"duplicate {prefix}artifact name: {artifact.name}")
+        seen_names.add(artifact.name)
+        if artifact.disposition is ArtifactDisposition.COLLECTED:
+            collected_total += artifact.size_bytes
+    if collected_total > policy.max_total_collected_bytes:
+        raise ResultContractError(f"{prefix}collected artifact total exceeds result policy")
+
+
 @dataclass(frozen=True)
 class ResultManifest:
     provider: str
@@ -303,34 +344,13 @@ class ResultManifest:
                 raise ResultContractError(f"{field} must be a lowercase sha256 fingerprint")
         if not is_terminal_job_state(self.terminal_state):
             raise ResultContractError("terminal_state must be a terminal JobState")
-        if (
-            isinstance(self.log_bytes_retained, bool)
-            or not isinstance(self.log_bytes_retained, int)
-            or self.log_bytes_retained < 0
-        ):
-            raise ResultContractError("log_bytes_retained must be a non-negative integer")
-        if self.log_bytes_retained > policy.max_log_bytes:
-            raise ResultContractError("retained logs exceed result policy")
-        if not isinstance(self.logs_truncated, bool):
-            raise ResultContractError("logs_truncated must be a boolean")
-        if not isinstance(self.artifacts, tuple):
-            raise ResultContractError("artifacts must be a tuple")
-        if len(self.artifacts) > policy.max_artifact_entries:
-            raise ResultContractError("artifact count exceeds result policy")
-
-        seen_names: set[str] = set()
-        collected_total = 0
-        for artifact in self.artifacts:
-            if not isinstance(artifact, OutputArtifact):
-                raise ResultContractError("artifacts must contain OutputArtifact values")
-            artifact.validate_shape(policy)
-            if artifact.name in seen_names:
-                raise ResultContractError(f"duplicate artifact name: {artifact.name}")
-            seen_names.add(artifact.name)
-            if artifact.disposition is ArtifactDisposition.COLLECTED:
-                collected_total += artifact.size_bytes
-        if collected_total > policy.max_total_collected_bytes:
-            raise ResultContractError("collected artifact total exceeds result policy")
+        validate_result_payload(
+            artifacts=self.artifacts,
+            log_bytes_retained=self.log_bytes_retained,
+            logs_truncated=self.logs_truncated,
+            policy=policy,
+            context="manifest",
+        )
 
         return _parse_utc(self.collected_at_utc, "collected_at_utc")
 
