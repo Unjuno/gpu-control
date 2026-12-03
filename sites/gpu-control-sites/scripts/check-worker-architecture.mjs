@@ -198,6 +198,35 @@ const ownedWorkerSettings = new Set([
 ]);
 assert.deepEqual([...documentedWorkerSettings].sort(), [...ownedWorkerSettings].sort(),
   "Sites Worker setting inventory must match the statically and dynamically guarded owners");
+const settingsByDocumentationRow = new Map();
+const ownerBySetting = new Map([
+  ...workerConfigurationOwners,
+  ...dynamicWorkerConfigurationOwners,
+]);
+for (const [row] of sitesSettingsSection.matchAll(/^\|.*$/gm)) {
+  const names = [...row.matchAll(/`([A-Z][A-Z0-9_]*)`/g)].map((match) => match[1]);
+  for (const name of names) {
+    const rows = settingsByDocumentationRow.get(name) ?? [];
+    rows.push(row);
+    settingsByDocumentationRow.set(name, rows);
+  }
+}
+for (const [rowIndex, [row]] of [...sitesSettingsSection.matchAll(/^\|.*$/gm)].entries()) {
+  const names = [...row.matchAll(/`([A-Z][A-Z0-9_]*)`/g)].map((match) => match[1]);
+  if (names.length === 0) continue;
+  const rowSettings = new Set(names);
+  const expectedOwners = new Set(names.map((name) => ownerBySetting.get(name)));
+  const documentedOwners = new Set(
+    [...row.matchAll(/`([a-z][a-z0-9_]*\.js)`/g)].map((match) => match[1]));
+  for (const owner of expectedOwners) {
+    assert.ok(documentedOwners.has(owner),
+      `Sites settings inventory row ${rowIndex + 1} must cite reader ${owner}`);
+  }
+  for (const name of rowSettings) {
+    assert.equal(settingsByDocumentationRow.get(name).length, 1,
+      `Sites setting ${name} must appear in exactly one owner row`);
+  }
+}
 const computedEnvironmentRead = /\benv(?:\?\.)?\s*\[\s*[A-Za-z_$][A-Za-z0-9_$]*\s*\]/;
 const computedEnvironmentReadSources = workerFiles.filter((file) =>
   computedEnvironmentRead.test(readFileSync(file, "utf8")));
