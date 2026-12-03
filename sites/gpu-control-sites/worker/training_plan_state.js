@@ -3,6 +3,7 @@ import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_
 import { ownerTrainingAdmissionEnabled } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { encodeHex } from "./hex.js";
+import { canonicalTrainingCleanupResult, trainingCleanupState } from "./training_cleanup_state.js";
 
 export async function trainingPlanState(env, owner, runId, cancel = false, isConfigured = () => true) {
   const db = env.DB;
@@ -82,9 +83,7 @@ function readProviderResult(value) {
   try {
     const result = JSON.parse(value);
     return result && ["succeeded", "failed", "cancelled"].includes(result.state) &&
-      (result.cleanup === "confirmed" || result.cleanup_state === "confirmed") ? {
-        ...result, cleanup: "confirmed",
-      } : null;
+      trainingCleanupState(result) === "confirmed" ? canonicalTrainingCleanupResult(result) : null;
   } catch { return null; }
 }
 
@@ -102,7 +101,7 @@ export async function loadApprovedTrainingPlan(db, owner, runId, fingerprint) {
 
 const TERMINAL_TRAINING_STATES = new Set(["succeeded", "failed", "cancelled"]);
 const PERSISTED_PROVIDER_RESULT_FIELDS = ["state", "execution_kind", "exit_code", "gpu_used", "gpu", "checkpoint", "metrics",
-  "artifacts", "cleanup", "failure_code", "output", "output_truncated", "steps", "dataset", "run_name",
+  "artifacts", "cleanup_state", "failure_code", "output", "output_truncated", "steps", "dataset", "run_name",
   "source_sha", "image_digest"];
 
 function validDigest(value) {
@@ -148,7 +147,9 @@ async function validArtifacts(value) {
 }
 
 export async function persistTrainingTerminalResult(db, owner, runId, fingerprint, result, now) {
-  if (!result || !TERMINAL_TRAINING_STATES.has(result.state) || result.cleanup !== "confirmed") return false;
+  if (!result || !TERMINAL_TRAINING_STATES.has(result.state)) return false;
+  try { result = canonicalTrainingCleanupResult(result); } catch { return false; }
+  if (result.cleanup_state !== "confirmed") return false;
   const mapTraining = result.execution_kind === "map_training";
   if (result.exit_code !== undefined && result.exit_code !== null &&
       (!Number.isInteger(result.exit_code) || result.exit_code < 0 || result.exit_code > 255)) return false;

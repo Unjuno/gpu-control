@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A294 — Normalize owner-training cleanup state at the cross-runtime boundary (implemented in this candidate):** Modal emitted `cleanup`, while Worker and public state used `cleanup_state`; D1 result writes also retained the alias and accepted unbounded values. Emit and persist the generated canonical field, fail closed on unknown/conflicting states, preserve old durable reads, and test shared conformance vectors across Worker and Modal. See ADR 0170 and the progress log.
+
 - **A293 — Keep architecture decision references resolvable (implemented in this candidate):** numbered ADR files establish a durable record identity, but references in the backlog, map, and progress ledger were not checked. Enforce unique numbered filenames, matching decision headings (including the observed historical heading form), and resolution of every ADR reference in architecture documentation. See ADR 0169 and the progress log.
 
 - **A292 — Keep GitHub Actions token permissions synchronized with the workflow inventory (implemented in this candidate):** GitHub workflow and job permission maps are the source of token authority, but the configuration inventory only described them in prose and the contract checked names/credential references. Record every explicit workflow/job permission mapping and compare the table to parsed YAML, failing on undocumented changes or new unsupported scopes. See ADR 0168 and the progress log.
@@ -2011,8 +2013,11 @@ this retired integration plan must not be resumed.
   Modal account evidence remains adapter-owned. A174 binds provider-runtime
   observation validation to the generated state authority. A241 makes the core
   canonical JSON encoder authoritative for Gateway signed evidence while
-  preserving domain-specific limits and errors. Full observation schemas,
-  cross-provider cleanup-receipt, and richer capability conformance remain open.
+  preserving domain-specific limits and errors. A294 aligns the separate
+  owner-training cleanup-status spelling and validation across Modal, Worker,
+  and D1 while retaining read-only support for historical rows. Full
+  observation schemas, cross-provider cleanup-receipt, and richer capability
+  conformance remain open.
 
 ### A11. Inventory and normalize configuration
 

@@ -1,3 +1,24 @@
+# 2026-12-04 — A294: normalize owner-training cleanup state
+
+Aligned owner-selected training cleanup semantics with the generated lifecycle
+state authority. The Modal custom-training backend now emits `cleanup_state`;
+its lifecycle accepts the legacy `cleanup` key only when reading historical
+Modal Dict records, then returns canonical state. The Worker validates the
+shared generated enum, rejects unknown or contradictory aliases, normalizes
+public responses, and writes only `cleanup_state` in new D1 terminal results.
+Historical D1 results remain readable, and the training list derives terminal
+status through the same normalizer. Shared JSON conformance cases run in both
+Worker and Modal test suites. Provider-specific cleanup receipts remain
+provider-owned.
+
+Validation: Sites `npm test` passes all 300 Worker tests and contract checks;
+the Worker graph is acyclic across 110 runtime modules. Root `uv run --locked
+pytest` passes 788 tests, 1 skipped, and 5 subtests. Pinned Modal 1.6.4 / pytest
+9.0.2 custom-training backend and lifecycle tests pass 24/24. Worker build,
+artifact validation, and `git diff --check` pass. ADR 0170 records the
+canonical field and legacy-read boundary. No provider, credential, budget,
+admission, deployment, or experiment was used.
+
 # 2026-12-04 — A293: guard architecture decision references
 
 Added a root Python contract requiring unique numbered ADR filenames, a

@@ -1,6 +1,7 @@
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
+import { trainingCleanupState } from "./training_cleanup_state.js";
 
 export const MAP_TRAINING_REPOSITORY = "unjuno/model-as-a-paper";
 
@@ -171,8 +172,10 @@ export async function listTrainingSources(db, owner, env = {}) {
     if (typeof resultJson === "string" && resultJson.length <= 65536) {
       try { result = JSON.parse(resultJson); } catch { result = null; }
     }
+    let cleanupState = "unknown";
+    try { if (result) cleanupState = trainingCleanupState(result); } catch {}
     const terminal = result && ["succeeded", "failed", "cancelled"].includes(result.state) &&
-      result.cleanup === "confirmed" && cleanup_confirmed_at !== null;
+      cleanupState === "confirmed" && cleanup_confirmed_at !== null;
     return { ...run, state: terminal ? result.state : "dispatching",
       cleanup_state: cleanup_confirmed_at !== null ? "confirmed" : "unknown" };
   });

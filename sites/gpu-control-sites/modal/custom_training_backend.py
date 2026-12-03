@@ -88,12 +88,12 @@ class CustomTrainingBackend:
         if cancel_requested:
             cleanup = self._finish_stage(stage, plan["run_id"], cleanup=True)
             return {"state": "cancelled" if cleanup else "cleanup_pending", "gpu_used": False,
-                    "checkpoint": None, "cleanup": "confirmed" if cleanup else "pending"}
+                    "checkpoint": None, "cleanup_state": "confirmed" if cleanup else "pending"}
         if type(code) is not int or code != 0:
             self._finish_stage(stage, plan["run_id"], cleanup=True)
             return {"state": "failed", "exit_code": code if type(code) is int else None,
                     "gpu_used": False, "checkpoint": None,
-                    "cleanup": "confirmed" if self.cleanup_source(plan["run_id"]) and
+                    "cleanup_state": "confirmed" if self.cleanup_source(plan["run_id"]) and
                     self.cleanup_checkpoint(plan["run_id"]) else "pending",
                     "failure_code": "TRAINING_SOURCE_STAGE_FAILED"}
         if not self._finish_stage(stage, plan["run_id"], cleanup=False):
@@ -112,7 +112,7 @@ class CustomTrainingBackend:
             self._finish_stage(stage, plan["run_id"], cleanup=True)
             return {"state": "failed", "exit_code": code, "gpu_used": False,
                     "checkpoint": None,
-                    "cleanup": "confirmed" if self.cleanup_source(plan["run_id"]) and
+                    "cleanup_state": "confirmed" if self.cleanup_source(plan["run_id"]) and
                     self.cleanup_checkpoint(plan["run_id"]) else "pending",
                     "failure_code": "TRAINING_SOURCE_BINDING_MISMATCH"}
         manifest = plan.get("manifest")
@@ -120,7 +120,7 @@ class CustomTrainingBackend:
         if python_version not in {"3.11", "3.12"}:
             cleanup = self._finish_stage(stage, plan["run_id"], cleanup=True)
             return {"state": "failed", "exit_code": code, "gpu_used": False,
-                    "checkpoint": None, "cleanup": "confirmed" if cleanup else "pending",
+                    "checkpoint": None, "cleanup_state": "confirmed" if cleanup else "pending",
                     "failure_code": "TRAINING_MANIFEST_INVALID"}
         sandbox_plan = {key: plan[key] for key in ("run_id", "commit", "command", "runtime_seconds", "gpu",
                                                    "manifest_sha256", "lock_sha256", "dependencies_lock")}
@@ -177,7 +177,7 @@ class CustomTrainingBackend:
                 cleanup = ("confirmed" if self.cleanup_source is not None and
                            self.cleanup_source(plan["run_id"]) is True else "pending")
                 return {"state": "uncertain", "exit_code": None, "gpu_used": False,
-                        "checkpoint": None, "cleanup": cleanup,
+                        "checkpoint": None, "cleanup_state": cleanup,
                         "failure_code": "PROVIDER_SANDBOX_NOT_FOUND"}
             staged_result = self._start_gpu_from_stage(stage, plan, handle, cancel_requested)
             if staged_result is None:
@@ -194,7 +194,7 @@ class CustomTrainingBackend:
             except Exception:
                 cleanup = "pending"
             return {"state": "failed", "exit_code": None, "gpu_used": False,
-                    "checkpoint": None, "cleanup": cleanup,
+                    "checkpoint": None, "cleanup_state": cleanup,
                     "failure_code": "PROVIDER_SANDBOX_NOT_FOUND"}
         code = sandbox.poll()
         if code is None:
@@ -262,7 +262,7 @@ class CustomTrainingBackend:
                 "gpu": result.get("gpu") if expected else None,
                 "checkpoint": checkpoint, "metrics": result.get("metrics") if expected else None,
                 "artifacts": result.get("artifacts") if expected else [],
-                "cleanup": cleanup,
+                "cleanup_state": cleanup,
                 "failure_code": (None if state == "succeeded" else
                                  result.get("failure_code") if isinstance(result, dict) else
                                  "CUSTOM_TRAINING_RESULT_INVALID"),
@@ -307,7 +307,7 @@ class CustomTrainingBackend:
             return {"state": "uncertain"}
         if not self._finish_stage(stage, handle.removeprefix("custom-training-"), cleanup=True):
             return {"state": "uncertain"}
-        return {"state": "cancelled", "cleanup": "confirmed", "gpu_used": False}
+        return {"state": "cancelled", "cleanup_state": "confirmed", "gpu_used": False}
 
     def reconcile_cancelled_stage(self, run_id):
         """Retry cleanup only after the provider confirms both sandboxes are absent."""
@@ -330,7 +330,7 @@ class CustomTrainingBackend:
             return {"state": "uncertain"}
         if not source_ok or not checkpoint_ok:
             return {"state": "uncertain"}
-        return {"state": "cancelled", "cleanup": "confirmed", "gpu_used": False}
+        return {"state": "cancelled", "cleanup_state": "confirmed", "gpu_used": False}
 
     def checkpoint(self, run_id, manifest, offset, max_bytes):
         if (self.checkpoint_root is None or

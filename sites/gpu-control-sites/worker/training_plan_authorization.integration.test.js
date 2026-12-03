@@ -335,6 +335,11 @@ test("MAP training plans preserve owner, budget, authorization, and cleanup inva
         exit_code: 0, checkpoint: { filename: "checkpoint.pt", size_bytes: 1, sha256: "d".repeat(64) },
         metrics: { filename: "metrics.json", size_bytes: 2, sha256: "e".repeat(64), values: { loss: 0.5 } },
         artifacts: [] }, now), true);
+    const persisted = JSON.parse(db.prepare("SELECT provider_result_json FROM training_plans WHERE id=?")
+      .get(submission.run_id).provider_result_json);
+    const { cleanup_state: oldCleanupState, ...oldFields } = persisted;
+    db.prepare("UPDATE training_plans SET provider_result_json=? WHERE id=?")
+      .run(JSON.stringify({ ...oldFields, cleanup: oldCleanupState }), submission.run_id);
     const recoveredHistory = await call("test-owner", "training_list", {});
     assert.equal(recoveredHistory.machine_state.runs.find(run => run.run_id === submission.run_id).state,
       "succeeded");
