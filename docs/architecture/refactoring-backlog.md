@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A295 — Prevent owner-training cleanup field drift (implemented in this candidate):** after A294 established `cleanup_state` as the canonical field, enforce that the old `cleanup` name appears only in the two historical-read normalizers and that new Modal/D1 writes use the generated field. Explicitly exempt the distinct Modal resource `cleanup()` API. See ADR 0171 and the progress log.
+
 - **A294 — Normalize owner-training cleanup state at the cross-runtime boundary (implemented in this candidate):** Modal emitted `cleanup`, while Worker and public state used `cleanup_state`; D1 result writes also retained the alias and accepted unbounded values. Emit and persist the generated canonical field, fail closed on unknown/conflicting states, preserve old durable reads, and test shared conformance vectors across Worker and Modal. See ADR 0170 and the progress log.
 
 - **A293 — Keep architecture decision references resolvable (implemented in this candidate):** numbered ADR files establish a durable record identity, but references in the backlog, map, and progress ledger were not checked. Enforce unique numbered filenames, matching decision headings (including the observed historical heading form), and resolution of every ADR reference in architecture documentation. See ADR 0169 and the progress log.
@@ -2015,7 +2017,8 @@ this retired integration plan must not be resumed.
   canonical JSON encoder authoritative for Gateway signed evidence while
   preserving domain-specific limits and errors. A294 aligns the separate
   owner-training cleanup-status spelling and validation across Modal, Worker,
-  and D1 while retaining read-only support for historical rows. Full
+  and D1 while retaining read-only support for historical rows; A295 makes
+  that legacy-read-only boundary an executable architecture rule. Full
   observation schemas, cross-provider cleanup-receipt, and richer capability
   conformance remain open.
 

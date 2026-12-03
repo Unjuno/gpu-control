@@ -1,3 +1,20 @@
+# 2026-12-04 — A295: guard the owner-training cleanup field boundary
+
+Added a root architecture test that scans production Worker and Modal code and
+confines legacy owner-training `cleanup` field access to the Worker and Modal
+normalizers. It separately accounts for the Modal provider-resource
+`cleanup()` method so that unrelated resource release remains distinct. The
+guard also checks the Modal backend's emitted field and D1's persisted result
+allowlist. `training_tools.js` now calls the canonical normalizer once and
+reuses its result for lifecycle decisions, public state, and persistence.
+
+Validation: the focused architecture test passes 2/2; the full root suite
+passes 790 tests, 1 skipped, and 5 subtests. Sites `npm test` passes 300/300,
+the Worker graph is acyclic across 110 runtime modules, Worker build and
+artifact validation pass, and `git diff --check` passes. ADR 0171 records the
+guarded compatibility boundary. No provider, credential, budget, admission,
+deployment, or experiment was used.
+
 # 2026-12-04 — A294: normalize owner-training cleanup state
 
 Aligned owner-selected training cleanup semantics with the generated lifecycle

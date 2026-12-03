@@ -6,7 +6,7 @@ import { ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { listTrainingSources, MAP_TRAINING_REPOSITORY, parseTrainingRepository, registerTrainingSource,
   resolvePublicDefaultBranchCommit, verifyGithubCommit } from "./training_source.js";
 import { inspectTrainingSource } from "./training_inspection.js";
-import { canonicalTrainingCleanupResult, trainingCleanupState } from "./training_cleanup_state.js";
+import { canonicalTrainingCleanupResult } from "./training_cleanup_state.js";
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -62,9 +62,8 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     const remote = await delegate(env, owner, name, {
       run_id: args.run_id, plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan,
     });
-    const cleanupState = trainingCleanupState(remote);
-    const normalizedRemote = { ...remote, cleanup_state: cleanupState };
-    delete normalizedRemote.cleanup;
+    const normalizedRemote = canonicalTrainingCleanupResult(remote);
+    const cleanupState = normalizedRemote.cleanup_state;
     const adapterOutcomeUnknown = remote?.state === "not_found" || remote?.state === "uncertain";
     const providerState = adapterOutcomeUnknown ? "uncertain" : remote?.state;
     const terminalProviderState = ["succeeded", "failed", "cancelled"].includes(providerState);
@@ -84,7 +83,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     if (state === "succeeded" && Array.isArray(remote.artifacts) && remote.artifacts.length > 0) {
       nextActions.push("training_artifact");
     }
-    const persistedResult = cleanupConfirmed ? { ...canonicalTrainingCleanupResult(remote),
+    const persistedResult = cleanupConfirmed ? { ...normalizedRemote,
       execution_kind: local.machine_state.execution_kind || "map_training" } : remote;
     if (cleanupConfirmed && !await persistTrainingTerminalResult(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint, persistedResult, Math.floor(Date.now() / 1000))) {
