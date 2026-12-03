@@ -9,8 +9,9 @@ contract and literal digest vector. ADR 0125 records the boundary.
 Validation: 73 canonical JSON, paid-authorization, provider-account lease,
 submission-intent, and recovery/cleanup tests pass. The only warning is an
 existing Starlette `BlockingPortal` deprecation. `git diff --check` passes.
-Security Review found no actionable issues. Exact-head CI is pending for this
-candidate.
+Security Review found no actionable issues. At source commit
+`4051092cebed33e940627e5defa5a7cd3efb2f4c`, all nine exact-head checks pass:
+CI `47120562485`, Gateway `47120562178`, and Project bridge `47120562291`.
 
 # 2026-12-03 — A244: share canonical JSON encoding for paid-authorization storage
 
