@@ -10,9 +10,11 @@ and compatibility boundary.
 Validation: OAuth registration, client limits/refresh and canonical digest
 suites pass together (19 tests). The only warning is an existing Starlette
 `BlockingPortal` deprecation. `git diff --check` passes. Security Review found
-no actionable issues. Exact-head CI is pending for this candidate. No OAuth
-grant, redirect, PKCE, persistence, provider, credential, budget, admission,
-deployment, or experiment behavior changed.
+no actionable issues. At source commit
+`6c593dccabfccf926df06b5b10cdc8d545d15b51`, all nine exact-head checks pass:
+CI `47118223504`, Gateway `47118223717`, and Project bridge `47118223509`.
+No OAuth grant, redirect, PKCE, persistence, provider, credential, budget,
+admission, deployment, or experiment behavior changed.
 
 # 2026-12-03 — A242: use the core digest for Gateway admission and selection
 
