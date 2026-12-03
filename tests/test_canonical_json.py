@@ -49,10 +49,12 @@ _GATEWAY_CANONICAL_BYTES_FUNCTIONS = {
 _GATEWAY_CANONICAL_CURSOR_FUNCTIONS = {
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "experiment_api.py": "_cursor_encode",
 }
-_GATEWAY_AUTHORIZATION_STORAGE_FUNCTIONS = {
+_GATEWAY_STORAGE_CANONICAL_JSON_FUNCTIONS = {
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "store.py": (
         "persist_verified_paid_authorization", "read_paid_authorization",
-        "_canonical_provider_challenge",
+    ),
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "provider_account_challenge.py": (
+        "canonical_provider_account_challenge",
     ),
 }
 
@@ -345,7 +347,7 @@ def test_gateway_opaque_cursors_use_the_shared_core_json_encoder():
 
 def test_gateway_store_encoding_uses_the_shared_core_json_encoder():
     duplicates = []
-    for path, function_names in _GATEWAY_AUTHORIZATION_STORAGE_FUNCTIONS.items():
+    for path, function_names in _GATEWAY_STORAGE_CANONICAL_JSON_FUNCTIONS.items():
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         imports_shared_encoder = any(
             isinstance(node, ast.ImportFrom)
@@ -380,6 +382,6 @@ def test_gateway_store_encoding_uses_the_shared_core_json_encoder():
                 duplicates.append(f"{path.name}:{function_name} duplicates JSON encoding")
 
     assert duplicates == [], (
-        "Gateway Store must use the shared canonical JSON encoder:\n"
+        "Gateway storage must use the shared canonical JSON encoder:\n"
         + "\n".join(duplicates)
     )

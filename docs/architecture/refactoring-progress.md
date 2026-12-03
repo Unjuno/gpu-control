@@ -1,3 +1,15 @@
+# 2026-12-03 — A254: align the canonical-JSON guard with the new owner
+
+Exact-head CI for A253 found that the root canonical-JSON architecture test
+still required `_canonical_provider_challenge` to remain in `store.py`. The
+production extraction was correct, but its ownership guard had not moved with
+it. Updated the guard to verify paid-authorization encoding in `Store` and
+challenge encoding in `provider_account_challenge.py`. The targeted test and
+the complete root Python suite pass locally. A253's exact-head CI had three
+Python-version failures from this stale guard; Gateway, Gateway API, Gateway
+PostgreSQL, Sites Worker, trusted-container, and project-bridge checks passed.
+The corrected head needs a fresh exact-head CI run.
+
 # 2026-12-03 — A253: give provider account challenge validation one owner
 
 Moved bounded provider-challenge canonicalization, secret-like key rejection,

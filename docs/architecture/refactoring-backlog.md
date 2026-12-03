@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A254 — Follow the provider challenge canonical-JSON owner in the root guard (completed in this candidate):** A253's remote CI exposed a stale architecture test that required challenge canonicalization to remain in `Store`. Update that guard to inspect `provider_account_challenge.py` as the owner and keep Store checks scoped to paid authorization. See the progress log.
+
 - **A253 — Give provider account challenge validation one owner (completed in this candidate):** move bounded canonicalization, secret-like key rejection, and challenge hashing out of `Store`; migrate its persistence callers and tests; retain exact normalized bytes, size/depth limits, and fail-closed behavior. Add a source ownership guard and ADR 0132. See the progress log.
 
 - **A252 — Remove the unused lease-only RunPod release path (completed in this candidate):** production cleanup uses atomic run finalization, while `release_provider_account_lease` had no production caller and could release the account hold independently. Remove that parallel internal API and test reusability only through the integrated cleanup transaction. See ADR 0131 and the progress log.
