@@ -154,6 +154,13 @@ def test_v1_create_payload_rejects_invalid_disk_size(disk_gb: object) -> None:
         )
 
 
+def test_v1_create_payload_rejects_invalid_cloud_type() -> None:
+    with pytest.raises(RunPodV2Error, match="RunPod REST v1 cloud must be SECURE or COMMUNITY"):
+        build_create_pod_payload_v1(
+            plan(), image(plan()), cloud=[]  # type: ignore[arg-type]
+        )
+
+
 def test_network_volume_create_is_forced_to_secure_cloud() -> None:
     value = plan()
     with pytest.raises(RunPodV2Error, match="requires SECURE"):

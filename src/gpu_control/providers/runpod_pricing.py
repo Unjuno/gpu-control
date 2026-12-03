@@ -10,6 +10,7 @@ from ..execution import ApprovedExecutionPlan
 from ..pricing import PricingVerificationResult
 from ..validation import WorkloadRequest
 from .runpod_catalog_offer import require_memory_gb, select_runpod_catalog_offer
+from .runpod_contracts import require_runpod_cloud
 from .runpod_time import format_utc, parse_utc
 from .runpod_errors import RunPodError
 
@@ -18,7 +19,6 @@ if TYPE_CHECKING:
     from .runpod_network_volume import RunPodNetworkVolumeEvidence
 
 
-_ALLOWED_CLOUDS = {"SECURE", "COMMUNITY"}
 _MAX_EVIDENCE_TTL_SECONDS = 300
 
 
@@ -58,8 +58,9 @@ class RunPodCatalogPricingEvidence:
             raise RunPodError("RunPod catalog gpu_profile is required")
         if not isinstance(self.gpu_type_id, str) or not self.gpu_type_id.strip():
             raise RunPodError("RunPod catalog gpu_type_id is required")
-        if self.cloud not in _ALLOWED_CLOUDS:
-            raise RunPodError("RunPod catalog cloud must be SECURE or COMMUNITY")
+        require_runpod_cloud(
+            self.cloud, error_message="RunPod catalog cloud must be SECURE or COMMUNITY"
+        )
         require_memory_gb(
             self.memory_gb,
             minimum=1,

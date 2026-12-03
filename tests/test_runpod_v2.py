@@ -108,6 +108,14 @@ def test_create_payload_rejects_invalid_disk_size(disk_gb: object) -> None:
         )
 
 
+def test_create_payload_rejects_invalid_cloud_type() -> None:
+    with pytest.raises(RunPodV2Error, match="cloud must be SECURE or COMMUNITY"):
+        build_create_pod_payload(make_plan(), make_image(), cloud=[]  # type: ignore[arg-type]
+        )
+    with pytest.raises(RunPodV2Error, match="cloud must be SECURE or COMMUNITY"):
+        RunPodV2HttpClient("secret-token").list_gpu_types(cloud=[])  # type: ignore[arg-type]
+
+
 def test_authenticated_create_payload_injects_ephemeral_key_for_root_signer() -> None:
     plan = make_plan()
     completion = make_completion(plan)

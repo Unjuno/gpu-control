@@ -1,3 +1,18 @@
+# 2026-12-04 — A275: give RunPod cloud choices one owner
+
+REST v1/v2, catalog selection, and catalog-pricing evidence separately
+maintained the `SECURE` / `COMMUNITY` allowed set. `runpod_contracts` now owns
+the immutable set and type-safe `require_runpod_cloud` validator. Existing
+boundary-specific messages remain unchanged; invalid unhashable input now
+becomes the RunPod domain error instead of leaking `TypeError`. Added an AST
+owner guard and invalid-value tests, ADR 0153, and refreshed the map/backlog.
+
+Focused provider-architecture, RunPod v1/v2, and pricing suites pass locally;
+the full Python suite passes with one skipped. `compileall` and
+`git diff --check` pass. Exact-head workflow evidence will be added after push.
+No provider, credential, budget, admission, deployment, or experiment
+operation occurred.
+
 # 2026-12-04 — A274: give RunPod disk-size validation one owner
 
 REST v1, REST v2, and `RunPodAdapter` repeated the same strict positive

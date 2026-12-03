@@ -113,6 +113,66 @@ def test_runpod_disk_size_validation_has_one_contract_owner() -> None:
         )
         assert imports_owner and calls_owner, f"{name} must use the shared disk-size validator"
 
+
+def test_runpod_cloud_choices_have_one_contract_owner() -> None:
+    owner = CORE_PACKAGE / "providers" / "runpod_contracts.py"
+    owner_tree = ast.parse(owner.read_text(encoding="utf-8"), filename=str(owner))
+    choices = [
+        node for node in ast.walk(owner_tree)
+        if isinstance(node, ast.Assign)
+        and any(
+            isinstance(target, ast.Name) and target.id == "RUNPOD_CLOUDS"
+            for target in node.targets
+        )
+    ]
+    validator = [
+        node for node in ast.walk(owner_tree)
+        if isinstance(node, ast.FunctionDef) and node.name == "require_runpod_cloud"
+    ]
+    assert len(choices) == len(validator) == 1, (
+        "runpod_contracts.py must own the cloud set and validator"
+    )
+
+    boundaries = {
+        "runpod_v1.py": {"build_create_pod_payload_v1"},
+        "runpod_v2.py": {"build_create_pod_payload", "list_gpu_types"},
+        "runpod_catalog_offer.py": {"select_runpod_catalog_offer"},
+        "runpod_pricing.py": {"validate_shape"},
+    }
+    for name, function_names in boundaries.items():
+        path = CORE_PACKAGE / "providers" / name
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_owner = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "runpod_contracts"
+            and any(alias.name == "require_runpod_cloud" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        local_copies = [
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.Assign)
+            and any(
+                isinstance(target, ast.Name) and target.id == "_ALLOWED_CLOUDS"
+                for target in node.targets
+            )
+        ]
+        consumers = [
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name in function_names
+        ]
+        calls_owner = all(
+            any(
+                isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Name)
+                and call.func.id == "require_runpod_cloud"
+                for call in ast.walk(consumer)
+            )
+            for consumer in consumers
+        )
+        assert imports_owner and not local_copies and consumers and calls_owner, (
+            f"{name} must consume runpod_contracts.require_runpod_cloud"
+        )
+
 def test_runpod_price_evidence_does_not_own_rest_v2_payload_operations() -> None:
     pricing = CORE_PACKAGE / "providers" / "runpod_pricing.py"
     tree = ast.parse(pricing.read_text(encoding="utf-8"), filename=str(pricing))

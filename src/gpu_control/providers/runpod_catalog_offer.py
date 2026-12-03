@@ -7,9 +7,7 @@ from typing import Any, Mapping
 from ..pricing import parse_positive_decimal
 from ..validation import WorkloadRequest
 from .runpod_errors import RunPodError
-
-
-_ALLOWED_CLOUDS = {"SECURE", "COMMUNITY"}
+from .runpod_contracts import require_runpod_cloud
 
 
 def require_memory_gb(value: object, *, minimum: int, error_message: str) -> int:
@@ -42,8 +40,7 @@ def select_runpod_catalog_offer(
 ) -> RunPodCatalogOffer:
     """Validate shared profile, GPU, price, capacity and global availability facts."""
 
-    if cloud not in _ALLOWED_CLOUDS:
-        raise RunPodError("cloud must be SECURE or COMMUNITY")
+    cloud = require_runpod_cloud(cloud)
     if effective_policy.get("profile") != request.gpu_profile:
         raise RunPodError("effective policy profile does not match workload request")
     if effective_policy.get("gpu_count") != 1:

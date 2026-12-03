@@ -20,11 +20,11 @@ from .runpod_contracts import (
     PublishedImageEvidence,
     RunPodCompletionLaunch,
     require_positive_disk_gb,
+    require_runpod_cloud,
 )
 
 
 RUNPOD_V1_BASE_URL = "https://rest.runpod.io/v1"
-_ALLOWED_CLOUDS = {"SECURE", "COMMUNITY"}
 _V1_STATUSES = {"RUNNING", "EXITED", "TERMINATED"}
 _MAX_API_RESPONSE_BYTES = 2 * 1024 * 1024
 
@@ -47,8 +47,9 @@ def build_create_pod_payload_v1(
     if plan.provider != "runpod":
         raise RunPodError("RunPod REST v1 payload requires a runpod approved plan")
     image.validate_against_plan(plan)
-    if cloud not in _ALLOWED_CLOUDS:
-        raise RunPodError("RunPod REST v1 cloud must be SECURE or COMMUNITY")
+    cloud = require_runpod_cloud(
+        cloud, error_message="RunPod REST v1 cloud must be SECURE or COMMUNITY"
+    )
     disk_gb = require_positive_disk_gb(
         disk_gb, error_message="RunPod REST v1 disk_gb must be a positive integer"
     )

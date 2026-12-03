@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A275 — Give RunPod cloud choices one owner (implemented in this candidate):** REST v1/v2, catalog selection, and catalog-pricing evidence separately listed `SECURE` and `COMMUNITY`. Use `runpod_contracts.require_runpod_cloud` everywhere while retaining caller error wording and separate secure-volume/datacenter policies. See ADR 0153 and the progress log.
+
 - **A274 — Give RunPod disk-size validation one owner (implemented in this candidate):** REST v1, REST v2, and the common lifecycle adapter repeated the bool-excluding positive-integer check for `disk_gb`. Route them through `runpod_contracts.require_positive_disk_gb`, retaining each boundary's existing error type and message. See ADR 0152 and the progress log.
 
 - **A273 — Give RunPod catalog memory validation one owner (implemented in this candidate):** the catalog selector and both catalog-pricing evidence schemas duplicated bool-excluding integer and minimum checks for the same GPU memory field. Route them through `runpod_catalog_offer.require_memory_gb` while preserving per-boundary minima and error messages. Keep availability and datacenter checks separate. See ADR 0151 and the progress log.

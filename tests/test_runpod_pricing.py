@@ -153,6 +153,19 @@ def test_catalog_evidence_rejects_invalid_memory_shape(memory_gb: object) -> Non
         replace(build_evidence(), memory_gb=memory_gb).validate_shape()  # type: ignore[arg-type]
 
 
+@pytest.mark.parametrize("cloud", ["UNKNOWN", []])
+def test_catalog_pricing_rejects_invalid_cloud_type(cloud: object) -> None:
+    with pytest.raises(RunPodV2Error, match="cloud must be SECURE or COMMUNITY"):
+        request, policy = request_and_policy()
+        build_catalog_pricing_evidence(
+            catalog(), request, policy,
+            gpu_type_id="NVIDIA GeForce RTX 4090", cloud=cloud,  # type: ignore[arg-type]
+            verified_at_utc=VERIFIED_AT,
+        )
+    with pytest.raises(RunPodV2Error, match="RunPod catalog cloud must be SECURE or COMMUNITY"):
+        replace(build_evidence(), cloud=cloud).validate_shape()  # type: ignore[arg-type]
+
+
 def test_cloud_is_part_of_price_identity() -> None:
     secure = build_evidence("SECURE")
     community = build_evidence("COMMUNITY")

@@ -20,6 +20,7 @@ from .runpod_contracts import (
     PublishedImageEvidence,
     RunPodCompletionLaunch,
     require_positive_disk_gb,
+    require_runpod_cloud,
 )
 from .runpod_status import translate_runpod_status
 
@@ -29,7 +30,6 @@ if TYPE_CHECKING:
 
 
 RUNPOD_V2_BASE_URL = "https://api.runpod.io/v2"
-_ALLOWED_CLOUDS = {"SECURE", "COMMUNITY"}
 _MAX_API_RESPONSE_BYTES = 2 * 1024 * 1024
 _MAX_ACCOUNT_PODS = 256
 _MAX_LIST_POD_PAGES = 32
@@ -56,8 +56,7 @@ def build_create_pod_payload(
         raise RunPodError("RunPod v2 payload requires a runpod approved plan")
     image.validate_against_plan(plan)
     disk_gb = require_positive_disk_gb(disk_gb, error_message="disk_gb must be a positive integer")
-    if cloud not in _ALLOWED_CLOUDS:
-        raise RunPodError("cloud must be SECURE or COMMUNITY")
+    cloud = require_runpod_cloud(cloud)
 
     name = f"gpu-control-{plan.fingerprint()[7:19]}"
     environment = None
@@ -258,8 +257,7 @@ class RunPodV2HttpClient:
         return payload
 
     def list_gpu_types(self, *, cloud: str = "SECURE", count: int = 1) -> dict[str, Any]:
-        if cloud not in _ALLOWED_CLOUDS:
-            raise RunPodError("cloud must be SECURE or COMMUNITY")
+        cloud = require_runpod_cloud(cloud)
         if isinstance(count, bool) or not isinstance(count, int) or count < 1:
             raise RunPodError("count must be a positive integer")
         path = f"/catalog/gpus?include=AVAILABILITY&product=POD&count={count}&cloud={quote(cloud)}"

@@ -12,6 +12,16 @@ from ..hex import LOWERCASE_SHA256_FRAGMENT, LOWERCASE_SHA256_PATTERN
 from .runpod_errors import RunPodError
 
 
+RUNPOD_CLOUDS = frozenset({"SECURE", "COMMUNITY"})
+
+
+def require_runpod_cloud(value: object, *, error_message: str = "cloud must be SECURE or COMMUNITY") -> str:
+    """Validate the provider's shared cloud enum without leaking TypeError."""
+    if not isinstance(value, str) or value not in RUNPOD_CLOUDS:
+        raise RunPodError(error_message)
+    return value
+
+
 def require_positive_disk_gb(
     value: object,
     *,
