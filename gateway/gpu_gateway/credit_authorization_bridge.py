@@ -24,6 +24,7 @@ from gpu_control.hex import (
 from gpu_control.utc_timestamp import format_utc_timestamp
 
 from .authorization_issuer import AUTHORIZATION_ISSUER_PATTERN, is_authorization_issuer
+from .authorization_text import is_authorization_text
 from .contracts import PlanV2, plan_fingerprint
 from .signed_authorization import (
     MAX_SIGNED_AUTHORIZATION_BYTES,
@@ -48,7 +49,6 @@ _RUN_ID = re.compile(LOWERCASE_HEX_32_PATTERN)
 _SHA40 = re.compile(LOWERCASE_HEX_40_PATTERN)
 _SHA64 = re.compile(LOWERCASE_HEX_64_PATTERN)
 _KEY_ID = re.compile(rf"^credit:({AUTHORIZATION_ISSUER_PATTERN}):({AUTHORIZATION_ISSUER_PATTERN})$")
-_TEXT = re.compile(r"^[^\x00-\x1f\x7f]{1,256}$")
 _MONEY = re.compile(r"^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?$")
 
 
@@ -80,7 +80,7 @@ def _canonical(value: object) -> bytes:
 
 def _text(envelope: Mapping, field: str) -> str:
     value = envelope.get(field)
-    if not isinstance(value, str) or not _TEXT.fullmatch(value) or value != value.strip():
+    if not is_authorization_text(value):
         raise CreditAuthorizationError(f"authorization {field} is invalid")
     return value
 

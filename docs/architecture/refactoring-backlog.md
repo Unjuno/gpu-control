@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A257 — Give signed authorization text one lexical owner (implemented in this candidate):** share the existing control-character, outer-whitespace, and 256-character rules between paid and credit envelope verification; retain domain-specific error types and messages. Add boundary vectors and run the guard in Gateway CI. See ADR 0135 and the progress log.
+
 - **A256 — Give authorization ID and issuer syntax one owner (implemented in this candidate):** centralize the established ID and issuer grammars; migrate RunPod lease persistence/coordinator, paid authorization storage, paid/credit envelope verification, and trusted-key configuration without changing accepted values. Keep fixed boundary vectors and a CI ownership guard. See ADR 0134 and the progress log.
 
 - **A255 — Give paid-authorization persistence one owner (implemented in this candidate):** move the exact-approval envelope persistence and integrity reads out of the general `Store` into `PaidAuthorizationStore`; keep its transaction factory and run-row lock; inject that narrow port into the verifier coordinator; remove the old Store methods after migrating every caller. Preserve database roles, approval/expiry checks, canonical bytes, and external behavior. See ADR 0133 and the progress log.

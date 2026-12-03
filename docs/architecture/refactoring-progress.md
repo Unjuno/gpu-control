@@ -1,3 +1,19 @@
+# 2026-12-04 — A257: give signed authorization text one owner
+
+Moved the common signed-envelope text predicate into
+`authorization_text.py`. Paid and credit authorization verification now share
+the same 1-to-256-character, no-control-character, no-outer-whitespace rule
+while keeping their existing domain-specific error types and messages. Added
+positive and rejection vectors and a source ownership guard to Gateway CI. No
+signed bytes, field list, issuer/key validation, or authorization decision
+changed.
+
+Validation: the complete Gateway suite and complete root Python suite pass.
+The core graph is acyclic at 53 modules / 207 edges; the Gateway graph is
+acyclic at 53 / 144; the Worker graph remains 109 / 407 with all modules
+reachable. Exact-head CI is pending. No migration, provider operation,
+credential, budget, admission setting, or deployment changed.
+
 # 2026-12-04 — A256: give authorization identifier syntax one owner
 
 Centralized the existing bounded authorization-ID and issuer grammars in
@@ -11,9 +27,7 @@ intentionally changed.
 
 Validation: the complete Gateway test suite and complete root Python suite pass. The new authorization vectors and existing lease, configuration, paid/credit bridge, and storage contracts pass. The core graph is acyclic at 53 modules / 207 edges;
 the Gateway graph is acyclic at 52 / 142; the Worker graph is unchanged at
-109 / 407 with all modules reachable. Exact-head CI is pending. No migration,
-provider operation, credential, budget, admission setting, or deployment
-changed.
+109 / 407 with all modules reachable. Exact-head commit `403630c1f5170981a8eb471ae7731e2b4d9d5384` passed all three workflows: CI `47136415523`, Gateway contracts `47136415466`, and Project bridge `47136415472`. No migration, provider operation, credential, budget, admission setting, or deployment changed.
 
 # 2026-12-04 — A255: give paid-authorization persistence one owner
 

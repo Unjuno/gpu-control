@@ -22,6 +22,7 @@ from gpu_control.hex import (
 )
 
 from .authorization_issuer import AUTHORIZATION_ISSUER_PATTERN, is_authorization_issuer
+from .authorization_text import is_authorization_text
 from .contracts import PlanV2, plan_fingerprint
 from .registry import candidate_plan_requires_paid_authorization
 from .signed_authorization import (
@@ -49,7 +50,6 @@ _APPROVAL_ID = re.compile(LOWERCASE_HEX_32_64_PATTERN)
 _SHA40 = re.compile(LOWERCASE_HEX_40_PATTERN)
 _SHA64 = re.compile(LOWERCASE_HEX_64_PATTERN)
 _KEY_ID = re.compile(rf"^paid:({AUTHORIZATION_ISSUER_PATTERN}):({AUTHORIZATION_ISSUER_PATTERN})$")
-_TEXT = re.compile(r"^[^\x00-\x1f\x7f]{1,256}$")
 
 
 class PaidAuthorizationBridgeError(ValueError):
@@ -83,7 +83,7 @@ def _canonical(value: object) -> bytes:
 
 def _required_text(envelope: Mapping, field: str) -> str:
     value = envelope.get(field)
-    if not isinstance(value, str) or not _TEXT.fullmatch(value) or value != value.strip():
+    if not is_authorization_text(value):
         raise PaidAuthorizationBridgeError(f"authorization {field} is invalid")
     return value
 

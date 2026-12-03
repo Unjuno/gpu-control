@@ -108,6 +108,7 @@ jobs:
           gateway/tests/test_capacity_event_cli.py
           gateway/tests/test_provider_account_leases.py
           gateway/tests/test_authorization_lexical_contract.py
+          gateway/tests/test_authorization_text.py
           gateway/tests/test_provider_account_intents.py
           gateway/tests/test_provider_lease_recovery.py
           gateway/tests/test_provider_lease_cleanup.py
