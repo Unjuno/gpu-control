@@ -1,3 +1,17 @@
+# 2026-12-04 — A287: synchronize the Sites Worker settings inventory
+
+The executable Worker setting-owner map guarded 57 statically named settings,
+and the configuration ownership document listed those plus the two bounded
+dynamic Modal account-evidence settings. No check connected the operator-facing
+table to the guarded owners. Extended the existing architecture check to
+compare the table's names with both owner sets. The check passes against the
+current 59 documented settings and remains part of `npm test`; no extra
+inventory format or runtime abstraction was introduced. The targeted Worker
+architecture check passes and reports 109 reachable, acyclic runtime modules.
+No secrets, provider state, admission, deployment, or experiment was accessed
+or changed. ADR 0164 records the boundary. Exact-head CI and PR state are
+pending.
+
 # 2026-12-04 — A286: measure the Modal provider-runtime graph
 
 The repository map measured Python core, Gateway, and Sites Worker, but omitted

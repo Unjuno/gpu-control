@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A287 — Keep the Sites settings inventory synchronized with its executable owner map (implemented in this candidate):** make the Worker architecture check compare the operator-facing settings table with all statically owned settings and the bounded dynamic account-evidence keys. See ADR 0164 and the progress log.
+
 - **A286 — Include the Modal provider-runtime graph in the architecture snapshot (implemented in this candidate):** record the existing guarded adapter/runtime module and import-edge count beside core, Gateway, and Worker, with a reproducible command and clear static-graph limits. See ADR 0163 and the progress log.
 
 - **A285 — Complete shared artifact-parameter validation in the Hub store (implemented in this candidate):** route artifact publication's repository allowlist and artifact reads' immutable four-field checks through the validator established at A284; preserve path-safety, run binding, privacy, checksum, and error contracts. See ADR 0162 and the progress log.

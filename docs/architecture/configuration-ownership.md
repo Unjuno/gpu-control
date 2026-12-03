@@ -16,7 +16,9 @@ owner. Two account-evidence setting names are deliberately accessed through a
 computed key so one parser can serve the T4 and MAP L4 lanes; their frozen
 allowlist is exported by `modal_account_evidence.js`, which is the only module
 allowed to read computed Worker environment keys. The guard is included in
-`npm test`.
+`npm test`. It also compares the setting names in this document's Sites Worker
+table with the static owner map and dynamic account-evidence allowlist, so the
+operator-facing inventory cannot silently drift from the executable guard.
 
 This inventory records names and ownership only. It never records values,
 credentials, account evidence, or generated secret material. Missing optional
