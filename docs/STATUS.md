@@ -8,7 +8,7 @@ Detailed historical notes are preserved in
 
 ## Current source candidate
 
-- **PR:** [#84 — support all-repository GitHub installs with scoped source reads](https://github.com/Unjuno/gpu-control/pull/84), based on [#81 — Colab retirement and four-provider lifecycle work](https://github.com/Unjuno/gpu-control/pull/81), with related work in [#72](https://github.com/Unjuno/gpu-control/pull/72). Exact head `e108331b6ef722fe4f0b43acaf2df6570a241f81` passed all listed checks; follow GitHub for current PR relationship and review state.
+- **PR:** [#84 — support all-repository GitHub installs with scoped source reads](https://github.com/Unjuno/gpu-control/pull/84), based on [#81 — Colab retirement and four-provider lifecycle work](https://github.com/Unjuno/gpu-control/pull/81), with related work in [#72](https://github.com/Unjuno/gpu-control/pull/72). Product/test changes passed all listed checks; the later `b6cf2662` commit only updates documentation. Follow GitHub for the live head, PR relationship, review, and checks.
 - **Product source:** PR #81 base source revision `888c1ab4245bfca15ebe3476eebcde99b7873228`; PR #84 adds all-repository source-access support and the A407–A408 ownership refactors. The candidate is source-only and has not been deployed.
 - **Activation:** repository policy is `parked`; provider admission and account configuration were not rechecked. Same-run status polls for the four existing Modal runs are recorded below. No new run, provider-resource, credential, budget, admission, or deployment change was made.
 
