@@ -1,3 +1,9 @@
+# 2026-12-04 — A266: give Gateway capability projection one owner
+
+Code and ownership decision committed as `e7f4283f6cfba782993e53e8edc85b5bcbeefd70` on Draft PR #82. Extracted the read-only workload/provider capability projection from `experiment_api.py` into `experiment_capabilities.py`, returning a typed `CapabilityResult`. The API retains the MCP input contracts, authorization, dispatch, and response-envelope adaptation; no external schema or readiness behavior changed. Added an AST boundary guard, ADR 0144, and refreshed the backlog and ownership map.
+
+Validation: Gateway suite 624 passed, 26 skipped; root Gateway architecture and import-graph checks 16 passed; focused capability and lifecycle tests 29 passed; compileall and `git diff --check` passed. Gateway graph is acyclic at 60 modules / 168 explicit runtime edges; core remains 53 / 207 and Sites Worker remains 109 / 407. Exact-head GitHub checks for the code commit are queued (CI run `47155544913`, Sites provider runtime offline tests `47155545129`, Project bridge `47155544963`) at the time of this entry. Codex Security independent diff review is unavailable in this worktree environment; no independent review or no-findings claim is made. No provider, credential, budget, admission, deployment, migration, or experiment operation occurred.
+
 # 2026-12-04 — A265: keep canonical experiment listing off the legacy list read path
 
 Committed as `cf2c9fa3a9f7cf5cae7ece4be333ad9f477dec30` on Draft PR #82.
