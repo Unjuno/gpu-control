@@ -11,10 +11,12 @@ byte representation and scope.
 
 Validation: 79 focused canonical JSON, local admission, experiment admission,
 selection-capability, receipt, and provider-evidence tests pass. The only
-warning is an existing Starlette `BlockingPortal` deprecation. `git diff
---check` passes. Provider credentials, budgets, admission settings, provider
-resources, deployment, and experiment execution were not touched. Exact-head
-CI and independent review are pending for this candidate.
+warning is an existing Starlette `BlockingPortal` deprecation.
+`git diff --check` passes. Security Review found no actionable issues. At source commit
+`100c9cdbcbb2b373f73c5993a001d826a090059f`, all nine exact-head checks pass:
+CI `47117022006`, Gateway `47117021988`, and Project bridge `47117022132`.
+Provider credentials, budgets, admission settings, provider resources,
+deployment, and experiment execution were not touched.
 
 # 2026-12-03 — A241: share the core canonical JSON encoder with Gateway evidence
 
