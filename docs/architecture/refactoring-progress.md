@@ -12800,3 +12800,24 @@ provider call, or deployment was made. This task is separate from the broader
 research goal. The immediate next step awaits browser reauthentication; after
 that, app installation, Site secret configuration, release, and live source
 read remain to be completed.
+
+### 2026-12-04 — A456: bind minted source token to the authorized repository ID
+
+An independent read-only Security Review of current PR #84 head
+`566ad87ee3681c86ba34a46e8128fa6e8b799aa8` found a P2: exact source access
+verified the linked user's repository ID, but the ID was discarded before
+minting the installation token. The token response was checked by repository
+name only, leaving a delete-and-recreate name-reuse race. Token minting now
+receives the authorized immutable repository ID and rejects responses whose
+single returned repository has a different ID, even when its name matches. A
+regression test exercises the same-name/different-ID response through the
+owner-scoped access path. Updated ADR 0221 with the stable-identity invariant.
+
+Validation: the two focused GitHub App/access test files passed (22 tests),
+then the full Sites suite passed (331 Worker tests and 19 architecture/script
+tests); the Worker graph remained acyclic across 109 runtime modules. The
+first full-suite run exposed one stale mock response missing the new ID field;
+the fixture was corrected and the complete suite passed on rerun. No production
+credentials, Site configuration, provider state, or deployment were changed.
+Fresh independent Security Review of the A456 diff found no actionable
+findings; exact-head CI remains pending.

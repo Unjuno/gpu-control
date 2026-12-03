@@ -54,9 +54,10 @@ export async function verifyGithubInstallation(env, installationId, options = {}
     suspended_at: result.suspended_at ?? null };
 }
 
-export async function createGithubInstallationToken(env, installationId, repository, options = {}) {
+export async function createGithubInstallationToken(env, installationId, repository, expectedRepositoryId, options = {}) {
   const identity = parseGithubRepositoryIdentity(repository);
-  if (!isValidGithubInstallationId(installationId) || !identity) {
+  if (!isValidGithubInstallationId(installationId) || !identity ||
+      !/^[1-9][0-9]{0,19}$/.test(String(expectedRepositoryId))) {
     throw new Error("GITHUB_CONNECTION_INVALID");
   }
   const result = await appRequest(env, `/app/installations/${installationId}/access_tokens`, {
@@ -68,6 +69,7 @@ export async function createGithubInstallationToken(env, installationId, reposit
       !Number.isFinite(expires) || expires <= Date.now() ||
       !hasGithubAppReadOnlyPermissions(result.permissions) ||
       !Array.isArray(result.repositories) || result.repositories.length !== 1 ||
+      String(result.repositories[0]?.id) !== String(expectedRepositoryId) ||
       result.repositories[0]?.full_name?.toLowerCase() !== repository.toLowerCase()) {
     throw new Error("GITHUB_INSTALLATION_TOKEN_SCOPE_INVALID");
   }

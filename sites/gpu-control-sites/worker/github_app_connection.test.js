@@ -338,13 +338,13 @@ test("malformed GitHub subject identities never consume the setup intent", async
 
 test("installation token is scoped to one repository and only Contents read", async () => {
   let request;
-  const token = await createGithubInstallationToken(env, "98765", "Unjuno/model-as-a-paper", {
+  const token = await createGithubInstallationToken(env, "98765", "Unjuno/model-as-a-paper", "123", {
     now: 1_800_000_000,
     fetchImpl: async (url, init) => {
       request = { url: String(url), init };
       return mockResponse({ token: "ghs-temporary-token", expires_at: new Date(Date.now() + 60_000).toISOString(),
         permissions: { contents: "read", metadata: "read" },
-        repositories: [{ full_name: "Unjuno/model-as-a-paper" }] });
+        repositories: [{ id: 123, full_name: "Unjuno/model-as-a-paper" }] });
     },
   });
   assert.equal(token.token, "ghs-temporary-token");

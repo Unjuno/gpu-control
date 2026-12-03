@@ -39,7 +39,7 @@ test("owner repository token minting proves the exact repository is in the live 
         permissions: { contents: "read", metadata: "read" } });
       return mockResponse({ token: "ghs-owner-scoped", expires_at: new Date(Date.now() + 60_000).toISOString(),
         permissions: { contents: "read", metadata: "read" },
-        repositories: [{ full_name: "Unjuno/model-as-a-paper" }] });
+        repositories: [{ id: 7, full_name: "Unjuno/model-as-a-paper" }] });
     }
     throw new Error(`unexpected GitHub request: ${path}`);
   };
@@ -75,7 +75,7 @@ test("repository listing revalidates the GitHub user's current repository access
       return mockResponse({ token: body.repositories ? "ghs-scoped" : "ghs-list-only",
         expires_at: new Date(Date.now() + 60_000).toISOString(),
         permissions: { contents: "read", metadata: "read" },
-        ...(body.repositories ? { repositories: [{ full_name: "Unjuno/allowed" }] } : {}),
+        ...(body.repositories ? { repositories: [{ id: 11, full_name: "Unjuno/allowed" }] } : {}),
       });
     }
     if (parsed.pathname === "/installation/repositories") return mockResponse({ total_count: 2, repositories: [
@@ -122,7 +122,7 @@ test("all-repository installation discovers newly added repositories but mints a
       return mockResponse({ token: body.repositories ? "ghs-single-repo" : "ghs-list-only",
         expires_at: new Date(Date.now() + 60_000).toISOString(),
         permissions: { contents: "read", metadata: "read" },
-        ...(body.repositories ? { repositories: [{ full_name: "Unjuno/added-later" }] } : {}) });
+        ...(body.repositories ? { repositories: [{ id: 12, full_name: "Unjuno/added-later" }] } : {}) });
     }
     if (parsed.pathname === "/installation/repositories") return mockResponse({ total_count: 2, repositories: [
       { id: 11, full_name: "Unjuno/connected-at-install", private: true, default_branch: "main" },
@@ -160,7 +160,7 @@ test("all-repository access can mint an exact token without enumerating a large 
         permissions: { contents: "read", metadata: "read" } });
       return mockResponse({ token: "ghs-repository-501", expires_at: new Date(Date.now() + 60_000).toISOString(),
         permissions: { contents: "read", metadata: "read" },
-        repositories: [{ full_name: "Unjuno/private-repository-501" }] });
+        repositories: [{ id: 501, full_name: "Unjuno/private-repository-501" }] });
     }
     throw new Error(`unexpected GitHub request: ${parsed.pathname}`);
   };
@@ -199,7 +199,9 @@ test("one Sites owner can connect multiple account and organization installation
         const repository = installationId === "98765" ? "Unjuno/personal-model" : "ResearchLab/private-model";
         return mockResponse({ token: `ghs-scoped-${installationId}`,
           expires_at: new Date(Date.now() + 60_000).toISOString(),
-          permissions: { contents: "read", metadata: "read" }, repositories: [{ full_name: repository }] });
+          permissions: { contents: "read", metadata: "read" }, repositories: [{
+            id: installationId === "98765" ? 11 : 22, full_name: repository,
+          }] });
       }
       return mockResponse({ token: `ghs-list-${installationId}`,
         expires_at: new Date(Date.now() + 60_000).toISOString(),
@@ -242,6 +244,31 @@ test("one Sites owner can connect multiple account and organization installation
     const identity = await db.prepare(`SELECT access_token_ciphertext, refresh_token_ciphertext
       FROM github_owner_identities WHERE owner_id=?`).bind("site-owner").first();
     assert.deepEqual({ ...identity }, { access_token_ciphertext: "", refresh_token_ciphertext: "" });
+  } finally { db.close(); }
+});
+
+
+test("repository token mint rejects a matching name with a different stable repository ID", async () => {
+  const db = database();
+  await seedConnection(db, "site-owner", [], 2_000_000_000, "all");
+  let tokenMinted = false;
+  const fetchImpl = async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname === "/user") return mockResponse({ id: 7654321, login: "Unjuno" });
+    if (parsed.pathname === "/repos/Unjuno/replaced-repository") return mockResponse({ id: 501,
+      full_name: "Unjuno/replaced-repository", owner: { login: "Unjuno" } });
+    if (parsed.pathname === "/app/installations/98765/access_tokens") {
+      tokenMinted = true;
+      return mockResponse({ token: "ghs-replaced-repository", expires_at: new Date(Date.now() + 60_000).toISOString(),
+        permissions: { contents: "read", metadata: "read" },
+        repositories: [{ id: 502, full_name: "Unjuno/replaced-repository" }] });
+    }
+    throw new Error(`unexpected GitHub request: ${parsed.pathname}`);
+  };
+  try {
+    await assert.rejects(createOwnedRepositoryReadToken(env, db, "site-owner",
+      "Unjuno/replaced-repository", { fetchImpl }), { message: "GITHUB_REPOSITORY_NOT_SELECTED" });
+    assert.equal(tokenMinted, true);
   } finally { db.close(); }
 });
 

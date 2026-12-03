@@ -24,7 +24,10 @@ three independent checks:
    installation's saved selected-repository snapshot.
 3. GitHub issues an installation token limited to that one repository with
    `contents: read` and `metadata: read`; the Worker validates the token's
-   returned repository and permissions before using it.
+   returned repository, immutable repository ID, and permissions before using
+   it. The ID must match the ID returned by the linked user's exact-repository
+   authorization check; matching `owner/name` alone is insufficient because a
+   repository can be deleted and a different one created under the same name.
 
 For **All repositories** installations, do not enumerate or persist a
 repository snapshot during OAuth completion. Resolve current user access only
@@ -42,6 +45,9 @@ must not block an explicitly named repository that passes the exact checks.
 - Selected-repository installations remain constrained by their saved
   immutable repository IDs; renaming a selected repository does not silently
   widen access.
+- A short-lived token is rejected if GitHub's response has the expected name
+  but a different immutable repository ID, closing a name-reuse race between
+  user authorization and token minting.
 - `github_repositories` remains a bounded discovery view. It is not the source
   authorization authority for an explicitly named repository.
 - This decision does not permit code execution, choose a provider, grant GitHub

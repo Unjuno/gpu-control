@@ -130,7 +130,7 @@ export async function createOwnedRepositoryReadToken(env, db, owner, repository,
     }
     try {
       return await createGithubInstallationToken(env, installation.installation_id,
-        userRepository.repository, options);
+        userRepository.repository, userRepository.id, options);
     } catch (error) {
       if (error?.message === "GITHUB_INSTALLATION_TOKEN_SCOPE_INVALID") continue;
       throw error;

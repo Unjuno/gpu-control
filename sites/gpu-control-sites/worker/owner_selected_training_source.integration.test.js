@@ -64,7 +64,7 @@ test("owner-selected training uses the selected GitHub repository and immutable 
           expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
           permissions: { contents: "read", metadata: "read" },
           repositories: installedRepo.toLowerCase() === `sample-owner/${body.repositories[0].toLowerCase()}`
-            ? [{ full_name: installedRepo }] : [] }), { status: 201 });
+            ? [{ id: 123, full_name: installedRepo }] : [] }), { status: 201 });
         return new Response(JSON.stringify({ token: "listing-token",
           expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
           permissions: { contents: "read", metadata: "read" } }), { status: 201 });
