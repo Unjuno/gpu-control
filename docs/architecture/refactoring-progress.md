@@ -15,7 +15,9 @@ bridge `47125297634`. No user credentials, identity records, migrations,
 provider state, or production deployment were changed.
 The latest PR head `7dda2af3c1c3d7bee7c01e2200879a530b545bad` also passed all
 nine checks: CI `47125552207`, Gateway `47125552223`, and Project bridge
-`47125552619`.
+`47125552619`. The newest recorded PR head
+`742881d3d7c3d8bedefc107404ca86f812081cff` passed all nine checks: CI
+`47125827104`, Gateway `47125827001`, and Project bridge `47125826968`.
 
 # 2026-12-03 — A248: use canonical JSON for Gateway list cursors
 
