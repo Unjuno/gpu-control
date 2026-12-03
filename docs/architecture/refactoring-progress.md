@@ -7,7 +7,10 @@ forms; the guard preserves both historical forms while new records use the
 current `ADR NNNN:` form. No documentation was mass-rewritten. The focused
 contract passes (2 tests), and the complete root suite passes (788 passed, 1
 skipped, 5 subtests). `git diff --check` passes. ADR 0169 records this identity
-and reference boundary; exact-head checks follow after push.
+and reference boundary. Exact-head commit
+`5e33cecb6ea49314f1b251c46999eb6135884494` passed CI `47197450249`,
+provider/Gateway contracts `47197450107`, and Project bridge tests
+`47197450139`.
 
 # 2026-12-04 — A291: guard documented setting readers
 
