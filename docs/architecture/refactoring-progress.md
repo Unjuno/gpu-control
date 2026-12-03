@@ -1,3 +1,15 @@
+# 2026-12-03 — A445: refresh the architecture graph after permission-policy ownership
+
+Measured PR #84 source `fc4f8db55848038523a61a4024fdacabe3961382` after A444.
+The reusable Python core remains 55 modules/216 edges and Gateway 77/229; the
+Sites Worker remains 109 reachable modules and now has 414 static import edges
+(two new consumers import the existing GitHub configuration owner). All graphs
+remain acyclic. Updated the architecture map and GitHub App module line count;
+this records source structure only, not a hosted release.
+
+Validation: Python AST graph and cycle checks, Worker graph/reachability guard,
+and `git diff --check`.
+
 # 2026-12-03 — A444: centralize GitHub App repository permissions
 
 Moved the exact `contents: read` and `metadata: read` App permission map and

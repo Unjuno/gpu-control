@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A445 — Keep the architecture map tied to the permission-policy owner (complete, evidence/docs):** remeasure the Python core, Gateway and Worker graphs at A444's exact source commit, update the Worker edge count and GitHub configuration-module size, and preserve the source-versus-release boundary. See the 2026-12-03 progress entry.
+
 - **A444 — Give GitHub App repository permissions one configuration owner (complete, source):** centralize the exact read-only permission map and user-facing summary; reuse it for installation verification, source-token minting, connection responses, and MCP descriptions; guard against inline policy copies and setup-guide drift. See ADR 0245 and the 2026-12-03 progress entry.
 
 - **A443 — Keep GitHub installation scope distinct from execution readiness (complete, evidence/docs):** refresh the live owner-scoped GitHub and capability state, verify all-repository exact-source behavior with focused integration tests, and preserve the source-only versus deployed distinction. State that the App remains unconfigured, owner-selected GPU training remains disabled, and installation grants source-read access rather than executable-code authority. See the 2026-12-03 progress entry and `docs/STATUS.md`.

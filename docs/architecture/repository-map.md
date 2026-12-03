@@ -19,9 +19,9 @@ behavior from them.
 The stable product-code source `888c1ab4` is identified in project status; the
 graph snapshot below measures the separate PR #84 candidate.
 **Runtime graph snapshot:** measured on PR #84 product source
-`d8ce4cf2815fcb40fb3e54ce33ee3ad10274e979` (2026-12-03). The reusable Python
+`fc4f8db55848038523a61a4024fdacabe3961382` (2026-12-03). The reusable Python
 core has 55 modules/216 explicit import edges; Gateway has 77/229; and the
-Sites Worker has 109 reachable runtime modules/412 static import edges. All
+Sites Worker has 109 reachable runtime modules/414 static import edges. All
 three graphs are acyclic under their repository-owned guards. A429 removes one
 unnecessary Worker dependency edge by having training capability import shared
 GitHub configuration directly instead of depending on connection lifecycle.
@@ -405,13 +405,13 @@ These are investigation targets, not automatic deletion instructions.
    `delegated_experiment_lifecycle.js` (265), and `runpod_lifecycle.js` (374).
    GitHub App lifecycle orchestration is concentrated in
    `github_app_connection.js` (126), `github_app_repository_access.js` (140),
-   `github_app_configuration.js` (38), and
+   `github_app_configuration.js` (46), and
    `github_app_installation_store.js` (139) own connection, source
    authorization, readiness composition, and installation reads as separate
    contracts. The store owns OAuth completion persistence, conflict
-   classification, and disconnect cleanup; the configuration module also
-   owns the shared setup-guide URL; the connection module owns remote
-   verification and token sealing. The
+   classification, and disconnect cleanup; the configuration module owns the
+   shared setup-guide URL and repository permission policy; the connection
+   module owns remote verification and token sealing. The
    connection lifecycle is separate from linked-user source authorization;
    continue evaluating their interfaces without moving token policy into MCP
    orchestration. `github_repository_identity.js` (33) owns GitHub
