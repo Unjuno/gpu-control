@@ -7,9 +7,12 @@ consistency remains in `ResultPolicy`. Added an AST guard and ADR 0149; updated
 the architecture map and backlog.
 
 Focused architecture, result, path, finalization, and capture-hardening tests
-pass locally (44 tests). Exact-head CI and full-suite evidence will be recorded
-after the candidate is pushed. No provider, credential, budget, admission,
-deployment, or experiment operation occurred.
+pass locally (44 tests); the full Python suite passes with one skipped. Exact
+candidate head `41141c4d1511316d5cb005225924fe4899d227e1` passed CI run
+`47166722666`, provider runtime/Gateway contracts `47166722633`, and Project
+bridge tests `47166722657`. `compileall` and `git diff --check` pass. No
+provider, credential, budget, admission, deployment, or experiment operation
+occurred.
 
 # 2026-12-04 — A270: give bounded result-payload validation one owner
 
