@@ -278,3 +278,54 @@ def test_gateway_experiment_capability_projection_has_one_owner() -> None:
         if isinstance(node, (ast.ClassDef, ast.FunctionDef))
     }
     assert {"CapabilityResult", "build_experiment_capabilities"} <= definitions
+
+
+def test_gateway_prepared_run_persistence_has_one_owner() -> None:
+    service_path = GATEWAY_PACKAGE / "service.py"
+    tree = ast.parse(service_path.read_text(encoding="utf-8"), filename=str(service_path))
+    service = next(
+        node for node in tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "ExperimentService"
+    )
+    methods = {
+        node.name: node for node in service.body
+        if isinstance(node, ast.FunctionDef)
+    }
+    preparation_methods = ("prepare", "prepare_bound_gpu", "prepare_local")
+    for name in preparation_methods:
+        method = methods[name]
+        calls_shared_owner = any(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name) and node.func.value.id == "self"
+            and node.func.attr == "_persist_prepared_run"
+            for node in ast.walk(method)
+        )
+        owns_transaction = any(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "transaction"
+            for node in ast.walk(method)
+        )
+        assert calls_shared_owner
+        assert not owns_transaction
+
+    persistence = methods["_persist_prepared_run"]
+    calls_insert = any(
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        and node.func.id == "insert"
+        for node in ast.walk(persistence)
+    )
+    calls_limit = any(
+        isinstance(node, ast.Compare) and any(
+            isinstance(operator, ast.GtE) for operator in node.ops
+        ) for node in ast.walk(persistence)
+    )
+    calls_lock = any(
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Attribute)
+        and isinstance(node.func.value.value, ast.Name)
+        and node.func.value.value.id == "self"
+        and node.func.value.attr == "store"
+        and node.func.attr == "lock_control"
+        for node in ast.walk(persistence)
+    )
+    assert calls_insert and calls_limit and calls_lock
