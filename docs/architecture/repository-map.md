@@ -19,7 +19,7 @@ behavior from them.
 The stable product-code source `888c1ab4` is identified in project status; the
 graph snapshot below measures the separate PR #84 candidate.
 **Runtime graph snapshot:** measured on PR #84 product source
-`7ab3deac79a109303c4e7c56a76b5d6f68b6c95e` (2026-12-03). The reusable Python
+`3ff9c765ff6d464728d14ad261454cd3b1c06b85` (2026-12-03). The reusable Python
 core has 55 modules/216 explicit import edges; Gateway has 77/229; and the
 Sites Worker has 109 reachable runtime modules/413 static import edges. All
 three graphs are acyclic under their repository-owned guards. The latest
@@ -395,16 +395,19 @@ These are investigation targets, not automatic deletion instructions.
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
 5. **Sites size and cohesion hotspots (line counts measured at PR #84 source
-   `7ab3deac`, 2026-12-03):** Sites `worker/index.js` (161) is the HTTP
+   `3ff9c765`, 2026-12-03):** Sites `worker/index.js` (161) is the HTTP
    composition root; `mcp_tool_dispatch.js` (29) routes tools, and the extracted
    `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
    Contract-heavy Worker modules include `mcp_tool_contract.js` (255),
    `delegated_experiment_lifecycle.js` (265), and `runpod_lifecycle.js` (374).
    GitHub App lifecycle orchestration is concentrated in
-   `github_app_connection.js` (177), `github_app_repository_access.js` (140),
+   `github_app_connection.js` (129), `github_app_repository_access.js` (140),
    `github_app_configuration.js` (35), and
-   `github_app_installation_store.js` (63) own connection, source authorization,
-   readiness composition, and installation reads as separate contracts. The
+   `github_app_installation_store.js` (139) own connection, source
+   authorization, readiness composition, and installation reads as separate
+   contracts. The store owns OAuth completion persistence, conflict
+   classification, and disconnect cleanup; the connection module owns remote
+   verification and token sealing. The
    connection lifecycle is separate from linked-user source authorization;
    continue evaluating their interfaces without moving token policy into MCP
    orchestration. `github_repository_identity.js` (33) owns GitHub
@@ -420,7 +423,7 @@ These are investigation targets, not automatic deletion instructions.
    connections (85), capabilities/public status (230), and registration (39).
    These sizes are navigation evidence, not extraction thresholds.
 
-   **Python line counts measured at PR #84 source `7ab3deac`,
+   **Python line counts measured at PR #84 source `3ff9c765`,
    2026-12-03:** substantial modules include Gateway `service.py` (546),
    `provider_account_lease_store.py` (681), `experiment_api.py` (393),
    `config.py` (422), `worker.py` (285), and `store.py` (233); artifact

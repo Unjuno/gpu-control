@@ -1,3 +1,17 @@
+# 2026-12-03 — A427: refresh the architecture map after the connection-store refactor
+
+Remeasured the exact PR #84 product source `3ff9c765ff6d464728d14ad261454cd3b1c06b85`:
+Python core remains 55/216, Gateway 77/229, and Sites Worker 109/413; all
+graphs are acyclic. A426 changes the boundary inside existing Worker modules,
+so module and edge totals stay fixed. Refreshed the map's GitHub connection and
+store hotspot sizes (129 and 139 lines) and identified the store as owner of
+OAuth completion persistence, conflict classification, and disconnect cleanup.
+Kept the stable product-code SHA distinct from candidate source measurements.
+
+Validation: Python package-boundary graph tests and the Sites Worker graph
+guard pass; `wc -l` matches the named hotspot counts; `git diff --check`
+passes. This is source architecture evidence, not hosted-state evidence.
+
 # 2026-12-03 — A426: give GitHub connection persistence one store operation
 
 Moved the complete owner installation OAuth write from

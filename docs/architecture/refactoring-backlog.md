@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A427 — Refresh the architecture map after the GitHub connection-store refactor (complete, evidence):** remeasure Python core, Gateway, and Sites Worker import graphs at the exact PR #84 product source; update GitHub connection/store hotspots and name their new persistence boundary. Preserve the stable product-code reference separately from candidate measurements. See the 2026-12-03 progress entry.
+
 - **A426 — Give GitHub connection persistence one store operation (complete, source):** move OAuth completion and disconnect writes plus their conflict classification from the external GitHub connection orchestrator into the installation store. Keep remote verification and token sealing in the orchestrator; assert a rejected concurrent installation leaves no partial identity or consumed setup state, and guard that table SQL stays in the store. See ADR 0240 and the 2026-12-03 progress entry.
 
 - **A425 — Keep the architecture map to one current structural snapshot (complete, documentation):** replace the duplicated stale PR/source graph chronology with the exact measured PR #84 candidate, retain historical deltas only in the append-only progress log, and refresh the affected GitHub App module sizes after A423. Re-run the Python and Sites Worker graph guards and preserve the source-versus-live boundary. See the 2026-12-03 progress entry.
