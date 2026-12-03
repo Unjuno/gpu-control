@@ -35,6 +35,9 @@ conversations a reliable front end for external compute.
 - [ADR 0109](decisions/0109-split-python-architecture-guards.md): split
   architecture tests by dependency, Gateway, provider, and core-contract
   ownership while preserving every test AST.
+- [ADR 0120](decisions/0120-reconcile-provider-target-and-source-map.md): keep
+  the selected four-provider product target distinct from legacy Colab source
+  and separately stacked GitHub all-repository changes.
 - [ADR 0001](decisions/0001-agent-centered-experiment-lifecycle.md): the
   proposed product and control-plane boundary for agent-operated experiments.
 - [ADR 0002](decisions/0002-run-state-authority.md): which system owns each

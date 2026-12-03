@@ -58,6 +58,14 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A237 — Reconcile the architecture map with the selected provider scope:**
+  the map's product-flow diagram still presented Colab as an active route and
+  its graph measurements stopped at A225. Update it to the selected four
+  services and the measured A236 source, while explicitly labeling Colab code
+  as legacy source retained until PR #81 is integrated. Record that PR #84's
+  All repositories installation support is a separate candidate, not part of
+  the measured PR #82 source. See ADR 0120 and the progress ledger.
+
 - **A236 — Give RunPod relay endpoint identity one authority (completed):** the Sites plan
   and Modal relay could target different RunPod endpoints because the adapter
   held a hardcoded ID. `workloads/registry.json` now owns the canary endpoint;

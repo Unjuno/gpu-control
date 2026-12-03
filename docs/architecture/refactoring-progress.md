@@ -1,3 +1,22 @@
+# 2026-12-03 — A237: reconcile the provider target and architecture map
+
+Refreshed `repository-map.md` from the measured A236 PR #82 source and corrected
+its primary product-flow diagram to show the selected services: Modal, Kaggle,
+Hugging Face Hub/ZeroGPU, and RunPod. The map now labels Colab modules still in
+this source tree as legacy pending the separate PR #81 retirement candidate,
+and identifies PR #84's All repositories installation support as a separate
+candidate not present in the measured branch. The GitHub source-token boundary
+remains exact-repository and read-only. ADR 0120 records the source/target/release
+distinction.
+
+Validation: measured Python core 53 modules/203 edges and Gateway 46/128 with
+the shared AST graph builder; both are acyclic. The Worker graph contains 109
+modules/407 edges, is acyclic, and all modules are reachable from `index.js`.
+Internal links for the changed architecture documents and `git diff --check`
+pass. PRs #81, #82, and #84 were read from GitHub on 2026-12-03; each remains
+open and Draft. No code, migration, permission, deployment, provider, budget,
+credential, or experiment changed. See ADR 0120.
+
 # 2026-12-01 — A236: give the RunPod relay endpoint one authority
 
 Moved the RunPod Serverless endpoint identity into the registered
