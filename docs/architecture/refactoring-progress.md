@@ -6,7 +6,10 @@ the static Worker graph at A276 code head
 `8b97ff5f9f089f926034daa36b3f4716b125885f`: Python core 54 modules / 212
 edges, Gateway 61 / 174, and Sites Worker 109 / 407. All graphs are acyclic;
 all 109 Worker modules are reachable from `worker/index.js`. Updated the map
-and recorded this measurement in the active backlog.
+and recorded this measurement in the active backlog. The targeted graph tests
+pass locally (Python 8, Worker 7); documentation head
+`3635043842fb9bc34eef137cf09adc8fd20a3952` passed CI `47174458418`, provider
+runtime/Gateway contracts `47174458402`, and Project bridge `47174458435`.
 
 # 2026-12-04 — A276: give RunPod GPU-count validation one owner
 

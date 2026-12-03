@@ -96,6 +96,10 @@ The documentation-only PR #82 head `72f60b604dac86545c24303fa16c9213723ded7a`
 also passed CI run `47173497136`, Sites provider runtime/Gateway contracts
 `47173497115`, and Project bridge tests `47173497392`.
 
+The documentation-only PR #82 head `3635043842fb9bc34eef137cf09adc8fd20a3952`
+also passed CI run `47174458418`, Sites provider runtime/Gateway contracts
+`47174458402`, and Project bridge tests `47174458435`.
+
 ## GitHub source access
 
 The deployed ChatGPT Site was checked read-only on 2026-12-03 and returned
