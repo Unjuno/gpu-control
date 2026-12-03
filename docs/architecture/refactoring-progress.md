@@ -1,3 +1,17 @@
+# 2026-12-04 — A279: give Gateway backup contracts explicit CI coverage
+
+The offline backup-generation test module mixed the generation workflow with
+pure artifact-archive integrity and unsafe-member checks, and neither it nor
+the PostgreSQL-backed backup-integrity module was selected by Gateway CI.
+Moved the four pure archive tests to `test_backup_artifact_archive.py`, added
+both offline backup modules to the Gateway contract job, and added the
+PostgreSQL-backed test to the PostgreSQL job. All 19 original test function
+bodies are preserved. Focused local Gateway tests pass (25 passed, 1 skipped
+because no local PostgreSQL URL was configured); exact-head CI evidence will
+be recorded after push. An independent read-only review found no issue; the
+workflow YAML parses and selects all three contracts. No live database,
+provider, credential, budget, admission, deployment, or experiment was used.
+
 # 2026-12-04 — A278: separate RunPod architecture test ownership
 
 `test_provider_architecture.py` combined 13 RunPod-specific architecture

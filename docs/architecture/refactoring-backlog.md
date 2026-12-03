@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A279 — Give Gateway backup contracts explicit test owners and CI coverage (implemented in this candidate):** isolate pure artifact archive validation tests, add backup generation tests to the Gateway contract job, and add the existing PostgreSQL artifact/backup-integrity test to the PostgreSQL job. Preserve test bodies and run the full relevant contracts in CI. See ADR 0156 and the progress log.
+
 - **A278 — Separate RunPod architecture guards from general provider contracts (implemented in this candidate):** split the mixed architecture test module by owner, preserving all 17 test names and bodies while making the 13 RunPod guards independently runnable. See ADR 0155 and the progress log.
 
 - **A277 — Refresh measured architecture graph after ownership batches (completed in this candidate):** the repository map still reported A268 counts after later RunPod contract-owner changes. Recompute the Python core, Gateway, and Sites Worker module/edge counts and record acyclicity and Worker reachability against one exact source head. See the progress log.
