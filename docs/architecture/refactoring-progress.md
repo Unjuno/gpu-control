@@ -11,14 +11,17 @@ boundary.
 
 Validation: Gateway tests pass (616 passed, 26 skipped); the focused Gateway
 signing/configuration suite passes; root Gateway architecture and import-graph
-checks pass (15 tests); `compileall` and `git diff --check` pass. The Gateway graph is acyclic
-at 58 modules / 160 explicit internal import edges; core remains 53 / 207 and
-the Worker remains 109 / 407. A Codex Security diff scan was started against
-the exact working-tree snapshot but the host returned `Review changes requires
-a non-bare Git worktree with a resolvable HEAD`; no no-findings security claim
-is made.
-Exact-head CI is pending. No migration, provider operation, credential,
-budget, admission setting, deployment, or experiment changed.
+checks pass (15 tests); `compileall` and `git diff --check` pass. The Gateway
+graph is acyclic at 58 modules / 160 explicit internal import edges; core
+remains 53 / 207 and the Worker remains 109 / 407. Exact-head CI for
+`8ffc84e2c4bda62ae20e3017925ffb198eee8377` passed: CI run `47149456044`, Sites
+provider runtime offline tests `47149455918`, and Project bridge tests
+`47149455763`. A Codex Security diff scan was attempted against the exact
+working-tree snapshot but the host returned `Review changes requires a
+non-bare Git worktree with a resolvable HEAD`; no independent security-review
+or no-findings claim is made.
+No migration, provider operation, credential, budget, admission setting,
+deployment, or experiment changed.
 
 # 2026-12-04 — A262: give workload contracts and registry loading one owner
 

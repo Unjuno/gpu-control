@@ -1,6 +1,6 @@
 # Project status
 
-**Last checked:** 2026-12-03 (UTC)  
+**Last checked:** 2026-12-04 (Asia/Tokyo)
 **Main:** `7c4ea0b0649c8b87ab0b92b6dc5eb528f84726cb`  
 **Product target:** Modal, Kaggle, Hugging Face Hub/ZeroGPU, and RunPod. The
 Colab retirement is a source candidate, not a deployed change.
@@ -22,14 +22,19 @@ are not one combined candidate:
 | --- | --- | --- | --- |
 | [#72](https://github.com/Unjuno/gpu-control/pull/72) | `eac60eaa6bfbf0088a5a9392ece840a17afa8810` | stack-07 (`6eb9cb69`) | Open; provider lifecycle and cleanup reconciliation |
 | [#81](https://github.com/Unjuno/gpu-control/pull/81) | `551684712d070b98588108aded47c9c75f083cca` | #72 (`eac60eaa`) | Draft; retire Colab execution and reconcile four-provider lifecycle |
-| [#82](https://github.com/Unjuno/gpu-control/pull/82) | `eded9459ce17fec2dc77cb31398be6fe1e47518f` | stack-07 (`6eb9cb69`) | Draft; architecture and ownership refactoring, parallel to #72/#81 |
+| [#82](https://github.com/Unjuno/gpu-control/pull/82) | `8ffc84e2c4bda62ae20e3017925ffb198eee8377` | stack-07 (`6eb9cb69`) | Draft; architecture and ownership refactoring, parallel to #72/#81; current exact-head checks pass |
+| [#83](https://github.com/Unjuno/gpu-control/pull/83) | `a7bc548cb4347cc1459ca211895519b9144b8fad` | #81 (`55168471`) | Draft; harden MCP authentication principal selection |
 | [#84](https://github.com/Unjuno/gpu-control/pull/84) | `3ba9605306db9b656e42ad234382c17d6fe183b7` | #81 (`55168471`) | Draft; All repositories GitHub App installations, parallel stack on #81 |
 
-At these exact heads, the normal CI, provider/Gateway, and Project bridge
-workflow runs succeeded for #72, #82, and #84. PR #81 has those three
-successful runs; its RunPod image workflow's build job succeeded and the
-`publish-image` job was skipped. These results validate only their recorded
-source heads, not a merge or deployment.
+At the recorded heads, the normal CI, provider/Gateway, and Project bridge
+workflow runs succeeded for #72, #82, and #84. PR #83's normal CI and Project
+bridge checks pass. PR #81 has the normal CI, provider/Gateway, and Project
+bridge checks passing; its RunPod image workflow's build job succeeded and
+the `publish-image` job was skipped. For PR #82, exact-head checks for
+`8ffc84e2c4bda62ae20e3017925ffb198eee8377` are CI run `47149456044`, Sites
+provider runtime offline tests `47149455918`, and Project bridge tests
+`47149455763`. These results validate only their recorded source heads, not a
+merge or deployment.
 
 ## GitHub source access
 
