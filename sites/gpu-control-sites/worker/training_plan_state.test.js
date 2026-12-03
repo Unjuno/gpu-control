@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { createTrainingPlanFixture } from "../test-support/training_plan_fixture.js";
 import { loadApprovedTrainingPlan, persistTrainingTerminalResult } from "./training_plan_state.js";
-import { trainingCleanupState } from "./training_cleanup_state.js";
+import { persistedTrainingCleanupState, trainingCleanupState } from "./training_cleanup_state.js";
 import { readPersistedTrainingProviderResult } from "./training_provider_result.js";
 
 const cleanupCases = JSON.parse(readFileSync(new URL("../contracts/training-cleanup-state-cases.json", import.meta.url), "utf8"));
@@ -18,6 +18,12 @@ test("training cleanup alias normalization follows cross-runtime contract cases"
       assert.equal(trainingCleanupState(example.result), example.expected, example.name);
     }
   }
+});
+
+test("persisted training cleanup state comes from dispatch and confirmation timestamps", () => {
+  assert.equal(persistedTrainingCleanupState(null, null), "not_required");
+  assert.equal(persistedTrainingCleanupState(100, null), "unknown");
+  assert.equal(persistedTrainingCleanupState(100, 120), "confirmed");
 });
 
 test("status and list share bounded durable terminal-result decoding", () => {

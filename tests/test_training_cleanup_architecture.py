@@ -61,3 +61,14 @@ def test_training_status_and_list_share_persisted_result_decoding() -> None:
     assert "trainingCleanupState(result) !== \"confirmed\"" in decoder
     assert "JSON.parse(resultJson)" not in sources
     assert "function readProviderResult(" not in state
+
+
+def test_training_status_and_list_share_durable_cleanup_projection() -> None:
+    state = (WORKER_ROOT / "training_plan_state.js").read_text(encoding="utf-8")
+    sources = (WORKER_ROOT / "training_source.js").read_text(encoding="utf-8")
+    cleanup = (WORKER_ROOT / "training_cleanup_state.js").read_text(encoding="utf-8")
+
+    assert "persistedTrainingCleanupState(row.dispatch_claimed_at, row.cleanup_confirmed_at)" in state
+    assert "persistedTrainingCleanupState(run.dispatch_claimed_at, cleanup_confirmed_at)" in sources
+    assert 'if (dispatchClaimedAt === null) return "not_required";' in cleanup
+    assert 'return cleanupConfirmedAt !== null ? "confirmed" : "unknown";' in cleanup

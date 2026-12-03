@@ -3,7 +3,7 @@ import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_
 import { ownerTrainingAdmissionEnabled } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { encodeHex } from "./hex.js";
-import { canonicalTrainingCleanupResult, trainingCleanupState } from "./training_cleanup_state.js";
+import { canonicalTrainingCleanupResult, persistedTrainingCleanupState, trainingCleanupState } from "./training_cleanup_state.js";
 import { readPersistedTrainingProviderResult } from "./training_provider_result.js";
 
 export async function trainingPlanState(env, owner, runId, cancel = false, isConfigured = () => true) {
@@ -68,8 +68,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     machine_state: { run_id: runId, state, execution_kind: plan.execution_kind || "map_training",
       plan_fingerprint: row.fingerprint,
       expires_at: row.expires_at, cancelled_at: row.cancelled_at,
-      cleanup_state: row.dispatch_claimed_at === null ? "not_required"
-        : row.cleanup_confirmed_at !== null ? "confirmed" : "unknown",
+      cleanup_state: persistedTrainingCleanupState(row.dispatch_claimed_at, row.cleanup_confirmed_at),
       ...(providerResult && row.cleanup_confirmed_at !== null ? providerResult : {}),
       authorization_state: state !== "prepared" ? "none" : !submitAdmissionReady ? "unavailable" : authorized ? "authorized" : "required",
       ...(!mcpSubmitAuthorization && submitAdmissionReady && providerConfigured && !authorized && state === "prepared"

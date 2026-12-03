@@ -2,6 +2,12 @@ import { PUBLIC_CLEANUP_STATES } from "./provider_lifecycle_contract.js";
 
 const CLEANUP_STATES = new Set(PUBLIC_CLEANUP_STATES);
 
+/** Derive cleanup state from the durable dispatch and cleanup timestamps. */
+export function persistedTrainingCleanupState(dispatchClaimedAt, cleanupConfirmedAt) {
+  if (dispatchClaimedAt === null) return "not_required";
+  return cleanupConfirmedAt !== null ? "confirmed" : "unknown";
+}
+
 /** Normalize the historical training `cleanup` alias at the adapter boundary. */
 export function trainingCleanupState(result) {
   if (!result || typeof result !== "object" || Array.isArray(result)) {

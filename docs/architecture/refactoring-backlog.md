@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A297 — Share the durable owner-training cleanup projection (implemented in this candidate):** status and list independently mapped `dispatch_claimed_at` and `cleanup_confirmed_at` into public cleanup states. Centralize that timestamp projection while keeping provider-reported cleanup separate. See ADR 0173 and the progress log.
+
 - **A296 — Share persisted owner-training result decoding (implemented in this candidate):** status and list separately parsed `provider_result_json` and decided whether it represented a confirmed terminal result. Put bounded decoding, terminal-state checks, and cleanup alias normalization behind one Worker owner while preserving each caller's D1 timestamp check. Add shared-decoder behavior and architecture tests. See ADR 0172 and the progress log.
 
 - **A295 — Prevent owner-training cleanup field drift (implemented in this candidate):** after A294 established `cleanup_state` as the canonical field, enforce that the old `cleanup` name appears only in the two historical-read normalizers and that new Modal/D1 writes use the generated field. Explicitly exempt the distinct Modal resource `cleanup()` API. See ADR 0171 and the progress log.

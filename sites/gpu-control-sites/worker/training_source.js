@@ -2,6 +2,7 @@ import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 import { readPersistedTrainingProviderResult } from "./training_provider_result.js";
+import { persistedTrainingCleanupState } from "./training_cleanup_state.js";
 
 export const MAP_TRAINING_REPOSITORY = "unjuno/model-as-a-paper";
 
@@ -171,7 +172,7 @@ export async function listTrainingSources(db, owner, env = {}) {
     const result = readPersistedTrainingProviderResult(resultJson);
     const terminal = result && cleanup_confirmed_at !== null;
     return { ...run, state: terminal ? result.state : "dispatching",
-      cleanup_state: cleanup_confirmed_at !== null ? "confirmed" : "unknown" };
+      cleanup_state: persistedTrainingCleanupState(run.dispatch_claimed_at, cleanup_confirmed_at) };
   });
   const { results: specs } = await db.prepare(`SELECT id AS execution_spec_id, registration_id, spec_json, created_at
     FROM training_execution_specs WHERE owner_id=?
