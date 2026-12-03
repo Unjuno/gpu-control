@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A426 — Give GitHub connection persistence one store operation (complete, source):** move OAuth completion and disconnect writes plus their conflict classification from the external GitHub connection orchestrator into the installation store. Keep remote verification and token sealing in the orchestrator; assert a rejected concurrent installation leaves no partial identity or consumed setup state, and guard that table SQL stays in the store. See ADR 0240 and the 2026-12-03 progress entry.
+
 - **A425 — Keep the architecture map to one current structural snapshot (complete, documentation):** replace the duplicated stale PR/source graph chronology with the exact measured PR #84 candidate, retain historical deltas only in the append-only progress log, and refresh the affected GitHub App module sizes after A423. Re-run the Python and Sites Worker graph guards and preserve the source-versus-live boundary. See the 2026-12-03 progress entry.
 
 - **A424 — Refresh owner-scoped GitHub and training readiness evidence (complete, evidence):** read the deployed connection status, repository list, and training list without provider status synchronization. Record the live `GITHUB_APP_NOT_CONFIGURED` blocker, empty repository list, three registrations (one `can_prepare=true`), and four existing Modal runs still projected as `dispatching / cleanup_state=unknown`. Keep A326 open; do not infer provider cleanup or trigger a potentially billed status call. See the 2026-12-03 progress entry and `docs/STATUS.md`.

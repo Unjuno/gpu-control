@@ -11,8 +11,8 @@ import { readGithubOAuthIdentity } from "./github_user_oauth.js";
 import { listUserAccessibleInstallationRepositories } from "./github_user_installation_access.js";
 import { sealGithubUserToken } from "./github_user_token_vault.js";
 import { githubAppOAuthClientSettings } from "./github_app_configuration.js";
-import { assertGithubInstallationCapacity, claimGithubInstallationOAuthCompletion,
-  getOwnedGithubInstallations, hasGithubInstallationCapacity } from "./github_app_installation_store.js";
+import { assertGithubInstallationCapacity, disconnectGithubInstallation, getOwnedGithubInstallations,
+  persistGithubInstallationOAuthCompletion } from "./github_app_installation_store.js";
 const INSTALL_STATE_TTL_SECONDS = 600;
 export const GITHUB_APP_SETUP_GUIDE_URL =
   "https://github.com/Unjuno/gpu-control/blob/main/docs/CHATGPT_SETUP.md#connecting-owner-repositories-on-github";
@@ -101,56 +101,13 @@ export async function completeGithubInstallationOAuth(env, db, oauthState, token
   const refreshToken = await sealGithubUserToken(env, owner, identity.id, "refresh", tokens.refresh_token);
   const consumedAt = now;
   const completionNonce = secureRandomHex(32);
-  const results = await db.batch([
-    claimGithubInstallationOAuthCompletion(db, {
-      consumedAt, completionNonce, stateHash, installationId: intent.pending_installation_id,
-      owner: intent.owner_id, now, githubUserId: identity.id,
-    }),
-    db.prepare(`INSERT INTO github_owner_identities
-      (owner_id, github_user_id, verified_at, access_token_ciphertext, access_token_iv,
-       refresh_token_ciphertext, refresh_token_iv, access_token_expires_at, refresh_token_expires_at)
-      SELECT owner_id, ?, ?, ?, ?, ?, ?, ?, ?
-      FROM github_installation_states WHERE oauth_state_hash=? AND completion_nonce=?
-      ON CONFLICT(owner_id) DO UPDATE SET verified_at=excluded.verified_at,
-        access_token_ciphertext=excluded.access_token_ciphertext, access_token_iv=excluded.access_token_iv,
-        refresh_token_ciphertext=excluded.refresh_token_ciphertext, refresh_token_iv=excluded.refresh_token_iv,
-        access_token_expires_at=excluded.access_token_expires_at,
-        refresh_token_expires_at=excluded.refresh_token_expires_at
-        WHERE github_owner_identities.github_user_id=excluded.github_user_id`)
-      .bind(identity.id, now, accessToken.ciphertext, accessToken.iv, refreshToken.ciphertext,
-        refreshToken.iv, now + tokens.access_expires_in, now + tokens.refresh_expires_in,
-        stateHash, completionNonce),
-    db.prepare(`INSERT INTO github_app_installations
-      (owner_id, installation_id, account_login, repository_selection, connected_at,
-       user_authorized_repositories_json)
-      SELECT owner_id, pending_installation_id, pending_account_login, ?, ?, ?
-      FROM github_installation_states WHERE oauth_state_hash=? AND completion_nonce=?
-      ON CONFLICT(owner_id, installation_id) DO UPDATE SET
-        account_login=excluded.account_login, repository_selection=excluded.repository_selection,
-        connected_at=excluded.connected_at,
-        user_authorized_repositories_json=excluded.user_authorized_repositories_json`)
-      .bind(installation.repository_selection, now, JSON.stringify(authorizedRepositories), stateHash, completionNonce),
-  ]);
-  if (results?.[0]?.results?.length !== 1 || (results?.[1]?.meta?.changes ?? 0) !== 1 ||
-      (results?.[2]?.meta?.changes ?? 0) !== 1) {
-    const installationOwner = await db.prepare(`SELECT owner_id FROM github_app_installations
-      WHERE installation_id=?`).bind(intent.pending_installation_id).first();
-    if (installationOwner && installationOwner.owner_id !== intent.owner_id) {
-      throw new Error("GITHUB_INSTALLATION_ALREADY_LINKED");
-    }
-    if (!installationOwner && !(await hasGithubInstallationCapacity(db, intent.owner_id))) {
-      throw new Error("GITHUB_INSTALLATION_LIMIT_REACHED");
-    }
-    const existing = await db.prepare(`SELECT owner_id FROM github_owner_identities
-      WHERE github_user_id=?`).bind(identity.id).first();
-    if (existing && existing.owner_id !== intent.owner_id) throw new Error("GITHUB_IDENTITY_ALREADY_LINKED");
-    const ownerIdentity = await db.prepare(`SELECT github_user_id FROM github_owner_identities
-      WHERE owner_id=?`).bind(intent.owner_id).first();
-    if (ownerIdentity && ownerIdentity.github_user_id !== identity.id) {
-      throw new Error("GITHUB_IDENTITY_CHANGE_REQUIRES_RELINK");
-    }
-    throw new Error("GITHUB_INSTALLATION_STATE_REPLAYED");
-  }
+  await persistGithubInstallationOAuthCompletion(db, {
+    consumedAt, completionNonce, stateHash, installationId: intent.pending_installation_id,
+    owner, now, githubUserId: identity.id, accessToken, refreshToken,
+    accessTokenExpiresAt: now + tokens.access_expires_in,
+    refreshTokenExpiresAt: now + tokens.refresh_expires_in,
+    repositorySelection: installation.repository_selection, authorizedRepositories,
+  });
   return { connected: true, account_login: intent.pending_account_login,
     repository_selection: installation.repository_selection };
 }
@@ -167,11 +124,6 @@ export async function githubConnectionStatus(db, owner) {
 
 export async function disconnectGithubApp(db, owner) {
   if (!isValidOwnerId(owner)) throw new Error("GITHUB_CONNECTION_INVALID");
-  await db.batch([
-    db.prepare(`DELETE FROM github_app_installations WHERE owner_id=?`).bind(owner),
-    db.prepare(`UPDATE github_owner_identities SET access_token_ciphertext='', access_token_iv='',
-      refresh_token_ciphertext='', refresh_token_iv='', access_token_expires_at=0,
-      refresh_token_expires_at=0 WHERE owner_id=?`).bind(owner),
-  ]);
+  await disconnectGithubInstallation(db, owner);
   return { connected: false, disconnected: true };
 }

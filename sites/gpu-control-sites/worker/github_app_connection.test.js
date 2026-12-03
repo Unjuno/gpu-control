@@ -94,6 +94,12 @@ test("installation capacity is rechecked atomically when overlapping setup flows
 
     assert.equal((await db.prepare(`SELECT COUNT(*) AS count FROM github_app_installations WHERE owner_id=?`)
       .bind(owner).first()).count, 20);
+    const rejectedIntent = await db.prepare(`SELECT consumed_at, completion_nonce FROM github_installation_states
+      WHERE pending_installation_id='21'`).first();
+    assert.equal(rejectedIntent.consumed_at, null);
+    assert.equal(rejectedIntent.completion_nonce, null);
+    assert.equal((await db.prepare(`SELECT COUNT(*) AS count FROM github_owner_identities WHERE owner_id=?`)
+      .bind(owner).first()).count, 1);
   } finally { db.close(); }
 });
 

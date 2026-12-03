@@ -1,3 +1,25 @@
+# 2026-12-03 — A426: give GitHub connection persistence one store operation
+
+Moved the complete owner installation OAuth write from
+`github_app_connection.js` into `persistGithubInstallationOAuthCompletion()`
+in `github_app_installation_store.js`. The store now owns the atomic one-use
+capacity claim, identity-token persistence, installation upsert, and
+classification of linked-installation, identity-relink, capacity, and replay
+conflicts. The connection orchestrator retains GitHub API verification,
+selected-repository authorization, and token sealing, then calls one persistence
+operation. Moved disconnect deletion and encrypted-token erasure to a
+store-owned operation too. This keeps remote I/O and cryptography out of the
+D1 store while removing installation/identity table SQL from the OAuth
+coordinator. ADR 0240 records the boundary.
+
+Extended the overlapping-callback regression to assert the rejected second
+installation leaves its setup state unconsumed, writes no completion nonce,
+and creates no partial identity. Added a structural test that guards the
+connection/store persistence boundary. The complete Sites suite passes: 321
+Worker tests and 17 architecture/script tests; the Worker graph remains
+acyclic at 109 runtime modules. No migration, live GitHub App, provider, credential,
+deployment, or experiment changed.
+
 # 2026-12-03 — A425: keep the architecture map to one current snapshot
 
 The architecture map repeated several historical PR #81 and PR #84 graph
