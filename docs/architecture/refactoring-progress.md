@@ -3,16 +3,19 @@
 The A447 independent review found that replaying cancellation on an already
 confirmed prepared tombstone returned before the reservation cleanup helper.
 Extended the fix so an idempotent repeat also removes any stale owner/run-bound
-RunPod reservation on confirmed terminal records. General terminal RunPod
-records keep `provider_resource_created` unknown unless their evidence proves
-otherwise. Added a regression case that simulates a reservation left by an
-older interrupted path and verifies that repeating cancellation repairs it.
+RunPod reservation on confirmed terminal records. A follow-up review caught
+that a generic terminal fast path could downgrade known job/cancellation
+evidence; the shortcut is now limited to pre-allocation cancellation codes,
+while provider-backed terminal runs keep using their existing synchronization
+projection. Regression cases cover both an old no-job tombstone reservation
+and a provider-backed cancellation while preserving resource evidence.
 
 Validation: the RunPod lifecycle and local cancellation integration suites pass
 (24 tests); full Sites `npm test` passes (19 architecture/script tests and
 322 Worker tests); `git diff --check` passes. No provider resource, production
 state, GitHub permission, or deployment changed. Independent review covered
-A447's atomic batch and is being extended to this replay-recovery follow-up.
+A447's atomic batch and both A448 review findings were addressed; final
+review of the corrected provider-backed replay path is pending.
 
 # 2026-12-03 — A447: release RunPod budget reservations in the cancellation transaction
 

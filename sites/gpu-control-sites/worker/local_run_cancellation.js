@@ -33,11 +33,11 @@ export async function cancelLocalRun(env, owner, runId, { synchronizeRunpod }) {
       if (row.failure_code === "caller_cancelled_before_submit") {
         await releaseCancelledRunpodReservation(env.DB, { runId, ownerId: owner });
         return {
-        schema_version: 2, status: "ok",
-        human_summary: "Prepared experiment cancelled before provider submission; no compute was allocated.",
-        machine_state: { run_id: row.id, state: row.state, cancellation_requested: false,
-          provider_resource_created: false, cleanup_state: row.cleanup_state },
-        next_allowed_actions: [], blocking_reason: null,
+          schema_version: 2, status: "ok",
+          human_summary: "Prepared experiment cancelled before provider submission; no compute was allocated.",
+          machine_state: { run_id: row.id, state: row.state, cancellation_requested: false,
+            provider_resource_created: false, cleanup_state: row.cleanup_state },
+          next_allowed_actions: [], blocking_reason: null,
         };
       }
     } else throw new Error("RUN_NOT_FOUND");
@@ -60,10 +60,12 @@ export async function cancelLocalRun(env, owner, runId, { synchronizeRunpod }) {
   } catch {}
   if (cancelProvider?.provider === "runpod_gpu" && row.state === "cancelled" && row.cleanup_state === "confirmed") {
     await releaseCancelledRunpodReservation(env.DB, { runId, ownerId: owner });
-    return { schema_version: 2, status: "ok", human_summary: "RunPod run is already cancelled and cleanup is confirmed.",
-      machine_state: { run_id: row.id, state: row.state, provider_phase: row.provider_phase,
-        cancellation_requested: false, provider_resource_created: "unknown", cleanup_state: row.cleanup_state },
-      next_allowed_actions: ["experiment_status"], blocking_reason: null };
+    if (["caller_cancelled_before_submit", "caller_cancelled_before_start"].includes(row.failure_code)) {
+      return { schema_version: 2, status: "ok", human_summary: "RunPod run was cancelled before provider allocation; cleanup is confirmed.",
+        machine_state: { run_id: row.id, state: row.state, provider_phase: row.provider_phase,
+          cancellation_requested: false, provider_resource_created: false, cleanup_state: row.cleanup_state },
+        next_allowed_actions: ["experiment_status"], blocking_reason: null };
+    }
   }
   if (cancelProvider?.provider === "runpod_gpu") {
     if (row.state === "queued") {
