@@ -7,7 +7,9 @@ contracts in the original module. An AST comparison confirms all 17 function
 bodies and names are unchanged. The focused modules pass (17 tests) and the
 full Python suite passes (784 passed, 1 skipped, 5 subtests passed). This is a
 test-organization change; runtime source and public contracts are unchanged.
-Exact-head CI evidence will be recorded after push.
+Exact-head checks passed at `5a2be4e02cd1bc88e15a286bb14349b1ef8b22aa`: CI
+`47175799360`, Sites provider runtime/Gateway contracts `47175799369`, and
+Project bridge tests `47175799437`.
 
 # 2026-12-04 — A277: refresh measured architecture graph
 
