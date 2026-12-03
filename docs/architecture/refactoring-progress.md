@@ -9905,3 +9905,8 @@ remains a separate boundary. See ADR 0177.
 Validation: 11 workflow-security and ADR-link tests pass; all 19 Project Checks
 runner unit tests pass; `git diff --check` passes. No provider, credential,
 budget, admission, deployment, or experiment was used.
+
+Source commit `4981f1c8caba4912f66629bead5956a22c28d1d8` passed the three
+exact-head PR checks: CI `47211722285`, Project bridge `47211721845`, and GPU
+Control provider/Gateway contracts `47211721790`. The PR remains an open
+Draft; no merge or deployment was performed.
