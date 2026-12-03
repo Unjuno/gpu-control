@@ -23,7 +23,8 @@ from .errors import GatewayError
 from .protocol import dispatch, error, required_chatgpt_scope, tools, validate_headers
 from .sites_delegation import consume_submit_authorization, principal_for, verify_and_claim
 from .service import ExperimentService
-from .store import Store, control
+from .run_schema import control
+from .store import Store
 from .migrations import SCHEMA_VERSION, schema_version
 from .health import heartbeat_age as calculate_heartbeat_age, heartbeat_is_fresh
 

@@ -12,7 +12,8 @@ import gpu_gateway.owner_migration as owner_migration_module
 from gpu_gateway.owner_migration import migrate, owner_for
 from gpu_gateway.owner_identity import owner_identity_digest
 from gpu_gateway.service import GatewayError, Principal
-from gpu_gateway.store import Store, control, runs
+from gpu_gateway.run_schema import control, runs
+from gpu_gateway.store import Store
 
 
 def test_owner_identity_digest_preserves_persisted_hash_format():

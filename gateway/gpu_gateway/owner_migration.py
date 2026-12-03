@@ -20,7 +20,8 @@ from .config import Settings
 from .oauth_schema import oauth_clients, oauth_codes, oauth_sessions, oauth_tokens
 from .owner_identity import owner_identity_digest
 from .service import TERMINAL
-from .store import Store, control, runs
+from .run_schema import control, runs
+from .store import Store
 
 
 def _fsync_tree(path: Path) -> None:

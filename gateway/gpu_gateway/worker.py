@@ -16,7 +16,8 @@ from .backend_factory import build_backends
 from .config import Settings, load_workloads, workload_registry_source
 from .registry import default_registry
 from .service import TERMINAL
-from .store import Store, control, runs
+from .run_schema import control, runs
+from .store import Store
 from .admission import matches_registered_local_workload
 from .contracts import PlanV2, ResultV2, validate_candidate_gpu_success, validate_result_binding
 from .health import HEARTBEAT_STALE_SECONDS, heartbeat_is_stale

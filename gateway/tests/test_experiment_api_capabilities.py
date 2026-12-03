@@ -29,7 +29,7 @@ from gpu_gateway.config import Workload
 from gpu_gateway.experiment_api import _gpu_requirements, invoke
 from gpu_gateway.provider_evidence import build_signed_observation
 from gpu_gateway.registry import ProviderRegistration
-from gpu_gateway.store import control
+from gpu_gateway.run_schema import control
 
 
 def test_capabilities_do_not_describe_demo_as_executable(system):

@@ -16,7 +16,7 @@ from gpu_gateway.artifacts import ArtifactStore
 from gpu_gateway.config import Settings, Workload
 from gpu_gateway.admission import evaluate_admission, plan_for_workload
 from gpu_gateway.contracts import plan_fingerprint
-from gpu_gateway.store import runs
+from gpu_gateway.run_schema import runs
 from gpu_gateway.worker import Worker
 from artifact_test_support import fake_dedicated_filesystem
 

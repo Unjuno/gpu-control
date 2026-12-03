@@ -14,7 +14,8 @@ import uuid
 import pytest
 from sqlalchemy import delete, insert, text
 
-from gpu_gateway.store import Store, runs
+from gpu_gateway.run_schema import runs
+from gpu_gateway.store import Store
 
 DEPLOY = Path(__file__).resolve().parents[1] / "deploy"
 sys.path.insert(0, str(DEPLOY))

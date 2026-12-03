@@ -10,7 +10,8 @@ import pytest
 from sqlalchemy import insert, inspect, select, text, update
 
 from gpu_gateway.config import Settings
-from gpu_gateway.store import Store, control, runs
+from gpu_gateway.run_schema import control, runs
+from gpu_gateway.store import Store
 from gpu_gateway.worker import Worker
 from database_runtime_roles_test_support import (
     DEPLOY, ROLE_NAMES, _store_transactions_as_role,

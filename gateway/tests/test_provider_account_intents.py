@@ -3,7 +3,8 @@
 from uuid import uuid4
 
 from gpu_gateway.provider_account_challenge import canonical_provider_account_challenge
-from gpu_gateway.store import Store, runs
+from gpu_gateway.run_schema import runs
+from gpu_gateway.store import Store
 from provider_account_lease_test_support import _queued_for_worker
 
 

@@ -8,7 +8,7 @@ from gpu_gateway.backends import DemoBackend
 from gpu_gateway.config import Settings, Workload
 from gpu_gateway.registry import ProviderRegistration, default_registry
 from gpu_gateway.service import ExperimentService, Prepare
-from gpu_gateway.store import control
+from gpu_gateway.run_schema import control
 from gpu_gateway.worker import Worker
 
 

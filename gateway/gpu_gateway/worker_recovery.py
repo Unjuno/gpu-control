@@ -11,7 +11,7 @@ from .candidate_receipts import sign_adapter_candidate_receipt, verify_candidate
 from .contracts import PlanV2
 from .service import TERMINAL
 from .sql_expressions import is_sql_or_json_null
-from .store import runs
+from .run_schema import runs
 
 if TYPE_CHECKING:
     from .worker import Worker

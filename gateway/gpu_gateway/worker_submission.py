@@ -16,7 +16,7 @@ from .provider_selection import current_bound_candidate
 from .registry import candidate_plan_authorization_kind, supports_candidate_execution
 from .service import digest
 from .sql_expressions import is_sql_or_json_null
-from .store import runs
+from .run_schema import runs
 
 if TYPE_CHECKING:
     from .worker import Worker

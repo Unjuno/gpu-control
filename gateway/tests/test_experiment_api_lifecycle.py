@@ -12,7 +12,7 @@ from gpu_gateway.experiment_api import _cursor_encode, invoke
 from gpu_gateway.protocol import dispatch
 from gpu_gateway.registry import ProviderRegistration
 from gpu_gateway.service import GatewayError, Prepare
-from gpu_gateway.store import runs
+from gpu_gateway.run_schema import runs
 from gpu_gateway.worker import Worker
 
 

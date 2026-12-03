@@ -9,7 +9,7 @@ from gpu_gateway.backends import DemoBackend
 from gpu_gateway.config import Workload
 from gpu_gateway.errors import GatewayError as SharedGatewayError
 from gpu_gateway.service import GatewayError, Prepare, Principal
-from gpu_gateway.store import control, runs
+from gpu_gateway.run_schema import control, runs
 from gpu_gateway.worker import Worker
 
 

@@ -5,7 +5,8 @@ from sqlalchemy import insert, update
 
 from gpu_gateway.paid_authorization_bridge import VerifiedPaidAuthorization
 from gpu_gateway.migrations import paid_authorizations
-from gpu_gateway.store import Store, runs
+from gpu_gateway.run_schema import runs
+from gpu_gateway.store import Store
 from gpu_gateway.paid_authorization_store import PaidAuthorizationStore
 from gpu_gateway.paid_authorization_coordinator import PaidAuthorizationCoordinator
 

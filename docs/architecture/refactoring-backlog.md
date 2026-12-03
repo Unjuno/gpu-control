@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A260 — Give Gateway run/control tables one schema owner (implemented in this candidate):** move SQLAlchemy `runs` and `control` table declarations plus their metadata from `Store` into `run_schema.py`. Migrate runtime and test imports, remove the former Store-owned definitions, preserve migration history and `Store.initialize()` behavior, and add an AST guard that rejects duplicate table declarations. See ADR 0138 and the progress log.
+
 - **A259 — Keep RunPod lease finalization behind its coordinator (implemented in this candidate):** route both confirmed-provider-cleanup finalization and proven-pre-submission-abort finalization through `RunPodAccountLeaseCoordinator`; keep transactional writes in `ProviderAccountLeaseStore`, and keep worker/recovery code from reconstructing provider lease identity arguments. Add a source ownership guard and preserve existing atomic state transitions. See ADR 0137 and the progress log.
 
 - **A258 — Give Gateway provider-account lease persistence one owner (implemented in this candidate):** move RunPod lease identity validation, reservation, challenge binding, run-bound transitions, recovery reads, and atomic cleanup/pre-submission finalization out of the general `Store` into `ProviderAccountLeaseStore`. Keep the shared transaction, row locks, run table, and finished-slot callback; migrate all callers and tests, then remove the old methods. Keep generic SQL/JSON-null expression handling shared across worker recovery and lease persistence. Preserve A252's removal of lease-only release. See ADR 0136 and the progress log.

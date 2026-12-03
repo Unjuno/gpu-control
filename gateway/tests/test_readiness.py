@@ -23,7 +23,7 @@ def test_configuration_failure_is_closed():
 def test_readiness_requires_current_database_migration_worker_and_registry(web):
     from sqlalchemy import update
     from gpu_gateway.migrations import SCHEMA_VERSION, schema_version
-    from gpu_gateway.store import control
+    from gpu_gateway.run_schema import control
 
     cold = web.client.get("/readyz")
     assert cold.status_code == 503
@@ -79,7 +79,7 @@ def test_readiness_checks_artifact_storage_for_enabled_local_cpu(
     from gpu_gateway import app as gateway_app
     from gpu_gateway.config import Workload
     from gpu_gateway.registry import ProviderRegistration
-    from gpu_gateway.store import control
+    from gpu_gateway.run_schema import control
 
     now = int(time.time())
     policy_path = tmp_path / "local-cpu.json"
@@ -132,7 +132,7 @@ def test_readiness_probes_configured_artifact_path_for_enabled_local_cpu(
     from gpu_gateway.app import create_app
     from gpu_gateway.config import Workload
     from gpu_gateway.registry import ProviderRegistration
-    from gpu_gateway.store import control
+    from gpu_gateway.run_schema import control
 
     now = int(time.time())
     policy_path = tmp_path / "local-cpu.json"
@@ -191,7 +191,7 @@ def test_readiness_fails_when_enabled_cpu_workload_is_not_admissible(
     from gpu_gateway import app as gateway_app
     from gpu_gateway.config import Workload
     from gpu_gateway.registry import ProviderRegistration
-    from gpu_gateway.store import control
+    from gpu_gateway.run_schema import control
 
     now = int(time.time())
     with web.service.store.transaction() as connection:
@@ -229,7 +229,7 @@ def test_readiness_fails_when_enabled_cpu_workload_is_not_admissible(
 def test_readiness_uses_stale_boundary_at_exactly_fifteen_seconds(web, monkeypatch):
     from sqlalchemy import update
     from gpu_gateway import app as gateway_app
-    from gpu_gateway.store import control
+    from gpu_gateway.run_schema import control
 
     now = 1_800_000_000
     monkeypatch.setattr(gateway_app, "time", SimpleNamespace(time=lambda: now))

@@ -12,7 +12,7 @@ from gpu_gateway.artifacts import ArtifactStore, inspect_artifact_storage
 from gpu_gateway.backends import ArtifactPayload, Observation
 from gpu_gateway.experiment_api import invoke
 from gpu_gateway.service import GatewayError, Prepare, Principal
-from gpu_gateway.store import runs
+from gpu_gateway.run_schema import runs
 from gpu_gateway.worker import Worker
 from gpu_gateway.worker_artifact_lifecycle import WorkerArtifactLifecycle
 

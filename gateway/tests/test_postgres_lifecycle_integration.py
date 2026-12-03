@@ -16,7 +16,8 @@ from gpu_gateway.artifacts import ArtifactStore
 from gpu_gateway.backend_factory import build_backends
 from gpu_gateway.config import Settings, Workload
 from gpu_gateway.service import ExperimentService, Principal
-from gpu_gateway.store import Store, control, runs
+from gpu_gateway.run_schema import control, runs
+from gpu_gateway.store import Store
 from gpu_gateway.worker import Worker
 from artifact_test_support import fake_dedicated_filesystem
 

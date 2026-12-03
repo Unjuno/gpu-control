@@ -1,3 +1,19 @@
+# 2026-12-04 — A260: give Gateway run/control tables one schema owner
+
+Moved the canonical SQLAlchemy `runs`, `control`, and metadata definitions out
+of `store.py` into `run_schema.py`. Migrated Gateway runtime modules and every
+test consumer, then removed all table imports from the former Store surface.
+`Store.initialize()` still applies the same migrations and creates the same
+tables in the same order. Historical table references remain in migration
+code, but no migration or persistent schema changed. Added an AST ownership
+guard for the two table declarations. ADR 0138 records the boundary.
+
+Validation: the complete Gateway test suite passes with the CI `PYTHONPATH`;
+PostgreSQL service-dependent tests are skipped locally when their service URL is
+absent. Gateway architecture/import-graph guards and Python compilation pass.
+Core graph remains acyclic at 53 modules / 207 edges; Gateway graph is acyclic
+at 56 modules / 154 edges. Exact-head CI is pending after commit and push.
+
 # 2026-12-04 — A259: keep RunPod lease finalization behind its coordinator
 
 Moved the finalization calls for confirmed provider cleanup and a proven

@@ -7,7 +7,8 @@ from sqlalchemy import select
 from .artifacts import ArtifactStore, MAX_ARTIFACTS_PER_RUN, MAX_RUN_ARTIFACT_BYTES
 from .backend_contracts import Observation
 from .config import Settings
-from .store import Store, runs
+from .run_schema import runs
+from .store import Store
 
 
 logger = logging.getLogger("gpu_gateway.worker")

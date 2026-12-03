@@ -93,6 +93,36 @@ def test_gateway_runpod_account_lease_transitions_have_one_owner() -> None:
     assert "activate_for_handle" in coordinator_methods
     assert "cleanup_context" in coordinator_methods
 
+def test_gateway_run_and_control_tables_have_one_schema_owner() -> None:
+    owners = []
+    for path in sorted(GATEWAY_PACKAGE.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
+                continue
+            if node.func.id != "Table" or not node.args:
+                continue
+            name = node.args[0]
+            if isinstance(name, ast.Constant) and name.value in {
+                    "gateway_runs_v1", "gateway_control_v1"}:
+                owners.append(path)
+    assert set(owners) == {GATEWAY_PACKAGE / "run_schema.py"}
+
+    store_tree = ast.parse(
+        (GATEWAY_PACKAGE / "store.py").read_text(encoding="utf-8"),
+        filename=str(GATEWAY_PACKAGE / "store.py"),
+    )
+    schema_imports = {
+        (node.module, alias.name)
+        for node in ast.walk(store_tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    assert {
+        ("run_schema", "metadata"), ("run_schema", "runs"),
+        ("run_schema", "control"),
+    } <= schema_imports
+
 def test_gateway_worker_delegates_artifact_lifecycle() -> None:
     worker_path = GATEWAY_PACKAGE / "worker.py"
     worker_tree = ast.parse(worker_path.read_text(encoding="utf-8"), filename=str(worker_path))

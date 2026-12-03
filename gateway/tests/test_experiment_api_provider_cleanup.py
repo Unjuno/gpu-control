@@ -20,7 +20,7 @@ from gpu_gateway.experiment_api import invoke
 from gpu_gateway.migrations import provider_account_leases
 from gpu_gateway.registry import ProviderRegistration
 from gpu_gateway.service import Principal
-from gpu_gateway.store import control, runs
+from gpu_gateway.run_schema import control, runs
 from gpu_gateway.worker import Worker
 
 

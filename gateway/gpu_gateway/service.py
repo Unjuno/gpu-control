@@ -14,7 +14,8 @@ from gpu_control.canonical_json import sha256_digest
 
 from .config import Settings, Workload
 from .errors import GatewayError
-from .store import Store, control, runs
+from .run_schema import control, runs
+from .store import Store
 from .registry import (candidate_plan_authorization_kind,
                        default_artifact_registry, default_registry)
 from .contracts import (PlanV2, ResultV2, plan_fingerprint, plan_payload,

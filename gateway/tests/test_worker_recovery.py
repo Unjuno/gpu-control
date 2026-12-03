@@ -8,7 +8,7 @@ from gpu_gateway.artifacts import ArtifactStore
 from gpu_gateway.backends import ArtifactPayload, Observation
 from gpu_gateway.contracts import plan_fingerprint
 from gpu_gateway.service import Prepare
-from gpu_gateway.store import control, runs
+from gpu_gateway.run_schema import control, runs
 from gpu_gateway.worker import Worker
 from local_admission_test_support import plan
 

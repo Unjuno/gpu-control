@@ -13,7 +13,7 @@ from gpu_gateway.admission import evaluate_admission, load_local_cpu_policy, pla
 from gpu_gateway.config import Workload
 from gpu_gateway.contracts import (CandidateBinding, CostEvidence, PlanV2, plan_fingerprint, plan_payload)
 from gpu_gateway.service import GatewayError, digest
-from gpu_gateway.store import control, runs
+from gpu_gateway.run_schema import control, runs
 from gpu_gateway.registry import ProviderRegistration
 from gpu_gateway.worker import Worker
 from local_admission_test_support import plan, policy

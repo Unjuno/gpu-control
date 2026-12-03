@@ -15,7 +15,7 @@ from .config import Settings
 from .errors import GatewayError
 from .migrations import sites_delegation_authorizations, sites_delegation_nonces
 from .service import Principal, digest
-from .store import runs
+from .run_schema import runs
 from gpu_control.hex import (
     LOWERCASE_HEX_32_64_PATTERN,
     LOWERCASE_HEX_32_PATTERN,
