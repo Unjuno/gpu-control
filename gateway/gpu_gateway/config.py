@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import ipaddress
 import os
 import re
@@ -12,8 +11,9 @@ from urllib.parse import urlsplit
 
 
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from .authorization_issuer import AUTHORIZATION_ISSUER_PATTERN, is_authorization_issuer
+from .trusted_ed25519_keyring import load_trusted_ed25519_keyring
 
 
 @dataclass(frozen=True)
@@ -117,48 +117,19 @@ class Settings:
 
     @property
     def provider_evidence_trusted_keys(self) -> dict[str, bytes]:
-        try:
-            raw = json.loads(self.provider_evidence_public_keys_json)
-        except (json.JSONDecodeError, TypeError) as exc:
-            raise ValueError("provider evidence public-key configuration is invalid JSON") from exc
-        if not isinstance(raw, dict) or len(raw) > 16:
-            raise ValueError("provider evidence public-key configuration must be an object of at most 16 keys")
-        keys = {}
-        for key_id, pem in raw.items():
-            if (not isinstance(key_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", key_id)
-                    or not isinstance(pem, str) or not pem or len(pem) > 8192):
-                raise ValueError("provider evidence public-key entry is invalid")
-            try:
-                key = serialization.load_pem_public_key(pem.encode("ascii"))
-            except (ValueError, TypeError, UnicodeEncodeError) as exc:
-                raise ValueError("provider evidence public key is invalid PEM") from exc
-            if not isinstance(key, Ed25519PublicKey):
-                raise ValueError("provider evidence public key must be Ed25519")
-            keys[key_id] = pem.encode("ascii")
-        return keys
+        return load_trusted_ed25519_keyring(
+            self.provider_evidence_public_keys_json,
+            domain="provider evidence",
+            key_id_pattern=r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}",
+        )
 
     @property
     def candidate_receipt_trusted_keys(self) -> dict[str, bytes]:
-        try:
-            raw = json.loads(self.candidate_receipt_public_keys_json)
-        except (json.JSONDecodeError, TypeError) as exc:
-            raise ValueError("candidate receipt public-key configuration is invalid JSON") from exc
-        if not isinstance(raw, dict) or len(raw) > 16:
-            raise ValueError("candidate receipt public-key configuration must be an object of at most 16 keys")
-        keys = {}
-        for key_id, pem in raw.items():
-            if (not isinstance(key_id, str) or not re.fullmatch(
-                    r"(?:provider|adapter):[a-z][a-z0-9_-]{0,31}:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", key_id)
-                    or not isinstance(pem, str) or not pem or len(pem) > 8192):
-                raise ValueError("candidate receipt public-key entry is invalid")
-            try:
-                key = serialization.load_pem_public_key(pem.encode("ascii"))
-            except (ValueError, TypeError, UnicodeEncodeError) as exc:
-                raise ValueError("candidate receipt public key is invalid PEM") from exc
-            if not isinstance(key, Ed25519PublicKey):
-                raise ValueError("candidate receipt public key must be Ed25519")
-            keys[key_id] = pem.encode("ascii")
-        return keys
+        return load_trusted_ed25519_keyring(
+            self.candidate_receipt_public_keys_json,
+            domain="candidate receipt",
+            key_id_pattern=r"(?:provider|adapter):[a-z][a-z0-9_-]{0,31}:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}",
+        )
 
     @property
     def candidate_receipt_signing_private_key(self) -> Ed25519PrivateKey:
@@ -185,49 +156,19 @@ class Settings:
 
     @property
     def paid_authorization_trusted_keys(self) -> dict[str, bytes]:
-        try:
-            raw = json.loads(self.paid_authorization_public_keys_json)
-        except (json.JSONDecodeError, TypeError) as exc:
-            raise ValueError("paid authorization public-key configuration is invalid JSON") from exc
-        if not isinstance(raw, dict) or len(raw) > 16:
-            raise ValueError("paid authorization public-key configuration must be an object of at most 16 keys")
-        keys = {}
-        for key_id, pem in raw.items():
-            if (not isinstance(key_id, str) or
-                    not re.fullmatch(rf"paid:{AUTHORIZATION_ISSUER_PATTERN}:{AUTHORIZATION_ISSUER_PATTERN}", key_id) or
-                    not isinstance(pem, str) or not pem or len(pem) > 8192):
-                raise ValueError("paid authorization public-key entry is invalid")
-            try:
-                key = serialization.load_pem_public_key(pem.encode("ascii"))
-            except (ValueError, TypeError, UnicodeEncodeError) as exc:
-                raise ValueError("paid authorization public key is invalid PEM") from exc
-            if not isinstance(key, Ed25519PublicKey):
-                raise ValueError("paid authorization public key must be Ed25519")
-            keys[key_id] = pem.encode("ascii")
-        return keys
+        return load_trusted_ed25519_keyring(
+            self.paid_authorization_public_keys_json,
+            domain="paid authorization",
+            key_id_pattern=rf"paid:{AUTHORIZATION_ISSUER_PATTERN}:{AUTHORIZATION_ISSUER_PATTERN}",
+        )
 
     @property
     def credit_authorization_trusted_keys(self) -> dict[str, bytes]:
-        try:
-            raw = json.loads(self.credit_authorization_public_keys_json)
-        except (json.JSONDecodeError, TypeError) as exc:
-            raise ValueError("credit authorization public-key configuration is invalid JSON") from exc
-        if not isinstance(raw, dict) or len(raw) > 16:
-            raise ValueError("credit authorization public-key configuration must be an object of at most 16 keys")
-        keys = {}
-        for key_id, pem in raw.items():
-            if (not isinstance(key_id, str) or
-                    not re.fullmatch(rf"credit:{AUTHORIZATION_ISSUER_PATTERN}:{AUTHORIZATION_ISSUER_PATTERN}", key_id) or
-                    not isinstance(pem, str) or not pem or len(pem) > 8192):
-                raise ValueError("credit authorization public-key entry is invalid")
-            try:
-                key = serialization.load_pem_public_key(pem.encode("ascii"))
-            except (ValueError, TypeError, UnicodeEncodeError) as exc:
-                raise ValueError("credit authorization public key is invalid PEM") from exc
-            if not isinstance(key, Ed25519PublicKey):
-                raise ValueError("credit authorization public key must be Ed25519")
-            keys[key_id] = pem.encode("ascii")
-        return keys
+        return load_trusted_ed25519_keyring(
+            self.credit_authorization_public_keys_json,
+            domain="credit authorization",
+            key_id_pattern=rf"credit:{AUTHORIZATION_ISSUER_PATTERN}:{AUTHORIZATION_ISSUER_PATTERN}",
+        )
 
     def validate(self) -> None:
         if self.client_ip_mode not in {"direct", "trusted_proxy"}:

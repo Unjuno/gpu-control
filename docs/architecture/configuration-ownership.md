@@ -239,7 +239,12 @@ projected into a bounded workload environment by the execution path.
   `LANG` are child-process environment controls owned by the local backend;
   these runtime inputs are not deployment settings parsed by
   `Settings.from_env()`. This service is not the Sites runtime, and its
-  retirement remains an open external-consumer decision.
+  retirement remains an open external-consumer decision. The `Settings` model
+  also owns the four trust-domain key-ID grammars and configuration fields.
+  `trusted_ed25519_keyring.py` owns their shared bounded JSON/PEM/Ed25519
+  parsing; the owner test keeps policy-specific patterns at their callers and
+  rejects a second parser in `config.py`. This does not combine distinct key
+  purposes or private signing-key validation.
 - **Local CLI:** `GITHUB_TOKEN` is an optional credential read only by
   `src/gpu_control/source.py` to improve GitHub API rate limits while verifying
   public sources. It does not grant private-repository access or relax the

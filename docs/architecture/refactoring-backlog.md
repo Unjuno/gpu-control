@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A263 — Give Gateway trusted Ed25519 key-ring parsing one owner (implemented in this candidate):** four `Settings` properties repeated the same bounded JSON object, PEM byte/size, and Ed25519 type validation. Move that shared mechanism to `trusted_ed25519_keyring.py`, preserve each trust domain's key-ID grammar and exact errors, add boundary tests and an AST owner guard, and include the contract in Gateway CI. Keep signing-key parsing and signature-verification boundaries separate. See ADR 0141 and the progress log.
+
 - **A262 — Give workload contracts and registry loading one owner (implemented in this candidate):** move the immutable `Workload` schema, `WorkloadRegistrySource`, environment resolution, and loader out of deployment `Settings` parsing into `workload_registry.py`. Migrate all runtime/test imports, remove the former config exports, update environment ownership evidence, and guard both definition and import ownership. Preserve parsing precedence, default demo registry, validation, and error behavior. See ADR 0140 and the progress log.
 
 - **A261 — Remove the old Store table-name exports (implemented in this candidate):** alias its internal imports from `run_schema.py` privately, after migrating all callers to the schema owner. Guard against reintroducing public `store.runs`, `store.control`, or `store.metadata` names. This completes A260 without adding a compatibility facade. See ADR 0139 and the progress log.

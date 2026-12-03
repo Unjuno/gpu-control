@@ -1,3 +1,25 @@
+# 2026-12-04 — A263: give Gateway trusted Ed25519 key-ring parsing one owner
+
+Moved the shared bounded JSON/PEM/Ed25519 validation repeated by four Gateway
+`Settings` trust-key properties into `trusted_ed25519_keyring.py`. The callers
+retain separate provider-evidence, candidate-receipt, paid-authorization, and
+credit-authorization key-ID grammars and their existing domain-specific error
+messages. Private signing-key parsing and envelope verification remain with
+their existing owners. Added per-domain valid/invalid keyring coverage, an AST
+ownership guard, and the new contract to Gateway CI. ADR 0141 records the
+boundary.
+
+Validation: Gateway tests pass (616 passed, 26 skipped); the focused Gateway
+signing/configuration suite passes; root Gateway architecture and import-graph
+checks pass (15 tests); `compileall` and `git diff --check` pass. The Gateway graph is acyclic
+at 58 modules / 160 explicit internal import edges; core remains 53 / 207 and
+the Worker remains 109 / 407. A Codex Security diff scan was started against
+the exact working-tree snapshot but the host returned `Review changes requires
+a non-bare Git worktree with a resolvable HEAD`; no no-findings security claim
+is made.
+Exact-head CI is pending. No migration, provider operation, credential,
+budget, admission setting, deployment, or experiment changed.
+
 # 2026-12-04 — A262: give workload contracts and registry loading one owner
 
 Moved the immutable `Workload` schema, `WorkloadRegistrySource`, environment
