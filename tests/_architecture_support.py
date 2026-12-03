@@ -195,6 +195,7 @@ def _python_module_graph(package_root: Path, package_name: str) -> dict[str, set
                 )
     return graph
 
+
 def _inside_type_checking_block(target: ast.AST, tree: ast.AST) -> bool:
     for node in ast.walk(tree):
         if not isinstance(node, ast.If):

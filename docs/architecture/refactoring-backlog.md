@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A298 — Keep the repository-map graph snapshot synchronized (implemented in this candidate):** refresh stale module/edge counts across the reusable core, Gateway, Modal adapter/runtime, and Sites Worker, then assert the documented counts match the existing static graph builders in CI. Move the Modal graph builder to shared architecture support so its cycle guard and snapshot use one parser. See ADR 0174 and the progress log.
+
 - **A297 — Share the durable owner-training cleanup projection (implemented in this candidate):** status and list independently mapped `dispatch_claimed_at` and `cleanup_confirmed_at` into public cleanup states. Centralize that timestamp projection while keeping provider-reported cleanup separate. See ADR 0173 and the progress log.
 
 - **A296 — Share persisted owner-training result decoding (implemented in this candidate):** status and list separately parsed `provider_result_json` and decided whether it represented a confirmed terminal result. Put bounded decoding, terminal-state checks, and cleanup alias normalization behind one Worker owner while preserving each caller's D1 timestamp check. Add shared-decoder behavior and architecture tests. See ADR 0172 and the progress log.

@@ -10,13 +10,13 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-04):** measured at PR #82 A285 code head
-`6f881c2c49748023c16c9bf7d4009c3718422f4a`, the reusable Python core graph
+**Runtime graph snapshot (2026-12-04):** measured at PR #82 A297 code head
+`f7e36a2b921aba769241c11a21dd560eed683469`, the reusable Python core graph
 contains 54 implementation modules and 212 explicit runtime import edges; the
 Gateway graph contains 61 modules and 174 edges; the Modal adapter plus Sites-
-owned provider-runtime graph contains 47 modules and 79 edges; and the Sites
-Worker graph contains 109 modules and 407 edges. All four graphs are acyclic
-under their respective static guards, and all 109 Worker modules are reachable
+owned provider-runtime graph contains 47 modules and 80 edges; and the Sites
+Worker graph contains 111 modules and 414 edges. All four graphs are acyclic
+under their respective static guards, and all 111 Worker modules are reachable
 from `worker/index.js`. The Modal graph includes Modal-root and
 `provider_runtime/` Python modules; static edges do not represent dynamic
 external imports, RPC, or data flow. The Gateway graph separates `Worker.tick()` lifecycle stages,

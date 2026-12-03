@@ -10,6 +10,17 @@ const workerRoot = join(projectRoot, "worker");
 const { graph, runtimeFiles: workerFiles, reachableFiles, entrypoint } = discoverWorkerModules(workerRoot);
 assertWorkerRuntimeReachable({ entrypoint, runtimeFiles: workerFiles, reachableFiles });
 
+const architectureMap = readFileSync(join(projectRoot, "..", "..", "docs", "architecture", "repository-map.md"), "utf8");
+const workerGraphSnapshot = architectureMap.match(
+  /Worker graph contains (\d+) modules and (\d+) edges\.[\s\S]{0,160}?all (\d+) Worker modules are reachable/,
+);
+assert.ok(workerGraphSnapshot, "Repository map must publish the guarded Worker graph counts");
+assert.deepEqual(workerGraphSnapshot.slice(1).map(Number), [
+  workerFiles.length,
+  [...graph.values()].reduce((total, dependencies) => total + dependencies.length, 0),
+  reachableFiles.length,
+], "Repository map Worker graph counts must match the static source graph");
+
 const mcpDispatcher = readFileSync(join(workerRoot, "mcp_tool_dispatch.js"), "utf8");
 assert.match(mcpDispatcher, /dispatchExperimentTool\s*,\s*isExperimentTool\s*,\s*modalGpuProviderEvidence/,
   "MCP transport dispatcher must delegate experiment tool routing to its feature boundary");
