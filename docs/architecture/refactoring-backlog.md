@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A284 — Give immutable Hugging Face artifact parameters one runtime validator (implemented in this candidate):** centralize the exact four-field shape and repository/revision/path/SHA lexical checks used by adapter plan validation and the ZeroGPU backend, while preserving each boundary's allowlist and artifact lifecycle rules. See ADR 0161 and the progress log.
+
 - **A283 — Give Kaggle quota JSON parsing a provider-contract owner (implemented in this candidate):** move pure CLI quota-shape parsing out of the execution backend so both job admission and Gateway's free-quota inventory use one named parser without importing execution machinery. Preserve fail-closed parsing and existing tests. See ADR 0160 and the progress log.
 
 - **A282 — Refresh the measured module inventory (implemented in this candidate):** replace stale November file-size snapshots with measured PR #82 A281 values, re-run the core/Gateway/Worker graph checks, and record their code head and reproduction commands. Treat size as investigation evidence, not a split mandate. See ADR 0159 and the progress log.

@@ -1,3 +1,16 @@
+# 2026-12-04 — A284: give immutable artifact parameters one runtime validator
+
+Centralized the exact four-field shape and immutable repository, revision,
+path, and checksum validation used by both adapter plan validation and the
+Hugging Face ZeroGPU backend. Each caller retains its own repository allowlist,
+plan/Space identity checks, and public error behavior. Artifact privacy,
+revision verification, size limits, and download checks remain in their
+existing owners. Added direct validator tests and a source/package ownership
+guard. Local provider runtime, adapter core, and packaging contracts pass (59
+passed); `git diff --check` passes. No provider service, credential, quota,
+experiment, deployment, or admission setting was accessed or changed. ADR 0161
+records the boundary.
+
 # 2026-12-04 — A283: give Kaggle quota parsing a provider-contract owner
 
 Moved the pure Kaggle CLI quota JSON parser from the 608-line execution backend
