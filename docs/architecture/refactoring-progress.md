@@ -12712,3 +12712,12 @@ provider call; no provider setting or resource changed.
 - Regression coverage confirms a RunPod-labelled reservation linked to a Modal plan remains untouched.
 - Validation: `npm test` in `sites/gpu-control-sites` passed (19 architecture/script tests, 322 Worker tests).
 - No external provider or billing operation was performed.
+
+### 2026-12-03 — A451: refresh the exact candidate and CI evidence
+
+Read PR #84 from GitHub after pushing `ce79e8ebe98295b7ea8ff901667548392fbddb50`.
+The PR remains open and draft, based on PR #81; all nine exact-head checks
+passed. Updated the compact status page to distinguish this source candidate
+from the live Site and from the still-unconfigured GitHub App. The latest live
+App/capability evidence remains the earlier 04:13 UTC read; this refresh made
+no new production, credential, provider, or deployment calls.
