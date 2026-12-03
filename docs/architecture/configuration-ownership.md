@@ -1,8 +1,9 @@
 # Runtime configuration ownership
 
-**Status:** incremental inventory; Sites Worker settings, statically named
-Modal Python environment reads, approved computed-key profile projections,
-and legacy Gateway parser ownership have executable guards.
+**Status:** incremental inventory; executable guards cover Sites Worker
+settings, Project Checks host environment reads, statically named Modal Python
+environment reads, approved computed-key profile projections, and legacy
+Gateway parser ownership.
 Deployment-resource declarations remain separate inventory work.
 
 ## Scope and evidence
@@ -213,6 +214,20 @@ local test fixtures.
 | `publish-map-training.yml` / isolated image-check container | `EXPECTED_MAP_SHA` | Passed with `docker run -e` from `MAP_SOURCE_REVISION` while the container runs with `--network none`; the image's baked source SHA must match the expected immutable revision. |
 | `publish-map-training.yml`, `publish-runpod-canary.yml` / image publish steps | Built-in `secrets.GITHUB_TOKEN` | Docker login to GHCR in the main-only publication jobs. The RunPod pull-request build has `push: false` and no package-write permission. |
 | `publish-runpod-canary.yml` / build jobs | `SOURCE_REVISION` | Pull-request head SHA for the non-publishing build, or `github.sha` in the main-only publication job; passed as the image's immutable source identity. |
+
+## Project Checks runner environment
+
+These are GitHub Actions-provided host values read directly by
+`project_control/runner.py`; the workflow does not declare them as custom
+settings. `main()` first reads and bounds the event JSON from
+`GITHUB_EVENT_PATH`; `validate_event()` then checks identity and run context
+before source retrieval or execution. `PATH` is retained only to locate host
+subprocesses; the isolated workload container receives its own fixed
+environment. The report never publishes these raw values.
+
+| Runtime owner | GitHub-provided environment values | Purpose and validation |
+| --- | --- | --- |
+| `project_control/runner.py` | `GITHUB_EVENT_NAME`, `GITHUB_REPOSITORY`, `GITHUB_REF`, `GITHUB_RUN_ATTEMPT`, `GITHUB_ACTOR_ID`, `GITHUB_SHA`, `GITHUB_RUN_ID`, `GITHUB_EVENT_PATH`, `RUNNER_TEMP`, `PATH`, `GITHUB_TOKEN` | `validate_event()` pins event, repository, main ref, first attempt, owner actor, commit SHA and run-ID syntax; `main()` reads the bounded event file and derives a run-scoped temp path. `GITHUB_TOKEN` is used only for fixed GitHub API operations in the isolated report step. `clean_environment()` forwards only host `PATH` and fixes `HOME`/`LANG`. |
 
 ## CI token permission scopes
 

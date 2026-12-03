@@ -9892,3 +9892,16 @@ Face, registry, workload, namespace guard, and test-module CI ownership); ADR
 link check passes. Gateway graph is acyclic at 56 modules / 169 edges; updated
 the repository-map snapshot and its graph-count test passes. No provider,
 credential, budget, admission, deployment, or experiment was used.
+# 2026-12-04 — A301: give Project Checks host environment an inventory owner
+
+The workflow inventory covered declared `env` blocks and token references but
+not GitHub Actions context variables read directly by `project_control/runner.py`.
+Added a separate owner table for event identity/run context, event file,
+runner temp directory, and host `PATH`. Added an AST contract comparing those
+names with literal runner reads and checking that `GITHUB_TOKEN` remains
+step-scoped to the report job. The workload container's fixed clean environment
+remains a separate boundary. See ADR 0177.
+
+Validation: 11 workflow-security and ADR-link tests pass; all 19 Project Checks
+runner unit tests pass; `git diff --check` passes. No provider, credential,
+budget, admission, deployment, or experiment was used.

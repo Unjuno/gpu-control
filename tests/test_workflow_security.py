@@ -1,3 +1,4 @@
+import ast
 from pathlib import Path
 import re
 
@@ -78,14 +79,138 @@ def test_ci_environment_inventory_matches_workflow_declarations() -> None:
         encoding="utf-8"
     )
     section = inventory.split("## CI-only environment and token scope", 1)[1].split(
-        "## Sites Worker settings", 1
+        "## Project Checks runner environment", 1
     )[0]
-    documented = set(re.findall(
-        r"`([A-Z][A-Z0-9_]*)`",
-        "\n".join(line for line in section.splitlines() if line.startswith("|")),
-    ))
+    documented: set[str] = set()
+    for line in section.splitlines():
+        if not line.startswith("|") or line.lstrip().startswith("| ---"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if not cells or cells[0] == "Runtime owner":
+            continue
+        documented.update(re.findall(r"`([A-Z][A-Z0-9_]*)`", cells[1]))
 
     assert documented == declared_ci_environment_names()
+
+
+def _project_runner_environment_reads() -> set[str]:
+    runner = ROOT / "project_control" / "runner.py"
+    tree = ast.parse(runner.read_text(encoding="utf-8"), filename=str(runner))
+    reads: set[str] = set()
+    os_names = {"os"}
+    environ_names = {"environ"}
+    getenv_names = {"getenv"}
+    mapping_names = {"env"}  # validate_event(event, env, policy)
+
+    def name(node: ast.AST) -> str | None:
+        return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+    def targets(node: ast.AST) -> set[str]:
+        if isinstance(node, ast.Name):
+            return {node.id}
+        if isinstance(node, (ast.Tuple, ast.List)):
+            return set().union(*(targets(item) for item in node.elts))
+        return set()
+
+    def os_attr(node: ast.AST, attr: str) -> bool:
+        return (isinstance(node, ast.Attribute) and node.attr == attr
+                and isinstance(node.value, ast.Name) and node.value.id in os_names)
+
+    # Resolve import and simple assignment aliases used to access os.environ.
+    for _ in range(len(tree.body) + 1):
+        changed = False
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for item in node.names:
+                    if item.name == "os":
+                        alias = item.asname or item.name
+                        if alias not in os_names:
+                            os_names.add(alias)
+                            changed = True
+            elif isinstance(node, ast.ImportFrom) and node.module == "os":
+                for item in node.names:
+                    aliases = environ_names if item.name == "environ" else (
+                        getenv_names if item.name == "getenv" else set()
+                    )
+                    alias = item.asname or item.name
+                    if alias not in aliases:
+                        aliases.add(alias)
+                        changed = True
+            elif isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+                value = node.value
+                targets_ = node.targets if isinstance(node, ast.Assign) else [node.target]
+                if os_attr(value, "environ") or (isinstance(value, ast.Name) and value.id in environ_names):
+                    aliases = environ_names
+                elif os_attr(value, "getenv") or (isinstance(value, ast.Name) and value.id in getenv_names):
+                    aliases = getenv_names
+                else:
+                    continue
+                new_aliases = set().union(*(targets(target) for target in targets_)) - aliases
+                if new_aliases:
+                    aliases.update(new_aliases)
+                    changed = True
+        if not changed:
+            break
+
+    def add_key(node: ast.AST) -> None:
+        reads.add(name(node) or f"<dynamic-env-key:{node.lineno}>")
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name == "validate_event":
+            mapping_names.update(arg.arg for arg in node.args.args[1:2])
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Name):
+            if node.value.id in mapping_names:
+                mapping_names.update(set().union(*(targets(target) for target in node.targets)))
+        if isinstance(node, ast.Subscript):
+            if os_attr(node.value, "environ") or (
+                isinstance(node.value, ast.Name) and node.value.id in environ_names
+            ):
+                add_key(node.slice)
+            elif isinstance(node.value, ast.Name) and node.value.id in mapping_names:
+                add_key(node.slice)
+        if isinstance(node, ast.Call) and node.args:
+            is_get = (isinstance(node.func, ast.Attribute) and node.func.attr == "get"
+                      and ((os_attr(node.func.value, "environ")) or
+                           (isinstance(node.func.value, ast.Name) and
+                            node.func.value.id in environ_names | mapping_names)))
+            is_getenv = os_attr(node.func, "getenv") or (
+                isinstance(node.func, ast.Name) and node.func.id in getenv_names
+            )
+            if is_get or is_getenv:
+                add_key(node.args[0])
+    return reads
+
+
+def test_project_checks_runtime_environment_inventory_matches_runner_reads() -> None:
+    inventory = (ROOT / "docs" / "architecture" / "configuration-ownership.md").read_text(
+        encoding="utf-8"
+    )
+    section = inventory.split("## Project Checks runner environment", 1)[1].split(
+        "## CI token permission scopes", 1
+    )[0]
+    documented: set[str] = set()
+    for line in section.splitlines():
+        if not line.startswith("|") or line.lstrip().startswith("| ---"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if not cells or cells[0] == "Runtime owner":
+            continue
+        documented.update(re.findall(r"`([A-Z][A-Z0-9_]*)`", cells[1]))
+    actual = _project_runner_environment_reads()
+    workflow = yaml.load((WORKFLOWS / "project-checks.yml").read_text(encoding="utf-8"),
+                         Loader=yaml.BaseLoader)
+    token_bindings = []
+    assert "GITHUB_TOKEN" not in workflow.get("env", {})
+    for job_name, job in workflow["jobs"].items():
+        assert "GITHUB_TOKEN" not in job.get("env", {})
+        for step in job.get("steps", []):
+            if "GITHUB_TOKEN" in step.get("env", {}):
+                token_bindings.append((job_name, step.get("name"), step["env"]["GITHUB_TOKEN"]))
+
+    assert actual == documented
+    assert token_bindings == [(
+        "report", "Publish sanitized result from a separate runner", "${{ github.token }}"
+    )]
 
 
 def test_ci_token_permission_inventory_matches_workflow_scopes() -> None:
