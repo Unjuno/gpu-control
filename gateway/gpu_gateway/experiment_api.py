@@ -147,6 +147,9 @@ def _list(service: ExperimentService, principal: Principal, request: ListInput) 
             select(runs).where(*predicates).order_by(runs.c.created_at.desc(), runs.c.id.desc())
             .limit(request.limit + 1)
         ).mappings().all()
+        worker_last_seen_at = connection.execute(
+            select(control.c.worker_seen_at).where(control.c.id == 1)
+        ).scalar_one()
     has_more = len(rows) > request.limit
     page = rows[:request.limit]
     values = [{"run_id": row["id"], "state": row["state"], "created_at": row["created_at"],
@@ -161,7 +164,7 @@ def _list(service: ExperimentService, principal: Principal, request: ListInput) 
     return _envelope(status="ok", summary=f"{len(values)}件の実験を取得しました。",
                      machine_state={"count": len(values)}, next_actions=[],
                      experiments=values, next_cursor=next_cursor,
-                     worker_last_seen_at=service.list(principal)["worker_last_seen_at"])
+                     worker_last_seen_at=worker_last_seen_at)
 
 
 def _capabilities(service: ExperimentService, principal: Principal) -> dict:

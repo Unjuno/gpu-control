@@ -12,7 +12,7 @@ from gpu_gateway.experiment_api import _cursor_encode, invoke
 from gpu_gateway.protocol import dispatch
 from gpu_gateway.registry import ProviderRegistration
 from gpu_gateway.service import GatewayError, Prepare
-from gpu_gateway.run_schema import runs
+from gpu_gateway.run_schema import control, runs
 from gpu_gateway.worker import Worker
 
 
@@ -277,6 +277,20 @@ def test_list_cursor_is_owner_bound_and_filters_are_applied(system):
     assert second["experiments"][0]["run_id"] != first["experiments"][0]["run_id"]
     with pytest.raises(GatewayError, match="cursor"):
         invoke(system.service, replace(system.owner, owner="other"), "experiment_list", {"limit": 1, "cursor": first["next_cursor"]})
+
+
+def test_canonical_experiment_list_reads_heartbeat_without_legacy_list_rescan(system, monkeypatch):
+    worker_seen_at = int(system.clock()) - 11
+    with system.store.transaction() as connection:
+        connection.execute(update(control).where(control.c.id == 1).values(
+            worker_seen_at=worker_seen_at))
+
+    def fail_if_legacy_list_is_used(_principal):
+        raise AssertionError("canonical experiment_list must not rescan legacy list rows")
+
+    monkeypatch.setattr(system.service, "list", fail_if_legacy_list_is_used)
+    result = invoke(system.service, system.owner, "experiment_list", {})
+    assert result["worker_last_seen_at"] == worker_seen_at
 
 
 def test_protocol_routes_canonical_calls_and_returns_structured_envelope(system):
