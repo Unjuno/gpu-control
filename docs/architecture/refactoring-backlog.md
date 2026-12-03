@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A293 — Keep architecture decision references resolvable (implemented in this candidate):** numbered ADR files establish a durable record identity, but references in the backlog, map, and progress ledger were not checked. Enforce unique numbered filenames, matching decision headings (including the observed historical heading form), and resolution of every ADR reference in architecture documentation. See ADR 0169 and the progress log.
+
 - **A292 — Keep GitHub Actions token permissions synchronized with the workflow inventory (implemented in this candidate):** GitHub workflow and job permission maps are the source of token authority, but the configuration inventory only described them in prose and the contract checked names/credential references. Record every explicit workflow/job permission mapping and compare the table to parsed YAML, failing on undocumented changes or new unsupported scopes. See ADR 0168 and the progress log.
 
 - **A291 — Guard documented Sites setting readers against the executable ownership map (implemented in this candidate):** require every setting row to cite all direct static or computed environment readers while allowing additional readiness/composition modules. See ADR 0167 and the progress log.

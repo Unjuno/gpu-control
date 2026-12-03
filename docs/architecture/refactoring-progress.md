@@ -1,3 +1,14 @@
+# 2026-12-04 — A293: guard architecture decision references
+
+Added a root Python contract requiring unique numbered ADR filenames, a
+matching first-level heading, and resolution for every numeric ADR reference
+in architecture documentation. The inventory revealed two established title
+forms; the guard preserves both historical forms while new records use the
+current `ADR NNNN:` form. No documentation was mass-rewritten. The focused
+contract passes (2 tests), and the complete root suite passes (788 passed, 1
+skipped, 5 subtests). `git diff --check` passes. ADR 0169 records this identity
+and reference boundary; exact-head checks follow after push.
+
 # 2026-12-04 — A291: guard documented setting readers
 
 Extended the Worker architecture guard to compare each Sites settings row's
