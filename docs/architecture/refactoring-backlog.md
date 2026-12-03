@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A269 — Give core provider-job terminal states one owner (implemented in this candidate):** `lifecycle.py`, provider result finalization, and result-manifest validation each maintained the same terminal `JobState` membership. Keep the immutable private set beside the `JobState` lifecycle contract, consume it from both downstream contracts, and guard ownership in provider architecture tests. Gateway run states remain a separate domain. See ADR 0147 and the progress log.
+
 - **A268 — Give Gateway terminal run states one owner (implemented in this candidate):** the four terminal statuses were independently listed in service/API, worker/recovery, migration, artifact, delegation, lease, Store, and backup logic. Centralize runtime membership in `run_state.py`, derive backup SQL from it, and guard the fixed MCP enum and database-role SQL mirror. Keep core provider-job states separate. See ADR 0146 and the progress log.
 
 - **A267 — Give Gateway prepared-run persistence one owner (implemented in this candidate):** generic, candidate-bound GPU, and local-policy prepare paths repeated the owner-scoped idempotency conflict check, control-row lock, unfinished-run limit, and row insertion. Centralize that transaction while keeping provider validation, plan construction, and authorization decisions in their distinct paths. Add an ownership guard and preserve existing lifecycle contracts. See ADR 0145 and the progress log.

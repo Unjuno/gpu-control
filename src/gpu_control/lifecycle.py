@@ -68,12 +68,12 @@ class CleanupState(str, Enum):
     FAILED = "failed"
 
 
-_TERMINAL_JOB_STATES = {
+_TERMINAL_JOB_STATES = frozenset({
     JobState.SUCCEEDED,
     JobState.FAILED,
     JobState.CANCELLED,
     JobState.TIMED_OUT,
-}
+})
 
 _ALLOWED_JOB_TRANSITIONS = {
     JobState.SUBMITTED: {

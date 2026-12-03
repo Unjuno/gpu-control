@@ -1,3 +1,14 @@
+# 2026-12-04 — A269: give core provider-job terminal states one owner
+
+Centralized the terminal `JobState` membership in lifecycle's immutable
+private set; provider result finalization and result
+manifest validation now consume that owner. Added an AST guard for the single
+definition and its two consumers, ADR 0147, and updated the architecture
+backlog/map. Gateway run states remain separate.
+
+Validation and exact-head CI results will be recorded after this code batch is
+committed and pushed.
+
 # 2026-12-04 — A268: give Gateway terminal run states one owner
 
 Code and ownership decision committed as `0203807bbcddc19bd7c08fc9f44b310c58a0eea3` on Draft PR #82. Gateway run terminal membership had been re-listed in the service, MCP API, worker/recovery, owner migration, artifact, Sites delegation, provider lease, Store, and backup logic. `run_state.py` now owns the runtime set; backup SQL is derived from it. The fixed MCP state enum and `database-runtime-roles.sql` remain explicit contracts and an AST guard checks both against the canonical set. Python core provider-job states remain a separate domain. Added ADR 0146 and refreshed the map/backlog.

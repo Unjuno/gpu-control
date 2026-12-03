@@ -12,7 +12,13 @@ import yaml
 
 from .canonical_json import canonical_json as encode_canonical_json
 from .canonical_json import sha256_fingerprint
-from .lifecycle import JobObservation, JobState, SubmissionReceipt, validate_observation
+from .lifecycle import (
+    JobObservation,
+    JobState,
+    SubmissionReceipt,
+    _TERMINAL_JOB_STATES,
+    validate_observation,
+)
 from .hex import (
     LOWERCASE_SHA256_PATTERN,
 )
@@ -48,14 +54,6 @@ _MANIFEST_KEYS = {
     "artifacts",
     "schema_version",
 }
-_TERMINAL_STATES = {
-    JobState.SUCCEEDED,
-    JobState.FAILED,
-    JobState.CANCELLED,
-    JobState.TIMED_OUT,
-}
-
-
 class ResultContractError(ValueError):
     """Raised when collected provider output violates the result contract."""
 
@@ -303,7 +301,7 @@ class ResultManifest:
         ):
             if not isinstance(value, str) or not _SHA256_RE.fullmatch(value):
                 raise ResultContractError(f"{field} must be a lowercase sha256 fingerprint")
-        if not isinstance(self.terminal_state, JobState) or self.terminal_state not in _TERMINAL_STATES:
+        if not isinstance(self.terminal_state, JobState) or self.terminal_state not in _TERMINAL_JOB_STATES:
             raise ResultContractError("terminal_state must be a terminal JobState")
         if (
             isinstance(self.log_bytes_retained, bool)

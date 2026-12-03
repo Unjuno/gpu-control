@@ -160,3 +160,41 @@ def test_provider_controller_keeps_the_contract_error_import_compatible() -> Non
     from gpu_control.providers.controller import ProviderContractError as ControllerError
 
     assert ControllerError is ContractError
+
+def test_provider_job_terminal_states_have_one_lifecycle_owner() -> None:
+    owner = CORE_PACKAGE / "lifecycle.py"
+    consumers = (
+        CORE_PACKAGE / "providers" / "finalization.py",
+        CORE_PACKAGE / "results.py",
+    )
+    owner_tree = ast.parse(owner.read_text(encoding="utf-8"), filename=str(owner))
+    definitions = [
+        node for node in ast.walk(owner_tree)
+        if isinstance(node, (ast.Assign, ast.AnnAssign))
+        and any(
+            isinstance(target, ast.Name) and target.id == "_TERMINAL_JOB_STATES"
+            for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+        )
+    ]
+    assert len(definitions) == 1, "lifecycle.py must own the terminal-state set exactly once"
+
+    for path in consumers:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_owner = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module in {"lifecycle", "..lifecycle", ".lifecycle"}
+            and any(alias.name == "_TERMINAL_JOB_STATES" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        local_copies = [
+            node for node in ast.walk(tree)
+            if isinstance(node, (ast.Assign, ast.AnnAssign))
+            and any(
+                isinstance(target, ast.Name)
+                and "TERMINAL" in target.id and "STATE" in target.id
+                for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+            )
+        ]
+        assert imports_owner and not local_copies, (
+            f"{path.relative_to(REPOSITORY_ROOT)} must consume lifecycle's terminal-state owner"
+        )

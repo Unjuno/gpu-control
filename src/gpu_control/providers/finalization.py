@@ -13,6 +13,7 @@ from ..lifecycle import (
     JobState,
     LifecycleError,
     SubmissionReceipt,
+    _TERMINAL_JOB_STATES,
     validate_observation,
     validate_observation_transition,
 )
@@ -58,14 +59,6 @@ _CAPTURE_KEYS = {
     "artifacts",
     "schema_version",
 }
-_TERMINAL_STATES = {
-    JobState.SUCCEEDED,
-    JobState.FAILED,
-    JobState.CANCELLED,
-    JobState.TIMED_OUT,
-}
-
-
 def _parse_utc(value: object, field: str) -> datetime:
     if not isinstance(value, str) or not value.strip() or value != value.strip():
         raise ResultContractError(f"{field} must be a non-empty trimmed timestamp")
@@ -191,7 +184,7 @@ class ProviderResultCapture:
         ):
             if not isinstance(value, str) or not _SHA256_RE.fullmatch(value):
                 raise ResultContractError(f"capture {field} must be a lowercase sha256 fingerprint")
-        if not isinstance(self.terminal_state, JobState) or self.terminal_state not in _TERMINAL_STATES:
+        if not isinstance(self.terminal_state, JobState) or self.terminal_state not in _TERMINAL_JOB_STATES:
             raise ResultContractError("capture terminal_state must be a terminal JobState")
         _validate_result_payload(
             artifacts=self.artifacts,
