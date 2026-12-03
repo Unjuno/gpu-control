@@ -1,3 +1,21 @@
+# 2026-12-03 — A420: isolate process-environment ownership contracts
+
+Moved the environment-owner inventory, imported-alias scanner checks, the
+`Settings.from_env()` wrapper boundary, and scanner-shape cases into
+`test_process_environment_ownership.py`. The AST scanner implementation remains
+single-owned by `configuration_environment_test_support.py`; the Settings and
+deployment-template contracts stay in `test_configuration_ownership.py`.
+Added the new module to Gateway API contract CI, recorded ADR 0237, and updated
+the architecture map. The union of the prior two ownership modules and the
+current three focused modules contains the same 25 test functions, with no
+missing, duplicate, or additional tests.
+
+Validation: focused ownership and manifest-contract tests pass. The exact
+manifest-driven Gateway API suite passes (519 passed, 1 skipped), and
+`git diff --check` passes. This is test organization only; runtime behavior,
+provider state, credentials, migrations, deployment, and compute were not
+changed.
+
 # 2026-12-03 — A419: separate Gateway workload-registry ownership tests
 
 Split the workload-model/registry owner, registry environment access, registry

@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A420 — Separate process-environment ownership tests from Settings contracts (complete, test organization):** move scanner, alias, wrapper and environment-owner tests into a dedicated module; keep scanner code in its shared support owner; preserve assertions and add the new module to Gateway API contract CI. See ADR 0237 and the 2026-12-03 progress entry.
+
 - **A419 — Split Gateway workload-registry ownership tests by domain (complete, test organization):** move registry model/loader ownership, environment access, source precedence, local CPU policy path, and OAuth-scope ownership contracts out of the broad configuration test module; put the environment AST scanner in one shared test-support owner; retain all assertions and assign the new suite to Gateway API contract CI. See ADR 0236 and the 2026-12-03 progress entry.
 
 - **A418 — Reconfirm the Modal list projection without provider calls (complete, evidence):** refresh owner-scoped `training_list` only and preserve the result that the four existing MAP runs remain `dispatching` with cleanup unknown. Do not claim provider-side state or invoke potentially billed Modal status synchronization. A326 remains open. See the 2026-12-03 progress entry.
