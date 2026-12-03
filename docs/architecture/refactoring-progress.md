@@ -7,10 +7,11 @@ Added invalid bool/zero/float vectors across all three boundaries and an AST
 owner guard; recorded ADR 0152 and refreshed the map and backlog.
 
 Focused provider-architecture and RunPod v1/v2/adapter suites pass locally;
-the full Python suite passes with one skipped. `compileall` and
-`git diff --check` pass. Exact-head workflow evidence will be added after push.
-No provider, credential, budget, admission, deployment, or experiment
-operation occurred.
+the full Python suite passes with one skipped. Exact implementation head
+`6c5ad0cd0524387c7a54cba26bac9ec01f366fc9` passed CI run `47170632837`,
+provider runtime/Gateway contracts `47170632882`, and Project bridge tests
+`47170632806`. `compileall` and `git diff --check` pass. No provider,
+credential, budget, admission, deployment, or experiment operation occurred.
 
 # 2026-12-04 — A273: give RunPod catalog memory validation one owner
 
