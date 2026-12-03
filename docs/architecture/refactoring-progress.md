@@ -1,3 +1,13 @@
+# 2026-12-04 — A277: refresh measured architecture graph
+
+The repository map's latest graph counts were pinned to A268 despite later
+ownership refactors. Recomputed the AST-derived Python and Gateway graphs and
+the static Worker graph at A276 code head
+`8b97ff5f9f089f926034daa36b3f4716b125885f`: Python core 54 modules / 212
+edges, Gateway 61 / 174, and Sites Worker 109 / 407. All graphs are acyclic;
+all 109 Worker modules are reachable from `worker/index.js`. Updated the map
+and recorded this measurement in the active backlog.
+
 # 2026-12-04 — A276: give RunPod GPU-count validation one owner
 
 REST v1 Pod normalization and the REST v2 catalog client duplicated the

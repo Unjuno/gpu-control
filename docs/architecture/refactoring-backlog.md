@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A277 — Refresh measured architecture graph after ownership batches (completed in this candidate):** the repository map still reported A268 counts after later RunPod contract-owner changes. Recompute the Python core, Gateway, and Sites Worker module/edge counts and record acyclicity and Worker reachability against one exact source head. See the progress log.
+
 - **A276 — Give RunPod GPU-count validation one owner (implemented in this candidate):** REST v1 Pod normalization and the REST v2 GPU catalog client independently enforced the same bool-excluding positive-integer rule. Route both through `runpod_contracts.require_positive_gpu_count`, preserve each boundary's error message, and guard the ownership contract. See ADR 0154 and the progress log.
 
 - **A275 — Give RunPod cloud choices one owner (implemented in this candidate):** REST v1/v2, catalog selection, and catalog-pricing evidence separately listed `SECURE` and `COMMUNITY`. Use `runpod_contracts.require_runpod_cloud` everywhere while retaining caller error wording and separate secure-volume/datacenter policies. See ADR 0153 and the progress log.

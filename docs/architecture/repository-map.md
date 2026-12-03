@@ -10,10 +10,11 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-04):** at PR #82 A268 source, the reusable
-Python core graph contains 53 implementation modules and 207 explicit runtime
-import edges; the Gateway graph contains 61 modules and 174 edges; and the Sites Worker
-graph contains 109 modules and 407 edges. All three graphs are acyclic under their
+**Runtime graph snapshot (2026-12-04):** measured at PR #82 A276 code head
+`8b97ff5f9f089f926034daa36b3f4716b125885f`, the reusable Python core graph
+contains 54 implementation modules and 212 explicit runtime import edges; the
+Gateway graph contains 61 modules and 174 edges; and the Sites Worker graph
+contains 109 modules and 407 edges. All three graphs are acyclic under their
 respective static guards, and all 109 Worker modules are reachable from
 `worker/index.js`. The Gateway graph separates `Worker.tick()` lifecycle stages,
 provider-evidence collection, RunPod account lease orchestration, artifact
