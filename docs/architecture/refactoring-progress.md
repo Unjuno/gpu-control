@@ -10,8 +10,11 @@ ADR 0126 records the boundary.
 
 Validation: all four fixed digest vectors and the architecture ownership
 contract pass; the complete Python pytest suite passes. Security Review found
-no actionable issues. `git diff --check` passes. No provider operation,
-credential, budget, admission, or deployment was touched.
+no actionable issues. `git diff --check` passes. Source commit
+`4a3c3251e5757dcbb012b2adfaf4a2c64b0ac254` passed all nine exact-head checks:
+CI `47122119970`, Gateway `47122119961`, and Project bridge `47122119946`.
+No provider operation, credential, budget, admission, or deployment was
+touched.
 
 # 2026-12-03 — A245: use the core encoder for provider challenge fingerprints
 
