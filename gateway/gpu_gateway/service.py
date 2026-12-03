@@ -17,6 +17,7 @@ from .config import Settings
 from .errors import GatewayError
 from .run_schema import control, runs
 from .store import Store
+from .run_state import TERMINAL_RUN_STATES
 from .registry import (candidate_plan_authorization_kind,
                        default_artifact_registry, default_registry)
 from .contracts import (PlanV2, ResultV2, plan_fingerprint, plan_payload,
@@ -28,9 +29,6 @@ from .provider_selection import current_bound_candidate
 from gpu_control.hex import (
     LOWERCASE_HEX_32_PATTERN,
 )
-
-
-TERMINAL = {"succeeded", "failed", "cancelled", "expired"}
 
 
 @dataclass(frozen=True)
@@ -154,7 +152,7 @@ class ExperimentService:
                 count = connection.execute(
                     select(func.count()).select_from(runs).where(
                         runs.c.owner == principal.owner,
-                        runs.c.state.not_in(list(TERMINAL)),
+                        runs.c.state.not_in(TERMINAL_RUN_STATES),
                     )
                 ).scalar_one()
                 if count >= self.settings.max_open_requests:
@@ -391,7 +389,7 @@ class ExperimentService:
             row = connection.execute(select(runs).where(runs.c.id == run_id, runs.c.owner == principal.owner)).mappings().first()
             if row is None:
                 raise GatewayError("not_found", "Experiment not found", 404)
-            if row["state"] in {"queued", "submitting", "submit_unknown", "running"} | TERMINAL:
+            if row["state"] in {"queued", "submitting", "submit_unknown", "running"} | TERMINAL_RUN_STATES:
                 return self._public_run(dict(row))
             if isinstance(row["plan"], dict) and row["plan"].get("selection_binding") is not None:
                 try:
@@ -469,7 +467,7 @@ class ExperimentService:
             row = connection.execute(select(runs).where(runs.c.id == run_id, runs.c.owner == principal.owner)).mappings().first()
             if row is None:
                 raise GatewayError("not_found", "Experiment not found", 404)
-            if row["state"] in TERMINAL:
+            if row["state"] in TERMINAL_RUN_STATES:
                 return self._public_run(dict(row))
             if row["state"] not in {"awaiting_approval", "approved", "authorized", "queued"}:
                 provider = row["plan"].get("provider") if isinstance(row["plan"], dict) else None
@@ -489,7 +487,7 @@ class ExperimentService:
         return self._public_run(self.owned(principal, run_id))
 
     def cancellation_supported(self, run: dict) -> bool:
-        if run.get("state") in TERMINAL:
+        if run.get("state") in TERMINAL_RUN_STATES:
             return False
         if run.get("state") in {"awaiting_approval", "approved", "authorized", "queued"}:
             return True

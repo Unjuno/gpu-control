@@ -10,6 +10,7 @@ from sqlalchemy import select, text, update
 from .authorization_id import is_authorization_id
 from .migrations import provider_account_leases
 from .provider_account_challenge import canonical_provider_account_challenge
+from .run_state import TERMINAL_RUN_STATES
 from gpu_control.hex import LOWERCASE_HEX_32_FRAGMENT, LOWERCASE_HEX_64_FRAGMENT
 
 
@@ -472,7 +473,7 @@ class ProviderAccountLeaseStore:
                 not isinstance(lease_token, str) or re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, lease_token) is None or
                 not isinstance(run_lease_token, str) or re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_lease_token) is None or
                 not isinstance(provider_job_id, str) or not provider_job_id or len(provider_job_id) > 512 or
-                cleanup_confirmed is not True or state not in {"succeeded", "failed", "cancelled", "expired"} or
+                cleanup_confirmed is not True or state not in TERMINAL_RUN_STATES or
                 not isinstance(result, dict) or result.get("cleanup_state") != "complete" or
                 not isinstance(error, str) or len(error) > 4096 or
                 type(record_version) is not int or record_version not in {1, 2} or

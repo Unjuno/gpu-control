@@ -12,6 +12,7 @@ from .provider_observation_store import ProviderObservationStore
 from .provider_account_lease_store import ProviderAccountLeaseStore
 from .paid_authorization_store import PaidAuthorizationStore
 from .run_schema import control as _control, metadata as _metadata, runs as _runs
+from .run_state import TERMINAL_RUN_STATES
 from gpu_control.hex import (
     LOWERCASE_HEX_32_FRAGMENT,
     LOWERCASE_HEX_64_FRAGMENT,
@@ -72,8 +73,7 @@ class Store:
             ), {"run_id": run_id, "lease_token": lease_token}).scalar_one())
         changed = connection.execute(update(_runs).where(
             _runs.c.id == run_id, _runs.c.lease_token == lease_token,
-            _runs.c.slot_reserved.is_(True), _runs.c.state.in_(
-                ["succeeded", "failed", "cancelled", "expired"]),
+            _runs.c.slot_reserved.is_(True), _runs.c.state.in_(TERMINAL_RUN_STATES),
         ).values(slot_reserved=False)).rowcount
         if changed != 1:
             return False

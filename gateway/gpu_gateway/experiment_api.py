@@ -16,6 +16,7 @@ from sqlalchemy import and_, or_, select
 from .errors import GatewayError
 from .experiment_capabilities import build_experiment_capabilities
 from .service import ExperimentService, Principal, digest
+from .run_state import TERMINAL_RUN_STATES
 from .run_schema import control, runs
 from .admission import evaluate_admission, load_local_cpu_policy, plan_for_workload
 from .artifacts import ArtifactStore, inspect_artifact_storage
@@ -32,7 +33,6 @@ from gpu_control.hex import (
 )
 
 
-TERMINAL = {"succeeded", "failed", "cancelled", "expired"}
 STATUS_LOG_LIMIT = 4096
 STATE_SUMMARY = {
     "awaiting_approval": "実行計画は準備できました。承認が必要です。",
@@ -193,7 +193,7 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
             if existing is not None:
                 state = existing["state"]
                 response_status = ("ok" if state in {"authorized", "succeeded"} else
-                                   "error" if state in {"failed", "cancelled", "expired"} else
+                                   "error" if state in TERMINAL_RUN_STATES and state != "succeeded" else
                                    "pending")
                 next_actions = (
                     ["approve_exact_plan_in_browser"] if state == "awaiting_approval" else
@@ -364,7 +364,7 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
             request = ArtifactInput.model_validate(arguments)
             principal.require("experiments:read")
             run = service.get(principal, request.run_id)
-            if run["state"] not in TERMINAL:
+            if run["state"] not in TERMINAL_RUN_STATES:
                 return _envelope(status="pending", summary="成果物は実験とcleanupが完了してから取得できます。",
                                  machine_state={"run_id": request.run_id},
                                  next_actions=["experiment_status"], blocker="ARTIFACT_NOT_READY")
@@ -406,7 +406,7 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
                 result = service.get(principal, request.run_id)
             state = result["state"]
             cleanup = (service.store.read(request.run_id) or {}).get("cleanup_state", "unknown")
-            if name == "experiment_result" and state not in TERMINAL:
+            if name == "experiment_result" and state not in TERMINAL_RUN_STATES:
                 return _envelope(status="pending", summary="実験はまだ終了していません。",
                                  machine_state={"run_id": result["id"], "state": state,
                                                 "cleanup_state": cleanup,
@@ -431,12 +431,12 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
                 if isinstance(raw_logs, str):
                     payload["logs"] = raw_logs[-STATUS_LOG_LIMIT:]
                     payload["logs_truncated"] = len(raw_logs) > STATUS_LOG_LIMIT
-                status = "ok" if state in TERMINAL else "pending"
-                actions = ([] if state in TERMINAL else
+                status = "ok" if state in TERMINAL_RUN_STATES else "pending"
+                actions = ([] if state in TERMINAL_RUN_STATES else
                            ["experiment_status", "experiment_cancel"]
                            if service.cancellation_supported(result) else ["experiment_status"])
             elif name == "experiment_cancel":
-                status, actions = "pending", ["experiment_status"] if state not in TERMINAL else []
+                status, actions = "pending", ["experiment_status"] if state not in TERMINAL_RUN_STATES else []
             else:
                 if result_omitted:
                     return _envelope(

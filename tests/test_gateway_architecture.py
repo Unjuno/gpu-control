@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import ast
+import re
 
-from _architecture_support import GATEWAY_PACKAGE, _python_module_graph, _find_import_cycle
+from _architecture_support import (
+    GATEWAY_PACKAGE, REPOSITORY_ROOT, _python_module_graph, _find_import_cycle,
+)
 
 
 def test_gateway_worker_tick_delegates_submission_and_recovery_stages() -> None:
@@ -329,3 +332,98 @@ def test_gateway_prepared_run_persistence_has_one_owner() -> None:
         for node in ast.walk(persistence)
     )
     assert calls_insert and calls_limit and calls_lock
+
+
+def test_gateway_terminal_run_states_have_one_python_owner() -> None:
+    owner_path = GATEWAY_PACKAGE / "run_state.py"
+    owner_tree = ast.parse(owner_path.read_text(encoding="utf-8"), filename=str(owner_path))
+    assignment = next(
+        node for node in owner_tree.body
+        if isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == "TERMINAL_RUN_STATES"
+            for target in node.targets
+        )
+    )
+    call = assignment.value
+    assert isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
+    assert call.func.id == "frozenset"
+    assert len(call.args) == 1 and isinstance(call.args[0], ast.Set)
+    terminal_states = {
+        node.value for node in call.args[0].elts
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    }
+    assert terminal_states == {"succeeded", "failed", "cancelled", "expired"}
+
+    consumers = {
+        "service.py", "experiment_api.py", "worker.py", "worker_recovery.py",
+        "owner_migration.py", "artifacts.py", "sites_delegation.py",
+        "provider_account_lease_store.py", "store.py",
+    }
+    for filename in consumers:
+        path = GATEWAY_PACKAGE / filename
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        assert any(
+            isinstance(node, ast.ImportFrom) and node.module == "run_state" and
+            any(alias.name == "TERMINAL_RUN_STATES" for alias in node.names)
+            for node in ast.walk(tree)
+        ), f"{filename} must import the canonical Gateway terminal run states"
+        assert not any(
+            isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id in {"TERMINAL", "TERMINAL_RUN_STATES"}
+                for target in node.targets
+            ) for node in tree.body
+        ), f"{filename} must not define a second terminal state set"
+
+    api_tree = ast.parse(
+        (GATEWAY_PACKAGE / "experiment_api.py").read_text(encoding="utf-8"))
+    list_input = next(
+        node for node in api_tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "ListInput"
+    )
+    state_field = next(
+        node for node in list_input.body
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+        and node.target.id == "state"
+    )
+    state_literals = {
+        node.value for node in ast.walk(state_field.annotation)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    }
+    assert terminal_states <= state_literals
+
+    backup_path = REPOSITORY_ROOT / "gateway" / "deploy" / "backup_generation.py"
+    backup_tree = ast.parse(backup_path.read_text(encoding="utf-8"), filename=str(backup_path))
+    assert any(
+        isinstance(node, ast.ImportFrom) and node.module == "gpu_gateway.run_state" and
+        any(alias.name == "TERMINAL_RUN_STATES" for alias in node.names)
+        for node in ast.walk(backup_tree)
+    )
+    backup_sql = next(
+        node.value for node in backup_tree.body
+        if isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == "_TERMINAL_STATES_SQL"
+            for target in node.targets
+        )
+    )
+    assert (isinstance(backup_sql, ast.Call) and
+            isinstance(backup_sql.func, ast.Attribute) and
+            backup_sql.func.attr == "join" and
+            isinstance(backup_sql.func.value, ast.Constant) and
+            backup_sql.func.value.value == "," and len(backup_sql.args) == 1 and
+            isinstance(backup_sql.args[0], ast.GeneratorExp))
+    sql_generator = backup_sql.args[0]
+    assert (isinstance(sql_generator.elt, ast.JoinedStr) and
+            len(sql_generator.generators) == 1 and
+            isinstance(sql_generator.generators[0].iter, ast.Call) and
+            isinstance(sql_generator.generators[0].iter.func, ast.Name) and
+            sql_generator.generators[0].iter.func.id == "sorted" and
+            any(isinstance(node, ast.Name) and node.id == "TERMINAL_RUN_STATES"
+                for node in ast.walk(sql_generator.generators[0].iter)))
+
+    roles_sql = (REPOSITORY_ROOT / "gateway" / "deploy" /
+                 "database-runtime-roles.sql").read_text(encoding="utf-8")
+    database_guard = re.search(
+        r"current_state\s+NOT\s+IN\s*\(([^)]*)\)", roles_sql, re.IGNORECASE)
+    assert database_guard is not None
+    database_states = set(re.findall(r"'([^']+)'", database_guard.group(1)))
+    assert database_states == terminal_states

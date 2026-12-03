@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A268 — Give Gateway terminal run states one owner (implemented in this candidate):** the four terminal statuses were independently listed in service/API, worker/recovery, migration, artifact, delegation, lease, Store, and backup logic. Centralize runtime membership in `run_state.py`, derive backup SQL from it, and guard the fixed MCP enum and database-role SQL mirror. Keep core provider-job states separate. See ADR 0146 and the progress log.
+
 - **A267 — Give Gateway prepared-run persistence one owner (implemented in this candidate):** generic, candidate-bound GPU, and local-policy prepare paths repeated the owner-scoped idempotency conflict check, control-row lock, unfinished-run limit, and row insertion. Centralize that transaction while keeping provider validation, plan construction, and authorization decisions in their distinct paths. Add an ownership guard and preserve existing lifecycle contracts. See ADR 0145 and the progress log.
 
 - **A266 — Give Gateway readiness and capability projection one owner (implemented in this candidate):** `experiment_api.py` combined ChatGPT-facing tool contracts and response orchestration with a large read-only workload/provider readiness projection. Move the cohesive projection into `experiment_capabilities.py` with a typed result, while keeping tool schemas, authorization, dispatch, and public response envelope in the API module. Preserve all response behavior and guard the boundary. See ADR 0144 and the progress log.

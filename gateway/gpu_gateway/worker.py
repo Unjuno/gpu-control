@@ -16,7 +16,7 @@ from .backend_factory import build_backends
 from .workload_registry import load_workloads, workload_registry_source
 from .config import Settings
 from .registry import default_registry
-from .service import TERMINAL
+from .run_state import TERMINAL_RUN_STATES
 from .run_schema import control, runs
 from .store import Store
 from .admission import matches_registered_local_workload
@@ -135,7 +135,7 @@ class Worker:
             return c.execute(update(runs).where(runs.c.id == job["id"], runs.c.lease_token == job["lease_token"]).values(**values)).rowcount == 1
 
     def _terminal_record(self, job: dict, state: str, result=None, error=""):
-        if state not in TERMINAL:
+        if state not in TERMINAL_RUN_STATES:
             raise ValueError("Invalid terminal state")
         record_version = 1
         if isinstance(job.get("plan"), dict) and job["plan"].get("schema_version") == 2:
@@ -174,7 +174,7 @@ class Worker:
             row = c.execute(select(runs).where(
                 runs.c.id == job["id"]
             ).with_for_update()).mappings().one()
-            if row["lease_token"] != job["lease_token"] or row["state"] in TERMINAL:
+            if row["lease_token"] != job["lease_token"] or row["state"] in TERMINAL_RUN_STATES:
                 return
             cleanup_state = ((result or {}).get("cleanup_state", "unknown") if isinstance(result, dict)
                              else "unknown")
@@ -185,7 +185,7 @@ class Worker:
                           cleanup_state=cleanup_state, record_version=record_version)
             c.execute(update(runs).where(
                 runs.c.id == job["id"], runs.c.lease_token == job["lease_token"],
-                runs.c.state.not_in(TERMINAL),
+                runs.c.state.not_in(TERMINAL_RUN_STATES),
             ).values(**values))
             if row["slot_reserved"] and not self.store.release_finished_slot(
                     c, job["id"], job["lease_token"]):
