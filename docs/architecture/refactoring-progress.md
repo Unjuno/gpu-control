@@ -1,3 +1,20 @@
+# 2026-12-04 — A296: share persisted owner-training result decoding
+
+Added `training_provider_result.js` as the single bounded decoder for durable
+owner-training provider results. `training_status` and `training_list` now use
+the same terminal-state and historical cleanup-alias rules; each still checks
+its own D1 cleanup timestamp before exposing terminal completion. Added direct
+decoder cases and an architecture guard against restoring separate parsing.
+ADR 0172 records the boundary.
+
+Validation: Sites `npm test` passes all 301 Worker tests and contract checks;
+the Worker graph is acyclic across 111 runtime modules. The full root pytest
+suite passes (one existing skip); Worker build and artifact validation pass;
+`git diff --check` passes. Exact-head CI, provider/Gateway contracts, and
+Project bridge checks all pass for source `f2b38b3034086067d7e7dbd434ba75f9cdb65e08`
+(runs `47203222838`, `47203223067`, and `47203222941`). No provider,
+credential, budget, admission, deployment, or experiment was used.
+
 # 2026-12-04 — A295: guard the owner-training cleanup field boundary
 
 Added a root architecture test that scans production Worker and Modal code and
