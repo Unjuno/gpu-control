@@ -12375,3 +12375,18 @@ state or cleanup.
 
 Updated the dated release snapshot. This read-only observation incurred no
 provider call; no provider setting or resource changed.
+
+# 2026-12-03 — A432: distinguish ChatGPT GitHub connector scope from GPU Control App readiness
+
+Read GitHub MCP's accessible-installation inventory. It returned the
+`chatgpt-codex-connector` installation for Unjuno with
+`repository_selection=all`. This is the ChatGPT GitHub connector's installation
+and does not configure GPU Control's separate GitHub App. The deployed Sites
+MCP still reports `GITHUB_APP_NOT_CONFIGURED` from the existing 01:52 UTC
+readback; no newer product-App status was inferred from the connector result.
+
+Updated the compact status snapshot to prevent treating a broad ChatGPT
+connector grant as GPU Control's repository source authorization. This is
+documentation/evidence only: no GitHub App permission, Site setting, secret,
+OAuth installation, repository grant, migration, deployment, or compute state
+was changed. `git diff --check` passes.

@@ -1,6 +1,6 @@
 # Project status
 
-**Checked:** 2026-12-03 JST (2026-12-03 02:23 UTC). This page is a compact
+**Checked:** 2026-12-03 JST (2026-12-03 02:29 UTC). This page is a compact
 source/release snapshot. GitHub is authoritative for mutable PR, review, and
 check state; hosted platform pages are authoritative for deployed state.
 Detailed historical notes are preserved in
@@ -21,6 +21,7 @@ available today.
 | Component | Candidate source | Latest live evidence |
 | --- | --- | --- |
 | ChatGPT Sites MCP | `SOURCE_ONLY` for PR #81; its Colab-retirement and lifecycle changes are not deployed. | Sites readback on 2026-12-02 20:02 UTC reports the current Site active/public at [gpu-control-sites.unjuno.chatgpt.site](https://gpu-control-sites.unjuno.chatgpt.site), version 95, saved-source SHA `1910c7cf70c337386791eba0fbd5ebcf384c7b06`. This is not PR #81. A direct request with a synthetic non-owner identity was rejected with HTTP 401 by the Sites sign-in edge before Worker identity handling; this does not prove authenticated-header integrity. On 2026-12-01 15:05 UTC, the connected ChatGPT tool catalog still exposed legacy Colab tools. Read-only capabilities returned `GOOGLE_COLAB_OAUTH_NOT_CONFIGURED` and explicitly made no Google API call. |
+| ChatGPT GitHub connector | Separate from GPU Control's GitHub App. | At 2026-12-03 02:29 UTC, GitHub MCP `github_list_installations` returned the `chatgpt-codex-connector` installation for Unjuno with `repository_selection=all`. This confirms the ChatGPT connector installation scope only. It does not configure or authorize the GPU Control Site's separate GitHub App. |
 | Google Colab route | `SOURCE_ONLY`: retired from new selection/execution; migration and read-only history compatibility remain. | On 2026-12-02 20:51 UTC, live capabilities report Colab `DISABLED` because OAuth is not configured, but the connected MCP catalog still exposes legacy Colab connection/capability tools. No Google API was called, so Google-side sessions/runtimes remain `UNKNOWN`. No credentials or Google settings were changed. |
 | Modal | `TESTED_OFFLINE` in candidate CI. | `LIVE_VERIFIED` historical CPU/GPU canaries (2026-11-15/22); pre-PR capability read showed CPU available and GPU admission disabled. Current account/admission configuration is `UNKNOWN`; see the separate existing-run readback below. |
 | Kaggle | `TESTED_OFFLINE` in candidate CI; free-quota route remains fail-closed. | `LIVE_VERIFIED` historical T4 training (2026-11-22); pre-PR capability read showed the route enabled. Current quota and run state are `UNKNOWN`. |
@@ -36,7 +37,7 @@ available today.
 
 The intended compute services are Modal, Kaggle, Hugging Face Hub/ZeroGPU, and RunPod. The source candidate removes Colab from provider selection and new execution; historical records, forward-only migrations, and owner-scoped read compatibility remain. Do not infer hosted behavior from this source change.
 
-The last recorded production acceptance is dated 2026-11-23 in [the release matrix](RELEASE_MATRIX.md); it is historical, not a current deployment check. This snapshot rechecked owner-scoped GitHub connection status and repository listing at 2026-12-03 01:52 UTC, a redacted Sites environment-variable inventory at revision 69 (last updated 2026-11-28), and `training_list` at 02:23 UTC. It did not inspect secret values, change Site settings, poll individual Modal runs, or inspect provider resources.
+The last recorded production acceptance is dated 2026-11-23 in [the release matrix](RELEASE_MATRIX.md); it is historical, not a current deployment check. This snapshot rechecked owner-scoped GitHub connection status and repository listing at 2026-12-03 01:52 UTC, a redacted Sites environment-variable inventory at revision 69 (last updated 2026-11-28), `training_list` at 02:23 UTC, and GitHub connector installation scope at 02:29 UTC. The GitHub connector is separate from the GPU Control GitHub App. It did not inspect secret values, change Site settings, poll individual Modal runs, or inspect provider resources.
 
 ## Verification
 

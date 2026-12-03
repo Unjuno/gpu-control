@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A432 — Distinguish ChatGPT GitHub connector scope from GPU Control App readiness (complete, evidence/docs):** record the live GitHub MCP connector installation scope and explicitly state that it is separate from GPU Control's own GitHub App and does not configure the Site. Keep the existing `GITHUB_APP_NOT_CONFIGURED` evidence authoritative for the product path. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
 - **A431 — Refresh the existing Modal run projection without provider calls (complete, evidence):** perform an owner-scoped `training_list` read only; record whether the four persisted runs remain dispatching with cleanup unknown; do not call status, reconcile, cancel, or allocate. Keep A326 open because list evidence cannot establish Modal-side cleanup. See the 2026-12-03 progress entry and `docs/STATUS.md`.
 
 - **A430 — Refresh the exact architecture graph after setup-guidance ownership (complete, evidence):** remeasure Python core, Gateway, and Sites Worker graphs at A429's exact commit, refresh changed GitHub module line counts, and document the removed capability-to-connection dependency. Preserve the stable source/release boundary. See the 2026-12-03 progress entry.
