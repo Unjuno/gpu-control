@@ -1,3 +1,16 @@
+# 2026-12-04 — A289: correct GitHub App setting ownership
+
+Compared the GitHub App row in the configuration inventory with the executable
+Worker owner map and source readers. The document had incorrectly attributed
+all setting validation to `github_app_connection.js`. Corrected it to identify
+`github_app_jwt.js` as the App ID/slug/signing-key owner,
+`github_user_oauth.js` as the OAuth client/callback owner, and
+`github_user_token_vault.js` as the encryption-key owner; the connection module
+only composes readiness. This preserves distinct domain responsibilities and
+does not add an abstraction or change runtime behavior. Architecture ownership
+checks and the Sites suite are pending. No secret values or hosted settings
+were read.
+
 # 2026-12-04 — A288: inventory CI values and deployment boundaries
 
 Completed the source-level portion of the remaining configuration inventory.
