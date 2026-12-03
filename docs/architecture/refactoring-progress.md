@@ -1,3 +1,20 @@
+# 2026-12-04 — A297: share durable owner-training cleanup projection
+
+Added `persistedTrainingCleanupState` to derive the public cleanup state from
+the durable D1 dispatch and cleanup timestamps. Both `training_status` and
+`training_list` now use this projection. Provider-result cleanup remains a
+separate evidence source, and terminal result exposure still requires the D1
+cleanup timestamp. ADR 0173 records the boundary.
+
+Validation: Sites `npm test` passes all 302 Worker tests and contract checks;
+the Worker graph is acyclic across 111 runtime modules. The root pytest suite
+passes 792 tests, 1 skipped, and 5 subtests. Worker build and artifact
+validation pass; `git diff --check` passes. Read-only Security Review found no
+actionable findings. Exact-head CI, provider/Gateway contracts, and Project
+bridge checks pass for `5cad51020209927d7511a469a847dd613bbb145b` (runs
+`47204706619`, `47204706635`, and `47204706852`). No provider, credential,
+budget, admission, deployment, or experiment was used.
+
 # 2026-12-04 — A296: share persisted owner-training result decoding
 
 Added `training_provider_result.js` as the single bounded decoder for durable
