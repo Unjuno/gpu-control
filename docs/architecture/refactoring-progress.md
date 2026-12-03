@@ -9,7 +9,13 @@ guard, ADR 0148, and updated the backlog and map.
 
 Focused provider-architecture, result-manifest, capture-hardening, and artifact
 path tests pass locally (43 tests); exact-head workflow evidence will be added
-after push.
+after push. The full Python suite also passes locally (one skipped); Python
+compileall and `git diff --check` pass. Exact-head CI for
+`5fcdf6871136a41160ebb8a7b5558032d9a9e764` passed: CI run `47163732847`
+(Python 3.11/3.12/3.13, Sites Worker/D1 contracts, trusted reference
+container), provider runtime/Gateway contracts `47163732904`, and Project
+bridge `47163733090`. No experiment, credential, budget, admission, or
+deployment operation occurred.
 
 # 2026-12-04 — A269: give core provider-job terminal states one owner
 
