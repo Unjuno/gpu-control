@@ -11,9 +11,11 @@ backlog.
 
 Focused provider-architecture, occupancy, reconciliation, compensating
 reconciliation, and adapter tests pass locally (66 tests); the full Python
-suite passes with one skipped. `compileall` and `git diff --check` pass. Exact
-head CI evidence will be added after push. No provider, credential, budget,
-admission, deployment, or experiment operation occurred.
+suite passes with one skipped. Exact implementation head
+`01515f9db324056a9c28f522e1bad42cd348b1cf` passed CI run `47167931051`,
+provider runtime/Gateway contracts `47167931152`, and Project bridge tests
+`47167931054`. `compileall` and `git diff --check` pass. No provider,
+credential, budget, admission, deployment, or experiment operation occurred.
 
 # 2026-12-04 — A271: give result-policy integer checks one owner
 
