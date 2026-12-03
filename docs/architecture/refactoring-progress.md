@@ -12,7 +12,10 @@ Validation: the complete Gateway test suite passes with the CI `PYTHONPATH`;
 PostgreSQL service-dependent tests are skipped locally when their service URL is
 absent. Gateway architecture/import-graph guards and Python compilation pass.
 Core graph remains acyclic at 53 modules / 207 edges; Gateway graph is acyclic
-at 56 modules / 154 edges. Exact-head CI is pending after commit and push.
+at 56 modules / 154 edges. Exact-head commit
+`0e365c29e7b5c364dd1df9dab7787c80db9dad7b` passed all three workflows: CI
+`47143363103`, Gateway contracts `47143363147`, and Project bridge
+`47143363269`.
 
 # 2026-12-04 — A259: keep RunPod lease finalization behind its coordinator
 
