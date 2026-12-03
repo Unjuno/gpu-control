@@ -1,3 +1,21 @@
+# 2026-12-04 — A298: guard repository-map graph counts
+
+Refreshed the architecture-map snapshot at A297 code head `f7e36a2b`: Python
+core 54/212, Gateway 61/174, Modal adapter/runtime 47/80, and Sites Worker
+111/414 (modules/edges). Added Python and Worker CI checks that compare the map
+with the guarded source graphs. Moved the Modal graph builder to a Modal-local
+test helper shared with the root map check; the isolated Modal CI still imports
+it through its existing test path. ADR 0174 records this freshness contract.
+
+Validation: root pytest passes 793 tests, 1 skipped, and 5 subtests; Sites
+`npm test` passes 302 Worker tests and contract checks; isolated Modal packaging
+tests pass 19/19. Worker build and artifact validation pass; `git diff --check`
+passes. Read-only Security Review found no actionable findings. Exact-head CI,
+provider/Gateway contracts, and Project bridge checks pass for
+`e8a17a5a0a7633ae4306f55f44f1c39971c28e05` (runs `47206441378`,
+`47206441524`, and `47206441400`). No provider, credential, budget, admission,
+deployment, or experiment was used.
+
 # 2026-12-04 — A297: share durable owner-training cleanup projection
 
 Added `persistedTrainingCleanupState` to derive the public cleanup state from
