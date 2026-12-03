@@ -92,8 +92,7 @@ class ResultPolicy:
             "max_total_collected_bytes": self.max_total_collected_bytes,
         }
         for field, value in positive_fields.items():
-            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-                raise ResultContractError(f"result policy {field} must be a positive integer")
+            _positive_int(value, field)
         if self.max_collected_file_bytes > self.max_total_collected_bytes:
             raise ResultContractError("max_collected_file_bytes cannot exceed max_total_collected_bytes")
         if self.max_total_collected_bytes > self.max_declared_artifact_bytes * self.max_artifact_entries:

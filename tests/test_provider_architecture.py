@@ -253,3 +253,33 @@ def test_bounded_result_payload_validation_has_one_results_owner() -> None:
     assert duplicate_locals == [], (
         "ProviderResultCapture must not reimplement artifact uniqueness or total-size validation"
     )
+
+
+def test_result_policy_positive_integer_validation_has_one_owner() -> None:
+    results = CORE_PACKAGE / "results.py"
+    tree = ast.parse(results.read_text(encoding="utf-8"), filename=str(results))
+    result_policy = next(
+        node for node in tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "ResultPolicy"
+    )
+    validate_shape = next(
+        node for node in result_policy.body
+        if isinstance(node, ast.FunctionDef) and node.name == "validate_shape"
+    )
+    calls_positive_int = any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "_positive_int"
+        for node in ast.walk(validate_shape)
+    )
+    assert calls_positive_int, "ResultPolicy.validate_shape must use results._positive_int"
+    inline_validators = [
+        node for node in ast.walk(validate_shape)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "isinstance"
+        and len(node.args) == 2
+        and isinstance(node.args[1], ast.Name)
+        and node.args[1].id in {"int", "bool"}
+    ]
+    assert not inline_validators, "ResultPolicy must not duplicate positive-integer type checks"

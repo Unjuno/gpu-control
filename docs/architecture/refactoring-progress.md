@@ -1,3 +1,16 @@
+# 2026-12-04 — A271: give result-policy integer checks one owner
+
+`_parse_result_policy` and `ResultPolicy.validate_shape` repeated the same
+bool-excluding positive-integer rule and error text. Runtime shape validation
+now calls `_positive_int`, the existing parser authority. Cross-field policy
+consistency remains in `ResultPolicy`. Added an AST guard and ADR 0149; updated
+the architecture map and backlog.
+
+Focused architecture, result, path, finalization, and capture-hardening tests
+pass locally (44 tests). Exact-head CI and full-suite evidence will be recorded
+after the candidate is pushed. No provider, credential, budget, admission,
+deployment, or experiment operation occurred.
+
 # 2026-12-04 — A270: give bounded result-payload validation one owner
 
 Moved the duplicated retained-log and artifact collection checks from
