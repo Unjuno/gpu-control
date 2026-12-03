@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A428 — Reconcile all-repository source access with live Site configuration (complete, evidence/docs):** refresh the owner-scoped connection and repository-list tools, inspect the redacted production Site environment-key inventory without reading values, and state clearly whether all public/private GitHub repositories are available now or only supported by the PR source. Preserve the distinction between an all-repository read grant and exact-repository, read-only source tokens. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
 - **A427 — Refresh the architecture map after the GitHub connection-store refactor (complete, evidence):** remeasure Python core, Gateway, and Sites Worker import graphs at the exact PR #84 product source; update GitHub connection/store hotspots and name their new persistence boundary. Preserve the stable product-code reference separately from candidate measurements. See the 2026-12-03 progress entry.
 
 - **A426 — Give GitHub connection persistence one store operation (complete, source):** move OAuth completion and disconnect writes plus their conflict classification from the external GitHub connection orchestrator into the installation store. Keep remote verification and token sealing in the orchestrator; assert a rejected concurrent installation leaves no partial identity or consumed setup state, and guard that table SQL stays in the store. See ADR 0240 and the 2026-12-03 progress entry.

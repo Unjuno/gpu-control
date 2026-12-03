@@ -1,3 +1,22 @@
+# 2026-12-03 — A428: reconcile all-repository source access with live Site configuration
+
+At 01:52 UTC, the authenticated production Sites MCP returned
+`GITHUB_APP_NOT_CONFIGURED` from both GitHub connection status and repository
+listing; the list is empty. A redacted Sites environment inventory for project
+`appgprj_6af482670c2081919ffe27a6faa0f746` is revision 69 (last updated
+2026-11-28) and contains none of the seven required `GITHUB_APP_*` settings.
+Only setting names and presence were inspected; values were not emitted or
+changed. Therefore the PR #84 source supports all-repository installation
+coverage for public/private source access, but production currently grants no
+GitHub source access. Once configured, installation coverage and linked-user
+access are checked, and each source token remains read-only and scoped to one
+repository. This does not grant GitHub writes or authorize code execution.
+
+At exact PR #84 head `1aa985706b6686b6195d20defe39bdb8789aea67`, all three
+GitHub Actions workflows passed (CI 47014972201, provider/Gateway contracts
+47014972018, Project bridge 47014971970). This is source/CI evidence; no Site
+configuration, deployment, migration, provider, or repository grant changed.
+
 # 2026-12-03 — A427: refresh the architecture map after the connection-store refactor
 
 Remeasured the exact PR #84 product source `3ff9c765ff6d464728d14ad261454cd3b1c06b85`:
