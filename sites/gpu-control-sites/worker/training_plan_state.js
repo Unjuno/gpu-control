@@ -4,6 +4,7 @@ import { ownerTrainingAdmissionEnabled } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { encodeHex } from "./hex.js";
 import { canonicalTrainingCleanupResult, trainingCleanupState } from "./training_cleanup_state.js";
+import { readPersistedTrainingProviderResult } from "./training_provider_result.js";
 
 export async function trainingPlanState(env, owner, runId, cancel = false, isConfigured = () => true) {
   const db = env.DB;
@@ -18,7 +19,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       cleanup_confirmed_at, provider_result_json
     FROM training_plans WHERE owner_id=? AND id=?`).bind(owner, runId).first();
   if (!row) throw new Error("RUN_NOT_FOUND");
-  const providerResult = readProviderResult(row.provider_result_json);
+  const providerResult = readPersistedTrainingProviderResult(row.provider_result_json);
   const authorization = await getTrainingAuthorization(db, owner, runId, row.fingerprint);
   const state = providerResult && row.cleanup_confirmed_at !== null ? providerResult.state
     : row.cancelled_at !== null ? "cancelled"
@@ -76,15 +77,6 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       ...(row.dispatch_rejection ? { reason: row.dispatch_rejection } : {}) },
     next_allowed_actions: nextAllowedActions,
     blocking_reason: readinessBlocker };
-}
-
-function readProviderResult(value) {
-  if (typeof value !== "string" || value.length > 65536) return null;
-  try {
-    const result = JSON.parse(value);
-    return result && ["succeeded", "failed", "cancelled"].includes(result.state) &&
-      trainingCleanupState(result) === "confirmed" ? canonicalTrainingCleanupResult(result) : null;
-  } catch { return null; }
 }
 
 export async function loadApprovedTrainingPlan(db, owner, runId, fingerprint) {

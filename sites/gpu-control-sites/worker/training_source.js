@@ -1,7 +1,7 @@
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
-import { trainingCleanupState } from "./training_cleanup_state.js";
+import { readPersistedTrainingProviderResult } from "./training_provider_result.js";
 
 export const MAP_TRAINING_REPOSITORY = "unjuno/model-as-a-paper";
 
@@ -168,14 +168,8 @@ export async function listTrainingSources(db, owner, env = {}) {
     WHERE p.owner_id=? AND p.dispatch_claimed_at IS NOT NULL
     ORDER BY p.dispatch_claimed_at DESC, p.id DESC LIMIT 50`).bind(owner).all();
   const runs = storedRuns.map(({ provider_result_json: resultJson, cleanup_confirmed_at, ...run }) => {
-    let result = null;
-    if (typeof resultJson === "string" && resultJson.length <= 65536) {
-      try { result = JSON.parse(resultJson); } catch { result = null; }
-    }
-    let cleanupState = "unknown";
-    try { if (result) cleanupState = trainingCleanupState(result); } catch {}
-    const terminal = result && ["succeeded", "failed", "cancelled"].includes(result.state) &&
-      cleanupState === "confirmed" && cleanup_confirmed_at !== null;
+    const result = readPersistedTrainingProviderResult(resultJson);
+    const terminal = result && cleanup_confirmed_at !== null;
     return { ...run, state: terminal ? result.state : "dispatching",
       cleanup_state: cleanup_confirmed_at !== null ? "confirmed" : "unknown" };
   });

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createTrainingPlanFixture } from "../test-support/training_plan_fixture.js";
 import { loadApprovedTrainingPlan, persistTrainingTerminalResult } from "./training_plan_state.js";
 import { trainingCleanupState } from "./training_cleanup_state.js";
+import { readPersistedTrainingProviderResult } from "./training_provider_result.js";
 
 const cleanupCases = JSON.parse(readFileSync(new URL("../contracts/training-cleanup-state-cases.json", import.meta.url), "utf8"));
 
@@ -16,6 +17,19 @@ test("training cleanup alias normalization follows cross-runtime contract cases"
     } else {
       assert.equal(trainingCleanupState(example.result), example.expected, example.name);
     }
+  }
+});
+
+test("status and list share bounded durable terminal-result decoding", () => {
+  const result = { state: "succeeded", cleanup: "confirmed", gpu_used: true };
+  assert.deepEqual(readPersistedTrainingProviderResult(JSON.stringify(result)), {
+    state: "succeeded", cleanup_state: "confirmed", gpu_used: true,
+  });
+  for (const value of [null, {}, "not-json", " ".repeat(65537), JSON.stringify([]),
+    JSON.stringify({ state: "dispatching", cleanup_state: "confirmed" }),
+    JSON.stringify({ state: "failed", cleanup_state: "pending" }),
+    JSON.stringify({ state: "cancelled", cleanup_state: "confirmed", cleanup: "pending" })]) {
+    assert.equal(readPersistedTrainingProviderResult(value), null);
   }
 });
 

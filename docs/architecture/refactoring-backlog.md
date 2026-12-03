@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A296 — Share persisted owner-training result decoding (implemented in this candidate):** status and list separately parsed `provider_result_json` and decided whether it represented a confirmed terminal result. Put bounded decoding, terminal-state checks, and cleanup alias normalization behind one Worker owner while preserving each caller's D1 timestamp check. Add shared-decoder behavior and architecture tests. See ADR 0172 and the progress log.
+
 - **A295 — Prevent owner-training cleanup field drift (implemented in this candidate):** after A294 established `cleanup_state` as the canonical field, enforce that the old `cleanup` name appears only in the two historical-read normalizers and that new Modal/D1 writes use the generated field. Explicitly exempt the distinct Modal resource `cleanup()` API. See ADR 0171 and the progress log.
 
 - **A294 — Normalize owner-training cleanup state at the cross-runtime boundary (implemented in this candidate):** Modal emitted `cleanup`, while Worker and public state used `cleanup_state`; D1 result writes also retained the alias and accepted unbounded values. Emit and persist the generated canonical field, fail closed on unknown/conflicting states, preserve old durable reads, and test shared conformance vectors across Worker and Modal. See ADR 0170 and the progress log.
