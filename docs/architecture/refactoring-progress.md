@@ -9,7 +9,11 @@ existing owners. Added direct validator tests and a source/package ownership
 guard. Local provider runtime, adapter core, and packaging contracts pass (59
 passed); `git diff --check` passes. No provider service, credential, quota,
 experiment, deployment, or admission setting was accessed or changed. ADR 0161
-records the boundary.
+records the boundary. Implementation commit:
+`36263c9c777f368e7446c503d51b9b59d15d9b32`. Architecture-record head
+`c1c909fc8cf8f89fde4caa5e5d2b131bec03b3bf` passed exact-head GitHub Actions:
+CI `47184488857`, provider/Gateway contracts `47184489143`, and Project bridge
+tests `47184489089`.
 
 # 2026-12-04 — A283: give Kaggle quota parsing a provider-contract owner
 
