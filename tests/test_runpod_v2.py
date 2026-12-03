@@ -100,6 +100,14 @@ def test_create_payload_is_minimal_and_digest_pinned() -> None:
     assert "mounts" not in payload
 
 
+@pytest.mark.parametrize("disk_gb", [True, 0, 1.0])
+def test_create_payload_rejects_invalid_disk_size(disk_gb: object) -> None:
+    with pytest.raises(RunPodV2Error, match="disk_gb must be a positive integer"):
+        build_create_pod_payload(
+            make_plan(), make_image(), disk_gb=disk_gb  # type: ignore[arg-type]
+        )
+
+
 def test_authenticated_create_payload_injects_ephemeral_key_for_root_signer() -> None:
     plan = make_plan()
     completion = make_completion(plan)

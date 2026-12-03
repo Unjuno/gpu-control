@@ -77,6 +77,42 @@ def test_shared_runpod_evidence_does_not_import_versioned_compatibility_names() 
                 violations.append(f"{path.relative_to(REPOSITORY_ROOT)} imports versioned shared contracts")
     assert violations == [], "Shared RunPod contracts must use their neutral owner:\n" + "\n".join(violations)
 
+
+def test_runpod_disk_size_validation_has_one_contract_owner() -> None:
+    owner = CORE_PACKAGE / "providers" / "runpod_contracts.py"
+    owner_tree = ast.parse(owner.read_text(encoding="utf-8"), filename=str(owner))
+    definitions = [
+        node for node in ast.walk(owner_tree)
+        if isinstance(node, ast.FunctionDef) and node.name == "require_positive_disk_gb"
+    ]
+    assert len(definitions) == 1, "runpod_contracts.py must own disk size validation"
+
+    boundaries = {
+        "runpod_v1.py": "build_create_pod_payload_v1",
+        "runpod_v2.py": "build_create_pod_payload",
+        "runpod_adapter.py": "__post_init__",
+    }
+    for name, function_name in boundaries.items():
+        path = CORE_PACKAGE / "providers" / name
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_owner = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "runpod_contracts"
+            and any(alias.name == "require_positive_disk_gb" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        boundary = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == function_name
+        )
+        calls_owner = any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "require_positive_disk_gb"
+            for node in ast.walk(boundary)
+        )
+        assert imports_owner and calls_owner, f"{name} must use the shared disk-size validator"
+
 def test_runpod_price_evidence_does_not_own_rest_v2_payload_operations() -> None:
     pricing = CORE_PACKAGE / "providers" / "runpod_pricing.py"
     tree = ast.parse(pricing.read_text(encoding="utf-8"), filename=str(pricing))

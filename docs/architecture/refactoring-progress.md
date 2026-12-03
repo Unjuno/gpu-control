@@ -1,3 +1,17 @@
+# 2026-12-04 — A274: give RunPod disk-size validation one owner
+
+REST v1, REST v2, and `RunPodAdapter` repeated the same strict positive
+integer check for `disk_gb`. `runpod_contracts.require_positive_disk_gb` now
+owns that rule. Each boundary retains its original error type and exact text.
+Added invalid bool/zero/float vectors across all three boundaries and an AST
+owner guard; recorded ADR 0152 and refreshed the map and backlog.
+
+Focused provider-architecture and RunPod v1/v2/adapter suites pass locally;
+the full Python suite passes with one skipped. `compileall` and
+`git diff --check` pass. Exact-head workflow evidence will be added after push.
+No provider, credential, budget, admission, deployment, or experiment
+operation occurred.
+
 # 2026-12-04 — A273: give RunPod catalog memory validation one owner
 
 The catalog selector and both catalog-pricing evidence schemas repeated

@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A274 — Give RunPod disk-size validation one owner (implemented in this candidate):** REST v1, REST v2, and the common lifecycle adapter repeated the bool-excluding positive-integer check for `disk_gb`. Route them through `runpod_contracts.require_positive_disk_gb`, retaining each boundary's existing error type and message. See ADR 0152 and the progress log.
+
 - **A273 — Give RunPod catalog memory validation one owner (implemented in this candidate):** the catalog selector and both catalog-pricing evidence schemas duplicated bool-excluding integer and minimum checks for the same GPU memory field. Route them through `runpod_catalog_offer.require_memory_gb` while preserving per-boundary minima and error messages. Keep availability and datacenter checks separate. See ADR 0151 and the progress log.
 
 - **A272 — Give account-wide RunPod inventory TTL one owner (implemented in this candidate):** occupancy and reconciliation inventory evidence duplicated the bool-excluding 1–60 second rule and 60-second maximum-age check. Centralize that inventory-only policy while preserving each public error message; keep pricing evidence's separate 300-second TTL. See ADR 0150 and the progress log.

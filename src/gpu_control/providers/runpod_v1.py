@@ -16,7 +16,11 @@ from .runpod_network_volume import RunPodNetworkVolumeEvidence
 from .runpod_live_gate import require_runpod_live_allocation_enabled, validate_runpod_create_authorization
 from .runpod_pod_id import encode_runpod_pod_id
 from .runpod_errors import RunPodError
-from .runpod_contracts import PublishedImageEvidence, RunPodCompletionLaunch
+from .runpod_contracts import (
+    PublishedImageEvidence,
+    RunPodCompletionLaunch,
+    require_positive_disk_gb,
+)
 
 
 RUNPOD_V1_BASE_URL = "https://rest.runpod.io/v1"
@@ -45,8 +49,9 @@ def build_create_pod_payload_v1(
     image.validate_against_plan(plan)
     if cloud not in _ALLOWED_CLOUDS:
         raise RunPodError("RunPod REST v1 cloud must be SECURE or COMMUNITY")
-    if isinstance(disk_gb, bool) or not isinstance(disk_gb, int) or disk_gb < 1:
-        raise RunPodError("RunPod REST v1 disk_gb must be a positive integer")
+    disk_gb = require_positive_disk_gb(
+        disk_gb, error_message="RunPod REST v1 disk_gb must be a positive integer"
+    )
 
     name = f"gpu-control-{plan.fingerprint()[7:19]}"
     environment: dict[str, str] | None = None
