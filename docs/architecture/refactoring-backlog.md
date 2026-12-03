@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A435 — Give the shared filesystem-measurement contract a domain test owner (complete, test organization):** move the cross-consumer assertion for Gateway artifact capacity out of Settings ownership tests, keep the assertions unchanged, register the new focused module exactly once in the Gateway API-contract manifest, and remove the unused deploy-root test constant. Runtime behavior and public contracts remain unchanged. See the 2026-12-03 progress entry.
+
 - **A434 — Reconcile the Sites identity skill with the public header contract (complete, evidence/docs):** record that the installed Sites skill describes a stable per-Site authenticated user ID while the public docs omit it, and keep A324 open because neither source specifies spoof resistance for client-supplied IDs. See the 2026-12-03 progress entry and `docs/STATUS.md`.
 
 - **A433 — Refresh live GitHub source readiness after connector-scope check (complete, evidence/docs):** re-read the owner's GPU Control GitHub connection status and repository listing after confirming the separate ChatGPT GitHub connector installation. Record that GPU Control remains unconfigured and repository listing empty; do not infer its state from the connector installation. See the 2026-12-03 progress entry and `docs/STATUS.md`.

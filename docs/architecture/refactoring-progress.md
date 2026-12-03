@@ -1,3 +1,19 @@
+# 2026-12-03 — A435: give the shared filesystem-measurement contract a domain test owner
+
+Moved `test_artifact_capacity_consumers_share_filesystem_measurement_owner`
+from the broad `test_configuration_ownership.py` module into the focused
+`test_artifact_filesystem_ownership.py` module. The cross-consumer assertion
+still proves that both the Gateway artifact path and deployment capacity
+monitor call the shared filesystem owner and do not duplicate `statvfs`.
+Registered the focused module exactly once in
+`gateway/tests/ci/api-contracts.txt`, adjacent to artifact tests, and removed
+the now-unused deploy-root constant from the Settings test module. No runtime
+code or public contract changed.
+
+Validation: the Gateway API-contract manifest suite passes; the manifest
+ownership test passes. Independent review found no behavior or CI-scope issue.
+`git diff --check` passes.
+
 # 2026-12-03 — A434: reconcile the Sites identity skill with the public header contract
 
 The installed Sites plugin's `identity-and-secrets.md` guidance states that
