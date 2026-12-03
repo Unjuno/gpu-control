@@ -9,7 +9,9 @@ owner guard and invalid-value tests, ADR 0153, and refreshed the map/backlog.
 
 Focused provider-architecture, RunPod v1/v2, and pricing suites pass locally;
 the full Python suite passes with one skipped. `compileall` and
-`git diff --check` pass. Exact-head workflow evidence will be added after push.
+`git diff --check` pass. Exact-head checks passed on implementation head
+`e4bbbe874c358d340a88008ad954fa869df96ca9`: CI `47172037144`, Sites provider
+runtime/Gateway contracts `47172036840`, and Project bridge tests `47172036736`.
 No provider, credential, budget, admission, deployment, or experiment
 operation occurred.
 
