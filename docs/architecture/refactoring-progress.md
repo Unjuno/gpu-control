@@ -1,3 +1,17 @@
+# 2026-12-03 — A245: use the core encoder for provider challenge fingerprints
+
+Replaced the duplicate sorted, compact JSON encoding in
+`Store._canonical_provider_challenge` with `gpu_control.canonical_json.canonical_json`.
+The 16 KiB byte bound, depth-64 secret-key scan, JSON normalization, and
+SHA-256 of the exact encoded bytes remain in the Store. Added an AST ownership
+contract and literal digest vector. ADR 0125 records the boundary.
+
+Validation: 73 canonical JSON, paid-authorization, provider-account lease,
+submission-intent, and recovery/cleanup tests pass. The only warning is an
+existing Starlette `BlockingPortal` deprecation. `git diff --check` passes.
+Security Review found no actionable issues. Exact-head CI is pending for this
+candidate.
+
 # 2026-12-03 — A244: share canonical JSON encoding for paid-authorization storage
 
 Replaced the duplicated sorted/compact/ASCII-safe JSON serialization in both

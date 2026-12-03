@@ -11,6 +11,12 @@ from gpu_gateway.migrations import (
 from gpu_gateway.store import Store
 
 
+def test_provider_challenge_digest_preserves_canonical_json_bytes():
+    assert Store._provider_challenge_digest({
+        "template_id": "gpu-template", "name": "run-fixed",
+    }) == "07515a0e1e890d421bc82f266ff361854339a1b00ef68d7e27dd1c4f22980063"
+
+
 def test_provider_account_lease_excludes_a_second_run_until_confirmed_release(tmp_path):
     store = Store(f"sqlite:///{tmp_path / 'provider-account-lease.db'}")
     store.initialize()

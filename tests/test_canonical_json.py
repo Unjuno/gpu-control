@@ -46,6 +46,7 @@ _GATEWAY_CANONICAL_BYTES_FUNCTIONS = {
 _GATEWAY_AUTHORIZATION_STORAGE_FUNCTIONS = {
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "store.py": (
         "persist_verified_paid_authorization", "read_paid_authorization",
+        "_canonical_provider_challenge",
     ),
 }
 
@@ -302,7 +303,7 @@ def test_gateway_signed_evidence_uses_the_shared_core_json_encoder():
     )
 
 
-def test_paid_authorization_storage_uses_the_shared_core_json_encoder():
+def test_gateway_store_encoding_uses_the_shared_core_json_encoder():
     duplicates = []
     for path, function_names in _GATEWAY_AUTHORIZATION_STORAGE_FUNCTIONS.items():
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
@@ -339,6 +340,6 @@ def test_paid_authorization_storage_uses_the_shared_core_json_encoder():
                 duplicates.append(f"{path.name}:{function_name} duplicates JSON encoding")
 
     assert duplicates == [], (
-        "Paid authorization storage must use the shared canonical JSON encoder:\n"
+        "Gateway Store must use the shared canonical JSON encoder:\n"
         + "\n".join(duplicates)
     )

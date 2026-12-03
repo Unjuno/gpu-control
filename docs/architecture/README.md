@@ -44,6 +44,8 @@ conversations a reliable front end for external compute.
   OAuth client IDs use the core digest while preserving their stable identifier.
 - [ADR 0124](decisions/0124-paid-authorization-storage-canonical-json.md):
   paid-authorization persistence shares the core encoder with signature checks.
+- [ADR 0125](decisions/0125-provider-challenge-canonical-json.md): provider
+  challenge normalization and hashing share the core JSON encoder.
 - [ADR 0120](decisions/0120-reconcile-provider-target-and-source-map.md): keep
   the selected four-provider product target distinct from legacy Colab source
   and separately stacked GitHub all-repository changes.

@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A245 — Give provider challenge fingerprints the core JSON encoder (completed in this candidate):** `Store._canonical_provider_challenge` independently serialized untrusted provider challenge data before JSON normalization and integrity hashing. It now uses the core encoder while retaining the 16 KiB bound, secret-key scan, depth guard, normalized stored shape, and byte-level SHA-256. A fixed digest vector and Store AST contract protect compatibility and ownership. See ADR 0125 and the progress log.
+
 - **A244 — Give paid-authorization persistence one canonical JSON encoder (completed in this candidate):** Store independently serialized the signed authorization envelope when persisting and reloading its integrity checksum. Both paths now use the core JSON encoder already used by the signature codec, while the Store retains its persistence-specific 16 KiB check, error behavior, raw-byte SHA-256, and constant-time read comparison. A fixed checksum vector and AST contract protect byte compatibility and ownership. See ADR 0124 and the progress log.
 
 - **A243 — Give dynamic OAuth client IDs the shared digest owner (completed in this candidate):** `LocalOAuth.register_client` independently serialized its validated public-client metadata as canonical JSON and truncated a SHA-256 digest to form the stable client ID. It now uses the shared core digest, with a literal regression vector preserving the existing ID. OAuth validation, client identity inputs, and persistence remain unchanged. See ADR 0123 and the progress log.

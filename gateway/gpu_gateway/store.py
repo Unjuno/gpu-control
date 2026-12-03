@@ -368,9 +368,9 @@ class Store:
             return None
         import json
         try:
-            encoded = json.dumps(request_challenge, allow_nan=False, sort_keys=True,
-                                 separators=(",", ":"))
-            if len(encoded.encode("utf-8")) > 16_384:
+            encoded = canonical_json(request_challenge)
+            encoded_bytes = encoded.encode("utf-8")
+            if len(encoded_bytes) > 16_384:
                 return None
 
             def contains_secret_key(value, depth=0):
@@ -395,7 +395,7 @@ class Store:
             normalized = json.loads(encoded)
         except (TypeError, ValueError, RecursionError):
             return None
-        digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+        digest = hashlib.sha256(encoded_bytes).hexdigest()
         return normalized, digest
 
     def reserve_provider_account_lease(self, *, provider: str, account_scope: str, run_id: str,
