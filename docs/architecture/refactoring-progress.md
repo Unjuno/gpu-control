@@ -1,3 +1,14 @@
+# 2026-12-04 — A282: refresh the measured module inventory
+
+Rechecked the architectural graphs at PR #82 A281 code head
+`a31c685268b2121ca05ffb2dfc4eb4fad132463e`: Python core 54 modules / 212
+edges, Gateway 61 / 174, and Sites Worker 109 / 407; all remain acyclic and
+all Worker modules are reachable from `worker/index.js`. Updated the stale
+November size inventory with current Worker, Gateway, core, provider-runtime,
+and test-suite counts. The graph guards pass locally (31 passed), and
+`check-worker-architecture.mjs` passes. The measurements are descriptive;
+no module was split by size alone. ADR 0159 records the update.
+
 # 2026-12-04 — A279: give Gateway backup contracts explicit CI coverage
 
 The offline backup-generation test module mixed the generation workflow with

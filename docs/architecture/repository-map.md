@@ -10,8 +10,8 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-04):** measured at PR #82 A276 code head
-`8b97ff5f9f089f926034daa36b3f4716b125885f`, the reusable Python core graph
+**Runtime graph snapshot (2026-12-04):** rechecked at PR #82 A281 code head
+`a31c685268b2121ca05ffb2dfc4eb4fad132463e`, the reusable Python core graph
 contains 54 implementation modules and 212 explicit runtime import edges; the
 Gateway graph contains 61 modules and 174 edges; and the Sites Worker graph
 contains 109 modules and 407 edges. All three graphs are acyclic under their
@@ -327,31 +327,34 @@ These are investigation targets, not automatic deletion instructions.
    such as Kaggle/HF backends that delegate to `modal/provider_runtime`; tests
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
-5. **Large files (measured at candidate `5f75f0e`, 2026-11-30):**
-   `worker/index.js` is 143 lines and `worker/mcp_tool_dispatch.js` is 91 lines;
-   both are composition/routing modules. The extracted prepare route is
-   `worker/experiment_prepare_dispatch.js` (50 lines). Contract-heavy runtime
-   modules include `worker/mcp_tool_contract.js` (260 lines),
-   `worker/delegated_experiment_lifecycle.js` (401 lines), and
-   `worker/google_colab_lifecycle.js` (390 lines). Split only when a cohesive
-   operation or policy can move behind an interface, not to satisfy a size
-   threshold. Worker integration coverage has dedicated owner-selected source
-   (244 lines), plan-authorization (366 lines), prepare (233 lines),
-   execution/authorization (130 lines), owner-connections (85 lines), and
-   capability/public-status (205 lines) suites; the registration entry file
-   is 39 lines. Other substantial modules are
-   `gateway/gpu_gateway/store.py` (1,161 lines), Gateway `worker.py` (1,097),
-   `src/gpu_control/execution.py` (500), and
-   `modal/provider_adapter.py` (443).
+5. **Large files (measured at PR #82 A281 code head
+   `a31c685268b2121ca05ffb2dfc4eb4fad132463e`, 2026-12-04):**
+   `worker/index.js` is 143 lines and `worker/mcp_tool_dispatch.js` is 33 lines;
+   both are composition/routing modules. The prepare route is
+   `worker/experiment_prepare_dispatch.js` (50 lines). Contract-heavy Worker
+   modules include `worker/mcp_tool_contract.js` (258 lines),
+   `worker/delegated_experiment_lifecycle.js` (256 lines), and the retained
+   Colab lifecycle implementation `worker/google_colab_lifecycle.js` (485
+   lines). Split only when a cohesive operation or policy can move behind an
+   interface, not to satisfy a size threshold. Worker integration coverage
+   includes owner-selected source (244 lines), plan authorization (366),
+   prepare (235), execution/authorization (130), owner connections (85), and
+   capability/public status (205); the registration entry file is 39 lines.
+   Other substantial modules include Gateway
+   `provider_account_lease_store.py` (669), `local_oauth.py` (555), `app.py`
+   (545), and `service.py` (534); Python core `execution.py` (500),
+   `results.py` (486), and `providers/runpod_adapter.py` (445); Modal's
+   `provider_runtime/kaggle_backend.py` (608), `provider_adapter_core.py`
+   (473), and `provider_adapter.py` (447).
    These are investigation targets, not automatic extraction instructions.
    The formerly 1,625-line `gateway/tests/test_experiment_api.py` is now five
-   contract suites (443/344/287/351/184 lines) plus one 119-line shared test
+   contract suites (380/344/304/358/184 lines) plus one 119-line shared test
    helper module. A94 preserved the original 42 test functions; A146 moved the
    RunPod candidate lease/authorization tests byte-for-byte into a dedicated
    fifth suite. This reduces per-scenario navigation without changing Gateway
    runtime code. The former 744-line
    `gateway/tests/test_postgresql.py` is now coordination, migration, and OAuth
-   rotation suites (280/200/293 lines); its 12 test functions and process
+   rotation suites (282/201/293 lines); its 12 test functions and process
    helper are preserved byte-for-byte and run against an ephemeral PostgreSQL
    16 service in Gateway CI.
 6. **Documentation state drift:** `chatgpt-selected-repository-experiments.md`
@@ -382,9 +385,10 @@ These are investigation targets, not automatic deletion instructions.
 - D1 migration files are append-only. CI compares committed migrations to the
   event base revision, while the populated-schema replay test verifies forward
   compatibility; neither check substitutes for reviewing schema semantics.
-- Gateway test modules must define each top-level `test_*` function once;
-  `gateway/tests/test_test_module_contracts.py` catches silent Python name
-  shadowing before it hides a test from collection.
+- Gateway test modules must define each top-level `test_*` function once and
+  belong to a CI workflow or have a reasoned environment exemption.
+  `gateway/tests/test_test_module_contracts.py` guards both name shadowing and
+  silent CI omissions.
 - Sites artifact metadata comes from `.openai/hosting.json`; artifact checks
   compare the packaged manifest byte-for-byte instead of repeating its values.
 
@@ -397,6 +401,16 @@ cd sites/gpu-control-sites && node scripts/check-worker-architecture.mjs && cd .
 uv run --locked pytest -q tests/test_import_graph_boundaries.py \
   tests/test_gateway_architecture.py tests/test_provider_architecture.py \
   tests/test_core_contract_ownership.py
+PYTHONPATH=tests python - <<'PY'
+from _architecture_support import CORE_PACKAGE, GATEWAY_PACKAGE, _python_module_graph
+for label, package, prefix in (
+    ("Python core", CORE_PACKAGE, "gpu_control"),
+    ("Gateway", GATEWAY_PACKAGE, "gpu_gateway"),
+):
+    graph = _python_module_graph(package, prefix)
+    print(label, len(graph), sum(map(len, graph.values())))
+PY
+node --input-type=module -e 'import {discoverWorkerModules} from "./sites/gpu-control-sites/scripts/worker-module-graph.mjs"; import {resolve} from "node:path"; const r=discoverWorkerModules(resolve("sites/gpu-control-sites/worker")); console.log(r.graph.size, [...r.graph.values()].reduce((n, edges) => n + edges.length, 0), r.reachableFiles.length)'
 wc -l sites/gpu-control-sites/worker/index.js \
   sites/gpu-control-sites/worker/mcp_tool_dispatch.js \
   sites/gpu-control-sites/worker/experiment_prepare_dispatch.js \
@@ -410,6 +424,9 @@ wc -l sites/gpu-control-sites/worker/index.js \
   sites/gpu-control-sites/worker/human_authorization_policy.js \
   sites/gpu-control-sites/worker/sha256.js \
   sites/gpu-control-sites/worker/sha256.test.js \
+  gateway/gpu_gateway/provider_account_lease_store.py \
+  gateway/gpu_gateway/local_oauth.py gateway/gpu_gateway/app.py \
+  gateway/gpu_gateway/service.py gateway/gpu_gateway/experiment_api.py \
   gateway/gpu_gateway/store.py gateway/gpu_gateway/worker.py \
   sites/gpu-control-sites/modal/provider_adapter.py \
   src/gpu_control/execution.py sites/gpu-control-sites/worker/training_preview.js \

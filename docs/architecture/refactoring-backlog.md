@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A282 — Refresh the measured module inventory (implemented in this candidate):** replace stale November file-size snapshots with measured PR #82 A281 values, re-run the core/Gateway/Worker graph checks, and record their code head and reproduction commands. Treat size as investigation evidence, not a split mandate. See ADR 0159 and the progress log.
+
 - **A281 — Guard Gateway test-module CI ownership (implemented in this candidate):** make the test-module structure contract require every Gateway test module to be selected by a CI job or covered by a reasoned environment exemption, and reject stale exemptions or workflow paths to missing modules. See ADR 0158 and the progress log.
 
 - **A280 — Run remaining offline Gateway contracts in CI (implemented in this candidate):** after A279, compare all Gateway test modules against workflow selections and add the locally verified offline modules to the Gateway API contract job. Keep Docker, PostgreSQL-only, and provider-credential integration cases in their owning environments. See ADR 0157 and the progress log.
