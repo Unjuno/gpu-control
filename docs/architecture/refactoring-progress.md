@@ -1,3 +1,18 @@
+# 2026-12-03 — A422: refresh architecture evidence after Gateway test reorganization
+
+Remeasured the reusable Python core, Gateway, and Sites Worker runtime graphs
+against PR #84 product source `0e103835`. The graphs remain acyclic at 55
+modules/216 edges, 77/229, and 109/413 respectively; A419–A421 only changed
+Gateway tests and documentation, so no runtime graph delta was expected. The
+Gateway Settings ownership module is now 288 lines, with 169 lines for the
+deployment-template suite, 87 for workload registry/scope contracts, 100 for
+process-environment contracts, and 180 in shared environment test support.
+Updated the architecture map to the measured source and current test ownership.
+
+Validation: repository-owned Python graph tests and the Sites Worker graph
+guard pass. These measurements describe source only, not the deployed Site.
+No provider state, credentials, migration, deployment, or compute changed.
+
 # 2026-12-03 — A421: separate deployment environment ownership contracts
 
 Moved deployment-template inventory, secret-placeholder parsing, and template

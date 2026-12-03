@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A422 — Refresh the exact PR #84 architecture map after Gateway test reorganization (complete, evidence):** remeasure the reusable Python, Gateway, and Sites Worker runtime graphs at the current product source; refresh named Gateway ownership-test sizes; record that test-only changes do not alter runtime graphs; and retain source/deployment separation. See the 2026-12-03 progress entry.
+
 - **A421 — Separate deployment environment contracts from Settings ownership tests (complete, test organization):** move the exact deployment-template inventory, secret-placeholder parser, and deployment-only environment assertions into a cohesive test module; register it in Gateway API contract CI; preserve every assertion and leave runtime behavior unchanged. See ADR 0238 and the 2026-12-03 progress entry.
 
 - **A420 — Separate process-environment ownership tests from Settings contracts (complete, test organization):** move scanner, alias, wrapper and environment-owner tests into a dedicated module; keep scanner code in its shared support owner; preserve assertions and add the new module to Gateway API contract CI. See ADR 0237 and the 2026-12-03 progress entry.

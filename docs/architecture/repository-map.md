@@ -52,12 +52,13 @@ persistence (ADR 0111), paid-authorization envelope persistence (ADR 0114),
 provider-account lease persistence (ADR 0115), whose worker-facing lifecycle
 is composed only through `RunPodAccountLeaseCoordinator` (ADR 0215), and
 workload manifest/registry loading in `workload_config.py` (ADR 0116).
-At exact PR #84 source head `f9975b76`, all three runtime graphs were
+At exact PR #84 source head `0e103835`, all three runtime graphs were
 remeasured: reusable Python core 55 modules/216 edges, Gateway 77/229, and
-Sites Worker 109/413; all are acyclic. A408 added two focused GitHub
-configuration/store owners and eleven import edges relative to A407. Current
-named hotspot counts are below. Python and Gateway source graphs remain
-unchanged from the preceding checkpoint.
+Sites Worker 109/413; all are acyclic. The core and Gateway graphs are
+unchanged from `f9975b76`; the latest changes only reorganize tests and
+documentation. A408 added two focused GitHub configuration/store owners and
+eleven Worker import edges relative to A407. Current named hotspot counts are
+below.
 Request-body parsing has one
 `RequestBodyReader` owner (ADR 0119), and browser authentication and local
 OAuth HTTP routing have one owner (ADR 0120). Local owner login/session, local
@@ -416,7 +417,7 @@ These are investigation targets, not automatic deletion instructions.
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
 5. **Sites size and cohesion hotspots (line counts measured at PR #84 head
-   `f9975b76`, 2026-12-03):** Sites `worker/index.js` (161) is the HTTP
+   `0e103835`, 2026-12-03):** Sites `worker/index.js` (161) is the HTTP
    composition root; `mcp_tool_dispatch.js` (29) routes tools, and the extracted
    `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
    Contract-heavy Worker modules include `mcp_tool_contract.js` (255),
@@ -441,7 +442,7 @@ These are investigation targets, not automatic deletion instructions.
    connections (85), capabilities/public status (230), and registration (39).
    These sizes are navigation evidence, not extraction thresholds.
 
-   **Python line counts measured at PR #84 head `19453a42`,
+   **Python line counts measured at PR #84 head `0e103835`,
    2026-12-03:** substantial modules include Gateway `service.py` (546),
    `provider_account_lease_store.py` (681), `experiment_api.py` (393),
    `config.py` (422), `worker.py` (285), and `store.py` (233); artifact
@@ -453,13 +454,16 @@ These are investigation targets, not automatic deletion instructions.
    `provider_adapter.py` (459). Investigate cohesive responsibilities and
    caller-facing interface cost before splitting these modules.
 
-   Gateway experiment API tests currently comprise eight focused files
-   (344/41/118/287/201/92/351/184 lines) plus the 100-line shared helper.
-   PostgreSQL contracts are grouped in coordination (281 lines), migrations
-   (200), OAuth rotation (294), runtime roles (388), runtime Store paths (240),
-   and read-only schema (48) suites. The test modules are grouped by contracts;
-   these counts should not
-   be read as a reason to move tests or split production modules.
+   Gateway configuration ownership tests are grouped by contract: Settings
+   parsing/validation (288 lines), deployment environment templates (169),
+   workload registry/OAuth scopes (87), process environment ownership (100),
+   and shared environment AST/inventory support (180). Gateway experiment API
+   tests currently comprise eight focused files (344/41/118/287/201/92/351/184
+   lines) plus the 100-line shared helper. PostgreSQL contracts are grouped in
+   coordination (281 lines), migrations (200), OAuth rotation (294), runtime
+   roles (388), runtime Store paths (240), and read-only schema (48) suites.
+   The test modules are grouped by contracts; these counts should not be read
+   as a reason to move tests or split production modules.
 6. **Documentation state drift:** `chatgpt-selected-repository-experiments.md`
    and `sites/README.md` have previously described source inspection as the end
    of the owner-selected lane. The candidate implements a larger owner-selected
