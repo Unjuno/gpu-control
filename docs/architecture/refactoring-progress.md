@@ -1,8 +1,8 @@
 # 2026-12-04 — A269: give core provider-job terminal states one owner
 
-Centralized the terminal `JobState` membership in lifecycle's immutable
-private set; provider result finalization and result
-manifest validation now consume that owner. Added an AST guard for the single
+Centralized terminal `JobState` membership in lifecycle's immutable private
+set and exposed the `is_terminal_job_state` predicate; provider result
+finalization and result-manifest validation now consume that predicate. Added an AST guard for the single
 definition and its two consumers, ADR 0147, and updated the architecture
 backlog/map. Gateway run states remain separate.
 

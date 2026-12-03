@@ -16,7 +16,7 @@ from .lifecycle import (
     JobObservation,
     JobState,
     SubmissionReceipt,
-    _TERMINAL_JOB_STATES,
+    is_terminal_job_state,
     validate_observation,
 )
 from .hex import (
@@ -301,7 +301,7 @@ class ResultManifest:
         ):
             if not isinstance(value, str) or not _SHA256_RE.fullmatch(value):
                 raise ResultContractError(f"{field} must be a lowercase sha256 fingerprint")
-        if not isinstance(self.terminal_state, JobState) or self.terminal_state not in _TERMINAL_JOB_STATES:
+        if not is_terminal_job_state(self.terminal_state):
             raise ResultContractError("terminal_state must be a terminal JobState")
         if (
             isinstance(self.log_bytes_retained, bool)

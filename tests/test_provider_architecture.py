@@ -183,7 +183,7 @@ def test_provider_job_terminal_states_have_one_lifecycle_owner() -> None:
         imports_owner = any(
             isinstance(node, ast.ImportFrom)
             and node.module in {"lifecycle", "..lifecycle", ".lifecycle"}
-            and any(alias.name == "_TERMINAL_JOB_STATES" for alias in node.names)
+            and any(alias.name == "is_terminal_job_state" for alias in node.names)
             for node in ast.walk(tree)
         )
         local_copies = [
@@ -196,5 +196,5 @@ def test_provider_job_terminal_states_have_one_lifecycle_owner() -> None:
             )
         ]
         assert imports_owner and not local_copies, (
-            f"{path.relative_to(REPOSITORY_ROOT)} must consume lifecycle's terminal-state owner"
+            f"{path.relative_to(REPOSITORY_ROOT)} must consume lifecycle.is_terminal_job_state"
         )

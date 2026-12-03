@@ -13,7 +13,7 @@ from ..lifecycle import (
     JobState,
     LifecycleError,
     SubmissionReceipt,
-    _TERMINAL_JOB_STATES,
+    is_terminal_job_state,
     validate_observation,
     validate_observation_transition,
 )
@@ -184,7 +184,7 @@ class ProviderResultCapture:
         ):
             if not isinstance(value, str) or not _SHA256_RE.fullmatch(value):
                 raise ResultContractError(f"capture {field} must be a lowercase sha256 fingerprint")
-        if not isinstance(self.terminal_state, JobState) or self.terminal_state not in _TERMINAL_JOB_STATES:
+        if not is_terminal_job_state(self.terminal_state):
             raise ResultContractError("capture terminal_state must be a terminal JobState")
         _validate_result_payload(
             artifacts=self.artifacts,
