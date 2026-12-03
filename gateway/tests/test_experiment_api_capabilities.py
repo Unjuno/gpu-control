@@ -10,12 +10,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 import pytest
 from sqlalchemy import delete, update
 
-from experiment_api_test_support import (
-    REPOSITORY,
-    SOURCE_SHA,
-    create_artifact_probe_directory,
-    fake_dedicated_filesystem,
-)
+from artifact_test_support import create_artifact_probe_directory, fake_dedicated_filesystem
+from experiment_api_test_support import REPOSITORY, SOURCE_SHA
 from gpu_control.capabilities import (
     Availability,
     CapabilityEvidence,

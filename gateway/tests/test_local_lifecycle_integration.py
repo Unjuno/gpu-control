@@ -7,8 +7,6 @@ import sys
 import time
 import uuid
 from dataclasses import replace
-from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import update
@@ -20,21 +18,10 @@ from gpu_gateway.admission import evaluate_admission, plan_for_workload
 from gpu_gateway.contracts import plan_fingerprint
 from gpu_gateway.store import runs
 from gpu_gateway.worker import Worker
+from artifact_test_support import fake_dedicated_filesystem
 
 CPU_SMOKE_SOURCE_REPOSITORY = os.environ.get("GPU_CONTROL_CPU_SMOKE_SOURCE_REPOSITORY", "Unjuno/gpu-control")
 CPU_SMOKE_SOURCE_SHA = os.environ.get("GPU_CONTROL_CPU_SMOKE_SOURCE_SHA", "a" * 40)
-
-
-def fake_dedicated_filesystem(monkeypatch, root):
-    original_stat = Path.stat
-
-    def stat_with_separate_device(path, *args, **kwargs):
-        result = original_stat(path, *args, **kwargs)
-        if path in {root, root / ".gpu-control-probes"}:
-            return SimpleNamespace(st_dev=2, st_mode=result.st_mode)
-        return result
-
-    monkeypatch.setattr(Path, "stat", stat_with_separate_device)
 
 
 def _docker_ready():

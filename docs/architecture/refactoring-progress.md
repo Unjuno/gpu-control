@@ -1,3 +1,19 @@
+# 2026-12-03 — A240: centralize artifact test fixtures and CI ownership
+
+The Gateway artifact storage and experiment API suites duplicated the test
+fixture that simulates a dedicated artifact filesystem. Moved probe-directory
+creation and filesystem-device simulation to
+`gateway/tests/artifact_test_support.py`; the API fixture module no longer owns
+artifact-specific setup. Kept the Docker/PostgreSQL child-process fixtures
+local because they model separately provisioned integration environments.
+Added `test_artifact_storage.py` to the in-process Gateway CI contract job,
+which previously omitted the artifact storage/read/prune contracts.
+
+Validation: the artifact storage and all five Gateway experiment API contract
+suites pass together (54 tests). `git diff --check` passes. No
+production code, external API, provider state, secret, migration, deployment,
+or paid resource changed.
+
 # 2026-12-03 — A239: define parallel work ownership and integration checks
 
 Added a contribution rule for parallel agent work. Each task now identifies

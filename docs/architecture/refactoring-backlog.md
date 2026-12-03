@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A240 — Give Gateway artifact test fixtures one owner and run their contracts in CI (completed in this candidate):** artifact storage and API tests had duplicate dedicated-filesystem fixtures, while `test_artifact_storage.py` was absent from the Gateway CI contract job. Moved probe-directory creation and filesystem-device simulation into the focused `artifact_test_support.py`, migrated the in-process API suites, and added the artifact storage contract suite to CI. Production code and fixture-specific integration environments are unchanged. See the progress log.
+
 - **A239 — Make parallel work ownership explicit (completed in this candidate):**
   many parallel worktrees and stacked PRs make overlapping edits and stale-base
   validation easy to miss. `CONTRIBUTING.md` now requires each slice to name
@@ -1813,7 +1815,9 @@ this retired integration plan must not be resumed.
   Gateway service and settings tests were separated at A227; candidate
   compatibility and cost/quota selection tests were separated at A228. Further
   Gateway store/worker test decomposition remains open; preserve runtime
-  contracts and split only along a useful test owner.
+  contracts and split only along a useful test owner. A240 gave repeated
+  artifact-filesystem fixtures one narrow owner and added the artifact storage
+  contracts to Gateway CI.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic

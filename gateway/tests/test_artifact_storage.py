@@ -2,37 +2,19 @@ import base64
 import hashlib
 import os
 from dataclasses import replace
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import update
 
+from artifact_test_support import create_artifact_probe_directory, fake_dedicated_filesystem
 from gpu_gateway.artifacts import ArtifactStore, inspect_artifact_storage
-from gpu_gateway.worker_artifact_lifecycle import WorkerArtifactLifecycle
-
-
-def create_probe_directory(root):
-    probe = root / ".gpu-control-probes"
-    probe.mkdir(mode=0o3770)
-    probe.chmod(0o3770)
-    return probe
 from gpu_gateway.backends import ArtifactPayload, Observation
 from gpu_gateway.experiment_api import invoke
 from gpu_gateway.service import GatewayError, Prepare, Principal
 from gpu_gateway.store import runs
 from gpu_gateway.worker import Worker
-
-
-def fake_dedicated_filesystem(monkeypatch, root):
-    original_stat = Path.stat
-
-    def stat_with_separate_device(path, *args, **kwargs):
-        result = original_stat(path, *args, **kwargs)
-        return SimpleNamespace(st_dev=2 if path in {root, root / ".gpu-control-probes"} else result.st_dev,
-                               st_mode=result.st_mode)
-
-    monkeypatch.setattr("gpu_gateway.artifacts.Path.stat", stat_with_separate_device)
+from gpu_gateway.worker_artifact_lifecycle import WorkerArtifactLifecycle
 
 
 def test_artifact_storage_probe_fails_closed_on_missing_or_symlink_root(tmp_path, monkeypatch):
@@ -42,7 +24,7 @@ def test_artifact_storage_probe_fails_closed_on_missing_or_symlink_root(tmp_path
     assert missing["reason"] == "not_directory"
     root = tmp_path / "private"
     root.mkdir()
-    create_probe_directory(root)
+    create_artifact_probe_directory(root)
     fake_dedicated_filesystem(monkeypatch, root)
     original_write = os.write
 
@@ -64,7 +46,7 @@ def test_artifact_storage_probe_fails_closed_on_missing_or_symlink_root(tmp_path
 def test_artifact_storage_probe_fails_closed_when_write_probe_fails(tmp_path, monkeypatch):
     root = tmp_path / "private"
     root.mkdir()
-    create_probe_directory(root)
+    create_artifact_probe_directory(root)
     fake_dedicated_filesystem(monkeypatch, root)
     original_open = os.open
 
@@ -84,7 +66,7 @@ def test_artifact_storage_probe_fails_closed_when_write_probe_fails(tmp_path, mo
 def test_artifact_storage_probe_fails_closed_when_statvfs_raises(tmp_path, monkeypatch):
     root = tmp_path / "private"
     root.mkdir()
-    create_probe_directory(root)
+    create_artifact_probe_directory(root)
     fake_dedicated_filesystem(monkeypatch, root)
 
     def unavailable(_path):
@@ -99,7 +81,7 @@ def test_artifact_storage_probe_fails_closed_when_statvfs_raises(tmp_path, monke
 def test_artifact_storage_probe_enforces_configured_minimum_free_bytes(tmp_path, monkeypatch):
     root = tmp_path / "private"
     root.mkdir()
-    create_probe_directory(root)
+    create_artifact_probe_directory(root)
     fake_dedicated_filesystem(monkeypatch, root)
     monkeypatch.setattr("gpu_gateway.artifacts.os.statvfs", lambda _: SimpleNamespace(
         f_bavail=8, f_frsize=1024 * 1024))
@@ -122,7 +104,7 @@ def test_artifact_storage_probe_requires_separate_filesystem_when_floor_is_confi
 def test_artifact_storage_probe_requires_separate_filesystem_without_capacity_floor(tmp_path):
     root = tmp_path / "private"
     root.mkdir()
-    create_probe_directory(root)
+    create_artifact_probe_directory(root)
     result = inspect_artifact_storage(str(root), 0)
     assert result == {"configured": True, "available": False, "free_bytes": None,
                       "minimum_free_bytes": 0,

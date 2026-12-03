@@ -5,12 +5,8 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select, update
 
-from experiment_api_test_support import (
-    REPOSITORY,
-    SOURCE_SHA,
-    create_artifact_probe_directory,
-    fake_dedicated_filesystem,
-)
+from artifact_test_support import create_artifact_probe_directory, fake_dedicated_filesystem
+from experiment_api_test_support import REPOSITORY, SOURCE_SHA
 from gpu_gateway.config import Workload
 from gpu_gateway.experiment_api import invoke
 from gpu_gateway.protocol import dispatch
