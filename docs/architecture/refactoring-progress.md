@@ -37,8 +37,10 @@ Gateway test file could again be omitted silently. Extended the existing
 test-module structure guard to require every Gateway test module to have an
 explicit CI workflow owner or a reasoned environment exemption; it also
 rejects stale exemptions and missing workflow paths. The default CI contract
-job already runs this guard. The focused guard passes locally. ADR 0158
-records the ownership rule.
+job already runs this guard. The focused guard passes locally (2 passed).
+Exact-head checks passed at `a31c685268b2121ca05ffb2dfc4eb4fad132463e`: CI
+`47179593735`, Sites provider/Gateway contracts `47179593741`, and Project
+bridge tests `47179593957`. ADR 0158 records the ownership rule.
 
 # 2026-12-04 — A278: separate RunPod architecture test ownership
 

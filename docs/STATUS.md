@@ -22,7 +22,7 @@ are not one combined candidate:
 | --- | --- | --- | --- |
 | [#72](https://github.com/Unjuno/gpu-control/pull/72) | `eac60eaa6bfbf0088a5a9392ece840a17afa8810` | stack-07 (`6eb9cb69`) | Open; provider lifecycle and cleanup reconciliation |
 | [#81](https://github.com/Unjuno/gpu-control/pull/81) | `551684712d070b98588108aded47c9c75f083cca` | #72 (`eac60eaa`) | Draft; retire Colab execution and reconcile four-provider lifecycle |
-| [#82](https://github.com/Unjuno/gpu-control/pull/82) | `2d5b3483ece31d596eed79771b305465720d9d35` | stack-07 (`6eb9cb69`) | Draft; architecture and ownership refactoring, parallel to #72/#81; A279 exact-head checks pass; A279 independent review found no issue |
+| [#82](https://github.com/Unjuno/gpu-control/pull/82) | `a31c685268b2121ca05ffb2dfc4eb4fad132463e` | stack-07 (`6eb9cb69`) | Draft; architecture and ownership refactoring, parallel to #72/#81; A281 exact-head checks pass; A279 independent read-only review found no issue |
 | [#83](https://github.com/Unjuno/gpu-control/pull/83) | `a7bc548cb4347cc1459ca211895519b9144b8fad` | #81 (`55168471`) | Draft; harden MCP authentication principal selection |
 | [#84](https://github.com/Unjuno/gpu-control/pull/84) | `566ad87ee3681c86ba34a46e8128fa6e8b799aa8` | #81 (`55168471`) | Draft; All repositories GitHub App installations, parallel stack on #81 |
 
@@ -108,6 +108,15 @@ PR #82 A279 implementation head `2d5b3483ece31d596eed79771b305465720d9d35`
 passed CI run `47177888603`, Sites provider/Gateway contracts `47177888523`,
 and Project bridge tests `47177889145`. The PostgreSQL backup-integrity test
 ran in the PostgreSQL contract job. PR #82 remains Draft and unmerged.
+
+PR #82 A280 implementation head `c829eb095a923f716ca9fa4da79678f4bdd822cc`
+passed CI run `47179072958`, Sites provider/Gateway contracts `47179072735`,
+and Project bridge tests `47179072809`.
+
+PR #82 A281 implementation head `a31c685268b2121ca05ffb2dfc4eb4fad132463e`
+passed CI run `47179593735`, Sites provider/Gateway contracts `47179593741`,
+and Project bridge tests `47179593957`. The Gateway test-module CI ownership
+guard runs in `gateway-api-contracts`.
 
 ## GitHub source access
 
