@@ -15,7 +15,11 @@ compileall and `git diff --check` pass. Exact-head CI for
 (Python 3.11/3.12/3.13, Sites Worker/D1 contracts, trusted reference
 container), provider runtime/Gateway contracts `47163732904`, and Project
 bridge `47163733090`. No experiment, credential, budget, admission, or
-deployment operation occurred.
+deployment operation occurred. Codex Security setup inspection accepted the
+exact range, but its scan launcher returned `Review changes requires a non-bare
+Git worktree with a resolvable HEAD` for both the isolated candidate worktree
+and a clean detached worktree. No independent scan or findings report was
+created; the requested independent review remains outstanding.
 
 # 2026-12-04 — A269: give core provider-job terminal states one owner
 
