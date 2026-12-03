@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A292 — Keep GitHub Actions token permissions synchronized with the workflow inventory (implemented in this candidate):** GitHub workflow and job permission maps are the source of token authority, but the configuration inventory only described them in prose and the contract checked names/credential references. Record every explicit workflow/job permission mapping and compare the table to parsed YAML, failing on undocumented changes or new unsupported scopes. See ADR 0168 and the progress log.
+
 - **A291 — Guard documented Sites setting readers against the executable ownership map (implemented in this candidate):** require every setting row to cite all direct static or computed environment readers while allowing additional readiness/composition modules. See ADR 0167 and the progress log.
 
 - **A290 — Guard CI environment inventory against workflow drift (implemented in this candidate):** compare workflow/job/step/service `env` names, built-in token references, and explicit container `-e` values to the CI configuration table. See ADR 0166 and the progress log.

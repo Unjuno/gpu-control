@@ -214,6 +214,32 @@ local test fixtures.
 | `publish-map-training.yml`, `publish-runpod-canary.yml` / image publish steps | Built-in `secrets.GITHUB_TOKEN` | Docker login to GHCR in the main-only publication jobs. The RunPod pull-request build has `push: false` and no package-write permission. |
 | `publish-runpod-canary.yml` / build jobs | `SOURCE_REVISION` | Pull-request head SHA for the non-publishing build, or `github.sha` in the main-only publication job; passed as the image's immutable source identity. |
 
+## CI token permission scopes
+
+This table records each explicit GitHub Actions `permissions` mapping at its
+workflow or job boundary. The workflow-security tests compare it with the
+parsed workflow files and reject implicit or unsupported permission scopes.
+The environment/token table above remains a separate inventory because a
+credential's presence and the token's granted authority are different facts.
+
+| Workflow | Scope | Permission | Access | Purpose |
+| --- | --- | --- | --- | --- |
+| `ci.yml` | `workflow` | `contents` | `read` | Checkout and source validation. |
+| `dry-run.yml` | `workflow` | `contents` | `read` | Checkout and immutable public-source verification. |
+| `gateway-ci.yml` | `workflow` | `contents` | `read` | Checkout and Gateway contract tests. |
+| `project-checks-ci.yml` | `workflow` | `contents` | `read` | Checkout and project bridge tests. |
+| `project-checks.yml` | `workflow` | `contents` | `read` | Default read-only workflow token. |
+| `project-checks.yml` | `job:execute` | `contents` | `read` | Checkout for the isolated project test. |
+| `project-checks.yml` | `job:report` | `contents` | `read` | Checkout and sanitized report preparation. |
+| `project-checks.yml` | `job:report` | `issues` | `write` | Publish the sanitized project-test issue report. |
+| `publish-map-training.yml` | `workflow` | `contents` | `read` | Default read-only workflow token. |
+| `publish-map-training.yml` | `job:publish` | `contents` | `read` | Checkout for the image build. |
+| `publish-map-training.yml` | `job:publish` | `packages` | `write` | Publish the image to GHCR on main. |
+| `publish-runpod-canary.yml` | `workflow` | `contents` | `read` | Default read-only workflow token. |
+| `publish-runpod-canary.yml` | `job:publish` | `contents` | `read` | Pull-request image build without publishing. |
+| `publish-runpod-canary.yml` | `job:publish-image` | `contents` | `read` | Checkout for the main image build. |
+| `publish-runpod-canary.yml` | `job:publish-image` | `packages` | `write` | Publish the image to GHCR on main. |
+
 No tracked Wrangler deployment manifest was found in this checkout. D1/R2
 binding declarations and hosted environment values therefore remain platform
 state to verify separately; CI fixtures cannot establish them.

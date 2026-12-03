@@ -8,9 +8,22 @@ allows additional composition/consumer modules such as
 `github_app_connection.js`, since those do not own direct environment reads.
 The full Sites suite passes 297/297; the Worker graph is acyclic across 109
 reachable modules, and `git diff --check` passes. No runtime setting or hosted
-state changed. ADR 0167 records the contract; exact-head checks follow after
-push. Implementation commit `2ab57724791a6964b793c53834df211d8c8dd967` passes
-the Sites full test suite (297/297).
+state changed. Implementation commit `2ab57724791a6964b793c53834df211d8c8dd967`
+passes the Sites full test suite (297/297). The combined PR head
+`7d9a235e9ad5a59a263372cf136c55674df34c11` passed exact-head CI `47195144432`,
+provider/Gateway contracts `47195144303`, and Project bridge tests `47195144216`.
+ADR 0167 records the contract.
+
+# 2026-12-04 — A292: guard CI token permission inventory
+
+The CI environment inventory checked declared variables and token references,
+while token permissions were described only in prose. Added a workflow/job
+permission table and a parsed-YAML contract that compares every explicit
+permission/access pair and fails closed if a permission appears at an
+unsupported nesting scope. The workflow files remain the authority; the table
+is a checked projection. The focused workflow-security suite passes (8/8), and
+`git diff --check` passes. No workflow permissions or runtime behavior changed.
+ADR 0168 records the ownership rule; exact-head checks follow after push.
 
 # 2026-12-04 — A289: correct GitHub App setting ownership
 

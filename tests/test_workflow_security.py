@@ -36,6 +36,43 @@ def declared_ci_environment_names() -> set[str]:
     return names
 
 
+def declared_ci_token_permissions() -> set[tuple[str, str, str, str]]:
+    permissions: set[tuple[str, str, str, str]] = set()
+
+    def visit(workflow_name: str, value: object, path: tuple[str, ...] = ()) -> None:
+        if isinstance(value, dict):
+            for key, child in value.items():
+                key = str(key)
+                child_path = (*path, key)
+                if key == "permissions":
+                    if child_path == ("permissions",):
+                        scope = "workflow"
+                    elif (len(child_path) == 3 and child_path[0] == "jobs"
+                          and child_path[2] == "permissions"):
+                        scope = f"job:{child_path[1]}"
+                    else:
+                        raise AssertionError(
+                            f"{workflow_name}: unsupported token permission scope: {child_path}"
+                        )
+                    assert isinstance(child, dict), (
+                        f"{workflow_name}: permissions must be an explicit mapping"
+                    )
+                    for permission, access in child.items():
+                        assert isinstance(access, str), (
+                            f"{workflow_name}: permission {permission} must have a literal access level"
+                        )
+                        permissions.add((workflow_name, scope, str(permission), access))
+                visit(workflow_name, child, child_path)
+        elif isinstance(value, list):
+            for index, child in enumerate(value):
+                visit(workflow_name, child, (*path, str(index)))
+
+    for workflow in workflow_files():
+        parsed = yaml.load(workflow.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+        visit(workflow.name, parsed)
+    return permissions
+
+
 def test_ci_environment_inventory_matches_workflow_declarations() -> None:
     inventory = (ROOT / "docs" / "architecture" / "configuration-ownership.md").read_text(
         encoding="utf-8"
@@ -49,6 +86,28 @@ def test_ci_environment_inventory_matches_workflow_declarations() -> None:
     ))
 
     assert documented == declared_ci_environment_names()
+
+
+def test_ci_token_permission_inventory_matches_workflow_scopes() -> None:
+    inventory = (ROOT / "docs" / "architecture" / "configuration-ownership.md").read_text(
+        encoding="utf-8"
+    )
+    section = inventory.split("## CI token permission scopes", 1)[1].split(
+        "## Sites Worker settings", 1
+    )[0]
+    documented: set[tuple[str, str, str, str]] = set()
+    for line in section.splitlines():
+        if not line.startswith("|") or line.lstrip().startswith("| ---"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if cells[0] == "Workflow":
+            continue
+        assert len(cells) == 5, f"Expected five CI permission inventory cells: {line}"
+        values = [re.fullmatch(r"`([^`]+)`", cell) for cell in cells[:4]]
+        assert all(values), f"CI permission inventory values must be code-formatted: {line}"
+        documented.add(tuple(match.group(1) for match in values if match))
+
+    assert documented == declared_ci_token_permissions()
 
 
 def test_every_third_party_action_is_pinned_to_full_commit_sha() -> None:
