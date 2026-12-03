@@ -13,7 +13,9 @@ passes 790 tests, 1 skipped, and 5 subtests. Sites `npm test` passes 300/300,
 the Worker graph is acyclic across 110 runtime modules, Worker build and
 artifact validation pass, and `git diff --check` passes. ADR 0171 records the
 guarded compatibility boundary. No provider, credential, budget, admission,
-deployment, or experiment was used.
+deployment, or experiment was used. Source `da91ac729031fec3667a26a17c11ad6728e44438`
+passed exact-head CI `47201694735`, provider/Gateway contracts `47201694838`,
+and Project bridge tests `47201694704`.
 
 # 2026-12-04 — A294: normalize owner-training cleanup state
 
