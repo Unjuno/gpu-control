@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import json
 import re
 from collections.abc import Mapping
 
@@ -16,6 +15,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
+from gpu_control.canonical_json import canonical_json
 from .contracts import PlanV2, plan_fingerprint
 from gpu_control.hex import (
     LOWERCASE_HEX_64_FRAGMENT,
@@ -38,8 +38,7 @@ class CandidateReceiptError(ValueError):
 
 def _canonical(value: object) -> bytes:
     try:
-        raw = json.dumps(value, ensure_ascii=True, sort_keys=True,
-                         separators=(",", ":"), allow_nan=False).encode("ascii")
+        raw = canonical_json(value).encode("ascii")
     except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
         raise CandidateReceiptError("receipt is not canonical finite JSON") from exc
     if len(raw) > MAX_RECEIPT_BYTES:

@@ -28,6 +28,10 @@ _GATEWAY_DIGEST_FUNCTIONS = {
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "contracts.py": "plan_fingerprint",
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "service.py": "digest",
 }
+_GATEWAY_CANONICAL_BYTES_FUNCTIONS = {
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "candidate_receipts.py": "_canonical",
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "provider_evidence.py": "_canonical",
+}
 
 
 def test_canonical_json_is_stable_across_mapping_order_and_nested_values():
@@ -188,3 +192,41 @@ def test_gateway_fingerprints_use_the_shared_core_digest():
                         duplicates.append(f"{path.name}:{function_name}:{call.lineno} duplicates digest logic")
 
     assert duplicates == [], "Gateway plan digests must use the core authority:\n" + "\n".join(duplicates)
+
+
+def test_gateway_signed_evidence_uses_the_shared_core_json_encoder():
+    duplicates = []
+    for path, function_name in _GATEWAY_CANONICAL_BYTES_FUNCTIONS.items():
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imported_shared_encoder = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "gpu_control.canonical_json"
+            and any(alias.name == "canonical_json" for alias in node.names)
+            for node in tree.body
+        )
+        if not imported_shared_encoder:
+            duplicates.append(f"{path.name}: missing shared canonical_json import")
+        function = next((
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == function_name
+        ), None)
+        calls_shared_encoder = function is not None and any(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id == "canonical_json" and len(node.args) == 1
+            and isinstance(node.args[0], ast.Name) and node.args[0].id == "value"
+            for node in ast.walk(function)
+        )
+        if not calls_shared_encoder:
+            duplicates.append(f"{path.name}:{function_name} does not call canonical_json")
+        if function is not None and any(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name) and node.func.value.id == "json"
+            and node.func.attr == "dumps"
+            for node in ast.walk(function)
+        ):
+            duplicates.append(f"{path.name}:{function_name} duplicates JSON encoding")
+
+    assert duplicates == [], (
+        "Gateway signed evidence must use one canonical JSON encoder:\n"
+        + "\n".join(duplicates)
+    )

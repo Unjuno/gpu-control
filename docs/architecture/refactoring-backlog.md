@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A241 — Give Gateway signed evidence one canonical JSON encoder (completed in this candidate):** `candidate_receipts.py` and `provider_evidence.py` duplicated the same canonical JSON serialization already owned by `gpu_control.canonical_json` and used by signed authorization. Both domain modules now delegate serialization while retaining their byte-size limits and error types; an architecture contract guards the owner. The 91-test canonicalization and signed-evidence suite passes locally. See ADR 0121 and the progress log.
+
 - **A240 — Give Gateway artifact test fixtures one owner and run their contracts in CI (completed in this candidate):** artifact storage and API tests had duplicate dedicated-filesystem fixtures, while `test_artifact_storage.py` was absent from the Gateway CI contract job. Moved probe-directory creation and filesystem-device simulation into the focused `artifact_test_support.py`, migrated the in-process API suites, and added the artifact storage contract suite to CI. Production code and fixture-specific integration environments are unchanged. See the progress log.
 
 - **A239 — Make parallel work ownership explicit (completed in this candidate):**
@@ -1903,9 +1905,10 @@ this retired integration plan must not be resumed.
   preserving each layer's validation responsibility. A170 centralizes RunPod
   receipt variants without merging provider-specific cleanup evidence; live
   Modal account evidence remains adapter-owned. A174 binds provider-runtime
-  observation validation to the generated state authority. Full observation schemas,
-  cross-provider cleanup-receipt, and richer capability conformance remain
-  open.
+  observation validation to the generated state authority. A241 makes the core
+  canonical JSON encoder authoritative for Gateway signed evidence while
+  preserving domain-specific limits and errors. Full observation schemas,
+  cross-provider cleanup-receipt, and richer capability conformance remain open.
 
 ### A11. Inventory and normalize configuration
 

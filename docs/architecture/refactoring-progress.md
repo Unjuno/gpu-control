@@ -1,3 +1,20 @@
+# 2026-12-03 — A241: share the core canonical JSON encoder with Gateway evidence
+
+Gateway candidate receipts and signed provider observations duplicated the
+core package's canonical JSON serialization while signed authorization already
+used the shared encoder. Both Gateway domain modules now call
+`gpu_control.canonical_json.canonical_json`; each retains its own byte-size
+bound, ASCII conversion, and domain-specific error type. Extended
+`tests/test_canonical_json.py` with an AST contract preventing those two
+security-sensitive paths from reimplementing JSON serialization. Added ADR
+0121.
+
+Validation: canonical JSON, candidate receipt, provider evidence, credit/paid
+authorization, and candidate result-read suites pass together (91 tests).
+`git diff --check` passes. Source/review CI for the final candidate head is
+pending; no provider, credential, migration, deployment, or external resource
+changed.
+
 # 2026-12-03 — A240: centralize artifact test fixtures and CI ownership
 
 The Gateway artifact storage and experiment API suites duplicated the test

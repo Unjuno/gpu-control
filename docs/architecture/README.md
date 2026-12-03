@@ -35,6 +35,9 @@ conversations a reliable front end for external compute.
 - [ADR 0109](decisions/0109-split-python-architecture-guards.md): split
   architecture tests by dependency, Gateway, provider, and core-contract
   ownership while preserving every test AST.
+- [ADR 0121](decisions/0121-gateway-evidence-canonical-json-owner.md): candidate
+  receipts and provider observations use the core canonical JSON encoder while
+  retaining their own bounds and domain errors.
 - [ADR 0120](decisions/0120-reconcile-provider-target-and-source-map.md): keep
   the selected four-provider product target distinct from legacy Colab source
   and separately stacked GitHub all-repository changes.
