@@ -166,6 +166,9 @@ def _environment_reads(tree: ast.AST, *, mapping_function: str | None = None) ->
             if environment_get or getenv:
                 key = next((keyword.value for keyword in node.keywords
                             if keyword.arg == "key"), None)
+                if key is None:
+                    key = next((keyword.value for keyword in node.keywords
+                                if keyword.arg is None), None)
         if key is not None:
             if isinstance(key, ast.Constant) and isinstance(key.value, str):
                 reads.add(key.value)

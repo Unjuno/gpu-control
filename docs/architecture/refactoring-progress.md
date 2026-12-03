@@ -9930,3 +9930,8 @@ No provider, credential, budget, admission, deployment, or experiment was used.
 Source commit `4564256f2f9cadd58ccdab6f9bcde2b2b41bb6b9` passed all three
 exact-head PR checks: CI `47212946073`, Project bridge `47212947014`, and GPU
 Control provider/Gateway contracts `47212946558`.
+
+A follow-up contract pass also made unpacked `**kwargs` on recognized
+environment getters an explicit dynamic-key inventory entry. Added a fixture;
+all 14 focused tests and the full Python suite pass. Independent review found no
+issue with this follow-up; exact-head CI is recorded after its push.

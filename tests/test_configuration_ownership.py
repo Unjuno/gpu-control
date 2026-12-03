@@ -50,3 +50,6 @@ def test_environment_scanner_marks_dynamic_keys_and_mapping_parameters() -> None
         "def read(event, env):\n    alias = env\n    return alias['GITHUB_TOKEN']"
     )
     assert _environment_reads(mapping, mapping_function="read") == {SETTING}
+
+    expanded = ast.parse("import os\noptions = get_options()\nos.getenv(**options)")
+    assert _environment_reads(expanded) == {"<dynamic-env-key:3>"}
