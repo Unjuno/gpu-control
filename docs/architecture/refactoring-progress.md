@@ -9,8 +9,10 @@ file to Gateway CI. ADR 0129 records the contract.
 
 Validation: the complete Python suite and Gateway external-auth/owner-migration
 tests pass. Security Review found no actionable issues; `git diff --check`
-passes. No user credentials, identity records, migrations, provider state, or
-production deployment were changed.
+passes. Source commit `aa97233985f200ee9783a86f00d457c2f03fd804` passed all
+nine exact-head checks: CI `47125297603`, Gateway `47125297591`, and Project
+bridge `47125297634`. No user credentials, identity records, migrations,
+provider state, or production deployment were changed.
 
 # 2026-12-03 — A248: use canonical JSON for Gateway list cursors
 
