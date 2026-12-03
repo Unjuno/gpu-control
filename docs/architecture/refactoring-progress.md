@@ -6,8 +6,13 @@ run ID, URL-safe Base64 representation, and omitted padding. Added a literal
 cursor encoding vector and architecture ownership test. ADR 0128 records the
 boundary.
 
-Validation and independent review are in progress. No provider operation,
-credentials, budgets, admission, or deployment was touched.
+Validation: all 10 core canonical-JSON tests and 16 Gateway experiment
+lifecycle tests pass; the complete Python test suite passes. Security Review
+found no actionable issues; `git diff --check` passes. Source commit
+`a59967e4a0dcf4d0b70d1005a2ccbd87b6d0c5c1` passed all nine exact-head checks:
+CI `47123938067`, Gateway `47123938066`, and Project bridge `47123938069`.
+No provider operation, credentials, budgets, admission, or deployment was
+touched.
 
 # 2026-12-03 — A247: centralize the Modal billing evidence fingerprint
 
