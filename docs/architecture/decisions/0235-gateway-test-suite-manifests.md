@@ -20,7 +20,8 @@ contracts, and PostgreSQL contracts—but make their membership authoritative in
 explicit smoke configuration in `opt-in.txt`, with a reason on each line.
 `test_test_module_contracts.py` enforces that all Gateway test modules are
 present exactly once in one routine suite or have one documented opt-in entry,
-and that the workflow consumes every routine manifest.
+and that the workflow expands every routine manifest directly into its pytest
+command.
 
 This is test organization, not a change to product/runtime module ownership.
 Tests that stop or restart infrastructure remain outside routine CI until the

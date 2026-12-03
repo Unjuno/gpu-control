@@ -5,9 +5,10 @@ opt-in manifest with a reason for tests requiring disposable infrastructure or
 an explicitly configured smoke image. Expanded routine coverage to include
 previously unlisted in-process and PostgreSQL contracts. A structural test
 now verifies that every `gateway/tests/test_*.py` module is assigned exactly
-once to a routine suite or documented opt-in, and that CI references all three
-routine manifests. This removes the workflow's hand-maintained test list as a
-second authority; it does not change runtime behavior.
+once to a routine suite or documented opt-in, and that CI expands all three
+routine manifests directly into pytest commands. This removes the workflow's
+hand-maintained test list as a second authority; it does not change runtime
+behavior.
 
 Verification: all 97 Gateway test modules are assigned once with no duplicate,
 missing, or stale entries. The structural guard passes (3 tests); the exact

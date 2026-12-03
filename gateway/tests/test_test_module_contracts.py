@@ -98,8 +98,9 @@ def test_gateway_ci_manifests_assign_every_test_module_once():
         encoding="utf-8"
     )
     for manifest_name in suite_manifests:
-        assert f"gateway/tests/ci/{manifest_name}" in workflow, (
-            f"Gateway CI must execute the {manifest_name} source of truth"
+        command = f"$(cat gateway/tests/ci/{manifest_name})"
+        assert command in workflow, (
+            f"Gateway CI must expand {manifest_name} into the test command"
         )
 
 
