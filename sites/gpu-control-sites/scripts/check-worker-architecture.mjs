@@ -181,6 +181,23 @@ assert.deepEqual(orphanedWorkerSettings, [],
   "Remove Worker settings from the owner map when their runtime reads are removed");
 const dynamicWorkerConfigurationOwners = new Map(
   MODAL_ACCOUNT_EVIDENCE_KEYS.map((name) => [name, "modal_account_evidence.js"]));
+// Keep the architecture inventory synchronized with the executable owners.
+// This table is an operator-facing inventory, so a hand-maintained name that
+// drifts from the guard would otherwise silently mislead future changes.
+const configurationOwnershipDocument = readFileSync(
+  join(projectRoot, "../../docs/architecture/configuration-ownership.md"), "utf8");
+const sitesSettingsSection = configurationOwnershipDocument
+  .split("## Sites Worker settings")[1]?.split("## Remaining inventory work")[0];
+assert.ok(sitesSettingsSection, "Configuration ownership document must contain the Sites Worker settings inventory");
+const documentedWorkerSettings = new Set(
+  [...sitesSettingsSection.matchAll(/^\|.*$/gm)]
+    .flatMap(([row]) => [...row.matchAll(/`([A-Z][A-Z0-9_]+)`/g)].map((match) => match[1])));
+const ownedWorkerSettings = new Set([
+  ...workerConfigurationOwners.keys(),
+  ...dynamicWorkerConfigurationOwners.keys(),
+]);
+assert.deepEqual([...documentedWorkerSettings].sort(), [...ownedWorkerSettings].sort(),
+  "Sites Worker setting inventory must match the statically and dynamically guarded owners");
 const computedEnvironmentRead = /\benv(?:\?\.)?\s*\[\s*[A-Za-z_$][A-Za-z0-9_$]*\s*\]/;
 const computedEnvironmentReadSources = workerFiles.filter((file) =>
   computedEnvironmentRead.test(readFileSync(file, "utf8")));
