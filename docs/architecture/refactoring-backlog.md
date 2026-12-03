@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A443 — Keep GitHub installation scope distinct from execution readiness (complete, evidence/docs):** refresh the live owner-scoped GitHub and capability state, verify all-repository exact-source behavior with focused integration tests, and preserve the source-only versus deployed distinction. State that the App remains unconfigured, owner-selected GPU training remains disabled, and installation grants source-read access rather than executable-code authority. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
 - **A442 — Tie the measured architecture map to the current candidate (complete, evidence):** remeasure Python core, Gateway and Sites Worker runtime graphs at the exact PR #84 head after the A440 contract changes; record module/edge counts and cycle status without inferring deployment readiness. See the 2026-12-03 progress entry.
 
 - **A441 — Refresh the release snapshot without retaining stale PR check claims (complete, evidence/docs):** re-read owner-scoped GitHub readiness and capabilities, confirm the live repository list remains empty while the App is unconfigured, compare the connected tool catalog's selected-only wording with the all-repository source contract, and remove stale exact-head CI assertions from the status page in favor of GitHub's live PR. Keep all-repository access marked source-only. See the 2026-12-03 progress entry and `docs/STATUS.md`.

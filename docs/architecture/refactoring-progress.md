@@ -1,3 +1,26 @@
+# 2026-12-03 — A443: recheck all-repository GitHub access and execution readiness
+
+At 03:47 UTC, called the live owner-scoped `experiment_capabilities`,
+`github_connection_status`, and `github_repositories` MCP tools. The GitHub App
+is still unconfigured and disconnected, and the repository list is empty.
+Owner-selected training is not ready to prepare: its GitHub App connection and
+site runtime profile are absent, and owner-training admission is disabled. The
+fixed Modal GPU workload is also disabled. The connected MCP catalog still
+describes repositories as explicitly selected, unlike PR #84's source contract.
+This confirms that granting all repositories is not currently possible through
+GPU Control and, after configuration, would grant source reading only; it does
+not by itself enable arbitrary code execution. The ChatGPT GitHub connector is
+separate from the GPU Control GitHub App. No credentials, provider state, site
+settings, or compute resources were changed.
+
+Candidate verification at PR #84 head `3656ce921653dc24ea64564ee764ae0072517978`:
+the focused GitHub repository access and owner-selected source integration
+tests pass (7/7). GitHub reports the PR open and Draft with all nine checks
+successful. These prove the candidate source path, not hosted release or live
+App configuration.
+
+Validation: focused Node integration tests and live read-only MCP calls.
+
 # 2026-12-03 — A442: refresh the exact PR #84 architecture graph
 
 Measured the runtime graph at candidate head
