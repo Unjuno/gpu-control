@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A286 — Include the Modal provider-runtime graph in the architecture snapshot (implemented in this candidate):** record the existing guarded adapter/runtime module and import-edge count beside core, Gateway, and Worker, with a reproducible command and clear static-graph limits. See ADR 0163 and the progress log.
+
 - **A285 — Complete shared artifact-parameter validation in the Hub store (implemented in this candidate):** route artifact publication's repository allowlist and artifact reads' immutable four-field checks through the validator established at A284; preserve path-safety, run binding, privacy, checksum, and error contracts. See ADR 0162 and the progress log.
 
 - **A284 — Give immutable Hugging Face artifact parameters one runtime validator (implemented in this candidate):** centralize the exact four-field shape and repository/revision/path/SHA lexical checks used by adapter plan validation and the ZeroGPU backend, while preserving each boundary's allowlist and artifact lifecycle rules. See ADR 0161 and the progress log.

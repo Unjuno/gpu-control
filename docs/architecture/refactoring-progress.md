@@ -1,3 +1,23 @@
+# 2026-12-04 — A286: measure the Modal provider-runtime graph
+
+The repository map measured Python core, Gateway, and Sites Worker, but omitted
+the separately guarded Modal adapter/provider-runtime import graph. Recomputed
+all four at A285 source head `6f881c2c49748023c16c9bf7d4009c3718422f4a`:
+Python core 54 modules / 212 explicit edges, Gateway 61 / 174, Modal adapter
+plus provider runtime 47 / 79, and Sites Worker 109 / 407. All four guarded
+graphs are acyclic; all Worker modules are reachable from `worker/index.js`.
+Added a reproducible Modal graph command and clarified that static imports do
+not describe RPC, data flow, or dynamically loaded external libraries. The
+four focused Python architecture suites pass (31 passed), and the Worker graph
+checker confirms 109 acyclic modules. No runtime source or external resource
+changed. ADR 0163 records the inventory extension.
+
+Independent Security diff scan was attempted for A285 range
+`f01ba8bb..6f881c2`. Setup accepted the exact range, but the scan launcher
+returned `Review changes requires a non-bare Git worktree with a resolvable
+HEAD` for both the isolated worktree and a regular temporary clone. No scan
+report was created, so no independent-review or no-findings claim is made.
+
 # 2026-12-04 — A285: complete shared artifact validation in the Hub store
 
 The A284 validator audit found the Hub artifact store still had its own

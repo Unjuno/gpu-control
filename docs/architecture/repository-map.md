@@ -10,13 +10,16 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-04):** rechecked at PR #82 A281 code head
-`a31c685268b2121ca05ffb2dfc4eb4fad132463e`, the reusable Python core graph
+**Runtime graph snapshot (2026-12-04):** measured at PR #82 A285 code head
+`6f881c2c49748023c16c9bf7d4009c3718422f4a`, the reusable Python core graph
 contains 54 implementation modules and 212 explicit runtime import edges; the
-Gateway graph contains 61 modules and 174 edges; and the Sites Worker graph
-contains 109 modules and 407 edges. All three graphs are acyclic under their
-respective static guards, and all 109 Worker modules are reachable from
-`worker/index.js`. The Gateway graph separates `Worker.tick()` lifecycle stages,
+Gateway graph contains 61 modules and 174 edges; the Modal adapter plus Sites-
+owned provider-runtime graph contains 47 modules and 79 edges; and the Sites
+Worker graph contains 109 modules and 407 edges. All four graphs are acyclic
+under their respective static guards, and all 109 Worker modules are reachable
+from `worker/index.js`. The Modal graph includes Modal-root and
+`provider_runtime/` Python modules; static edges do not represent dynamic
+external imports, RPC, or data flow. The Gateway graph separates `Worker.tick()` lifecycle stages,
 provider-evidence collection, RunPod account lease orchestration, artifact
 lifecycle, the shared owner identity digest used by OIDC authentication and
 issuer migration, the dedicated provider-observation repository, the provider-account challenge policy owner, paid-authorization persistence, and canonical authorization ID/issuer syntax and signed-envelope text validation. See [ADR 0102](decisions/0102-gateway-worker-lifecycle-stages.md),
@@ -411,6 +414,15 @@ for label, package, prefix in (
 ):
     graph = _python_module_graph(package, prefix)
     print(label, len(graph), sum(map(len, graph.values())))
+PY
+PYTHONPATH=tests:sites/gpu-control-sites/modal .venv/bin/python - <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path("sites/gpu-control-sites/modal").resolve()))
+from test_provider_adapter_packaging import ADAPTER, _assert_acyclic, _modal_import_graph
+graph = _modal_import_graph(ADAPTER.parent)
+_assert_acyclic(graph)
+print("Modal adapter/provider runtime", len(graph), sum(map(len, graph.values())))
 PY
 node --input-type=module -e 'import {discoverWorkerModules} from "./sites/gpu-control-sites/scripts/worker-module-graph.mjs"; import {resolve} from "node:path"; const r=discoverWorkerModules(resolve("sites/gpu-control-sites/worker")); console.log(r.graph.size, [...r.graph.values()].reduce((n, edges) => n + edges.length, 0), r.reachableFiles.length)'
 wc -l sites/gpu-control-sites/worker/index.js \
