@@ -9,7 +9,8 @@ ADR 0172 records the boundary.
 
 Validation: Sites `npm test` passes all 301 Worker tests and contract checks;
 the Worker graph is acyclic across 111 runtime modules. The full root pytest
-suite passes (one existing skip); Worker build and artifact validation pass;
+suite passes 791 tests, 1 skipped, and 5 subtests; Worker build and artifact
+validation pass;
 `git diff --check` passes. Exact-head CI, provider/Gateway contracts, and
 Project bridge checks all pass for source `f2b38b3034086067d7e7dbd434ba75f9cdb65e08`
 (runs `47203222838`, `47203223067`, and `47203222941`). No provider,
