@@ -18,6 +18,9 @@ nine checks: CI `47125552207`, Gateway `47125552223`, and Project bridge
 `47125552619`. The newest recorded PR head
 `742881d3d7c3d8bedefc107404ca86f812081cff` passed all nine checks: CI
 `47125827104`, Gateway `47125827001`, and Project bridge `47125826968`.
+The latest PR head `deb75e09e4de69af848eb76540ea3be390ebee0d` passed all nine
+checks: CI `47126109748`, Gateway `47126109483`, and Project bridge
+`47126109399`.
 
 # 2026-12-03 — A248: use canonical JSON for Gateway list cursors
 
