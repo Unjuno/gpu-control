@@ -1,7 +1,6 @@
 """Policy decisions for the narrowly preauthorized local CPU lane."""
 
 from dataclasses import dataclass
-import hashlib
 import json
 import os
 from decimal import Decimal, InvalidOperation
@@ -10,6 +9,8 @@ import time
 
 from jsonschema import (Draft202012Validator, SchemaError as InvalidSchema,
                         ValidationError as SchemaError)
+
+from gpu_control.canonical_json import sha256_digest
 
 from .contracts import CostEvidence, PlanV2
 
@@ -76,8 +77,7 @@ def plan_for_workload(*, workload_name: str, workload_manifest: dict, repository
                       source_sha: str, parameters: dict, runtime_seconds: int,
                       max_cost_usd: str, now: int, policy: dict) -> PlanV2:
     """Bind caller inputs to the exact operator manifest before policy evaluation."""
-    manifest_json = json.dumps(workload_manifest, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    manifest_digest = hashlib.sha256(manifest_json.encode()).hexdigest()
+    manifest_digest = sha256_digest(workload_manifest)
     profile = workload_manifest["execution_profile"]
     return PlanV2(
         schema_version=2, repository=repository, source_sha=source_sha,
@@ -109,8 +109,7 @@ def matches_registered_local_workload(plan: PlanV2, workloads: dict) -> bool:
         return False
     try:
         manifest = workload.model_dump(mode="json")
-        canonical = json.dumps(manifest, sort_keys=True, separators=(",", ":"), allow_nan=False)
-        manifest_digest = hashlib.sha256(canonical.encode()).hexdigest()
+        manifest_digest = sha256_digest(manifest)
         if (plan.provider != "local_cpu" or
                 plan.repository != workload.source_repository or
                 plan.source_sha != workload.source_sha or
@@ -129,8 +128,7 @@ def matches_registered_local_workload(plan: PlanV2, workloads: dict) -> bool:
 
 def evaluate_admission(plan, policy, now: int) -> AdmissionDecision:
     try:
-        canonical = json.dumps(policy, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
-        policy_digest = hashlib.sha256(canonical).hexdigest()
+        policy_digest = sha256_digest(policy)
         version = policy["version"]
         valid_until = policy["valid_until"]
         enabled = policy["enabled"]

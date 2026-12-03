@@ -38,6 +38,8 @@ conversations a reliable front end for external compute.
 - [ADR 0121](decisions/0121-gateway-evidence-canonical-json-owner.md): candidate
   receipts and provider observations use the core canonical JSON encoder while
   retaining their own bounds and domain errors.
+- [ADR 0122](decisions/0122-gateway-admission-selection-digest-owner.md): CPU
+  admission and GPU selection share the core SHA-256 digest implementation.
 - [ADR 0120](decisions/0120-reconcile-provider-target-and-source-map.md): keep
   the selected four-provider product target distinct from legacy Colab source
   and separately stacked GitHub all-repository changes.

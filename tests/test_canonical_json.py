@@ -28,6 +28,14 @@ _GATEWAY_DIGEST_FUNCTIONS = {
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "contracts.py": "plan_fingerprint",
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "service.py": "digest",
 }
+_GATEWAY_DOMAIN_DIGEST_FUNCTIONS = {
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "admission.py": (
+        "plan_for_workload", "matches_registered_local_workload", "evaluate_admission",
+    ),
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "provider_selection.py": (
+        "plan_for_selected_gpu", "current_bound_candidate",
+    ),
+}
 _GATEWAY_CANONICAL_BYTES_FUNCTIONS = {
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "candidate_receipts.py": "_canonical",
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "provider_evidence.py": "_canonical",
@@ -192,6 +200,60 @@ def test_gateway_fingerprints_use_the_shared_core_digest():
                         duplicates.append(f"{path.name}:{function_name}:{call.lineno} duplicates digest logic")
 
     assert duplicates == [], "Gateway plan digests must use the core authority:\n" + "\n".join(duplicates)
+
+
+def test_gateway_admission_and_selection_digests_use_the_shared_core_digest():
+    duplicates = []
+    for path, function_names in _GATEWAY_DOMAIN_DIGEST_FUNCTIONS.items():
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imported_shared_digest = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "gpu_control.canonical_json"
+            and any(alias.name == "sha256_digest" for alias in node.names)
+            for node in tree.body
+        )
+        if not imported_shared_digest:
+            duplicates.append(f"{path.name}: missing shared sha256_digest import")
+        for function_name in function_names:
+            function = next((
+                node for node in ast.walk(tree)
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and node.name == function_name
+            ), None)
+            if function is None:
+                duplicates.append(f"{path.name}: missing {function_name}")
+                continue
+            if not any(
+                isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "sha256_digest"
+                for node in ast.walk(function)
+            ):
+                duplicates.append(f"{path.name}:{function_name} does not call sha256_digest")
+            for call in ast.walk(function):
+                if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
+                    continue
+                owner = call.func.value
+                if isinstance(owner, ast.Name) and (
+                    (owner.id == "json" and call.func.attr == "dumps")
+                    or (owner.id == "hashlib" and call.func.attr == "sha256")
+                ):
+                    # Parameter serialization remains a validation step in the local lane.
+                    parameter_validation = (
+                        path.name == "admission.py"
+                        and function_name == "matches_registered_local_workload"
+                        and owner.id == "json"
+                        and call.func.attr == "dumps"
+                        and call.args
+                        and isinstance(call.args[0], ast.Attribute)
+                        and call.args[0].attr == "parameters"
+                        and isinstance(call.args[0].value, ast.Name)
+                        and call.args[0].value.id == "plan"
+                    )
+                    if parameter_validation:
+                        continue
+                    duplicates.append(f"{path.name}:{function_name}:{call.lineno} duplicates digest logic")
+
+    assert duplicates == [], "Gateway admission/selection digests must use the core authority:\n" + "\n".join(duplicates)
 
 
 def test_gateway_signed_evidence_uses_the_shared_core_json_encoder():

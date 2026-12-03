@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A242 — Give Gateway admission and selection digests one owner (completed in this candidate):** local CPU admission and exact GPU candidate revalidation independently generated SHA-256 digests from sorted compact JSON. Both now use `gpu_control.canonical_json.sha256_digest`, which already owns this byte contract for plan fingerprints and service digests. The local parameter JSON serialization remains as a validation step, not a second digest implementation. An AST contract guards each digest-producing function. See ADR 0122 and the progress log.
+
 - **A241 — Give Gateway signed evidence one canonical JSON encoder (completed in this candidate):** `candidate_receipts.py` and `provider_evidence.py` duplicated the same canonical JSON serialization already owned by `gpu_control.canonical_json` and used by signed authorization. Both domain modules now delegate serialization while retaining their byte-size limits and error types; an architecture contract guards the owner. The 91-test canonicalization and signed-evidence suite passes locally. See ADR 0121 and the progress log.
 
 - **A240 — Give Gateway artifact test fixtures one owner and run their contracts in CI (completed in this candidate):** artifact storage and API tests had duplicate dedicated-filesystem fixtures, while `test_artifact_storage.py` was absent from the Gateway CI contract job. Moved probe-directory creation and filesystem-device simulation into the focused `artifact_test_support.py`, migrated the in-process API suites, and added the artifact storage contract suite to CI. Production code and fixture-specific integration environments are unchanged. See the progress log.

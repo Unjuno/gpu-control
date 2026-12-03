@@ -1,3 +1,21 @@
+# 2026-12-03 — A242: use the core digest for Gateway admission and selection
+
+Replaced local canonical JSON plus SHA-256 implementations in CPU admission
+manifest planning/revalidation, CPU policy digesting, and GPU candidate plan
+creation/revalidation with `gpu_control.canonical_json.sha256_digest`. The
+local lane's `json.dumps(plan.parameters, ...)` remains as a serializability
+validation, not a digest implementation. An AST architecture contract now
+requires all five digest-producing functions to use the core owner and
+prevents local digest logic from returning. ADR 0122 records the unchanged
+byte representation and scope.
+
+Validation: 79 focused canonical JSON, local admission, experiment admission,
+selection-capability, receipt, and provider-evidence tests pass. The only
+warning is an existing Starlette `BlockingPortal` deprecation. `git diff
+--check` passes. Provider credentials, budgets, admission settings, provider
+resources, deployment, and experiment execution were not touched. Exact-head
+CI and independent review are pending for this candidate.
+
 # 2026-12-03 — A241: share the core canonical JSON encoder with Gateway evidence
 
 Gateway candidate receipts and signed provider observations duplicated the

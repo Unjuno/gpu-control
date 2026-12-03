@@ -3,10 +3,10 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from decimal import Decimal
-import hashlib
-import json
 import re
 from typing import TYPE_CHECKING
+
+from gpu_control.canonical_json import sha256_digest
 
 from .config import Settings, Workload
 from .contracts import CandidateBinding, CostEvidence, PlanV2
@@ -135,10 +135,7 @@ def plan_for_selected_gpu(*, name: str, workload: Workload,
         repository=repository,
         source_sha=source_sha,
         workload=name,
-        workload_manifest_digest=hashlib.sha256(json.dumps(
-            workload.model_dump(mode="json"), sort_keys=True,
-            separators=(",", ":"), allow_nan=False,
-        ).encode()).hexdigest(),
+        workload_manifest_digest=sha256_digest(workload.model_dump(mode="json")),
         image_digest=workload.image_digest,
         parameters=parameters,
         provider=evidence.provider,
@@ -176,9 +173,7 @@ def current_bound_candidate(store: Store, settings: Settings, workloads: dict[st
     if requirements is None:
         return _stale_result(plan, binding, "APPROVED_WORKLOAD_REQUIREMENTS_INCOMPLETE")
     manifest = workload.model_dump(mode="json")
-    manifest_digest = hashlib.sha256(json.dumps(
-        manifest, sort_keys=True, separators=(",", ":"), allow_nan=False,
-    ).encode()).hexdigest()
+    manifest_digest = sha256_digest(manifest)
     if (requirements.fingerprint() != binding.workload_fingerprint or
             plan.workload_manifest_digest != manifest_digest or
             plan.provider != workload.provider or
