@@ -9,10 +9,11 @@ memory vectors and an AST ownership guard, ADR 0151, and refreshed the
 architecture map and backlog.
 
 Focused provider-architecture and both pricing suites pass locally (34 tests);
-the full Python suite passes with one skipped. `compileall` and `git diff
---check` pass. Exact-head workflow evidence will be recorded after push. No
-provider, credential, budget, admission, deployment, or experiment operation
-occurred.
+the full Python suite passes with one skipped. Exact implementation head
+`2c8c5898d3f7c0a8ee06bc7becba7b68a28fdb22` passed CI run `47169216251`,
+provider runtime/Gateway contracts `47169216215`, and Project bridge tests
+`47169216184`. `compileall` and `git diff --check` pass. No provider,
+credential, budget, admission, deployment, or experiment operation occurred.
 
 # 2026-12-04 — A272: give account-inventory evidence TTL one owner
 
