@@ -9,8 +9,9 @@ literal old-checksum vector. ADR 0124 records the boundary.
 Validation: 72 focused canonical JSON, paid-authorization bridge/store,
 experiment-admission, and worker-admission tests pass. The only warning is an
 existing Starlette `BlockingPortal` deprecation. `git diff --check` passes.
-Security Review found no actionable issues. Exact-head CI is pending for this
-candidate.
+Security Review found no actionable issues. At source commit
+`73cc829920dfb685674756d0fdaa467c47d5044a`, all nine exact-head checks pass:
+CI `47119605356`, Gateway `47119605214`, and Project bridge `47119605191`.
 
 # 2026-12-03 — A243: give dynamic OAuth client IDs the shared digest owner
 
