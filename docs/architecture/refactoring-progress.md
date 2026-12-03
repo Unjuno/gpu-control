@@ -9,8 +9,10 @@ remain unchanged. ADR 0139 records the final API boundary.
 Validation: the complete Gateway suite and Gateway architecture/import-graph
 guards pass; PostgreSQL service-dependent tests are skipped locally when their
 service URL is absent. No schema, migration, provider operation, credential,
-budget, admission setting, or deployment changed. Exact-head CI is pending
-after commit and push.
+budget, admission setting, or deployment changed. Exact-head commit
+`0478e055664c0f4d487807e48cc7bb77aeb3e73b` passed all three workflows: CI
+`47144026479`, Gateway contracts `47144026157`, and Project bridge
+`47144026471`.
 
 # 2026-12-04 — A260: give Gateway run/control tables one schema owner
 
