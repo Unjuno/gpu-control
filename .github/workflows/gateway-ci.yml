@@ -121,6 +121,7 @@ jobs:
           gateway/tests/test_worker_recovery.py
           gateway/tests/test_worker_recovery_fencing.py
           gateway/tests/test_worker_recovery_cancellation.py
+          gateway/tests/test_owner_migration.py
 
   gateway-postgres-contracts:
     runs-on: ubuntu-24.04

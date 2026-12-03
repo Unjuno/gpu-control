@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A249 — Give Gateway owner IDs one digest owner (completed in this candidate):** OIDC authentication and issuer migration repeated the persisted SHA-256 derivation from issuer and subject. They now call one helper while retaining the exact issuer bytes at authentication and migration's existing trailing-slash normalization and validation. Fixed identity evidence and an architecture contract protect compatibility. See ADR 0129 and the progress log.
+
 - **A248 — Give Gateway list cursors the core JSON encoder (completed in this candidate):** `_cursor_encode` repeated canonical sorted-key JSON before Base64 URL-safe encoding. It now delegates only serialization to the core encoder; owner binding, fields, and cursor decoding stay local. A fixed cursor vector and ownership guard preserve compatibility. See ADR 0128 and the progress log.
 
 - **A247 — Give Modal billing evidence the core digest owner (completed in this candidate):** the read-only billing observer independently encoded its normalized result and hashed it. It now uses the core canonical digest while preserving billing bounds, normalization, informational-only semantics, and fingerprint output. A literal digest vector and Gateway ownership contract protect the result. See ADR 0127 and the progress log.

@@ -1,3 +1,17 @@
+# 2026-12-03 — A249: centralize Gateway owner identity hashing
+
+Introduced `gpu_gateway.owner_identity.owner_identity_digest` for the stable
+SHA-256 encoding of issuer, NUL separator, and subject. OIDC authentication and
+offline issuer migration now use it. Migration's established trailing-slash
+normalization and nonempty/NUL validation remain at its boundary. Added a
+persisted-ID regression vector, a static ownership test, and the migration test
+file to Gateway CI. ADR 0129 records the contract.
+
+Validation: the complete Python suite and Gateway external-auth/owner-migration
+tests pass. Security Review found no actionable issues; `git diff --check`
+passes. No user credentials, identity records, migrations, provider state, or
+production deployment were changed.
+
 # 2026-12-03 — A248: use canonical JSON for Gateway list cursors
 
 Replaced `_cursor_encode`'s local sorted compact JSON representation with

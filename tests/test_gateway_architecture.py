@@ -130,3 +130,45 @@ def test_gateway_worker_delegates_artifact_lifecycle() -> None:
     assert "prune_due" in tick_calls
     assert "persist_result_artifacts" in recovery_calls
     assert not worker_imports_artifacts, "Worker must not own artifact-storage policy"
+
+
+def test_gateway_owner_identity_derivation_has_one_authority() -> None:
+    owners = {
+        "auth.py": {"verify", "authenticate"},
+        "owner_migration.py": {"owner_for"},
+    }
+    violations = []
+    for filename, function_names in owners.items():
+        path = GATEWAY_PACKAGE / filename
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_owner = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "owner_identity"
+            and any(alias.name == "owner_identity_digest" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        if not imports_owner:
+            violations.append(f"{filename}: missing shared identity import")
+        for function_name in function_names:
+            function = next((
+                node for node in ast.walk(tree)
+                if isinstance(node, ast.FunctionDef) and node.name == function_name
+            ), None)
+            calls_owner = function is not None and any(
+                isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "owner_identity_digest"
+                for node in ast.walk(function)
+            )
+            local_hash = function is not None and any(
+                isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "hashlib" and node.func.attr == "sha256"
+                for node in ast.walk(function)
+            )
+            if not calls_owner or local_hash:
+                violations.append(f"{filename}:{function_name}")
+
+    assert violations == [], (
+        "Gateway authentication and migration must share one owner identity "
+        "derivation: " + ", ".join(violations)
+    )

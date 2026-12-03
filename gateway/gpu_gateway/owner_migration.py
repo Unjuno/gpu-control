@@ -7,7 +7,6 @@ complete source-row snapshot is locked and revalidated.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import shutil
@@ -19,6 +18,7 @@ from sqlalchemy import delete, select, update
 from .artifacts import ArtifactStore
 from .config import Settings
 from .oauth_schema import oauth_clients, oauth_codes, oauth_sessions, oauth_tokens
+from .owner_identity import owner_identity_digest
 from .service import TERMINAL
 from .store import Store, control, runs
 
@@ -52,7 +52,7 @@ def owner_for(issuer: str, subject: str) -> str:
     issuer = issuer.rstrip("/")
     if not issuer or not subject or "\x00" in issuer or "\x00" in subject:
         raise ValueError("issuer and subject must be nonempty and NUL-free")
-    return hashlib.sha256((issuer + "\x00" + subject).encode()).hexdigest()
+    return owner_identity_digest(issuer, subject)
 
 
 def _verify_artifacts(store: ArtifactStore, owner: str, run: dict) -> None:

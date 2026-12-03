@@ -17,6 +17,7 @@ from jwt.exceptions import PyJWKClientConnectionError
 from .config import Settings
 from .errors import GatewayError
 from .local_oauth import LocalOAuth
+from .owner_identity import owner_identity_digest
 from .service import Principal
 
 SCOPES = ("experiments:read", "experiments:run", "experiments:cancel")
@@ -153,7 +154,7 @@ class Auth:
         scope = claims.get("scope", "")
         if not isinstance(scope, str):
             raise GatewayError("invalid_token", "Invalid scope claim", 401)
-        owner = hashlib.sha256((claims["iss"] + "\x00" + claims["sub"]).encode()).hexdigest()
+        owner = owner_identity_digest(claims["iss"], claims["sub"])
         return Principal(owner, frozenset(scope.split()), browser)
 
     def seal(self, value: dict) -> str:
@@ -193,7 +194,7 @@ class Auth:
                 raise GatewayError("csrf_failed", "Browser request failed CSRF validation", 403)
         if not self.external:
             claims = {"iss": self.settings.public_url, "sub": session["sub"]}
-            owner = hashlib.sha256((claims["iss"] + "\x00" + claims["sub"]).encode()).hexdigest()
+            owner = owner_identity_digest(claims["iss"], claims["sub"])
             return Principal(owner, frozenset(SCOPES), True)
         return self.verify(session["access_token"], browser=True)
 
