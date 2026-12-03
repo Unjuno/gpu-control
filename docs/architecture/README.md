@@ -11,6 +11,8 @@ conversations a reliable front end for external compute.
   cannot be reported as completed.
 - [ADR 0235](decisions/0235-gateway-test-suite-manifests.md): Gateway CI suite
   membership is explicit, complete, and checked against all test modules.
+- [ADR 0236](decisions/0236-gateway-workload-registry-test-ownership.md):
+  workload-registry and OAuth-scope ownership contracts have a focused suite.
 - [ADR 0164](decisions/0164-preserve-provider-state-error-in-submit-journal.md):
   the asynchronous submit journal preserves the typed ZeroGPU state-unavailable
   code while keeping the run uncertain.

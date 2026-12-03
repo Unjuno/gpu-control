@@ -1,33 +1,29 @@
-"""Guard Gateway configuration ownership and workload source snapshots."""
+"""Guard Gateway environment and deployment configuration ownership."""
 import ast
-import json
 import re
 from pathlib import Path
 
 import pytest
 
 from gpu_gateway.artifact_capacity_config import ARTIFACT_CAPACITY_ENVIRONMENT_NAMES
+from configuration_environment_test_support import (
+    LOCAL_CPU_POLICY_PATH,
+    REGISTRY_SETTINGS,
+    _environment_reads,
+    _is_os_environ,
+    _process_environment_accesses,
+    _reads_process_environment,
+)
 from gpu_gateway.config import (
     Settings,
     _comma_separated_values,
     _read_bool_environment,
     _UNINTEGRATED_AUTHORIZATION_ENV,
 )
-from gpu_gateway.workload_config import load_workloads, workload_registry_source
-from gpu_gateway.scopes import (
-    EXPERIMENTS_CANCEL,
-    EXPERIMENTS_READ,
-    EXPERIMENTS_RUN,
-    GATEWAY_SCOPES,
-    LOCAL_OAUTH_SCOPES,
-    OFFLINE_ACCESS,
-)
 
 
 GATEWAY_ROOT = Path(__file__).parents[1] / "gpu_gateway"
 GATEWAY_DEPLOY_ROOT = GATEWAY_ROOT.parent / "deploy"
-REGISTRY_SETTINGS = {"GATEWAY_WORKLOADS_JSON", "GATEWAY_WORKLOADS_FILE"}
-LOCAL_CPU_POLICY_PATH = "GATEWAY_LOCAL_CPU_POLICY_FILE"
 MODAL_SDK_ENVIRONMENT_SETTINGS = {"MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"}
 EXPLICITLY_UNTEMPLATED_SETTINGS = {
     "DATABASE_URL": "Legacy fallback alias; deployment units use the scoped GATEWAY_DATABASE_URL.",
@@ -161,132 +157,6 @@ def _is_secret_placeholder(key, value):
     if key == "GATEWAY_DATABASE_URL":
         return ":REPLACE@DB_HOST:" in value
     return value.startswith(("REPLACE_WITH_", "BASE64_OF_"))
-
-
-def _is_os_environ(node, os_module_names=None):
-    os_module_names = {"os"} if os_module_names is None else os_module_names
-    return (isinstance(node, ast.Attribute) and node.attr == "environ" and
-            isinstance(node.value, ast.Name) and node.value.id in os_module_names)
-
-
-def _process_environment_aliases(tree):
-    os_modules = {"os"}
-    environ_names = set()
-    getenv_names = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name == "os":
-                    os_modules.add(alias.asname or alias.name)
-        elif isinstance(node, ast.ImportFrom) and node.module == "os":
-            for alias in node.names:
-                if alias.name == "*":
-                    environ_names.add("environ")
-                    getenv_names.add("getenv")
-                elif alias.name == "environ":
-                    environ_names.add(alias.asname or alias.name)
-                elif alias.name == "getenv":
-                    getenv_names.add(alias.asname or alias.name)
-    return os_modules, environ_names, getenv_names
-
-
-def _reads_process_environment(path):
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    os_modules, environ_names, getenv_names = _process_environment_aliases(tree)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
-            if ((node.attr == "environ" and node.value.id in os_modules) or
-                    (node.attr == "getenv" and node.value.id in os_modules)):
-                return True
-        if isinstance(node, ast.Name) and node.id in environ_names | getenv_names:
-            return True
-    return False
-
-
-def _process_environment_accesses(tree):
-    os_modules, environ_names, getenv_names = _process_environment_aliases(tree)
-    accesses = []
-    for node in ast.walk(tree):
-        if _is_os_environ(node, os_modules):
-            accesses.append(node)
-        elif (isinstance(node, ast.Attribute) and node.attr == "getenv" and
-              isinstance(node.value, ast.Name) and node.value.id in os_modules):
-            accesses.append(node)
-        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and
-              node.func.id in getenv_names):
-            accesses.append(node)
-        elif isinstance(node, ast.Name) and node.id in environ_names:
-            accesses.append(node)
-    return accesses
-
-
-def _is_environment_binding(node, os_module_names=None):
-    if _is_os_environ(node, os_module_names):
-        return True
-    return (isinstance(node, ast.IfExp) and
-            (_is_environment_binding(node.body, os_module_names) or
-             _is_environment_binding(node.orelse, os_module_names)))
-
-
-def _environment_aliases(tree, parameter_names=()):
-    aliases = set()
-    aliases.update(parameter_names)
-    os_module_names, imported_environment_names, _ = _process_environment_aliases(tree)
-    aliases.update(imported_environment_names)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign) and _is_environment_binding(node.value, os_module_names):
-            aliases.update(target.id for target in node.targets if isinstance(target, ast.Name))
-        elif (isinstance(node, ast.AnnAssign) and isinstance(node.value, ast.AST) and
-              _is_environment_binding(node.value, os_module_names) and
-              isinstance(node.target, ast.Name)):
-            aliases.add(node.target.id)
-    changed = True
-    while changed:
-        changed = False
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Name) and node.value.id in aliases:
-                targets = {target.id for target in node.targets if isinstance(target, ast.Name)}
-            elif (isinstance(node, ast.AnnAssign) and isinstance(node.value, ast.Name) and
-                  node.value.id in aliases and isinstance(node.target, ast.Name)):
-                targets = {node.target.id}
-            else:
-                continue
-            new_aliases = targets - aliases
-            if new_aliases:
-                aliases.update(new_aliases)
-                changed = True
-    return aliases
-
-
-def _environment_reads(path, names):
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    os_module_names, _, imported_getenv_names = _process_environment_aliases(tree)
-    explicit_environment_parameters = {
-        argument.arg
-        for node in ast.walk(tree)
-        if isinstance(node, ast.FunctionDef) and node.name == "from_environment"
-        for argument in node.args.args
-        if argument.arg == "environment"
-    }
-    aliases = _environment_aliases(tree, explicit_environment_parameters)
-    reads = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant):
-            setting = node.args[0].value
-            if setting in names and (
-                    (isinstance(node.func, ast.Attribute) and node.func.attr == "get" and
-                     ((isinstance(node.func.value, ast.Name) and node.func.value.id in aliases) or
-                      _is_os_environ(node.func.value, os_module_names))) or
-                    (isinstance(node.func, ast.Attribute) and node.func.attr == "getenv" and
-                     isinstance(node.func.value, ast.Name) and node.func.value.id in os_module_names) or
-                    (isinstance(node.func, ast.Name) and node.func.id in imported_getenv_names)):
-                reads.add(setting)
-        if (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and
-                node.slice.value in names and
-                ((isinstance(node.value, ast.Name) and node.value.id in aliases) or
-                 _is_os_environ(node.value, os_module_names))):
-            reads.add(node.slice.value)
-    return reads
 
 
 def test_settings_environment_is_owned_by_the_settings_factory():
@@ -683,69 +553,3 @@ def test_environment_read_scanner_covers_common_python_access_forms(tmp_path):
                 "WILDCARD_GET", "WILDCARD_GETENV"}
     assert _environment_reads(module, expected) == expected
     assert len(_process_environment_accesses(ast.parse(module.read_text(encoding="utf-8")))) == 13
-
-
-def test_workload_model_and_registry_have_one_module_owner():
-    import gpu_gateway.config as settings_config
-    import gpu_gateway.workload_config as workload_config
-
-    assert not hasattr(settings_config, "Workload")
-    assert not hasattr(settings_config, "WorkloadRegistrySource")
-    assert not hasattr(settings_config, "load_workloads")
-    assert workload_config.Workload.__module__ == "gpu_gateway.workload_config"
-    assert workload_config.WorkloadRegistrySource.__module__ == "gpu_gateway.workload_config"
-    assert workload_config.load_workloads.__module__ == "gpu_gateway.workload_config"
-
-
-def test_gateway_oauth_scope_identifiers_have_one_owner():
-    expected = {EXPERIMENTS_READ, EXPERIMENTS_RUN, EXPERIMENTS_CANCEL, OFFLINE_ACCESS}
-    found = {}
-    for path in GATEWAY_ROOT.rglob("*.py"):
-        if path.name == "scopes.py":
-            continue
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in expected:
-                found.setdefault(node.value, set()).add(path)
-
-    assert found == {}
-    assert len(GATEWAY_SCOPES) == len(set(GATEWAY_SCOPES)) == 3
-    assert LOCAL_OAUTH_SCOPES == (*GATEWAY_SCOPES, OFFLINE_ACCESS)
-
-
-def test_workload_registry_environment_is_read_only_by_workload_config_owner():
-    observed = {setting: [] for setting in REGISTRY_SETTINGS}
-    for path in GATEWAY_ROOT.rglob("*.py"):
-        for setting in _environment_reads(path, REGISTRY_SETTINGS):
-            observed[setting].append(path.name)
-    assert observed == {setting: ["workload_config.py"] for setting in REGISTRY_SETTINGS}
-
-
-def test_local_cpu_policy_path_is_owned_by_admission():
-    observed = []
-    for path in GATEWAY_ROOT.rglob("*.py"):
-        if LOCAL_CPU_POLICY_PATH in _environment_reads(path, {LOCAL_CPU_POLICY_PATH}):
-            observed.append(path.name)
-    assert observed == ["admission.py"]
-
-
-def test_registry_source_snapshot_preserves_inline_precedence_and_legacy_default(tmp_path):
-    inline = json.dumps({"inline": {"provider": "demo"}})
-    source = workload_registry_source({
-        "GATEWAY_WORKLOADS_JSON": inline,
-        "GATEWAY_WORKLOADS_FILE": str(tmp_path / "missing.json"),
-    })
-    assert source.configured is True
-    assert set(load_workloads(source)) == {"inline"}
-
-    unconfigured = workload_registry_source({})
-    assert unconfigured.configured is False
-    assert set(load_workloads(unconfigured)) == {"demo"}
-
-
-def test_registry_source_snapshot_loads_operator_file(tmp_path):
-    registry_file = tmp_path / "workloads.json"
-    registry_file.write_text(json.dumps({"from-file": {"provider": "demo"}}), encoding="utf-8")
-    source = workload_registry_source({"GATEWAY_WORKLOADS_FILE": str(registry_file)})
-    assert source.configured is True
-    assert set(load_workloads(source)) == {"from-file"}

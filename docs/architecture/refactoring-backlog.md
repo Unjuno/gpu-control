@@ -52,6 +52,10 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A419 — Split Gateway workload-registry ownership tests by domain (complete, test organization):** move registry model/loader ownership, environment access, source precedence, local CPU policy path, and OAuth-scope ownership contracts out of the broad configuration test module; put the environment AST scanner in one shared test-support owner; retain all assertions and assign the new suite to Gateway API contract CI. See ADR 0236 and the 2026-12-03 progress entry.
+
+- **A418 — Reconfirm the Modal list projection without provider calls (complete, evidence):** refresh owner-scoped `training_list` only and preserve the result that the four existing MAP runs remain `dispatching` with cleanup unknown. Do not claim provider-side state or invoke potentially billed Modal status synchronization. A326 remains open. See the 2026-12-03 progress entry.
+
 - **A417 — Keep all-repository candidate and live GitHub readiness distinct (complete, evidence/docs):** rerun the owner-scoped connection read and exact-head CI after the status-contract correction; record that all current checks pass while the production App remains unconfigured and PR #84 has no review decision. Do not imply that private-source access is active. See the 2026-12-03 progress entry and `docs/STATUS.md`.
 
 - **A416 — Refresh All repositories live readiness and exact-head evidence (complete, evidence):** verify the owner-scoped GitHub App connection and PR #84 checks at the exact current head. Keep source support distinct from the live Site; record the unavailable production prerequisite and any review-tool limitation without claiming the scan passed. See the 2026-12-03 progress entry and `docs/STATUS.md`.

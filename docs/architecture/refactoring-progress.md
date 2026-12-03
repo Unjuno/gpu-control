@@ -1,3 +1,22 @@
+# 2026-12-03 — A419: separate Gateway workload-registry ownership tests
+
+Split the workload-model/registry owner, registry environment access, registry
+source snapshot, local CPU policy path, and OAuth-scope ownership tests out of
+the broad `test_configuration_ownership.py` module into
+`test_workload_registry_ownership.py`. Moved the common AST process-environment
+reader into `configuration_environment_test_support.py`, which both suites
+import directly. Added the new test module to the Gateway API-contract
+manifest, documented the test boundary in ADR 0236 and the architecture map,
+and kept the full Gateway test-module assignment guard active. An AST inventory
+confirms all 25 original tests remain present exactly once across the two
+modules.
+
+Validation: focused old/new modules and the suite-manifest architecture tests
+pass. The exact manifest-driven Gateway API suite passes (519 passed, 1
+skipped). `git diff --check` passes. This is test organization only; no
+production code, providers, credentials, migrations, deployments, or live
+compute changed.
+
 # 2026-12-03 — A418: reconfirm the Modal list projection without provider calls
 
 At 2026-12-03 00:21 UTC, read-only owner-scoped `training_list` still returns
