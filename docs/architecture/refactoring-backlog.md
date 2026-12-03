@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A247 — Give Modal billing evidence the core digest owner (completed in this candidate):** the read-only billing observer independently encoded its normalized result and hashed it. It now uses the core canonical digest while preserving billing bounds, normalization, informational-only semantics, and fingerprint output. A literal digest vector and Gateway ownership contract protect the result. See ADR 0127 and the progress log.
+
 - **A246 — Give RunPod evidence fingerprints the core digest owner (completed in this candidate):** account occupancy, Pod inventory, current pricing, and catalog pricing each repeated sorted compact JSON and UTF-8 SHA-256 encoding. They now use `gpu_control.canonical_json.sha256_digest`; provider-specific normalization, ordering, fields, and evidence prefixes remain local. Literal digest vectors and an architecture ownership test protect the contract. See ADR 0126 and the progress log.
 
 - **A245 — Give provider challenge fingerprints the core JSON encoder (completed in this candidate):** `Store._canonical_provider_challenge` independently serialized untrusted provider challenge data before JSON normalization and integrity hashing. It now uses the core encoder while retaining the 16 KiB bound, secret-key scan, depth guard, normalized stored shape, and byte-level SHA-256. A fixed digest vector and Store AST contract protect compatibility and ownership. See ADR 0125 and the progress log.

@@ -1,3 +1,16 @@
+# 2026-12-03 — A247: centralize the Modal billing evidence fingerprint
+
+Replaced the Modal billing observer's local sorted compact JSON and SHA-256
+with `gpu_control.canonical_json.sha256_digest`. Billing-specific validation,
+normalization, field selection, and informational-only quota semantics remain
+local. A fixed fingerprint vector and the Gateway digest ownership contract
+protect compatibility. Added the focused test to Gateway CI so the behavior is
+validated by its owning job. ADR 0127 records the boundary.
+
+Validation and independent review are in progress. No Modal API calls,
+provider operations, credentials, budgets, admission, or deployment were
+touched.
+
 # 2026-12-03 — A246: give RunPod evidence fingerprints the core digest owner
 
 Replaced four copies of sorted, compact JSON plus UTF-8 SHA-256 in RunPod

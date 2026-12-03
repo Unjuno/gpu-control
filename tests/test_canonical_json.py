@@ -38,6 +38,9 @@ _GATEWAY_DOMAIN_DIGEST_FUNCTIONS = {
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "local_oauth.py": (
         "register_client",
     ),
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "modal_evidence.py": (
+        "collect_modal_billing_observation",
+    ),
 }
 _GATEWAY_CANONICAL_BYTES_FUNCTIONS = {
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "candidate_receipts.py": "_canonical",

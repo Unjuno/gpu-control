@@ -90,6 +90,7 @@ jobs:
           gateway/tests/test_candidate_receipts.py
           gateway/tests/test_candidate_result_read.py
           gateway/tests/test_provider_evidence.py
+          gateway/tests/test_modal_evidence.py
           gateway/tests/test_free_provider_inventory.py
           gateway/tests/test_tool_surface.py
           gateway/tests/test_local_backend.py
