@@ -6,6 +6,8 @@
 owner-selected experiment on a compatible external compute provider, then
 return verified results, while reducing architectural ambiguity.
 
+- **A452 — Prove linked-user access to every GitHub App installation (open, security):** during OAuth completion, verify that the linked GitHub user can access the exact installation for both `all` and `selected` repository selection. For `all`, use an installation-level user-access check that does not enumerate or persist the full repository set; preserve the one-repository read-token boundary. Add tests for a mismatched OAuth identity and a large All-repositories installation. A targeted review found this gap in `github_app_connection.js`; a fix requires an explicit follow-up instruction under the active review workflow.
+
 - **A451 — Keep the source/release snapshot tied to the current exact PR head (complete, evidence/docs):** record PR #84 head `ce79e8eb` and its nine passing checks, without implying the candidate or GitHub App is live. Preserve the last independently observed production configuration timestamp. See `docs/STATUS.md` and the 2026-12-03 progress entry.
 
 This backlog is a task pool, not authorization to enable paid compute, change

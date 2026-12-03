@@ -12721,3 +12721,22 @@ passed. Updated the compact status page to distinguish this source candidate
 from the live Site and from the still-unconfigured GitHub App. The latest live
 App/capability evidence remains the earlier 04:13 UTC read; this refresh made
 no new production, credential, provider, or deployment calls.
+
+### 2026-12-03 — A452: record installation identity-binding review finding
+
+A targeted, read-only Security Review of PR #84 found that OAuth completion
+checks the GitHub identity and App installation, but only proves that the
+linked user can access the exact installation for `selected` repository
+installations. For `all`, completion skips that user-to-installation check and
+persists the binding. Later exact repository reads still revalidate user and
+installation scope, so the review found no direct repository-read escalation;
+the issue is incorrect identity binding and overstated setup assurance.
+
+The review proposes an installation-level user access check that does not
+enumerate the installation's full repository set, retaining exact-source token
+scope. This is recorded as open task A452. No code was changed pending an
+explicit follow-up instruction required by the active review skill. The
+review was targeted, not a full audit of the 125-file PR. The official GitHub
+REST reference describes `GET /user/installations` as listing app
+installations the OAuth user can access; no production GitHub request was
+made.
