@@ -1,3 +1,33 @@
+# 2026-12-03 — A437: refresh all-repository GitHub access readiness
+
+After the owner clarified that every personal repository, including private
+ones, should be available, re-read the live GPU Control `github_connection_status`,
+`experiment_capabilities`, and `github_repositories` tools. At 02:59 UTC,
+connection status still reported `GITHUB_APP_NOT_CONFIGURED` with
+`configured=false` and `connected=false`; repository listing returned an empty
+set. Capabilities likewise reported the custom-source route not ready because
+the GitHub App is unconfigured. The source in PR #84 already supports
+all-repository installations for each personal account or organization,
+intersects that scope with the linked user's current access, and mints
+read-only tokens scoped to one exact repository. It does not grant write
+permissions or enable arbitrary code execution.
+
+The current connected MCP catalog still describes repository access as
+explicit-selection-only, while PR #84 source describes all-repository support.
+This is a source/release contract mismatch; do not infer that the source
+feature is live. A prior redacted Sites environment inventory (revision 69,
+last updated 2026-11-28) lacked the seven GitHub App runtime keys. No
+credentials, environment values, App installation settings, provider settings,
+or compute resources were displayed or changed. The authorization/installation
+flow cannot proceed until the Site administrator configures and releases the
+GPU Control GitHub App; then the owner can install it with **All repositories**
+and complete linked-user authorization.
+
+Validation: `tests/test_project_status_contract.py` checks the status document's
+source/release boundary; `git diff --check` passes. This read-only refresh does
+not prove current migration state, GitHub App permission settings, or access to
+any private repository.
+
 # 2026-12-03 — A436: give Gateway configuration validation a focused test owner
 
 Moved the seven hosted, environment and provider-credential Settings tests

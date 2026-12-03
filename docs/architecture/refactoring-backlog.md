@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A437 — Refresh all-repository GitHub access readiness after owner scope clarification (complete, evidence/docs):** re-read GPU Control's live GitHub connection status, capabilities, and repository listing; distinguish source support for **All repositories** from the unconfigured production App; record the stale connected MCP description and preserve least-privilege exact-repository read tokens. Do not configure credentials, change the GitHub App, or start compute. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
 - **A436 — Give Gateway configuration validation a focused test owner (complete, test organization):** move the seven hosted, environment, and provider-credential Settings tests out of the experiment lifecycle service tests into `test_service_configuration.py`, preserve their assertions, and include the module exactly once in the Gateway API-contract manifest. Remove imports made unused by the move; runtime behavior and public contracts remain unchanged. See the 2026-12-03 progress entry.
 
 - **A435 — Give the shared filesystem-measurement contract a domain test owner (complete, test organization):** move the cross-consumer assertion for Gateway artifact capacity out of Settings ownership tests, keep the assertions unchanged, register the new focused module exactly once in the Gateway API-contract manifest, and remove the unused deploy-root test constant. Runtime behavior and public contracts remain unchanged. See the 2026-12-03 progress entry.
