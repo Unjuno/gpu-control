@@ -1,7 +1,7 @@
 # Architecture and product-fitness backlog
 
 **Owner:** repository maintainers  
-**Last refreshed:** 2026-12-03
+**Last refreshed:** 2026-12-04
 **Scope:** make an ordinary ChatGPT request reliably run an authorized
 owner-selected experiment on a compatible external compute provider, then
 return verified results, while reducing architectural ambiguity.
@@ -57,6 +57,8 @@ acceptance.
   that an ordinary chat has the integration enabled or deployed.
 
 ## Active architecture cleanup
+
+- **A255 — Give paid-authorization persistence one owner (implemented in this candidate):** move the exact-approval envelope persistence and integrity reads out of the general `Store` into `PaidAuthorizationStore`; keep its transaction factory and run-row lock; inject that narrow port into the verifier coordinator; remove the old Store methods after migrating every caller. Preserve database roles, approval/expiry checks, canonical bytes, and external behavior. See ADR 0133 and the progress log.
 
 - **A254 — Follow the provider challenge canonical-JSON owner in the root guard (completed in this candidate):** A253's remote CI exposed a stale architecture test that required challenge canonicalization to remain in `Store`. Update that guard to inspect `provider_account_challenge.py` as the owner and keep Store checks scoped to paid authorization. See the progress log.
 

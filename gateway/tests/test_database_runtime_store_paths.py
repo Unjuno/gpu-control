@@ -234,7 +234,7 @@ def test_postgresql_p5_store_paths_run_under_effective_api_and_worker_roles():
             approval_id=approval_id, authorization_id="paid-role-1", issuer="issuer-role",
             envelope=envelope, envelope_sha256=sha256(encoded).hexdigest(), created_at=100))
     with _store_transactions_as_role(store, "gpu_control_worker"):
-        assert store.read_paid_authorization(
+        assert store.paid_authorization_store.read_current(
             run_id=auth_run, owner=auth_owner, plan_fingerprint=auth_fingerprint,
             approval_id=approval_id, now=200) is not None
     store.engine.dispose()

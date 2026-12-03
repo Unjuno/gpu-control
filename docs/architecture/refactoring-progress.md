@@ -1,3 +1,22 @@
+# 2026-12-04 — A255: give paid-authorization persistence one owner
+
+Moved verified paid-authorization persistence and exact-approval integrity reads
+from the generic Gateway `Store` into `PaidAuthorizationStore`. `Store` now
+composes that repository with its existing transaction factory and run table;
+the coordinator receives only the narrow authorization-storage port. Migrated
+all callers and tests, removed the old methods, and moved the canonical-JSON
+ownership guard to the new module. The run-row locking protocol, worker
+read-only table privileges, envelope bytes and digest, approval/expiry checks,
+and public behavior remain unchanged. ADR 0133 records the boundary.
+
+Validation: the complete Gateway test suite passes with the CI `PYTHONPATH`;
+the PostgreSQL-backed case is skipped locally when its service URL is absent.
+Root canonical-JSON and architecture-boundary suites pass. The Gateway import
+graph is acyclic at 50 modules / 135 edges; the core graph remains 53 / 207,
+and the Worker graph remains 109 / 407 with all modules reachable. Exact-head
+remote CI is pending. No migration, provider operation, credential, budget,
+admission setting, or deployment changed.
+
 # 2026-12-03 — A254: align the canonical-JSON guard with the new owner
 
 Exact-head CI for A253 found that the root canonical-JSON architecture test

@@ -47,7 +47,7 @@ def test_postgres_paid_authorization_rechecks_approval_clock_after_lock_wait():
             handle=None, result=None, error='', lease_until=0, lease_token='',
             cancel_requested=False, slot_reserved=False,
         ))
-    assert store.persist_verified_paid_authorization(
+    assert store.paid_authorization_store.persist_verified(
         run_id=run_id, owner=owner, plan_fingerprint=plan, approval_id=approval,
         envelope=envelope, verified=verified, now=170,
     ) is True
@@ -59,7 +59,7 @@ def test_postgres_paid_authorization_rechecks_approval_clock_after_lock_wait():
 
     def read_authorization():
         started.set()
-        result.append(reader.read_paid_authorization(
+        result.append(reader.paid_authorization_store.read_current(
             run_id=run_id, owner=owner, plan_fingerprint=plan,
             approval_id=approval, now=lambda: clock['now'],
         ))

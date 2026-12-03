@@ -50,8 +50,8 @@ _GATEWAY_CANONICAL_CURSOR_FUNCTIONS = {
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "experiment_api.py": "_cursor_encode",
 }
 _GATEWAY_STORAGE_CANONICAL_JSON_FUNCTIONS = {
-    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "store.py": (
-        "persist_verified_paid_authorization", "read_paid_authorization",
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "paid_authorization_store.py": (
+        "persist_verified", "read_current",
     ),
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "provider_account_challenge.py": (
         "canonical_provider_account_challenge",
