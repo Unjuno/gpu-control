@@ -1,3 +1,17 @@
+# 2026-12-04 — A291: guard documented setting readers
+
+Extended the Worker architecture guard to compare each Sites settings row's
+setting names with the canonical direct-reader map, including the allowlisted
+computed Modal account-evidence readers. Every row must mention all direct
+reader modules, and every setting must occur in exactly one row. The guard
+allows additional composition/consumer modules such as
+`github_app_connection.js`, since those do not own direct environment reads.
+The full Sites suite passes 297/297; the Worker graph is acyclic across 109
+reachable modules, and `git diff --check` passes. No runtime setting or hosted
+state changed. ADR 0167 records the contract; exact-head checks follow after
+push. Implementation commit `2ab57724791a6964b793c53834df211d8c8dd967` passes
+the Sites full test suite (297/297).
+
 # 2026-12-04 — A289: correct GitHub App setting ownership
 
 Compared the GitHub App row in the configuration inventory with the executable
