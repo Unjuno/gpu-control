@@ -12,7 +12,10 @@ Focused provider-architecture and both pricing suites pass locally (34 tests);
 the full Python suite passes with one skipped. Exact implementation head
 `2c8c5898d3f7c0a8ee06bc7becba7b68a28fdb22` passed CI run `47169216251`,
 provider runtime/Gateway contracts `47169216215`, and Project bridge tests
-`47169216184`. `compileall` and `git diff --check` pass. No provider,
+`47169216184`. Documentation-only head
+`a92c68f2b445695d927dc0fd65ba86fd4866c1e0` also passed CI run `47169476467`,
+provider runtime/Gateway contracts `47169476324`, and Project bridge tests
+`47169476374`. `compileall` and `git diff --check` pass. No provider,
 credential, budget, admission, deployment, or experiment operation occurred.
 
 # 2026-12-04 — A272: give account-inventory evidence TTL one owner
