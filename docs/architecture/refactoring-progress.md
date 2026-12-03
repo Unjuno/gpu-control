@@ -12,8 +12,10 @@ facts. Existing workflow security and resource packaging checks remain the
 executable guards; no new runtime configuration path was added.
 `uv run --locked pytest -q tests/test_workflow_security.py` passes (6 tests),
 and the provider packaging plus MAP resource contract tests pass (35 tests)
-under Modal 1.6.4. `git diff --check` passes. Exact-head checks follow after the
-documentation update is pushed. ADR 0165 records the boundary.
+under Modal 1.6.4. `git diff --check` passes. Exact-head commit
+`8e27370e0f3bbafe5e8b7ca44a8bd7269166003e` passed CI `47191339452`,
+provider/Gateway contracts `47191339467`, and Project bridge tests
+`47191339676`. ADR 0165 records the boundary.
 
 # 2026-12-04 — A287: synchronize the Sites Worker settings inventory
 

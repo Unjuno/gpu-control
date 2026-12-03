@@ -22,7 +22,7 @@ are not one combined candidate:
 | --- | --- | --- | --- |
 | [#72](https://github.com/Unjuno/gpu-control/pull/72) | `eac60eaa6bfbf0088a5a9392ece840a17afa8810` | stack-07 (`6eb9cb69`) | Open; provider lifecycle and cleanup reconciliation |
 | [#81](https://github.com/Unjuno/gpu-control/pull/81) | `551684712d070b98588108aded47c9c75f083cca` | #72 (`eac60eaa`) | Draft; retire Colab execution and reconcile four-provider lifecycle |
-| [#82](https://github.com/Unjuno/gpu-control/pull/82) | `f10a1d49959031dc39911b1a1453c31a755b2696` | stack-07 (`6eb9cb69`) | Draft; architecture and ownership refactoring, parallel to #72/#81; A283–A287 provider-runtime ownership, graph inventory, and Sites settings inventory guard; exact-head checks pass |
+| [#82](https://github.com/Unjuno/gpu-control/pull/82) | `8e27370e0f3bbafe5e8b7ca44a8bd7269166003e` | stack-07 (`6eb9cb69`) | Draft; architecture and ownership refactoring, parallel to #72/#81; A283–A288 provider-runtime ownership, graph inventory, and configuration inventory; exact-head checks pass |
 | [#83](https://github.com/Unjuno/gpu-control/pull/83) | `a7bc548cb4347cc1459ca211895519b9144b8fad` | #81 (`55168471`) | Draft; harden MCP authentication principal selection |
 | [#84](https://github.com/Unjuno/gpu-control/pull/84) | `566ad87ee3681c86ba34a46e8128fa6e8b799aa8` | #81 (`55168471`) | Draft; All repositories GitHub App installations, parallel stack on #81 |
 
@@ -42,7 +42,9 @@ only their recorded source heads, not a merge or deployment. PR #82 A267 head
 tests `47157184163`. A287 implementation commit
 `3b1632a966be0f952c735ce8a39d71b83cfa1d2d` passed CI `47189907082`,
 provider/Gateway contracts `47189907023`, and Project bridge tests
-`47189906993`. The current documentation refresh at
+`47189906993`. A288 source head `8e27370e0f3bbafe5e8b7ca44a8bd7269166003e`
+passed CI `47191339452`, provider/Gateway contracts `47191339467`, and Project
+bridge tests `47191339676`. The current documentation refresh at
 `b8b5a5d6ab47824ddb8d7d6fd52053793e9596b6` also passed all three workflows.
 The subsequent status/progress refresh at `fb78eb8a66f04832eb7a4a3bd4ce2a92bddc4858` passed CI run `47157768217`, provider runtime offline tests `47157768344`, and Project bridge tests `47157768440`. PR #82 A268 head `0203807bbcddc19bd7c08fc9f44b310c58a0eea3` passed CI run `47160107919`, provider runtime offline tests `47160108367`, and Project bridge tests `47160108216`.
 
