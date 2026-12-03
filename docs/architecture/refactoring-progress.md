@@ -7,9 +7,12 @@ local. A fixed fingerprint vector and the Gateway digest ownership contract
 protect compatibility. Added the focused test to Gateway CI so the behavior is
 validated by its owning job. ADR 0127 records the boundary.
 
-Validation and independent review are in progress. No Modal API calls,
-provider operations, credentials, budgets, admission, or deployment were
-touched.
+Validation: the 12 Modal evidence tests and the complete Python pytest suite
+pass. Security Review found no actionable issues; `git diff --check` passes.
+Source commit `8fb61a8894dbd4cfeac43a2cb35e0f19c47fe925` passed all nine
+exact-head checks: CI `47123111722`, Gateway `47123111784`, and Project bridge
+`47123111769`. No Modal API calls, provider operations, credentials, budgets,
+admission, or deployment were touched.
 
 # 2026-12-03 — A246: give RunPod evidence fingerprints the core digest owner
 
