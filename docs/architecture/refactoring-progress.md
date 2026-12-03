@@ -23,7 +23,10 @@ permission/access pair and fails closed if a permission appears at an
 unsupported nesting scope. The workflow files remain the authority; the table
 is a checked projection. The focused workflow-security suite passes (8/8), and
 `git diff --check` passes. No workflow permissions or runtime behavior changed.
-ADR 0168 records the ownership rule; exact-head checks follow after push.
+ADR 0168 records the ownership rule. Exact-head commit
+`a996df1dbef4692725ca18c932e1406817c10e1f` passed CI `47196078602`,
+provider/Gateway contracts `47196078545`, and Project bridge tests
+`47196078252`.
 
 # 2026-12-04 — A289: correct GitHub App setting ownership
 
