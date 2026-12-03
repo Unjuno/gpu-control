@@ -9,6 +9,7 @@ from decimal import Decimal
 import re
 from typing import Literal
 
+from gpu_control.canonical_json import canonical_json
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import and_, or_, select
 
@@ -103,8 +104,7 @@ def _envelope(*, status: str, summary: str, machine_state: dict,
 
 
 def _cursor_encode(owner: str, created_at: int, run_id: str) -> str:
-    raw = json.dumps({"owner": owner, "created_at": created_at, "id": run_id},
-                     separators=(",", ":"), sort_keys=True).encode()
+    raw = canonical_json({"owner": owner, "created_at": created_at, "id": run_id}).encode("utf-8")
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
 

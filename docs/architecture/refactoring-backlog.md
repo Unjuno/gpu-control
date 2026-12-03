@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A248 — Give Gateway list cursors the core JSON encoder (completed in this candidate):** `_cursor_encode` repeated canonical sorted-key JSON before Base64 URL-safe encoding. It now delegates only serialization to the core encoder; owner binding, fields, and cursor decoding stay local. A fixed cursor vector and ownership guard preserve compatibility. See ADR 0128 and the progress log.
+
 - **A247 — Give Modal billing evidence the core digest owner (completed in this candidate):** the read-only billing observer independently encoded its normalized result and hashed it. It now uses the core canonical digest while preserving billing bounds, normalization, informational-only semantics, and fingerprint output. A literal digest vector and Gateway ownership contract protect the result. See ADR 0127 and the progress log.
 
 - **A246 — Give RunPod evidence fingerprints the core digest owner (completed in this candidate):** account occupancy, Pod inventory, current pricing, and catalog pricing each repeated sorted compact JSON and UTF-8 SHA-256 encoding. They now use `gpu_control.canonical_json.sha256_digest`; provider-specific normalization, ordering, fields, and evidence prefixes remain local. Literal digest vectors and an architecture ownership test protect the contract. See ADR 0126 and the progress log.

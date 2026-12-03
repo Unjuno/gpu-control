@@ -8,12 +8,19 @@ from sqlalchemy import select, update
 from artifact_test_support import create_artifact_probe_directory, fake_dedicated_filesystem
 from experiment_api_test_support import REPOSITORY, SOURCE_SHA
 from gpu_gateway.config import Workload
-from gpu_gateway.experiment_api import invoke
+from gpu_gateway.experiment_api import _cursor_encode, invoke
 from gpu_gateway.protocol import dispatch
 from gpu_gateway.registry import ProviderRegistration
 from gpu_gateway.service import GatewayError, Prepare
 from gpu_gateway.store import runs
 from gpu_gateway.worker import Worker
+
+
+def test_owner_bound_cursor_encoding_remains_byte_compatible():
+    assert _cursor_encode(owner="owner:123", created_at=1796311200, run_id="run-abc") == (
+        "eyJjcmVhdGVkX2F0IjoxNzk2MzExMjAwLCJpZCI6InJ1bi1hYmMiLCJvd25lciI6Im93"
+        "bmVyOjEyMyJ9"
+    )
 
 
 def test_prepare_blocks_unregistered_or_unsafe_backend_without_creating_run(system):

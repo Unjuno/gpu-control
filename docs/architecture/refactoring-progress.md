@@ -1,3 +1,14 @@
+# 2026-12-03 — A248: use canonical JSON for Gateway list cursors
+
+Replaced `_cursor_encode`'s local sorted compact JSON representation with
+`gpu_control.canonical_json.canonical_json`, preserving the owner, timestamp,
+run ID, URL-safe Base64 representation, and omitted padding. Added a literal
+cursor encoding vector and architecture ownership test. ADR 0128 records the
+boundary.
+
+Validation and independent review are in progress. No provider operation,
+credentials, budgets, admission, or deployment was touched.
+
 # 2026-12-03 — A247: centralize the Modal billing evidence fingerprint
 
 Replaced the Modal billing observer's local sorted compact JSON and SHA-256
