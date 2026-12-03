@@ -13,6 +13,44 @@ def workflow_files() -> list[Path]:
     return sorted([*WORKFLOWS.glob("*.yml"), *WORKFLOWS.glob("*.yaml")])
 
 
+def declared_ci_environment_names() -> set[str]:
+    names: set[str] = set()
+
+    def visit(value: object) -> None:
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key == "env" and isinstance(child, dict):
+                    names.update(str(name) for name in child)
+                visit(child)
+        elif isinstance(value, list):
+            for child in value:
+                visit(child)
+        elif isinstance(value, str):
+            names.update(re.findall(r"\$\{\{\s*secrets\.([A-Z][A-Z0-9_]*)\s*\}\}", value))
+            if "${{ github.token }}" in value:
+                names.add("GITHUB_TOKEN")
+            names.update(re.findall(r"(?:^|\s)-e\s+([A-Z][A-Z0-9_]*)=", value))
+
+    for workflow in workflow_files():
+        visit(yaml.load(workflow.read_text(encoding="utf-8"), Loader=yaml.BaseLoader))
+    return names
+
+
+def test_ci_environment_inventory_matches_workflow_declarations() -> None:
+    inventory = (ROOT / "docs" / "architecture" / "configuration-ownership.md").read_text(
+        encoding="utf-8"
+    )
+    section = inventory.split("## CI-only environment and token scope", 1)[1].split(
+        "## Sites Worker settings", 1
+    )[0]
+    documented = set(re.findall(
+        r"`([A-Z][A-Z0-9_]*)`",
+        "\n".join(line for line in section.splitlines() if line.startswith("|")),
+    ))
+
+    assert documented == declared_ci_environment_names()
+
+
 def test_every_third_party_action_is_pinned_to_full_commit_sha() -> None:
     assert workflow_files()
     for workflow in workflow_files():
