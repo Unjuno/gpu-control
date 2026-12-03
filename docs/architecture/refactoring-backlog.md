@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A285 — Complete shared artifact-parameter validation in the Hub store (implemented in this candidate):** route artifact publication's repository allowlist and artifact reads' immutable four-field checks through the validator established at A284; preserve path-safety, run binding, privacy, checksum, and error contracts. See ADR 0162 and the progress log.
+
 - **A284 — Give immutable Hugging Face artifact parameters one runtime validator (implemented in this candidate):** centralize the exact four-field shape and repository/revision/path/SHA lexical checks used by adapter plan validation and the ZeroGPU backend, while preserving each boundary's allowlist and artifact lifecycle rules. See ADR 0161 and the progress log.
 
 - **A283 — Give Kaggle quota JSON parsing a provider-contract owner (implemented in this candidate):** move pure CLI quota-shape parsing out of the execution backend so both job admission and Gateway's free-quota inventory use one named parser without importing execution machinery. Preserve fail-closed parsing and existing tests. See ADR 0160 and the progress log.

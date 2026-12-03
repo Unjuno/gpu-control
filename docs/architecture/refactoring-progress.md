@@ -1,3 +1,17 @@
+# 2026-12-04 — A285: complete shared artifact validation in the Hub store
+
+The A284 validator audit found the Hub artifact store still had its own
+repository, revision, path, and checksum syntax checks. Routed Hub publication
+through the shared allowlisted-repository predicate and Hub reads through the
+shared immutable parameter validator. Kept relative-path traversal checks,
+run-to-path binding, private revision verification, byte-size/checksum
+verification, and public error behavior in the store. Added a guard covering
+all three runtime callers and a malformed-checksum regression. The provider
+runtime, adapter core, and packaging contracts pass locally (59 passed); the
+diff check passes. No Hub/provider service, credentials, quota, experiment,
+deployment, or admission setting was accessed or changed. ADR 0162 records the
+completed adoption.
+
 # 2026-12-04 — A284: give immutable artifact parameters one runtime validator
 
 Centralized the exact four-field shape and immutable repository, revision,
