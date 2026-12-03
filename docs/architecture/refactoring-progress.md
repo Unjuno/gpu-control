@@ -11,9 +11,10 @@ security-sensitive paths from reimplementing JSON serialization. Added ADR
 
 Validation: canonical JSON, candidate receipt, provider evidence, credit/paid
 authorization, and candidate result-read suites pass together (91 tests).
-`git diff --check` passes. Source/review CI for the final candidate head is
-pending; no provider, credential, migration, deployment, or external resource
-changed.
+`git diff --check` passes. All nine exact-head checks pass at
+`56cbde756cbf8dbbffcf8466ec154f43b6363a5d`: CI `47115199096`, Gateway
+`47115199136`, and Project bridge `47115199088`. No provider, credential,
+migration, deployment, or external resource changed.
 
 # 2026-12-03 — A240: centralize artifact test fixtures and CI ownership
 
