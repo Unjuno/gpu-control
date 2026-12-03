@@ -1,3 +1,18 @@
+# 2026-12-03 — A250: refresh the measured architecture map
+
+Recomputed the Python core, Gateway, and Sites Worker module graphs using the
+repository's checked-in graph builders at A249 source
+`aa97233985f200ee9783a86f00d457c2f03fd804`. Results: core 53 modules / 207
+edges; Gateway 47 / 130; Worker 109 / 407. All graphs are acyclic and every
+Worker runtime module is reachable from `worker/index.js`. Updated
+`repository-map.md` to these measurements and removed the stale number of
+architecture source contracts, which had drifted as guards were added.
+
+Validation: the same checked-in Python AST builder and Worker discovery script
+reproduced the recorded values; Python graphs report no cycle and Worker reports
+109/109 reachable. `git diff --check` passes. This records source graph
+structure only and makes no claim about hosted release or provider readiness.
+
 # 2026-12-03 — A249: centralize Gateway owner identity hashing
 
 Introduced `gpu_gateway.owner_identity.owner_identity_digest` for the stable

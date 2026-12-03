@@ -10,30 +10,30 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-03):** at PR #82 A236 source
-`c9562ce0fa808db090f9f582e0f50f9a3cdaabe3`, the reusable Python core graph
-contains 53 implementation modules and 203 explicit runtime import edges; the
-Gateway graph contains 46 modules and 128 edges; and the Sites Worker graph
+**Runtime graph snapshot (2026-12-03):** at PR #82 A249 source
+`aa97233985f200ee9783a86f00d457c2f03fd804`, the reusable Python core graph
+contains 53 implementation modules and 207 explicit runtime import edges; the
+Gateway graph contains 47 modules and 130 edges; and the Sites Worker graph
 contains 109 modules and 407 edges. All three graphs are acyclic under their
 respective static guards, and all 109 Worker modules are reachable from
 `worker/index.js`. The Gateway graph separates `Worker.tick()` lifecycle stages,
-provider-evidence collection, RunPod account lease orchestration, and artifact
-lifecycle; see [ADR 0102](decisions/0102-gateway-worker-lifecycle-stages.md),
-[ADR 0103](decisions/0103-gateway-provider-evidence-collector.md), [ADR 0104](decisions/0104-gateway-runpod-account-lease-coordinator.md),
-and [ADR 0105](decisions/0105-gateway-worker-artifact-lifecycle.md). The Sites
-Worker separates experiment tool dispatch from transport composition and
-delegated prepare/submit from status/cancel/artifact routing, and owns Modal GPU
-active-lease transitions in one module; and separates public OAuth client
-registration from authorization and token operations. See [ADR 0106](decisions/0106-sites-delegated-operation-routing.md),
-[ADR 0107](decisions/0107-sites-experiment-tool-dispatch.md), and [ADR 0108](decisions/0108-sites-mcp-oauth-client-registry.md). The
-preceding A218 graph snapshot at source
-`134150b4ed2a5e7c69a13dfad183ea07e2c6430b` had the same core and Worker counts,
-while Gateway contained 41 modules and 103 edges. The Python measurements use
-the AST graph builder in `tests/_architecture_support.py`; its 29 source
-contracts are split among `test_import_graph_boundaries.py`,
+provider-evidence collection, RunPod account lease orchestration, artifact
+lifecycle, and the shared owner identity digest used by OIDC authentication and
+issuer migration. See [ADR 0102](decisions/0102-gateway-worker-lifecycle-stages.md),
+[ADR 0103](decisions/0103-gateway-provider-evidence-collector.md),
+[ADR 0104](decisions/0104-gateway-runpod-account-lease-coordinator.md),
+[ADR 0105](decisions/0105-gateway-worker-artifact-lifecycle.md), and
+[ADR 0129](decisions/0129-gateway-owner-identity-owner.md). The Sites Worker
+separates experiment tool dispatch from transport composition and delegated
+prepare/submit from status/cancel/artifact routing, owns Modal GPU active-lease
+transitions in one module, and separates public OAuth client registration from
+authorization and token operations. See [ADR 0106](decisions/0106-sites-delegated-operation-routing.md),
+[ADR 0107](decisions/0107-sites-experiment-tool-dispatch.md), and
+[ADR 0108](decisions/0108-sites-mcp-oauth-client-registry.md). The Python graph
+measurements use the AST graph builder in `tests/_architecture_support.py`,
+with guards in `test_import_graph_boundaries.py`,
 `test_gateway_architecture.py`, `test_provider_architecture.py`, and
-`test_core_contract_ownership.py` to give each independently maintained
-boundary a separate owner. The Worker measurement uses
+`test_core_contract_ownership.py`. The Worker measurement uses
 `scripts/worker-module-graph.mjs`. The Python guard omits
 `__init__.py` aggregators and `TYPE_CHECKING` imports; the Worker guard covers
 its statically discovered relative imports. Dynamic imports, runtime plugin

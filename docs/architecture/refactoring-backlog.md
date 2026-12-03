@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A250 — Refresh the architecture map from current graph measurements (completed in this candidate):** the map's static graph counts still described A236 despite source-level module and dependency changes. Recomputed core, Gateway, and Worker graphs at A249; recorded the exact source SHA, module/edge counts, cycle checks, and Worker reachability. Removed stale count claims for ownership-test contracts. See the progress log.
+
 - **A249 — Give Gateway owner IDs one digest owner (completed in this candidate):** OIDC authentication and issuer migration repeated the persisted SHA-256 derivation from issuer and subject. They now call one helper while retaining the exact issuer bytes at authentication and migration's existing trailing-slash normalization and validation. Fixed identity evidence and an architecture contract protect compatibility. See ADR 0129 and the progress log.
 
 - **A248 — Give Gateway list cursors the core JSON encoder (completed in this candidate):** `_cursor_encode` repeated canonical sorted-key JSON before Base64 URL-safe encoding. It now delegates only serialization to the core encoder; owner binding, fields, and cursor decoding stay local. A fixed cursor vector and ownership guard preserve compatibility. See ADR 0128 and the progress log.
