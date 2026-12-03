@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A266 — Give Gateway readiness and capability projection one owner (implemented in this candidate):** `experiment_api.py` combined ChatGPT-facing tool contracts and response orchestration with a large read-only workload/provider readiness projection. Move the cohesive projection into `experiment_capabilities.py` with a typed result, while keeping tool schemas, authorization, dispatch, and public response envelope in the API module. Preserve all response behavior and guard the boundary. See ADR 0144 and the progress log.
+
 - **A265 — Keep canonical experiment listing off the legacy list read path (implemented in this candidate):** the paginated, filtered `experiment_list` query called `ExperimentService.list()` only to retrieve the worker heartbeat, forcing a second read and revalidation of up to 50 unrelated run rows. Read the heartbeat with the owner-scoped page query and preserve the response contract. A runtime contract rejects accidental calls back into the legacy list path. See ADR 0143 and the progress log.
 
 - **A264 — Give Gateway Ed25519 private-key parsing one owner (implemented in this candidate):** configuration and worker observation signing repeated private PEM parsing and Ed25519 type checks. Share the parser across both configuration signers and provider-evidence signing, preserve every caller's error type and message, and guard the single production parser owner in Gateway CI. See ADR 0142 and the progress log.

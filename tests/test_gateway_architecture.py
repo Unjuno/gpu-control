@@ -244,3 +244,37 @@ def test_gateway_owner_identity_derivation_has_one_authority() -> None:
         "Gateway authentication and migration must share one owner identity "
         "derivation: " + ", ".join(violations)
     )
+
+
+def test_gateway_experiment_capability_projection_has_one_owner() -> None:
+    api_path = GATEWAY_PACKAGE / "experiment_api.py"
+    api_tree = ast.parse(api_path.read_text(encoding="utf-8"), filename=str(api_path))
+    api_imports = {
+        (node.module, alias.name)
+        for node in ast.walk(api_tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    api_function = next(
+        node for node in api_tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "_capabilities"
+    )
+    api_calls = {
+        node.func.id for node in ast.walk(api_function)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+    }
+    assert ("experiment_capabilities", "build_experiment_capabilities") in api_imports
+    assert "build_experiment_capabilities" in api_calls
+    assert len(api_function.body) <= 2, (
+        "experiment_api._capabilities should only adapt the read-only projection "
+        "to the API response envelope"
+    )
+
+    capabilities_path = GATEWAY_PACKAGE / "experiment_capabilities.py"
+    capabilities_tree = ast.parse(
+        capabilities_path.read_text(encoding="utf-8"), filename=str(capabilities_path))
+    definitions = {
+        node.name for node in capabilities_tree.body
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef))
+    }
+    assert {"CapabilityResult", "build_experiment_capabilities"} <= definitions
