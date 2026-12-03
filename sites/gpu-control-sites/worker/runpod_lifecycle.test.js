@@ -68,6 +68,8 @@ test("RunPod cancellation winning after budget reservation stops submit and rele
       const cancelled = await cancelLocalRun(env, "site-owner", prepared.run_id,
         { synchronizeRunpod: synchronizeRunpodExperiment });
       assert.equal(cancelled.status, "ok");
+      assert.equal(raw.prepare("SELECT COUNT(*) AS count FROM provider_budget_reservations WHERE run_id=?")
+        .get(prepared.run_id).count, 0, "cancellation itself releases the reservation before submit resumes");
       return reserved;
     } });
 
@@ -102,6 +104,8 @@ test("RunPod cancellation of a queued D1 run wins before account lease or provid
           { synchronizeRunpod: synchronizeRunpodExperiment });
         assert.equal(response.status, "ok");
         assert.equal(response.machine_state.state, "cancelled");
+        assert.equal(raw.prepare("SELECT COUNT(*) AS count FROM provider_budget_reservations WHERE run_id=?")
+          .get(prepared.run_id).count, 0, "queued cancellation releases reservation atomically");
       }
       return result;
     };

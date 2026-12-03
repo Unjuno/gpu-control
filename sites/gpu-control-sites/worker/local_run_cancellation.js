@@ -1,5 +1,6 @@
 import { runpodNoJobReceipt } from "./runpod_cleanup_receipt.js";
 import { runCleanupConfirmedAfterTerminal } from "./run_output_policy.js";
+import { cancelledRunpodReservationReleaseStatement } from "./provider_budget_policy.js";
 
 export async function cancelLocalRun(env, owner, runId, { synchronizeRunpod }) {
   const selectRun = () => env.DB.prepare("SELECT id, state, cancel_requested, cleanup_state, failure_code, provider_phase FROM runs WHERE id = ? AND owner_id = ?")
@@ -25,6 +26,7 @@ export async function cancelLocalRun(env, owner, runId, { synchronizeRunpod }) {
           AND EXISTS (SELECT 1 FROM runs r WHERE r.id=plans.id AND r.owner_id=plans.owner_id
             AND r.state='cancelled' AND r.cleanup_state='confirmed'
             AND r.failure_code='caller_cancelled_before_submit')`).bind(runId, owner),
+      cancelledRunpodReservationReleaseStatement(env.DB, { runId, ownerId: owner }),
     ]);
     row = await selectRun();
     if (row) {
@@ -65,6 +67,7 @@ export async function cancelLocalRun(env, owner, runId, { synchronizeRunpod }) {
             AND EXISTS (SELECT 1 FROM runs r WHERE r.id=plans.id AND r.owner_id=plans.owner_id
               AND r.state='cancelled' AND r.cleanup_state='confirmed'
               AND r.failure_code='caller_cancelled_before_start')`).bind(runId, owner),
+        cancelledRunpodReservationReleaseStatement(env.DB, { runId, ownerId: owner }),
       ]);
       row = await selectRun();
       if (!row) throw new Error("RUN_NOT_FOUND");

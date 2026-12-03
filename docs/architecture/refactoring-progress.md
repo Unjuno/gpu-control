@@ -1,3 +1,23 @@
+# 2026-12-03 — A447: release RunPod budget reservations in the cancellation transaction
+
+Independent review of PR #74's lifecycle foundation found a cancellation race:
+RunPod submission reserves monthly budget before transitioning the plan and
+creating the run, while the submit continuation released the reservation only
+after it observed cancellation. If that continuation was interrupted, a
+confirmed cancelled run could leave the reservation consuming capacity.
+
+Added one owner/run/state-guarded reservation-delete statement to the same D1
+batch as both prepared-plan tombstone cancellation and queued-run cancellation.
+The existing cleanup function now shares that statement builder. Extended the
+RunPod lifecycle regression cases to assert the reservation is already gone
+inside the cancellation callback, before submit can resume.
+
+Validation: RunPod lifecycle and local cancellation integration tests pass
+(23 tests); full Sites `npm test` passes (19 architecture/script tests and
+321 Worker tests); Worker graph remains acyclic at 109 runtime modules.
+No provider resource, production state, GitHub permission, or deployment was
+changed. This fix is on PR #84 source and must pass exact-head CI after push.
+
 # 2026-12-03 — A446: map the release-critical PR stack and review boundary
 
 Rechecked the open PR stack before treating the all-repository source support

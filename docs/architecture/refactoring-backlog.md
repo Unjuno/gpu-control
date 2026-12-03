@@ -52,6 +52,7 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A447 — Release RunPod budget reservations atomically with cancellation (complete, source):** use the same D1 batch that records a confirmed pre-submit cancellation to delete only the matching owner/run's RunPod reservation, covering both prepared tombstones and queued runs; retain the existing guarded cleanup helper for lifecycle recovery. Add interruption-focused regression assertions. See the 2026-12-03 progress entry.
 - **A446 — Preserve the source-to-release dependency and review state (complete, evidence/docs):** re-read the current PR #74–#84 stack, verify which exact heads have green checks, and record the required review on the main-based PR #74 separately from code/test status. Keep PR #84 explicitly source-only until its base stack is integrated; record the independent A444 code review and the failed dedicated scan without claiming a scan pass. See the 2026-12-03 progress entry.
 
 - **A445 — Keep the architecture map tied to the permission-policy owner (complete, evidence/docs):** remeasure the Python core, Gateway and Worker graphs at A444's exact source commit, update the Worker edge count and GitHub configuration-module size, and preserve the source-versus-release boundary. See the 2026-12-03 progress entry.
