@@ -378,7 +378,7 @@ def test_migration_repairs_provider_tables_missing_from_p1_v10_lineage(tmp_path)
     assert migrate(store.engine) == SCHEMA_VERSION
     assert "gateway_provider_observations_v1" in inspect(store.engine).get_table_names()
     assert "gateway_provider_account_leases_v1" in inspect(store.engine).get_table_names()
-    assert store.read_provider_observation("runpod") is None
+    assert store.provider_observations.read("runpod") is None
     with store.engine.connect() as connection:
         assert connection.execute(select(oauth_clients.c.persistent).where(
             oauth_clients.c.client_id == "mcp_consented_client")).scalar_one() is True

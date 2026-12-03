@@ -90,24 +90,24 @@ def test_store_replaces_only_with_higher_signed_observation_version(tmp_path):
     second = _observation(private_pem, version=2, payload={"candidates": [{"gpu": "A100"}]})
     forged = _observation(private_pem, version=3)
     forged["payload"]["candidates"] = [{"gpu": "forged"}]
-    assert store.write_provider_observation(first, public_keys, now=10_050) is True
-    assert store.write_provider_observation(first, public_keys, now=10_050) is False
-    assert store.write_provider_observation(second, public_keys, now=10_050) is True
+    assert store.provider_observations.write(first, public_keys, now=10_050) is True
+    assert store.provider_observations.write(first, public_keys, now=10_050) is False
+    assert store.provider_observations.write(second, public_keys, now=10_050) is True
     with pytest.raises(ProviderEvidenceError, match="digest mismatch"):
-        store.write_provider_observation(forged, public_keys, now=10_050)
+        store.provider_observations.write(forged, public_keys, now=10_050)
 
-    saved = store.read_provider_observation("runpod")
+    saved = store.provider_observations.read("runpod")
     assert saved["version"] == 2
     assert saved["envelope"] == second
     assert saved["envelope_sha256"] == hashlib.sha256(
         json_canonical(second)
     ).hexdigest()
     assert verify_signed_observation(saved["envelope"], public_keys, now=10_050)["version"] == 2
-    assert store.read_verified_provider_observation(
+    assert store.provider_observations.read_verified(
         "runpod", public_keys, now=10_050
     ) == second
     with pytest.raises(ProviderEvidenceError, match="not current"):
-        store.read_verified_provider_observation("runpod", public_keys, now=10_120)
+        store.provider_observations.read_verified("runpod", public_keys, now=10_120)
 
 
 def test_worker_role_signs_and_persists_but_supervisor_cannot_publish(tmp_path):
@@ -129,7 +129,7 @@ def test_worker_role_signs_and_persists_but_supervisor_cannot_publish(tmp_path):
         source_revision="51ca7f02ab5cb57c09ad917172af36c29a58790c",
         version=1, expires_at=10_120, payload={"candidates": []},
     ) is True
-    assert store.read_verified_provider_observation(
+    assert store.provider_observations.read_verified(
         "runpod", settings.provider_evidence_trusted_keys, now=10_050
     )["version"] == 1
 

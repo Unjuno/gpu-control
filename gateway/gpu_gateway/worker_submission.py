@@ -73,7 +73,8 @@ def submit_queued_job(worker: Worker, job: dict, now: int,
                                  job["approved_until"] > now and
                                  Decimal(plan["max_cost_usd"]) <= worker.settings.max_job_cost_usd)
                 current = (current_bound_candidate(
-                    worker.store, worker.settings, current_workloads, bound_plan, now=now,
+                    worker.store.provider_observations, worker.settings, current_workloads,
+                    bound_plan, now=now,
                 ) if binding_valid else None)
                 binding_valid = binding_valid and current is not None and current.selected is not None
                 registered = current_workloads.get(bound_plan.workload)

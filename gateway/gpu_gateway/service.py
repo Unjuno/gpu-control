@@ -247,7 +247,7 @@ class ExperimentService:
             raise GatewayError("plan_changed", "Runtime or cost exceeds registered workload policy", 409)
         now = int(self.clock())
         current = current_bound_candidate(
-            self.store, self.settings, self.workloads, plan, now=now)
+            self.store.provider_observations, self.settings, self.workloads, plan, now=now)
         if current.selected is None:
             raise GatewayError("provider_evidence_stale",
                                "The exact selected GPU resource is no longer admissible", 409)
@@ -390,7 +390,7 @@ class ExperimentService:
                     if plan_fingerprint(candidate_plan) != row["fingerprint"]:
                         raise ValueError("stored plan fingerprint changed")
                     revalidation = current_bound_candidate(
-                        self.store, self.settings, self.workloads,
+                        self.store.provider_observations, self.settings, self.workloads,
                         candidate_plan, now=int(self.clock()),
                         connection=connection, lock_observation=True,
                     )

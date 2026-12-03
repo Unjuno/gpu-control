@@ -53,7 +53,7 @@ class ProviderEvidenceCollector:
                 workloads, runpod_evidence_client(self.settings.runpod_api_key),
                 observed_at=now, expires_at=now + OBSERVATION_TTL_SECONDS,
             )
-            stored = self.store.read_provider_observation("runpod")
+            stored = self.store.provider_observations.read("runpod")
             version = (stored["version"] if stored else 0) + 1
             self.persist(
                 provider="runpod", source=RUNPOD_EVIDENCE_SOURCE,
@@ -101,7 +101,7 @@ class ProviderEvidenceCollector:
         for provider, source, revision, collect in jobs:
             try:
                 payload = collect()
-                stored = self.store.read_provider_observation(provider)
+                stored = self.store.provider_observations.read(provider)
                 version = (stored["version"] if stored else 0) + 1
                 self.persist(
                     provider=provider, source=source, source_revision=revision,
@@ -134,5 +134,5 @@ class ProviderEvidenceCollector:
             key_id=key_id,
             private_key_pem=private_key,
         )
-        return self.store.write_provider_observation(
+        return self.store.provider_observations.write(
             envelope, trusted_keys, now=observed_at)

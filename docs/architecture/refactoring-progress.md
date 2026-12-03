@@ -1,3 +1,23 @@
+# 2026-12-03 — A251: give provider observations a dedicated repository
+
+Moved observation-table SQL, monotonic signed-envelope persistence, stored
+digest/index checks, and verified reads from the general Gateway `Store` into
+`ProviderObservationStore`. Migrated selection, worker collection, submission
+revalidation, and test callers; removed the duplicate `Store` API. The
+repository receives the existing transaction provider, preserving SQLite
+`BEGIN IMMEDIATE` and the exact-plan PostgreSQL locking read on the caller's
+active transaction. Database schema, envelope representation, trust checks,
+and public responses are unchanged. ADR 0130 records the ownership boundary.
+
+Validation: all Gateway tests pass with the CI `PYTHONPATH` (`gateway/tests`,
+including database-role and PostgreSQL contracts; database-backed cases that
+require an external service are skipped when unavailable). Focused evidence,
+candidate-selection/lifecycle, inventory, migration, and database-runtime
+tests pass. The import graph is acyclic and now measures 48 modules / 132
+edges. The source ownership guard passes. Security Review found no issues. No
+provider execution, credentials, budgets, admission, migration, or deployment
+was changed. This is source-only and has not yet passed exact-head remote CI.
+
 # 2026-12-03 — A250: refresh the measured architecture map
 
 Recomputed the Python core, Gateway, and Sites Worker module graphs using the

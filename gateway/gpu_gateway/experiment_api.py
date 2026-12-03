@@ -285,7 +285,7 @@ def _capabilities(service: ExperimentService, principal: Principal) -> dict:
         candidate_selection = None
         if workload.requires_gpu:
             requirements, decision, missing_requirements, evidence_status, inventory_complete = select_registered_candidate(
-                service.store, service.settings, name=name, workload=workload,
+                service.store.provider_observations, service.settings, name=name, workload=workload,
                 now=now, max_cost_usd=workload.max_cost_usd,
             )
             cpu_alternatives = sorted(
@@ -454,7 +454,7 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
                                      machine_state={"max_cost_usd": str(workload.max_cost_usd)},
                                      next_actions=["experiment_capabilities"], blocker="COST_LIMIT")
                 requirements, decision, missing, evidence_status, _complete = select_registered_candidate(
-                    service.store, service.settings, name=request.workload,
+                    service.store.provider_observations, service.settings, name=request.workload,
                     workload=workload, now=int(service.clock()),
                     max_cost_usd=Decimal(request.max_cost_usd),
                 )

@@ -94,7 +94,7 @@ def _write_bound_gpu_candidate(system, evidence, private_pem, key_id, *, version
         payload={"inventory_complete": True, "candidates": [evidence.to_dict()]},
         key_id=key_id, private_key_pem=private_pem,
     )
-    assert system.store.write_provider_observation(
+    assert system.store.provider_observations.write(
         envelope, system.service.settings.provider_evidence_trusted_keys,
         now=int(system.clock()),
     )

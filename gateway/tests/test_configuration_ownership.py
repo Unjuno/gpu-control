@@ -104,6 +104,25 @@ def test_workload_registry_environment_is_read_only_by_config_owner():
     assert observed == {setting: ["config.py"] for setting in REGISTRY_SETTINGS}
 
 
+def test_provider_observation_persistence_has_one_repository_owner():
+    store_path = GATEWAY_ROOT / "store.py"
+    observation_path = GATEWAY_ROOT / "provider_observation_store.py"
+    store_tree = ast.parse(store_path.read_text(encoding="utf-8"))
+    observation_tree = ast.parse(observation_path.read_text(encoding="utf-8"))
+    store = next(node for node in store_tree.body
+                 if isinstance(node, ast.ClassDef) and node.name == "Store")
+    observation_store = next(node for node in observation_tree.body
+                              if isinstance(node, ast.ClassDef) and
+                              node.name == "ProviderObservationStore")
+    assert not {node.name for node in store.body if isinstance(node, ast.FunctionDef)} & {
+        "write_provider_observation", "read_provider_observation",
+        "read_verified_provider_observation",
+    }
+    assert {node.name for node in observation_store.body
+            if isinstance(node, ast.FunctionDef)} >= {"write", "read", "read_verified"}
+    assert "provider_observations" in store_path.read_text(encoding="utf-8")
+
+
 def test_local_cpu_policy_path_is_owned_by_admission():
     observed = []
     for path in GATEWAY_ROOT.rglob("*.py"):
