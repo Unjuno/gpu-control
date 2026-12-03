@@ -10,7 +10,11 @@ all three runtime callers and a malformed-checksum regression. The provider
 runtime, adapter core, and packaging contracts pass locally (59 passed); the
 diff check passes. No Hub/provider service, credentials, quota, experiment,
 deployment, or admission setting was accessed or changed. ADR 0162 records the
-completed adoption.
+completed adoption. Implementation commit:
+`6f881c2c49748023c16c9bf7d4009c3718422f4a`. Architecture-record head
+`615a992e8d2211536e514e0f0e9732c065d790d9` passed exact-head GitHub Actions:
+CI `47186240720`, provider/Gateway contracts `47186240196`, and Project bridge
+tests `47186240345`.
 
 # 2026-12-04 — A284: give immutable artifact parameters one runtime validator
 
