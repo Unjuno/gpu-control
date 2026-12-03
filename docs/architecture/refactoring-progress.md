@@ -1,3 +1,16 @@
+# 2026-12-03 — A430: refresh architecture evidence after setup-guidance ownership
+
+Measured the exact A429 source commit `8c22cda86527f6c60947994cd3c1de8d109aa282`:
+Python core remains 55/216, Gateway 77/229, and Sites Worker 109/412; all
+graphs are acyclic. The setup-guide ownership change removes one Worker import
+edge without adding a runtime module. Updated the current map source stamp and
+GitHub configuration/connection sizes (38/126 lines). The product source and
+hosted release boundary remain separate.
+
+Validation: Python package-boundary graph tests, the Sites Worker graph guard,
+and the full Sites suite pass on A429; `wc -l` confirms the named module sizes.
+No runtime configuration or deployment changed.
+
 # 2026-12-03 — A429: keep GitHub setup guidance in configuration ownership
 
 Moved `GITHUB_APP_SETUP_GUIDE_URL` from `github_app_connection.js` into

@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A430 — Refresh the exact architecture graph after setup-guidance ownership (complete, evidence):** remeasure Python core, Gateway, and Sites Worker graphs at A429's exact commit, refresh changed GitHub module line counts, and document the removed capability-to-connection dependency. Preserve the stable source/release boundary. See the 2026-12-03 progress entry.
+
 - **A429 — Keep GitHub setup guidance in configuration ownership (complete, source):** move the canonical setup-guide URL from GitHub connection orchestration into shared App configuration; migrate all callers; structurally forbid capability-to-connection dependency; preserve the public MCP response. See ADR 0241 and the 2026-12-03 progress entry.
 
 - **A428 — Reconcile all-repository source access with live Site configuration (complete, evidence/docs):** refresh the owner-scoped connection and repository-list tools, inspect the redacted production Site environment-key inventory without reading values, and state clearly whether all public/private GitHub repositories are available now or only supported by the PR source. Preserve the distinction between an all-repository read grant and exact-repository, read-only source tokens. See the 2026-12-03 progress entry and `docs/STATUS.md`.
