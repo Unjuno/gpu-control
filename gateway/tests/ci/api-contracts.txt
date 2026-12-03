@@ -68,6 +68,7 @@ gateway/tests/test_provider_identity.py
 gateway/tests/test_provider_observation_architecture.py
 gateway/tests/test_runpod_inventory.py
 gateway/tests/test_service.py
+gateway/tests/test_service_configuration.py
 gateway/tests/test_sites_delegation.py
 gateway/tests/test_artifact_permission_migration.py
 gateway/tests/test_migrations.py

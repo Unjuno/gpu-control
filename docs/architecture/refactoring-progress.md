@@ -1,3 +1,18 @@
+# 2026-12-03 — A436: give Gateway configuration validation a focused test owner
+
+Moved the seven hosted, environment and provider-credential Settings tests
+from `test_service.py` into `test_service_configuration.py`. Their assertions
+and fixtures are unchanged; the lifecycle service test module no longer imports
+`Settings`, and its unused `Decimal` import was removed. Added the focused
+module exactly once to `gateway/tests/ci/api-contracts.txt`; the Gateway CI
+workflow already runs this manifest, so no separate or duplicate workflow
+entry was added. No runtime code or public contract changed.
+
+Validation: the complete Gateway API-contract manifest passes (519 passed,
+1 skipped); focused service/configuration and manifest tests pass (45 passed).
+Independent review found no assertion or CI-scope issue. `git diff --check`
+passes.
+
 # 2026-12-03 — A435: give the shared filesystem-measurement contract a domain test owner
 
 Moved `test_artifact_capacity_consumers_share_filesystem_measurement_owner`
