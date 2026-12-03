@@ -106,6 +106,21 @@ jobs:
           gateway/tests/test_configuration_ownership.py
           gateway/tests/test_trusted_ed25519_keyring.py
           gateway/tests/test_ed25519_private_key.py
+          gateway/tests/test_artifact_permission_migration.py
+          gateway/tests/test_compose_deployment.py
+          gateway/tests/test_external_auth.py
+          gateway/tests/test_migrations.py
+          gateway/tests/test_modal_backend.py
+          gateway/tests/test_packaging_metadata.py
+          gateway/tests/test_paid_authorization_coordinator.py
+          gateway/tests/test_paid_authorization_store.py
+          gateway/tests/test_protocol_validation.py
+          gateway/tests/test_provider_account_scope.py
+          gateway/tests/test_recovery_supervisor.py
+          gateway/tests/test_runpod_inventory.py
+          gateway/tests/test_service.py
+          gateway/tests/test_settings.py
+          gateway/tests/test_sites_delegation.py
           gateway/tests/test_capacity_event_state.py
           gateway/tests/test_capacity_event_journal.py
           gateway/tests/test_capacity_event_delivery.py
@@ -168,3 +183,4 @@ jobs:
           gateway/tests/test_database_runtime_store_paths.py
           gateway/tests/test_database_runtime_readonly.py
           gateway/tests/test_postgresql_backup_integrity.py
+          gateway/tests/test_postgresql_oauth.py

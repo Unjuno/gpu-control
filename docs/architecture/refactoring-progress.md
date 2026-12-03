@@ -15,6 +15,19 @@ contract job. An independent read-only review found no issue; the workflow
 YAML parses and selects all three contracts. No live database, provider,
 credential, budget, admission, deployment, or experiment was used.
 
+# 2026-12-04 — A280: include remaining offline Gateway contracts in CI
+
+A source-to-workflow comparison found offline Gateway test modules that were
+not selected by any Gateway CI job. Added artifact-permission migration,
+deployment, external-auth, migration, packaging, paid-authorization,
+protocol-validation, provider-scope, recovery, RunPod-inventory, service,
+settings, Sites-delegation, and Modal backend contracts to the Gateway API
+contract job, and added the existing OAuth concurrency/rollback tests to the
+PostgreSQL job. Kept opt-in Docker and provider credential integrations out
+of the default jobs. The added offline modules pass locally; exact-head CI
+evidence will be recorded after push. No runtime code or public contract
+changed.
+
 # 2026-12-04 — A278: separate RunPod architecture test ownership
 
 `test_provider_architecture.py` combined 13 RunPod-specific architecture

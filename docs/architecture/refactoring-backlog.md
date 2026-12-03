@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A280 — Run remaining offline Gateway contracts in CI (implemented in this candidate):** after A279, compare all Gateway test modules against workflow selections and add the locally verified offline modules to the Gateway API contract job. Keep Docker, PostgreSQL-only, and provider-credential integration cases in their owning environments. See ADR 0157 and the progress log.
+
 - **A279 — Give Gateway backup contracts explicit test owners and CI coverage (implemented in this candidate):** isolate pure artifact archive validation tests, add backup generation tests to the Gateway contract job, and add the existing PostgreSQL artifact/backup-integrity test to the PostgreSQL job. Preserve test bodies and run the full relevant contracts in CI. See ADR 0156 and the progress log.
 
 - **A278 — Separate RunPod architecture guards from general provider contracts (implemented in this candidate):** split the mixed architecture test module by owner, preserving all 17 test names and bodies while making the 13 RunPod guards independently runnable. See ADR 0155 and the progress log.
