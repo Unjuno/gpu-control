@@ -2,12 +2,14 @@
 
 Centralized terminal `JobState` membership in lifecycle's immutable private
 set and exposed the `is_terminal_job_state` predicate; provider result
-finalization and result-manifest validation now consume that predicate. Added an AST guard for the single
-definition and its two consumers, ADR 0147, and updated the architecture
-backlog/map. Gateway run states remain separate.
+finalization and result-manifest validation now consume that predicate. Added
+an AST guard for the single definition and its two consumers, ADR 0147, and
+updated the architecture backlog/map. Gateway run states remain separate.
 
-Validation and exact-head CI results will be recorded after this code batch is
-committed and pushed.
+The full Python suite passed locally before the final predicate encapsulation;
+the focused lifecycle, result, finalization, and architecture suites passed
+after it (57 tests). `compileall` and `git diff --check` passed before the
+predicate-only follow-up. Exact-head CI for `ec7c2cd382c52b0602c76d6c7c495de51c99b653` passed: CI run `47161822004` (Python 3.11/3.12/3.13, Sites Worker/D1 contracts, trusted reference container), provider runtime/Gateway contracts `47161821746`, and Project bridge `47161822024`. No experiment, provider credential, budget, admission, or deployment operation occurred.
 
 # 2026-12-04 — A268: give Gateway terminal run states one owner
 
