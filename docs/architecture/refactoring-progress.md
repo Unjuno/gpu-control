@@ -8,12 +8,17 @@ PR #84 product-source measurement at `7ab3deac`: Python core 55/216, Gateway
 counts after A423 (`github_app_connection.js` 177 lines and
 `github_app_installation_store.js` 63 lines). This removes competing notions
 of the current architecture snapshot while preserving historical evidence in
-the progress log. No runtime code or deployment changed.
+the progress log. Preserved the separate stable product-code source reference
+from `docs/STATUS.md`, as required by the source-snapshot contract. No runtime
+code or deployment changed.
 
 Validation: the reusable-core and Gateway graph tests pass; the Sites Worker
 graph guard reports 109 runtime modules and is acyclic; hotspot counts were
 measured with `wc -l`; and `git diff --check` passes. Graph counts are source
-evidence only and do not establish the deployed Site state.
+evidence only and do not establish the deployed Site state. The first exact
+PR CI run caught the map's separate stable product-source reference being
+omitted; retained that marker alongside the candidate graph SHA and reran the
+source-map contract successfully.
 
 # 2026-12-03 — A424: refresh owner-scoped GitHub and training readiness
 

@@ -16,6 +16,8 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
+The stable product-code source `888c1ab4` is identified in project status; the
+graph snapshot below measures the separate PR #84 candidate.
 **Runtime graph snapshot:** measured on PR #84 product source
 `7ab3deac79a109303c4e7c56a76b5d6f68b6c95e` (2026-12-03). The reusable Python
 core has 55 modules/216 explicit import edges; Gateway has 77/229; and the
