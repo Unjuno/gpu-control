@@ -80,6 +80,10 @@ PR #82 A274 implementation head `6c5ad0cd0524387c7a54cba26bac9ec01f366fc9`
 passed CI run `47170632837`, provider runtime/Gateway contracts `47170632882`,
 and Project bridge tests `47170632806`.
 
+The documentation-only PR #82 head `73d44a00b2155310d8a49492ec5ac03ca23277d4`
+also passed CI run `47170935980`, provider runtime/Gateway contracts
+`47170935817`, and Project bridge tests `47170935830`.
+
 ## GitHub source access
 
 The deployed ChatGPT Site was checked read-only on 2026-12-03 and returned

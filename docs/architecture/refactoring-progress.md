@@ -10,7 +10,10 @@ Focused provider-architecture and RunPod v1/v2/adapter suites pass locally;
 the full Python suite passes with one skipped. Exact implementation head
 `6c5ad0cd0524387c7a54cba26bac9ec01f366fc9` passed CI run `47170632837`,
 provider runtime/Gateway contracts `47170632882`, and Project bridge tests
-`47170632806`. `compileall` and `git diff --check` pass. No provider,
+`47170632806`. Documentation-only head
+`73d44a00b2155310d8a49492ec5ac03ca23277d4` also passed CI run `47170935980`,
+provider runtime/Gateway contracts `47170935817`, and Project bridge tests
+`47170935830`. `compileall` and `git diff --check` pass. No provider,
 credential, budget, admission, deployment, or experiment operation occurred.
 
 # 2026-12-04 — A273: give RunPod catalog memory validation one owner
