@@ -16,48 +16,24 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-03):** at PR #81 product-code source `888c1ab4`,
-the reusable Python core graph contains 55 implementation modules
-and 216 explicit runtime import edges; the Gateway graph contains 77 modules
-and 229 edges; and the Sites Worker graph at PR #72 base `eac60eaa` contains
-110 modules and 409 edges. At PR #81 product-code source `888c1ab4`,
-the Colab-retirement Sites Worker has 105 reachable runtime modules and 387
-static import edges, and is acyclic
-under the Worker graph guard. Relative to the PR #72 base, it removes 14
-Colab-specific runtime modules and adds nine runtime modules for historical
-Colab reads, the training-state projection, retired-provider compatibility,
-local run-output readiness, ZeroGPU completion receipts, the shared MAP
-training identity contract, the GitHub source-read boundary, the generated
-namespace/name contract, and shared GitHub repository-access bounds, a net
-reduction of five modules. All counts above were remeasured from the named
-source snapshots. The PR #84 head `6753054b1ffe513473dd0a34a3c57e7a9f7882f5`
-contains 106 reachable Worker modules and 392 static import edges; relative to
-its preceding head `11446756f01972e6aad5a6bc2e740cd07d7472e5`, A390 adds one
-GitHub repository identity module and five imports. At exact candidate head
-`5ff396fcd420edf04a06bff6122eef9ddf58262d`, A392 keeps the same 106 modules
-and has 393 static imports: lower-level GitHub capability re-exports are
-replaced with three direct caller imports. At exact candidate head
-`b811d17ee756b0ac3493c70c948ab04391c40062`, A394 keeps 106 modules and 392
-imports after removing three internal forwarding exports and importing their
-actual owners directly. At exact source head `5076888f`, A397 keeps 106
-reachable Worker modules and 392 static imports while removing the Modal GPU
-evidence helper's forwarding exports through experiment and MCP dispatch; the
-composition root now binds the policy-owned function directly. Its measured
-hotspots are `index.js` (161 lines), `mcp_tool_dispatch.js` (29), and
-`experiment_tool_dispatch.js` (90). The Gateway separates strict experiment
-input contracts and response construction from its
-owner-scoped experiment API read model (ADR 0110), dedicated MCP HTTP
-transport (ADR 0118), readiness policy (ADR 0117), provider-observation
-persistence (ADR 0111), paid-authorization envelope persistence (ADR 0114),
-provider-account lease persistence (ADR 0115), whose worker-facing lifecycle
-is composed only through `RunPodAccountLeaseCoordinator` (ADR 0215), and
-workload manifest/registry loading in `workload_config.py` (ADR 0116).
-At exact PR #84 source head `0e103835`, all three runtime graphs were
-remeasured: reusable Python core 55 modules/216 edges, Gateway 77/229, and
-Sites Worker 109/413; all are acyclic. The core and Gateway graphs are
-unchanged from `f9975b76`; the latest changes only reorganize tests and
-documentation. A408 added two focused GitHub configuration/store owners and
-eleven Worker import edges relative to A407. Current named hotspot counts are
+**Runtime graph snapshot:** measured on PR #84 product source
+`7ab3deac79a109303c4e7c56a76b5d6f68b6c95e` (2026-12-03). The reusable Python
+core has 55 modules/216 explicit import edges; Gateway has 77/229; and the
+Sites Worker has 109 reachable runtime modules/413 static import edges. All
+three graphs are acyclic under their repository-owned guards. The latest
+source change altered responsibilities inside existing Worker modules, not
+the graph inventory. Historical graph deltas belong in
+[`refactoring-progress.md`](refactoring-progress.md); this map records only
+the current measured snapshot.
+
+The Gateway separates strict experiment input contracts and response
+construction from its owner-scoped experiment API read model (ADR 0110),
+dedicated MCP HTTP transport (ADR 0118), readiness policy (ADR 0117),
+provider-observation persistence (ADR 0111), paid-authorization envelope
+persistence (ADR 0114), provider-account lease persistence (ADR 0115), whose
+worker-facing lifecycle is composed only through
+`RunPodAccountLeaseCoordinator` (ADR 0215), and workload manifest/registry
+loading in `workload_config.py` (ADR 0116). Current named hotspot counts are
 below.
 Request-body parsing has one
 `RequestBodyReader` owner (ADR 0119), and browser authentication and local
@@ -416,16 +392,16 @@ These are investigation targets, not automatic deletion instructions.
    such as Kaggle/HF backends that delegate to `modal/provider_runtime`; tests
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
-5. **Sites size and cohesion hotspots (line counts measured at PR #84 head
-   `0e103835`, 2026-12-03):** Sites `worker/index.js` (161) is the HTTP
+5. **Sites size and cohesion hotspots (line counts measured at PR #84 source
+   `7ab3deac`, 2026-12-03):** Sites `worker/index.js` (161) is the HTTP
    composition root; `mcp_tool_dispatch.js` (29) routes tools, and the extracted
    `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
    Contract-heavy Worker modules include `mcp_tool_contract.js` (255),
    `delegated_experiment_lifecycle.js` (265), and `runpod_lifecycle.js` (374).
    GitHub App lifecycle orchestration is concentrated in
-   `github_app_connection.js` (180), `github_app_repository_access.js` (140),
+   `github_app_connection.js` (177), `github_app_repository_access.js` (140),
    `github_app_configuration.js` (35), and
-   `github_app_installation_store.js` (26) own connection, source authorization,
+   `github_app_installation_store.js` (63) own connection, source authorization,
    readiness composition, and installation reads as separate contracts. The
    connection lifecycle is separate from linked-user source authorization;
    continue evaluating their interfaces without moving token policy into MCP
@@ -442,7 +418,7 @@ These are investigation targets, not automatic deletion instructions.
    connections (85), capabilities/public status (230), and registration (39).
    These sizes are navigation evidence, not extraction thresholds.
 
-   **Python line counts measured at PR #84 head `0e103835`,
+   **Python line counts measured at PR #84 source `7ab3deac`,
    2026-12-03:** substantial modules include Gateway `service.py` (546),
    `provider_account_lease_store.py` (681), `experiment_api.py` (393),
    `config.py` (422), `worker.py` (285), and `store.py` (233); artifact

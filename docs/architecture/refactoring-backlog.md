@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A425 — Keep the architecture map to one current structural snapshot (complete, documentation):** replace the duplicated stale PR/source graph chronology with the exact measured PR #84 candidate, retain historical deltas only in the append-only progress log, and refresh the affected GitHub App module sizes after A423. Re-run the Python and Sites Worker graph guards and preserve the source-versus-live boundary. See the 2026-12-03 progress entry.
+
 - **A424 — Refresh owner-scoped GitHub and training readiness evidence (complete, evidence):** read the deployed connection status, repository list, and training list without provider status synchronization. Record the live `GITHUB_APP_NOT_CONFIGURED` blocker, empty repository list, three registrations (one `can_prepare=true`), and four existing Modal runs still projected as `dispatching / cleanup_state=unknown`. Keep A326 open; do not infer provider cleanup or trigger a potentially billed status call. See the 2026-12-03 progress entry and `docs/STATUS.md`.
 
 - **A423 — Enforce GitHub installation capacity when OAuth completes (complete, source):** the setup-time count was only a preflight; overlapping callbacks could exceed the 20-installation bound and make all owner installation reads fail closed. Put the capacity predicate in the atomic one-use completion claim, allow idempotent reconnects for an already-owned installation, and return the existing limit error when a new installation cannot fit. A regression reproduces 19 existing installs plus two pending callbacks. See ADR 0239 and the 2026-12-03 progress entry.

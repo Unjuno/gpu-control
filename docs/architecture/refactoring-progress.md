@@ -1,3 +1,20 @@
+# 2026-12-03 — A425: keep the architecture map to one current snapshot
+
+The architecture map repeated several historical PR #81 and PR #84 graph
+snapshots in its current-state paragraph, despite directing readers to this
+append-only log for historical deltas. Replaced that chronology with the exact
+PR #84 product-source measurement at `7ab3deac`: Python core 55/216, Gateway
+77/229, and Sites Worker 109/413, all acyclic. Updated GitHub App hotspot
+counts after A423 (`github_app_connection.js` 177 lines and
+`github_app_installation_store.js` 63 lines). This removes competing notions
+of the current architecture snapshot while preserving historical evidence in
+the progress log. No runtime code or deployment changed.
+
+Validation: the reusable-core and Gateway graph tests pass; the Sites Worker
+graph guard reports 109 runtime modules and is acyclic; hotspot counts were
+measured with `wc -l`; and `git diff --check` passes. Graph counts are source
+evidence only and do not establish the deployed Site state.
+
 # 2026-12-03 — A424: refresh owner-scoped GitHub and training readiness
 
 At 2026-12-03 01:33 UTC, the authenticated production Sites MCP returned
