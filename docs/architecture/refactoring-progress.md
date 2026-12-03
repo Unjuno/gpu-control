@@ -9956,3 +9956,21 @@ deployment, or experiment was used.
 Source commit `fa88cba0974b28b3579909043ddf3760478fba3b` passed CI
 `47214722775`, Project bridge `47214722864`, and GPU Control provider/Gateway
 contracts `47214723110`.
+
+# 2026-12-04 — A304: isolate Modal adapter shared-contract conformance tests
+
+Moved the cross-runtime byte vectors, prepare/plan cases, artifact reference,
+lifecycle observation, and result-envelope checks from the large provider
+adapter behavior suite into `test_provider_adapter_contracts.py`. Moved its
+shared fake backend into `_provider_adapter_test_support.py`; runtime
+lifecycle/provider behavior remains in `test_provider_adapter_core.py`. Added
+the focused suite to Gateway CI. No production behavior changed.
+
+Validation: both focused modules pass (23 tests); full CI-matched provider
+contract invocation passes. The full Python suite exposed and then drove an
+update to the measured Modal graph in `repository-map.md` (48 modules / 80
+edges); full-suite rerun, all 19 Project Checks runner tests, and focused rerun
+pass. Independent review confirmed all eight moved test bodies are unchanged,
+the CI entry and graph count are correct, and found no issues; normalized the
+new test file's top-level spacing. Exact-head CI remains pending. No provider,
+credential, budget, admission, deployment, or experiment was used.

@@ -14,7 +14,7 @@ behavior from them.
 `3b569a56459a4cf1c9cebc278968b2e1d88cadc1`, the reusable Python core graph
 contains 54 implementation modules and 212 explicit runtime import edges; the
 Gateway graph contains 56 modules and 169 edges; the Modal adapter plus Sites-
-owned provider-runtime graph contains 47 modules and 80 edges; and the Sites
+owned provider-runtime graph contains 48 modules and 80 edges; and the Sites
 Worker graph contains 111 modules and 414 edges. All four graphs are acyclic
 under their respective static guards, and all 111 Worker modules are reachable
 from `worker/index.js`. The Modal graph includes Modal-root and

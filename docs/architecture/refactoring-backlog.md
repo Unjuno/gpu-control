@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A304 — Split provider-adapter cross-runtime contracts from lifecycle tests (implemented in this candidate):** move the shared byte/schema/artifact/lifecycle conformance cases out of the 599-line Modal provider-adapter core suite, give them a focused file and shared fake owner, and add the file to Gateway CI. See ADR 0180 and the progress log.
+
 - **A303 — Separate RunPod pricing ownership guards from provider-shape guards (implemented in this candidate):** move the five AST checks for catalog offers, pricing evidence, canonical fingerprints, and inventory TTL into a focused pricing architecture test module. Preserve assertions and allow standalone pricing contract runs. See ADR 0179 and the progress log.
 
 - **A302 — Share the Python environment-read inventory scanner (implemented in this candidate):** configuration ownership and CI workflow security tests separately parsed `os.environ`, `os.getenv`, imported aliases, and `validate_event`'s environment mapping. Use the existing architecture scanner module as the single test-only implementation and retain behavior fixtures for aliases and dynamic keys, including unpacked keyword calls. See ADR 0178 and the progress log.
