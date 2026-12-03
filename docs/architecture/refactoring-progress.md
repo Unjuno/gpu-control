@@ -9884,7 +9884,8 @@ library. Deleted the five pass-through modules and their identity-only test.
 Kept `gpu_gateway._provider_runtime` and the existing packaging contract. Added
 `test_provider_runtime_namespace.py` to prevent retired aliases or imports
 through them from returning accidentally. Updated the current README, map,
-backlog, and decision record; ADR 0176 supersedes ADR 0175.
+backlog, and decision record; ADR 0176 supersedes ADR 0175. Source commit:
+`3b569a56459a4cf1c9cebc278968b2e1d88cadc1`.
 
 Validation: 8 focused Gateway modules pass (provider runtime, Kaggle, Hugging
 Face, registry, workload, namespace guard, and test-module CI ownership); ADR

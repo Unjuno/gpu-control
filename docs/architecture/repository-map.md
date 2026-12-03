@@ -10,8 +10,8 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-04):** measured at the A300 source candidate,
-the reusable Python core graph
+**Runtime graph snapshot (2026-12-04):** measured at A300 source
+`3b569a56459a4cf1c9cebc278968b2e1d88cadc1`, the reusable Python core graph
 contains 54 implementation modules and 212 explicit runtime import edges; the
 Gateway graph contains 56 modules and 169 edges; the Modal adapter plus Sites-
 owned provider-runtime graph contains 47 modules and 80 edges; and the Sites
