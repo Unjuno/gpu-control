@@ -9,8 +9,10 @@ current 59 documented settings and remains part of `npm test`; no extra
 inventory format or runtime abstraction was introduced. The targeted Worker
 architecture check passes and reports 109 reachable, acyclic runtime modules.
 No secrets, provider state, admission, deployment, or experiment was accessed
-or changed. ADR 0164 records the boundary. Exact-head CI and PR state are
-pending.
+or changed. ADR 0164 records the boundary. Implementation commit
+`3b1632a966be0f952c735ce8a39d71b83cfa1d2d` passed exact-head CI
+`47189907082`, provider/Gateway contracts `47189907023`, and Project bridge
+tests `47189906993`.
 
 # 2026-12-04 — A286: measure the Modal provider-runtime graph
 
