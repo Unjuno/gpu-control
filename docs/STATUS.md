@@ -22,7 +22,7 @@ are not one combined candidate:
 | --- | --- | --- | --- |
 | [#72](https://github.com/Unjuno/gpu-control/pull/72) | `eac60eaa6bfbf0088a5a9392ece840a17afa8810` | stack-07 (`6eb9cb69`) | Open; provider lifecycle and cleanup reconciliation |
 | [#81](https://github.com/Unjuno/gpu-control/pull/81) | `551684712d070b98588108aded47c9c75f083cca` | #72 (`eac60eaa`) | Draft; retire Colab execution and reconcile four-provider lifecycle |
-| [#82](https://github.com/Unjuno/gpu-control/pull/82) | `44b1925aeb54ad2d3a6b95d082b06dd8aa0ba49e` | stack-07 (`6eb9cb69`) | Draft; architecture and ownership refactoring, parallel to #72/#81; A270 exact-head checks pass; independent security scan unavailable |
+| [#82](https://github.com/Unjuno/gpu-control/pull/82) | `b07c963e79eed833d724e525c5d9a8e86b0cc250` | stack-07 (`6eb9cb69`) | Draft; architecture and ownership refactoring, parallel to #72/#81; A270 checks pass; independent security scan unavailable |
 | [#83](https://github.com/Unjuno/gpu-control/pull/83) | `a7bc548cb4347cc1459ca211895519b9144b8fad` | #81 (`55168471`) | Draft; harden MCP authentication principal selection |
 | [#84](https://github.com/Unjuno/gpu-control/pull/84) | `566ad87ee3681c86ba34a46e8128fa6e8b799aa8` | #81 (`55168471`) | Draft; All repositories GitHub App installations, parallel stack on #81 |
 
@@ -55,6 +55,10 @@ provider runtime/Gateway contracts `47165010606`, and Project bridge tests
 `47165010869`. Security setup validation accepted the exact diff, but the scan
 launcher returned the worktree-resolution error; no independent findings
 report exists.
+
+PR #82 head `b07c963e79eed833d724e525c5d9a8e86b0cc250` passes CI run
+`47165302597`, provider runtime/Gateway contracts `47165302886`, and Project
+bridge tests `47165302711`.
 
 ## GitHub source access
 
