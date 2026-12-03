@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A302 — Share the Python environment-read inventory scanner (implemented in this candidate):** configuration ownership and CI workflow security tests separately parsed `os.environ`, `os.getenv`, imported aliases, and `validate_event`'s environment mapping. Use the existing architecture scanner module as the single test-only implementation and retain behavior fixtures for aliases and dynamic keys. See ADR 0178 and the progress log.
+
 - **A301 — Inventory Project Checks host context separately from declared workflow settings (implemented in this candidate):** `project_control/runner.py` reads GitHub-injected event/run identity and host-path variables that are not YAML `env` declarations. Record their validation/consumer owner and compare the documented names with the runner's AST reads, while retaining the separate scoped-token inventory. See ADR 0177 and the progress log.
 
 - **A300 — Remove uncalled Gateway provider import aliases (implemented in this candidate):** after A299 migrated all repository callers, delete the five top-level Gateway alias modules and their self-referential compatibility test. Preserve the canonical provider-runtime loader and contract tests; no external published import contract or in-repository caller was found. See ADR 0176 and the progress log.

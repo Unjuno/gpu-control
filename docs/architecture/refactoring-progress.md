@@ -9910,3 +9910,20 @@ Source commit `4981f1c8caba4912f66629bead5956a22c28d1d8` passed the three
 exact-head PR checks: CI `47211722285`, Project bridge `47211721845`, and GPU
 Control provider/Gateway contracts `47211721790`. The PR remains an open
 Draft; no merge or deployment was performed.
+
+# 2026-12-04 — A302: share Python environment-read inventory analysis
+
+Moved literal environment-key discovery into the existing test-only
+`_architecture_support.py` scanner. The core ownership test and Project Checks
+workflow inventory now consume the same implementation for `os.environ`,
+`os.getenv`, imported aliases, assignment aliases, and an explicitly selected
+environment-mapping parameter. Added fixtures for dynamic-key fail-closed
+reporting and mapping aliases; no application runtime code changed. See ADR
+0178.
+
+Validation: 14 focused ownership/workflow/ADR tests pass; the full Python
+`pytest` suite passes, all 19 Project Checks runner unit tests pass, and
+`git diff --check` passes. Independent review found a missing keyword-argument
+read form; added detection and fixtures for `key=` access and the re-reviewed
+diff has no remaining actionable findings within the documented scanner scope.
+No provider, credential, budget, admission, deployment, or experiment was used.

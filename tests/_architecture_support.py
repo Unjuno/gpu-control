@@ -52,6 +52,127 @@ def _imported_modules(path: Path) -> set[str]:
             modules.add(node.module)
     return modules
 
+
+def _environment_reads(tree: ast.AST, *, mapping_function: str | None = None) -> set[str]:
+    """Return literal environment keys read through Python's common APIs.
+
+    This is a source inventory aid, not a Python data-flow or security proof.
+    Nonliteral keys are returned as line-tagged entries so the inventory guard
+    fails closed until a reviewer updates the owner table deliberately.
+    """
+    os_names = {"os"}
+    environ_names = {"environ"}
+    getenv_names = {"getenv"}
+    mapping_names: set[str] = set()
+
+    def names(target: ast.AST) -> set[str]:
+        if isinstance(target, ast.Name):
+            return {target.id}
+        if isinstance(target, (ast.Tuple, ast.List)):
+            return set().union(*(names(item) for item in target.elts))
+        return set()
+
+    def os_attribute(node: ast.AST, attribute: str) -> bool:
+        return (isinstance(node, ast.Attribute) and node.attr == attribute
+                and isinstance(node.value, ast.Name) and node.value.id in os_names)
+
+    nodes = list(ast.walk(tree))
+    for node in nodes:
+        if isinstance(node, ast.Import):
+            os_names.update(alias.asname or alias.name for alias in node.names
+                             if alias.name == "os")
+        elif isinstance(node, ast.ImportFrom) and node.module == "os":
+            for alias in node.names:
+                if alias.name == "environ":
+                    environ_names.add(alias.asname or alias.name)
+                elif alias.name == "getenv":
+                    getenv_names.add(alias.asname or alias.name)
+        elif (mapping_function and isinstance(node, ast.FunctionDef)
+              and node.name == mapping_function and len(node.args.args) > 1):
+            mapping_names.add(node.args.args[1].arg)
+
+    # Track simple local aliases, such as `env = os.environ`, without attempting
+    # to infer mutations, control flow, or arbitrary expressions.
+    for _ in range(len(nodes) + 1):
+        changed = False
+        for node in nodes:
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == "os":
+                        name = alias.asname or alias.name
+                        if name not in os_names:
+                            os_names.add(name)
+                            changed = True
+                continue
+            if isinstance(node, ast.Assign):
+                targets = set().union(*(names(target) for target in node.targets))
+                value = node.value
+            elif isinstance(node, ast.AnnAssign) and node.value is not None:
+                targets, value = names(node.target), node.value
+            else:
+                continue
+            if os_attribute(value, "environ") or (
+                isinstance(value, ast.Name) and value.id in environ_names
+            ):
+                aliases = environ_names
+            elif os_attribute(value, "getenv") or (
+                isinstance(value, ast.Name) and value.id in getenv_names
+            ):
+                aliases = getenv_names
+            elif isinstance(value, ast.Name) and value.id in mapping_names:
+                aliases = mapping_names
+            else:
+                continue
+            new_names = targets - aliases
+            aliases.update(new_names)
+            changed |= bool(new_names)
+        if not changed:
+            break
+
+    reads: set[str] = set()
+    for node in nodes:
+        key: ast.AST | None = None
+        if isinstance(node, ast.Subscript):
+            if os_attribute(node.value, "environ") or (
+                isinstance(node.value, ast.Name) and node.value.id in environ_names | mapping_names
+            ):
+                key = node.slice
+        elif isinstance(node, ast.Call) and node.args:
+            function = node.func
+            environment_get = (
+                isinstance(function, ast.Attribute) and function.attr == "get" and (
+                    os_attribute(function.value, "environ") or
+                    (isinstance(function.value, ast.Name) and
+                     function.value.id in environ_names | mapping_names)
+                )
+            )
+            getenv = os_attribute(function, "getenv") or (
+                isinstance(function, ast.Name) and function.id in getenv_names
+            )
+            if environment_get or getenv:
+                key = node.args[0]
+        elif isinstance(node, ast.Call):
+            function = node.func
+            environment_get = (
+                isinstance(function, ast.Attribute) and function.attr == "get" and (
+                    os_attribute(function.value, "environ") or
+                    (isinstance(function.value, ast.Name) and
+                     function.value.id in environ_names | mapping_names)
+                )
+            )
+            getenv = os_attribute(function, "getenv") or (
+                isinstance(function, ast.Name) and function.id in getenv_names
+            )
+            if environment_get or getenv:
+                key = next((keyword.value for keyword in node.keywords
+                            if keyword.arg == "key"), None)
+        if key is not None:
+            if isinstance(key, ast.Constant) and isinstance(key.value, str):
+                reads.add(key.value)
+            else:
+                reads.add(f"<dynamic-env-key:{key.lineno}>")
+    return reads
+
 def _control_plane_imports(path: Path) -> set[str]:
     """Return control-plane roots used by import statements or literal loaders."""
     def imported_name_argument(call: ast.Call) -> ast.AST | None:
