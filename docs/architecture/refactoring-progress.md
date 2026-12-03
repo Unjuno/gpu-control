@@ -1,3 +1,17 @@
+# 2026-12-03 — A442: refresh the exact PR #84 architecture graph
+
+Measured the runtime graph at candidate head
+`d8ce4cf2815fcb40fb3e54ce33ee3ad10274e979`. The reusable Python core has 55
+modules/216 explicit import edges, Gateway 77/229, and the Sites Worker 109
+reachable runtime modules/412 static import edges. All three are acyclic under
+their repository-owned graph guards. Counts match the prior map snapshot;
+A440 changed state vocabulary ownership but added no module dependency, and
+A441 was documentation-only. Updated the map and A442 task evidence. This is a
+source measurement, not evidence of deployed runtime state.
+
+Validation: exact-source AST graph measurement, Worker graph discovery/acyclic
+and reachability guard, and `git diff --check`.
+
 # 2026-12-03 — A441: refresh source and hosted GitHub readiness
 
 At 03:36 UTC, re-read the owner-scoped production Sites GitHub connection,

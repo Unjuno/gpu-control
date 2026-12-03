@@ -19,12 +19,14 @@ behavior from them.
 The stable product-code source `888c1ab4` is identified in project status; the
 graph snapshot below measures the separate PR #84 candidate.
 **Runtime graph snapshot:** measured on PR #84 product source
-`8c22cda86527f6c60947994cd3c1de8d109aa282` (2026-12-03). The reusable Python
+`d8ce4cf2815fcb40fb3e54ce33ee3ad10274e979` (2026-12-03). The reusable Python
 core has 55 modules/216 explicit import edges; Gateway has 77/229; and the
 Sites Worker has 109 reachable runtime modules/412 static import edges. All
 three graphs are acyclic under their repository-owned guards. A429 removes one
 unnecessary Worker dependency edge by having training capability import shared
 GitHub configuration directly instead of depending on connection lifecycle.
+The A440 state-contract and A441 status-document changes do not alter graph
+size or dependency direction.
 Historical graph deltas belong in
 [`refactoring-progress.md`](refactoring-progress.md); this map records only
 the current measured snapshot.
