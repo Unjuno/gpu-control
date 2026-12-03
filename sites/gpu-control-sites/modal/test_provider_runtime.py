@@ -13,6 +13,7 @@ from provider_runtime.provider_lifecycle_contract import (
     PUBLIC_CLEANUP_STATES,
 )
 from provider_runtime.huggingface_artifacts import HuggingFaceArtifactStore
+from provider_runtime.artifact_parameters import is_provider_artifact_parameters
 from provider_runtime.git_commit import is_git_commit_sha
 from provider_runtime.orbitune_workload import (
     ORBITUNE_REPOSITORY, ORBITUNE_SOURCE_SHA, _pin_source_identity,
@@ -164,6 +165,26 @@ def test_provider_settings_redacts_and_separates_secrets() -> None:
     assert "hf-secret" not in rendered
     with pytest.raises(ValueError, match="must be distinct"):
         settings.validate()
+
+
+def test_shared_huggingface_artifact_parameter_contract_is_exact_and_allowlisted() -> None:
+    parameters = {
+        "artifact_repo_id": "Unjuno/private-artifacts",
+        "artifact_revision": "a" * 40,
+        "artifact_path": f"runs/{'b' * 32}/orbitune-output.zip",
+        "artifact_sha256": "c" * 64,
+    }
+    allowed = ("Unjuno/private-artifacts",)
+    assert is_provider_artifact_parameters(parameters, allowed_repositories=allowed)
+    assert not is_provider_artifact_parameters(parameters, allowed_repositories=())
+    assert not is_provider_artifact_parameters(
+        {**parameters, "extra": "field"}, allowed_repositories=allowed)
+    assert not is_provider_artifact_parameters(
+        {**parameters, "artifact_revision": "A" * 40}, allowed_repositories=allowed)
+    assert not is_provider_artifact_parameters(
+        {**parameters, "artifact_path": parameters["artifact_path"] + "\n"},
+        allowed_repositories=allowed)
+    assert not is_provider_artifact_parameters(None, allowed_repositories=allowed)
 
 
 @pytest.mark.parametrize("change", [

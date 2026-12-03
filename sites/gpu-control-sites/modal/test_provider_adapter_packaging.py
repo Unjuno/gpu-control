@@ -14,6 +14,7 @@ from test_configuration_ownership import SETTING_OWNERS
 ADAPTER = Path(__file__).with_name("provider_adapter.py")
 PROVIDER_RUNTIME_MODULES = {
     "artifact_contract.py",
+    "artifact_parameters.py",
     "contracts.py",
     "huggingface_artifacts.py",
     "huggingface_space_backend.py",
@@ -221,6 +222,40 @@ def test_kaggle_quota_parser_has_one_provider_contract_owner() -> None:
     }
     assert imports.get("gpu_gateway._provider_runtime.kaggle_quota") == {"remaining_gpu_seconds"}
     assert "gpu_gateway._provider_runtime.kaggle_backend" not in imports
+
+
+def test_huggingface_artifact_parameters_have_one_runtime_validator() -> None:
+    runtime = ADAPTER.with_name("provider_runtime")
+    callers = (ADAPTER.with_name("provider_adapter_core.py"),
+               runtime / "huggingface_space_backend.py")
+    pattern_constants = {
+        "PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN",
+        "PROVIDER_ARTIFACT_REVISION_PATTERN",
+        "PROVIDER_ARTIFACT_PATH_PATTERN",
+        "PROVIDER_ARTIFACT_SHA256_PATTERN",
+    }
+    for path in callers:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        calls = {
+            node.func.id for node in ast.walk(tree)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        }
+        assert "is_provider_artifact_parameters" in calls
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module and node.module.endswith("artifact_contract"):
+                assert not pattern_constants.intersection(alias.name for alias in node.names)
+            if isinstance(node, (ast.Assign, ast.AnnAssign)):
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                names = {target.id for target in targets if isinstance(target, ast.Name)}
+                assert not names.intersection({
+                    "_ARTIFACT_REPO_ID", "_ARTIFACT_REPO_ID_RE", "_ARTIFACT_REVISION",
+                    "_ARTIFACT_REVISION_RE", "_ARTIFACT_PATH", "_ARTIFACT_PATH_RE",
+                    "_ARTIFACT_SHA256", "_ARTIFACT_SHA256_RE",
+                })
+    helper_tree = ast.parse((runtime / "artifact_parameters.py").read_text(encoding="utf-8"))
+    helper_names = {node.name for node in ast.walk(helper_tree)
+                    if isinstance(node, ast.FunctionDef)}
+    assert "is_provider_artifact_parameters" in helper_names
 
 
 def test_static_adapter_http_errors_match_the_shared_code_status_contract() -> None:

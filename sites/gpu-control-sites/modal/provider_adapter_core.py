@@ -15,10 +15,9 @@ from typing import Any, Mapping
 from workload_registry import WORKLOADS, KAGGLE_WORKLOAD, HF_WORKLOAD, MODAL_GPU_WORKLOAD
 from provider_catalog import PROVIDERS, PROVIDER_ROUTES
 from provider_runtime.artifact_contract import (
-    PROVIDER_ARTIFACT_ID, PROVIDER_ARTIFACT_PARAMETER_FIELDS,
-    PROVIDER_ARTIFACT_PATH_PATTERN, PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN,
-    PROVIDER_ARTIFACT_REVISION_PATTERN, PROVIDER_ARTIFACT_SHA256_PATTERN,
+    PROVIDER_ARTIFACT_ID,
 )
+from provider_runtime.artifact_parameters import is_provider_artifact_parameters
 from canonical_json import canonical_json_bytes
 from mcp_result_contract import MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES
 from provider_runtime.provider_lifecycle_contract import PUBLIC_CLEANUP_STATES, PROVIDER_OBSERVATION_STATES
@@ -47,10 +46,6 @@ _RUN_ID = re.compile(r"^[0-9a-f]{32}$")
 _FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
 _IDEMPOTENCY = re.compile(r"^[A-Za-z0-9_.:-]{8,128}$")
 _ZERO_COST = re.compile(r"^0(?:\.0{1,6})?$")
-_ARTIFACT_PATH = re.compile(PROVIDER_ARTIFACT_PATH_PATTERN)
-_ARTIFACT_REPO_ID = re.compile(PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN)
-_ARTIFACT_REVISION = re.compile(PROVIDER_ARTIFACT_REVISION_PATTERN)
-_ARTIFACT_SHA256 = re.compile(PROVIDER_ARTIFACT_SHA256_PATTERN)
 HF_ARTIFACT_REPOSITORY = WORKLOADS["huggingface_evaluation"]["artifact_repository"]
 
 
@@ -144,12 +139,8 @@ def _validate_prepare(arguments: object) -> dict[str, Any]:
                 "provider_evidence" in arguments or
                 not _is_zero_cost(arguments["max_cost_usd"]) or
                 not 1 <= arguments["runtime_seconds"] <= WORKLOADS["huggingface_evaluation"]["runtime_seconds"] or
-                set(parameters) != set(PROVIDER_ARTIFACT_PARAMETER_FIELDS) or
-                not isinstance(parameters["artifact_repo_id"], str) or _ARTIFACT_REPO_ID.fullmatch(parameters["artifact_repo_id"]) is None or
-                parameters["artifact_repo_id"] != HF_ARTIFACT_REPOSITORY or
-                not isinstance(parameters["artifact_revision"], str) or _ARTIFACT_REVISION.fullmatch(parameters["artifact_revision"]) is None or
-                not isinstance(parameters["artifact_path"], str) or _ARTIFACT_PATH.fullmatch(parameters["artifact_path"]) is None or
-                not isinstance(parameters["artifact_sha256"], str) or _ARTIFACT_SHA256.fullmatch(parameters["artifact_sha256"]) is None):
+                not is_provider_artifact_parameters(
+                    parameters, allowed_repositories=(HF_ARTIFACT_REPOSITORY,))):
             raise AdapterError("invalid_arguments")
     elif workload == MODAL_GPU_WORKLOAD:
         evidence = arguments.get("provider_evidence")
