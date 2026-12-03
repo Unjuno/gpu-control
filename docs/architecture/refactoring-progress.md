@@ -1,3 +1,14 @@
+# 2026-12-03 — A418: reconfirm the Modal list projection without provider calls
+
+At 2026-12-03 00:21 UTC, read-only owner-scoped `training_list` still returns
+the four existing MAP-44M Modal attempts as `dispatching` with
+`cleanup_state=unknown`. This confirms the list projection remains unresolved;
+it does not establish the provider-side run or resource state. Did not call
+`training_status`, cancel, submit, reconcile, or inspect provider resources,
+because individual status synchronization can invoke a separately billed
+Modal control function. Updated the current status and A326 evidence. No run,
+resource, credential, budget, admission, migration, or deployment changed.
+
 # 2026-12-03 — A417: refresh exact-head checks and live GitHub readiness
 
 At 2026-12-03 00:17 UTC, the owner-scoped Sites MCP still returns
