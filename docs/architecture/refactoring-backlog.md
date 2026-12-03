@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A278 — Separate RunPod architecture guards from general provider contracts (implemented in this candidate):** split the mixed architecture test module by owner, preserving all 17 test names and bodies while making the 13 RunPod guards independently runnable. See ADR 0155 and the progress log.
+
 - **A277 — Refresh measured architecture graph after ownership batches (completed in this candidate):** the repository map still reported A268 counts after later RunPod contract-owner changes. Recompute the Python core, Gateway, and Sites Worker module/edge counts and record acyclicity and Worker reachability against one exact source head. See the progress log.
 
 - **A276 — Give RunPod GPU-count validation one owner (implemented in this candidate):** REST v1 Pod normalization and the REST v2 GPU catalog client independently enforced the same bool-excluding positive-integer rule. Route both through `runpod_contracts.require_positive_gpu_count`, preserve each boundary's error message, and guard the ownership contract. See ADR 0154 and the progress log.

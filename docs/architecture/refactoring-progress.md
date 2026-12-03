@@ -1,3 +1,14 @@
+# 2026-12-04 — A278: separate RunPod architecture test ownership
+
+`test_provider_architecture.py` combined 13 RunPod-specific architecture
+guards with four general provider/lifecycle/result contracts. Moved the
+RunPod-only tests to `test_runpod_architecture.py` and retained generic
+contracts in the original module. An AST comparison confirms all 17 function
+bodies and names are unchanged. The focused modules pass (17 tests) and the
+full Python suite passes (784 passed, 1 skipped, 5 subtests passed). This is a
+test-organization change; runtime source and public contracts are unchanged.
+Exact-head CI evidence will be recorded after push.
+
 # 2026-12-04 — A277: refresh measured architecture graph
 
 The repository map's latest graph counts were pinned to A268 despite later
