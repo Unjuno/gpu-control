@@ -12740,3 +12740,16 @@ review was targeted, not a full audit of the 125-file PR. The official GitHub
 REST reference describes `GET /user/installations` as listing app
 installations the OAuth user can access; no production GitHub request was
 made.
+
+### 2026-12-03 — A453: refresh runtime dependency measurements
+
+Measured PR #84 source `ea2e0a73e24b0af70f0ec6684e52d6f81ce61744` using the
+repository-owned AST and Worker graph builders. The reusable Python core is
+55 modules/216 edges, Gateway is 77/229, and the Sites Worker is 109 reachable
+modules/415 static edges; all three are acyclic. Compared with A442's 109/412
+snapshot, two edges came from A444's shared GitHub App permission owner, and
+one came from local RunPod cancellation calling the canonical reservation-
+release policy in the same lifecycle path. Compared with the immediately
+preceding `fc4f8db5` map snapshot (109/414), only the latter edge is new.
+Updated the current architecture map; historical snapshots remain in this
+progress ledger.
