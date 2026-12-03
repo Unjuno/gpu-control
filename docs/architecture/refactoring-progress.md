@@ -1,3 +1,17 @@
+# 2026-12-03 — A417: refresh exact-head checks and live GitHub readiness
+
+At 2026-12-03 00:17 UTC, the owner-scoped Sites MCP still returns
+`GITHUB_APP_NOT_CONFIGURED`, `configured=false`, and `connected=false`. PR #84
+remains open and Draft with no submitted reviews. Its exact current head has
+all nine GitHub Actions checks successful. The status-document contract test
+passes locally after removing a stale full commit hash from the PR summary
+line; that documentation-only correction was pushed and the PR body now
+describes the current CI and release boundary. Updated `docs/STATUS.md` to
+separate source support from the unavailable live App configuration. No source
+code, App setting, private-repository grant, secret, migration, deployment, or
+compute state changed. The outstanding blocker remains the missing Site-side
+GitHub App configuration and release, not a repository visibility setting.
+
 # 2026-12-03 — A416: refresh all-repository GitHub readiness evidence
 
 At 2026-12-03 00:06 UTC, the authenticated owner's read-only
