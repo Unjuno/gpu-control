@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A441 — Refresh the release snapshot without retaining stale PR check claims (complete, evidence/docs):** re-read owner-scoped GitHub readiness and capabilities, confirm the live repository list remains empty while the App is unconfigured, compare the connected tool catalog's selected-only wording with the all-repository source contract, and remove stale exact-head CI assertions from the status page in favor of GitHub's live PR. Keep all-repository access marked source-only. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
 - **A439 — Reject non-object provider observation results at both runtime boundaries (complete, source):** make `result` object-or-null at the Modal adapter and Sites Worker persistence boundaries; share scalar/array rejection vectors and a stable generated adapter error. Preserve valid object results and existing size checks. See ADR 0243 and the 2026-12-03 progress entry.
 
 - **A440 — Give provider-adapter run responses their own state vocabulary (complete, source):** distinguish adapter responses (`queued`, `uncertain`, and provider-observation states) from pre-submit/public projection states; generate the vocabulary for Worker and Modal, then reject `prepared` and `expired` at the persisted adapter-response boundary while retaining legitimate submit/recovery states. See ADR 0244 and the 2026-12-03 progress entry.

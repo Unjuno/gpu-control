@@ -1,3 +1,19 @@
+# 2026-12-03 — A441: refresh source and hosted GitHub readiness
+
+At 03:36 UTC, re-read the owner-scoped production Sites GitHub connection,
+repository listing, and experiment capabilities. The App remains
+`GITHUB_APP_NOT_CONFIGURED` (`configured=false`, `connected=false`), the
+repository list is empty, and owner-selected training is not ready to prepare.
+The live MCP catalog still says only explicitly selected repositories are
+available, while PR #84 source and its MCP contract support all-repository
+installations. Updated `docs/STATUS.md` to preserve this source/release
+mismatch and remove a stale assertion that exact-head PR checks are currently
+green; GitHub remains the authority for those mutable checks. No credentials,
+Site settings, provider state, or compute resources were changed. Added A441 to
+the backlog. The all-repository feature remains source-only.
+
+Validation: `tests/test_project_status_contract.py` and `git diff --check`.
+
 # 2026-12-03 — A440: distinguish provider-adapter run states from projections
 
 The Sites persistence boundary used the broad public run-state list for
