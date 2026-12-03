@@ -190,8 +190,9 @@ platform-state audit rather than inference from names in source.
 
 ## CI-only environment and token scope
 
-These values belong to GitHub Actions jobs or individual steps. They are not
-Sites deployment settings and do not prove any provider credential is present.
+These values belong to GitHub Actions jobs, individual steps, or a disposable
+CI container. They are not Sites deployment settings and do not prove any
+provider credential is present.
 The workflow files are their authority; values that look credential-like in
 the Gateway database job are fixed local test fixtures.
 
@@ -206,6 +207,7 @@ the Gateway database job are fixed local test fixtures.
 | `project-checks.yml` / cleanup step | `RUN_ID` | GitHub run ID, used only to derive the disposable project-test container name during cleanup. |
 | `project-checks.yml` / report step | Built-in `GITHUB_TOKEN` from `github.token` | Passed only to the sanitized issue-report publisher; the job declares `issues: write`, and checkout credentials are not persisted. |
 | `publish-map-training.yml` / image job | `MAP_SOURCE_REVISION`, `MAP_PYTHON_BASE` | Immutable workload source revision and Python base-image digest used to build and label the MAP image. The job is main-only and declares `packages: write`. |
+| `publish-map-training.yml` / isolated image-check container | `EXPECTED_MAP_SHA` | Passed with `docker run -e` from `MAP_SOURCE_REVISION` while the container runs with `--network none`; the image's baked source SHA must match the expected immutable revision. |
 | `publish-map-training.yml`, `publish-runpod-canary.yml` / image publish steps | Built-in `secrets.GITHUB_TOKEN` | Docker login to GHCR in the main-only publication jobs. The RunPod pull-request build has `push: false` and no package-write permission. |
 | `publish-runpod-canary.yml` / build jobs | `SOURCE_REVISION` | Pull-request head SHA for the non-publishing build, or `github.sha` in the main-only publication job; passed as the image's immutable source identity. |
 

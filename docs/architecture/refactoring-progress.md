@@ -5,7 +5,9 @@ Reviewed the tracked GitHub Actions environment and built-in token uses, the
 Modal Secret/Volume/Dict declarations, Sites D1/R2 binding names, and the
 Modal MAP/RunPod resource owners. Added CI variable scope and purpose to the
 configuration ledger, marking ephemeral database credentials as test fixtures
-and distinguishing built-in job tokens from hosted provider secrets. No
+distinguishing built-in job tokens from hosted provider secrets, and capturing
+the `EXPECTED_MAP_SHA` value passed directly into the isolated image-check
+container. No
 tracked Wrangler deployment manifest is present, so the ledger explicitly
 keeps hosted binding, credential, and lifecycle state as unverified platform
 facts. Existing workflow security and resource packaging checks remain the
