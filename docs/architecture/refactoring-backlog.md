@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A416 — Refresh All repositories live readiness and exact-head evidence (complete, evidence):** verify the owner-scoped GitHub App connection and PR #84 checks at the exact current head. Keep source support distinct from the live Site; record the unavailable production prerequisite and any review-tool limitation without claiming the scan passed. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
 - **A414 — Separate Gateway HTTP-route ownership checks from configuration ownership tests (complete, test organization):** move the six route-composition assertions and their route-discovery helper into `gateway/tests/test_http_route_ownership.py`, keep Gateway environment/configuration checks in `test_configuration_ownership.py`, and run both suites in Gateway CI. Preserve assertions and runtime behavior. See ADR 0234 and the 2026-12-03 progress entry.
 
 - **A415 — Make Gateway CI test ownership explicit (complete, test organization):** define one manifest per routine Gateway CI suite and a documented opt-in manifest; assign every Gateway test module exactly once; enforce the assignment and workflow references in a structural contract. Preserve isolation boundaries and keep infrastructure-destructive tests opt-in. Exact-head PR #84 CI passed for Gateway API, PostgreSQL, and provider-runtime suites. See ADR 0235 and the 2026-12-03 progress entry.

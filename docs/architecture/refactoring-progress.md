@@ -1,3 +1,21 @@
+# 2026-12-03 — A416: refresh all-repository GitHub readiness evidence
+
+At 2026-12-03 00:06 UTC, the authenticated owner's read-only
+`github_connection_status` returned `GITHUB_APP_NOT_CONFIGURED`,
+`configured=false`, and `connected=false`. The source candidate supports
+All repositories installation coverage with Contents/Metadata read and an
+exact-repository token, but private source access is not live. No GitHub App,
+Site setting, repository grant, secret, migration, or deployment changed.
+
+PR #84 head `e108331b6ef722fe4f0b43acaf2df6570a241f81` passed all current
+GitHub Actions checks, including Gateway API/PostgreSQL/provider-runtime suites.
+The PR remains Draft without a review decision. An exact-range Codex Security
+diff-scan setup recognized the worktree and revisions, but scan launch failed
+with `Review changes requires a non-bare Git worktree with a resolvable HEAD`.
+No scan was created; the latest PR diff therefore has no new security-review
+result. Preserve this as an open review gate rather than treating it as a clean
+scan.
+
 # 2026-12-03 — A415: make Gateway CI test ownership explicit
 
 Created one checked-in manifest for each routine Gateway CI suite and an
