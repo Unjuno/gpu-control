@@ -22,7 +22,7 @@ are not one combined candidate:
 | --- | --- | --- | --- |
 | [#72](https://github.com/Unjuno/gpu-control/pull/72) | `eac60eaa6bfbf0088a5a9392ece840a17afa8810` | stack-07 (`6eb9cb69`) | Open; provider lifecycle and cleanup reconciliation |
 | [#81](https://github.com/Unjuno/gpu-control/pull/81) | `551684712d070b98588108aded47c9c75f083cca` | #72 (`eac60eaa`) | Draft; retire Colab execution and reconcile four-provider lifecycle |
-| [#82](https://github.com/Unjuno/gpu-control/pull/82) | `5fe5f4c33916d34e9d5f052c7a9bee5b7671ddf7` | stack-07 (`6eb9cb69`) | Draft; architecture and ownership refactoring, parallel to #72/#81; A282 exact-head checks pass; A279 independent read-only review found no issue |
+| [#82](https://github.com/Unjuno/gpu-control/pull/82) | `6ff29e6b77b066abbb29380786e40a2a2efc78ef` | stack-07 (`6eb9cb69`) | Draft; architecture and ownership refactoring, parallel to #72/#81; A283 Kaggle quota contract owner; exact-head checks pass |
 | [#83](https://github.com/Unjuno/gpu-control/pull/83) | `a7bc548cb4347cc1459ca211895519b9144b8fad` | #81 (`55168471`) | Draft; harden MCP authentication principal selection |
 | [#84](https://github.com/Unjuno/gpu-control/pull/84) | `566ad87ee3681c86ba34a46e8128fa6e8b799aa8` | #81 (`55168471`) | Draft; All repositories GitHub App installations, parallel stack on #81 |
 
@@ -122,6 +122,14 @@ PR #82 A282 architecture-inventory documentation head
 `5fe5f4c33916d34e9d5f052c7a9bee5b7671ddf7` passed CI run `47180795065`, Sites
 provider/Gateway contracts `47180795262`, and Project bridge tests
 `47180795140`.
+
+PR #82 A283 code head `8e61b56846dff33f3b6114f0b287b58d6f272dff` moved
+Kaggle quota parsing into the provider-runtime contract shared by execution
+and free-provider inventory. Its architecture-record head
+`6ff29e6b77b066abbb29380786e40a2a2efc78ef` passed CI run `47183075225`, Sites
+provider/Gateway contracts `47183075358`, and Project bridge tests `47183075228`.
+PR #82 remains Draft and unmerged; this is source/CI evidence, not a deployment
+or live-provider verification.
 
 ## GitHub source access
 

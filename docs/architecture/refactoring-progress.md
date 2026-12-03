@@ -11,6 +11,11 @@ packaging contracts (18 passed), graph/module-ownership guards (20 passed),
 workflow YAML parsing, and `git diff --check`. No provider service, credentials,
 quota, experiment, deployment, or admission setting was accessed or changed.
 Implementation commit: `8e61b56846dff33f3b6114f0b287b58d6f272dff`.
+The documentation commit records ADR 0160, backlog A283, and the measured
+repository map at that code head. PR #82 architecture-record head
+`6ff29e6b77b066abbb29380786e40a2a2efc78ef` passed exact-head GitHub Actions:
+CI `47183075225`, provider/Gateway contracts `47183075358`, and Project bridge
+tests `47183075228`.
 
 # 2026-12-04 — A282: refresh the measured module inventory
 
