@@ -9938,3 +9938,18 @@ issue with this follow-up; exact-head CI is recorded after its push.
 Source commit `5d589ed02d8f1698f8b0ce13eb3320e0d325d978` passed CI
 `47213724934`, Project bridge `47213724767`, and GPU Control provider/Gateway
 contracts `47213724941`.
+
+# 2026-12-04 — A303: give RunPod pricing architecture tests a focused owner
+
+Moved five price/evidence ownership checks from the mixed provider-shape
+`test_runpod_architecture.py` into `test_runpod_pricing_architecture.py`:
+catalog normalization, memory validation, canonical fingerprints, inventory
+evidence TTL, and the pricing-v2 boundary. Assertions are unchanged and the
+new module can run alongside the existing pricing behavior suites. No runtime
+code or test-selection policy changed. See ADR 0179.
+
+Validation: the RunPod architecture, pricing ownership, and pricing behavior
+tests pass; the full Python `pytest` suite and all 19 Project Checks runner
+unit tests pass; independent review found no issues; and `git diff --check`
+passes. Exact-head CI is pending. No provider, credential, budget, admission,
+deployment, or experiment was used.
