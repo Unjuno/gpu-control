@@ -1,3 +1,25 @@
+# 2026-12-04 — A264: give Gateway Ed25519 private-key parsing one owner
+
+Committed as `9942c750f524c5e60428e79eddbd2b53cd534c41` on Draft PR #82.
+Moved the duplicated PEM load and Ed25519 type checks for candidate receipts,
+provider evidence configuration, and worker observation signing into
+`ed25519_private_key.py`. Existing caller error messages and exception types
+remain unchanged; no new PEM bounds or algorithms were introduced. Added an
+AST contract requiring the single production parser, parser/error-boundary
+tests, ADR 0142, and updated the ownership map and backlog.
+
+Validation: Gateway suite 623 passed, 26 skipped; root Gateway architecture
+and import-graph checks 15 passed; Gateway compileall and `git diff --check`
+passed. The measured Gateway dependency graph is acyclic at 59 modules / 162
+explicit runtime edges; core remains 53 / 207 and Sites Worker remains 109 /
+407. Exact-head GitHub checks passed: CI `47151987944`, Sites provider runtime
+offline tests `47151987947`, and Project bridge `47151988175`. Codex Security
+setup validated the exact diff snapshot, but launching the independent diff
+scan failed with `Review changes requires a non-bare Git worktree with a
+resolvable HEAD`; independent security review is not complete, and no
+no-findings claim is made. No credential, provider, budget, admission,
+deployment, migration, or experiment operation occurred.
+
 # 2026-12-04 — A263: give Gateway trusted Ed25519 key-ring parsing one owner
 
 Moved the shared bounded JSON/PEM/Ed25519 validation repeated by four Gateway
