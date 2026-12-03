@@ -1,3 +1,16 @@
+# 2026-12-03 — A429: keep GitHub setup guidance in configuration ownership
+
+Moved `GITHUB_APP_SETUP_GUIDE_URL` from `github_app_connection.js` into
+`github_app_configuration.js`. Both GitHub connection tools and owner-training
+capabilities now import the shared configuration constant directly; capability
+projection no longer depends on connection orchestration. Added a structural
+guard and ADR 0241. Public URL and MCP response behavior are unchanged. The
+Worker graph remains acyclic at 109 runtime modules/412 static import edges.
+
+Validation: the complete Sites suite passes (18 architecture/script tests and
+321 Worker tests); `git diff --check` passes. No external configuration,
+provider, deployment, or source-access grant changed.
+
 # 2026-12-03 — A428: reconcile all-repository source access with live Site configuration
 
 At 01:52 UTC, the authenticated production Sites MCP returned

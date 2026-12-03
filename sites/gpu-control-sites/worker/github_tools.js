@@ -1,6 +1,6 @@
-import { createGithubInstallationUrl, disconnectGithubApp, GITHUB_APP_SETUP_GUIDE_URL,
-  githubConnectionStatus } from "./github_app_connection.js";
-import { githubAppConfigured, githubAppOwnerConnectionConfigured, githubAppSlug } from "./github_app_configuration.js";
+import { createGithubInstallationUrl, disconnectGithubApp, githubConnectionStatus } from "./github_app_connection.js";
+import { GITHUB_APP_SETUP_GUIDE_URL, githubAppConfigured, githubAppOwnerConnectionConfigured,
+  githubAppSlug } from "./github_app_configuration.js";
 import { getOwnedGithubInstallations, MAX_GITHUB_INSTALLATIONS_PER_OWNER } from "./github_app_installation_store.js";
 import { listOwnedGithubRepositories } from "./github_app_repository_access.js";
 

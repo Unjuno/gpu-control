@@ -6,6 +6,9 @@ import {
 } from "./github_user_oauth.js";
 import { githubTokenStorageConfigured } from "./github_user_token_vault.js";
 
+export const GITHUB_APP_SETUP_GUIDE_URL =
+  "https://github.com/Unjuno/gpu-control/blob/main/docs/CHATGPT_SETUP.md#connecting-owner-repositories-on-github";
+
 export function githubAppConfigured(env) {
   return githubAppJwtConfigured(env);
 }

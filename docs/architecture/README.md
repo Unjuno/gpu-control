@@ -20,6 +20,9 @@ conversations a reliable front end for external compute.
 - [ADR 0240](decisions/0240-github-installation-completion-store-owner.md): keep
   GitHub connection persistence and atomic conflict classification in one D1
   store operation.
+- [ADR 0241](decisions/0241-github-app-setup-guide-configuration-owner.md): keep
+  the GitHub App setup-guide URL with shared App configuration, not connection
+  orchestration.
 - [ADR 0164](decisions/0164-preserve-provider-state-error-in-submit-journal.md):
   the asynchronous submit journal preserves the typed ZeroGPU state-unavailable
   code while keeping the run uncertain.

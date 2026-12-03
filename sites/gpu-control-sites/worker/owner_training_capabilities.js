@@ -1,5 +1,5 @@
-import { GITHUB_APP_SETUP_GUIDE_URL } from "./github_app_connection.js";
-import { githubAppConfigured, githubAppOwnerConnectionConfigured } from "./github_app_configuration.js";
+import { GITHUB_APP_SETUP_GUIDE_URL, githubAppConfigured, githubAppOwnerConnectionConfigured }
+  from "./github_app_configuration.js";
 import { getOwnedGithubInstallations } from "./github_app_installation_store.js";
 import { callProviderAdapterTool, providerAdapterConfigured } from "./provider_adapter_client.js";
 import { trainingControlPlaneConfigured, trainingRuntimeProfileConfigured,
