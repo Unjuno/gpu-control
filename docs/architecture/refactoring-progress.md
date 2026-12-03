@@ -13,6 +13,9 @@ passes. Source commit `aa97233985f200ee9783a86f00d457c2f03fd804` passed all
 nine exact-head checks: CI `47125297603`, Gateway `47125297591`, and Project
 bridge `47125297634`. No user credentials, identity records, migrations,
 provider state, or production deployment were changed.
+The latest PR head `7dda2af3c1c3d7bee7c01e2200879a530b545bad` also passed all
+nine checks: CI `47125552207`, Gateway `47125552223`, and Project bridge
+`47125552619`.
 
 # 2026-12-03 — A248: use canonical JSON for Gateway list cursors
 
