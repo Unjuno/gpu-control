@@ -15,6 +15,8 @@ conversations a reliable front end for external compute.
   workload-registry and OAuth-scope ownership contracts have a focused suite.
 - [ADR 0237](decisions/0237-gateway-process-environment-test-ownership.md):
   process-environment access scans and their owner tests have a focused suite.
+- [ADR 0239](decisions/0239-atomic-github-installation-capacity.md): enforce
+  the per-owner installation limit inside the atomic OAuth completion claim.
 - [ADR 0164](decisions/0164-preserve-provider-state-error-in-submit-journal.md):
   the asynchronous submit journal preserves the typed ZeroGPU state-unavailable
   code while keeping the run uncertain.

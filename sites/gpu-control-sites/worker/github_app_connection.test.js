@@ -58,6 +58,45 @@ test("installation capacity is enforced before creating another setup intent", a
   } finally { db.close(); }
 });
 
+test("installation capacity is rechecked atomically when overlapping setup flows complete", async () => {
+  const db = database();
+  const owner = "site-owner";
+  const now = 1_800_000_000;
+  try {
+    for (let id = 1; id < 20; id += 1) {
+      await db.prepare(`INSERT INTO github_app_installations
+        (owner_id, installation_id, account_login, repository_selection, connected_at,
+         user_authorized_repositories_json) VALUES (?, ?, ?, 'all', ?, '[]')`)
+        .bind(owner, String(id), `account-${id}`, id).run();
+    }
+    const pending = [];
+    for (const id of ["20", "21"]) {
+      const link = await createGithubInstallationUrl(db, owner, env.GITHUB_APP_SLUG, now);
+      const state = new URL(link.authorization_url).searchParams.get("state");
+      const authorization = await beginGithubInstallationOAuth(db, state, id, {
+        id, account: { login: `account-${id}` }, repository_selection: "all", suspended_at: null,
+        permissions: { contents: "read", metadata: "read" },
+      }, env, now + 1);
+      pending.push(new URL(authorization.authorization_url).searchParams.get("state"));
+    }
+    const fetchFor = (id) => async (url) => {
+      const path = new URL(url).pathname;
+      if (path === "/user") return mockResponse({ id: 7654321, login: "Unjuno" });
+      assert.equal(path, `/app/installations/${id}`);
+      return mockResponse({ id, account: { login: `account-${id}` }, repository_selection: "all",
+        suspended_at: null, permissions: { contents: "read", metadata: "read" } });
+    };
+
+    await completeGithubInstallationOAuth(env, db, pending[0], testTokens, fetchFor("20"), now + 2);
+    await assert.rejects(completeGithubInstallationOAuth(
+      env, db, pending[1], testTokens, fetchFor("21"), now + 3,
+    ), { message: "GITHUB_INSTALLATION_LIMIT_REACHED" });
+
+    assert.equal((await db.prepare(`SELECT COUNT(*) AS count FROM github_app_installations WHERE owner_id=?`)
+      .bind(owner).first()).count, 20);
+  } finally { db.close(); }
+});
+
 
 test("GitHub App JWT uses RS256 and a short bounded lifetime", async () => {
   const token = await createGithubAppJwt(env, 1_800_000_000);

@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A423 — Enforce GitHub installation capacity when OAuth completes (complete, source):** the setup-time count was only a preflight; overlapping callbacks could exceed the 20-installation bound and make all owner installation reads fail closed. Put the capacity predicate in the atomic one-use completion claim, allow idempotent reconnects for an already-owned installation, and return the existing limit error when a new installation cannot fit. A regression reproduces 19 existing installs plus two pending callbacks. See ADR 0239 and the 2026-12-03 progress entry.
+
 - **A422 — Refresh the exact PR #84 architecture map after Gateway test reorganization (complete, evidence):** remeasure the reusable Python, Gateway, and Sites Worker runtime graphs at the current product source; refresh named Gateway ownership-test sizes; record that test-only changes do not alter runtime graphs; and retain source/deployment separation. See the 2026-12-03 progress entry.
 
 - **A421 — Separate deployment environment contracts from Settings ownership tests (complete, test organization):** move the exact deployment-template inventory, secret-placeholder parser, and deployment-only environment assertions into a cohesive test module; register it in Gateway API contract CI; preserve every assertion and leave runtime behavior unchanged. See ADR 0238 and the 2026-12-03 progress entry.

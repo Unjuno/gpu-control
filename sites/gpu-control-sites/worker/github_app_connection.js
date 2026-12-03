@@ -11,7 +11,8 @@ import { readGithubOAuthIdentity } from "./github_user_oauth.js";
 import { listUserAccessibleInstallationRepositories } from "./github_user_installation_access.js";
 import { sealGithubUserToken } from "./github_user_token_vault.js";
 import { githubAppOAuthClientSettings } from "./github_app_configuration.js";
-import { assertGithubInstallationCapacity, getOwnedGithubInstallations } from "./github_app_installation_store.js";
+import { assertGithubInstallationCapacity, claimGithubInstallationOAuthCompletion,
+  getOwnedGithubInstallations, hasGithubInstallationCapacity } from "./github_app_installation_store.js";
 const INSTALL_STATE_TTL_SECONDS = 600;
 export const GITHUB_APP_SETUP_GUIDE_URL =
   "https://github.com/Unjuno/gpu-control/blob/main/docs/CHATGPT_SETUP.md#connecting-owner-repositories-on-github";
@@ -101,17 +102,10 @@ export async function completeGithubInstallationOAuth(env, db, oauthState, token
   const consumedAt = now;
   const completionNonce = secureRandomHex(32);
   const results = await db.batch([
-    db.prepare(`UPDATE github_installation_states SET consumed_at=?, completion_nonce=?
-      WHERE oauth_state_hash=? AND pending_installation_id=? AND owner_id=?
-        AND consumed_at IS NULL AND expires_at>?
-        AND NOT EXISTS (SELECT 1 FROM github_owner_identities
-          WHERE owner_id=? AND github_user_id<>?)
-        AND NOT EXISTS (SELECT 1 FROM github_owner_identities
-          WHERE github_user_id=? AND owner_id<>?)
-        AND NOT EXISTS (SELECT 1 FROM github_app_installations
-          WHERE installation_id=? AND owner_id<>?) RETURNING owner_id`)
-      .bind(consumedAt, completionNonce, stateHash, intent.pending_installation_id, intent.owner_id, now,
-        intent.owner_id, identity.id, identity.id, intent.owner_id, intent.pending_installation_id, intent.owner_id),
+    claimGithubInstallationOAuthCompletion(db, {
+      consumedAt, completionNonce, stateHash, installationId: intent.pending_installation_id,
+      owner: intent.owner_id, now, githubUserId: identity.id,
+    }),
     db.prepare(`INSERT INTO github_owner_identities
       (owner_id, github_user_id, verified_at, access_token_ciphertext, access_token_iv,
        refresh_token_ciphertext, refresh_token_iv, access_token_expires_at, refresh_token_expires_at)
@@ -143,6 +137,9 @@ export async function completeGithubInstallationOAuth(env, db, oauthState, token
       WHERE installation_id=?`).bind(intent.pending_installation_id).first();
     if (installationOwner && installationOwner.owner_id !== intent.owner_id) {
       throw new Error("GITHUB_INSTALLATION_ALREADY_LINKED");
+    }
+    if (!installationOwner && !(await hasGithubInstallationCapacity(db, intent.owner_id))) {
+      throw new Error("GITHUB_INSTALLATION_LIMIT_REACHED");
     }
     const existing = await db.prepare(`SELECT owner_id FROM github_owner_identities
       WHERE github_user_id=?`).bind(identity.id).first();

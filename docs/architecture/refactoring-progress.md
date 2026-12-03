@@ -1,3 +1,23 @@
+# 2026-12-03 — A423: enforce installation capacity at OAuth completion
+
+Reviewing the all-repository multi-install flow found that the existing
+20-installation check ran only when a setup link was created. Two pending
+callbacks could both pass that preflight, complete sequentially at the D1
+boundary, and leave the owner with 21 installations; the bounded installation
+read would then fail closed. Added an atomic owner-capacity predicate to the
+one-use OAuth completion claim in the installation-store owner. A reconnect of
+an already-owned installation remains allowed at capacity. Failed new
+installations return the existing `GITHUB_INSTALLATION_LIMIT_REACHED` error
+without consuming their completion state or changing owner identity. No
+migration was needed. ADR 0239 records this extension to ADR 0232.
+
+Validation: the new regression first failed before the fix, demonstrating the
+20-to-21 overrun, then passed after the atomic claim. Focused GitHub connection,
+repository-access, and user-installation suites pass (30 tests); full Sites
+tests pass (321); the Worker graph is acyclic across 109 modules; migration
+replay passes; and `git diff --check` passes. No live GitHub App, repo grant,
+provider, credential, deployment, or experiment was changed.
+
 # 2026-12-03 — A422: refresh architecture evidence after Gateway test reorganization
 
 Remeasured the reusable Python core, Gateway, and Sites Worker runtime graphs
