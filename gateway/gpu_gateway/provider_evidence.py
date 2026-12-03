@@ -15,13 +15,13 @@ from typing import Any, Mapping
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
-    Ed25519PrivateKey,
     Ed25519PublicKey,
 )
 from gpu_control.canonical_json import canonical_json
 from gpu_control.hex import (
     LOWERCASE_HEX_64_PATTERN,
 )
+from .ed25519_private_key import load_ed25519_private_key
 
 
 MAX_OBSERVATION_TTL_SECONDS = 300
@@ -117,11 +117,13 @@ def build_signed_observation(
     }
     signing_bytes = _canonical(unsigned)
     try:
-        key = serialization.load_pem_private_key(private_key_pem, password=None)
-    except (TypeError, ValueError) as exc:
-        raise ProviderEvidenceError("worker signing key is invalid") from exc
-    if not isinstance(key, Ed25519PrivateKey):
-        raise ProviderEvidenceError("worker signing key must be Ed25519")
+        key = load_ed25519_private_key(
+            private_key_pem,
+            invalid_pem_message="worker signing key is invalid",
+            invalid_type_message="worker signing key must be Ed25519",
+        )
+    except ValueError as exc:
+        raise ProviderEvidenceError(str(exc)) from exc
     envelope = unsigned | {"signature": _b64url_encode(key.sign(signing_bytes))}
     _canonical(envelope)
     return envelope

@@ -181,6 +181,19 @@ def test_trusted_ed25519_keyrings_share_one_parser_without_moving_domain_grammar
                for node in ast.walk(keyring_tree)) == 1
 
 
+def test_ed25519_private_key_pem_loading_has_one_owner():
+    owner_path = GATEWAY_ROOT / "ed25519_private_key.py"
+    readers = []
+    for path in GATEWAY_ROOT.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        calls = [node for node in ast.walk(tree)
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and
+                 node.func.attr == "load_pem_private_key"]
+        if calls:
+            readers.append((path, len(calls)))
+    assert readers == [(owner_path, 1)]
+
+
 def test_registry_source_snapshot_preserves_inline_precedence_and_legacy_default(tmp_path):
     inline = json.dumps({"inline": {"provider": "demo"}})
     source = workload_registry_source({

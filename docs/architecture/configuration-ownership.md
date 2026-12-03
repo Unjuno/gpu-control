@@ -242,9 +242,11 @@ projected into a bounded workload environment by the execution path.
   retirement remains an open external-consumer decision. The `Settings` model
   also owns the four trust-domain key-ID grammars and configuration fields.
   `trusted_ed25519_keyring.py` owns their shared bounded JSON/PEM/Ed25519
-  parsing; the owner test keeps policy-specific patterns at their callers and
-  rejects a second parser in `config.py`. This does not combine distinct key
-  purposes or private signing-key validation.
+  public-key parsing; `ed25519_private_key.py` owns private-key PEM parsing
+  and Ed25519 type checks for configured and worker-signing keys. The owner
+  tests keep policy-specific patterns and errors at their callers and reject
+  duplicate production parsers. These owners do not combine distinct key
+  purposes or signature verification.
 - **Local CLI:** `GITHUB_TOKEN` is an optional credential read only by
   `src/gpu_control/source.py` to improve GitHub API rate limits while verifying
   public sources. It does not grant private-repository access or relax the

@@ -103,6 +103,7 @@ jobs:
           gateway/tests/test_test_module_contracts.py
           gateway/tests/test_configuration_ownership.py
           gateway/tests/test_trusted_ed25519_keyring.py
+          gateway/tests/test_ed25519_private_key.py
           gateway/tests/test_capacity_event_state.py
           gateway/tests/test_capacity_event_journal.py
           gateway/tests/test_capacity_event_delivery.py
