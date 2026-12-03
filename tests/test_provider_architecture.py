@@ -111,6 +111,54 @@ def test_runpod_pricing_lanes_share_catalog_offer_normalization() -> None:
             "caller-specific availability and datacenter policies stay local"
         )
 
+
+def test_runpod_pricing_memory_validation_has_one_catalog_owner() -> None:
+    owner = CORE_PACKAGE / "providers" / "runpod_catalog_offer.py"
+    owner_tree = ast.parse(owner.read_text(encoding="utf-8"), filename=str(owner))
+    definitions = [
+        node for node in ast.walk(owner_tree)
+        if isinstance(node, ast.FunctionDef) and node.name == "require_memory_gb"
+    ]
+    assert len(definitions) == 1, "catalog offer must own shared GPU memory validation"
+    selector = next(
+        node for node in ast.walk(owner_tree)
+        if isinstance(node, ast.FunctionDef) and node.name == "select_runpod_catalog_offer"
+    )
+    assert any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "require_memory_gb"
+        for node in ast.walk(selector)
+    ), "catalog offer selection must use its shared memory validator"
+
+    for name, class_name in (
+        ("runpod_pricing.py", "RunPodCatalogPricingEvidence"),
+        ("runpod_current_pricing.py", "RunPodCurrentPricingEvidence"),
+    ):
+        path = CORE_PACKAGE / "providers" / name
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_owner = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "runpod_catalog_offer"
+            and any(alias.name == "require_memory_gb" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        evidence_class = next(
+            node for node in tree.body
+            if isinstance(node, ast.ClassDef) and node.name == class_name
+        )
+        validate_shape = next(
+            node for node in evidence_class.body
+            if isinstance(node, ast.FunctionDef) and node.name == "validate_shape"
+        )
+        calls_owner = any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "require_memory_gb"
+            for node in ast.walk(validate_shape)
+        )
+        assert imports_owner and calls_owner, f"{name} must use the shared memory validator"
+
 def test_runpod_evidence_fingerprints_use_the_core_canonical_json_owner() -> None:
     owners = {
         "runpod_occupancy.py": "build_account_occupancy_evidence",

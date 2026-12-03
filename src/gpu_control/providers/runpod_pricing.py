@@ -9,7 +9,7 @@ from ..canonical_json import sha256_digest
 from ..execution import ApprovedExecutionPlan
 from ..pricing import PricingVerificationResult
 from ..validation import WorkloadRequest
-from .runpod_catalog_offer import select_runpod_catalog_offer
+from .runpod_catalog_offer import require_memory_gb, select_runpod_catalog_offer
 from .runpod_time import format_utc, parse_utc
 from .runpod_errors import RunPodError
 
@@ -60,8 +60,11 @@ class RunPodCatalogPricingEvidence:
             raise RunPodError("RunPod catalog gpu_type_id is required")
         if self.cloud not in _ALLOWED_CLOUDS:
             raise RunPodError("RunPod catalog cloud must be SECURE or COMMUNITY")
-        if isinstance(self.memory_gb, bool) or not isinstance(self.memory_gb, int) or self.memory_gb <= 0:
-            raise RunPodError("RunPod catalog memory_gb must be a positive integer")
+        require_memory_gb(
+            self.memory_gb,
+            minimum=1,
+            error_message="RunPod catalog memory_gb must be a positive integer",
+        )
         if not isinstance(self.hourly_price_usd, Decimal) or not self.hourly_price_usd.is_finite() or self.hourly_price_usd <= 0:
             raise RunPodError("RunPod catalog hourly_price_usd must be a finite positive Decimal")
         if self.availability != "HIGH":

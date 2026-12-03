@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -144,6 +145,12 @@ def test_catalog_row_becomes_short_lived_structured_pricing_evidence() -> None:
     assert result.hourly_price_usd == Decimal("0.44")
     assert result.price_verified is True
     assert result.availability_verified is True
+
+
+@pytest.mark.parametrize("memory_gb", [True, 0, 24.5])
+def test_catalog_evidence_rejects_invalid_memory_shape(memory_gb: object) -> None:
+    with pytest.raises(RunPodV2Error, match="RunPod catalog memory_gb must be a positive integer"):
+        replace(build_evidence(), memory_gb=memory_gb).validate_shape()  # type: ignore[arg-type]
 
 
 def test_cloud_is_part_of_price_identity() -> None:

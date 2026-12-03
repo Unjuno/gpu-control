@@ -12,6 +12,13 @@ from .runpod_errors import RunPodError
 _ALLOWED_CLOUDS = {"SECURE", "COMMUNITY"}
 
 
+def require_memory_gb(value: object, *, minimum: int, error_message: str) -> int:
+    """Validate a catalog GPU memory value while retaining caller policy errors."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        raise RunPodError(error_message)
+    return value
+
+
 @dataclass(frozen=True)
 class RunPodCatalogOffer:
     """One validated GPU offer selected from the normalized RunPod catalog."""
@@ -56,9 +63,11 @@ def select_runpod_catalog_offer(
         raise RunPodError("RunPod GPU catalog must contain exactly one requested GPU type")
     gpu = matches[0]
 
-    memory = gpu.get("memory")
-    if isinstance(memory, bool) or not isinstance(memory, int) or memory < min_vram_gb:
-        raise RunPodError("RunPod GPU memory does not satisfy the selected profile")
+    memory = require_memory_gb(
+        gpu.get("memory"),
+        minimum=min_vram_gb,
+        error_message="RunPod GPU memory does not satisfy the selected profile",
+    )
     cloud_key = cloud.lower()
     if gpu.get(cloud_key) is not True:
         raise RunPodError(f"RunPod GPU is not offered in {cloud} cloud")

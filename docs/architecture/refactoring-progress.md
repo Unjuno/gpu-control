@@ -1,3 +1,19 @@
+# 2026-12-04 — A273: give RunPod catalog memory validation one owner
+
+The catalog selector and both catalog-pricing evidence schemas repeated
+bool-excluding integer/minimum checks for provider GPU memory. Added
+`runpod_catalog_offer.require_memory_gb`; selection and both evidence schemas
+now use it with their existing thresholds and error messages. Profile
+availability and exact-datacenter checks remain distinct. Added malformed
+memory vectors and an AST ownership guard, ADR 0151, and refreshed the
+architecture map and backlog.
+
+Focused provider-architecture and both pricing suites pass locally (34 tests);
+the full Python suite passes with one skipped. `compileall` and `git diff
+--check` pass. Exact-head workflow evidence will be recorded after push. No
+provider, credential, budget, admission, deployment, or experiment operation
+occurred.
+
 # 2026-12-04 — A272: give account-inventory evidence TTL one owner
 
 RunPod account-occupancy and reconciliation evidence repeated the same strict

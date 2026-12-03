@@ -13,7 +13,7 @@ from .runpod_pricing import RunPodCatalogPricingEvidence
 from .runpod_time import format_utc, parse_utc, require_utc
 from .runpod_v2 import RunPodV2HttpClient
 from .runpod_errors import RunPodError
-from .runpod_catalog_offer import select_runpod_catalog_offer
+from .runpod_catalog_offer import require_memory_gb, select_runpod_catalog_offer
 
 
 RUNPOD_PRICING_CONTRACT_REVISION = "runpod-v2-catalog-openapi-2026-10-26"
@@ -81,8 +81,11 @@ class RunPodCurrentPricingEvidence:
             raise RunPodError("current RunPod pricing gpu_type_id is invalid")
         if not isinstance(self.data_center_id, str) or not self.data_center_id.strip() or self.data_center_id != self.data_center_id.strip():
             raise RunPodError("current RunPod pricing data_center_id is invalid")
-        if isinstance(self.memory_gb, bool) or not isinstance(self.memory_gb, int) or self.memory_gb <= 0:
-            raise RunPodError("current RunPod pricing memory_gb must be a positive integer")
+        require_memory_gb(
+            self.memory_gb,
+            minimum=1,
+            error_message="current RunPod pricing memory_gb must be a positive integer",
+        )
         if not isinstance(self.hourly_price_usd, Decimal) or not self.hourly_price_usd.is_finite() or self.hourly_price_usd <= 0:
             raise RunPodError("current RunPod pricing hourly_price_usd must be a finite positive Decimal")
         if self.stock_status != "HIGH":

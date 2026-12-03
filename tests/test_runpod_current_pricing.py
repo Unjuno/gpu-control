@@ -112,6 +112,12 @@ def test_current_pricing_binds_secure_price_and_exact_volume_datacenter_stock() 
     value.validate_against_plan(approved_plan(value), network_volume=volume(), now_utc=NOW)
 
 
+@pytest.mark.parametrize("memory_gb", [True, 0, 24.5])
+def test_current_pricing_rejects_invalid_memory_shape(memory_gb: object) -> None:
+    with pytest.raises(RunPodV2Error, match="current RunPod pricing memory_gb must be a positive integer"):
+        replace(evidence(), memory_gb=memory_gb).validate_shape()  # type: ignore[arg-type]
+
+
 def test_current_pricing_rejects_low_stock_wrong_dc_and_tampering() -> None:
     with pytest.raises(RunPodV2Error, match="does not have HIGH stock"):
         build_current_pricing_evidence(
