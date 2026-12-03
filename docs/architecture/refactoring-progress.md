@@ -1,3 +1,29 @@
+# 2026-12-03 — A449: refresh live GitHub source-access and execution readiness
+
+Re-read the connected GPU Control MCP's GitHub connection status,
+`github_repositories`, and `experiment_capabilities` at 2026-12-03 04:13 UTC.
+The deployed GitHub App remains unconfigured/disconnected, and the repository
+list is empty. The live MCP description still says only explicitly selected
+repositories, while PR #84 source supports installing the App for all current
+and future public/private repositories within each connected personal account
+or organization. Thus the user's desired access is not active in ChatGPT yet.
+
+The same capabilities response says owner-selected training is blocked by
+`GITHUB_APP_NOT_CONFIGURED`, its site profile is absent, `ready_to_prepare` is
+false, and admission is disabled; the fixed Modal GPU workload is disabled.
+The top-level Modal budget projection reports ready ($30 monthly, $1 per run,
+zero reserved) while the nested owner-training projection reports unavailable.
+No connection attempt, environment read, provider health probe, experiment,
+credential action, or deployment occurred. The capabilities call did return
+Modal adapter readiness and may incur the separate control-function cost
+warned by the tool description; the result does not reveal whether a charge
+was recorded.
+
+Updated `docs/STATUS.md` with the current evidence and retained historical
+training-list observations separately. Source support, Site configuration,
+owner installation consent, profile/admission, and actual run readiness remain
+distinct release gates.
+
 # 2026-12-03 — A448: repair historical reservation leaks on repeated RunPod cancellation
 
 The A447 independent review found that replaying cancellation on an already
@@ -14,8 +40,9 @@ Validation: the RunPod lifecycle and local cancellation integration suites pass
 (24 tests); full Sites `npm test` passes (19 architecture/script tests and
 322 Worker tests); `git diff --check` passes. No provider resource, production
 state, GitHub permission, or deployment changed. Independent review covered
-A447's atomic batch and both A448 review findings were addressed; final
-review of the corrected provider-backed replay path is pending.
+A447's atomic batch and both A448 review findings were addressed. Independent
+review of c78ff365 found no further issue in the corrected provider-backed
+replay path; review did not run tests or inspect live state.
 
 # 2026-12-03 — A447: release RunPod budget reservations in the cancellation transaction
 
