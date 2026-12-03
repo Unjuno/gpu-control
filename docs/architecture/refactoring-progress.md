@@ -1,3 +1,20 @@
+# 2026-12-04 — A259: keep RunPod lease finalization behind its coordinator
+
+Moved the finalization calls for confirmed provider cleanup and a proven
+pre-submission abort behind `RunPodAccountLeaseCoordinator`. Worker recovery
+and terminal cleanup now provide only the run, lease, observed terminal record,
+and timestamp; the coordinator supplies the provider-bound identity to the
+transactional repository. `ProviderAccountLeaseStore` remains the sole owner
+of atomic persistence. Added a source ownership guard. Existing state, slot,
+cleanup, retry, and result semantics are unchanged. No schema, migration,
+provider operation, credential, budget, admission setting, or deployment
+changed. ADR 0137 records the boundary.
+
+Validation: the complete Gateway test suite passes with the CI `PYTHONPATH`;
+PostgreSQL service-dependent tests are skipped locally when their service URL is
+absent. Gateway architecture/import-graph guards and Python compilation pass.
+Exact-head CI is pending after commit and push.
+
 # 2026-12-04 — A258: give Gateway provider-account lease persistence one owner
 
 Moved RunPod provider-account lease validation, reservation, challenge binding,

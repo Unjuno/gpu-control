@@ -1,6 +1,7 @@
 """Lease exclusivity, transitions, and migration contracts."""
 
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -10,6 +11,7 @@ from gpu_gateway.migrations import (
 )
 from gpu_gateway.provider_account_challenge import canonical_provider_account_challenge
 from gpu_gateway.provider_account_lease_store import ProviderAccountLeaseStore
+from gpu_gateway.runpod_account_lease_coordinator import RunPodAccountLeaseCoordinator
 from gpu_gateway.store import Store
 
 
@@ -21,6 +23,12 @@ def test_provider_lease_has_no_standalone_release_path():
     assert isinstance(store.provider_account_leases, ProviderAccountLeaseStore)
     assert callable(ProviderAccountLeaseStore.finish_run_after_provider_cleanup)
     assert callable(ProviderAccountLeaseStore.finish_run_after_pre_submission_abort)
+    assert callable(RunPodAccountLeaseCoordinator.finish_after_provider_cleanup)
+    assert callable(RunPodAccountLeaseCoordinator.finish_pre_submission_abort)
+    package = Path(__file__).parents[1] / "gpu_gateway"
+    for filename in ("worker.py", "worker_recovery.py"):
+        source = (package / filename).read_text(encoding="utf-8")
+        assert "provider_account_leases.finish_run_after_" not in source
 
 
 def test_provider_challenge_digest_preserves_canonical_json_bytes():
