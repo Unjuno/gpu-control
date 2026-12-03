@@ -111,6 +111,42 @@ def test_runpod_pricing_lanes_share_catalog_offer_normalization() -> None:
             "caller-specific availability and datacenter policies stay local"
         )
 
+def test_runpod_evidence_fingerprints_use_the_core_canonical_json_owner() -> None:
+    owners = {
+        "runpod_occupancy.py": "build_account_occupancy_evidence",
+        "runpod_reconciliation.py": "_inventory_digest",
+        "runpod_current_pricing.py": "_evidence_digest",
+        "runpod_pricing.py": "build_catalog_pricing_evidence",
+    }
+    violations = []
+    for filename, function_name in owners.items():
+        path = CORE_PACKAGE / "providers" / filename
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_digest = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "canonical_json"
+            and any(alias.name == "sha256_digest" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        function = next(
+            (node for node in ast.walk(tree)
+             if isinstance(node, ast.FunctionDef) and node.name == function_name),
+            None,
+        )
+        calls_digest = function is not None and any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "sha256_digest"
+            for node in ast.walk(function)
+        )
+        if not imports_digest or not calls_digest:
+            violations.append(f"{filename}:{function_name}")
+
+    assert violations == [], (
+        "RunPod persisted-evidence fingerprints must use the shared canonical "
+        "JSON encoder and digest owner: " + ", ".join(violations)
+    )
+
 def test_runpod_v1_and_v2_inventory_probe_names_share_one_implementation() -> None:
     from gpu_control.providers.runpod_inventory_probe import RunPodInventoryProbe, RunPodOccupancyProbe
     from gpu_control.providers.runpod_v1_adapter import RunPodV1InventoryProbe, RunPodV1OccupancyProbe

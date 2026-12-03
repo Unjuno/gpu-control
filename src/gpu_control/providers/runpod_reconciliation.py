@@ -2,10 +2,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-import hashlib
-import json
 from typing import Any, Mapping
 
+from ..canonical_json import sha256_digest
 from ..completion import CompletionChallenge, CompletionEvidenceError
 from ..execution import ApprovedExecutionPlan
 from ..object_contracts import require_mapping
@@ -65,9 +64,7 @@ class RunPodPodInventoryEntry:
 
 def _inventory_digest(entries: tuple[RunPodPodInventoryEntry, ...]) -> str:
     normalized = [entry.to_dict() for entry in entries]
-    return hashlib.sha256(
-        json.dumps(normalized, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    return sha256_digest(normalized)
 
 
 @dataclass(frozen=True)

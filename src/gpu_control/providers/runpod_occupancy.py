@@ -2,10 +2,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-import hashlib
-import json
 from typing import Any, Iterable, Mapping
 
+from ..canonical_json import sha256_digest
 from ..execution import ApprovedExecutionPlan
 from .runpod_time import format_utc, parse_utc, require_utc
 from .runpod_errors import RunPodError
@@ -115,9 +114,7 @@ def build_account_occupancy_evidence(
             active.append(pod_id)
 
     normalized.sort(key=lambda item: (item["id"], item["status"]))
-    digest = hashlib.sha256(
-        json.dumps(normalized, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    digest = sha256_digest(normalized)
     until = datetime.fromtimestamp(checked.timestamp() + ttl_seconds, tz=timezone.utc)
     return RunPodAccountOccupancyEvidence(
         plan_fingerprint=plan.fingerprint(),

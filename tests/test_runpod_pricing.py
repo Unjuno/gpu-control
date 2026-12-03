@@ -131,7 +131,10 @@ def test_catalog_row_becomes_short_lived_structured_pricing_evidence() -> None:
     assert evidence.memory_gb == 24
     assert evidence.hourly_price_usd == Decimal("0.44")
     assert evidence.availability == "HIGH"
-    assert evidence.verification_reference.startswith("runpod-v2-catalog:sha256:")
+    assert evidence.verification_reference == (
+        "runpod-v2-catalog:sha256:"
+        "a57c0f5535a3128c9b005918559be298da37d3f87befcad81dc2570ff144bec9"
+    )
     assert evidence.verified_at_utc == "2026-08-22T16:00:00Z"
     assert evidence.valid_until_utc == "2026-08-22T16:02:00Z"
 

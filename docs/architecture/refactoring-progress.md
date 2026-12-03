@@ -1,3 +1,18 @@
+# 2026-12-03 — A246: give RunPod evidence fingerprints the core digest owner
+
+Replaced four copies of sorted, compact JSON plus UTF-8 SHA-256 in RunPod
+account occupancy, Pod inventory, current pricing, and catalog pricing with
+`gpu_control.canonical_json.sha256_digest`. Domain-specific normalization,
+field selection, ordering, and reference prefixes remain with each evidence
+owner. Literal occupancy and pricing vectors preserve existing digests; an
+architecture contract requires all four modules to use the shared digest.
+ADR 0126 records the boundary.
+
+Validation: all four fixed digest vectors and the architecture ownership
+contract pass; the complete Python pytest suite passes. Security Review found
+no actionable issues. `git diff --check` passes. No provider operation,
+credential, budget, admission, or deployment was touched.
+
 # 2026-12-03 — A245: use the core encoder for provider challenge fingerprints
 
 Replaced the duplicate sorted, compact JSON encoding in

@@ -3,10 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
-import hashlib
-import json
 from typing import Any, Mapping, TYPE_CHECKING
 
+from ..canonical_json import sha256_digest
 from ..execution import ApprovedExecutionPlan
 from ..pricing import PricingVerificationResult
 from ..validation import WorkloadRequest
@@ -149,9 +148,7 @@ def build_catalog_pricing_evidence(
         "verified_at_utc": verified_at,
         "valid_until_utc": valid_until,
     }
-    digest = hashlib.sha256(
-        json.dumps(normalized, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    digest = sha256_digest(normalized)
     evidence = RunPodCatalogPricingEvidence(
         gpu_profile=request.gpu_profile,
         gpu_type_id=gpu_type_id,

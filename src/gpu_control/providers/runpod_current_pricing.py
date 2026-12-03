@@ -3,10 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
-import hashlib
-import json
 from typing import Any, Mapping
 
+from ..canonical_json import sha256_digest
 from ..execution import ApprovedExecutionPlan
 from ..validation import WorkloadRequest
 from .runpod_network_volume import RunPodNetworkVolumeEvidence
@@ -54,9 +53,7 @@ def _evidence_digest(
         "valid_until_utc": valid_until_utc,
         "verified_at_utc": verified_at_utc,
     }
-    return hashlib.sha256(
-        json.dumps(normalized, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    return sha256_digest(normalized)
 
 
 @dataclass(frozen=True)
