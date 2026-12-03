@@ -1,3 +1,17 @@
+# 2026-12-04 — A261: remove Store schema re-exports
+
+Changed the Store's internal references to `runs`, `control`, and metadata to
+private aliases imported from `run_schema.py`. All Gateway consumers and tests
+had already migrated, so no compatibility exports remain. Added a structural
+guard for the private import aliases. Runtime behavior and the schema owner
+remain unchanged. ADR 0139 records the final API boundary.
+
+Validation: the complete Gateway suite and Gateway architecture/import-graph
+guards pass; PostgreSQL service-dependent tests are skipped locally when their
+service URL is absent. No schema, migration, provider operation, credential,
+budget, admission setting, or deployment changed. Exact-head CI is pending
+after commit and push.
+
 # 2026-12-04 — A260: give Gateway run/control tables one schema owner
 
 Moved the canonical SQLAlchemy `runs`, `control`, and metadata definitions out

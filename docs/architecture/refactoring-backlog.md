@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A261 — Remove the old Store table-name exports (implemented in this candidate):** alias its internal imports from `run_schema.py` privately, after migrating all callers to the schema owner. Guard against reintroducing public `store.runs`, `store.control`, or `store.metadata` names. This completes A260 without adding a compatibility facade. See ADR 0139 and the progress log.
+
 - **A260 — Give Gateway run/control tables one schema owner (implemented in this candidate):** move SQLAlchemy `runs` and `control` table declarations plus their metadata from `Store` into `run_schema.py`. Migrate runtime and test imports, remove the former Store-owned definitions, preserve migration history and `Store.initialize()` behavior, and add an AST guard that rejects duplicate table declarations. See ADR 0138 and the progress log.
 
 - **A259 — Keep RunPod lease finalization behind its coordinator (implemented in this candidate):** route both confirmed-provider-cleanup finalization and proven-pre-submission-abort finalization through `RunPodAccountLeaseCoordinator`; keep transactional writes in `ProviderAccountLeaseStore`, and keep worker/recovery code from reconstructing provider lease identity arguments. Add a source ownership guard and preserve existing atomic state transitions. See ADR 0137 and the progress log.

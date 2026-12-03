@@ -11,7 +11,7 @@ from .migrations import migrate
 from .provider_observation_store import ProviderObservationStore
 from .provider_account_lease_store import ProviderAccountLeaseStore
 from .paid_authorization_store import PaidAuthorizationStore
-from .run_schema import control, metadata, runs
+from .run_schema import control as _control, metadata as _metadata, runs as _runs
 from gpu_control.hex import (
     LOWERCASE_HEX_32_FRAGMENT,
     LOWERCASE_HEX_64_FRAGMENT,
@@ -26,9 +26,9 @@ class Store:
         self.engine = create_engine(url, **options)
         self.provider_observations = ProviderObservationStore(
             self.engine, transaction=self.transaction)
-        self.paid_authorization_store = PaidAuthorizationStore(self.transaction, runs)
+        self.paid_authorization_store = PaidAuthorizationStore(self.transaction, _runs)
         self.provider_account_leases = ProviderAccountLeaseStore(
-            self.engine, self.transaction, runs, control, self.lock_control,
+            self.engine, self.transaction, _runs, _control, self.lock_control,
             self.release_finished_slot)
 
     def initialize(self) -> None:
@@ -36,11 +36,11 @@ class Store:
         # Keep OAuth schema construction separate from run-state metadata.
         from .oauth_schema import oauth_metadata
         migrate(self.engine)
-        metadata.create_all(self.engine)
+        _metadata.create_all(self.engine)
         oauth_metadata.create_all(self.engine)
         with self.engine.begin() as connection:
-            if connection.execute(select(control.c.id).where(control.c.id == 1)).first() is None:
-                connection.execute(insert(control).values(id=1, active_count=0, worker_seen_at=0,
+            if connection.execute(select(_control.c.id).where(_control.c.id == 1)).first() is None:
+                connection.execute(insert(_control).values(id=1, active_count=0, worker_seen_at=0,
                                                          supervisor_seen_at=0))
 
     @contextmanager
@@ -59,7 +59,7 @@ class Store:
                 raise
 
     def lock_control(self, connection):
-        row = connection.execute(select(control).where(control.c.id == 1).with_for_update()).mappings().first()
+        row = connection.execute(select(_control).where(_control.c.id == 1).with_for_update()).mappings().first()
         if row is None:
             raise RuntimeError("Initialize the gateway database before using it")
         return row
@@ -70,23 +70,23 @@ class Store:
             return bool(connection.execute(text(
                 "SELECT public.gpu_control_release_finished_slot(:run_id, :lease_token)"
             ), {"run_id": run_id, "lease_token": lease_token}).scalar_one())
-        changed = connection.execute(update(runs).where(
-            runs.c.id == run_id, runs.c.lease_token == lease_token,
-            runs.c.slot_reserved.is_(True), runs.c.state.in_(
+        changed = connection.execute(update(_runs).where(
+            _runs.c.id == run_id, _runs.c.lease_token == lease_token,
+            _runs.c.slot_reserved.is_(True), _runs.c.state.in_(
                 ["succeeded", "failed", "cancelled", "expired"]),
         ).values(slot_reserved=False)).rowcount
         if changed != 1:
             return False
-        counter = connection.execute(update(control).where(
-            control.c.id == 1, control.c.active_count > 0,
-        ).values(active_count=control.c.active_count - 1)).rowcount
+        counter = connection.execute(update(_control).where(
+            _control.c.id == 1, _control.c.active_count > 0,
+        ).values(active_count=_control.c.active_count - 1)).rowcount
         if counter != 1:
             raise RuntimeError("Gateway active-slot counter is inconsistent")
         return True
 
     def read(self, run_id: str):
         with self.engine.connect() as connection:
-            row = connection.execute(select(runs).where(runs.c.id == run_id)).mappings().first()
+            row = connection.execute(select(_runs).where(_runs.c.id == run_id)).mappings().first()
             return dict(row) if row else None
 
     def confirm_submission_dispatch(self, *, run_id: str, owner: str,
@@ -102,12 +102,12 @@ class Store:
                 type(attempt) is not int or attempt < 1 or type(now) is not int or now < 0):
             return False
         with self.transaction() as connection:
-            row = connection.execute(select(runs).where(
-                runs.c.id == run_id, runs.c.owner == owner,
-                runs.c.fingerprint == plan_fingerprint,
-                runs.c.lease_token == run_lease_token,
-                runs.c.lease_until > now, runs.c.state == "submitting",
-                runs.c.attempt == attempt, runs.c.cancel_requested.is_(False),
+            row = connection.execute(select(_runs).where(
+                _runs.c.id == run_id, _runs.c.owner == owner,
+                _runs.c.fingerprint == plan_fingerprint,
+                _runs.c.lease_token == run_lease_token,
+                _runs.c.lease_until > now, _runs.c.state == "submitting",
+                _runs.c.attempt == attempt, _runs.c.cancel_requested.is_(False),
             ).with_for_update()).mappings().first()
             if row is None:
                 return False
@@ -127,12 +127,12 @@ class Store:
                     type(intent.get("created_at")) is not int or intent["created_at"] < 0 or
                     intent.get("phase") != "dispatching"):
                 return False
-            changed = connection.execute(update(runs).where(
-                runs.c.id == run_id, runs.c.owner == owner,
-                runs.c.fingerprint == plan_fingerprint,
-                runs.c.lease_token == run_lease_token,
-                runs.c.lease_until > dispatch_now, runs.c.state == "submitting",
-                runs.c.attempt == attempt, runs.c.cancel_requested.is_(False),
+            changed = connection.execute(update(_runs).where(
+                _runs.c.id == run_id, _runs.c.owner == owner,
+                _runs.c.fingerprint == plan_fingerprint,
+                _runs.c.lease_token == run_lease_token,
+                _runs.c.lease_until > dispatch_now, _runs.c.state == "submitting",
+                _runs.c.attempt == attempt, _runs.c.cancel_requested.is_(False),
             ).values(submission_intent=intent | {"phase": "provider_call_started"}))
             return changed.rowcount == 1
 
@@ -163,14 +163,14 @@ class Store:
                 type(attempt) is not int or attempt < 1):
             return False
         with self.transaction() as connection:
-            changed = connection.execute(update(runs).where(
-                runs.c.id == run_id,
-                runs.c.owner == owner,
-                runs.c.fingerprint == plan_fingerprint,
-                runs.c.state == "submitting",
-                runs.c.cancel_requested.is_(False),
-                runs.c.lease_token == run_lease_token,
-                runs.c.attempt == attempt - 1,
+            changed = connection.execute(update(_runs).where(
+                _runs.c.id == run_id,
+                _runs.c.owner == owner,
+                _runs.c.fingerprint == plan_fingerprint,
+                _runs.c.state == "submitting",
+                _runs.c.cancel_requested.is_(False),
+                _runs.c.lease_token == run_lease_token,
+                _runs.c.attempt == attempt - 1,
             ).values(attempt=attempt, submission_intent=intent))
             return changed.rowcount == 1
 
@@ -179,6 +179,6 @@ class Store:
     def heartbeat(self, now: int, *, role: str = "worker"):
         if role not in {"worker", "supervisor"}:
             raise ValueError("unsupported heartbeat role")
-        field = control.c.worker_seen_at if role == "worker" else control.c.supervisor_seen_at
+        field = _control.c.worker_seen_at if role == "worker" else _control.c.supervisor_seen_at
         with self.transaction() as connection:
-            connection.execute(update(control).where(control.c.id == 1).values({field.key: now}))
+            connection.execute(update(_control).where(_control.c.id == 1).values({field.key: now}))

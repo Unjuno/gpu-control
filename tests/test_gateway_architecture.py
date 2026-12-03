@@ -122,6 +122,12 @@ def test_gateway_run_and_control_tables_have_one_schema_owner() -> None:
         ("run_schema", "metadata"), ("run_schema", "runs"),
         ("run_schema", "control"),
     } <= schema_imports
+    private_schema_names = {
+        alias.asname for node in ast.walk(store_tree)
+        if isinstance(node, ast.ImportFrom) and node.module == "run_schema"
+        for alias in node.names
+    }
+    assert {"_metadata", "_runs", "_control"} <= private_schema_names
 
 def test_gateway_worker_delegates_artifact_lifecycle() -> None:
     worker_path = GATEWAY_PACKAGE / "worker.py"
