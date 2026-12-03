@@ -1,3 +1,17 @@
+# 2026-12-04 — A283: give Kaggle quota parsing a provider-contract owner
+
+Moved the pure Kaggle CLI quota JSON parser from the 608-line execution backend
+to `provider_runtime/kaggle_quota.py`. `KaggleBackend.start` and Gateway's
+`collect_kaggle_inventory` now call the same named quota contract; inventory
+no longer imports a private symbol from the execution module. Added a source
+ownership/packaging guard and a dedicated Gateway quota test module, while
+preserving both existing quota test bodies. Local validation passes: Kaggle
+backend/quota/free-inventory/runtime-compatibility suites (32 passed), adapter
+packaging contracts (18 passed), graph/module-ownership guards (20 passed),
+workflow YAML parsing, and `git diff --check`. No provider service, credentials,
+quota, experiment, deployment, or admission setting was accessed or changed.
+Implementation commit: `8e61b56846dff33f3b6114f0b287b58d6f272dff`.
+
 # 2026-12-04 — A282: refresh the measured module inventory
 
 Rechecked the architectural graphs at PR #82 A281 code head
