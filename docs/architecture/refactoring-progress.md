@@ -12,7 +12,10 @@ Validation: the complete Gateway suite and Gateway architecture/import-graph
 guards pass; PostgreSQL service-dependent tests are skipped locally when their
 service URL is absent. Python compilation and `git diff --check` pass. Core
 graph remains acyclic at 53 modules / 207 edges; Gateway graph is acyclic at
-57 modules / 159 edges. Exact-head CI is pending after commit and push.
+57 modules / 159 edges. Exact-head commit
+`d5d642f6ec10bb215fbbe4456b8545250c136576` passed all three workflows: CI
+`47145516419`, Gateway contracts `47145516350`, and Project bridge
+`47145516324`.
 
 # 2026-12-04 — A261: remove Store schema re-exports
 
