@@ -462,7 +462,9 @@ class ProviderAdapter:
         state = observation.state
         if not isinstance(state, str) or state not in PROVIDER_OBSERVATION_STATES:
             raise AdapterError("provider_observation_state_invalid", 502)
-        result = observation.result if isinstance(observation.result, dict) else None
+        if observation.result is not None and not isinstance(observation.result, dict):
+            raise AdapterError("provider_observation_result_invalid", 502)
+        result = observation.result
         if result is not None and "run_id" in result and result["run_id"] != arguments["run_id"]:
             raise AdapterError("provider_result_run_id_invalid", 502)
         if (result is not None and "cleanup_state" in result and

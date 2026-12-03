@@ -21,6 +21,7 @@
     { "code": "provider_handle_mismatch", "statuses": [409] },
     { "code": "provider_invalid_handle", "statuses": [502] },
     { "code": "provider_not_configured", "statuses": [503] },
+    { "code": "provider_observation_result_invalid", "statuses": [502] },
     { "code": "provider_observation_state_invalid", "statuses": [502] },
     { "code": "provider_operation_failed", "statuses": [503] },
     { "code": "provider_reconciliation_handle_invalid", "statuses": [502] },

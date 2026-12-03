@@ -1,3 +1,23 @@
+# 2026-12-03 — A439: reject invalid provider observation result containers
+
+The Modal adapter previously treated a scalar or array `observation.result` as
+if no result had been provided, while the Sites Worker persistence boundary
+could store those values. Both runtimes now enforce the existing structured
+result contract: object, `null`, or omission. The Modal adapter returns the
+generated `provider_observation_result_invalid` error for malformed containers;
+the Worker rejects them before D1 persistence. Shared scalar and array vectors
+exercise the same boundary in both runtimes. The large-result Worker case now
+uses a large object so it continues to cover the distinct serialized-size
+limit.
+
+Added ADR 0243 and updated the A10 backlog evidence. No schema, valid provider
+result, public MCP contract, or live provider state changed.
+
+Validation: Modal provider-adapter tests (10 passed), Sites Worker persistence
+tests (8 passed), generated error freshness check, full Sites suite (321 Worker
+tests and 18 script/architecture tests passed), and Gateway provider-runtime
+contract suite passed. No live provider was called.
+
 # 2026-12-03 — A438: give Gateway artifact reads a focused contract owner
 
 Moved the two Gateway MCP artifact-read tests from

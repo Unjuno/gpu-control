@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A439 — Reject non-object provider observation results at both runtime boundaries (complete, source):** make `result` object-or-null at the Modal adapter and Sites Worker persistence boundaries; share scalar/array rejection vectors and a stable generated adapter error. Preserve valid object results and existing size checks. See ADR 0243 and the 2026-12-03 progress entry.
+
 - **A438 — Give Gateway artifact reads a focused contract owner (complete, test organization):** move the two MCP artifact-read authorization/chunking/expiry cases from the combined filesystem store/readiness/pruning module into `test_artifact_read_contract.py`; preserve their assertions, register the new suite exactly once in Gateway API-contract CI, and leave runtime behavior unchanged. See ADR 0242 and the 2026-12-03 progress entry.
 
 - **A437 — Refresh all-repository GitHub access readiness after owner scope clarification (complete, evidence/docs):** re-read GPU Control's live GitHub connection status, capabilities, and repository listing; distinguish source support for **All repositories** from the unconfigured production App; record the stale connected MCP description and preserve least-privilege exact-repository read tokens. Do not configure credentials, change the GitHub App, or start compute. See the 2026-12-03 progress entry and `docs/STATUS.md`.
@@ -1133,7 +1135,8 @@ acceptance.
   narrower provider observation states; Worker/Modal bindings are generated,
   and observation persistence rejects unknown states or mismatched run IDs.
   Cleanup, artifact, capability, typed-error and provider-plan contracts remain
-  open.
+  open. A439 additionally enforces the shared observation result container
+  shape (object or null) before either runtime persists or projects it.
 - **A155 — Share provider-prepare conformance cases:** implemented a single
   JSON test-vector set for Worker and Modal Python's duplicate Kaggle/Hugging
   Face prepare validators. Both runtime checks remain independent; the vectors

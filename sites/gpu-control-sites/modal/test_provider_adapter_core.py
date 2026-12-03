@@ -262,7 +262,8 @@ def test_modal_provider_observation_matches_shared_conformance_cases():
             result["cleanup_state"] = example["cleanup_state"]
         if example["result_run_id"] is not None:
             result["run_id"] = example["result_run_id"]
-        backend.observation = SimpleNamespace(state=example["state"], result=result or None)
+        observation_result = example["result"] if "result" in example else result or None
+        backend.observation = SimpleNamespace(state=example["state"], result=observation_result)
         observed = adapter.observe("experiment_status", arguments)
         assert observed["machine_state"]["state"] == example["state"], example["name"]
 
@@ -272,8 +273,10 @@ def test_modal_provider_observation_matches_shared_conformance_cases():
             result["cleanup_state"] = example["cleanup_state"]
         if example["result_run_id"] is not None:
             result["run_id"] = example["result_run_id"]
-        backend.observation = SimpleNamespace(state=example["state"], result=result or None)
-        error = {"state": "provider_observation_state_invalid", "cleanup": "provider_cleanup_state_invalid",
+        observation_result = example["result"] if "result" in example else result or None
+        backend.observation = SimpleNamespace(state=example["state"], result=observation_result)
+        error = {"state": "provider_observation_state_invalid", "result": "provider_observation_result_invalid",
+                 "cleanup": "provider_cleanup_state_invalid",
                  "run_id": "provider_result_run_id_invalid"}[example["failure"]]
         with pytest.raises(AdapterError, match=error):
             adapter.observe("experiment_status", arguments)

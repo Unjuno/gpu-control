@@ -40,6 +40,10 @@ export async function persistProviderAdapterObservation(env, owner, runId, respo
     throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
   }
   const result = machine.result;
+  if (result !== undefined && result !== null &&
+      (typeof result !== "object" || Array.isArray(result))) {
+    throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
+  }
   if (result && typeof result === "object" && !Array.isArray(result)) {
     if ((result.run_id !== undefined && result.run_id !== runId) ||
         (result.cleanup_state !== undefined &&

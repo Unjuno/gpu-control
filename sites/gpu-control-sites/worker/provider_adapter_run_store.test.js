@@ -57,7 +57,8 @@ test("malformed handles and oversized observations are rejected before persisten
     await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
       { machine_state: { provider_handle: [] } }), { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" });
     await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32),
-      { machine_state: { result: "x".repeat(64 * 1024) } }), { message: "GATEWAY_DELEGATION_RESPONSE_TOO_LARGE" });
+      { machine_state: { result: { payload: "x".repeat(64 * 1024) } } }),
+    { message: "GATEWAY_DELEGATION_RESPONSE_TOO_LARGE" });
     const stored = await readDelegatedPlan({ DB: db }, "owner-a", "1".repeat(32));
     assert.equal(stored.provider_state, null);
     assert.equal(stored.provider_response_json, null);
@@ -213,8 +214,11 @@ test("shared provider observation cases agree at the Worker persistence boundary
     const { db, close } = database(observationCases.expected_run_id);
     try {
       const machine = { run_id: observationCases.expected_run_id, state: example.state };
-      if (example.cleanup_state !== null) machine.result = { cleanup_state: example.cleanup_state };
-      if (example.result_run_id !== null) machine.result = { ...machine.result, run_id: example.result_run_id };
+      if (Object.hasOwn(example, "result")) machine.result = example.result;
+      else {
+        if (example.cleanup_state !== null) machine.result = { cleanup_state: example.cleanup_state };
+        if (example.result_run_id !== null) machine.result = { ...machine.result, run_id: example.result_run_id };
+      }
       await persistProviderAdapterObservation({ DB: db }, "owner-a", observationCases.expected_run_id,
         { machine_state: machine });
     } finally { close(); }
@@ -223,8 +227,11 @@ test("shared provider observation cases agree at the Worker persistence boundary
     const { db, close } = database();
     try {
       const machine = { run_id: observationCases.expected_run_id, state: example.state };
-      if (example.cleanup_state !== null) machine.result = { cleanup_state: example.cleanup_state };
-      if (example.result_run_id !== null) machine.result = { ...machine.result, run_id: example.result_run_id };
+      if (Object.hasOwn(example, "result")) machine.result = example.result;
+      else {
+        if (example.cleanup_state !== null) machine.result = { cleanup_state: example.cleanup_state };
+        if (example.result_run_id !== null) machine.result = { ...machine.result, run_id: example.result_run_id };
+      }
       await assert.rejects(persistProviderAdapterObservation({ DB: db }, "owner-a", observationCases.expected_run_id,
         { machine_state: machine }), { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" }, example.name);
     } finally { close(); }
