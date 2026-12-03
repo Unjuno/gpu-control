@@ -1,3 +1,9 @@
+# 2026-12-04 — A267: give Gateway prepared-run persistence one owner
+
+Code and ownership decision committed as `73e2d785b3ca0c84b19112df92387f6ae10a9056` on Draft PR #82. Generic, candidate-bound GPU, and local-policy preparation had each repeated the control-row lock, owner/idempotency conflict check, unfinished-run limit and run-row insert. These now use `ExperimentService._persist_prepared_run`; distinct provider validation, exact plan construction, and Web versus local-policy authorization remain in their original paths. Added an AST ownership guard, ADR 0145, and refreshed the architecture backlog and map.
+
+Validation: Gateway suite 624 passed, 26 skipped; root Gateway architecture and import-graph checks 17 passed; targeted prepare/admission/lifecycle/concurrency contracts 47 passed, 4 skipped; compileall and `git diff --check` passed. Gateway graph remains acyclic at 60 modules / 168 explicit runtime edges; core remains 53 / 207 and Sites Worker remains 109 / 407. Exact-head GitHub checks for the new code head are pending. Codex Security independent diff review is unavailable in this worktree environment; no independent review or no-findings claim is made. No provider, credential, budget, admission, deployment, migration, or experiment operation occurred.
+
 # 2026-12-04 — A266: give Gateway capability projection one owner
 
 Code and ownership decision committed as `e7f4283f6cfba782993e53e8edc85b5bcbeefd70` on Draft PR #82. Extracted the read-only workload/provider capability projection from `experiment_api.py` into `experiment_capabilities.py`, returning a typed `CapabilityResult`. The API retains the MCP input contracts, authorization, dispatch, and response-envelope adaptation; no external schema or readiness behavior changed. Added an AST boundary guard, ADR 0144, and refreshed the backlog and ownership map.

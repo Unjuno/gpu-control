@@ -22,12 +22,12 @@ are not one combined candidate:
 | --- | --- | --- | --- |
 | [#72](https://github.com/Unjuno/gpu-control/pull/72) | `eac60eaa6bfbf0088a5a9392ece840a17afa8810` | stack-07 (`6eb9cb69`) | Open; provider lifecycle and cleanup reconciliation |
 | [#81](https://github.com/Unjuno/gpu-control/pull/81) | `551684712d070b98588108aded47c9c75f083cca` | #72 (`eac60eaa`) | Draft; retire Colab execution and reconcile four-provider lifecycle |
-| [#82](https://github.com/Unjuno/gpu-control/pull/82) | `05fdfbf0e2b0da0e054088469bd0d8de69822065` | stack-07 (`6eb9cb69`) | Draft; architecture and ownership refactoring, parallel to #72/#81; A266 exact-head checks pass |
+| [#82](https://github.com/Unjuno/gpu-control/pull/82) | `73e2d785b3ca0c84b19112df92387f6ae10a9056` | stack-07 (`6eb9cb69`) | Draft; architecture and ownership refactoring, parallel to #72/#81; A267 checks pending |
 | [#83](https://github.com/Unjuno/gpu-control/pull/83) | `a7bc548cb4347cc1459ca211895519b9144b8fad` | #81 (`55168471`) | Draft; harden MCP authentication principal selection |
 | [#84](https://github.com/Unjuno/gpu-control/pull/84) | `566ad87ee3681c86ba34a46e8128fa6e8b799aa8` | #81 (`55168471`) | Draft; All repositories GitHub App installations, parallel stack on #81 |
 
 At the recorded heads, the normal CI, provider/Gateway, and Project bridge
-workflow runs succeeded for #72, #82, and #84. PR #83's normal CI and Project
+workflow runs succeeded for #72 and #84. PR #83's normal CI and Project
 bridge checks pass. PR #81 has the normal CI, provider/Gateway, and Project
 bridge checks passing; its RunPod image workflow's build job succeeded and
 the `publish-image` job was skipped. For PR #82, exact-head checks for
@@ -36,7 +36,8 @@ provider runtime offline tests `47153728806`, and Project bridge tests
 `47153728852`. PR #82 A266 head `05fdfbf0e2b0da0e054088469bd0d8de69822065`
 passed exact-head checks: CI run `47155681322`, provider runtime offline tests
 `47155681279`, and Project bridge tests `47155681535`. These results validate
-only their recorded source heads, not a merge or deployment.
+only their recorded source heads, not a merge or deployment. PR #82 A267 head
+`73e2d785b3ca0c84b19112df92387f6ae10a9056` is awaiting checks.
 
 ## GitHub source access
 
