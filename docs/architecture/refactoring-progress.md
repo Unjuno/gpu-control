@@ -7,9 +7,10 @@ all setting validation to `github_app_connection.js`. Corrected it to identify
 `github_user_oauth.js` as the OAuth client/callback owner, and
 `github_user_token_vault.js` as the encryption-key owner; the connection module
 only composes readiness. This preserves distinct domain responsibilities and
-does not add an abstraction or change runtime behavior. Architecture ownership
-checks and the Sites suite are pending. No secret values or hosted settings
-were read.
+does not add an abstraction or change runtime behavior. The complete Sites
+suite passes 297/297; the Worker remains acyclic with 109 reachable runtime
+modules, and `git diff --check` passes. No secret values or hosted settings
+were read; no independent review is claimed.
 
 # 2026-12-04 — A288: inventory CI values and deployment boundaries
 
@@ -17,11 +18,10 @@ Completed the source-level portion of the remaining configuration inventory.
 Reviewed the tracked GitHub Actions environment and built-in token uses, the
 Modal Secret/Volume/Dict declarations, Sites D1/R2 binding names, and the
 Modal MAP/RunPod resource owners. Added CI variable scope and purpose to the
-configuration ledger, marking ephemeral database credentials as test fixtures
+configuration ledger, marking ephemeral database credentials as test fixtures,
 distinguishing built-in job tokens from hosted provider secrets, and capturing
 the `EXPECTED_MAP_SHA` value passed directly into the isolated image-check
-container. No
-tracked Wrangler deployment manifest is present, so the ledger explicitly
+container. No tracked Wrangler deployment manifest is present, so the ledger explicitly
 keeps hosted binding, credential, and lifecycle state as unverified platform
 facts. Existing workflow security and resource packaging checks remain the
 executable guards; no new runtime configuration path was added.
@@ -31,6 +31,16 @@ under Modal 1.6.4. `git diff --check` passes. Exact-head commit
 `8e27370e0f3bbafe5e8b7ca44a8bd7269166003e` passed CI `47191339452`,
 provider/Gateway contracts `47191339467`, and Project bridge tests
 `47191339676`. ADR 0165 records the boundary.
+
+# 2026-12-04 — A290: guard CI environment inventory drift
+
+Added a workflow-security contract that compares every declared GitHub Actions
+`env` name, built-in `GITHUB_TOKEN` reference, and explicit `docker run -e`
+name with the CI-only configuration table. This makes workflow environment
+changes and inventory changes move together. The contract uses the existing
+YAML parser and workflow-security test suite; it introduces no additional
+inventory source. The focused suite passes 7/7. Runtime code, provider
+configuration, and hosted state are unchanged. ADR 0166 records the check.
 
 # 2026-12-04 — A287: synchronize the Sites Worker settings inventory
 

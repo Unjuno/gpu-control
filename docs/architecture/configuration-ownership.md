@@ -192,9 +192,10 @@ platform-state audit rather than inference from names in source.
 
 These values belong to GitHub Actions jobs, individual steps, or a disposable
 CI container. They are not Sites deployment settings and do not prove any
-provider credential is present.
-The workflow files are their authority; values that look credential-like in
-the Gateway database job are fixed local test fixtures.
+provider credential is present. The workflow files are their authority; the
+root workflow-security test compares declared environment names with this
+table. Values that look credential-like in the Gateway database job are fixed
+local test fixtures.
 
 | Workflow / scope | Values or credential | Owner and purpose |
 | --- | --- | --- |

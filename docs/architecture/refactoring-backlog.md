@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A290 — Guard CI environment inventory against workflow drift (implemented in this candidate):** compare workflow/job/step/service `env` names, built-in token references, and explicit container `-e` values to the CI configuration table. See ADR 0166 and the progress log.
+
 - **A289 — Align GitHub App setting documentation with domain owners (implemented in this candidate):** distinguish App JWT, user OAuth, and token-vault validation owners from the `github_app_connection.js` readiness composition boundary. See the progress log.
 
 - **A288 — Complete source-level deployment-resource and CI configuration inventory (implemented in this candidate):** record CI-only variable/token scopes beside the Sites and Modal source inventory, distinguish local fixtures from hosted configuration, and keep live account-state verification explicitly separate. See ADR 0165 and the progress log.
