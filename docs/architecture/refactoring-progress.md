@@ -1,3 +1,25 @@
+# 2026-12-03 — A239: define parallel work ownership and integration checks
+
+Added a contribution rule for parallel agent work. Each task now identifies
+its exact base SHA, single owning branch/worktree, scope, dependencies, and
+acceptance checks before editing. Shared contract, registry, migration,
+policy, generated-output, and release files are serialized; worktrees and
+uncommitted changes remain owned by their current contributor. Dependent
+slices integrate by commit and are revalidated together, with evidence tied to
+the resulting source SHA. Linked the rule to the existing architecture
+progress ledger rather than creating another task-assignment system.
+
+Validation: inspected the active PR #82 candidate and repository worktrees;
+the candidate worktree was clean and the contribution guide had no parallel
+ownership contract. Checked the new relative documentation links and
+`git diff --check`. No runtime code, policy, provider setting, credential,
+database, or deployment changed.
+
+Independent review found that the initial wording did not say where task
+ownership details belong. The guide now links the backlog and names the issue,
+PR description, or agent task handoff as the record. The reviewer found no
+other actionable issues.
+
 # 2026-12-03 — A238: refresh and compact the release snapshot
 
 Reduced `docs/STATUS.md` to the current source/release snapshot, with a dated

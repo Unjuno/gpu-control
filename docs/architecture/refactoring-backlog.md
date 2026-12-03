@@ -1,7 +1,7 @@
 # Architecture and product-fitness backlog
 
 **Owner:** repository maintainers  
-**Last refreshed:** 2026-12-01
+**Last refreshed:** 2026-12-03
 **Scope:** make an ordinary ChatGPT request reliably run an authorized
 owner-selected experiment on a compatible external compute provider, then
 return verified results, while reducing architectural ambiguity.
@@ -57,6 +57,14 @@ acceptance.
   that an ordinary chat has the integration enabled or deployed.
 
 ## Active architecture cleanup
+
+- **A239 — Make parallel work ownership explicit (completed in this candidate):**
+  many parallel worktrees and stacked PRs make overlapping edits and stale-base
+  validation easy to miss. `CONTRIBUTING.md` now requires each slice to name
+  its exact base, owner, scope, dependencies, and acceptance checks; it
+  serializes edits to shared contracts and generated/policy surfaces, protects
+  existing worktrees, and requires validation after integration. See the
+  progress log. This process rule does not replace GitHub's PR/check state.
 
 - **A238 — Restore a compact, current release snapshot (completed):** `docs/STATUS.md`
   still contains a long historical log and topology from before PR #84. Refresh
