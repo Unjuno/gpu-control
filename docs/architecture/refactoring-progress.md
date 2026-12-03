@@ -1,3 +1,18 @@
+# 2026-12-03 — A444: centralize GitHub App repository permissions
+
+Moved the exact `contents: read` and `metadata: read` App permission map and
+user-facing summary to `github_app_configuration.js`. Installation verification,
+repository-scoped/list token minting, connection-start output, and the MCP tool
+description now consume that owner. The setup-ownership test prevents runtime
+consumers from reintroducing inline permission copies and checks the setup
+guide's stated permission scope. Added ADR 0245. All-repository installation
+coverage and exact-repository source tokens are unchanged.
+
+Validation: focused GitHub App connection/MCP/architecture tests (22 passed),
+full Sites Worker and script suite (340 passed), Worker architecture guard
+(109 reachable modules, acyclic), and `git diff --check`. No live GitHub API,
+provider, or Site setting was changed.
+
 # 2026-12-03 — A443: recheck all-repository GitHub access and execution readiness
 
 At 03:47 UTC, called the live owner-scoped `experiment_capabilities`,

@@ -1,5 +1,6 @@
 import { createGithubAppJwt } from "./github_app_jwt.js";
 import { githubJson } from "./github_json.js";
+import { GITHUB_APP_REPOSITORY_PERMISSIONS } from "./github_app_configuration.js";
 import {
   isValidGithubOwnerLogin,
   isValidGithubRepositoryFullName,
@@ -18,8 +19,8 @@ export function isValidGithubInstallationId(value) {
 
 export function hasGithubAppReadOnlyPermissions(value) {
   return value && typeof value === "object" && !Array.isArray(value) &&
-    Object.keys(value).sort().join(",") === "contents,metadata" &&
-    value.contents === "read" && value.metadata === "read";
+    Object.keys(value).sort().join(",") === Object.keys(GITHUB_APP_REPOSITORY_PERMISSIONS).sort().join(",") &&
+    Object.entries(GITHUB_APP_REPOSITORY_PERMISSIONS).every(([permission, level]) => value[permission] === level);
 }
 
 export function isValidGithubInstallation(value, expectedId) {
@@ -60,7 +61,7 @@ export async function createGithubInstallationToken(env, installationId, reposit
   }
   const result = await appRequest(env, `/app/installations/${installationId}/access_tokens`, {
     ...options, method: "POST", body: { repositories: [identity.name],
-      permissions: { contents: "read", metadata: "read" } },
+      permissions: GITHUB_APP_REPOSITORY_PERMISSIONS },
   });
   const expires = Date.parse(result?.expires_at);
   if (typeof result?.token !== "string" || result.token.length > 512 ||
@@ -76,7 +77,7 @@ export async function createGithubInstallationToken(env, installationId, reposit
 export async function listGithubInstallationRepositories(env, installationId, options = {}) {
   if (!isValidGithubInstallationId(installationId)) throw new Error("GITHUB_CONNECTION_INVALID");
   const minted = await appRequest(env, `/app/installations/${installationId}/access_tokens`, {
-    ...options, method: "POST", body: { permissions: { contents: "read", metadata: "read" } },
+    ...options, method: "POST", body: { permissions: GITHUB_APP_REPOSITORY_PERMISSIONS },
   });
   const tokenExpires = Date.parse(minted?.expires_at);
   if (typeof minted?.token !== "string" || minted.token.length > 512 ||

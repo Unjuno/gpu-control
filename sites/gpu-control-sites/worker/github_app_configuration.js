@@ -9,6 +9,14 @@ import { githubTokenStorageConfigured } from "./github_user_token_vault.js";
 export const GITHUB_APP_SETUP_GUIDE_URL =
   "https://github.com/Unjuno/gpu-control/blob/main/docs/CHATGPT_SETUP.md#connecting-owner-repositories-on-github";
 
+// One policy for installation verification, source-token minting, and user
+// guidance. An all-repository installation still requests read access only.
+export const GITHUB_APP_REPOSITORY_PERMISSIONS = Object.freeze({
+  contents: "read",
+  metadata: "read",
+});
+export const GITHUB_APP_REPOSITORY_PERMISSION_SUMMARY = "Contents: read, Metadata: read";
+
 export function githubAppConfigured(env) {
   return githubAppJwtConfigured(env);
 }

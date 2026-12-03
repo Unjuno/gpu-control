@@ -17,8 +17,8 @@ import {
   disconnectGithubApp,
   githubConnectionStatus,
 } from "./github_app_connection.js";
-import { exchangeGithubOAuthCode, githubAppOAuthClientSettings, githubAppOwnerConnectionConfigured,
-  githubAppOAuthConfigured, githubAppSlug } from "./github_app_configuration.js";
+import { exchangeGithubOAuthCode, GITHUB_APP_REPOSITORY_PERMISSIONS, githubAppOAuthClientSettings,
+  githubAppOwnerConnectionConfigured, githubAppOAuthConfigured, githubAppSlug } from "./github_app_configuration.js";
 import { createGithubAppJwt } from "./github_app_jwt.js";
 import {
   createGithubInstallationToken,
@@ -321,7 +321,7 @@ test("installation token is scoped to one repository and only Contents read", as
   assert.equal(token.token, "ghs-temporary-token");
   assert.equal(request.url, "https://api.github.com/app/installations/98765/access_tokens");
   assert.deepEqual(JSON.parse(request.init.body), { repositories: ["model-as-a-paper"],
-    permissions: { contents: "read", metadata: "read" } });
+    permissions: GITHUB_APP_REPOSITORY_PERMISSIONS });
   assert.match(request.init.headers.authorization, /^Bearer [A-Za-z0-9_.-]+$/);
 });
 

@@ -1,6 +1,6 @@
 import { createGithubInstallationUrl, disconnectGithubApp, githubConnectionStatus } from "./github_app_connection.js";
-import { GITHUB_APP_SETUP_GUIDE_URL, githubAppConfigured, githubAppOwnerConnectionConfigured,
-  githubAppSlug } from "./github_app_configuration.js";
+import { GITHUB_APP_REPOSITORY_PERMISSIONS, GITHUB_APP_SETUP_GUIDE_URL, githubAppConfigured,
+  githubAppOwnerConnectionConfigured, githubAppSlug } from "./github_app_configuration.js";
 import { getOwnedGithubInstallations, MAX_GITHUB_INSTALLATIONS_PER_OWNER } from "./github_app_installation_store.js";
 import { listOwnedGithubRepositories } from "./github_app_repository_access.js";
 
@@ -32,7 +32,7 @@ export async function handleGithubTool(name, env, owner) {
     return { schema_version: 2, status: "ok", human_summary: "GitHub Appの接続リンクを作成しました。All repositoriesを選ぶと、そのアカウント/Organizationの現在と今後のrepoを対象にできます。複数Organizationがある場合は接続linkを繰り返し作成してください。GitHub利用者本人の確認後、各repoには個別の短期読み取りtokenを使います。",
       machine_state: { connected: installations.length > 0, installation_count: installations.length,
         authorization_url: link.authorization_url,
-        expires_at: link.expires_at, requested_repository_permissions: { contents: "read", metadata: "read" },
+        expires_at: link.expires_at, requested_repository_permissions: GITHUB_APP_REPOSITORY_PERMISSIONS,
         repository_selection: "all" }, next_allowed_actions: ["github_connection_status"], blocking_reason: null };
   }
   if (name === "github_connection_status") {
