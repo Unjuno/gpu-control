@@ -11,6 +11,10 @@ Updated the architecture map to the measured source and current test ownership.
 
 Validation: repository-owned Python graph tests and the Sites Worker graph
 guard pass. These measurements describe source only, not the deployed Site.
+At 2026-12-03 00:57 UTC, owner-scoped live reads of
+`github_connection_status` and `github_repositories` still return
+`GITHUB_APP_NOT_CONFIGURED` and an empty list. This confirms All repositories
+support remains candidate-only; no Site configuration or grant was changed.
 No provider state, credentials, migration, deployment, or compute changed.
 
 # 2026-12-03 — A421: separate deployment environment ownership contracts
