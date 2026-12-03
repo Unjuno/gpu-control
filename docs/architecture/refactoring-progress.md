@@ -8,6 +8,9 @@ November size inventory with current Worker, Gateway, core, provider-runtime,
 and test-suite counts. The graph guards pass locally (31 passed), and
 `check-worker-architecture.mjs` passes. The measurements are descriptive;
 no module was split by size alone. ADR 0159 records the update.
+Exact-head checks passed at `5fe5f4c33916d34e9d5f052c7a9bee5b7671ddf7`: CI
+`47180795065`, Sites provider/Gateway contracts `47180795262`, and Project
+bridge tests `47180795140`.
 
 # 2026-12-04 — A279: give Gateway backup contracts explicit CI coverage
 
