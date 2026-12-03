@@ -6,15 +6,19 @@ coverage/redaction assertions out of the broad Settings ownership test into
 runtime environment parser, validation ordering, authorization fail-closed,
 and list-normalization contracts. Added the extracted test module to Gateway
 API contract CI, recorded ADR 0238, and updated the architecture map and task
-pool. This is a test-only boundary cleanup; deployment files and runtime
-configuration behavior did not change.
+pool. The shared Settings environment-name AST query now has one owner in the
+existing test-support module. This is a test-only boundary cleanup; deployment
+files and runtime configuration behavior did not change.
 
 Validation: focused Settings, deployment-template, process-environment,
 workload-registry, and suite-manifest tests pass. The exact manifest-driven
 Gateway API suite passes (519 passed, 1 skipped). Test-name inventory confirms
-that all 25 prior test functions remain exactly once. Exact-head hosted checks
-and PR #84 status are recorded separately after push. No credentials,
-providers, migrations, deployment, or compute were changed.
+that all 25 prior test functions remain exactly once. The first exact push
+(`beb05df6`) exposed a documentation-contract failure in the Python matrix:
+the status summary stated mutable PR state directly. The status page was
+corrected to delegate that state to GitHub, and the next exact head
+(`6906fbd1`) passed all 9 checks. No credentials, providers, migrations,
+deployment, or compute were changed.
 
 # 2026-12-03 — A420: isolate process-environment ownership contracts
 
