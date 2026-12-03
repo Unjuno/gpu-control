@@ -1,3 +1,18 @@
+# 2026-12-04 — A276: give RunPod GPU-count validation one owner
+
+REST v1 Pod normalization and the REST v2 catalog client duplicated the
+bool-excluding positive-integer check for GPU count. Added
+`runpod_contracts.require_positive_gpu_count` and routed both boundaries
+through it while retaining their existing error messages. Added invalid
+bool/zero/float vectors and an AST ownership guard; recorded ADR 0154 and
+updated the active backlog.
+
+Focused provider-architecture and RunPod v1/v2 suites pass (65 tests); the full
+Python suite passes (784 passed, 1 skipped, 5 subtests passed). `compileall`
+and `git diff --check` pass. Exact-head workflow evidence will be added after
+push. No provider, credential, budget, admission, deployment, or experiment
+operation occurred.
+
 # 2026-12-04 — A275: give RunPod cloud choices one owner
 
 REST v1/v2, catalog selection, and catalog-pricing evidence separately

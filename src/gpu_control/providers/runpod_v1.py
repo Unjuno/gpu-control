@@ -20,6 +20,7 @@ from .runpod_contracts import (
     PublishedImageEvidence,
     RunPodCompletionLaunch,
     require_positive_disk_gb,
+    require_positive_gpu_count,
     require_runpod_cloud,
 )
 
@@ -121,8 +122,10 @@ def normalize_v1_pod(
     gpu_count = gpu.get("count")
     if not isinstance(gpu_id, str) or not gpu_id.strip():
         raise RunPodError("RunPod REST v1 Pod gpu.id is required")
-    if isinstance(gpu_count, bool) or not isinstance(gpu_count, int) or gpu_count < 1:
-        raise RunPodError("RunPod REST v1 Pod gpu.count must be a positive integer")
+    gpu_count = require_positive_gpu_count(
+        gpu_count,
+        error_message="RunPod REST v1 Pod gpu.count must be a positive integer",
+    )
 
     machine = pod.get("machine")
     cloud: str | None = None

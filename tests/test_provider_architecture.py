@@ -173,6 +173,44 @@ def test_runpod_cloud_choices_have_one_contract_owner() -> None:
             f"{name} must consume runpod_contracts.require_runpod_cloud"
         )
 
+
+def test_runpod_gpu_count_validation_has_one_contract_owner() -> None:
+    owner = CORE_PACKAGE / "providers" / "runpod_contracts.py"
+    owner_tree = ast.parse(owner.read_text(encoding="utf-8"), filename=str(owner))
+    validators = [
+        node for node in ast.walk(owner_tree)
+        if isinstance(node, ast.FunctionDef) and node.name == "require_positive_gpu_count"
+    ]
+    assert len(validators) == 1, "runpod_contracts.py must own positive GPU-count validation"
+
+    for name, function_name in (
+        ("runpod_v1.py", "normalize_v1_pod"),
+        ("runpod_v2.py", "list_gpu_types"),
+    ):
+        path = CORE_PACKAGE / "providers" / name
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_owner = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "runpod_contracts"
+            and any(alias.name == "require_positive_gpu_count" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        consumers = [
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == function_name
+        ]
+        calls_owner = any(
+            isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Name)
+            and call.func.id == "require_positive_gpu_count"
+            for consumer in consumers
+            for call in ast.walk(consumer)
+        )
+        assert imports_owner and consumers and calls_owner, (
+            f"{name}:{function_name} must use the shared GPU-count validator"
+        )
+
+
 def test_runpod_price_evidence_does_not_own_rest_v2_payload_operations() -> None:
     pricing = CORE_PACKAGE / "providers" / "runpod_pricing.py"
     tree = ast.parse(pricing.read_text(encoding="utf-8"), filename=str(pricing))

@@ -116,6 +116,12 @@ def test_create_payload_rejects_invalid_cloud_type() -> None:
         RunPodV2HttpClient("secret-token").list_gpu_types(cloud=[])  # type: ignore[arg-type]
 
 
+@pytest.mark.parametrize("count", [True, 0, 1.0])
+def test_list_gpu_types_rejects_invalid_count_before_request(count: object) -> None:
+    with pytest.raises(RunPodV2Error, match="count must be a positive integer"):
+        RunPodV2HttpClient("secret-token").list_gpu_types(count=count)  # type: ignore[arg-type]
+
+
 def test_authenticated_create_payload_injects_ephemeral_key_for_root_signer() -> None:
     plan = make_plan()
     completion = make_completion(plan)

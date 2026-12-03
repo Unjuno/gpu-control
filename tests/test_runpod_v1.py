@@ -161,6 +161,17 @@ def test_v1_create_payload_rejects_invalid_cloud_type() -> None:
         )
 
 
+@pytest.mark.parametrize("gpu_count", [True, 0, 1.0])
+def test_v1_pod_normalization_rejects_invalid_gpu_count(gpu_count: object) -> None:
+    pod = raw_pod(plan())
+    pod["gpu"] = {"id": "NVIDIA GeForce RTX 4090", "count": gpu_count}
+    with pytest.raises(
+        RunPodV2Error,
+        match="RunPod REST v1 Pod gpu.count must be a positive integer",
+    ):
+        normalize_v1_pod(pod, require_machine=True)
+
+
 def test_network_volume_create_is_forced_to_secure_cloud() -> None:
     value = plan()
     with pytest.raises(RunPodV2Error, match="requires SECURE"):

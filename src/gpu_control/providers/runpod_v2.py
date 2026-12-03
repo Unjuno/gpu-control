@@ -20,6 +20,7 @@ from .runpod_contracts import (
     PublishedImageEvidence,
     RunPodCompletionLaunch,
     require_positive_disk_gb,
+    require_positive_gpu_count,
     require_runpod_cloud,
 )
 from .runpod_status import translate_runpod_status
@@ -258,8 +259,10 @@ class RunPodV2HttpClient:
 
     def list_gpu_types(self, *, cloud: str = "SECURE", count: int = 1) -> dict[str, Any]:
         cloud = require_runpod_cloud(cloud)
-        if isinstance(count, bool) or not isinstance(count, int) or count < 1:
-            raise RunPodError("count must be a positive integer")
+        count = require_positive_gpu_count(
+            count,
+            error_message="count must be a positive integer",
+        )
         path = f"/catalog/gpus?include=AVAILABILITY&product=POD&count={count}&cloud={quote(cloud)}"
         payload = self._request("GET", path, expected_status=200)
         assert payload is not None

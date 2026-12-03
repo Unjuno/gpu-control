@@ -34,6 +34,17 @@ def require_positive_disk_gb(
     return value
 
 
+def require_positive_gpu_count(
+    value: object,
+    *,
+    error_message: str = "RunPod GPU count must be a positive integer",
+) -> int:
+    """Validate GPU count consistently across RunPod API versions."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise RunPodError(error_message)
+    return value
+
+
 _SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
 _IMAGE_REFERENCE_RE = re.compile(
     rf"^[a-z0-9.-]+(?::[0-9]+)?(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)+@{LOWERCASE_SHA256_FRAGMENT}$"
