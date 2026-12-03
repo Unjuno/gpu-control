@@ -20,7 +20,7 @@ def test_provider_account_lease_recovery_read_is_bound_to_current_worker_claim(t
     challenge = {"name": "gpu-control-" + run_id, "template_id": "template-a"}
     _queued_for_worker(store, run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
                        run_lease_token=first_worker_token)
-    lease = store.reserve_provider_account_lease_with_submission_intent(
+    lease = store.provider_account_leases.reserve_provider_account_lease_with_submission_intent(
         provider="runpod", account_scope="b" * 64, run_id=run_id, owner="owner-a",
         plan_fingerprint=fingerprint, core_plan_fingerprint="c" * 64,
         authorization_id="paid-auth-1", run_lease_token=first_worker_token,
@@ -28,21 +28,21 @@ def test_provider_account_lease_recovery_read_is_bound_to_current_worker_claim(t
     )
     assert lease is not None
 
-    loaded = recovery_store.read_provider_account_lease_for_run(
+    loaded = recovery_store.provider_account_leases.read_provider_account_lease_for_run(
         run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
         run_lease_token=first_worker_token, now=120,
     )
     assert loaded == lease
     assert loaded.request_challenge == challenge
-    assert recovery_store.read_provider_account_lease_for_run(
+    assert recovery_store.provider_account_leases.read_provider_account_lease_for_run(
         run_id=run_id, owner="other-owner", plan_fingerprint=fingerprint,
         run_lease_token=first_worker_token, now=120,
     ) is None
-    assert recovery_store.read_provider_account_lease_for_run(
+    assert recovery_store.provider_account_leases.read_provider_account_lease_for_run(
         run_id=run_id, owner="owner-a", plan_fingerprint="d" * 64,
         run_lease_token=first_worker_token, now=120,
     ) is None
-    assert recovery_store.read_provider_account_lease_for_run(
+    assert recovery_store.provider_account_leases.read_provider_account_lease_for_run(
         run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
         run_lease_token=first_worker_token, now=220,
     ) is None
@@ -52,11 +52,11 @@ def test_provider_account_lease_recovery_read_is_bound_to_current_worker_claim(t
         connection.execute(runs.update().where(runs.c.id == run_id).values(
             lease_token=successor_token, lease_until=320,
         ))
-    assert recovery_store.read_provider_account_lease_for_run(
+    assert recovery_store.provider_account_leases.read_provider_account_lease_for_run(
         run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
         run_lease_token=first_worker_token, now=230,
     ) is None
-    recovered = recovery_store.read_provider_account_lease_for_run(
+    recovered = recovery_store.provider_account_leases.read_provider_account_lease_for_run(
         run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
         run_lease_token=successor_token, now=230,
     )
@@ -67,7 +67,7 @@ def test_provider_account_lease_recovery_read_is_bound_to_current_worker_claim(t
         connection.execute(runs.update().where(runs.c.id == run_id).values(
             submission_intent=row | {"provider_challenge_sha256": "0" * 64},
         ))
-    assert recovery_store.read_provider_account_lease_for_run(
+    assert recovery_store.provider_account_leases.read_provider_account_lease_for_run(
         run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
         run_lease_token=successor_token, now=230,
     ) is None
@@ -86,7 +86,7 @@ def test_provider_account_intent_conflict_rolls_back_both_records(tmp_path):
                        run_lease_token=winner_token)
     _queued_for_worker(store, run_id=loser_id, owner="loser", plan_fingerprint="f" * 64,
                        run_lease_token=loser_token)
-    winner = store.reserve_provider_account_lease_with_submission_intent(
+    winner = store.provider_account_leases.reserve_provider_account_lease_with_submission_intent(
         provider="runpod", account_scope=scope, run_id=winner_id, owner="winner",
         plan_fingerprint="e" * 64, core_plan_fingerprint="1" * 64,
         authorization_id="paid-winner", run_lease_token=winner_token, attempt=1,
@@ -94,7 +94,7 @@ def test_provider_account_intent_conflict_rolls_back_both_records(tmp_path):
     )
     assert winner is not None
 
-    loser = store.reserve_provider_account_lease_with_submission_intent(
+    loser = store.provider_account_leases.reserve_provider_account_lease_with_submission_intent(
         provider="runpod", account_scope=scope, run_id=loser_id, owner="loser",
         plan_fingerprint="f" * 64, core_plan_fingerprint="2" * 64,
         authorization_id="paid-loser", run_lease_token=loser_token, attempt=1,
@@ -115,7 +115,7 @@ def test_provider_account_intent_rejects_stale_worker_token_without_lease(tmp_pa
     _queued_for_worker(store, run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
                        run_lease_token=run_token)
 
-    lease = store.reserve_provider_account_lease_with_submission_intent(
+    lease = store.provider_account_leases.reserve_provider_account_lease_with_submission_intent(
         provider="runpod", account_scope="b" * 64, run_id=run_id, owner="owner-a",
         plan_fingerprint=fingerprint, core_plan_fingerprint="c" * 64,
         authorization_id="paid-auth-1", run_lease_token=uuid4().hex, attempt=1,
@@ -145,7 +145,7 @@ def test_provider_account_intent_competition_has_one_commit_across_store_instanc
     def reserve(index):
         run_id, token = candidates[index]
         barrier.wait(timeout=5)
-        return stores[index].reserve_provider_account_lease_with_submission_intent(
+        return stores[index].provider_account_leases.reserve_provider_account_lease_with_submission_intent(
             provider="runpod", account_scope="9" * 64, run_id=run_id,
             owner=f"owner-{index}", plan_fingerprint=str(index + 1) * 64,
             core_plan_fingerprint="a" * 64, authorization_id=f"auth-{index}",
@@ -173,7 +173,7 @@ def test_provider_lease_transition_requires_current_worker_claim(tmp_path):
     challenge = {"template_id": "template-a", "name": "gpu-control-" + run_id}
     _queued_for_worker(store, run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
                        run_lease_token=first_token)
-    lease = store.reserve_provider_account_lease_with_submission_intent(
+    lease = store.provider_account_leases.reserve_provider_account_lease_with_submission_intent(
         provider="runpod", account_scope=scope, run_id=run_id, owner="owner-a",
         plan_fingerprint=fingerprint, core_plan_fingerprint="c" * 64,
         authorization_id="paid-auth-1", run_lease_token=first_token,
@@ -181,7 +181,7 @@ def test_provider_lease_transition_requires_current_worker_claim(tmp_path):
     )
     assert lease is not None
 
-    assert store.transition_provider_account_lease_for_run(
+    assert store.provider_account_leases.transition_provider_account_lease_for_run(
         account_scope=scope, run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
         lease_token=lease.lease_token, run_lease_token=first_token,
         core_plan_fingerprint="c" * 64, authorization_id="paid-auth-1",
@@ -193,30 +193,30 @@ def test_provider_lease_transition_requires_current_worker_claim(tmp_path):
         connection.execute(runs.update().where(runs.c.id == run_id).values(
             lease_token=successor_token, lease_until=300,
         ))
-    assert not store.transition_provider_account_lease_for_run(
+    assert not store.provider_account_leases.transition_provider_account_lease_for_run(
         account_scope=scope, run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
         lease_token=lease.lease_token, run_lease_token=first_token,
         core_plan_fingerprint="c" * 64, authorization_id="paid-auth-1",
         expected_state="submitting", new_state="active", provider_job_id="pod-stale", now=130,
     )
-    assert store.transition_provider_account_lease_for_run(
+    assert store.provider_account_leases.transition_provider_account_lease_for_run(
         account_scope=scope, run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
         lease_token=lease.lease_token, run_lease_token=successor_token,
         core_plan_fingerprint="c" * 64, authorization_id="paid-auth-1",
         expected_state="submitting", new_state="uncertain", now=130,
     )
-    loaded = store.read_provider_account_lease_for_run(
+    loaded = store.provider_account_leases.read_provider_account_lease_for_run(
         run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
         run_lease_token=successor_token, now=130,
     )
     assert loaded is not None and loaded.state == "uncertain"
-    assert store.transition_provider_account_lease_for_run(
+    assert store.provider_account_leases.transition_provider_account_lease_for_run(
         account_scope=scope, run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
         lease_token=lease.lease_token, run_lease_token=successor_token,
         core_plan_fingerprint="c" * 64, authorization_id="paid-auth-1",
         expected_state="uncertain", new_state="active", provider_job_id="pod-reconciled", now=140,
     )
-    active = store.read_provider_account_lease_for_run(
+    active = store.provider_account_leases.read_provider_account_lease_for_run(
         run_id=run_id, owner="owner-a", plan_fingerprint=fingerprint,
         run_lease_token=successor_token, now=140,
     )

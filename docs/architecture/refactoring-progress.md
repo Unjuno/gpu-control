@@ -1,3 +1,24 @@
+# 2026-12-04 — A258: give Gateway provider-account lease persistence one owner
+
+Moved RunPod provider-account lease validation, reservation, challenge binding,
+run-bound state transitions, recovery reads, and atomic cleanup/pre-submission
+finalization from the generic `Store` into `ProviderAccountLeaseStore`. The
+RunPod coordinator now depends on that narrow repository. `Store` composes the
+repository with its existing transaction factory, run/control tables, row
+lock, and finished-slot callback, preserving atomic updates and database
+locking. Migrated worker, recovery, and test callers; removed old Store methods
+and updated the authorization ownership guard. Kept the lease-only release API
+removed under ADR 0131. Extracted generic SQL/JSON-null matching into
+`sql_expressions.py` for worker submission, recovery, and lease persistence.
+No schema, migration, external contract, provider operation, credential,
+budget, admission setting, or deployment changed. ADR 0136 records the owner.
+
+Validation: all Gateway tests pass with the CI `PYTHONPATH`; PostgreSQL-backed
+service cases are skipped locally when their service URL is absent. The root
+import-boundary and Gateway architecture guards pass. Core graph remains
+acyclic at 53 modules / 207 edges; Gateway graph is acyclic at 55 modules /
+148 edges. Exact-head CI is pending after commit and push.
+
 # 2026-12-04 — A257: give signed authorization text one owner
 
 Moved the common signed-envelope text predicate into

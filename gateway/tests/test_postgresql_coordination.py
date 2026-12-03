@@ -99,7 +99,7 @@ def _reserve_provider_account_intent_process(url, barrier, result_queue, *, inde
     store = Store(url)
     try:
         barrier.wait(timeout=20)
-        lease = store.reserve_provider_account_lease_with_submission_intent(
+        lease = store.provider_account_leases.reserve_provider_account_lease_with_submission_intent(
             provider="runpod", account_scope=account_scope, run_id=run_id,
             owner=owner, plan_fingerprint=plan_fingerprint,
             core_plan_fingerprint=core_plan_fingerprint,
@@ -109,7 +109,7 @@ def _reserve_provider_account_intent_process(url, barrier, result_queue, *, inde
                                "template_id": "template-test"},
             now=2_000_000_000 + index,
         )
-        reloaded = store.read_provider_account_lease_for_run(
+        reloaded = store.provider_account_leases.read_provider_account_lease_for_run(
             run_id=run_id, owner=owner, plan_fingerprint=plan_fingerprint,
             run_lease_token=run_lease_token, now=2_000_000_000 + index,
         )

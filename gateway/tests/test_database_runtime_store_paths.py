@@ -83,19 +83,19 @@ def test_postgresql_p5_store_paths_run_under_effective_api_and_worker_roles():
     challenge = {"template_id": "template-role", "name": "role-" + cleanup_run}
     seed_run(run_id=cleanup_run, token=cleanup_token, owner=owner,
              fingerprint=fingerprint, state="submitting")
-    lease = store.reserve_provider_account_lease_with_submission_intent(
+    lease = store.provider_account_leases.reserve_provider_account_lease_with_submission_intent(
         provider="runpod", account_scope=scope, run_id=cleanup_run, owner=owner,
         plan_fingerprint=fingerprint, core_plan_fingerprint=core_fingerprint,
         authorization_id=authorization_id, run_lease_token=cleanup_token,
         attempt=1, request_challenge=challenge, now=110)
     assert lease is not None
-    assert store.transition_provider_account_lease_for_run(
+    assert store.provider_account_leases.transition_provider_account_lease_for_run(
         account_scope=scope, run_id=cleanup_run, owner=owner,
         plan_fingerprint=fingerprint, lease_token=lease.lease_token,
         run_lease_token=cleanup_token, core_plan_fingerprint=core_fingerprint,
         authorization_id=authorization_id, expected_state="reserved",
         new_state="submitting", now=111)
-    assert store.transition_provider_account_lease_for_run(
+    assert store.provider_account_leases.transition_provider_account_lease_for_run(
         account_scope=scope, run_id=cleanup_run, owner=owner,
         plan_fingerprint=fingerprint, lease_token=lease.lease_token,
         run_lease_token=cleanup_token, core_plan_fingerprint=core_fingerprint,
@@ -110,7 +110,7 @@ def test_postgresql_p5_store_paths_run_under_effective_api_and_worker_roles():
         ))
         connection.execute(update(control).where(control.c.id == 1).values(
             active_count=control.c.active_count + 1))
-    assert store.transition_provider_account_lease_for_run(
+    assert store.provider_account_leases.transition_provider_account_lease_for_run(
         account_scope=scope, run_id=cleanup_run, owner=owner,
         plan_fingerprint=fingerprint, lease_token=lease.lease_token,
         run_lease_token=cleanup_token, core_plan_fingerprint=core_fingerprint,
@@ -126,10 +126,10 @@ def test_postgresql_p5_store_paths_run_under_effective_api_and_worker_roles():
         error="", record_version=2, now=120,
     )
     with _store_transactions_as_role(store, "gpu_control_worker"):
-        assert store.finish_run_after_provider_cleanup(
+        assert store.provider_account_leases.finish_run_after_provider_cleanup(
             **(cleanup_kwargs | {"provider_job_id": "wrong-pod"})) is False
-        assert store.finish_run_after_provider_cleanup(**cleanup_kwargs) is True
-        assert store.finish_run_after_provider_cleanup(**cleanup_kwargs) is False
+        assert store.provider_account_leases.finish_run_after_provider_cleanup(**cleanup_kwargs) is True
+        assert store.provider_account_leases.finish_run_after_provider_cleanup(**cleanup_kwargs) is False
     assert store.read(cleanup_run)["slot_reserved"] is False
     with store.engine.connect() as connection:
         assert connection.execute(select(provider_account_leases.c.state).where(
@@ -142,7 +142,7 @@ def test_postgresql_p5_store_paths_run_under_effective_api_and_worker_roles():
     abort_auth, abort_core = "role-paid-abort", "7" * 64
     seed_run(run_id=abort_run, token=abort_token, owner=abort_owner,
              fingerprint=abort_fingerprint, state="submitting")
-    abort_lease = store.reserve_provider_account_lease_with_submission_intent(
+    abort_lease = store.provider_account_leases.reserve_provider_account_lease_with_submission_intent(
         provider="runpod", account_scope=abort_scope, run_id=abort_run, owner=abort_owner,
         plan_fingerprint=abort_fingerprint, core_plan_fingerprint=abort_core,
         authorization_id=abort_auth, run_lease_token=abort_token,
@@ -163,8 +163,8 @@ def test_postgresql_p5_store_paths_run_under_effective_api_and_worker_roles():
         error="cancelled_before_submit", record_version=2, now=140,
     )
     with _store_transactions_as_role(store, "gpu_control_worker"):
-        assert store.finish_run_after_pre_submission_abort(**abort_kwargs) is True
-        assert store.finish_run_after_pre_submission_abort(**abort_kwargs) is False
+        assert store.provider_account_leases.finish_run_after_pre_submission_abort(**abort_kwargs) is True
+        assert store.provider_account_leases.finish_run_after_pre_submission_abort(**abort_kwargs) is False
     assert store.read(abort_run)["slot_reserved"] is False
     with store.engine.connect() as connection:
         assert connection.execute(select(provider_account_leases.c.state).where(

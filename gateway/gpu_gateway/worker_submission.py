@@ -15,7 +15,8 @@ from .contracts import PlanV2, plan_fingerprint
 from .provider_selection import current_bound_candidate
 from .registry import candidate_plan_authorization_kind, supports_candidate_execution
 from .service import digest
-from .store import _unset_json_value, runs
+from .sql_expressions import is_sql_or_json_null
+from .store import runs
 
 if TYPE_CHECKING:
     from .worker import Worker
@@ -257,7 +258,7 @@ def submit_queued_job(worker: Worker, job: dict, now: int,
             with worker.store.transaction() as connection:
                 connection.execute(update(runs).where(
                     runs.c.id == job["id"],
-                    _unset_json_value(runs.c.handle),
+                    is_sql_or_json_null(runs.c.handle),
                 ).values(handle=handle, submission_intent=persisted_intent))
             worker.update(job, state="submit_unknown",
                         error="provider_account_lease_transition_pending", lease_until=now + 5)
@@ -268,7 +269,7 @@ def submit_queued_job(worker: Worker, job: dict, now: int,
     with worker.store.transaction() as c:
         persisted = c.execute(update(runs).where(
             runs.c.id == job["id"],
-            _unset_json_value(runs.c.handle),
+            is_sql_or_json_null(runs.c.handle),
         ).values(
             handle=handle, submission_intent=persisted_intent))
         if persisted.rowcount != 1:

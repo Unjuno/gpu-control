@@ -10,7 +10,8 @@ from .backend_contracts import Backend, Observation
 from .candidate_receipts import sign_adapter_candidate_receipt, verify_candidate_receipt
 from .contracts import PlanV2
 from .service import TERMINAL
-from .store import _unset_json_value, runs
+from .sql_expressions import is_sql_or_json_null
+from .store import runs
 
 if TYPE_CHECKING:
     from .worker import Worker
@@ -62,7 +63,7 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
                     (terminal_state, result, failure_code,
                      record_version) = worker._terminal_record(
                         job, terminal_state, result, failure_code)
-                    finished = worker.store.finish_run_after_pre_submission_abort(
+                    finished = worker.store.provider_account_leases.finish_run_after_pre_submission_abort(
                         account_scope=lease.account_scope,
                         run_id=job["id"], owner=job["owner"],
                         plan_fingerprint=job["fingerprint"],
@@ -120,7 +121,7 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
             with worker.store.transaction() as connection:
                 connection.execute(update(runs).where(
                     runs.c.id == job["id"],
-                    _unset_json_value(runs.c.handle),
+                    is_sql_or_json_null(runs.c.handle),
                 ).values(handle=handle, submission_intent=intent))
             if not worker.update(job, state="running", error="", last_observed_at=observed_at):
                 return True

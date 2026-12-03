@@ -59,10 +59,11 @@ def test_paid_and_credit_key_ids_share_the_authority_grammar():
 def test_lease_and_paid_storage_consumers_use_the_authorization_id_owner():
     package = Path(__file__).parents[1] / "gpu_gateway"
     for filename in (
-        "store.py",
+        "provider_account_lease_store.py",
         "runpod_account_lease_coordinator.py",
         "paid_authorization_store.py",
     ):
         source = (package / filename).read_text(encoding="utf-8")
         assert "is_authorization_id" in source
         assert r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}" not in source
+    assert "is_authorization_id" not in (package / "store.py").read_text(encoding="utf-8")

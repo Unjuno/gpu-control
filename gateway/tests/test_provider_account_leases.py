@@ -9,13 +9,18 @@ from gpu_gateway.migrations import (
     SCHEMA_VERSION, migration_status, provider_account_leases,
 )
 from gpu_gateway.provider_account_challenge import canonical_provider_account_challenge
+from gpu_gateway.provider_account_lease_store import ProviderAccountLeaseStore
 from gpu_gateway.store import Store
 
 
 def test_provider_lease_has_no_standalone_release_path():
     assert not hasattr(Store, "release_provider_account_lease")
-    assert callable(Store.finish_run_after_provider_cleanup)
-    assert callable(Store.finish_run_after_pre_submission_abort)
+    assert not hasattr(Store, "finish_run_after_provider_cleanup")
+    assert not hasattr(Store, "finish_run_after_pre_submission_abort")
+    store = Store("sqlite://")
+    assert isinstance(store.provider_account_leases, ProviderAccountLeaseStore)
+    assert callable(ProviderAccountLeaseStore.finish_run_after_provider_cleanup)
+    assert callable(ProviderAccountLeaseStore.finish_run_after_pre_submission_abort)
 
 
 def test_provider_challenge_digest_preserves_canonical_json_bytes():
@@ -32,38 +37,38 @@ def test_provider_account_lease_excludes_a_second_run_until_confirmed_release(tm
     first_run = uuid4().hex
     second_run = uuid4().hex
 
-    lease = store.reserve_provider_account_lease(
+    lease = store.provider_account_leases.reserve_provider_account_lease(
         provider="runpod", account_scope=scope, run_id=first_run,
         owner="owner-a", plan_fingerprint=plan, core_plan_fingerprint="e" * 64, authorization_id="auth-test", now=100,
     )
     assert lease is not None
     assert lease.state == "reserved"
     assert len(lease.lease_token) == 64
-    retry_lease = store.reserve_provider_account_lease(
+    retry_lease = store.provider_account_leases.reserve_provider_account_lease(
         provider="runpod", account_scope=scope, run_id=first_run,
         owner="owner-a", plan_fingerprint=plan, core_plan_fingerprint="e" * 64, authorization_id="auth-test", now=100,
     )
     assert retry_lease is not None
     assert retry_lease.lease_token == lease.lease_token
-    assert not store.transition_provider_account_lease(
+    assert not store.provider_account_leases.transition_provider_account_lease(
         account_scope=scope, run_id=first_run, owner="owner-a",
         plan_fingerprint=plan, core_plan_fingerprint="e" * 64, authorization_id="auth-test", lease_token=lease.lease_token,
         expected_state="reserved", new_state="submitting", now=100,
     )
-    assert not store.bind_provider_account_lease_challenge(
+    assert not store.provider_account_leases.bind_provider_account_lease_challenge(
         account_scope=scope, run_id=first_run, owner="owner-a",
         plan_fingerprint=plan, core_plan_fingerprint="e" * 64,
         authorization_id="auth-test", lease_token=lease.lease_token,
         request_challenge={"spec": {"api_key": "must-not-persist"}}, now=100,
     )
     for key_name in ("GPU_CONTROL_COMPLETION_KEY_B64", "adapter_signing_key", "private_key_pem"):
-        assert not store.bind_provider_account_lease_challenge(
+        assert not store.provider_account_leases.bind_provider_account_lease_challenge(
             account_scope=scope, run_id=first_run, owner="owner-a",
             plan_fingerprint=plan, core_plan_fingerprint="e" * 64,
             authorization_id="auth-test", lease_token=lease.lease_token,
             request_challenge={"env": {key_name: "test-placeholder"}}, now=100,
         )
-    assert not store.bind_provider_account_lease_challenge(
+    assert not store.provider_account_leases.bind_provider_account_lease_challenge(
         account_scope=scope, run_id=first_run, owner="owner-a",
         plan_fingerprint=plan, core_plan_fingerprint="e" * 64,
         authorization_id="auth-test", lease_token=lease.lease_token,
@@ -75,56 +80,56 @@ def test_provider_account_lease_excludes_a_second_run_until_confirmed_release(tm
         cursor["level"] = {"level": None}
         cursor = cursor["level"]
     cursor["completion_key"] = "test-placeholder"
-    assert not store.bind_provider_account_lease_challenge(
+    assert not store.provider_account_leases.bind_provider_account_lease_challenge(
         account_scope=scope, run_id=first_run, owner="owner-a",
         plan_fingerprint=plan, core_plan_fingerprint="e" * 64,
         authorization_id="auth-test", lease_token=lease.lease_token,
         request_challenge=deeply_nested, now=100,
     )
-    assert store.bind_provider_account_lease_challenge(
+    assert store.provider_account_leases.bind_provider_account_lease_challenge(
         account_scope=scope, run_id=first_run, owner="owner-a",
         plan_fingerprint=plan, core_plan_fingerprint="e" * 64,
         authorization_id="auth-test", lease_token=lease.lease_token,
         request_challenge={"template_id": "gpu-template", "name": "run-" + first_run}, now=100,
     )
-    assert store.transition_provider_account_lease(
+    assert store.provider_account_leases.transition_provider_account_lease(
         account_scope=scope, run_id=first_run, owner="owner-a",
         plan_fingerprint=plan, core_plan_fingerprint="e" * 64, authorization_id="auth-test", lease_token=lease.lease_token,
         expected_state="reserved", new_state="submitting", now=100,
     )
-    assert not store.bind_provider_account_lease_challenge(
+    assert not store.provider_account_leases.bind_provider_account_lease_challenge(
         account_scope=scope, run_id=first_run, owner="owner-a",
         plan_fingerprint=plan, core_plan_fingerprint="e" * 64,
         authorization_id="auth-test", lease_token=lease.lease_token,
         request_challenge={"template_id": "replacement"}, now=100,
     )
-    assert not store.transition_provider_account_lease(
+    assert not store.provider_account_leases.transition_provider_account_lease(
         account_scope=scope, run_id=first_run, owner="owner-a",
         plan_fingerprint=plan, core_plan_fingerprint="e" * 64, authorization_id="auth-test", lease_token=retry_lease.lease_token,
         expected_state="reserved", new_state="submitting", now=100,
     )
-    assert store.reserve_provider_account_lease(
+    assert store.provider_account_leases.reserve_provider_account_lease(
         provider="runpod", account_scope=scope, run_id=second_run,
         owner="owner-b", plan_fingerprint="c" * 64, core_plan_fingerprint="e" * 64, authorization_id="auth-test", now=101,
     ) is None
 
-    assert store.transition_provider_account_lease(
+    assert store.provider_account_leases.transition_provider_account_lease(
         account_scope=scope, run_id=first_run, owner="owner-a",
         plan_fingerprint=plan, core_plan_fingerprint="e" * 64, authorization_id="auth-test", lease_token=lease.lease_token,
         expected_state="submitting", new_state="uncertain", now=102,
     )
-    assert store.transition_provider_account_lease(
+    assert store.provider_account_leases.transition_provider_account_lease(
         account_scope=scope, run_id=first_run, owner="owner-a",
         plan_fingerprint=plan, core_plan_fingerprint="e" * 64, authorization_id="auth-test", lease_token=lease.lease_token,
         expected_state="uncertain", new_state="active",
         provider_job_id="pod-1", now=103,
     )
-    assert store.transition_provider_account_lease(
+    assert store.provider_account_leases.transition_provider_account_lease(
         account_scope=scope, run_id=first_run, owner="owner-a",
         plan_fingerprint=plan, core_plan_fingerprint="e" * 64, authorization_id="auth-test", lease_token=lease.lease_token,
         expected_state="active", new_state="cleanup_pending", now=105,
     )
-    assert store.reserve_provider_account_lease(
+    assert store.provider_account_leases.reserve_provider_account_lease(
         provider="runpod", account_scope=scope, run_id=second_run,
         owner="owner-b", plan_fingerprint="c" * 64, core_plan_fingerprint="e" * 64, authorization_id="auth-test", now=108,
     ) is None
@@ -136,24 +141,24 @@ def test_provider_account_lease_transition_rejects_stale_identity_and_state(tmp_
     store.initialize()
     scope = "d" * 64
     run_id = uuid4().hex
-    lease = store.reserve_provider_account_lease(
+    lease = store.provider_account_leases.reserve_provider_account_lease(
         provider="runpod", account_scope=scope, run_id=run_id,
         owner="owner-a", plan_fingerprint="e" * 64, core_plan_fingerprint="e" * 64, authorization_id="auth-test", now=100,
     )
     assert lease is not None
     assert lease.state == "reserved"
 
-    assert not store.transition_provider_account_lease(
+    assert not store.provider_account_leases.transition_provider_account_lease(
         account_scope=scope, run_id=run_id, owner="owner-a",
         plan_fingerprint="f" * 64, core_plan_fingerprint="e" * 64, authorization_id="auth-test", lease_token=lease.lease_token,
         expected_state="submitting", new_state="active", now=101,
     )
-    assert not store.transition_provider_account_lease(
+    assert not store.provider_account_leases.transition_provider_account_lease(
         account_scope=scope, run_id=run_id, owner="owner-a",
         plan_fingerprint="e" * 64, core_plan_fingerprint="e" * 64, authorization_id="auth-test", lease_token="0" * 64,
         expected_state="submitting", new_state="active", now=101,
     )
-    assert not store.transition_provider_account_lease(
+    assert not store.provider_account_leases.transition_provider_account_lease(
         account_scope=scope, run_id=run_id, owner="owner-a",
         plan_fingerprint="e" * 64, core_plan_fingerprint="e" * 64, authorization_id="auth-test", lease_token=lease.lease_token,
         expected_state="active", new_state="cleanup_pending", now=101,
@@ -227,7 +232,7 @@ def test_provider_account_lease_serializes_independent_store_instances(tmp_path)
     scope = "f" * 64
 
     def reserve(index):
-        return stores[index].reserve_provider_account_lease(
+        return stores[index].provider_account_leases.reserve_provider_account_lease(
             provider="runpod", account_scope=scope, run_id=uuid4().hex,
             owner=f"owner-{index}", plan_fingerprint=str(index) * 64, core_plan_fingerprint="e" * 64, authorization_id="auth-test", now=200 + index,
         )
@@ -263,7 +268,7 @@ def test_provider_account_lease_rejects_mismatched_identity_after_insert_conflic
             END;
         """)
 
-    lease = store.reserve_provider_account_lease(
+    lease = store.provider_account_leases.reserve_provider_account_lease(
         provider="runpod", account_scope=scope, run_id=run_id,
         owner="owner-a", plan_fingerprint="b" * 64, core_plan_fingerprint="e" * 64, authorization_id="auth-test", now=101,
     )

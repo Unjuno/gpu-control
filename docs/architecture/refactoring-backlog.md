@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A258 — Give Gateway provider-account lease persistence one owner (implemented in this candidate):** move RunPod lease identity validation, reservation, challenge binding, run-bound transitions, recovery reads, and atomic cleanup/pre-submission finalization out of the general `Store` into `ProviderAccountLeaseStore`. Keep the shared transaction, row locks, run table, and finished-slot callback; migrate all callers and tests, then remove the old methods. Keep generic SQL/JSON-null expression handling shared across worker recovery and lease persistence. Preserve A252's removal of lease-only release. See ADR 0136 and the progress log.
+
 - **A257 — Give signed authorization text one lexical owner (implemented in this candidate):** share the existing control-character, outer-whitespace, and 256-character rules between paid and credit envelope verification; retain domain-specific error types and messages. Add boundary vectors and run the guard in Gateway CI. See ADR 0135 and the progress log.
 
 - **A256 — Give authorization ID and issuer syntax one owner (implemented in this candidate):** centralize the established ID and issuer grammars; migrate RunPod lease persistence/coordinator, paid authorization storage, paid/credit envelope verification, and trusted-key configuration without changing accepted values. Keep fixed boundary vectors and a CI ownership guard. See ADR 0134 and the progress log.
