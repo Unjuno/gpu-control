@@ -1,3 +1,13 @@
+# 2026-12-03 — A431: refresh the existing Modal run projection without provider calls
+
+At 02:23 UTC, the authenticated production Sites MCP `training_list` returned
+three registrations (one `can_prepare=true`) and four existing runs, each still
+persisted as `dispatching` with `cleanup_state=unknown`. This tool read the
+owner's stored ledger; it did not synchronize with Modal. No individual
+`training_status`, reconciliation, cancellation, provider resource operation,
+or new experiment was performed. A326 remains open because this projection
+cannot prove current Modal resource state or cleanup.
+
 # 2026-12-03 — A430: refresh architecture evidence after setup-guidance ownership
 
 Measured the exact A429 source commit `8c22cda86527f6c60947994cd3c1de8d109aa282`:
