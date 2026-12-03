@@ -1,3 +1,17 @@
+# 2026-12-03 — A424: refresh owner-scoped GitHub and training readiness
+
+At 2026-12-03 01:33 UTC, the authenticated production Sites MCP returned
+`GITHUB_APP_NOT_CONFIGURED` for both GitHub connection status and repository
+listing; the list was empty. The owner-scoped `training_list` returned three
+registrations (one `can_prepare=true`) and four MAP-44M Modal runs still
+projected as `dispatching / cleanup_state=unknown`. This refresh did not call
+individual `training_status`, because that path can synchronize with a billed
+Modal control function. No provider state, resource, admission, credential,
+migration, or deployment was changed. A326 remains open because this listing
+does not establish provider-side terminal state or cleanup. Updated
+`docs/STATUS.md` and the task pool. This is production evidence, not proof that
+the PR #84 source candidate is deployed.
+
 # 2026-12-03 — A423: enforce installation capacity at OAuth completion
 
 Reviewing the all-repository multi-install flow found that the existing

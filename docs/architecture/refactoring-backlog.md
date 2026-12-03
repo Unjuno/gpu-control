@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A424 — Refresh owner-scoped GitHub and training readiness evidence (complete, evidence):** read the deployed connection status, repository list, and training list without provider status synchronization. Record the live `GITHUB_APP_NOT_CONFIGURED` blocker, empty repository list, three registrations (one `can_prepare=true`), and four existing Modal runs still projected as `dispatching / cleanup_state=unknown`. Keep A326 open; do not infer provider cleanup or trigger a potentially billed status call. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
 - **A423 — Enforce GitHub installation capacity when OAuth completes (complete, source):** the setup-time count was only a preflight; overlapping callbacks could exceed the 20-installation bound and make all owner installation reads fail closed. Put the capacity predicate in the atomic one-use completion claim, allow idempotent reconnects for an already-owned installation, and return the existing limit error when a new installation cannot fit. A regression reproduces 19 existing installs plus two pending callbacks. See ADR 0239 and the 2026-12-03 progress entry.
 
 - **A422 — Refresh the exact PR #84 architecture map after Gateway test reorganization (complete, evidence):** remeasure the reusable Python, Gateway, and Sites Worker runtime graphs at the current product source; refresh named Gateway ownership-test sizes; record that test-only changes do not alter runtime graphs; and retain source/deployment separation. See the 2026-12-03 progress entry.
