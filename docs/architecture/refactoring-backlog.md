@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A272 — Give account-wide RunPod inventory TTL one owner (implemented in this candidate):** occupancy and reconciliation inventory evidence duplicated the bool-excluding 1–60 second rule and 60-second maximum-age check. Centralize that inventory-only policy while preserving each public error message; keep pricing evidence's separate 300-second TTL. See ADR 0150 and the progress log.
+
 - **A271 — Give result-policy positive-integer checks one owner (implemented in this candidate):** YAML parsing and `ResultPolicy.validate_shape` repeated the same bool-excluding positive-integer rule and error contract. Make `_positive_int` authoritative for both and guard against inline copies. Keep cross-field consistency checks with `ResultPolicy`. See ADR 0149 and the progress log.
 
 - **A270 — Give bounded result-payload validation one owner (implemented in this candidate):** `ResultManifest` and `ProviderResultCapture` separately enforced the same log limits, artifact count, item contract, unique names, and total collected size. Move that cohesive policy into `results.py`, retain context-specific error wording and the capture parser's early raw-array bound, then guard both consumers and the single owner. See ADR 0148 and the progress log.

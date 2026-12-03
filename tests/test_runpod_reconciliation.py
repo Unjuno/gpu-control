@@ -154,6 +154,14 @@ def inventory(value: ApprovedExecutionPlan, pods: list[dict[str, object]]):  # t
     )
 
 
+@pytest.mark.parametrize("ttl_seconds", [True, 0, 61, 1.0])
+def test_inventory_builder_rejects_invalid_shared_evidence_ttl(ttl_seconds: object) -> None:
+    with pytest.raises(RunPodV2Error, match="RunPod inventory ttl_seconds must be between 1 and 60"):
+        build_pod_inventory_evidence(
+            plan(), {"pods": []}, checked_at_utc=NOW, ttl_seconds=ttl_seconds  # type: ignore[arg-type]
+        )
+
+
 def test_inventory_reconciliation_uses_exact_per_execution_name() -> None:
     value = plan()
     launch = completion(value)

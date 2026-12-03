@@ -42,6 +42,14 @@ def test_empty_account_is_valid_before_create_for_short_window() -> None:
     evidence.validate_before_create(value, now_utc=NOW + timedelta(seconds=1))
     assert evidence.active_pod_ids == ()
 
+
+@pytest.mark.parametrize("ttl_seconds", [True, 0, 61, 1.0])
+def test_occupancy_builder_rejects_invalid_shared_inventory_ttl(ttl_seconds: object) -> None:
+    with pytest.raises(RunPodV2Error, match="RunPod occupancy ttl_seconds must be between 1 and 60"):
+        build_account_occupancy_evidence(
+            plan(), [], checked_at_utc=NOW, ttl_seconds=ttl_seconds  # type: ignore[arg-type]
+        )
+
 def test_account_occupancy_fingerprint_remains_byte_compatible() -> None:
     evidence = build_account_occupancy_evidence(
         plan(),

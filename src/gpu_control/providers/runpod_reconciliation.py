@@ -10,10 +10,13 @@ from ..execution import ApprovedExecutionPlan
 from ..object_contracts import require_mapping
 from .runpod_time import format_utc, parse_utc, require_utc
 from .runpod_errors import RunPodError
+from .runpod_inventory_evidence import (
+    MAX_RUNPOD_INVENTORY_EVIDENCE_TTL_SECONDS,
+    validate_inventory_evidence_ttl_seconds,
+)
 
 
 _MAX_INVENTORY_ENTRIES = 256
-_MAX_EVIDENCE_TTL_SECONDS = 60
 _TERMINATED = "TERMINATED"
 
 
@@ -104,7 +107,7 @@ class RunPodPodInventoryEvidence:
         now = require_utc(now_utc, "now_utc")
         if valid_until <= checked:
             raise RunPodError("RunPod inventory validity window is invalid")
-        if valid_until - checked > timedelta(seconds=_MAX_EVIDENCE_TTL_SECONDS):
+        if valid_until - checked > timedelta(seconds=MAX_RUNPOD_INVENTORY_EVIDENCE_TTL_SECONDS):
             raise RunPodError("RunPod inventory evidence may be valid for at most 60 seconds")
         if now < checked:
             raise RunPodError("RunPod inventory evidence is newer than reconciliation time")
@@ -128,8 +131,9 @@ def build_pod_inventory_evidence(
 
     plan.validate_shape()
     checked = require_utc(checked_at_utc, "checked_at_utc")
-    if isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, int) or not 1 <= ttl_seconds <= 60:
-        raise RunPodError("RunPod inventory ttl_seconds must be between 1 and 60")
+    ttl_seconds = validate_inventory_evidence_ttl_seconds(
+        ttl_seconds, evidence_kind="inventory"
+    )
     list_response = require_mapping(
         list_response, "RunPod List Pods response", error_type=RunPodError
     )

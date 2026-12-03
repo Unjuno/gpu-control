@@ -1,3 +1,20 @@
+# 2026-12-04 — A272: give account-inventory evidence TTL one owner
+
+RunPod account-occupancy and reconciliation evidence repeated the same strict
+integer 1–60 second TTL validation and 60-second maximum-age rule. Added
+`runpod_inventory_evidence.py` as their shared policy owner; builders retain
+their exact error wording, and both persisted evidence validators use the
+shared maximum. Pricing evidence remains a separate 300-second contract. Added
+boundary tests for booleans, floats, zero, and 61 seconds in both builders,
+plus an AST ownership guard, ADR 0150, and updated the architecture map and
+backlog.
+
+Focused provider-architecture, occupancy, reconciliation, compensating
+reconciliation, and adapter tests pass locally (66 tests); the full Python
+suite passes with one skipped. `compileall` and `git diff --check` pass. Exact
+head CI evidence will be added after push. No provider, credential, budget,
+admission, deployment, or experiment operation occurred.
+
 # 2026-12-04 — A271: give result-policy integer checks one owner
 
 `_parse_result_policy` and `ResultPolicy.validate_shape` repeated the same

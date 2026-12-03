@@ -147,6 +147,55 @@ def test_runpod_evidence_fingerprints_use_the_core_canonical_json_owner() -> Non
         "JSON encoder and digest owner: " + ", ".join(violations)
     )
 
+def test_runpod_account_inventory_evidence_has_one_ttl_owner() -> None:
+    owner = CORE_PACKAGE / "providers" / "runpod_inventory_evidence.py"
+    owner_tree = ast.parse(owner.read_text(encoding="utf-8"), filename=str(owner))
+    ttl_constant = [
+        node for node in ast.walk(owner_tree)
+        if isinstance(node, ast.Assign)
+        and any(
+            isinstance(target, ast.Name)
+            and target.id == "MAX_RUNPOD_INVENTORY_EVIDENCE_TTL_SECONDS"
+            for target in node.targets
+        )
+    ]
+    validator = [
+        node for node in ast.walk(owner_tree)
+        if isinstance(node, ast.FunctionDef)
+        and node.name == "validate_inventory_evidence_ttl_seconds"
+    ]
+    assert len(ttl_constant) == 1 and len(validator) == 1, (
+        "runpod_inventory_evidence.py must own the shared TTL limit and validator"
+    )
+
+    for name, builder_name in (
+        ("runpod_occupancy.py", "build_account_occupancy_evidence"),
+        ("runpod_reconciliation.py", "build_pod_inventory_evidence"),
+    ):
+        path = CORE_PACKAGE / "providers" / name
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_owner = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "runpod_inventory_evidence"
+            and any(
+                alias.name == "validate_inventory_evidence_ttl_seconds"
+                for alias in node.names
+            )
+            for node in ast.walk(tree)
+        )
+        builder = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == builder_name
+        )
+        calls_owner = any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "validate_inventory_evidence_ttl_seconds"
+            for node in ast.walk(builder)
+        )
+        assert imports_owner and calls_owner, f"{name} must use the shared inventory TTL validator"
+
+
 def test_runpod_v1_and_v2_inventory_probe_names_share_one_implementation() -> None:
     from gpu_control.providers.runpod_inventory_probe import RunPodInventoryProbe, RunPodOccupancyProbe
     from gpu_control.providers.runpod_v1_adapter import RunPodV1InventoryProbe, RunPodV1OccupancyProbe
