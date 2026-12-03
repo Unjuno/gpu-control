@@ -9860,3 +9860,16 @@ contract checks pass; Worker graph is acyclic across 109 modules and 406 edges;
 `git diff --check` passes. Source `3090049db12572c325472b78889b324a962a42ae`
 is pushed to PR #72; all nine exact-head checks pass. No provider, credential,
 budget, admission, deployment, or experiment changed. See ADR 0108.
+# 2026-12-04 — A299: make Gateway provider runtime ownership explicit in tests
+
+Migrated Gateway's Kaggle, Hugging Face, registry, and workload domain tests
+from the five compatibility import paths to `gpu_gateway._provider_runtime`.
+Production Gateway imports were already canonical. Kept the five thin facades
+and their dedicated identity test because external consumers are not
+enumerable from this checkout; the test now marks the compatibility boundary
+instead of making every domain suite depend on it. See ADR 0175.
+
+Validation: 8 focused Gateway test modules pass, covering provider-runtime
+compatibility, Kaggle, Hugging Face, workload registry, and test-module CI
+ownership. The ADR-link contract and `git diff --check` pass. No provider, credential, budget, admission,
+deployment, or experiment was used.

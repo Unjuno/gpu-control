@@ -5,7 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from gpu_gateway.kaggle_bridge import exact_status, latest_snapshot
+from gpu_gateway import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
+from gpu_gateway._provider_runtime.kaggle_bridge import exact_status, latest_snapshot
 
 
 class FakeApi:

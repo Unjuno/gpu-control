@@ -5,9 +5,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from gpu_gateway import huggingface_space_backend as space_module
+from gpu_gateway import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
+from gpu_gateway._provider_runtime import huggingface_space_backend as space_module
 from gpu_gateway.config import Settings
-from gpu_gateway.huggingface_space_backend import (
+from gpu_gateway._provider_runtime.huggingface_space_backend import (
     HuggingFaceSpaceBackend, ZeroGpuQuotaError, space_contract_digest,
 )
 from gpu_gateway.registry import default_registry

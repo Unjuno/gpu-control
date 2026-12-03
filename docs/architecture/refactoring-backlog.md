@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A299 — Keep Gateway provider compatibility imports out of internal tests (implemented in this candidate):** move Gateway tests to the canonical `gpu_gateway._provider_runtime` namespace so the five legacy module paths are no longer internal dependencies. Keep the compatibility modules and their dedicated identity test as the explicit boundary for consumers outside the checkout. See ADR 0175 and the progress log.
+
 - **A298 — Keep the repository-map graph snapshot synchronized (implemented in this candidate):** refresh stale module/edge counts across the reusable core, Gateway, Modal adapter/runtime, and Sites Worker, then assert the documented counts match the existing static graph builders in CI. Move the Modal graph builder to shared architecture support so its cycle guard and snapshot use one parser. See ADR 0174 and the progress log.
 
 - **A297 — Share the durable owner-training cleanup projection (implemented in this candidate):** status and list independently mapped `dispatch_claimed_at` and `cleanup_confirmed_at` into public cleanup states. Centralize that timestamp projection while keeping provider-reported cleanup separate. See ADR 0173 and the progress log.
@@ -1967,14 +1969,19 @@ this retired integration plan must not be resumed.
   Five Gateway import paths (`kaggle_backend`, `huggingface_space_backend`,
   `huggingface_artifacts`, `kaggle_bridge`, and `orbitune_workload`) alias those
   exact module objects through `_sites_provider_runtime.py`. The Gateway
-  registry, worker, and free-provider inventory now import the canonical
-  namespace; repository tests still exercise the compatibility paths, which
-  remain for external callers not observable from this checkout. Docker images
+  registry, worker, free-provider inventory, and domain tests import the
+  canonical namespace. One dedicated compatibility test retains the five
+  import paths as a contract for external callers not observable from this
+  checkout. Docker images
   package the shared runtime. Root `src/gpu_control` remains a
   separate reusable control library rather than a second implementation of
   these provider adapters. It has no reverse imports from Gateway or the Sites
   provider runtime; Gateway consumes its capability, selection, pricing, and
   execution contracts.
+- **A299:** migrated all in-repository test imports to the canonical provider
+  runtime namespace. The five old module paths now have no Gateway production
+  or domain-test callers; one dedicated compatibility contract test verifies
+  they still resolve to the same canonical module for external consumers.
 - **Work:** build an import/call graph. Keep one provider implementation for
   Kaggle/HF semantics; retain only compatibility facades with real callers.
   Retire a facade only alongside its Gateway caller or after those callers use
