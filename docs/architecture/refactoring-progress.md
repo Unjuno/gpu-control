@@ -1,3 +1,19 @@
+# 2026-12-03 — A252: remove the unused lease-only release path
+
+Repository search found no production caller for
+`Store.release_provider_account_lease`; cleanup instead uses
+`finish_run_after_provider_cleanup` to release the provider account, finalize
+the owner-visible run, and release the active slot in one transaction.
+Removed the uncoordinated release method. Updated the lease tests to verify the
+account stays unavailable in `cleanup_pending`, and extended the integrated
+worker cleanup contract to verify the lease is reusable only after the
+confirmed cleanup transaction. ADR 0131 records the supported release paths.
+
+Validation: provider lease, intent, recovery, cleanup, and Gateway cleanup
+contracts pass locally (24 tests). Security Review found no issues. No provider
+calls, cleanup actions, credentials, budgets, admission settings, database
+migrations, or deployment were changed. Exact-head CI is pending.
+
 # 2026-12-03 — A251: give provider observations a dedicated repository
 
 Moved observation-table SQL, monotonic signed-envelope persistence, stored

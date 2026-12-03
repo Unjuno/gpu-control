@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A252 — Remove the unused lease-only RunPod release path (completed in this candidate):** production cleanup uses atomic run finalization, while `release_provider_account_lease` had no production caller and could release the account hold independently. Remove that parallel internal API and test reusability only through the integrated cleanup transaction. See ADR 0131 and the progress log.
+
 - **A251 — Give provider observations a dedicated Gateway repository (completed in this candidate):** move signed observation persistence, monotonic updates, digest/index integrity checks, and verified reads out of the general `Store`; migrate all runtime and test callers; preserve the shared SQLite/PostgreSQL transaction and exact-plan lock. Add an ownership guard and ADR 0130. See the progress log.
 
 - **A250 — Refresh the architecture map from current graph measurements (completed in this candidate):** the map's static graph counts still described A236 despite source-level module and dependency changes. Recomputed core, Gateway, and Worker graphs at A249; recorded the exact source SHA, module/edge counts, cycle checks, and Worker reachability. Removed stale count claims for ownership-test contracts. See the progress log.

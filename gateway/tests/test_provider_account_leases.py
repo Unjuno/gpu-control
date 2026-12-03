@@ -11,6 +11,12 @@ from gpu_gateway.migrations import (
 from gpu_gateway.store import Store
 
 
+def test_provider_lease_has_no_standalone_release_path():
+    assert not hasattr(Store, "release_provider_account_lease")
+    assert callable(Store.finish_run_after_provider_cleanup)
+    assert callable(Store.finish_run_after_pre_submission_abort)
+
+
 def test_provider_challenge_digest_preserves_canonical_json_bytes():
     assert Store._provider_challenge_digest({
         "template_id": "gpu-template", "name": "run-fixed",
@@ -112,34 +118,15 @@ def test_provider_account_lease_excludes_a_second_run_until_confirmed_release(tm
         expected_state="uncertain", new_state="active",
         provider_job_id="pod-1", now=103,
     )
-    assert not store.release_provider_account_lease(
-        account_scope=scope, run_id=first_run, owner="owner-a",
-        plan_fingerprint=plan, core_plan_fingerprint="e" * 64, authorization_id="auth-test", lease_token=lease.lease_token,
-        provider_job_id="pod-1", cleanup_confirmed=False, now=104,
-    )
     assert store.transition_provider_account_lease(
         account_scope=scope, run_id=first_run, owner="owner-a",
         plan_fingerprint=plan, core_plan_fingerprint="e" * 64, authorization_id="auth-test", lease_token=lease.lease_token,
         expected_state="active", new_state="cleanup_pending", now=105,
     )
-    assert not store.release_provider_account_lease(
-        account_scope=scope, run_id=first_run, owner="owner-a",
-        plan_fingerprint=plan, core_plan_fingerprint="e" * 64, authorization_id="auth-test", lease_token=lease.lease_token,
-        provider_job_id="pod-2", cleanup_confirmed=True, now=106,
-    )
-    assert store.release_provider_account_lease(
-        account_scope=scope, run_id=first_run, owner="owner-a",
-        plan_fingerprint=plan, core_plan_fingerprint="e" * 64, authorization_id="auth-test", lease_token=lease.lease_token,
-        provider_job_id="pod-1", cleanup_confirmed=True, now=107,
-    )
-
-    next_lease = store.reserve_provider_account_lease(
+    assert store.reserve_provider_account_lease(
         provider="runpod", account_scope=scope, run_id=second_run,
         owner="owner-b", plan_fingerprint="c" * 64, core_plan_fingerprint="e" * 64, authorization_id="auth-test", now=108,
-    )
-    assert next_lease is not None
-    assert next_lease.run_id == second_run
-    assert next_lease.lease_token != lease.lease_token
+    ) is None
     store.engine.dispose()
 
 

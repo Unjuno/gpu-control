@@ -1033,32 +1033,6 @@ class Store:
             return False
         return True
 
-    def release_provider_account_lease(self, *, account_scope: str, run_id: str, owner: str,
-                                       plan_fingerprint: str, lease_token: str,
-                                       core_plan_fingerprint: str, authorization_id: str,
-                                       provider_job_id: str, cleanup_confirmed: bool, now: int,
-                                       provider: str = "runpod") -> bool:
-        self._validate_provider_lease_identity(provider, account_scope, run_id, owner, plan_fingerprint)
-        if (not isinstance(core_plan_fingerprint, str) or re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, core_plan_fingerprint) is None or
-                not isinstance(authorization_id, str) or not authorization_id):
-            return False
-        if cleanup_confirmed is not True or type(now) is not int or now < 0:
-            return False
-        with self.transaction() as connection:
-            result = connection.execute(update(provider_account_leases).where(
-                provider_account_leases.c.account_scope == account_scope,
-                provider_account_leases.c.provider == provider,
-                provider_account_leases.c.run_id == run_id,
-                provider_account_leases.c.owner == owner,
-                provider_account_leases.c.plan_fingerprint == plan_fingerprint,
-                provider_account_leases.c.core_plan_fingerprint == core_plan_fingerprint,
-                provider_account_leases.c.authorization_id == authorization_id,
-                provider_account_leases.c.lease_token == lease_token,
-                provider_account_leases.c.state == "cleanup_pending",
-                provider_account_leases.c.provider_job_id == provider_job_id,
-            ).values(state="released", updated_at=now))
-            return result.rowcount == 1
-
     def heartbeat(self, now: int, *, role: str = "worker"):
         if role not in {"worker", "supervisor"}:
             raise ValueError("unsupported heartbeat role")
