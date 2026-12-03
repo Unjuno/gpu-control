@@ -1,3 +1,19 @@
+# 2026-12-03 — A434: reconcile the Sites identity skill with the public header contract
+
+The installed Sites plugin's `identity-and-secrets.md` guidance states that
+signed-in visitors receive `oai-authenticated-user-id` and that the ID is
+stable within one Site. The public Sites data-and-connections page currently
+documents forwarding `oai-authenticated-user-email` and
+`oai-authenticated-user-full-name`, but not the ID header. The skill confirms
+the expected identity contract but neither source specifies whether a
+client-supplied ID header is stripped or overwritten at the hosting boundary.
+
+Updated the current status and A324 evidence to reflect both sources without
+claiming spoof resistance. A324 remains open pending an explicit integrity
+guarantee or an authenticated non-owner spoof test. No source/auth code,
+identity setting, secret, production configuration, or provider state changed.
+`git diff --check` passes.
+
 # 2026-12-03 — A433: refresh live GitHub source readiness after connector-scope check
 
 At 02:32 UTC, the deployed Sites MCP's owner-scoped

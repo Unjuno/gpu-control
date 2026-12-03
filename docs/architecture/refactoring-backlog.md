@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A434 — Reconcile the Sites identity skill with the public header contract (complete, evidence/docs):** record that the installed Sites skill describes a stable per-Site authenticated user ID while the public docs omit it, and keep A324 open because neither source specifies spoof resistance for client-supplied IDs. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
 - **A433 — Refresh live GitHub source readiness after connector-scope check (complete, evidence/docs):** re-read the owner's GPU Control GitHub connection status and repository listing after confirming the separate ChatGPT GitHub connector installation. Record that GPU Control remains unconfigured and repository listing empty; do not infer its state from the connector installation. See the 2026-12-03 progress entry and `docs/STATUS.md`.
 
 - **A432 — Distinguish ChatGPT GitHub connector scope from GPU Control App readiness (complete, evidence/docs):** record the live GitHub MCP connector installation scope and explicitly state that it is separate from GPU Control's own GitHub App and does not configure the Site. Keep the existing `GITHUB_APP_NOT_CONFIGURED` evidence authoritative for the product path. See the 2026-12-03 progress entry and `docs/STATUS.md`.
@@ -299,7 +301,7 @@ acceptance.
 
 - **A323 — Classify source and hosted capability evidence separately (complete):** use the required state vocabulary for each provider and release component, retain observation dates, and show where current runtime state remains unknown. Historical live acceptance must not be presented as current availability. See the 2026-12-01 progress entry.
 
-- **A324 — Establish Sites identity-header provenance (open, security follow-up):** obtain authoritative evidence that the deployed Sites boundary strips or overwrites client-supplied `oai-authenticated-user-id` before forwarding the trusted principal, or reproduce the boundary with a separately authenticated non-owner OAuth client and a forged owner header. The public OpenAI docs checked in A334 do not establish this property. Do not mark owner isolation proven from anonymous rejection alone. Keep the review read-only and do not expose bearer tokens. See the 2026-12-01 progress entry.
+- **A324 — Establish Sites identity-header provenance (open, security follow-up):** obtain authoritative evidence that the deployed Sites boundary strips or overwrites client-supplied `oai-authenticated-user-id` before forwarding the trusted principal, or reproduce the boundary with a separately authenticated non-owner OAuth client and a forged owner header. The installed Sites skill describes a stable per-Site ID, but the public OpenAI docs omit it and neither source specifies spoof resistance. Do not mark owner isolation proven from anonymous rejection alone. Keep the review read-only and do not expose bearer tokens. See the 2026-12-01 and 2026-12-03 progress entries.
 
 - **A325 — Keep README current-state claims subordinate to the release snapshot (complete):** replace stale PR #68/#72 and pre-retirement deployment claims with the current PR #81 source/deployment boundary, and label dated provider runs and limits as historical acceptance evidence. Point the setup guide at the current stacked candidate. Preserve historical run records. See the 2026-12-01 progress entry.
 
