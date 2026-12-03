@@ -13,7 +13,9 @@ changed. ADR 0137 records the boundary.
 Validation: the complete Gateway test suite passes with the CI `PYTHONPATH`;
 PostgreSQL service-dependent tests are skipped locally when their service URL is
 absent. Gateway architecture/import-graph guards and Python compilation pass.
-Exact-head CI is pending after commit and push.
+Exact-head commit `a0959aadb3c4768a2ee9c899253305b4241047dc` passed all three
+workflows: CI `47142061803`, Gateway contracts `47142061848`, and Project
+bridge `47142061865`.
 
 # 2026-12-04 — A258: give Gateway provider-account lease persistence one owner
 
