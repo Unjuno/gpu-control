@@ -24,9 +24,21 @@ protocol-validation, provider-scope, recovery, RunPod-inventory, service,
 settings, Sites-delegation, and Modal backend contracts to the Gateway API
 contract job, and added the existing OAuth concurrency/rollback tests to the
 PostgreSQL job. Kept opt-in Docker and provider credential integrations out
-of the default jobs. The added offline modules pass locally; exact-head CI
-evidence will be recorded after push. No runtime code or public contract
-changed.
+of the default jobs. The added modules pass locally (104 passed, 3 skipped);
+the skips require a dedicated PostgreSQL database or the optional Modal SDK.
+Exact-head checks passed at `c829eb095a923f716ca9fa4da79678f4bdd822cc`: CI
+`47179072958`, Sites provider/Gateway contracts `47179072735`, and Project
+bridge tests `47179072809`. No runtime code or public contract changed.
+
+# 2026-12-04 — A281: guard Gateway test-module CI ownership
+
+The A280 inventory used a manual source-to-workflow comparison, so a future
+Gateway test file could again be omitted silently. Extended the existing
+test-module structure guard to require every Gateway test module to have an
+explicit CI workflow owner or a reasoned environment exemption; it also
+rejects stale exemptions and missing workflow paths. The default CI contract
+job already runs this guard. The focused guard passes locally. ADR 0158
+records the ownership rule.
 
 # 2026-12-04 — A278: separate RunPod architecture test ownership
 
