@@ -1,3 +1,20 @@
+# 2026-12-04 — A256: give authorization identifier syntax one owner
+
+Centralized the existing bounded authorization-ID and issuer grammars in
+`authorization_id.py` and `authorization_issuer.py`. RunPod lease persistence,
+its coordinator, paid-authorization storage, paid/credit signature verification,
+and paid/credit trusted-key settings now use the canonical helpers. Namespaced
+signing-key patterns compose the same issuer syntax. Boundary acceptance and
+rejection vectors plus a source ownership contract are part of Gateway CI. No
+input grammar, persisted identifier, key namespace, or failure behavior was
+intentionally changed.
+
+Validation: the complete Gateway test suite and complete root Python suite pass. The new authorization vectors and existing lease, configuration, paid/credit bridge, and storage contracts pass. The core graph is acyclic at 53 modules / 207 edges;
+the Gateway graph is acyclic at 52 / 142; the Worker graph is unchanged at
+109 / 407 with all modules reachable. Exact-head CI is pending. No migration,
+provider operation, credential, budget, admission setting, or deployment
+changed.
+
 # 2026-12-04 — A255: give paid-authorization persistence one owner
 
 Moved verified paid-authorization persistence and exact-approval integrity reads
@@ -13,9 +30,7 @@ Validation: the complete Gateway test suite passes with the CI `PYTHONPATH`;
 the PostgreSQL-backed case is skipped locally when its service URL is absent.
 Root canonical-JSON and architecture-boundary suites pass. The Gateway import
 graph is acyclic at 50 modules / 135 edges; the core graph remains 53 / 207,
-and the Worker graph remains 109 / 407 with all modules reachable. Exact-head
-remote CI is pending. No migration, provider operation, credential, budget,
-admission setting, or deployment changed.
+and the Worker graph remains 109 / 407 with all modules reachable. Exact-head commit `c73602841c6ebcaefaf92e8b27b497a568eb1f9d` passed all three workflows: CI `47135074406`, Gateway contracts `47135074619`, and Project bridge `47135074341`. No migration, provider operation, credential, budget, admission setting, or deployment changed.
 
 # 2026-12-03 — A254: align the canonical-JSON guard with the new owner
 

@@ -11,12 +11,14 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from gpu_control.hex import (
     LOWERCASE_HEX_40_FRAGMENT,
     LOWERCASE_SHA256_FRAGMENT,
 )
+from .authorization_issuer import AUTHORIZATION_ISSUER_PATTERN, is_authorization_issuer
 
 
 class Workload(BaseModel):
@@ -295,7 +297,7 @@ class Settings:
         keys = {}
         for key_id, pem in raw.items():
             if (not isinstance(key_id, str) or
-                    not re.fullmatch(r"paid:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", key_id) or
+                    not re.fullmatch(rf"paid:{AUTHORIZATION_ISSUER_PATTERN}:{AUTHORIZATION_ISSUER_PATTERN}", key_id) or
                     not isinstance(pem, str) or not pem or len(pem) > 8192):
                 raise ValueError("paid authorization public-key entry is invalid")
             try:
@@ -318,7 +320,7 @@ class Settings:
         keys = {}
         for key_id, pem in raw.items():
             if (not isinstance(key_id, str) or
-                    not re.fullmatch(r"credit:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", key_id) or
+                    not re.fullmatch(rf"credit:{AUTHORIZATION_ISSUER_PATTERN}:{AUTHORIZATION_ISSUER_PATTERN}", key_id) or
                     not isinstance(pem, str) or not pem or len(pem) > 8192):
                 raise ValueError("credit authorization public-key entry is invalid")
             try:
@@ -400,14 +402,14 @@ class Settings:
             raise ValueError("Sites delegation key ID is set without an HMAC key")
         paid_keys = self.paid_authorization_trusted_keys
         if paid_keys or self.paid_authorization_issuer or self.paid_authorization_policy_version:
-            if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", self.paid_authorization_issuer) or
+            if (not is_authorization_issuer(self.paid_authorization_issuer) or
                     not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", self.paid_authorization_policy_version) or
                     not paid_keys or any(not key_id.startswith(f"paid:{self.paid_authorization_issuer}:")
                                          for key_id in paid_keys)):
                 raise ValueError("paid authorization issuer, policy version, and matching trusted keys are required together")
         credit_keys = self.credit_authorization_trusted_keys
         if credit_keys or self.credit_authorization_issuer or self.credit_authorization_policy_version:
-            if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", self.credit_authorization_issuer) or
+            if (not is_authorization_issuer(self.credit_authorization_issuer) or
                     not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", self.credit_authorization_policy_version) or
                     not credit_keys or any(not key_id.startswith(f"credit:{self.credit_authorization_issuer}:")
                                            for key_id in credit_keys)):

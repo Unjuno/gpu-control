@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A256 — Give authorization ID and issuer syntax one owner (implemented in this candidate):** centralize the established ID and issuer grammars; migrate RunPod lease persistence/coordinator, paid authorization storage, paid/credit envelope verification, and trusted-key configuration without changing accepted values. Keep fixed boundary vectors and a CI ownership guard. See ADR 0134 and the progress log.
+
 - **A255 — Give paid-authorization persistence one owner (implemented in this candidate):** move the exact-approval envelope persistence and integrity reads out of the general `Store` into `PaidAuthorizationStore`; keep its transaction factory and run-row lock; inject that narrow port into the verifier coordinator; remove the old Store methods after migrating every caller. Preserve database roles, approval/expiry checks, canonical bytes, and external behavior. See ADR 0133 and the progress log.
 
 - **A254 — Follow the provider challenge canonical-JSON owner in the root guard (completed in this candidate):** A253's remote CI exposed a stale architecture test that required challenge canonicalization to remain in `Store`. Update that guard to inspect `provider_account_challenge.py` as the owner and keep Store checks scoped to paid authorization. See the progress log.
