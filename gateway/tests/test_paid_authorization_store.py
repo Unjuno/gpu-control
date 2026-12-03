@@ -67,6 +67,7 @@ def test_paid_authorization_is_persisted_and_reloaded_only_for_exact_approval(tm
     )
     assert stored["authorization_id"] == "auth-1"
     assert stored["envelope"] == envelope
+    assert stored["envelope_sha256"] == "4fb4c4f07c9d2335c80b1a970dace9e81567467694800dc23c048cbc022aecaf"
     assert store.read_paid_authorization(
         run_id=RUN_ID, owner="owner-b", plan_fingerprint=PLAN, approval_id=APPROVAL, now=120,
     ) is None

@@ -43,6 +43,11 @@ _GATEWAY_CANONICAL_BYTES_FUNCTIONS = {
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "candidate_receipts.py": "_canonical",
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "provider_evidence.py": "_canonical",
 }
+_GATEWAY_AUTHORIZATION_STORAGE_FUNCTIONS = {
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "store.py": (
+        "persist_verified_paid_authorization", "read_paid_authorization",
+    ),
+}
 
 
 def test_canonical_json_is_stable_across_mapping_order_and_nested_values():
@@ -293,5 +298,47 @@ def test_gateway_signed_evidence_uses_the_shared_core_json_encoder():
 
     assert duplicates == [], (
         "Gateway signed evidence must use one canonical JSON encoder:\n"
+        + "\n".join(duplicates)
+    )
+
+
+def test_paid_authorization_storage_uses_the_shared_core_json_encoder():
+    duplicates = []
+    for path, function_names in _GATEWAY_AUTHORIZATION_STORAGE_FUNCTIONS.items():
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_shared_encoder = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "gpu_control.canonical_json"
+            and any(alias.name == "canonical_json" for alias in node.names)
+            for node in tree.body
+        )
+        if not imports_shared_encoder:
+            duplicates.append(f"{path.name}: missing shared canonical_json import")
+        for function_name in function_names:
+            function = next((
+                node for node in ast.walk(tree)
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and node.name == function_name
+            ), None)
+            if function is None:
+                duplicates.append(f"{path.name}: missing {function_name}")
+                continue
+            calls_shared_encoder = any(
+                isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "canonical_json"
+                for node in ast.walk(function)
+            )
+            if not calls_shared_encoder:
+                duplicates.append(f"{path.name}:{function_name} does not call canonical_json")
+            if any(
+                isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name) and node.func.value.id == "json"
+                and node.func.attr == "dumps"
+                for node in ast.walk(function)
+            ):
+                duplicates.append(f"{path.name}:{function_name} duplicates JSON encoding")
+
+    assert duplicates == [], (
+        "Paid authorization storage must use the shared canonical JSON encoder:\n"
         + "\n".join(duplicates)
     )

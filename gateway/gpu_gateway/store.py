@@ -10,6 +10,9 @@ from sqlalchemy import (JSON, Boolean, Column, Integer, MetaData, String, Table,
                         Text, UniqueConstraint, create_engine, insert, select, update)
 from sqlalchemy import cast, or_, text
 from sqlalchemy.pool import NullPool
+
+from gpu_control.canonical_json import canonical_json
+
 from .migrations import (migrate, paid_authorizations, provider_account_leases,
                         provider_observations)
 from gpu_control.hex import (
@@ -220,7 +223,6 @@ class Store:
         first. This method independently rechecks identity claims and the live
         browser approval under the run-row lock; it is not an HTTP/MCP input API.
         """
-        import json
         from .paid_authorization_bridge import VerifiedPaidAuthorization
 
         if (not isinstance(run_id, str) or re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_id) is None or
@@ -254,8 +256,7 @@ class Store:
                 envelope.get("expires_at") != verified.valid_until):
             raise ValueError("verified paid authorization does not match persistence binding")
         try:
-            encoded = json.dumps(envelope, ensure_ascii=True, sort_keys=True,
-                                 separators=(",", ":"), allow_nan=False).encode("ascii")
+            encoded = canonical_json(envelope).encode("ascii")
         except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
             raise ValueError("paid authorization envelope is not finite JSON") from exc
         if len(encoded) > 16_384:
@@ -299,8 +300,6 @@ class Store:
         time. Callers must still verify the issuer signature, current revocation
         state, and provider evidence before each consequential boundary.
         """
-        import json
-
         if (not isinstance(run_id, str) or re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_id) is None or
                 not isinstance(owner, str) or not owner or len(owner) > 128 or
                 not isinstance(plan_fingerprint, str) or
@@ -340,8 +339,7 @@ class Store:
                 type(envelope.get("expires_at")) is not int or envelope["expires_at"] <= checked_at):
             return None
         try:
-            encoded = json.dumps(envelope, ensure_ascii=True, sort_keys=True,
-                                 separators=(",", ":"), allow_nan=False).encode("ascii")
+            encoded = canonical_json(envelope).encode("ascii")
         except (TypeError, ValueError, UnicodeEncodeError, RecursionError):
             return None
         if (len(encoded) > 16_384 or

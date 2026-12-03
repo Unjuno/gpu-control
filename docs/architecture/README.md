@@ -42,6 +42,8 @@ conversations a reliable front end for external compute.
   admission and GPU selection share the core SHA-256 digest implementation.
 - [ADR 0123](decisions/0123-dynamic-oauth-client-id-digest-owner.md): dynamic
   OAuth client IDs use the core digest while preserving their stable identifier.
+- [ADR 0124](decisions/0124-paid-authorization-storage-canonical-json.md):
+  paid-authorization persistence shares the core encoder with signature checks.
 - [ADR 0120](decisions/0120-reconcile-provider-target-and-source-map.md): keep
   the selected four-provider product target distinct from legacy Colab source
   and separately stacked GitHub all-repository changes.

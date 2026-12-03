@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A244 — Give paid-authorization persistence one canonical JSON encoder (completed in this candidate):** Store independently serialized the signed authorization envelope when persisting and reloading its integrity checksum. Both paths now use the core JSON encoder already used by the signature codec, while the Store retains its persistence-specific 16 KiB check, error behavior, raw-byte SHA-256, and constant-time read comparison. A fixed checksum vector and AST contract protect byte compatibility and ownership. See ADR 0124 and the progress log.
+
 - **A243 — Give dynamic OAuth client IDs the shared digest owner (completed in this candidate):** `LocalOAuth.register_client` independently serialized its validated public-client metadata as canonical JSON and truncated a SHA-256 digest to form the stable client ID. It now uses the shared core digest, with a literal regression vector preserving the existing ID. OAuth validation, client identity inputs, and persistence remain unchanged. See ADR 0123 and the progress log.
 
 - **A242 — Give Gateway admission and selection digests one owner (completed in this candidate):** local CPU admission and exact GPU candidate revalidation independently generated SHA-256 digests from sorted compact JSON. Both now use `gpu_control.canonical_json.sha256_digest`, which already owns this byte contract for plan fingerprints and service digests. The local parameter JSON serialization remains as a validation step, not a second digest implementation. An AST contract guards each digest-producing function. See ADR 0122 and the progress log.

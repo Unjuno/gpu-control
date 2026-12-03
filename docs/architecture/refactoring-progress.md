@@ -1,3 +1,17 @@
+# 2026-12-03 — A244: share canonical JSON encoding for paid-authorization storage
+
+Replaced the duplicated sorted/compact/ASCII-safe JSON serialization in both
+Store paid-authorization persistence paths with `gpu_control.canonical_json.canonical_json`.
+The Store retains its 16 KiB byte limit, domain-specific errors, raw-byte
+SHA-256 checksum, and constant-time verification. Added an AST contract and a
+literal old-checksum vector. ADR 0124 records the boundary.
+
+Validation: 72 focused canonical JSON, paid-authorization bridge/store,
+experiment-admission, and worker-admission tests pass. The only warning is an
+existing Starlette `BlockingPortal` deprecation. `git diff --check` passes.
+Security Review found no actionable issues. Exact-head CI is pending for this
+candidate.
+
 # 2026-12-03 — A243: give dynamic OAuth client IDs the shared digest owner
 
 Replaced the duplicate sorted compact JSON and SHA-256 encoding in
