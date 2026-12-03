@@ -6,6 +6,54 @@ REGISTRY_SETTINGS = {"GATEWAY_WORKLOADS_JSON", "GATEWAY_WORKLOADS_FILE"}
 LOCAL_CPU_POLICY_PATH = "GATEWAY_LOCAL_CPU_POLICY_FILE"
 
 
+def _settings_environment_names(gateway_root, artifact_capacity_environment_names):
+    path = gateway_root / "config.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    settings = next(
+        node for node in tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "Settings"
+    )
+    factory = next(
+        node for node in settings.body
+        if isinstance(node, ast.FunctionDef) and node.name == "from_environment"
+    )
+    names = {
+        node.args[0].value for node in ast.walk(factory)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and
+        node.func.attr == "get" and isinstance(node.func.value, ast.Name) and
+        node.func.value.id == "e" and node.args and isinstance(node.args[0], ast.Constant) and
+        isinstance(node.args[0].value, str)
+    }
+    names.update(artifact_capacity_environment_names)
+    return names
+
+
+def _settings_all_environment_names(
+    gateway_root,
+    artifact_capacity_environment_names,
+    unintegrated_authorization_environment,
+):
+    names = _settings_environment_names(gateway_root, artifact_capacity_environment_names)
+    names.update(unintegrated_authorization_environment)
+    path = gateway_root / "config.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    settings = next(
+        node for node in tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "Settings"
+    )
+    factory = next(
+        node for node in settings.body
+        if isinstance(node, ast.FunctionDef) and node.name == "from_environment"
+    )
+    names.update(
+        node.args[1].value for node in ast.walk(factory)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and
+        node.func.id == "_read_bool_environment" and len(node.args) > 1 and
+        isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str)
+    )
+    return names
+
+
 def _is_os_environ(node, os_module_names=None):
     os_module_names = {"os"} if os_module_names is None else os_module_names
     return (isinstance(node, ast.Attribute) and node.attr == "environ" and

@@ -24,6 +24,7 @@ gateway/tests/test_registry.py
 gateway/tests/test_extensions.py
 gateway/tests/test_test_module_contracts.py
 gateway/tests/test_configuration_ownership.py
+gateway/tests/test_deployment_environment_ownership.py
 gateway/tests/test_workload_registry_ownership.py
 gateway/tests/test_process_environment_ownership.py
 gateway/tests/test_http_route_ownership.py

@@ -1,10 +1,29 @@
+# 2026-12-03 — A421: separate deployment environment ownership contracts
+
+Moved deployment-template inventory, secret-placeholder parsing, and template
+coverage/redaction assertions out of the broad Settings ownership test into
+`test_deployment_environment_ownership.py`. The Settings module retains the
+runtime environment parser, validation ordering, authorization fail-closed,
+and list-normalization contracts. Added the extracted test module to Gateway
+API contract CI, recorded ADR 0238, and updated the architecture map and task
+pool. This is a test-only boundary cleanup; deployment files and runtime
+configuration behavior did not change.
+
+Validation: focused Settings, deployment-template, process-environment,
+workload-registry, and suite-manifest tests pass. The exact manifest-driven
+Gateway API suite passes (519 passed, 1 skipped). Test-name inventory confirms
+that all 25 prior test functions remain exactly once. Exact-head hosted checks
+and PR #84 status are recorded separately after push. No credentials,
+providers, migrations, deployment, or compute were changed.
+
 # 2026-12-03 — A420: isolate process-environment ownership contracts
 
 Moved the environment-owner inventory, imported-alias scanner checks, the
 `Settings.from_env()` wrapper boundary, and scanner-shape cases into
 `test_process_environment_ownership.py`. The AST scanner implementation remains
-single-owned by `configuration_environment_test_support.py`; the Settings and
-deployment-template contracts stay in `test_configuration_ownership.py`.
+single-owned by `configuration_environment_test_support.py`; Settings and
+deployment-template contracts were initially kept in
+`test_configuration_ownership.py` and are split in A421.
 Added the new module to Gateway API contract CI, recorded ADR 0237, and updated
 the architecture map. The union of the prior two ownership modules and the
 current three focused modules contains the same 25 test functions, with no

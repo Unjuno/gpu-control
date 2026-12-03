@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A421 — Separate deployment environment contracts from Settings ownership tests (complete, test organization):** move the exact deployment-template inventory, secret-placeholder parser, and deployment-only environment assertions into a cohesive test module; register it in Gateway API contract CI; preserve every assertion and leave runtime behavior unchanged. See ADR 0238 and the 2026-12-03 progress entry.
+
 - **A420 — Separate process-environment ownership tests from Settings contracts (complete, test organization):** move scanner, alias, wrapper and environment-owner tests into a dedicated module; keep scanner code in its shared support owner; preserve assertions and add the new module to Gateway API contract CI. See ADR 0237 and the 2026-12-03 progress entry.
 
 - **A419 — Split Gateway workload-registry ownership tests by domain (complete, test organization):** move registry model/loader ownership, environment access, source precedence, local CPU policy path, and OAuth-scope ownership contracts out of the broad configuration test module; put the environment AST scanner in one shared test-support owner; retain all assertions and assign the new suite to Gateway API contract CI. See ADR 0236 and the 2026-12-03 progress entry.

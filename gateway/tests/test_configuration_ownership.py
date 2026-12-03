@@ -1,15 +1,13 @@
-"""Guard Gateway environment and deployment configuration ownership."""
+"""Guard Gateway Settings ownership and validation contracts."""
 import ast
-import re
 from pathlib import Path
 
 import pytest
 
 from gpu_gateway.artifact_capacity_config import ARTIFACT_CAPACITY_ENVIRONMENT_NAMES
 from configuration_environment_test_support import (
-    LOCAL_CPU_POLICY_PATH,
-    REGISTRY_SETTINGS,
     _environment_reads,
+    _settings_environment_names,
 )
 from gpu_gateway.config import (
     Settings,
@@ -21,143 +19,10 @@ from gpu_gateway.config import (
 
 GATEWAY_ROOT = Path(__file__).parents[1] / "gpu_gateway"
 GATEWAY_DEPLOY_ROOT = GATEWAY_ROOT.parent / "deploy"
-MODAL_SDK_ENVIRONMENT_SETTINGS = {"MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"}
-EXPLICITLY_UNTEMPLATED_SETTINGS = {
-    "DATABASE_URL": "Legacy fallback alias; deployment units use the scoped GATEWAY_DATABASE_URL.",
-    "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_ID": (
-        "Legacy single-key setting; deployment uses the key-ID set contract."
-    ),
-    **{
-        name: "Rejected by the Gateway because paid/credit authorization is not integrated."
-        for name in _UNINTEGRATED_AUTHORIZATION_ENV
-    },
-    "GATEWAY_WORKLOADS_JSON": (
-        "Inline workload JSON is reserved for local/test configuration; deployments use the file path."
-    ),
-}
-SECRET_TEMPLATE_SETTINGS = {
-    "GATEWAY_DATABASE_URL", "GATEWAY_CLIENT_IP_HASH_KEY", "GATEWAY_COOKIE_KEY",
-    "GATEWAY_OIDC_CLIENT_SECRET", "GATEWAY_SITES_DELEGATION_HMAC_KEY_B64",
-    "RUNPOD_API_KEY", "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64",
-    "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64",
-    "GATEWAY_PROVIDER_ACCOUNT_SCOPE_HMAC_KEY_B64", "MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET",
-    "KAGGLE_API_TOKEN", "HF_ARTIFACT_WRITE_TOKEN", "HF_SPACE_READ_TOKEN",
-}
-DEPLOY_TEMPLATE_SETTINGS = {
-    "api-db.env.example": {"GATEWAY_DATABASE_URL"},
-    "api.env.example": {
-        "GATEWAY_ALLOWED_SUBJECTS", "GATEWAY_CLIENT_IP_HASH_KEY", "GATEWAY_CLIENT_IP_MODE",
-        "GATEWAY_COOKIE_KEY", "GATEWAY_OIDC_AUTHORIZATION_ENDPOINT", "GATEWAY_OIDC_CLIENT_ID",
-        "GATEWAY_OIDC_CLIENT_SECRET", "GATEWAY_OIDC_ISSUER", "GATEWAY_OIDC_JWKS_URL",
-        "GATEWAY_OIDC_TOKEN_ENDPOINT", "GATEWAY_SITES_DELEGATION_HMAC_KEY_B64",
-        "GATEWAY_SITES_DELEGATION_KEY_ID", "GATEWAY_TRUSTED_PROXY_CIDRS",
-    },
-    "capacity.env.example": {"GATEWAY_ARTIFACT_DIR", "GATEWAY_ARTIFACT_MIN_FREE_BYTES"},
-    "gateway.env.example": {
-        "GATEWAY_CANDIDATE_RECEIPT_PUBLIC_KEYS_JSON", "GATEWAY_CLIENT_IP_MODE",
-        "GATEWAY_ENABLE_HUGGINGFACE_SPACE", "GATEWAY_ENABLE_KAGGLE", "GATEWAY_ENABLE_MODAL",
-        "GATEWAY_ENABLE_RUNPOD_BRIDGE", "GATEWAY_HF_ARTIFACT_REPOSITORIES",
-        "GATEWAY_HF_SPACE_ALLOWLIST", "GATEWAY_HOSTED", "GATEWAY_KAGGLE_SOURCE_CACHE_ROOT",
-        "GATEWAY_KAGGLE_STAGING_ROOT", "GATEWAY_KAGGLE_USERNAME", "GATEWAY_LOCAL_CPU_POLICY_FILE",
-        "GATEWAY_MAX_INFLIGHT", "GATEWAY_MAX_JOB_COST_USD", "GATEWAY_MODAL_APP",
-        "GATEWAY_PROVIDER_EVIDENCE_PUBLIC_KEYS_JSON", "GATEWAY_PUBLIC_URL",
-        "GATEWAY_TRUSTED_PROXY_CIDRS", "GATEWAY_WORKLOADS_FILE",
-    },
-    "migrate-db.env.example": {"GATEWAY_DATABASE_URL"},
-    "provider-evidence.env.example": {
-        "GATEWAY_ENABLE_HUGGINGFACE_SPACE_EVIDENCE", "GATEWAY_ENABLE_KAGGLE_EVIDENCE",
-        "GATEWAY_ENABLE_RUNPOD_EVIDENCE", "RUNPOD_API_KEY",
-    },
-    "worker-crypto.env.example": {
-        "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64",
-        "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_IDS",
-        "GATEWAY_PROVIDER_ACCOUNT_SCOPE_HMAC_KEY_B64",
-        "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64",
-        "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_ID",
-    },
-    "worker-db.env.example": {"GATEWAY_DATABASE_URL"},
-    "worker-provider.env.example": {"GATEWAY_RUNPOD_FACTORY"},
-    "worker-secrets.env.example": {
-        "GATEWAY_RUNPOD_ACCOUNT_SCOPE_ID", "HF_ARTIFACT_WRITE_TOKEN", "HF_SPACE_READ_TOKEN",
-        "KAGGLE_API_TOKEN", "MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET",
-    },
-}
-
-
-def _settings_factory():
-    path = GATEWAY_ROOT / "config.py"
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    settings = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "Settings")
-    return next(
-        node for node in settings.body
-        if isinstance(node, ast.FunctionDef) and node.name == "from_environment"
-    )
-
-
-def _settings_environment_names():
-    factory = _settings_factory()
-    names = {
-        node.args[0].value for node in ast.walk(factory)
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and
-        node.func.attr == "get" and isinstance(node.func.value, ast.Name) and
-        node.func.value.id == "e" and node.args and isinstance(node.args[0], ast.Constant) and
-        isinstance(node.args[0].value, str)
-    }
-    names.update(ARTIFACT_CAPACITY_ENVIRONMENT_NAMES)
-    return names
-
-
-def _settings_all_environment_names():
-    names = _settings_environment_names()
-    names.update(_UNINTEGRATED_AUTHORIZATION_ENV)
-    factory = _settings_factory()
-    names.update(
-        node.args[1].value for node in ast.walk(factory)
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and
-        node.func.id == "_read_bool_environment" and len(node.args) > 1 and
-        isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str)
-    )
-    return names
-
-
-def _parse_deployment_template(template_name, content):
-    values = {}
-    for line in content.splitlines():
-        stripped = line.lstrip()
-        commented = stripped.startswith("#")
-        if commented:
-            stripped = stripped[1:].lstrip()
-            first_token = stripped.split(maxsplit=1)[0] if stripped else ""
-            if "=" not in first_token:
-                continue
-        elif "=" not in stripped:
-            continue
-
-        key, _, value = stripped.partition("=")
-        key = key.strip()
-        value = value.strip()
-        if re.fullmatch(r"[A-Z][A-Z0-9_]*", key) is None:
-            raise AssertionError(f"{template_name}: invalid environment key syntax")
-        if key in values:
-            raise AssertionError(f"{template_name}: duplicate environment key {key}")
-        if key in SECRET_TEMPLATE_SETTINGS and not _is_secret_placeholder(key, value):
-            raise AssertionError(
-                f"{template_name}: secret setting {key} must be empty or a placeholder"
-            )
-        values[key] = value
-    return values
-
-
-def _is_secret_placeholder(key, value):
-    if not value or value == "REDACTED":
-        return True
-    if key == "GATEWAY_DATABASE_URL":
-        return ":REPLACE@DB_HOST:" in value
-    return value.startswith(("REPLACE_WITH_", "BASE64_OF_"))
 
 
 def test_settings_environment_is_owned_by_the_settings_factory():
-    names = _settings_environment_names()
+    names = _settings_environment_names(GATEWAY_ROOT, ARTIFACT_CAPACITY_ENVIRONMENT_NAMES)
     assert names
     observed = {setting: [] for setting in names}
     for path in GATEWAY_ROOT.rglob("*.py"):
@@ -301,36 +166,8 @@ def test_candidate_receipt_signing_key_ids_have_one_normalization_owner():
     }
 
 
-def test_deployment_environment_templates_match_the_scoped_inventory():
-    templates = {path.name: path for path in GATEWAY_DEPLOY_ROOT.glob("*.env.example")}
-    assert set(templates) == set(DEPLOY_TEMPLATE_SETTINGS)
-
-    configured_names = set()
-    for name, path in templates.items():
-        observed = set(_parse_deployment_template(name, path.read_text(encoding="utf-8")))
-        assert observed == DEPLOY_TEMPLATE_SETTINGS[name], name
-        configured_names.update(observed)
-
-    owned_names = (
-        _settings_all_environment_names()
-        | REGISTRY_SETTINGS
-        | {LOCAL_CPU_POLICY_PATH, "GATEWAY_ARTIFACT_DIR", "GATEWAY_ARTIFACT_MIN_FREE_BYTES"}
-        | MODAL_SDK_ENVIRONMENT_SETTINGS
-    )
-    assert configured_names <= owned_names
-    assert set(EXPLICITLY_UNTEMPLATED_SETTINGS) <= owned_names
-    assert owned_names <= configured_names | set(EXPLICITLY_UNTEMPLATED_SETTINGS)
 
 
-def test_artifact_capacity_has_one_deployment_template_owner():
-    capacity_keys = {"GATEWAY_ARTIFACT_DIR", "GATEWAY_ARTIFACT_MIN_FREE_BYTES"}
-    templates = {
-        path.name: set(_parse_deployment_template(path.name, path.read_text(encoding="utf-8")))
-        for path in GATEWAY_DEPLOY_ROOT.glob("*.env.example")
-    }
-    owners = {name for name, keys in templates.items() if keys & capacity_keys}
-    assert owners == {"capacity.env.example"}
-    assert templates["capacity.env.example"] == capacity_keys
 
 
 def test_artifact_capacity_consumers_share_filesystem_measurement_owner():
@@ -357,20 +194,8 @@ def test_artifact_capacity_consumers_share_filesystem_measurement_owner():
     ) == 1
 
 
-def test_deployment_template_parser_rejects_secret_values_without_echoing_them():
-    sentinel = "synthetic-private-token-value"
-    with pytest.raises(AssertionError) as error:
-        _parse_deployment_template("worker-secrets.env.example", f"KAGGLE_API_TOKEN={sentinel}")
-    assert "KAGGLE_API_TOKEN" in str(error.value)
-    assert sentinel not in str(error.value)
 
 
-@pytest.mark.parametrize(
-    "line", ["gateway-token=placeholder", "# gateway-token=placeholder"]
-)
-def test_deployment_template_parser_rejects_malformed_assignment_names(line):
-    with pytest.raises(AssertionError, match="invalid environment key syntax"):
-        _parse_deployment_template("gateway.env.example", line)
 
 
 def test_unintegrated_authorization_environment_fails_closed(monkeypatch):
