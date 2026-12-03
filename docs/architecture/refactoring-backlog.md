@@ -2643,3 +2643,10 @@ deployment and live acceptance as separate fields; remaining backlog IDs.
 
 Detailed completed-batch evidence belongs in
 [`refactoring-progress.md`](refactoring-progress.md), not in this task pool.
+### A450 — Bind RunPod reservation release to the owning plan provider
+
+- **Status:** completed in PR #84 candidate.
+- **Finding:** reservation rows are provider-labelled, but malformed or legacy state could pair a RunPod reservation with a non-RunPod plan. Release must validate both the reservation provider and the owner-bound plan provider.
+- **Change:** the atomic pre-submit cancellation release statement now joins the run's plan and requires `plans.provider='runpod_gpu'`; a regression case preserves a mismatched reservation.
+- **Evidence:** `npm test` in `sites/gpu-control-sites` passed (19 script/architecture tests and 322 Worker tests).
+- **Scope:** no provider calls, experiment submissions, or billing state changes.

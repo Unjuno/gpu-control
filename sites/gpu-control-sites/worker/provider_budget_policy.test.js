@@ -130,6 +130,8 @@ test("only an owner-bound terminal pre-submit cancellation releases its RunPod r
     { id: "2".repeat(32), owner: "owner-b", state: "cancelled", cleanupState: "confirmed",
       failureCode: "caller_cancelled_before_start" },
     { id: "3".repeat(32), owner: "owner-a", state: "running" },
+    { id: "4".repeat(32), owner: "owner-a", state: "cancelled", cleanupState: "confirmed",
+      failureCode: "caller_cancelled_before_start" },
   ];
   for (const run of runRows) {
     insertRun(sqlite, run);
@@ -137,6 +139,7 @@ test("only an owner-bound terminal pre-submit cancellation releases its RunPod r
       (run_id,provider,period_key,reserved_microusd,created_at)
       VALUES (?,'runpod_gpu','2026-11',1000000,1)`).run(run.id);
   }
+  sqlite.prepare("UPDATE plans SET provider='modal_cpu' WHERE id=?").run(runRows[3].id);
 
   const ownerRunId = runRows[0].id;
   const otherRunId = runRows[1].id;
@@ -146,6 +149,8 @@ test("only an owner-bound terminal pre-submit cancellation releases its RunPod r
   assert.equal(sqlite.prepare("SELECT count(*) AS n FROM provider_budget_reservations WHERE run_id=?").get(ownerRunId).n, 0);
   assert.equal(sqlite.prepare("SELECT count(*) AS n FROM provider_budget_reservations WHERE run_id=?").get(otherRunId).n, 1);
   assert.equal(sqlite.prepare("SELECT count(*) AS n FROM provider_budget_reservations WHERE run_id=?").get(activeRunId).n, 1);
+  assert.equal(sqlite.prepare("SELECT count(*) AS n FROM provider_budget_reservations WHERE run_id=?").get(runRows[3].id).n, 1,
+    "a RunPod-labelled reservation attached to another provider's plan is not released");
 });
 
 test("Modal compute policy must match the bounded monthly and per-run limits", async () => {

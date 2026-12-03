@@ -12706,3 +12706,9 @@ state or cleanup.
 
 Updated the dated release snapshot. This read-only observation incurred no
 provider call; no provider setting or resource changed.
+### 2026-12-03 — RunPod reservation provider binding
+
+- Added an owner-plan provider join to the atomic RunPod reservation release predicate.
+- Regression coverage confirms a RunPod-labelled reservation linked to a Modal plan remains untouched.
+- Validation: `npm test` in `sites/gpu-control-sites` passed (19 architecture/script tests, 322 Worker tests).
+- No external provider or billing operation was performed.

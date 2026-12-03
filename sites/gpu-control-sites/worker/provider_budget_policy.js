@@ -42,7 +42,8 @@ export async function reserveProviderBudget(env, { runId, provider, requestedMic
 export function cancelledRunpodReservationReleaseStatement(db, { runId, ownerId }) {
   return db.prepare(`DELETE FROM provider_budget_reservations
     WHERE run_id=? AND provider='runpod_gpu'
-      AND EXISTS (SELECT 1 FROM runs r WHERE r.id=? AND r.owner_id=? AND r.state='cancelled'
+      AND EXISTS (SELECT 1 FROM runs r JOIN plans p ON p.id=r.plan_id
+        WHERE r.id=? AND r.owner_id=? AND p.provider='runpod_gpu' AND r.state='cancelled'
         AND r.cleanup_state='confirmed'
         AND r.failure_code IN ('caller_cancelled_before_submit','caller_cancelled_before_start','CALLER_CANCELLED'))`)
     .bind(runId, runId, ownerId);
