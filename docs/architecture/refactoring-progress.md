@@ -1,3 +1,20 @@
+# 2026-12-03 — A438: give Gateway artifact reads a focused contract owner
+
+Moved the two Gateway MCP artifact-read tests from
+`test_artifact_storage.py` to `test_artifact_read_contract.py`. The moved
+assertions still cover owner-scoped lookup, bounded chunk assembly and
+checksum, rejection for another owner, expiry, and unlisted artifacts. The
+storage module now owns filesystem readiness, content-addressed storage,
+pruning, and pruning cadence without importing the Gateway API invocation,
+run model, or Worker test setup. Registered the new focused module once in
+`gateway/tests/ci/api-contracts.txt`; added ADR 0242 and updated the A8 task
+pool evidence. No runtime code or public contract changed.
+
+Validation: focused artifact and manifest-ownership tests passed (14 passed).
+The complete Gateway API-contract manifest passed (519 passed, 1 skipped).
+The existing assertions were reviewed side by side after the move, and
+`git diff --check` passes. The source/release boundary is unchanged.
+
 # 2026-12-03 — A437: refresh all-repository GitHub access readiness
 
 After the owner clarified that every personal repository, including private

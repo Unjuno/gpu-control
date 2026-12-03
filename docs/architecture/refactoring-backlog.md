@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A438 — Give Gateway artifact reads a focused contract owner (complete, test organization):** move the two MCP artifact-read authorization/chunking/expiry cases from the combined filesystem store/readiness/pruning module into `test_artifact_read_contract.py`; preserve their assertions, register the new suite exactly once in Gateway API-contract CI, and leave runtime behavior unchanged. See ADR 0242 and the 2026-12-03 progress entry.
+
 - **A437 — Refresh all-repository GitHub access readiness after owner scope clarification (complete, evidence/docs):** re-read GPU Control's live GitHub connection status, capabilities, and repository listing; distinguish source support for **All repositories** from the unconfigured production App; record the stale connected MCP description and preserve least-privilege exact-repository read tokens. Do not configure credentials, change the GitHub App, or start compute. See the 2026-12-03 progress entry and `docs/STATUS.md`.
 
 - **A436 — Give Gateway configuration validation a focused test owner (complete, test organization):** move the seven hosted, environment, and provider-credential Settings tests out of the experiment lifecycle service tests into `test_service_configuration.py`, preserve their assertions, and include the module exactly once in the Gateway API-contract manifest. Remove imports made unused by the move; runtime behavior and public contracts remain unchanged. See the 2026-12-03 progress entry.
@@ -2435,8 +2437,10 @@ this retired integration plan must not be resumed.
   cleanup integration module and kept the new module in Gateway CI. Other
   Gateway store/worker test decomposition remains open; A229 split Gateway
   capability selection from artifact-storage readiness and A230 isolated
-  owner-scoped read contracts without changing assertions. Preserve runtime
-  contracts and split only along a useful test owner.
+  owner-scoped read contracts without changing assertions. A438 separated
+  Gateway artifact-read authorization/chunking/expiry from filesystem storage,
+  readiness and pruning. Preserve runtime contracts and split only along a
+  useful test owner.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
