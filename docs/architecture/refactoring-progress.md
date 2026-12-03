@@ -12778,4 +12778,25 @@ This confirms that the PR #84 All-repositories implementation remains
 source-only and that GitHub-side installation cannot yet be completed through
 GPU Control. No repository listing, setup flow, provider capability, Site
 environment, credential, or experiment tool was called. Updated the compact
-status row with this fresh observation.
+status row with this observation.
+
+### 2026-12-03 — A455: prepare live GitHub source-access acceptance
+
+Pushed A452's installation identity-binding fix to PR #84 as commit
+`fa2e03d264ecc0b761f3e83b097871d0f5bb532f`. Full Sites tests pass (330 Worker
+tests and 19 script/architecture tests), and all nine exact-head GitHub checks
+pass. The focused independent Security Review found no actionable findings;
+its scope was authorization, token, OAuth error, and regression-test behavior,
+not the full 125-file PR. The live GPU Control connection status remains
+`GITHUB_APP_NOT_CONFIGURED`; a redacted Sites environment inventory at
+revision 69 has none of the required `GITHUB_APP_*` keys. GitHub is signed in
+as `@Unjuno` but requires its sudo-mode reauthentication before changing the
+App installation. The owner has been asked to finish that browser prompt.
+The next acceptance requires setting the GitHub App to All repositories with
+Contents/Metadata read only, configuring required Site secrets without
+exposing them, releasing the reviewed candidate through its PR stack, and
+reading a source through the live owner-scoped MCP. No GPU experiment,
+provider call, or deployment was made. This task is separate from the broader
+research goal. The immediate next step awaits browser reauthentication; after
+that, app installation, Site secret configuration, release, and live source
+read remain to be completed.
