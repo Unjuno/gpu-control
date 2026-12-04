@@ -12937,3 +12937,31 @@ same signed-in browser context. After callback completion, call
 verify the expected repository. Current acceptance remains blocked; an
 independently authenticated chat-level GitHub connector does not substitute
 for GPU Control's owner-bound connection.
+
+
+### 2026-12-04 — A461: verify release gates for the ChatGPT GitHub source path
+
+Refreshed live GitHub state after pushing the A460 evidence update to the actual
+PR #84 head branch. PR #84 is open, ready (not Draft), head
+`fa305eaa181616b99a8837af2a48f877ae685a78`; all three current workflows and
+nine jobs pass. Its base stack remains unreleased. The root PR #74 is open against
+`main`, head `c4d534abbbe02211c1d08780d80262ef87dc3a02`, not Draft, and has no
+submitted PR reviews. Its latest CI and Project bridge workflows pass. GitHub
+Settings shows one branch-protection rule applying to `main`; the detailed rule
+fields were not read, so no claim is made about its exact required-review count.
+The source policy requires exact-head CI, GitHub PR reviews, Security Review,
+and lifecycle acceptance before release.
+
+The normal ChatGPT GitHub connector is authenticated separately from GPU
+Control. GPU Control still reports `connected=false` and its repository list
+returns `GITHUB_CONNECTION_REQUIRED`. The fresh install URL routes to the
+existing App settings; the App is already All repositories / Contents and
+Metadata read-only. Therefore user login and App scope alone do not complete
+the deployed owner OAuth path.
+
+No branch protection, Site version, production secret, access permission,
+provider setting, or compute resource was changed. PR #84's current source
+remains unreleased; an unreviewed stack merge or direct Site deployment would
+bypass the repository's stated release gates. The next activation step depends
+on completing the review/release sequence, then repeating owner OAuth and the
+repository list from ordinary ChatGPT.
