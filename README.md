@@ -22,9 +22,10 @@ objective
 The source and release snapshot is [`docs/STATUS.md`](docs/STATUS.md). It
 records the candidate product-code revision, evidence boundary, and deployment
 state; GitHub is authoritative for the live PR relationship, review, and CI.
-The Colab-retirement and four-provider lifecycle candidate is tracked in PR
-[#81](https://github.com/Unjuno/gpu-control/pull/81). It has not been deployed,
-so it does not change the currently hosted MCP. Repository policy keeps paid
+The Colab-retirement and four-provider lifecycle candidate is consolidated in
+the main-based PR [#74](https://github.com/Unjuno/gpu-control/pull/74), including
+the source changes developed through PR #81. It has not been deployed, so it
+does not change the currently hosted MCP. Repository policy keeps paid
 provider execution parked. Do not treat historical acceptance records below
 as current availability or account configuration.
 

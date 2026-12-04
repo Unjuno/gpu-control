@@ -14026,3 +14026,21 @@ unique archived task IDs, and keep completed briefs outside the active pool.
 Validation: focused backlog/decision-link tests pass (4/4); `git diff --check`
 passes. This batch changes documentation and architecture contracts only; no
 runtime, provider, credential, budget, deployment, or experiment state changed.
+
+## 2026-12-05 — A512: refresh the repository's release-candidate pointers
+
+The README still pointed readers to PR #81 as the current candidate, although
+the consolidated main-based candidate is PR #74. Updated the README to identify
+PR #74 and describe PR #81 as an earlier source-development path. Refreshed
+`docs/STATUS.md` to the observed PR #74 head
+`df4c61ba1881eb59d90f12f3e0aec6e229d5185b`: all exact-head checks pass,
+`publish-image` was skipped after the image build, and GitHub still reports
+`REVIEW_REQUIRED` / `BLOCKED`. Owner OAuth, Sites deployment, and provider
+state observations retain their separate earlier timestamps. Confirmed that
+`docs/RELEASE_MATRIX.md` explicitly identifies its 2026-11-23 table as
+historical and points to Project Status as the current-state authority; no
+matrix refresh was needed. No runtime setting, credential, deployment,
+provider resource, or experiment changed.
+
+Validation: backlog and architecture-link tests pass (4/4),
+`git diff --check` passes, and the PR checks were refreshed on the exact head.
