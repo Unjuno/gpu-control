@@ -26,6 +26,12 @@ return verified results, while reducing architectural ambiguity.
 
 - **A502 — Keep the architecture map's Worker graph command locatable (complete, docs):** point both Worker graph references to the actual `sites/gpu-control-sites/scripts/worker-module-graph.mjs` path, then validate the current 111-module graph through its repository-owned architecture checker and keep the Python/Modal graph-count contract green. See the 2026-12-05 progress entry.
 
+- **A503 — Refresh live GitHub linkage and Gateway CI inventory evidence (complete, evidence/docs):** re-read the owner-scoped GitHub linkage after the user saved the All-repositories grant, refresh the stale Gateway test-suite count from its ownership guard, and record the deployed-source mismatch without changing credentials or provider state. See the 2026-12-05 progress entry.
+
+- **A504 — Verify the refreshed source snapshot on exact-head CI (complete, evidence):** wait for all required checks on the updated PR #74 head; distinguish a skipped PR image publication from a successful build and keep review/merge state separate. See the 2026-12-05 progress entry.
+
+- **A505 — Enforce unique architecture backlog task IDs (complete, test architecture):** reject duplicate task identifiers across the compact and detailed backlog sections so task ownership and progress references remain unambiguous. See the 2026-12-05 progress entry.
+
 - **A487 — Give approved execution-plan typed fields one declaration (complete, source):** share the integer, Decimal, and boolean field groups between in-memory validation and JSON restoration; enforce disjoint/exhaustive agreement with the dataclass and wire keys. See ADR 0335 and the 2026-12-04 progress entry.
 
 - **A488 — Reconcile the current ChatGPT capability surface with the four-provider source (complete, evidence):** re-read `experiment_capabilities` and the connected tool catalog; record the disabled-but-listed Colab route, owner GitHub blocker, Modal GPU admission state, and separate control-function fee without running health checks or experiments. Keep source-versus-deployment status explicit. See `docs/STATUS.md` and the 2026-12-04 progress entry.
@@ -2761,11 +2767,3 @@ Detailed completed-batch evidence belongs in
 - **Change:** corrected the older A172/A250 backlog and progress descriptions and superseded ADR 0312 with ADR 0313, so current architecture records consistently show the unreferenced aliases as removed while preserving historical context.
 - **Evidence:** architecture decision-link tests pass (2/2); `git diff --check` passes.
 - **Boundary:** documentation only; no runtime or provider state changed.
-
-### A472 — Refresh Gateway CI ownership evidence
-
-- **Status:** complete in the PR #74 candidate.
-- **Finding:** A4 still cited the older 57-of-82 CI snapshot although the current test-module guard and manifest inventory had changed.
-- **Change:** replaced the stale count with the current routine/opt-in split and refreshed the caller inventory date. Updated the owner GitHub linkage observation to the current MCP read.
-- **Evidence:** `gateway/tests/test_test_module_contracts.py` passes 3/3 and verifies exact assignment coverage across 110 top-level modules; `git diff --check` passes.
-- **Boundary:** documentation and source-inventory evidence only. No runtime, credential, provider, budget, admission, deployment, or experiment state changed.

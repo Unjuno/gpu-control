@@ -1,3 +1,18 @@
+## 2026-12-05 — A505: enforce unique architecture backlog task IDs
+
+While recording A503, the detailed backlog already contained a different A472
+task, so reusing that identifier created an ambiguous second task. Added a
+dedicated root architecture contract that requires each backlog task heading
+to have a unique ID, then replaced the colliding row with the matching A503
+and A504 records and added A505 for this guard. The new test failed first on
+the duplicate and passes after the correction.
+
+Validation: `gateway/.venv/bin/python -m pytest -q
+tests/test_architecture_backlog_contract.py` passes (1 test), along with the
+Gateway manifest and architecture ownership tests (6 tests); `git diff
+--check` passes. Root CI runs the full `pytest` suite, which includes this
+contract. No runtime behavior or external state changed.
+
 ## 2026-12-05 — A504: verify the refreshed source snapshot on exact-head CI
 
 After pushing A472, GitHub reports PR #74 at
