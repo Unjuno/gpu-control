@@ -13644,3 +13644,22 @@ Validation: `tests/test_project_status_contract.py` and
 `tests/test_architecture_decision_links.py` pass after keeping mutable PR
 revision/check snapshots in this append-only evidence log and leaving the
 Project Status section delegated to GitHub. `git diff --check` passes.
+
+## 2026-12-05 — A494: give owner GitHub setup instructions one source
+
+The Sites README still said GitHub installations were selected-only, claimed
+the linked-user OAuth token was discarded, and described a forward migration
+as invalidating installation bindings. These claims conflicted with the
+current source contract and the detailed ChatGPT setup guide. Replaced that
+duplicated procedure with a concise security/lifecycle summary and a link to
+`docs/CHATGPT_SETUP.md#connecting-owner-repositories-on-github`, which now owns
+scope, authorization, server settings, migration, and use instructions. Added
+ADR 0337 and extended the existing GitHub setup-guide ownership test to reject
+the stale copies and require the canonical link.
+
+Validation: Sites `npm test` passes all 350 Worker tests and 20 script and
+architecture tests; the Worker graph remains acyclic across 111 runtime
+modules. `PYTHONPATH=src pytest -q tests/test_project_status_contract.py
+tests/test_architecture_decision_links.py` passes all 6 tests, and
+`git diff --check` passes. No runtime behavior, migration, credential,
+provider, or deployment setting changed.

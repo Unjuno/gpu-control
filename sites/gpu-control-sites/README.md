@@ -257,27 +257,26 @@ model checkpoint is too large to copy through a chat transcript.
 
 ## Owner-selected GitHub source
 
-For a custom repository, the owner connects the GitHub App once with
-`github_connection_start`, selecting only repositories GPU Control may read.
-The App's only repository permissions are Contents read and Metadata read.
-`/github/setup` is the App Setup URL and
-`/github/oauth/callback` is its OAuth Callback URL. The Worker also requires
-the App OAuth client ID and client secret plus the exact callback URL in
-server-side secret storage. Installation IDs from the Setup URL are not treated
-as proof of user identity: GitHub user authorization must confirm the user can
-access that installation. Its short-lived token is discarded after verification.
-The forward migration invalidates prior unverified GitHub installation
-bindings and pending setup states. Check [current migration and deployment
-status](../../docs/STATUS.md) before expecting the flow to be available.
-`github_repositories` lists repositories available through the owner's
-read-only GitHub App installation and current GitHub access; `training_register`
-accepts the repository name and pins its current default-branch commit. The
-server creates the registration ID. For a run request, `training_prepare`
-validates the manifest and lockfile at that immutable commit while also
-checking the runtime, GPU, quote, and budget. Use `training_inspect` for a
-detailed diagnostic or inspect-only request. The short-lived source token is
-scoped to that one repository and is never returned to MCP or passed to
-training code.
+GPU Control connects a read-only GitHub App installation to the authenticated
+Sites owner. Each personal account or organization can grant **All repositories**
+or **Only select repositories**; the linked GitHub user must separately
+authorize access. The user's OAuth token is encrypted at rest. Each
+experiment-source read mints a short-lived installation token scoped to that
+repository; the token is never returned to MCP clients or passed to training
+code. Repository access does not register a source or authorize execution.
+
+[ChatGPT Setup](../../docs/CHATGPT_SETUP.md#connecting-owner-repositories-on-github)
+is the canonical guide for installation scope, owner authorization, required
+server settings, migration behavior, and the conversational workflow. Check
+[Project Status](../../docs/STATUS.md) for the latest verified deployment and
+connection state before expecting the flow to be available.
+
+At runtime, `github_repositories` lists repositories covered by connected
+installations and accessible to the linked user. `training_register` pins a
+chosen repository's current default-branch commit; the server creates its
+registration ID. `training_prepare` validates the manifest, lockfile, runtime,
+GPU, quote, and budget for that immutable commit. Use `training_inspect` when a
+detailed or inspect-only diagnostic is needed.
 
 The source flow covers manifest inspection, preview, expiring
 plan preparation, exact MCP-client write confirmation, owner/monthly and

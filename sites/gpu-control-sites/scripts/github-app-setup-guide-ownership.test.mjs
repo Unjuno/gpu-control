@@ -11,6 +11,7 @@ const installationApi = readFileSync(`${workerRoot}github_app_installation_api.j
 const mcpContract = readFileSync(`${workerRoot}mcp_tool_contract.js`, "utf8");
 const trainingCapabilities = readFileSync(`${workerRoot}owner_training_capabilities.js`, "utf8");
 const setupGuide = readFileSync(new URL("../../../docs/CHATGPT_SETUP.md", import.meta.url), "utf8");
+const siteReadme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
 
 test("GitHub setup guide URL belongs to shared App configuration, not connection orchestration", () => {
   assert.match(configuration, /export const GITHUB_APP_SETUP_GUIDE_URL\s*=/);
@@ -30,4 +31,13 @@ test("GitHub App repository permissions have one runtime owner and stay aligned 
   }
   assert.match(mcpContract, /GITHUB_APP_REPOSITORY_PERMISSION_SUMMARY/);
   assert.match(setupGuide, /Contents:\s*read,\s*Metadata:\s*read/);
+});
+
+test("Site README delegates owner connection steps to the canonical ChatGPT setup guide", () => {
+  assert.match(siteReadme, /\[ChatGPT Setup\]\(\.\.\/\.\.\/docs\/CHATGPT_SETUP\.md#connecting-owner-repositories-on-github\)/);
+  assert.match(siteReadme, /All repositories/);
+  assert.match(siteReadme, /Only select repositories/);
+  assert.doesNotMatch(siteReadme, /selecting only repositories GPU Control may read/);
+  assert.doesNotMatch(siteReadme, /short-lived token is discarded after verification/);
+  assert.doesNotMatch(siteReadme, /forward migration invalidates prior unverified GitHub installation/);
 });
