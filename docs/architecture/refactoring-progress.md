@@ -13163,3 +13163,23 @@ Validation: architecture decision-link tests pass (2/2) and `git diff --check`
 passes. Exact-head CI is rerun on push. This documentation correction was
 covered by the A470 independent source review; no provider, credential,
 deployment, production setting, budget, or experiment changed.
+
+# 2026-12-04 — A472: centralize provider cleanup-envelope interpretation
+
+Moved provider cleanup-state extraction and generated-vocabulary validation
+into the existing `run_output_policy.js` lifecycle owner. Delegated status,
+the owner run list, and adapter observation merge now consume the same
+projection. Invalid values resolve to `unknown`; the run list still recognizes
+its local pre-submit cancellation evidence, and legacy Colab/training state
+continues through its separate historical contracts. Added an architecture
+guard so those provider-envelope fields cannot be parsed inline again.
+
+Validation at candidate commit `f830104d3b99ab1d2fcfb2e911b63be58e1d3eeb`:
+all 341 Sites Worker tests pass, including the architecture guard, generator
+checks, and Worker graph check (109 runtime modules, 415 static edges,
+acyclic).
+Focused delegated lifecycle, run-list, and adapter persistence tests pass
+(23/23). No provider, credential, deployment, budget, admission, migration,
+or experiment was used. Exact-head CI and independent review remain pending.
+
+See [ADR 0323](decisions/0323-provider-cleanup-envelope-projection-owner.md).

@@ -51,6 +51,15 @@ assert.match(readFileSync(join(workerRoot, "experiment_status.js"), "utf8"),
   "Run status must gate saved provider results and successful artifacts on one lifecycle policy");
 assert.match(readFileSync(join(workerRoot, "experiment_list.js"), "utf8"), /successfulRunOutputAvailable\(row\)/,
   "Run list result availability must use the run-output policy");
+const providerCleanupProjectionConsumers = ["delegated_experiment_operations.js", "experiment_list.js",
+  "provider_adapter_run_store.js"].map((name) => join(workerRoot, name));
+for (const file of providerCleanupProjectionConsumers) {
+  const source = readFileSync(file, "utf8");
+  assert.match(source, /providerResponseCleanupState\(/,
+    `${file}: provider cleanup envelope projection must use run_output_policy.js`);
+  assert.doesNotMatch(source, /machine_state(?:\?\.|\.)(?:cleanup_state|result(?:\?\.|\.)cleanup_state)|\bcleanup_confirmed\s*===\s*true/,
+    `${file}: provider cleanup envelope fields must not be parsed outside run_output_policy.js`);
+}
 assert.ok(workerFiles.includes(runOutputPolicy), "Run-output policy must be a reachable Worker runtime module");
 const lifecycleContract = join(workerRoot, "provider_lifecycle_contract.js");
 const duplicatedLifecycleTerminalStates = workerFiles.filter((file) =>
