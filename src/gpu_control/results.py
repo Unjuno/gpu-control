@@ -21,7 +21,7 @@ from .hex import (
     LOWERCASE_SHA256_PATTERN,
 )
 from .json_object import JsonObjectError, load_json_object
-from .object_contracts import require_exact_keys
+from .object_contracts import require_exact_keys, require_schema_version
 from .text_contract import require_control_text
 from .utc_timestamp import (
     UtcTimestampError,
@@ -79,8 +79,7 @@ class ResultPolicy:
     schema_version: int = 1
 
     def validate_shape(self) -> None:
-        if type(self.schema_version) is not int or self.schema_version != 1:
-            raise ResultContractError("unsupported result policy schema_version")
+        require_schema_version(self.schema_version, 1, "result policy", error_type=ResultContractError)
         positive_fields = {
             "max_log_bytes": self.max_log_bytes,
             "max_artifact_entries": self.max_artifact_entries,
@@ -112,8 +111,10 @@ def _positive_int(value: object, field: str) -> int:
 
 
 def _parse_result_policy(data: dict[str, Any]) -> ResultPolicy:
-    if type(data.get("version")) is not int or data["version"] != 1:
-        raise ResultContractError("unsupported result policy version")
+    require_schema_version(
+        data.get("version"), 1, "result policy", error_type=ResultContractError,
+        error_message="unsupported result policy version",
+    )
 
     logs = data.get("logs")
     artifacts = data.get("artifacts")
@@ -320,8 +321,7 @@ class ResultManifest:
 
     def validate_shape(self, policy: ResultPolicy) -> datetime:
         policy.validate_shape()
-        if self.schema_version != 1:
-            raise ResultContractError("unsupported result manifest schema_version")
+        require_schema_version(self.schema_version, 1, "result manifest", error_type=ResultContractError)
         validate_result_text(self.provider, "manifest provider", 128)
         validate_result_text(self.provider_job_id, "manifest provider_job_id", 512)
         for field, value in (
@@ -372,8 +372,7 @@ class ResultManifest:
             payload, _MANIFEST_KEYS, "result manifest", error_type=ResultContractError
         )
         schema_version = payload["schema_version"]
-        if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != 1:
-            raise ResultContractError("unsupported result manifest schema_version")
+        require_schema_version(schema_version, 1, "result manifest", error_type=ResultContractError)
         try:
             terminal_state = JobState(payload["terminal_state"])
         except (TypeError, ValueError) as exc:

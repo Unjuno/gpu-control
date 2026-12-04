@@ -13380,3 +13380,26 @@ successfully. Independent review found no material issue; the review's static
 guard recommendation was incorporated. No provider, credential, budget,
 admission, deployment or experiment action occurred. Exact-head GitHub checks
 are pending. See ADR 0329.
+
+## 2026-12-04 — A481: give Python schema versions one exact validator
+
+Python treats `True` as equal to integer `1`. Direct `.validate_shape()` paths
+in approved plans, lifecycle receipts/observations, result manifests, and
+several RunPod evidence records therefore accepted boolean schema versions,
+while loaders had separate exact checks. Completion evidence, human and
+repository authorization, policy files, and authenticated workload results
+also maintained parallel version predicates. Added
+`object_contracts.require_schema_version()` and routed these Python control
+plane boundaries through it. Domain exceptions and established error messages
+remain unchanged; serialized contracts and expected versions are unchanged.
+A static ownership guard prevents local validators from returning, and
+regressions cover direct plans/receipts/observations plus lifecycle JSON wrong
+type and unsupported version handling. The core graph now reports 57
+modules/240 edges.
+
+The full Python suite passes (`PYTHONPATH=src pytest -q`; one skipped),
+`python -m compileall -q src/gpu_control`, `git diff --check`, and the Worker
+module graph check pass. Independent review found and prompted removal of one
+remaining lifecycle parser copy; follow-up review found no issue. No provider,
+credential, budget, admission, deployment, or experiment action occurred.
+Exact-head GitHub checks are pending. See ADR 0330.

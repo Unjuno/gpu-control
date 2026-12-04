@@ -6,6 +6,7 @@ from typing import Any, Iterable, Mapping
 
 from ..canonical_json import sha256_digest
 from ..execution import ApprovedExecutionPlan
+from ..object_contracts import require_schema_version
 from .runpod_time import format_utc, parse_utc, require_utc
 from .runpod_errors import RunPodError
 from .runpod_inventory_evidence import (
@@ -35,8 +36,7 @@ class RunPodAccountOccupancyEvidence:
 
     def _validate_common(self, plan: ApprovedExecutionPlan, *, now_utc: datetime) -> None:
         plan.validate_shape()
-        if self.schema_version != 1:
-            raise RunPodError("unsupported RunPod occupancy evidence schema_version")
+        require_schema_version(self.schema_version, 1, "RunPod occupancy evidence", error_type=RunPodError)
         if self.plan_fingerprint != plan.fingerprint():
             raise RunPodError("RunPod occupancy evidence does not match approved plan fingerprint")
         if not self.verification_reference.strip():

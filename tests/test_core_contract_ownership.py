@@ -157,6 +157,58 @@ def test_versioned_object_contracts_share_exact_key_validation() -> None:
         for node in ast.walk(owner_tree)
     ) == 1
 
+
+def test_schema_version_validation_has_one_strict_owner() -> None:
+    contract_modules = [
+        "completion.py",
+        "execution.py",
+        "human_authorization.py",
+        "lifecycle.py",
+        "results.py",
+        "repository_security.py",
+        "providers/finalization.py",
+        "providers/runpod_contracts.py",
+        "providers/runpod_current_pricing.py",
+        "providers/runpod_log_results.py",
+        "providers/runpod_network_volume.py",
+        "providers/runpod_occupancy.py",
+        "providers/runpod_pricing.py",
+        "providers/runpod_reconciliation.py",
+        "policy.py",
+        "paid_authorization.py",
+        "workload_contracts/orbitune_canary.py",
+    ]
+    missing_imports = []
+    for relative_path in contract_modules:
+        path = CORE_PACKAGE / relative_path
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        local_schema_validators = [
+            node.name
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and "schema_version" in node.name
+        ]
+        if local_schema_validators:
+            missing_imports.append(relative_path + " (local validators: " + ", ".join(local_schema_validators) + ")")
+        imports = {
+            alias.name
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom)
+            and node.module == "object_contracts"
+            and node.level in {1, 2}
+            for alias in node.names
+        }
+        if "require_schema_version" not in imports:
+            missing_imports.append(relative_path)
+    assert missing_imports == [], "Schema validation copies remain in: " + ", ".join(missing_imports)
+
+    owner_tree = ast.parse((CORE_PACKAGE / "object_contracts.py").read_text(encoding="utf-8"))
+    assert sum(
+        isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name == "require_schema_version"
+        for node in ast.walk(owner_tree)
+    ) == 1
+
 def test_runpod_positive_decimal_parsing_has_one_owner() -> None:
     provider_sources = sorted((CORE_PACKAGE / "providers").glob("runpod*.py"))
     direct_decimal_parsers = []

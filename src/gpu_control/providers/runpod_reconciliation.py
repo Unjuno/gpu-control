@@ -7,7 +7,7 @@ from typing import Any, Mapping
 from ..canonical_json import sha256_digest
 from ..completion import CompletionChallenge, CompletionEvidenceError
 from ..execution import ApprovedExecutionPlan
-from ..object_contracts import require_mapping
+from ..object_contracts import require_mapping, require_schema_version
 from ..text_contract import require_control_text
 from .runpod_time import format_utc, parse_utc, require_utc
 from .runpod_errors import RunPodError
@@ -74,8 +74,7 @@ class RunPodPodInventoryEvidence:
 
     def validate_against_plan(self, plan: ApprovedExecutionPlan, *, now_utc: datetime) -> None:
         plan.validate_shape()
-        if self.schema_version != 1:
-            raise RunPodError("unsupported RunPod inventory evidence schema_version")
+        require_schema_version(self.schema_version, 1, "RunPod inventory evidence", error_type=RunPodError)
         if self.plan_fingerprint != plan.fingerprint():
             raise RunPodError("RunPod inventory evidence does not match approved plan fingerprint")
         if not isinstance(self.pods, tuple):

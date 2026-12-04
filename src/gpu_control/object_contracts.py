@@ -32,3 +32,20 @@ def require_exact_keys(
         raise error_type(f"{label} is missing fields: {', '.join(sorted(missing))}")
     if unknown:
         raise error_type(f"{label} contains unknown fields: {', '.join(sorted(unknown))}")
+
+
+def require_schema_version(
+    value: object,
+    expected: int,
+    label: str,
+    *,
+    error_type: type[Exception],
+    error_message: str | None = None,
+    wrong_type_message: str | None = None,
+) -> int:
+    """Require an exact integer schema version, rejecting bool and coercions."""
+    if type(value) is not int:
+        raise error_type(wrong_type_message or error_message or f"unsupported {label} schema_version")
+    if value != expected:
+        raise error_type(error_message or f"unsupported {label} schema_version")
+    return value

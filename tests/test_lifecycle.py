@@ -96,6 +96,24 @@ def test_submission_receipt_is_bound_to_approved_plan() -> None:
     validate_receipt_against_plan(plan, receipt)
 
 
+def test_lifecycle_objects_reject_boolean_schema_versions() -> None:
+    with pytest.raises(LifecycleError, match="schema_version"):
+        replace(make_receipt(), schema_version=True).validate_shape()
+    with pytest.raises(LifecycleError, match="schema_version"):
+        replace(make_observation(), schema_version=True).validate_shape()
+
+    for payload, parser in (
+        (make_receipt().to_dict(), SubmissionReceipt.from_dict),
+        (make_observation().to_dict(), JobObservation.from_dict),
+    ):
+        payload["schema_version"] = True
+        with pytest.raises(LifecycleError, match="schema_version must be an integer"):
+            parser(payload)
+        payload["schema_version"] = 99
+        with pytest.raises(LifecycleError, match="unsupported .* schema_version"):
+            parser(payload)
+
+
 def test_receipt_fingerprint_changes_when_provider_job_changes() -> None:
     receipt = make_receipt()
     changed = replace(receipt, provider_job_id="job-456")

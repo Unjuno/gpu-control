@@ -156,6 +156,12 @@ def test_plan_serialization_is_canonical_and_json_compatible() -> None:
     assert canonical == json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
 
 
+def test_plan_shape_rejects_boolean_schema_version() -> None:
+    plan = replace(approve(make_request()), schema_version=True)
+    with pytest.raises(ExecutionGateError, match="schema_version"):
+        plan.validate_shape()
+
+
 def test_plan_provider_uses_the_shared_canonical_identifier_grammar() -> None:
     invalid = replace(approve(make_request()), provider="RunPod")
 

@@ -7,6 +7,7 @@ from typing import Any, Mapping, TYPE_CHECKING
 
 from ..canonical_json import sha256_digest
 from ..execution import ApprovedExecutionPlan
+from ..object_contracts import require_schema_version
 from ..pricing import PricingVerificationResult
 from ..validation import WorkloadRequest
 from .runpod_catalog_offer import require_memory_gb, select_runpod_catalog_offer
@@ -52,8 +53,7 @@ class RunPodCatalogPricingEvidence:
         )
 
     def validate_shape(self) -> None:
-        if self.schema_version != 1:
-            raise RunPodError("unsupported RunPod catalog pricing evidence schema_version")
+        require_schema_version(self.schema_version, 1, "RunPod catalog pricing evidence", error_type=RunPodError)
         if not isinstance(self.gpu_profile, str) or not self.gpu_profile.strip():
             raise RunPodError("RunPod catalog gpu_profile is required")
         if not isinstance(self.gpu_type_id, str) or not self.gpu_type_id.strip():

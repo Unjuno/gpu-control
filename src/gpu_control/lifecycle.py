@@ -14,7 +14,7 @@ from .hex import (
     LOWERCASE_SHA256_PATTERN,
 )
 from .json_object import JsonObjectError, load_json_object
-from .object_contracts import require_exact_keys
+from .object_contracts import require_exact_keys, require_schema_version
 from .pricing import parse_positive_decimal_string
 from .utc_timestamp import (
     UtcTimestampError,
@@ -160,14 +160,6 @@ def _load_json_object(value: str, label: str) -> dict[str, Any]:
         raise LifecycleError(str(exc)) from exc
 
 
-def _parse_schema_version(value: object, label: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise LifecycleError(f"{label} schema_version must be an integer")
-    if value != 1:
-        raise LifecycleError(f"unsupported {label} schema_version")
-    return value
-
-
 def validate_plan_for_submission(plan: ApprovedExecutionPlan, submission_time_utc: datetime) -> None:
     """Re-check time-sensitive approval evidence immediately before provider submit."""
 
@@ -205,8 +197,7 @@ class SubmissionReceipt:
     schema_version: int = 1
 
     def validate_shape(self) -> datetime:
-        if self.schema_version != 1:
-            raise LifecycleError("unsupported submission receipt schema_version")
+        require_schema_version(self.schema_version, 1, "submission receipt", error_type=LifecycleError)
         _validate_identity(self.provider, self.provider_job_id, self.plan_fingerprint)
         if not isinstance(self.provider_resource_id, str) or not self.provider_resource_id.strip():
             raise LifecycleError("provider_resource_id is required")
@@ -247,7 +238,10 @@ class SubmissionReceipt:
             "submission receipt",
             error_type=LifecycleError,
         )
-        schema_version = _parse_schema_version(payload["schema_version"], "submission receipt")
+        schema_version = require_schema_version(
+            payload["schema_version"], 1, "submission receipt", error_type=LifecycleError,
+            wrong_type_message="submission receipt schema_version must be an integer",
+        )
         max_runtime = payload["max_runtime_minutes"]
         if isinstance(max_runtime, bool) or not isinstance(max_runtime, int):
             raise LifecycleError("max_runtime_minutes must be a positive integer")
@@ -288,8 +282,7 @@ class JobObservation:
     schema_version: int = 1
 
     def validate_shape(self) -> datetime:
-        if self.schema_version != 1:
-            raise LifecycleError("unsupported job observation schema_version")
+        require_schema_version(self.schema_version, 1, "job observation", error_type=LifecycleError)
         _validate_identity(self.provider, self.provider_job_id, self.plan_fingerprint)
         if not isinstance(self.state, JobState):
             raise LifecycleError("state must be a JobState")
@@ -337,7 +330,10 @@ class JobObservation:
             "job observation",
             error_type=LifecycleError,
         )
-        schema_version = _parse_schema_version(payload["schema_version"], "job observation")
+        schema_version = require_schema_version(
+            payload["schema_version"], 1, "job observation", error_type=LifecycleError,
+            wrong_type_message="job observation schema_version must be an integer",
+        )
         try:
             state = JobState(payload["state"])
         except (TypeError, ValueError) as exc:

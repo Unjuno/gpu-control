@@ -9,6 +9,7 @@ import re
 from ..completion import CompletionChallenge, CompletionEvidenceError
 from ..execution import ApprovedExecutionPlan
 from ..hex import LOWERCASE_SHA256_FRAGMENT, LOWERCASE_SHA256_PATTERN
+from ..object_contracts import require_schema_version
 from .runpod_errors import RunPodError
 
 
@@ -68,8 +69,7 @@ class PublishedImageEvidence:
 
     def validate_against_plan(self, plan: ApprovedExecutionPlan) -> None:
         plan.validate_shape()
-        if self.schema_version != 1:
-            raise RunPodError("unsupported published image evidence schema_version")
+        require_schema_version(self.schema_version, 1, "published image evidence", error_type=RunPodError)
         if not isinstance(self.plan_fingerprint, str) or not _SHA256_RE.fullmatch(self.plan_fingerprint):
             raise RunPodError("published image plan_fingerprint must be a lowercase sha256 fingerprint")
         if self.plan_fingerprint != plan.fingerprint():

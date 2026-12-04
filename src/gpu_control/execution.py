@@ -29,7 +29,7 @@ from .hex import (
     LOWERCASE_SHA256_PATTERN,
 )
 from .json_object import JsonObjectError, load_json_object
-from .object_contracts import require_exact_keys
+from .object_contracts import require_exact_keys, require_schema_version
 from .text_contract import require_control_text
 from .utc_timestamp import (
     UtcTimestampError,
@@ -126,8 +126,7 @@ class ApprovedExecutionPlan:
     schema_version: int = 1
 
     def validate_shape(self) -> None:
-        if self.schema_version != 1:
-            raise ExecutionGateError("unsupported approved execution plan schema_version")
+        require_schema_version(self.schema_version, 1, "approved execution plan", error_type=ExecutionGateError)
         if not is_canonical_provider_identifier(self.provider):
             raise ExecutionGateError("provider must be a lowercase provider identifier")
         require_control_text(self.provider_resource_id, "provider_resource_id", max_length=512,
@@ -245,8 +244,7 @@ class ApprovedExecutionPlan:
         )
 
         schema_version = payload["schema_version"]
-        if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != 1:
-            raise ExecutionGateError("unsupported approved execution plan schema_version")
+        require_schema_version(schema_version, 1, "approved execution plan", error_type=ExecutionGateError)
 
         int_fields: dict[str, int] = {}
         for field in ("gpu_count", "max_runtime_minutes"):

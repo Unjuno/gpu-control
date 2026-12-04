@@ -22,6 +22,7 @@ from .utc_timestamp import (
 )
 from .validation import is_canonical_provider_identifier
 from .namespace_name import is_namespace_name
+from .object_contracts import require_schema_version
 
 
 _SHA40_RE = re.compile(LOWERCASE_HEX_40_PATTERN)
@@ -131,8 +132,7 @@ class HumanAuthorizationEvidence:
     schema_version: int = 1
 
     def validate_shape(self) -> tuple[datetime, datetime, Decimal]:
-        if self.schema_version != 1:
-            raise HumanAuthorizationError("unsupported human authorization schema_version")
+        require_schema_version(self.schema_version, 1, "human authorization", error_type=HumanAuthorizationError)
         _text(self.authorization_id, "authorization_id")
         _text(self.actor, "actor")
         _text(self.decision_record_id, "decision_record_id")

@@ -9,6 +9,7 @@ from typing import Any, Mapping, Sequence
 from ..completion import CompletionEvidenceError
 from ..json_object import JsonObjectError, load_json_object
 from ..lifecycle import JobState
+from ..object_contracts import require_schema_version
 from ..providers.runpod_log_results import AuthenticatedRunPodLogResult, MAX_MARKER_BYTES, RESULT_MARKER
 from ..providers.runpod_network_volume import AuthenticatedRunPodVolumeResult
 from ..hex import (
@@ -193,8 +194,10 @@ def validate_orbitune_canary_result(
 
     payload = _require_mapping(authenticated.result_payload, "result_payload")
     schema_version = payload.get("schema_version")
-    if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != 1:
-        raise WorkloadAcceptanceError("Orbitune canary result schema_version must be integer 1")
+    require_schema_version(
+        schema_version, 1, "Orbitune canary result", error_type=WorkloadAcceptanceError,
+        error_message="Orbitune canary result schema_version must be integer 1",
+    )
     if payload.get("workload_id") != WORKLOAD_ID:
         raise WorkloadAcceptanceError("Orbitune canary workload_id mismatch")
     if payload.get("source_sha") != trusted_source_sha:

@@ -17,7 +17,7 @@ from ..lifecycle import (
     validate_observation,
     validate_observation_transition,
 )
-from ..object_contracts import require_exact_keys
+from ..object_contracts import require_exact_keys, require_schema_version
 from ..results import (
     ArtifactDisposition,
     OutputArtifact,
@@ -108,8 +108,7 @@ class ProviderResultCapture:
     def validate_shape(self, policy: ResultPolicy | None = None) -> datetime:
         effective_policy = policy or load_result_policy()
         effective_policy.validate_shape()
-        if isinstance(self.schema_version, bool) or not isinstance(self.schema_version, int) or self.schema_version != 1:
-            raise ResultContractError("unsupported provider result capture schema_version")
+        require_schema_version(self.schema_version, 1, "provider result capture", error_type=ResultContractError)
         provider = validate_result_text(self.provider, "capture provider", 64)
         if not is_canonical_provider_identifier(provider):
             raise ResultContractError("capture provider must be a canonical lowercase identifier")
@@ -168,8 +167,7 @@ class ProviderResultCapture:
             error_type=ResultContractError,
         )
         schema_version = payload["schema_version"]
-        if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != 1:
-            raise ResultContractError("unsupported provider result capture schema_version")
+        require_schema_version(schema_version, 1, "provider result capture", error_type=ResultContractError)
         try:
             terminal_state = JobState(payload["terminal_state"])
         except (TypeError, ValueError) as exc:

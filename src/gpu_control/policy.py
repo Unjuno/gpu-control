@@ -5,6 +5,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
+from .object_contracts import require_schema_version
 from .validation import ValidationError, WorkloadRequest
 from .yaml_policy import load_yaml_policy_mapping
 
@@ -14,8 +15,10 @@ class PolicyError(ValidationError):
 
 
 def _parse_policy(data: dict[str, Any]) -> dict[str, Any]:
-    if type(data.get("version")) is not int or data["version"] != 1:
-        raise PolicyError("policy version must be integer 1")
+    require_schema_version(
+        data.get("version"), 1, "policy", error_type=PolicyError,
+        error_message="policy version must be integer 1",
+    )
     return data
 
 
@@ -62,8 +65,10 @@ def _as_decimal(value: Any, field: str) -> Decimal:
 def validate_against_policy(request: WorkloadRequest, policy: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(policy, dict):
         raise PolicyError("policy file must contain a mapping")
-    if type(policy.get("version")) is not int or policy["version"] != 1:
-        raise PolicyError("policy version must be integer 1")
+    require_schema_version(
+        policy.get("version"), 1, "policy", error_type=PolicyError,
+        error_message="policy version must be integer 1",
+    )
     hard_limits = policy.get("hard_limits")
     profiles = policy.get("profiles")
     if not isinstance(hard_limits, dict) or not isinstance(profiles, dict):

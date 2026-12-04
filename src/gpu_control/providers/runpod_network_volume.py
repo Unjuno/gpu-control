@@ -20,6 +20,7 @@ from ..completion import (
 )
 from ..http_security import open_no_redirect, read_bounded
 from ..lifecycle import JobState
+from ..object_contracts import require_schema_version
 from ..utc_timestamp import UtcTimestampError, require_utc_datetime
 from .runpod_log_results import (
     _freeze_json,
@@ -74,8 +75,7 @@ class RunPodNetworkVolumeEvidence:
     schema_version: int = 1
 
     def validate_shape(self) -> None:
-        if self.schema_version != 1:
-            raise RunPodError("unsupported RunPod network-volume evidence schema_version")
+        require_schema_version(self.schema_version, 1, "RunPod network-volume evidence", error_type=RunPodError)
         if not isinstance(self.network_volume_id, str) or not _VOLUME_ID_RE.fullmatch(self.network_volume_id):
             raise RunPodError("RunPod network_volume_id is invalid")
         if self.data_center_id not in _SUPPORTED_S3_DATACENTERS:

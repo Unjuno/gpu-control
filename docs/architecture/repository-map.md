@@ -22,7 +22,7 @@ release.
 **Runtime graph snapshot:** measured against the checked-out source on
 2026-12-04. Python core, Gateway and Modal graph counts are enforced by
 `tests/test_architecture_map_graph_counts.py`; the Worker count is reported by
-`scripts/worker-module-graph.mjs`. The reusable Python core has 57 modules/228
+`scripts/worker-module-graph.mjs`. The reusable Python core has 57 modules/240
 explicit import edges; Gateway has
 78/229; the Sites Worker has 111 reachable runtime modules/419 static import
 edges; and the Modal adapter plus Sites-owned provider-runtime graph has
@@ -121,7 +121,7 @@ listed source paths are active in the hosted product.
 
 The executable AST inventories currently report:
 
-- reusable Python core graph contains 57 implementation modules and 228 explicit runtime import edges.
+- reusable Python core graph contains 57 implementation modules and 240 explicit runtime import edges.
 - Gateway graph contains 78 modules and 229 edges.
 - Modal adapter plus Sites-owned provider-runtime graph contains 51 modules and 86 edges.
 - Sites Worker graph contains 111 reachable runtime modules and 419 static import edges.

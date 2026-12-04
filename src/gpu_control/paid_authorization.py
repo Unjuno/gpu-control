@@ -5,6 +5,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any, Mapping
 
+from .object_contracts import require_schema_version
 from .repository_security import RepositorySecurityError, RepositorySecurityEvidence
 from .text_contract import require_control_text
 from .yaml_policy import load_yaml_policy_mapping
@@ -96,8 +97,10 @@ def authorize_paid_execution(
     policy = load_paid_execution_policy() if policy is None else policy
     if not isinstance(policy, Mapping):
         raise PaidAuthorizationError("paid execution policy must be a mapping")
-    if type(policy.get("version")) is not int or policy["version"] != 1:
-        raise PaidAuthorizationError("unsupported paid execution policy version")
+    require_schema_version(
+        policy.get("version"), 1, "paid execution policy", error_type=PaidAuthorizationError,
+        error_message="unsupported paid execution policy version",
+    )
 
     live_enabled = policy.get("live_paid_compute_enabled") is True
     if require_live_enabled and not live_enabled:

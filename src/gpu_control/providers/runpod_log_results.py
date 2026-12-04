@@ -11,6 +11,7 @@ from typing import Any, Iterable, Mapping
 from ..completion import CompletionChallenge, CompletionEvidence, CompletionEvidenceError, verify_completion
 from ..json_object import JsonObjectError, load_json_object
 from ..lifecycle import JobState
+from ..object_contracts import require_schema_version
 from .runpod_errors import RunPodError
 from ..hex import (
     LOWERCASE_SHA256_PATTERN,
@@ -214,8 +215,10 @@ def _validate_common_result_identity(
     expected_workload_id: str,
 ) -> str:
     schema_version = payload.get("schema_version")
-    if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != 1:
-        raise RunPodError("authenticated result schema_version must be integer 1")
+    require_schema_version(
+        schema_version, 1, "authenticated result", error_type=RunPodError,
+        error_message="authenticated result schema_version must be integer 1",
+    )
     if payload.get("workload_id") != expected_workload_id:
         raise RunPodError("authenticated result workload_id does not match trusted expected workload")
     if payload.get("source_sha") != challenge.source_sha:
