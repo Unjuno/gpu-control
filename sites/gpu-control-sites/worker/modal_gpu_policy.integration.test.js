@@ -12,7 +12,7 @@ import { callMcpTool } from "../test-support/mcp_tools_call.js";
 import { modalGpuProviderEvidence } from "./index.js";
 import { createHash } from "node:crypto";
 import { canonicalJson } from "./canonical_json.js";
-import { reserveModalGpuLease } from "./delegated_experiment_lifecycle.js";
+import { reserveModalGpuLease } from "./modal_gpu_active_lease.js";
 
 test("Modal GPU account evidence is exact, short-lived, and leaves one cent of headroom", async () => {
   const body = { schema_version: 1, workspace: "unjuno", environment: "main",

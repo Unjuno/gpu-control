@@ -40,8 +40,7 @@ def test_runpod_clock_has_one_default_owner() -> None:
     root = Path(__file__).resolve().parents[1] / "src/gpu_control/providers"
     consumers = (
         "runpod_adapter.py",
-        "runpod_v1_adapter.py",
-        "runpod_v2_current_adapter.py",
+        "runpod_inventory_probe.py",
         "runpod_network_volume.py",
         "runpod_live_gate.py",
     )

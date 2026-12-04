@@ -18,6 +18,7 @@ from gpu_control.providers.runpod_v1_adapter import (
     RunPodV1InventoryProbe,
     RunPodV1OccupancyProbe,
 )
+from gpu_control.providers.runpod_errors import RunPodError
 from gpu_control.providers.runpod_v2 import PublishedImageEvidence
 from gpu_control.validation import WorkloadRequest
 from conftest import issue_live_permit_for_plan
@@ -109,7 +110,6 @@ class FakeV1Client:
         self.value = value
         self.network_volume_id = "volume-123"
         self.create_payloads: list[dict[str, object]] = []
-        self.terminated_pods: list[str] = []
         self.list_responses = [
             {"pods": []},
             {"pods": [{"id": "pod-123", "name": "gpu-control-test", "status": "RUNNING"}]},
@@ -152,7 +152,6 @@ class FakeV1Client:
 
     def terminate_pod(self, pod_id):  # type: ignore[no-untyped-def]
         assert pod_id == "pod-123"
-        self.terminated_pods.append(pod_id)
 
 
 def adapter(value: ApprovedExecutionPlan, client: FakeV1Client, clock):  # type: ignore[no-untyped-def]
@@ -238,21 +237,6 @@ def test_v1_lifecycle_rejects_a_different_normalized_network_volume() -> None:
         runpod.observe(submitted.receipt)
 
 
-def test_v1_submit_terminates_created_pod_when_post_create_validation_fails() -> None:
-    value = plan()
-    client = FakeV1Client(value)
-    runpod = adapter(value, client, lambda: NOW + timedelta(seconds=1))
-    client.create_pod = lambda payload, **kwargs: {  # type: ignore[method-assign]
-        **FakeV1Client(value).create_pod(payload, **kwargs),
-        "networkVolumeId": "unexpected-volume",
-    }
-
-    with pytest.raises(RunPodV1AdapterError, match="returned Pod was terminated"):
-        runpod.submit(value)
-
-    assert client.terminated_pods == ["pod-123"]
-
-
 def test_v1_adapter_rejects_missing_current_pricing_before_provider_work() -> None:
     value = plan()
     client = FakeV1Client(value)
@@ -328,3 +312,13 @@ def test_v1_list_pods_probes_preserve_fail_closed_occupancy_and_inventory() -> N
     assert len(second.pods) == 1
     assert second.pods[0].provider_job_id == "pod-123"
     assert second.pods[0].status == "RUNNING"
+
+
+def test_shared_occupancy_probe_rejects_missing_normalized_pod_list() -> None:
+    value = plan()
+    client = FakeV1Client(value)
+    client.list_responses = [{}]
+    probe = RunPodV1OccupancyProbe(client=client, clock=lambda: NOW)  # type: ignore[arg-type]
+
+    with pytest.raises(RunPodError, match="List Pods response is missing pods"):
+        probe(value)

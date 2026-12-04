@@ -8,8 +8,9 @@ import json
 from typing import Any, Mapping, TYPE_CHECKING
 
 from ..execution import ApprovedExecutionPlan
-from ..pricing import PricingVerificationResult, parse_positive_decimal
+from ..pricing import PricingVerificationResult
 from ..validation import WorkloadRequest
+from .runpod_catalog_offer import select_runpod_catalog_offer
 from .runpod_time import format_utc, parse_utc
 from .runpod_errors import RunPodError
 
@@ -111,12 +112,6 @@ def _parse_utc(value: str, field: str) -> datetime:
     )
 
 
-def _require_mapping(value: object, field: str) -> Mapping[str, Any]:
-    if not isinstance(value, Mapping):
-        raise RunPodError(f"{field} must be an object")
-    return value
-
-
 def build_catalog_pricing_evidence(
     catalog: Mapping[str, Any],
     request: WorkloadRequest,
@@ -129,50 +124,14 @@ def build_catalog_pricing_evidence(
 ) -> RunPodCatalogPricingEvidence:
     """Normalize one exact v2 catalog GPU row into short-lived pricing evidence."""
 
-    if cloud not in _ALLOWED_CLOUDS:
-        raise RunPodError("cloud must be SECURE or COMMUNITY")
     if isinstance(validity_seconds, bool) or not isinstance(validity_seconds, int) or not 1 <= validity_seconds <= _MAX_EVIDENCE_TTL_SECONDS:
         raise RunPodError("validity_seconds must be between 1 and 300")
-    if effective_policy.get("profile") != request.gpu_profile:
-        raise RunPodError("effective policy profile does not match workload request")
-    if effective_policy.get("gpu_count") != 1:
-        raise RunPodError("RunPod MVP pricing requires exactly one GPU")
-    try:
-        min_vram_gb = int(effective_policy.get("min_vram_gb", 0))
-    except (TypeError, ValueError) as exc:
-        raise RunPodError("effective policy min_vram_gb is invalid") from exc
-    if min_vram_gb <= 0:
-        raise RunPodError("effective policy min_vram_gb must be positive")
-
-    gpus = catalog.get("gpus")
-    if not isinstance(gpus, list):
-        raise RunPodError("RunPod GPU catalog response is missing gpus")
-    matches = [item for item in gpus if isinstance(item, Mapping) and item.get("id") == gpu_type_id]
-    if len(matches) != 1:
-        raise RunPodError("RunPod GPU catalog must contain exactly one requested GPU type")
-    gpu = matches[0]
-
-    memory = gpu.get("memory")
-    if isinstance(memory, bool) or not isinstance(memory, int) or memory < min_vram_gb:
-        raise RunPodError("RunPod GPU memory does not satisfy the selected profile")
-    cloud_key = cloud.lower()
-    if gpu.get(cloud_key) is not True:
-        raise RunPodError(f"RunPod GPU is not offered in {cloud} cloud")
-
-    price = parse_positive_decimal(
-        _require_mapping(gpu.get("price"), "RunPod GPU price").get(cloud_key),
-        "RunPod GPU price",
-        error_type=RunPodError,
+    offer = select_runpod_catalog_offer(
+        catalog, request, effective_policy, gpu_type_id=gpu_type_id, cloud=cloud
     )
-    max_count = _require_mapping(gpu.get("maxCount"), "RunPod GPU maxCount").get(cloud_key)
-    if isinstance(max_count, bool) or not isinstance(max_count, int) or max_count < 1:
-        raise RunPodError("RunPod GPU has no one-GPU capacity in the selected cloud")
-    if gpu.get("availability") != "HIGH":
+    if offer.availability != "HIGH":
         raise RunPodError("RunPod MVP requires HIGH catalog availability")
-    data_centers = gpu.get("dataCenters")
-    if not isinstance(data_centers, list) or not any(
-        isinstance(item, Mapping) and item.get("availability") == "HIGH" for item in data_centers
-    ):
+    if not any(item.get("availability") == "HIGH" for item in offer.data_centers):
         raise RunPodError("RunPod GPU has no HIGH-availability data center")
 
     verified_at = format_utc(verified_at_utc, "verified_at_utc")
@@ -184,8 +143,8 @@ def build_catalog_pricing_evidence(
         "gpu_profile": request.gpu_profile,
         "gpu_type_id": gpu_type_id,
         "cloud": cloud,
-        "memory_gb": memory,
-        "hourly_price_usd": format(price, "f"),
+        "memory_gb": offer.memory_gb,
+        "hourly_price_usd": format(offer.hourly_price_usd, "f"),
         "availability": "HIGH",
         "verified_at_utc": verified_at,
         "valid_until_utc": valid_until,
@@ -196,9 +155,9 @@ def build_catalog_pricing_evidence(
     evidence = RunPodCatalogPricingEvidence(
         gpu_profile=request.gpu_profile,
         gpu_type_id=gpu_type_id,
-        cloud=cloud,
-        memory_gb=memory,
-        hourly_price_usd=price,
+        cloud=offer.cloud,
+        memory_gb=offer.memory_gb,
+        hourly_price_usd=offer.hourly_price_usd,
         availability="HIGH",
         verification_reference=f"runpod-v2-catalog:sha256:{digest}",
         verified_at_utc=verified_at,

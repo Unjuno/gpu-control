@@ -188,6 +188,10 @@ def test_v1_pod_normalization_revalidates_machine_price_and_volume_identity() ->
     }
     with pytest.raises(RunPodV2Error, match="volume id mismatch"):
         normalize_v1_pod(wrong_volume, require_machine=True, expected_network_volume=volume())
+    invalid_gpu = raw_pod(value)
+    invalid_gpu["gpu"] = []
+    with pytest.raises(RunPodV2Error, match="RunPod REST v1 Pod gpu must be a JSON object"):
+        normalize_v1_pod(invalid_gpu, require_machine=True)
 
 
 def test_v1_inventory_requires_array_unique_ids_and_known_statuses() -> None:

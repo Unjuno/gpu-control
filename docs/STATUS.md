@@ -2,13 +2,52 @@
 
 ## Current source and release status — 2026-12-01
 
+- **Latest source candidate:** PR #72 is open at A225 source commit
+  `3090049db12572c325472b78889b324a962a42ae`. It moves dynamic OAuth client
+  registration, registration limits, client/redirect validation, and OAuth
+  metadata into `mcp_oauth_client_registry.js`, separate from consent and token
+  exchange. All 296 Sites Worker tests and architecture/contract checks pass;
+  all nine exact-head checks pass at this SHA. No runtime deployment or
+  provider experiment was performed. See [A225 progress](architecture/refactoring-progress.md)
+  and [ADR 0108](architecture/decisions/0108-sites-mcp-oauth-client-registry.md).
+- A224 `92847ac4` moved experiment tool membership and provider lifecycle
+  selection into `experiment_tool_dispatch.js`, leaving MCP transport dispatch
+  responsible for authentication and tool-family routing. All 296 Sites Worker
+  tests and all nine exact-head checks pass. See [ADR 0107](architecture/decisions/0107-sites-experiment-tool-dispatch.md).
+- A223 `f32dbbf5` separated delegated status/cancel/artifact routing from
+  prepare/submit and gave Modal GPU active-lease writes a guarded owner. All 296
+  Sites Worker tests and all nine exact-head checks pass. See [ADR 0106](architecture/decisions/0106-sites-delegated-operation-routing.md).
+- A221 `bab6278b` centralized RunPod account lease orchestration. Its local
+  suite passed (729 passed, 1 skipped, 5 subtests) and all exact-head checks
+  passed: CI `46471352183`, Gateway `46471352164`, and Project bridge
+  `46471352178`. See [ADR 0104](architecture/decisions/0104-gateway-runpod-account-lease-coordinator.md).
+- A220 `9e13003e` moved provider evidence polling and signing out of Worker;
+  its local suite passed (728 passed, 1 skipped, 5 subtests) and all exact-head
+  checks passed: CI `46469775759`, Gateway `46469775622`, and Project bridge
+  `46469775567`. See [ADR 0103](architecture/decisions/0103-gateway-provider-evidence-collector.md).
+- A219 `9c306bc3` separates Gateway queued submission and claimed-run recovery
+  while preserving `Worker.tick()` as scheduler root. Its local suite passed
+  (727 passed, 1 skipped, 5 subtests), and all exact-head checks passed: CI run
+  `46468362656`, Gateway run `46468362708`, and Project bridge run
+  `46468362706`. See [ADR 0102](architecture/decisions/0102-gateway-worker-lifecycle-stages.md).
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
   targets `main`, and is unmerged. Its latest architecture source batch is
-  A214, which validates normalized Pod evidence through the active RunPod
-  adapter so v1 and v2 network-volume shapes remain distinct. Local
-  verification passes (722 passed, 1 skipped); exact-head hosted checks are
-  pending. A213 (`2df9edb5`) separates catalog price evidence from REST v2 Pod
-  payload and response composition while retaining compatibility entry points;
+  A218, which gives RunPod REST v1/v2, inventory, and reconciliation
+  mapping-shape validation one owner while preserving RunPod errors at each
+  boundary. Local verification passes (726 passed, 1 skipped, 5 subtests), and
+  source-head CI `46464758793`, provider/Gateway `46464759093`, and Project
+  bridge `46464758824` pass; follow-up CI `46465654917`, provider/Gateway
+  `46465654998`, and Project bridge `46465654930` also pass. A217
+  gives RunPod catalog offer parsing one owner while preserving distinct
+  GPU-wide and exact-datacenter availability policies; its source-head checks
+  also pass. A216 is documentation-only and corrects merged-source versus hosted-release
+  wording. A215 consolidates v1/v2 normalized inventory probes while retaining
+  compatibility aliases and rejecting incomplete inventory. Its exact-head
+  checks pass. A214 (`087cce4c`) validates normalized Pod evidence through the
+  active adapter so v1 and v2 network-volume shapes remain distinct. Its source and
+  documentation checks pass (722 passed, 1 skipped). A213 (`2df9edb5`)
+  separates catalog price evidence from REST v2 Pod payload and response
+  composition while retaining compatibility entry points;
   its source and documentation exact-head checks pass. A212 (`1e41e0f7`) moved
   shared image/completion evidence and
   normalized status translation out of the REST v2 module while preserving

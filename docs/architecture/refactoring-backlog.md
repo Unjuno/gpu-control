@@ -52,12 +52,101 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A227 — Reconcile stack 6/7 contracts:** sync the latest provider/Gateway
+  lifecycle fixes into the final scope-catalog branch, preserve the deeper
+  module owners, and align inherited regression tests with the public state
+  contract. Local validation is complete; hosted exact-head checks and review
+  remain pending after push.
+
+- **A225 — Separate Sites MCP OAuth client registration:** give public client
+  metadata validation, redirect/client identity rules, registration quotas,
+  persistence, and discovery metadata one owner apart from authorization and
+  token operations. Completed at `3090049d`; 296 Sites tests and all nine
+  exact-head checks pass. See ADR 0108.
+
+- **A224 — Give Sites experiment routing a feature boundary:** move experiment
+  tool membership and provider lifecycle selection out of MCP transport
+  composition while keeping authenticated source-token creation at one owner.
+  Completed at `92847ac4`; 296 Sites tests and all nine exact-head checks pass.
+  See ADR 0107.
+
+- **A223 — Separate Sites delegated operation routing and Modal lease writes:**
+  move delegated status/cancel/artifact handling out of prepare/submit and
+  give the Modal active-lease table one guarded mutation owner. Completed at
+  `f32dbbf5`; 296 Sites tests and all nine exact-head checks pass. See ADR 0106.
+
+- **A222 — Give Gateway Worker artifacts one lifecycle owner:** centralize
+  result payload validation, private persistence, TTL, and periodic prune
+  behind `WorkerArtifactLifecycle`, with `ArtifactStore` remaining the storage
+  authority. Full Python suite passed (730 passed, 1 skipped); focused artifact,
+  recovery, and boundary suite passed (47 passed, 1 skipped); graph is acyclic
+  at 46 modules and 128 edges. Source `fa43faba` is pushed to PR #72; CI
+  `46472618723`, Gateway `46472618823`, and Project bridge `46472618839` all
+  pass. See ADR 0105.
+- **A221 — Give Gateway RunPod account leases one coordinator:** reservation,
+  claim-bound load, lease transitions, provider-resource activation, and
+  cleanup-context validation now have one provider-specific orchestration
+  owner. Store remains the durable state authority. Full Python suite passed
+  (729 passed, 1 skipped); the focused lease/recovery/package suite passed (62
+  passed); graph is acyclic at 45 modules and 124 edges. Source `bab6278b` is
+  pushed to PR #72; CI `46471352183`, Gateway `46471352164`, and Project bridge
+  `46471352178` all pass. See ADR 0104.
+- **A220 — Give Gateway provider observations a collector owner:** move idle
+  RunPod, Kaggle, and Hugging Face evidence polling, signing, and persistence
+  behind `ProviderEvidenceCollector`; keep adapters out of `worker.py` and
+  supervisor publishing denied. Full Python suite passed (728 passed, 1
+  skipped); graph is acyclic at 44 modules and 120 edges. Source `9e13003e` is
+  pushed to PR #72; CI `46469775759`, Gateway `46469775622`, and Project bridge
+  `46469775567` all pass. See ADR 0103.
+- **A219 — Give Gateway worker lifecycle stages named owners:** `Worker.tick()`
+  now composes distinct queued submission and claimed-run recovery modules;
+  persistence-specific SQL NULL/JSON-null matching lives in `store.py`.
+  Full Python suite passed (727 tests, 1 skipped); focused Gateway suite passed
+  (76 passed, 1 skipped); graph is acyclic at 43 modules and 117 edges. Source
+  `9c306bc3` is pushed to PR #72; CI `46468362656`, Gateway `46468362708`, and
+  Project bridge `46468362706` all pass. See ADR 0102.
+- **A218 — Share RunPod object-shape validation:** REST v1/v2, account
+  inventory, and reconciliation use `object_contracts.require_mapping` rather
+  than local mapping checks; each boundary retains its `RunPodError` and
+  message contract. Full Python suite 726 passed, 1 skipped, 5 subtests passed;
+  core graph is acyclic at 53 modules and 203 edges. Source `9a4d191d` and
+  follow-up `134150b4` are pushed to PR #72. The initial source and follow-up
+  exact-head CI, Provider/Gateway, and Project bridge checks pass. See ADR 0101.
+- **A217 — Give RunPod catalog offer normalization one owner:** catalog and
+  current-price lanes share profile, offer, VRAM, price, capacity and catalog
+  shape validation, while retaining different global versus exact-datacenter
+  availability policies. Full Python suite 725 passed, 1 skipped; graph is
+  acyclic at 53 modules and 199 edges. Source `65cc8c44` passes CI
+  `46462120917`, provider/Gateway `46462120845`, and Project bridge
+  `46462120855`. See ADR 0100.
+- **A216 — Keep MCP client setup and Sites README release facts current:**
+  PR #70 is merged, but client/setup docs still described it as an unmerged
+  source-only candidate and named an outdated migration boundary. They now
+  distinguish merged source from deployed readiness and link to `docs/STATUS.md`
+  as the single authority for changing hosted facts. Source `522eaa6a` passes
+  exact-head CI `46460776947`, provider/Gateway `46460776864`, and Project
+  bridge `46460776834`. Local link/text review and `git diff --check` pass. No
+  hosted Site or provider state was read or changed.
+- **A215 — Give normalized RunPod inventory probes one owner:** consolidate
+  duplicated v1/v2 occupancy and reconciliation probe implementations behind
+  the shared normalized `{"pods": [...]}` client contract. Preserve all four
+  versioned import names as identity aliases and reject malformed inventory
+  consistently. Full Python suite 724 passed, 1 skipped; core graph acyclic at
+  52 modules and 195 explicit edges. Source `88702050` passes CI
+  `46458861873`, provider/Gateway `46458861416`, and Project bridge
+  `46458861756`; documentation `598bbf3b` passes CI `46458880336`,
+  provider/Gateway `46458880499`, and Project bridge `46458880321`. See ADR
+  0099.
 - **A214 — Validate RunPod Pods at the versioned adapter boundary:** use one
   shared lifecycle hook so REST v1 validates its normalized network-volume
   identity while v2 retains its `mounts.network` wire contract. Submit,
   ambiguous-create recovery, and status observation all pass through the
   active adapter's validator. Full Python suite 722 passed, 1 skipped; exact
-  head checks pending. See ADR 0098.
+  source plus compatibility follow-up `087cce4c` is pushed; the initial A214
+  source `c56cfdd3` checks pass (CI `46457281083`, provider/Gateway
+  `46457280554`, Project bridge `46457280535`); documentation `deeecf77`
+  checks pass (CI `46457298351`, provider/Gateway `46457298488`, Project
+  bridge `46457298475`). See ADR 0098.
 - **A213 — Separate RunPod price evidence from REST v2 operations:** keep
   normalized catalog evidence in `runpod_pricing.py`; compose its validated
   cloud with v2 create/response contracts in `runpod_v2_pricing.py`. Preserve

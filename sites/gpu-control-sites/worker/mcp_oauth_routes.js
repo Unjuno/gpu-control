@@ -2,12 +2,11 @@ import {
   beginMcpOAuthGitHubLogin,
   createMcpOAuthConsent,
   exchangeMcpOAuthToken,
-  mcpAuthorizationServerMetadata,
   mcpOAuthError,
-  mcpProtectedResourceMetadata,
-  registerMcpOAuthClient,
   revokeMcpOAuthToken,
 } from "./mcp_oauth.js";
+import { mcpAuthorizationServerMetadata, mcpProtectedResourceMetadata, registerMcpOAuthClient }
+  from "./mcp_oauth_client_registry.js";
 import { readJsonRequest, readUrlEncodedFormRequest } from "./http_request_body.js";
 
 function json(data, status = 200) {

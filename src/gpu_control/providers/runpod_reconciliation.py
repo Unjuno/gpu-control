@@ -8,6 +8,7 @@ from typing import Any, Mapping
 
 from ..completion import CompletionChallenge, CompletionEvidenceError
 from ..execution import ApprovedExecutionPlan
+from ..object_contracts import require_mapping
 from .runpod_time import format_utc, parse_utc, require_utc
 from .runpod_errors import RunPodError
 
@@ -132,8 +133,9 @@ def build_pod_inventory_evidence(
     checked = require_utc(checked_at_utc, "checked_at_utc")
     if isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, int) or not 1 <= ttl_seconds <= 60:
         raise RunPodError("RunPod inventory ttl_seconds must be between 1 and 60")
-    if not isinstance(list_response, Mapping):
-        raise RunPodError("RunPod List Pods response must be a JSON object")
+    list_response = require_mapping(
+        list_response, "RunPod List Pods response", error_type=RunPodError
+    )
     raw_pods = list_response.get("pods")
     if not isinstance(raw_pods, list):
         raise RunPodError("RunPod List Pods response is missing pods")
@@ -143,8 +145,7 @@ def build_pod_inventory_evidence(
     entries: list[RunPodPodInventoryEntry] = []
     seen_ids: set[str] = set()
     for raw in raw_pods:
-        if not isinstance(raw, Mapping):
-            raise RunPodError("RunPod List Pods entry must be a JSON object")
+        raw = require_mapping(raw, "RunPod List Pods entry", error_type=RunPodError)
         pod_id = _require_text(raw.get("id"), "RunPod List Pods id", max_length=512)
         if pod_id in seen_ids:
             raise RunPodError("RunPod List Pods response contains duplicate Pod ids")
