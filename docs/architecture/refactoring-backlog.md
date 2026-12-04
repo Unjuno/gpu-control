@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A305 — Give signed authorizations one canonical money parser (implemented in this candidate):** the paid- and provider-credit authorization bridges independently enforced the same canonical decimal string grammar, conversion, and finite-value check. Share only that lexical parse, retaining each domain's zero/positive policy and exact error mapping; add a behavior/ownership contract to Gateway CI. See ADR 0181 and the progress log.
+
 - **A304 — Split provider-adapter cross-runtime contracts from lifecycle tests (implemented in this candidate):** move the shared byte/schema/artifact/lifecycle conformance cases out of the 599-line Modal provider-adapter core suite, give them a focused file and shared fake owner, and add the file to Gateway CI. See ADR 0180 and the progress log.
 
 - **A303 — Separate RunPod pricing ownership guards from provider-shape guards (implemented in this candidate):** move the five AST checks for catalog offers, pricing evidence, canonical fingerprints, and inventory TTL into a focused pricing architecture test module. Preserve assertions and allow standalone pricing contract runs. See ADR 0179 and the progress log.

@@ -2194,6 +2194,30 @@ This is the execution log for the architecture task pool in
 work separately from merge, deployment, provider configuration and live
 experiment acceptance.
 
+## 2026-12-04 — A305: give signed authorization money strings one parser owner
+
+**Finding:** the paid and provider-credit authorization verifiers separately
+implemented the same canonical decimal-string grammar, `Decimal` conversion,
+and finite-value check. Their domain semantics after parsing differ: paid
+authorization requires a positive ceiling, while credit authorization permits
+zero for specific fields.
+
+**Change:** added `authorization_money.parse_authorization_money` as the single
+lexical/parser owner and migrated both bridges. Each bridge retains its own
+zero/positive policy, domain exception, and public error wording. Added
+canonical/rejected value vectors and an AST contract requiring both call sites
+to use the owner; included the contract in Gateway CI. Refreshed the Gateway
+graph snapshot from 56/169 to 57/171 modules/edges. ADR 0181 records the
+boundary.
+
+**Validation:** the parser and both authorization bridge suites passed (37
+tests); an independent security review found no actionable issue (73 focused
+tests reported). The complete Gateway suite passed (639 passed, 26 skipped, 1
+warning). The root suite passed (787 passed, 1 skipped, 5 subtests). Gateway
+graph guards passed (11 tests), and `git diff --check` passed. Exact-head CI is
+pending. No provider, credential, budget, admission, deployment, or experiment
+was used.
+
 **2026-11-30 — A147: refresh the measured architecture map.** Recomputed the
 current static graphs instead of carrying forward the A90 snapshot: Python
 core has 44 implementation modules/166 runtime edges, Gateway 40/104, and Sites

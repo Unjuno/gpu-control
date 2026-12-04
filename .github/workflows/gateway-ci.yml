@@ -90,6 +90,7 @@ jobs:
           gateway/tests/test_experiment_api_provider_cleanup.py
           gateway/tests/test_experiment_api_runpod_authorization.py
           gateway/tests/test_artifact_storage.py
+          gateway/tests/test_authorization_money.py
           gateway/tests/test_signed_authorization.py
           gateway/tests/test_candidate_receipts.py
           gateway/tests/test_candidate_result_read.py

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 import re
 from collections.abc import Callable, Mapping
 
@@ -24,6 +24,7 @@ from gpu_control.hex import (
 from gpu_control.utc_timestamp import format_utc_timestamp
 
 from .authorization_issuer import AUTHORIZATION_ISSUER_PATTERN, is_authorization_issuer
+from .authorization_money import parse_authorization_money
 from .authorization_text import is_authorization_text
 from .contracts import PlanV2, plan_fingerprint
 from .signed_authorization import (
@@ -49,7 +50,6 @@ _RUN_ID = re.compile(LOWERCASE_HEX_32_PATTERN)
 _SHA40 = re.compile(LOWERCASE_HEX_40_PATTERN)
 _SHA64 = re.compile(LOWERCASE_HEX_64_PATTERN)
 _KEY_ID = re.compile(rf"^credit:({AUTHORIZATION_ISSUER_PATTERN}):({AUTHORIZATION_ISSUER_PATTERN})$")
-_MONEY = re.compile(r"^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?$")
 
 
 class CreditAuthorizationError(ValueError):
@@ -86,14 +86,8 @@ def _text(envelope: Mapping, field: str) -> str:
 
 
 def _money(envelope: Mapping, field: str) -> Decimal:
-    value = envelope.get(field)
-    if not isinstance(value, str) or not _MONEY.fullmatch(value):
-        raise CreditAuthorizationError(f"authorization {field} is invalid")
-    try:
-        amount = Decimal(value)
-    except InvalidOperation as exc:
-        raise CreditAuthorizationError(f"authorization {field} is invalid") from exc
-    if not amount.is_finite() or amount < 0:
+    amount = parse_authorization_money(envelope.get(field))
+    if amount is None or amount < 0:
         raise CreditAuthorizationError(f"authorization {field} is invalid")
     return amount
 
