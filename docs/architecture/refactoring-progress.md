@@ -1,35 +1,3 @@
-# 2026-12-01 — A214: validate normalized Pods at the versioned adapter boundary
-
-Added a lifecycle validation hook used for create responses, ambiguous-create
-recovery, and status observations. REST v2 retains its network mount contract;
-REST v1 validates the normalized `networkVolumeId`, datacenter, and mount path
-against trusted volume evidence. A valid v1 submit/status path and a mismatched
-volume rejection regression pass.
-
-Validation: focused RunPod adapter and package-boundary tests pass; full Python
-suite 722 passed, 1 skipped; `git diff --check` passes. No provider,
-credential, budget, admission, deployment, or experiment changed. Exact-head
-checks are pending push. See ADR 0098.
-
-# 2026-12-01 — A213: separate catalog price evidence from REST v2 operations
-
-`runpod_pricing.py` no longer imports or owns REST v2 Pod creation and response
-validation. `runpod_v2_pricing.py` composes the catalog evidence with the v2
-wire contract, and the shared adapter calls that explicit transport boundary.
-The existing pricing-module function imports remain as lazy compatibility
-entry points. A package-boundary guard prevents the versioned dependency from
-returning; parity checks preserve the public behavior.
-
-Validation: full Python suite 720 passed, 1 skipped (the existing Python 3.11
-decoder-recursion case); core import graph acyclic at 51 modules and 193
-explicit edges; `git diff --check` passes. No provider, credential, budget,
-admission, deployment, or experiment changed. Source commit
-`2df9edb5fb31d329e8f518e13acd271db7cc38d1` passes exact-head CI
-`46456169776`, provider/Gateway `46456169747`, and Project bridge `46456169708`.
-Documentation `40bbc6b67f8cd86bca67178749a12b78a39d122e` passes CI
-`46456309258`, provider/Gateway `46456309025`, and Project bridge `46456309348`.
-See ADR 0097.
-
 # 2026-11-30 — A186: verify RunPod terminal evidence and job identity
 
 Added SQLite-backed lifecycle cases for a provider-reported `FAILED` job and a
@@ -7974,6 +7942,28 @@ checks pass at `cfd25bcb`: CI `46413158530`, provider/Gateway contracts
 `46413158523`, and Project bridge `46413158815`. PR #72 remains open with review
 required; independent review is not claimed.
 
+## 2026-12-04 — PR #78 review follow-up: normalize adapter observations
+
+**Finding:** the Gateway worker consumes the shared Sites provider runtime, but
+the two `Observation` types had drifted: the Gateway contract includes inline
+artifact payloads while the provider runtime does not. A successful Kaggle or
+Hugging Face result could therefore fail during Gateway artifact persistence.
+The provider submission journal's internal `claimed` state also crossed the
+MCP persistence boundary, where it was rejected instead of appearing as a
+pending run.
+
+**Change:** normalize provider observations once at the Gateway worker boundary
+into the Gateway-owned contract, defaulting the Gateway-only artifact payload
+field to an empty tuple. Map the adapter's internal submission claim to the
+public `queued` state before persistence and response, without mutating the
+adapter response or exposing provider handles.
+
+**Validation:** Gateway artifact-storage and provider-runtime compatibility
+tests pass 17/17; the provider-adapter run-store tests pass 6/6; `git diff
+--check` passes. Source commit `324696e7b5f1e995cbe42de7cba6c51767d38177`.
+Exact-head CI and review are pending. No provider request, credential,
+deployment, admission, budget or experiment was used.
+
 ## 2026-11-30 — A190: give artifact capacity checks a focused test owner
 
 **Finding:** `gateway/tests/test_deploy_units.py` mixed systemd deployment
@@ -8152,6 +8142,7 @@ CI `46422873986`, provider/Gateway contracts `46422873844`, and Project bridge
 `46422874020`. Independent Codex review of this exact head reports no findings;
 the prior P2 is resolved. PR #72 remains open and unmerged. No provider,
 credential, deployment, or experiment was used.
+
 # 2026-11-30 — A198: give RunPod Pod ID validation one owner
 
 The REST v1 and v2 clients each rejected empty or whitespace-containing Pod
@@ -8169,6 +8160,7 @@ nine exact-head checks: CI `46424663692`, provider/Gateway contracts
 `46424663664`, and Project bridge `46424663637`. Independent Codex review of
 that exact head found no major issues. No provider, credential, deployment, or
 experiment was used.
+
 # 2026-11-30 — A199: give RunPod's default clock one owner
 
 Five RunPod provider boundaries duplicated `datetime.now(timezone.utc)` for
@@ -8199,6 +8191,7 @@ single existing skip; `git diff --check` passes. Source
 `e1d4133e19e585110e4f442ca67780a765aec2fa` is pushed to PR #72. Exact-head CI
 and independent Codex review are pending. No provider, credential, deployment,
 or experiment was used.
+
 # 2026-11-30 — A201: start the Colab execution lease at dispatch
 
 **Finding:** exact-head Codex review of A200 found that the Colab execution
@@ -8221,7 +8214,6 @@ execution; architecture graph, contract generation checks, and `git diff
 complete with no findings for the exact source head. A200's exact-head CI also
 remains queued. No provider, credential, deployment, budget, admission, or
 experiment was used.
-# 2026-11-30 — A201: start the Colab execution lease at dispatch
 
 # 2026-11-30 — A202: remove identical Colab operation reread branches
 
@@ -8236,6 +8228,7 @@ build (105 reachable runtime modules), artifact validation, and
 `git diff --check` pass. Source commit is pushed to PR #72; exact-head CI is
 queued and exact-source Codex review is pending. No provider, credential,
 deployment, budget, admission, or experiment was used.
+
 # 2026-11-30 — A203: remove the duplicate Modal lifecycle-state module
 
 The shared lifecycle-state JSON generator emitted identical Python modules at
@@ -8275,6 +8268,23 @@ and artifact validation pass, and `git diff --check` passes. Source
 `09e400d0441d1710255cceac0a056a6c89ddbf6b` is pushed to PR #72. All three
 exact-head checks pass: CI `46436150930`, provider/Gateway contracts
 `46436150910`, and Project bridge `46436150939`. Exact-head Codex review found
+no major issues. No provider, credential, deployment, budget, admission, or
+experiment was used.
+
+# 2026-11-30 — A205: give registered source SHA validation one owner
+
+Centralized the registered Orbitune commit check in
+`_require_registered_source_sha` inside the existing staging module. Kaggle
+staging, ZeroGPU staging, and standalone source-marker rendering all use the
+same validator; checkout cleanliness, exact Git HEAD, and tracked-file checks
+remain in staging because they answer separate integrity questions. ADR 0090
+records the boundary.
+
+Validation: focused Modal runtime/adapter/packaging tests pass (52 tests),
+focused Gateway workload tests pass (10 tests), and `git diff --check` passes.
+Source `caf6746838cda332b6e918c76913bf8da4771c3f` is pushed to PR #72. All
+three exact-head checks pass: CI `46437743877`, provider/Gateway contracts
+`46437743741`, and Project bridge `46437743801`. Exact-head Codex review found
 no major issues. No provider, credential, deployment, budget, admission, or
 experiment was used.
 
@@ -8337,60 +8347,6 @@ Worker build, artifact validation, and `git diff --check` pass. Source
 CI `46445184082`, provider/Gateway contracts `46445184132`, and Project bridge
 `46445184401` all pass. No provider, credential, deployment, budget, admission,
 or experiment was used.
-
-# 2026-12-01 — A209: give the shared RunPod lifecycle a version-neutral owner
-
-Renamed the shared lifecycle base to `RunPodAdapter` and its common exception
-to `RunPodAdapterError`. REST v1 and V2-current adapters now inherit the
-provider-neutral base directly. Preserved `RunPodV2Adapter`, the V1/V2 error
-names, and their identity/compatibility relationships at the public package
-boundary. REST-specific clients, payloads, and price evidence remain
-version-owned. ADR 0093 records the boundary and compatibility requirement.
-
-Validation: `uv run --locked pytest` passes (712 passed, 1 skipped, 5 subtests);
-targeted RunPod adapter/reconciliation/listing and Python package-boundary tests
-pass. `git diff --check` passes. Source
-`975b44c462dfdac5e551567738e3ee8185f7e6a6` is pushed to PR #72; exact-head
-CI is in progress. No provider, credential, deployment, budget, admission, or
-experiment was used.
-
-# 2026-12-01 — A209: give the shared RunPod lifecycle a version-neutral owner
-
-Renamed the shared lifecycle base to `RunPodAdapter` and its common exception
-to `RunPodAdapterError`. REST v1 and V2-current adapters now inherit the
-provider-neutral base directly. Preserved `RunPodV2Adapter`, the V1/V2 error
-names, and their identity/compatibility relationships at the public package
-boundary. REST-specific clients, payloads, and price evidence remain
-version-owned. ADR 0093 records the boundary and compatibility requirement.
-
-Validation: `uv run --locked pytest` passes (712 passed, 1 skipped, 5 subtests);
-targeted RunPod adapter/reconciliation/listing and Python package-boundary tests
-pass. `git diff --check` passes. Source
-`975b44c462dfdac5e551567738e3ee8185f7e6a6` and documentation commit
-`5a7875d56ae9207388f2628842b5b292a6934ef1` are pushed to PR #72. All three
-exact-head checks pass for both commits: source CI `46448291335`,
-provider/Gateway `46448291292`, Project bridge `46448291564`; documentation CI
-`46449820794`, provider/Gateway `46449820883`, Project bridge `46449820782`.
-No provider, credential, deployment, budget, admission, or experiment was used.
-
-# 2026-12-01 — A209: give the shared RunPod lifecycle a version-neutral owner
-
-Renamed the shared lifecycle base to `RunPodAdapter` and its common exception
-to `RunPodAdapterError`. REST v1 and V2-current adapters now inherit the
-provider-neutral base directly. Preserved `RunPodV2Adapter`, the V1/V2 error
-names, and their identity/compatibility relationships at the public package
-boundary. REST-specific clients, payloads, and price evidence remain
-version-owned. ADR 0093 records the boundary and compatibility requirement.
-
-Validation: `uv run --locked pytest` passes (712 passed, 1 skipped, 5 subtests);
-targeted RunPod adapter/reconciliation/listing and Python package-boundary tests
-pass. `git diff --check` passes. Source
-`975b44c462dfdac5e551567738e3ee8185f7e6a6` and documentation commit
-`5a7875d56ae9207388f2628842b5b292a6934ef1` are pushed to PR #72. All three
-exact-head checks pass for both commits: source CI `46448291335`,
-provider/Gateway `46448291292`, Project bridge `46448291564`; documentation CI
-`46449820794`, provider/Gateway `46449820883`, Project bridge `46449820782`.
-No provider, credential, deployment, budget, admission, or experiment was used.
 
 # 2026-12-01 — A209: give the shared RunPod lifecycle a version-neutral owner
 
@@ -8468,92 +8424,48 @@ PR #72. All three exact-head checks pass: CI `46453253479`, provider/Gateway
 `46453253492`, and Project bridge `46453253440`. No provider, credential,
 deployment, budget, admission, or experiment was used.
 
-# 2026-12-01 — A210: give shared RunPod errors a provider-neutral owner
+Documentation commit `871e6f85ca56c3b5d05fe593db7279168fe88d32` passes all
+three exact-head checks: CI `46453791907`, provider/Gateway `46453792076`, and
+Project bridge `46453791868`. Follow-up `285d6777a4235cdf293312ab910bebe8728650c3`
+restores the pre-refactor validation error text and adds an exact wording
+regression; its full Python suite passes (719 passed, 1 skipped, five
+subtests). Its exact-head checks pass: CI `46454228181`, provider/Gateway
+`46454228290`, and Project bridge `46454228315`.
 
-Moved the canonical error class to `runpod_errors.py`. Shared provider modules
-now raise and catch `RunPodError`; `runpod_v2.RunPodV2Error` remains the same
-class object as a compatibility alias. Added a package-boundary AST check that
-prevents provider modules from importing the versioned error symbol, plus an
-identity regression test. REST clients, wire payloads and status translation
-remain in their respective modules. ADR 0094 records the ownership decision.
+# 2026-12-01 — A213: separate catalog price evidence from REST v2 operations
 
-Validation: `uv run --locked pytest` passes (714 passed, 1 skipped, five
-subtests); `python -m compileall -q src/gpu_control/providers` and
-`git diff --check` pass. Source `5b9541e12113edda1bfb21ee9149ae33416c7c63` is
-pushed to PR #72. All three exact-head checks pass: CI `46450906694`,
-provider/Gateway `46450905865`, and Project bridge `46450905916`. No provider,
-credential, deployment, budget, admission, or experiment was used.
+`runpod_pricing.py` no longer imports or owns REST v2 Pod creation and response
+validation. `runpod_v2_pricing.py` composes the catalog evidence with the v2
+wire contract, and the shared adapter calls that explicit transport boundary.
+The existing pricing-module function imports remain as lazy compatibility
+entry points. A package-boundary guard prevents the versioned dependency from
+returning; parity checks preserve the public behavior.
 
-Documentation commit `381738a528e66b8a1eee859eeeb0ba8f00108c37` also passes all
-three exact-head checks: CI `46451587710`, provider/Gateway `46451587702`, and
-Project bridge `46451587653`.
+Validation: full Python suite 720 passed, 1 skipped (the existing Python 3.11
+decoder-recursion case); core import graph acyclic at 51 modules and 193
+explicit edges; `git diff --check` passes. No provider, credential, budget,
+admission, deployment, or experiment changed. Source commit
+`2df9edb5fb31d329e8f518e13acd271db7cc38d1` passes exact-head CI
+`46456169776`, provider/Gateway `46456169747`, and Project bridge `46456169708`.
+Documentation `40bbc6b67f8cd86bca67178749a12b78a39d122e` passes CI
+`46456309258`, provider/Gateway `46456309025`, and Project bridge `46456309348`.
+See ADR 0097.
 
-# 2026-12-01 — A211: type the shared RunPod lifecycle against a neutral client
+# 2026-12-01 — A214: validate normalized Pods at the versioned adapter boundary
 
-Added the structural `RunPodClient` protocol for the create/get/terminate
-operations consumed by the common lifecycle. The shared base now depends on
-that normalized interface; the V1 and V2-current adapters retain their
-concrete client types. Runtime conformance tests cover both clients and an AST
-guard prevents the shared base from importing the V2 HTTP client directly.
-ADR 0095 records the boundary.
+Added a lifecycle validation hook used for create responses, ambiguous-create
+recovery, and status observations. REST v2 retains its network mount contract;
+REST v1 validates the normalized `networkVolumeId`, datacenter, and mount path
+against trusted volume evidence. A valid v1 submit/status path and a mismatched
+volume rejection regression pass.
 
-Validation: `uv run --locked pytest` passes (716 passed, 1 skipped, five
-subtests); focused RunPod and package-boundary tests pass, as do provider
-compilation and `git diff --check`. Source `be69342be778fae6aebc385cb0a9cde1d193a860` is
-pushed to PR #72. All three exact-head checks pass: CI `46452251615`,
-provider/Gateway `46452251549`, and Project bridge `46452251489`. No provider,
-credential, deployment, budget, admission, or experiment was used.
+Validation: focused RunPod adapter and package-boundary tests pass; full Python
+suite 722 passed, 1 skipped; `git diff --check` passes. No provider,
+credential, budget, admission, deployment, or experiment changed. Exact-head
+checks are pending push. See ADR 0098.
 
-# 2026-12-01 — A210: give shared RunPod errors a provider-neutral owner
+## 2026-12-04 — PR #79 rebase and regression verification
 
-Moved the canonical error class to `runpod_errors.py`. Shared provider modules
-now raise and catch `RunPodError`; `runpod_v2.RunPodV2Error` remains the same
-class object as a compatibility alias. Added a package-boundary AST check that
-prevents provider modules from importing the versioned error symbol, plus an
-identity regression test. REST clients, wire payloads and status translation
-remain in their respective modules. ADR 0094 records the ownership decision.
+Rebased PR #79 onto the current PR #78 head while preserving the existing progress ledger. Unified Colab lifecycle timestamps through the injected clock. Removed a stale assertion that contradicted the existing contract test mapping the internal `claimed` state to public `queued`; strict validation of unsupported states and run identity remains unchanged.
 
-Validation: `uv run --locked pytest` passes (714 passed, 1 skipped, five
-subtests); `python -m compileall -q src/gpu_control/providers` and
-`git diff --check` pass. Source `5b9541e12113edda1bfb21ee9149ae33416c7c63` is
-pushed to PR #72. All three exact-head checks pass: CI `46450906694`,
-provider/Gateway `46450905865`, and Project bridge `46450905916`. No provider,
-credential, deployment, budget, admission, or experiment was used.
-
-## 2026-12-04 — PR #78 review follow-up: normalize adapter observations
-
-**Finding:** the Gateway worker consumes the shared Sites provider runtime, but
-the two `Observation` types had drifted: the Gateway contract includes inline
-artifact payloads while the provider runtime does not. A successful Kaggle or
-Hugging Face result could therefore fail during Gateway artifact persistence.
-The provider submission journal's internal `claimed` state also crossed the
-MCP persistence boundary, where it was rejected instead of appearing as a
-pending run.
-# 2026-11-30 — A205: give registered source SHA validation one owner
-
-Centralized the registered Orbitune commit check in
-`_require_registered_source_sha` inside the existing staging module. Kaggle
-staging, ZeroGPU staging, and standalone source-marker rendering all use the
-same validator; checkout cleanliness, exact Git HEAD, and tracked-file checks
-remain in staging because they answer separate integrity questions. ADR 0090
-records the boundary.
-
-Validation: focused Modal runtime/adapter/packaging tests pass (52 tests),
-focused Gateway workload tests pass (10 tests), and `git diff --check` passes.
-Source `caf6746838cda332b6e918c76913bf8da4771c3f` is pushed to PR #72. All
-three exact-head checks pass: CI `46437743877`, provider/Gateway contracts
-`46437743741`, and Project bridge `46437743801`. Exact-head Codex review found
-no major issues. No provider, credential, deployment, budget, admission, or
-experiment was used.
-
-**Change:** normalize provider observations once at the Gateway worker boundary
-into the Gateway-owned contract, defaulting the Gateway-only artifact payload
-field to an empty tuple. Map the adapter's internal submission claim to the
-public `queued` state before persistence and response, without mutating the
-adapter response or exposing provider handles.
-
-**Validation:** Gateway artifact-storage and provider-runtime compatibility
-tests pass 17/17; the provider-adapter run-store tests pass 6/6; `git diff
---check` passes. Source commit `324696e7b5f1e995cbe42de7cba6c51767d38177`.
-Exact-head CI and review are pending. No provider request, credential,
-deployment, admission, budget or experiment was used.
+Validation: `npm test` passes (297/297), migration tests pass, and `uv run --locked pytest -q` passes with one skipped. Worker architecture is acyclic across 105 runtime modules and `git diff --check` passes. The rebased source has not yet been pushed or reviewed. No provider, credential, deployment, budget, admission, or experiment was used.

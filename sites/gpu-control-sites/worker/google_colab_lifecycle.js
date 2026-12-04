@@ -404,7 +404,7 @@ export async function googleColabRunTool(env, owner, name, runId, options = {}) 
       return result("pending", "Colab submitとcancelが同時に進行しました。状態を照合してください。", runId,
         "uncertain", "unknown", ["experiment_status", "experiment_cancel"], "COLAB_RUN_OUTCOME_UNCONFIRMED");
     }
-    const cancelAt = options.now ?? Math.floor(Date.now() / 1000);
+    const cancelAt = currentTime(options);
     await env.DB.prepare(`UPDATE gateway_delegated_plans SET cancelled_at=COALESCE(cancelled_at, ?), updated_at=?
       WHERE owner_id=? AND id=? AND fingerprint=?`).bind(cancelAt, cancelAt, owner, runId, row.fingerprint).run();
     if (operation.state !== "cleanup_pending" && operation.state !== "terminal") {
@@ -422,7 +422,7 @@ export async function googleColabRunTool(env, owner, name, runId, options = {}) 
         if (operation.state === "runtime_create_pending" || operation.state === "cleanup_pending") {
           await transitionGoogleColabOperation(env.DB, { owner, runId, fingerprint: row.fingerprint,
             fromState: operation.state, toState: "cleanup_pending",
-            now: options.now ?? Math.floor(Date.now() / 1000), patch: { runtime_name: found.name } });
+            now: currentTime(options), patch: { runtime_name: found.name } });
           operation = await readGoogleColabOperation(env.DB, owner, runId, row.fingerprint);
         }
         operation.runtime_name = found.name;
