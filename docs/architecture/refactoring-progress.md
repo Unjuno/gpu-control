@@ -13288,3 +13288,26 @@ the previous HIGH finding is closed and found no similar bypass. No provider,
 credential, deployment, budget, admission, migration, or experiment was used.
 All nine exact-head checks passed and PR #87 merged into the refactor stack at
 `08f41e89`.
+
+## 2026-12-04 — A477: reconcile the integrated stack and remove stale task duplication
+
+Updated the architecture backlog and project status to reflect the actual
+integration state: PR #84 and PR #87 are feature-stack merges, and PR #74 is the
+current main-based consolidation candidate. Removed the stale A389/A390
+"Active reconciliation" entries; the integrated observation and lifecycle
+owners are A468/A474/A475, while historical live Modal cleanup uncertainty
+remains A326. The backlog now has 437 unique task IDs with no duplicate
+records.
+
+An independent read-only Security Review of A459 at integrated PR #74 source
+`8d7cf9a2` found no authorization bypass. It confirmed stable installation-ID
+lookup with live owner identity, linked-user repository access, immutable
+repository-ID binding, and exact one-repository read-only token scope;
+transient API failures fail closed. The reviewer noted inaccessible
+installation rows remain stored but are revalidated on each use.
+
+GitHub reports PR #74 open, mergeable, and without submitted reviews. Four
+workflow runs on `8d7cf9a2` passed (CI, Project bridge tests, provider/Gateway
+contracts, and RunPod canary image publish). This is source validation only:
+no main merge, Site deployment, owner OAuth completion, or provider execution
+occurred. The documentation follow-up requires exact-head checks after push.

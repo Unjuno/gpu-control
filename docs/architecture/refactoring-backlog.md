@@ -19,9 +19,9 @@ return verified results, while reducing architectural ambiguity.
 - **A472 — Give provider cleanup-envelope interpretation one owner (complete, source):** centralize provider response cleanup-state extraction and generated-vocabulary validation in the run-output policy; migrate delegated status, experiment list, and observation merge; retain local pre-submit cancellation inference and historical Colab/training projections; guard against reintroducing inline parsing. See ADR 0323 and the 2026-12-04 progress entry.
 
 - **A452 — Prove linked-user access to every GitHub App installation (complete, security):** OAuth completion verifies exact installation access for `all` with a one-item user-access probe and preserves the one-repository read-token boundary. Focused and full Sites tests pass; exact-head CI passed and the targeted independent security review found no issues. See the 2026-12-03 progress entry.
-- **A455 — Activate the GPU Control GitHub App for all owner repositories (blocked on release):** GitHub is already signed in, the App installation is All repositories with Contents/Metadata read only, and the production Site reports App/OAuth configuration present. The deployed flow still creates a selected-repository link and fails to complete the existing installation callback. PR #84 is open and ready for review (not Draft); it accepts `install` and `update` callbacks in source, but remains unreleased in the stack. From an ordinary ChatGPT conversation, a fresh connection URL redirected to the already-installed GitHub App settings; the deployed MCP still reports `connected=false` and `GITHUB_CONNECTION_REQUIRED`. Release the stack, then complete owner OAuth and verify source listing through ordinary chat. No GPU experiment is part of this task. See A457 and A458.
-- **A458 — Keep one canonical all-repository GitHub connection path (complete, source/docs):** add the existing-installation `update` callback to the PR #84 stack, verify it at exact head, and close the duplicate main-based PR #85 without deleting its branch. Full Sites CI, migration checks, Worker graph, and independent read-only security review pass at an earlier code head; latest PR head `fa305eaa` passes all three workflows/nine jobs. PR #84 remains source-only pending stack release. See the 2026-12-04 progress entry.
-- **A459 — Resolve renamed GitHub installation owners from live identity (complete, source):** stop treating persisted account login as authoritative; preserve saved authorization scope, isolate removed unrelated installations, and keep exact repository ID token binding. Full Sites and migration suites pass; all exact-head checks pass; Code Review found no major issues and the three prior threads are resolved. Fresh security review remains pending. Ordinary ChatGPT acceptance remains blocked on release and owner OAuth. See the 2026-12-04 progress entry.
+- **A455 — Activate the GPU Control GitHub App for all owner repositories (blocked on release):** the App installation is All repositories with Contents/Metadata read only, and the production Site reports App/OAuth configuration present. PR #84 is merged into its feature stack; the consolidated main-based PR #74 is the current source candidate. Its exact head `8d7cf9a2` passes all four workflow runs and the independent A459 Security Review found no issue. PR #74 has no submitted review yet and is not merged or deployed. The deployed MCP still reports `connected=false` and `GITHUB_CONNECTION_REQUIRED`. Release the stack through the repository's existing review protection, then complete owner OAuth and verify source listing through ordinary chat. No GPU experiment is part of this task. See A457–A459 and the 2026-12-04 progress entry.
+- **A458 — Keep one canonical all-repository GitHub connection path (complete, source/docs):** add the existing-installation `update` callback to the PR #84 stack, verify it at exact head, and close the duplicate main-based PR #85 without deleting its branch. PR #84 was merged into the feature stack; the change is included in main-based PR #74 at `8d7cf9a2`, whose four workflow runs pass. The candidate remains source-only pending PR #74 review and release. See the 2026-12-04 progress entry.
+- **A459 — Resolve renamed GitHub installation owners from live identity (complete, source/security):** stop treating persisted account login as authoritative; preserve saved authorization scope, isolate unavailable installations, and keep exact repository ID token binding. The exact PR #74 source at `8d7cf9a2` passes all four workflow runs. Independent Security Review found no authorization bypass: live installation identity, linked-user repository access, immutable repository ID, and one-repository read-only token scope are checked; transient failures fail closed. Ordinary ChatGPT acceptance remains blocked on release and owner OAuth. See the 2026-12-04 progress entry.
 - **A454 — Refresh the live GitHub App connection blocker (complete, evidence/docs):** read the owner-scoped production `github_connection_status` without listing repositories or calling provider capabilities; record whether the App configuration has changed since the prior check. See the 2026-12-03 progress entry and `docs/STATUS.md`.
 - **A453 — Refresh the architecture map after atomic RunPod reservation release (complete, evidence/docs):** remeasure Python core, Gateway, and Sites Worker graphs after the RunPod cancellation changes, preserve the added dependency edge's reason, and record the exact measured commit. See `docs/architecture/repository-map.md` and the 2026-12-03 progress entry.
 
@@ -55,14 +55,11 @@ acceptance.
 
 ## Active reconciliation
 
-- **A390:** Normalize shared provider observations at the Gateway recovery
-  boundary before candidate receipt and artifact processing. Keep an end-to-end
-  Worker regression and verify exact-head CI/review before integration.
-
-- **A389:** Keep the training lifecycle compare-and-swap/monotonic observation
-  logic while syncing provider state normalization; preserve Colab retirement
-  and historical reads. Verify exact-head CI and independent reviews before
-  considering the branch integrated.
+There are no open A389/A390 reconciliation tasks. The former Gateway recovery
+normalization is integrated as A468; training observation persistence and
+training lifecycle projection are integrated as A468/A474/A475. Historical
+Modal cleanup uncertainty remains tracked separately under A326. Do not reuse
+the historical A389/A390 identifiers for new work.
 
 ## Agent/client ergonomics
 
