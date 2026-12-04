@@ -1,3 +1,19 @@
+## 2026-12-05 — A509: remove repeated training lifecycle ownership prose
+
+The repository map's Sites hotspot section described the owners of
+`training_plan_state.js`, `training_provider_observations.js`,
+`training_tool_reconciliation.js`, and `training_tools.js` twice: once with the
+production hotspot inventory and again after the Worker integration-suite
+list. Removed the second copy and kept that paragraph focused on test-suite
+ownership. This leaves one source-level ownership statement and one distinct
+test-boundary statement without merging their meanings.
+
+Validation: the architecture map graph-count, decision-link, backlog-ID, and
+Project Status contract tests pass; `git diff --check` passes. The Worker
+architecture guard still reports an acyclic graph across 111 runtime modules.
+No source behavior, provider, credential, Site setting, deployment, or
+experiment changed.
+
 ## 2026-12-05 — A508: preserve canonical status/map assertions
 
 The first exact-head CI run for the A507 documentation refresh exposed two

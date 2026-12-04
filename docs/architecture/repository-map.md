@@ -446,13 +446,9 @@ These are investigation targets, not automatic deletion instructions.
    readers remain separate. Worker integration suites stay organized by use
    case: owner-selected source, plan authorization, experiment prepare,
    training tools, execution tools, owner connections, capabilities/public
-   status, and registration. The current training lifecycle owners are
-   `training_plan_state.js` (105),
-   `training_provider_observations.js` (167), and
-   `training_tool_reconciliation.js` (131); `training_tools.js` (82) routes
-   status/cancel calls to the reconciliation owner and other operations to
-   their direct owners. These sizes are navigation
-   evidence, not extraction thresholds.
+   status, and registration. Test ownership follows those use cases; the
+   module-size measurements above are navigation evidence, not extraction
+   thresholds.
 
    **Python line counts measured at PR #74 source `68858836`,
    2026-12-05:** substantial modules include Gateway `service.py` (538),
