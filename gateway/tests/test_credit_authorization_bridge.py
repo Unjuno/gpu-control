@@ -105,6 +105,12 @@ def test_verifies_signed_exact_plan_credit_decision(credit_case):
     assert verified.quota_evidence_fingerprint == args["capability_evidence"].fingerprint()
 
 
+def test_credit_authorization_rejects_boolean_schema_version(credit_case):
+    envelope, args, resign = credit_case
+    with pytest.raises(CreditAuthorizationError, match="audience or schema"):
+        verify_credit_authorization(resign({**envelope, "schema_version": True}), **args)
+
+
 @pytest.mark.parametrize("field,value", [
     ("run_id", "0" * 32), ("owner", "other"), ("actor", "other"),
     ("decision_record_id", "other"), ("resource_id", "other-resource"),

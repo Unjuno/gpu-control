@@ -23,6 +23,7 @@ from gpu_control.hex import (
     LOWERCASE_SHA256_FRAGMENT,
 )
 from gpu_control.json_object import JsonObjectError, load_json_object, load_json_value
+from gpu_control.object_contracts import require_schema_version
 from gpu_control.utc_timestamp import parse_iso_datetime
 
 
@@ -117,8 +118,12 @@ def parse_smoke_result(raw: bytes, expected: dict, *, exit_code: int) -> dict:
         raise ValueError("result schema is invalid")
     if any(value.get(key) != expected.get(key) for key in ("run_id", "source_sha", "plan_fingerprint")):
         raise ValueError("result identity binding failed")
-    if (type(value["schema_version"]) is not int or value["schema_version"] != 1 or
-            value["check"] != "cpu-smoke-v1" or value["status"] != "passed"):
+    require_schema_version(
+        value["schema_version"], 1, "result",
+        error_type=ValueError,
+        error_message="result check is invalid",
+    )
+    if value["check"] != "cpu-smoke-v1" or value["status"] != "passed":
         raise ValueError("result check is invalid")
     if value["gpu_used"] is not False:
         raise ValueError("CPU smoke result contains a GPU claim")

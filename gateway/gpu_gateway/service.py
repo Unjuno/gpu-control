@@ -11,6 +11,7 @@ from jsonschema import Draft202012Validator, ValidationError as SchemaError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, insert, select, update
 from gpu_control.canonical_json import sha256_digest
+from gpu_control.object_contracts import require_schema_version
 
 from .config import Settings
 from .workload_config import Workload
@@ -246,7 +247,13 @@ class ExperimentService:
     @staticmethod
     def _matches_prepared_request(plan: Any, request_payload: dict) -> bool:
         """Recognize pre-upgrade plan-hash rows without trusting volatile evidence."""
-        if not isinstance(plan, dict) or plan.get("schema_version") != 2:
+        if not isinstance(plan, dict):
+            return False
+        try:
+            require_schema_version(
+                plan.get("schema_version"), 2, "prepared run plan", error_type=ValueError,
+            )
+        except ValueError:
             return False
         try:
             if (plan.get("repository") != request_payload.get("repository") or

@@ -21,9 +21,11 @@ version. Callers supply their domain exception type and may preserve a
 contract-specific wrong-type message. Domain modules continue to own which
 version is expected and the rest of each schema's semantic validation.
 
-All versioned Python control-plane, provider-evidence, policy, completion, and
-workload-result boundaries use this helper. The helper does not coerce values,
-change serialized fields, or merge distinct schemas.
+All versioned Python core and Gateway control-plane, provider-evidence, policy,
+completion, and workload-result boundaries use this helper. This includes the
+Gateway's signed authorization envelopes, candidate receipts, provider
+observations, local smoke results, and persisted plan projections. The helper
+does not coerce values, change serialized fields, or merge distinct schemas.
 
 ## Consequences
 
@@ -37,5 +39,6 @@ change serialized fields, or merge distinct schemas.
 
 ## Validation
 
-The full Python test suite and architecture graph guards pass. No provider,
-credential, budget, deployment, or experiment state was changed.
+The root and focused Gateway Python test suites and architecture graph guards
+pass. No provider, credential, budget, deployment, or experiment state was
+changed.

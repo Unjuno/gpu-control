@@ -118,6 +118,12 @@ def test_approval_binding_requires_version_two_envelope(bridge_case):
         verify_paid_authorization(resign(dict(envelope, schema_version=1)), **args)
 
 
+def test_approval_binding_rejects_boolean_schema_version(bridge_case):
+    envelope, args, resign = bridge_case
+    with pytest.raises(PaidAuthorizationBridgeError, match="schema is unsupported"):
+        verify_paid_authorization(resign(dict(envelope, schema_version=True)), **args)
+
+
 def test_rejects_core_worst_case_cost_above_gateway_quote(bridge_case):
     envelope, args, resign = bridge_case
     old_evidence = args["gateway_plan"].cost_evidence

@@ -20,6 +20,7 @@ from gpu_control.hex import (
     LOWERCASE_HEX_64_PATTERN,
     LOWERCASE_SHA256_FRAGMENT,
 )
+from gpu_control.object_contracts import require_schema_version
 
 from .contracts import PlanV2, plan_fingerprint
 from .canonical_usd_amount import parse_canonical_usd_amount
@@ -182,9 +183,11 @@ def verify_paid_authorization(
 
     if _required_text(envelope, "audience") != RUNPOD_PAID_AUTHORIZATION_AUDIENCE:
         raise PaidAuthorizationBridgeError("authorization audience does not match")
-    if (envelope.get("schema_version") != RUNPOD_PAID_AUTHORIZATION_SCHEMA_VERSION or
-            type(envelope.get("schema_version")) is not int):
-        raise PaidAuthorizationBridgeError("authorization schema is unsupported")
+    require_schema_version(
+        envelope.get("schema_version"), RUNPOD_PAID_AUTHORIZATION_SCHEMA_VERSION,
+        "authorization", error_type=PaidAuthorizationBridgeError,
+        error_message="authorization schema is unsupported",
+    )
     issued, expires = envelope.get("issued_at"), envelope.get("expires_at")
     if (type(issued) is not int or type(expires) is not int or issued < 0 or issued > now or
             expires <= now or expires <= issued or

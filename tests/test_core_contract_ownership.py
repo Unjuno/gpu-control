@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import ast
+import pytest
+
+from gpu_control.object_contracts import require_schema_version
 
 from _architecture_support import (
     CONTAINER_RUNTIME_OWNER, CORE_PACKAGE, GATEWAY_PACKAGE, HEX_SYNTAX_OWNER,
@@ -135,8 +138,10 @@ def test_versioned_object_contracts_share_exact_key_validation() -> None:
             alias.name
             for node in ast.walk(tree)
             if isinstance(node, ast.ImportFrom)
-            and node.module == "object_contracts"
-            and node.level in {1, 2}
+            and (
+                (node.module == "object_contracts" and node.level in {1, 2})
+                or (node.module == "gpu_control.object_contracts" and node.level == 0)
+            )
             for alias in node.names
         }
         if "require_exact_keys" not in imports:
@@ -159,7 +164,7 @@ def test_versioned_object_contracts_share_exact_key_validation() -> None:
 
 
 def test_schema_version_validation_has_one_strict_owner() -> None:
-    contract_modules = [
+    core_contract_modules = [
         "completion.py",
         "execution.py",
         "human_authorization.py",
@@ -178,9 +183,23 @@ def test_schema_version_validation_has_one_strict_owner() -> None:
         "paid_authorization.py",
         "workload_contracts/orbitune_canary.py",
     ]
+    gateway_contract_modules = [
+        "candidate_receipts.py",
+        "credit_authorization_bridge.py",
+        "local_backend.py",
+        "paid_authorization_bridge.py",
+        "provider_evidence.py",
+        "service.py",
+        "worker.py",
+    ]
     missing_imports = []
-    for relative_path in contract_modules:
-        path = CORE_PACKAGE / relative_path
+    contract_paths = [
+        (CORE_PACKAGE, relative_path) for relative_path in core_contract_modules
+    ] + [
+        (GATEWAY_PACKAGE, relative_path) for relative_path in gateway_contract_modules
+    ]
+    for package, relative_path in contract_paths:
+        path = package / relative_path
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         local_schema_validators = [
             node.name
@@ -194,8 +213,10 @@ def test_schema_version_validation_has_one_strict_owner() -> None:
             alias.name
             for node in ast.walk(tree)
             if isinstance(node, ast.ImportFrom)
-            and node.module == "object_contracts"
-            and node.level in {1, 2}
+            and (
+                (node.module == "object_contracts" and node.level in {1, 2})
+                or (node.module == "gpu_control.object_contracts" and node.level == 0)
+            )
             for alias in node.names
         }
         if "require_schema_version" not in imports:
@@ -208,6 +229,16 @@ def test_schema_version_validation_has_one_strict_owner() -> None:
         and node.name == "require_schema_version"
         for node in ast.walk(owner_tree)
     ) == 1
+
+
+@pytest.mark.parametrize("value", [True, False, 1.0, "1", None])
+def test_shared_schema_version_contract_rejects_coercible_values(value: object) -> None:
+    with pytest.raises(ValueError, match="schema_version"):
+        require_schema_version(value, 1, "test contract", error_type=ValueError)
+
+
+def test_shared_schema_version_contract_returns_the_validated_integer() -> None:
+    assert require_schema_version(2, 2, "test contract", error_type=ValueError) == 2
 
 def test_runpod_positive_decimal_parsing_has_one_owner() -> None:
     provider_sources = sorted((CORE_PACKAGE / "providers").glob("runpod*.py"))

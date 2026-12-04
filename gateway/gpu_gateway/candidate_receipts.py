@@ -16,6 +16,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 from gpu_control.canonical_json import canonical_json
+from gpu_control.object_contracts import require_schema_version
 from .contracts import PlanV2, plan_fingerprint
 from .provider_identity import GATEWAY_PROVIDER_ID_PATTERN
 from gpu_control.hex import (
@@ -181,8 +182,11 @@ def verify_candidate_receipt(receipt: Mapping, trusted_keys: Mapping[str, bytes]
             require_current and expires <= now or expires <= issued or
             expires - issued > MAX_RECEIPT_TTL_SECONDS):
         raise CandidateReceiptError("receipt is stale or outside its validity window")
-    if receipt["schema_version"] != 1 or type(receipt["schema_version"]) is not int:
-        raise CandidateReceiptError("receipt schema is unsupported")
+    require_schema_version(
+        receipt["schema_version"], 1, "receipt",
+        error_type=CandidateReceiptError,
+        error_message="receipt schema is unsupported",
+    )
     provider = receipt["provider"]
     if provider != plan.provider:
         raise CandidateReceiptError("receipt provider does not match plan")

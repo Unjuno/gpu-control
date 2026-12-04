@@ -55,6 +55,14 @@ def test_signed_observation_verifies_fresh_envelope_and_version_high_water():
         verify_signed_observation(envelope, public_keys, now=10_050, minimum_version=1)
 
 
+def test_signed_observation_rejects_boolean_schema_version():
+    private_pem, public_keys = _keys()
+    envelope = _observation(private_pem)
+    envelope["schema_version"] = True
+    with pytest.raises(ProviderEvidenceError, match="schema version is unsupported"):
+        verify_signed_observation(envelope, public_keys, now=10_050)
+
+
 @pytest.mark.parametrize("mutation,now", [
     (lambda value: value["payload"].update(candidates=[{"price": "0.01"}]), 10_050),
     (lambda value: value.update(signature="A" * 86), 10_050),

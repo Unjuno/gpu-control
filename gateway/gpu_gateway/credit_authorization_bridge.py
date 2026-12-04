@@ -22,6 +22,7 @@ from gpu_control.hex import (
     LOWERCASE_SHA256_FRAGMENT,
 )
 from gpu_control.utc_timestamp import format_utc_timestamp
+from gpu_control.object_contracts import require_schema_version
 
 from .contracts import PlanV2, plan_fingerprint
 from .canonical_usd_amount import parse_canonical_usd_amount
@@ -159,9 +160,13 @@ def verify_credit_authorization(
     except SignedAuthorizationError as exc:
         raise CreditAuthorizationError(str(exc)) from exc
 
-    if (_text(envelope, "audience") != CREDIT_AUTHORIZATION_AUDIENCE or
-            type(envelope.get("schema_version")) is not int or envelope["schema_version"] != 1):
+    if _text(envelope, "audience") != CREDIT_AUTHORIZATION_AUDIENCE:
         raise CreditAuthorizationError("authorization audience or schema is invalid")
+    require_schema_version(
+        envelope.get("schema_version"), 1, "credit authorization",
+        error_type=CreditAuthorizationError,
+        error_message="authorization audience or schema is invalid",
+    )
     issued, expires = envelope.get("issued_at"), envelope.get("expires_at")
     if (type(issued) is not int or type(expires) is not int or issued < 0 or issued > now or
             expires <= now or expires <= issued or

@@ -10,6 +10,7 @@ from urllib.parse import quote
 
 from jsonschema import SchemaError as InvalidSchema
 from sqlalchemy import or_, select, update
+from gpu_control.object_contracts import require_schema_version
 
 from .backend_contracts import Backend
 from .backend_factory import build_backends
@@ -71,7 +72,11 @@ class Worker:
         """Persist an explicit failure envelope so lifecycle cleanup can recover."""
         plan = job["plan"]
         cleanup_state = "pending" if cleanup_pending else "not_required"
-        if plan.get("schema_version") != 2:
+        try:
+            require_schema_version(
+                plan.get("schema_version"), 2, "prepared run plan", error_type=ValueError,
+            )
+        except ValueError:
             return {"failure_code": "missing_backend_result", "cleanup_state": cleanup_state}
         return {
             "schema_version": 2,

@@ -22,6 +22,7 @@ from gpu_control.canonical_json import canonical_json
 from gpu_control.hex import (
     LOWERCASE_HEX_64_PATTERN,
 )
+from gpu_control.object_contracts import require_schema_version
 from .provider_identity import is_gateway_provider_id
 
 
@@ -142,8 +143,11 @@ def verify_signed_observation(
         raise ProviderEvidenceError("trusted public keys must be a mapping")
     if type(now) is not int or now < 0:
         raise ProviderEvidenceError("now must be a nonnegative integer timestamp")
-    if envelope["schema_version"] != 1 or type(envelope["schema_version"]) is not int:
-        raise ProviderEvidenceError("observation schema version is unsupported")
+    require_schema_version(
+        envelope["schema_version"], 1, "observation",
+        error_type=ProviderEvidenceError,
+        error_message="observation schema version is unsupported",
+    )
     key_id = envelope["key_id"]
     provider = envelope["provider"]
     source = envelope["source"]
