@@ -13236,3 +13236,32 @@ no issues in the module split or its callers. PR #89 remains a Draft; no merge
 or deployment occurred.
 
 See [ADR 0325](decisions/0325-training-provider-observation-owner.md).
+
+## 2026-12-04 — A475: give training status and cancellation reconciliation one owner
+
+Moved status/cancel provider polling, cleanup projection, durable persistence,
+and response reconciliation from `training_tools.js` into
+`training_tool_reconciliation.js`. The MCP tool module now dispatches these
+operations to that lifecycle owner while retaining its existing prepare,
+preview, submit, registration, and source routes. The extraction preserves the
+existing public envelopes, provider lifecycle semantics, cleanup gates, and
+compare-and-swap persistence. Worker architecture CI now guards the direct
+owner dependency and rejects lifecycle policy in the tool router. Source commit `13c0b873288c95fd4c1e237852239d4854e3c992`; the map records 111
+Worker modules / 419 static edges. The first full local run caught one Python
+architecture assertion that still looked for the cleanup projection in
+`training_tools.js`; it now points to the new owner. Sites `npm test` passes
+all 341 tests and `npm run build` packages all 111 modules. The full root suite
+passes, as do focused ownership, map-count, and ADR-link checks. All six exact-head
+GitHub checks passed on `02adab4dd3781f24ab382ad401c6ec8e154b8675`; PR #90 is
+open as a Draft stacked on PR #89. No provider, credential, deployment, budget,
+admission, migration, or experiment was used. No provider,
+credential, deployment, budget, admission, migration, or experiment was used.
+
+See [ADR 0326](decisions/0326-training-tool-reconciliation-owner.md).
+
+Independent read-only security review of the exact PR #90 range found no new
+security issues. The review covered the reconciliation owner, router handoff,
+architecture guard, cleanup/state projection tests, owner/fingerprint binding,
+provider polling, cancellation, and result exposure. The Codex Security scan
+launcher could not resolve the worktree HEAD, so the exact Git range was
+reviewed directly by an independent reviewer instead. No changes were needed.

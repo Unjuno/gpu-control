@@ -15,7 +15,7 @@ test("owner-training terminal projection has one implementation and shared consu
       .test(readFileSync(join(workerRoot, name), "utf8")));
   assert.deepEqual(implementations, [canonicalModule]);
 
-  const liveStatus = readFileSync(join(workerRoot, "training_tools.js"), "utf8");
+  const liveStatus = readFileSync(join(workerRoot, "training_tool_reconciliation.js"), "utf8");
   assert.match(liveStatus, new RegExp(`import \\{ ${projectionName} \\} from "\\./${canonicalModule}";`));
   assert.match(liveStatus, new RegExp(`${projectionName}\\(providerState, reportedCleanup`));
 

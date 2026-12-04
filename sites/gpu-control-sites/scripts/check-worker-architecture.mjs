@@ -63,17 +63,27 @@ for (const file of providerCleanupProjectionConsumers) {
 assert.ok(workerFiles.includes(runOutputPolicy), "Run-output policy must be a reachable Worker runtime module");
 const trainingPlanState = join(workerRoot, "training_plan_state.js");
 const trainingProviderObservations = join(workerRoot, "training_provider_observations.js");
+const trainingToolReconciliation = join(workerRoot, "training_tool_reconciliation.js");
 const trainingPlanStateSource = readFileSync(trainingPlanState, "utf8");
 const trainingObservationSource = readFileSync(trainingProviderObservations, "utf8");
 const trainingToolSource = readFileSync(join(workerRoot, "training_tools.js"), "utf8");
+const trainingReconciliationSource = readFileSync(trainingToolReconciliation, "utf8");
 assert.doesNotMatch(trainingPlanStateSource, /persistTraining(?:TerminalResult|Observation)/,
   "Training state projection must not own provider observation persistence");
 assert.match(trainingObservationSource,
   /export async function persistTrainingTerminalResult[\s\S]*export async function persistTrainingObservation/,
   "Provider observation validation and persistence must have one module owner");
-assert.match(trainingToolSource,
+assert.match(trainingReconciliationSource,
   /import\s*\{[^}]*persistTrainingObservation[^}]*persistTrainingTerminalResult[^}]*\}\s*from\s*["']\.\/training_provider_observations\.js["']/,
-  "Training lifecycle tools must consume the provider observation owner directly");
+  "Training status reconciliation must consume the provider observation owner directly");
+assert.match(trainingToolSource,
+  /import\s*\{\s*handleTrainingReconciliation\s*\}\s*from\s*["']\.\/training_tool_reconciliation\.js["']/,
+  "Training tool routing must delegate status and cancellation to their lifecycle owner");
+assert.doesNotMatch(trainingToolSource,
+  /TRAINING_(?:CLEANUP_ORDER|OBSERVATION_STATES|RECONCILIATION_ORDER)|projectTerminalTrainingObservation|persistTraining(?:TerminalResult|Observation)/,
+  "Training tool routing must not contain provider status-reconciliation policy");
+assert.ok(!graph.get(trainingToolReconciliation).includes(join(workerRoot, "training_tools.js")),
+  "Training status reconciliation must not depend on the tool router");
 assert.ok(!graph.get(trainingPlanState).includes(trainingProviderObservations),
   "Training read projection must not depend on the provider observation writer");
 assert.ok(!graph.get(trainingProviderObservations).includes(trainingPlanState),

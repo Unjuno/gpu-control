@@ -34,14 +34,14 @@ def test_legacy_training_cleanup_field_is_confined_to_read_boundaries() -> None:
         "worker/delegated_experiment_operations.js",
         "worker/training_provider_observations.js",
         "worker/training_run_projection.js",
-        "worker/training_tools.js",
+        "worker/training_tool_reconciliation.js",
     }
     assert provider_resource_cleanup_calls == [".cleanup(handle)"]
 
 
 def test_new_training_result_persistence_uses_one_cleanup_field() -> None:
     writer = (WORKER_ROOT / "training_provider_observations.js").read_text(encoding="utf-8")
-    tools = (WORKER_ROOT / "training_tools.js").read_text(encoding="utf-8")
+    tools = (WORKER_ROOT / "training_tool_reconciliation.js").read_text(encoding="utf-8")
     persisted_fields = re.search(
         r"const PERSISTED_PROVIDER_RESULT_FIELDS = \[(.*?)\];", writer, re.DOTALL
     )
