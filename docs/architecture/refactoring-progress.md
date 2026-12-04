@@ -12883,13 +12883,18 @@ The PR #84 code review found that repository-token creation matched the saved
 `account_login`, while repository listing uses live GitHub names. A GitHub
 account rename therefore made an advertised repository fail with
 `GITHUB_REPOSITORY_NOT_SELECTED`. Token creation now resolves each already
-owner-bound installation by its stable installation ID, checks the live owner
-and repository-selection scope, then retains the exact user-access check and
-single-repository token bound to the immutable repository ID. A regression
-test renames the installation owner and verifies that exact source access still
-works without enumerating the full account.
+owner-bound installation by its stable installation ID, checks the live owner,
+preserves the saved owner-approved repository-selection ceiling, and relies on
+the exact token endpoint to enforce current GitHub installation coverage. A
+removed or invalid unrelated installation is skipped; transient GitHub API
+failures still fail closed. Exact user access and the immutable repository ID
+remain required. Regression tests cover renamed owners, no authorization
+widening when live scope changes, and recovery through a healthy installation
+when another is removed.
 
-Validation: focused GitHub App installation/access tests pass (23 tests).
+Validation: focused GitHub App installation/access tests pass (25 tests); the
+full Sites suite passes (335 Worker tests and 19 script/architecture tests),
+and migration checks pass.
 The ordinary ChatGPT test remains blocked at the deployed service boundary:
 the production MCP reports the owner disconnected, and the PR #84 candidate is
 not deployed. No credential, provider, experiment, or production setting was
