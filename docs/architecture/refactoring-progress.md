@@ -58,6 +58,34 @@ unmerged, and the GitHub review list is empty. Repository policy requires an
 independent security review before release. No merge, production deployment,
 credential change, or provider execution occurred.
 
+## 2026-12-05 — A499: verify the GPU Control installation scope and review the authorization fix
+
+GitHub settings for the actual **GPU Control GitHub Read Access** App show it
+installed for `@Unjuno`, **All repositories** selected, Save disabled, and
+read-only code/metadata permissions. This confirms the owner's installation
+scope is already saved; the earlier interim note that this App-specific scope
+could not be verified is superseded by this direct UI observation. The
+separate ChatGPT Codex Connector installations are not the basis for this
+finding.
+
+GPU Control's owner-scoped MCP still reports `connected=false`, and repository
+listing returns `GITHUB_CONNECTION_REQUIRED`. The live production
+connection-start response still describes a selected-only flow, while the
+PR #74 source supports the existing-installation update callback and
+all-repository scope. Do not restart installation or narrow the existing
+grant: the verified blocker is owner OAuth linkage through the stale deployed
+connection flow, not the All-repositories setting. No permission, installation,
+credential, Site setting, provider resource, or execution state was changed.
+
+The independent follow-up review of PR #74 head
+`3d823e655c8e083a54cd3926890536589e00164b` confirmed that private GitHub token
+issuance and source re-reading occur only after exact owner authorization, and
+found no new bypass in the changed path. The remaining `chatgpt_sites` trust
+depends on `oai-authenticated-user-id` provenance, which remains UNKNOWN under
+A324. The reviewer also identified an OAuth usability gap: prepare/status do
+not surface the Site authorization URL until the first submit safely blocks;
+this is tracked as A500. The review was read-only and ran no tests.
+
 # 2026-12-03 — A449: refresh live GitHub source-access and execution readiness
 
 Re-read the connected GPU Control MCP's GitHub connection status,
