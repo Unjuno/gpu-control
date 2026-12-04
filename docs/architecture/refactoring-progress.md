@@ -1,3 +1,17 @@
+## 2026-12-05 — A504: verify the refreshed source snapshot on exact-head CI
+
+After pushing A472, GitHub reports PR #74 at
+`433400949d945c90387eb4046e9b40d0cb535568`, still open and unmerged. All ten
+required exact-head checks completed successfully. The `publish-image` check
+was skipped by its PR condition; this is not an image publication. The PR
+review list remains empty and GitHub reports merge state `blocked`. Refreshed
+the status timestamp; no merge, deployment, provider execution, or security
+setting change occurred.
+
+Validation: GitHub check-runs and PR review endpoints read directly at
+2026-12-05 07:33 JST; local focused suites and `git diff --check` had already
+passed for A472.
+
 ## 2026-12-05 — A503: refresh live GitHub linkage and Gateway CI inventory evidence
 
 At 07:26 JST, the current owner-scoped GPU Control MCP still reports the

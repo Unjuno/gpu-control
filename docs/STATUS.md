@@ -1,6 +1,6 @@
 # Project status
 
-**Checked:** 2026-12-05 07:26 JST (owner-scoped GPU Control GitHub connection and repository-list reads, and PR metadata refreshed; exact-head workflow/review state last checked at 07:12 JST; Sites version/environment inventory last checked at 06:15 JST). This page is a compact
+**Checked:** 2026-12-05 07:33 JST (owner-scoped GPU Control GitHub connection/repository-list reads and PR #74 exact-head checks/reviews refreshed; Sites version/environment inventory last checked at 06:15 JST). This page is a compact
 source/release snapshot. GitHub is authoritative for mutable PR, review, and
 check state; hosted platform pages are authoritative for deployed state.
 Detailed historical notes are preserved in
