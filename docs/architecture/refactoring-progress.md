@@ -14096,3 +14096,18 @@ number as a test constant.
 
 Validation: `tests/test_project_status_contract.py` passes (5 tests);
 `git diff --check` passes.
+
+## 2026-12-05 — A516: keep Modal setting documentation aligned with its owner map
+
+Compared the executable `SETTING_OWNERS` registry in
+`sites/gpu-control-sites/modal/test_configuration_ownership.py` with the
+architecture inventory. Three declared Kaggle subprocess environment names
+(`http_proxy`, `https_proxy`, and `no_proxy`) were described only as “lowercase
+proxy equivalents,” so readers could not find them by name. Listed them
+explicitly and added a test requiring every Modal runtime environment name in
+the owner registry to appear in the architecture inventory. The test fails
+with the omitted names if the docs drift again. No runtime behavior or secret
+value changed.
+
+Validation: focused Modal configuration-ownership tests pass (7 tests);
+`git diff --check` passes.

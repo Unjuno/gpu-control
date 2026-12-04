@@ -1,5 +1,6 @@
 """Guard ownership of statically named Modal runtime environment reads."""
 import ast
+import re
 from pathlib import Path
 
 from custom_training_plan import owner_training_adapter_environment
@@ -11,6 +12,7 @@ from test_configuration_support import (
 
 
 MODAL_ROOT = Path(__file__).parent
+REPOSITORY_ROOT = MODAL_ROOT.parents[2]
 PROCESS_ENVIRONMENT_HANDOFF_OWNERS = {
     "map_training_adapter_environment": {"provider_adapter.py"},
     "owner_training_adapter_environment": {"provider_adapter.py"},
@@ -80,6 +82,17 @@ SETTING_OWNERS = {
     "https_proxy": "provider_runtime/kaggle_backend.py",
     "no_proxy": "provider_runtime/kaggle_backend.py",
 }
+
+
+def test_all_modal_environment_names_are_listed_in_architecture_inventory():
+    inventory = (REPOSITORY_ROOT / "docs" / "architecture" / "configuration-ownership.md").read_text(
+        encoding="utf-8"
+    )
+    documented = set(re.findall(r"`([A-Za-z][A-Za-z0-9_]*)`", inventory))
+    assert set(SETTING_OWNERS) <= documented, (
+        "Modal runtime environment names missing from the architecture inventory: "
+        + ", ".join(sorted(set(SETTING_OWNERS) - documented))
+    )
 
 
 def test_all_statically_named_environment_reads_have_declared_owners():

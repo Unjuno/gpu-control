@@ -13,6 +13,8 @@ record. New active work must use a unique task number in the backlog.
 
 ## Recent task briefs
 
+- **A516 — Make the Modal runtime setting inventory complete (complete, config/docs contract):** compare the executable Modal setting-owner registry with the documented runtime configuration; list the three lowercase Kaggle proxy variables explicitly and add a contract preventing any declared Modal environment name from disappearing from the architecture inventory. See the 2026-12-05 progress entry.
+
 - **A515 — Keep the README candidate pointer bound to Project Status (complete, docs contract):** derive the main-based consolidated PR link from the canonical Project Status section and assert that README names that exact link, preventing a stale feature-PR pointer from returning. See the 2026-12-05 progress entry.
 
 - **A514 — Remove dangling Git worktree registrations (complete, local repository hygiene):** inspect all worktree registrations and per-worktree status, dry-run Git pruning, then remove only the eight entries Git marked prunable because their gitdir files point to missing locations. Preserve all existing branch refs, live worktrees, and the dirty primary worktree. See the 2026-12-05 progress entry.
