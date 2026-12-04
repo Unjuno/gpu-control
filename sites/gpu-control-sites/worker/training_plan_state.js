@@ -7,7 +7,8 @@ import { ownerTrainingAdmissionEnabled } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { projectTrainingRun } from "./training_run_projection.js";
 
-export async function trainingPlanState(env, owner, runId, cancel = false, isConfigured = () => true) {
+export async function trainingPlanState(env, owner, runId, cancel = false, isConfigured = () => true,
+  authMethod = null) {
   const db = env.DB;
   const mapConfig = mapTrainingConfiguration(env);
   const now = Math.floor(Date.now() / 1000);
@@ -30,7 +31,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     authorization?.consumed_at === null;
   let plan = {};
   try { plan = JSON.parse(row.plan_json); } catch {}
-  const sitesNativeAuthorization = supportsSitesNativeTrainingSubmit(plan);
+  const sitesNativeAuthorization = authMethod === "chatgpt_sites" && supportsSitesNativeTrainingSubmit(plan);
   const ownerSelected = plan.execution_kind === "owner_selected_python";
   const admission = ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
   const providerConfigured = isConfigured(env);

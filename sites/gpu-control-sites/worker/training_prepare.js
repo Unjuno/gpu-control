@@ -8,7 +8,8 @@ import { previewTrainingPlan } from "./training_preview.js";
 import { sha256Hex } from "./sha256.js";
 
 /** Persist the exact preview plan under the owner's idempotency key. */
-export async function prepareTrainingPlan(env, owner, args, getSourceToken = async () => null, isConfigured = () => true) {
+export async function prepareTrainingPlan(env, owner, args, getSourceToken = async () => null,
+  isConfigured = () => true, authMethod = null) {
   const mapConfig = mapTrainingConfiguration(env);
   const { idempotency_key: key, ...inputs } = args;
   const preview = await previewTrainingPlan(env, owner, inputs, getSourceToken);
@@ -34,7 +35,7 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   const authorized = state === "prepared" && authorization?.authorized_at !== null &&
     authorization?.authorized_at !== undefined && authorization?.expires_at > now &&
     authorization?.consumed_at === null;
-  const sitesNativeAuthorization = supportsSitesNativeTrainingSubmit(plan);
+  const sitesNativeAuthorization = authMethod === "chatgpt_sites" && supportsSitesNativeTrainingSubmit(plan);
   const ownerSelected = plan.execution_kind === "owner_selected_python";
   const ownerConfig = ownerTrainingExecutionConfig(env);
   const admission = ownerSelected

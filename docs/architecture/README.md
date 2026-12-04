@@ -15,6 +15,9 @@ conversations a reliable front end for external compute.
 - [ADR 0338](decisions/0338-scope-training-native-confirmation-to-sites.md):
   scope training submit's native confirmation to ChatGPT Sites and require
   generic MCP OAuth clients to use the exact-plan Site confirmation flow.
+- [ADR 0339](decisions/0339-surface-plan-authorization-by-mcp-transport.md):
+  show generic MCP OAuth clients the exact-plan confirmation URL during
+  prepare/status and withhold submit until that authorization is recorded.
 - [ADR 0333](decisions/0333-shared-jsonrpc-identifier-contract.md): share
   accepted JSON-RPC request IDs and numeric bounds across Sites and Gateway.
 - [ADR 0332](decisions/0332-reject-duplicate-sites-json-keys.md): reject

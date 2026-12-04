@@ -84,6 +84,9 @@ test("advertises the bounded registered inference contract", async () => {
   assert.deepEqual(trainingPrepare.inputSchema.required, []);
   assert.match(trainingPreview.description, /passing only registration_id/);
   assert.match(trainingPrepare.description, /generates an idempotency key/);
+  assert.match(trainingPrepare.description, /Generic MCP OAuth clients receive an exact-plan authorization_url/);
+  assert.match(trainingPrepare.description, /cannot submit until the owner confirms it on the GPU Control Site/);
+  assert.match(trainingSubmit.description, /training_prepare\/training_status return the exact-plan authorization_url/);
   assert.match(trainingSubmit.description, /share the Sites-side \$30\.00 monthly and \$1\.00 per-run reservation ceiling/);
   assert.doesNotMatch(trainingSubmit.description, /separate per-run and monthly control-plane limits/);
   const artifact = tools.find((tool) => tool.name === "experiment_artifact");
@@ -137,8 +140,9 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
   assert.match(trainingSubmit.description, /ChatGPT Sites transport/);
   assert.match(trainingSubmit.description, /host's destructive write confirmation/);
   assert.match(trainingSubmit.description, /Generic MCP OAuth clients do not inherit that host confirmation/);
-  assert.match(trainingSubmit.description, /authorization_url and does not dispatch until the owner confirms it on the GPU Control Site/);
-  assert.match(trainingSubmit.description, /No second conversational confirmation is required/);
+  assert.match(trainingSubmit.description,
+    /training_prepare\/training_status return the exact-plan authorization_url and withhold training_submit until the owner confirms it on the GPU Control Site/);
+  assert.match(trainingSubmit.description, /no second conversational confirmation is required/i);
   assert.match(trainingSubmit.description, /MAP-44M and owner-selected GitHub plans/);
   assert.deepEqual(trainingArtifact.inputSchema.required, ["run_id", "artifact_id", "offset", "max_bytes"]);
   assert.equal(trainingArtifact.annotations.readOnlyHint, true);

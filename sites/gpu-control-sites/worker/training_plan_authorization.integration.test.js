@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 import worker from "./index.js";
 import { submitTrainingPlan } from "./training_submit.js";
+import { handleTrainingTool } from "./training_tools.js";
 import { persistTrainingTerminalResult } from "./training_provider_observations.js";
 import { claimTrainingDispatch } from "./training_dispatch_claim.js";
 import { confirmTrainingChallenge, issueTrainingChallenge } from "./training_authorization.js";
@@ -288,6 +289,30 @@ test("MAP training plans preserve owner, budget, authorization, and cleanup inva
       "the exact-plan submit action is available; its authorization source is enforced during submission");
     assert.equal(readyStatus.machine_state.authorization_state, "required");
     assert.equal(readyStatus.machine_state.authorization_url, undefined);
+    const oauthStatus = await handleTrainingTool("training_status", { run_id: submission.run_id }, {
+      env, owner: "test-owner", delegate: transport, isConfigured: () => true,
+      getSourceToken: async () => null, authMethod: "mcp_oauth",
+    });
+    assert.equal(oauthStatus.machine_state.authorization_url,
+      `${siteOrigin}/authorize-training?run_id=${submission.run_id}&plan_fingerprint=${submission.plan_fingerprint}`);
+    assert.equal(oauthStatus.next_allowed_actions.includes("training_submit"), false,
+      "generic OAuth status must not advertise submit before Site authorization");
+    const oauthPrepared = await handleTrainingTool("training_prepare", {
+      ...prepare, idempotency_key: "training-prepare-generic-oauth",
+    }, { env, owner: "test-owner", delegate: transport, isConfigured: () => true,
+      getSourceToken: async () => null, authMethod: "mcp_oauth" });
+    assert.equal(oauthPrepared.machine_state.authorization_url,
+      `${siteOrigin}/authorize-training?run_id=${oauthPrepared.machine_state.run_id}&plan_fingerprint=${oauthPrepared.machine_state.plan_fingerprint}`);
+    assert.equal(oauthPrepared.next_allowed_actions.includes("training_submit"), false,
+      "generic OAuth prepare must not advertise submit before Site authorization");
+    await authorizePlan(oauthPrepared.machine_state);
+    const authorizedOauthStatus = await handleTrainingTool("training_status",
+      { run_id: oauthPrepared.machine_state.run_id }, { env, owner: "test-owner",
+        delegate: transport, isConfigured: () => true, getSourceToken: async () => null,
+        authMethod: "mcp_oauth" });
+    assert.ok(authorizedOauthStatus.next_allowed_actions.includes("training_submit"));
+    assert.equal(authorizedOauthStatus.machine_state.authorization_state, "authorized");
+    assert.equal(authorizedOauthStatus.machine_state.authorization_url, undefined);
     env.MAP_TRAINING_ACCOUNT_EVIDENCE_JSON = JSON.stringify(modalAccountEvidence({
       gpu: "L4", usageLimitUsd: "1.00", hourlyPriceUsd: "0.400000",
       creditsUsedUsd: "0.80", verifiedAt: quoteNow, expiresAt: quoteNow + 1800,

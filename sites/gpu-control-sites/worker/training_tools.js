@@ -54,11 +54,12 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       next_allowed_actions: remote.artifact_chunk.eof ? [] : ["training_artifact"], blocking_reason: null };
   }
   if (name === "training_status" || name === "training_cancel") {
-    return handleTrainingReconciliation(name, args, { env, owner, delegate, isConfigured });
+    return handleTrainingReconciliation(name, args, { env, owner, delegate, isConfigured, authMethod });
   }
   if (name === "training_submit") return submitTrainingPlan(env, owner, args, delegate,
     isConfigured, getSourceToken, authMethod);
-  if (name === "training_prepare") return prepareTrainingPlan(env, owner, args, getSourceToken, isConfigured);
+  if (name === "training_prepare") return prepareTrainingPlan(env, owner, args, getSourceToken,
+    isConfigured, authMethod);
   if (name === "training_preview") return previewTrainingPlan(env, owner, args, getSourceToken);
   if (name === "training_list") return listTrainingSources(env.DB, owner, env);
   if (name === "training_inspect") return inspectTrainingSource(env, owner, args.registration_id,

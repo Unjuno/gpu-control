@@ -86,6 +86,37 @@ A324. The reviewer also identified an OAuth usability gap: prepare/status do
 not surface the Site authorization URL until the first submit safely blocks;
 this is tracked as A500. The review was read-only and ran no tests.
 
+# 2026-12-05 — A500: surface OAuth plan authorization before submit
+
+Following the independent review's UX finding, `auth_method` now flows through
+the training prepare/status projection. Only the ChatGPT Sites transport can
+advertise the native submit-confirmation path; generic OAuth gets the bound
+Site `authorization_url` during prepare/status and does not see
+`training_submit` until that same owner's exact-plan authorization is stored.
+After confirmation, refreshing the same run exposes submit. No D1 field,
+second approval step, or new lifecycle tool was added. ADR 0339 records the
+decision.
+
+Focused authorization, MCP contract, and plan-state tests pass (10/10).
+Full Sites CI, root architecture contract tests, and independent review of this
+follow-up are still pending. The implementation is local to the PR worktree;
+no provider call, credential, setting, deployment, or repository access scope
+was changed.
+
+## 2026-12-05 — A500 follow-up: validate and independently review the transport-aware authorization UX
+
+The focused authorization/MCP-contract/plan-state tests passed 10/10, the full
+Sites Worker suite passed 350/350, and the root architecture documentation
+contracts passed 6/6. An independent read-only review found no new
+authorization bypass or disclosure: `auth_method` reaches the plan projections,
+generic OAuth cannot advertise submit before Site confirmation, and submit
+still independently enforces exact owner/plan authorization. The ChatGPT Sites
+native confirmation path is preserved.
+
+A324 remains open: the hosting boundary's protection of
+`oai-authenticated-user-id` is still unverified. No provider, credential,
+installation, budget, admission, or production state was changed.
+
 # 2026-12-03 — A449: refresh live GitHub source-access and execution readiness
 
 Re-read the connected GPU Control MCP's GitHub connection status,

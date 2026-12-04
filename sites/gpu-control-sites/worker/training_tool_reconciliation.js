@@ -11,11 +11,12 @@ const trainingResponseStates = new Set([
   ...TRAINING_RECONCILIATION_STATES.filter((state) => state !== "dispatching"), "uncertain",
 ]);
 
-export async function handleTrainingReconciliation(name, args, { env, owner, delegate, isConfigured }) {
+export async function handleTrainingReconciliation(name, args,
+  { env, owner, delegate, isConfigured, authMethod = null }) {
   if (name !== "training_status" && name !== "training_cancel") {
     throw new Error("TRAINING_TOOL_NOT_SUPPORTED");
   }
-  const local = await trainingPlanState(env, owner, args.run_id, name === "training_cancel", isConfigured);
+  const local = await trainingPlanState(env, owner, args.run_id, name === "training_cancel", isConfigured, authMethod);
   if (!pollableTrainingStates.has(local.machine_state.state)) return local;
   const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
     local.machine_state.plan_fingerprint);
@@ -72,7 +73,7 @@ export async function handleTrainingReconciliation(name, args, { env, owner, del
         local.machine_state.plan_fingerprint, { ...remote, state }, Math.floor(Date.now() / 1000))
       : true;
   if (!persisted && (cleanupConfirmed || cleanupUnconfirmed || TRAINING_OBSERVATION_STATES.includes(state))) {
-    const latest = await trainingPlanState(env, owner, args.run_id, false, isConfigured);
+    const latest = await trainingPlanState(env, owner, args.run_id, false, isConfigured, authMethod);
     const latestState = latest.machine_state.state;
     const latestCleanup = latest.machine_state.cleanup_state || "unknown";
     const remoteCleanup = remote?.cleanup_state || remote?.cleanup || "unknown";
@@ -92,7 +93,7 @@ export async function handleTrainingReconciliation(name, args, { env, owner, del
     throw new Error("TRAINING_RESULT_PERSIST_FAILED");
   }
   const confirmedSnapshot = cleanupConfirmed
-    ? await trainingPlanState(env, owner, args.run_id, false, isConfigured) : null;
+    ? await trainingPlanState(env, owner, args.run_id, false, isConfigured, authMethod) : null;
   if (cleanupConfirmed && (confirmedSnapshot.machine_state.plan_fingerprint !== local.machine_state.plan_fingerprint ||
       confirmedSnapshot.machine_state.cleanup_state !== "confirmed")) {
     throw new Error("TRAINING_RESULT_PERSIST_FAILED");
