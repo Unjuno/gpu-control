@@ -18,6 +18,9 @@ def create_probe_directory(root):
     probe.chmod(0o3770)
     return probe
 from gpu_gateway.backends import ArtifactPayload, Observation
+from gpu_gateway import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
+from gpu_gateway._provider_runtime.contracts import Observation as ProviderRuntimeObservation
+from gpu_gateway.backend_contracts import normalize_observation
 from gpu_gateway.experiment_api import invoke
 from gpu_gateway.service import GatewayError, Prepare, Principal
 from gpu_gateway.store import runs
@@ -150,6 +153,19 @@ def test_artifact_store_writes_private_content_addressed_blob_and_verifies_chunk
     with pytest.raises(ValueError, match="different content"):
         store.put("owner", "a" * 32, "model-summary.bin", b"replacement",
                   media_type="application/octet-stream", expires_at=9999999999)
+
+
+def test_gateway_normalizes_sites_provider_observation_before_artifact_persistence():
+    provider_observation = ProviderRuntimeObservation("succeeded", {"simulation": False})
+
+    gateway_observation = normalize_observation(provider_observation)
+
+    assert isinstance(gateway_observation, Observation)
+    assert gateway_observation.artifacts == ()
+    lifecycle = WorkerArtifactLifecycle(None, None, lambda: 0)
+    assert lifecycle.persist_result_artifacts(
+        {"owner": "owner", "id": "1" * 32}, gateway_observation,
+    ) == {"simulation": False, "artifacts": []}
 
 
 def test_artifact_tool_is_owner_scoped_and_returns_bounded_chunks(system, tmp_path):

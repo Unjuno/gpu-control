@@ -11624,3 +11624,16 @@ and `src` directories. The earlier system-Python command fails as expected;
 the installed-runtime CLI invocation succeeds. No Gateway host, backup,
 database, provider, credential, permission, migration, or production state was
 changed. Exact-head CI and review remain pending.
+
+# 2026-12-04 — A389: reconcile training lifecycle with provider claim normalization
+
+Reconciled the training cleanup/reconciliation branch with the current
+Colab-retirement/provider-contract stack. The Colab lifecycle implementation
+and integration test remain deleted; historical read compatibility is retained.
+Kept the training branch's compare-and-swap persistence and monotonic provider
+observation merge, while adding the public `claimed` to `queued` normalization
+from the provider-contract stack. The raw adapter response remains unmodified.
+
+Validation and exact-head review/CI are pending. No provider job, credential,
+permission, budget, admission, migration, deployment, or production state was
+changed. This is a source-branch reconciliation, not a main merge or release.

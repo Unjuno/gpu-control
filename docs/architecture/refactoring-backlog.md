@@ -27,6 +27,13 @@ acceptance.
 4. Migrate callers, retain only required compatibility, then delete old code.
 5. Keep every batch small, independently reviewable, reversible and green.
 
+## Active reconciliation
+
+- **A389:** Keep the training lifecycle compare-and-swap/monotonic observation
+  logic while syncing provider state normalization; preserve Colab retirement
+  and historical reads. Verify exact-head CI and independent reviews before
+  considering the branch integrated.
+
 ## Agent/client ergonomics
 
 - Make a fresh compatible ChatGPT/Work or external MCP client able to discover
