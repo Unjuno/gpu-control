@@ -92,15 +92,20 @@ def error(identifier, code: int, message: str) -> dict:
     return {"jsonrpc": "2.0", "id": identifier, "error": {"code": code, "message": message}}
 
 
+def normalize_jsonrpc_identifier(value):
+    """Return a valid JSON-RPC request ID, or None for an invalid value."""
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        return None
+    return value
+
+
 def validate_headers(payload, headers):
     """Modern request metadata must agree with routing headers before dispatch."""
     params = payload.get("params", {}) if isinstance(payload, dict) else {}
     meta = params.get("_meta", {}) if isinstance(params, dict) else {}
     body_version = meta.get(META_PREFIX + "protocolVersion") if isinstance(meta, dict) else None
     version = headers.get("mcp-protocol-version", LEGACY_VERSIONS[0])
-    identifier = payload.get("id") if isinstance(payload, dict) else None
-    if isinstance(identifier, bool) or not isinstance(identifier, (str, int)):
-        identifier = None
+    identifier = normalize_jsonrpc_identifier(payload.get("id") if isinstance(payload, dict) else None)
     if version not in VERSIONS:
         response = error(identifier, -32022, "Unsupported protocol version")
         response["error"]["data"] = {"supported": list(VERSIONS), "requested": version}
@@ -133,8 +138,8 @@ def dispatch(service: ExperimentService, principal: Principal, payload: dict, ve
             # MCP request cancellation is NOT permission to cancel a durable GPU job.
             return None, 202
         return error(None, -32600, "Unsupported notification"), 400
-    identifier = payload["id"]
-    if isinstance(identifier, bool) or not isinstance(identifier, (str, int)):
+    identifier = normalize_jsonrpc_identifier(payload["id"])
+    if identifier is None:
         return error(None, -32600, "Invalid request id"), 400
     params = payload.get("params", {})
     if not isinstance(params, dict):

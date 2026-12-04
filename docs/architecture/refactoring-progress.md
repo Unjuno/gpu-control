@@ -13406,3 +13406,21 @@ module graph check pass. Independent review found and prompted removal of one
 remaining lifecycle parser copy; follow-up review found no issue. No provider,
 credential, budget, admission, deployment, or experiment action occurred.
 Exact-head GitHub checks are pending. See ADR 0330.
+
+## 2026-12-04 — A482: give JSON-RPC request IDs one Gateway owner
+
+The Gateway protocol dispatcher, protocol-header validator, and HTTP OAuth
+challenge path each repeated the JSON-RPC identifier rule: accept strings and
+integers while rejecting booleans, floats, nulls, arrays, and objects. Added
+`gpu_gateway.protocol.normalize_jsonrpc_identifier()` as the single owner and
+routed all three consumers through it. Existing protocol error codes and
+invalid-ID behavior remain unchanged. Unit cases cover the valid and invalid
+shapes, with an architecture regression preventing transport-local copies.
+
+The full Gateway Python suite and full root Python suite pass; `git diff
+--check`, core/Gateway `compileall`, and the Worker module graph check pass.
+Independent review found one post-dispatch OAuth error path that still used
+the raw ID; it now uses the shared normalizer, and the architecture guard
+covers both OAuth error sites. Follow-up review found no issue. Exact-head
+GitHub checks are pending. No provider, credential, budget, admission,
+deployment, or experiment action occurred. See ADR 0331.

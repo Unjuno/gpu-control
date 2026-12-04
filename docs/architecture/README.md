@@ -6,6 +6,8 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0331](decisions/0331-one-jsonrpc-identifier-validator.md): normalize
+  JSON-RPC IDs through one protocol owner for dispatch and HTTP auth errors.
 - [ADR 0330](decisions/0330-one-exact-schema-version-validator.md): validate
   Python schema versions through one exact-integer contract.
 - [ADR 0329](decisions/0329-shared-bounded-yaml-policy-parser.md): load GPU,

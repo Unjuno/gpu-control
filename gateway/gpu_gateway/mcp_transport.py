@@ -9,7 +9,13 @@ from .auth import Auth
 from .config import Settings
 from .errors import GatewayError
 from .http_inputs import RequestBodyReader
-from .protocol import dispatch, error, required_chatgpt_scope, validate_headers
+from .protocol import (
+    dispatch,
+    error,
+    normalize_jsonrpc_identifier,
+    required_chatgpt_scope,
+    validate_headers,
+)
 
 
 def _oauth_tool_auth_error(identifier, public_url: str, scope: str, *, insufficient_scope: bool):
@@ -63,9 +69,7 @@ async def handle_mcp_request(
     required_scope = required_chatgpt_scope(tool_name) if isinstance(tool_name, str) else None
     if (auth_error is not None and isinstance(payload, dict) and
             payload.get("method") == "tools/call" and required_scope):
-        identifier = payload.get("id")
-        if isinstance(identifier, bool) or not isinstance(identifier, (str, int)):
-            identifier = None
+        identifier = normalize_jsonrpc_identifier(payload.get("id"))
         result = _oauth_tool_auth_error(
             identifier, settings.public_url, required_scope,
             insufficient_scope=auth_error.status == 403)
@@ -82,7 +86,7 @@ async def handle_mcp_request(
         if (exc.status not in {401, 403} or not
                 (isinstance(payload, dict) and payload.get("method") == "tools/call" and required_scope)):
             raise
-        identifier = payload.get("id")
+        identifier = normalize_jsonrpc_identifier(payload.get("id"))
         value, status = (_oauth_tool_auth_error(
             identifier, settings.public_url, required_scope,
             insufficient_scope=exc.status == 403), 200)
