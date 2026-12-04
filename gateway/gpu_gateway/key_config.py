@@ -44,6 +44,7 @@ def load_ed25519_public_key_map(
             f"{label} configuration",
             max_bytes=MAX_PUBLIC_KEY_MAP_JSON_BYTES,
             invalid_json_message=f"{label} configuration is invalid JSON",
+            invalid_utf8_message=f"{label} configuration is invalid JSON",
         )
     except JsonObjectError as exc:
         if exc.reason == "too_large":

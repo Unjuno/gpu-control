@@ -29,5 +29,6 @@ Serialized keys and public error behavior are unchanged.
 ## Validation
 
 Focused execution-plan, persistence, pricing, and provider architecture tests,
-the full root Python suite, and `git diff --check` pass. No provider execution,
-credential, budget, or deployment state changed.
+the full root Python suite, and `git diff --check` pass. An independent
+read-only security review found no actionable issue in the field-group change.
+No provider execution, credential, budget, or deployment state changed.

@@ -13507,6 +13507,12 @@ suite passes. The Gateway import graph is 77 modules/229 edges and remains
 acyclic; `git diff --check` passes. No credential, trust setting, provider,
 admission policy, deployment, or experiment state changed.
 
+Independent review then found that a Python string containing an unpaired
+surrogate could escape the shared parser as `UnicodeEncodeError`. The key-map
+boundary now maps that invalid encoding to its established `ValueError`, with a
+regression case; the focused Gateway key-config, API-contract, provider-runtime,
+and full root suites pass after the fix.
+
 ## 2026-12-04 — A487: give approved-plan typed fields one declaration
 
 `ApprovedExecutionPlan.validate_shape` and `from_dict` each carried their own
@@ -13518,4 +13524,24 @@ remains on its dedicated exact-version validator.
 
 Validation: focused execution-plan, persistence, pricing, and provider
 architecture tests pass; the full root Python suite passes; `git diff --check`
-passes. No provider execution, credential, budget, or deployment state changed.
+passes. Independent read-only security review found no actionable issue in the
+field-group change. No provider execution, credential, budget, or deployment
+state changed.
+
+## 2026-12-04 — A488: reconcile live capabilities with the four-provider source
+
+Read the connected ChatGPT GPU Control capability response at 12:26 UTC. It
+reports owner access configured and authorized; Kaggle and Hugging Face free
+routes enabled; RunPod enabled under its Sites $1 reservation; Modal CPU
+available with a separate control-function fee; Modal GPU disabled; and paid
+execution parked. Owner-selected GitHub training is blocked by
+`GITHUB_CONNECTION_REQUIRED`, with its runtime profile/admission unavailable.
+The deployed capability response still lists Google Colab as disabled, and
+the connected tool catalog still exposes Colab connection/capability methods,
+while the current source candidate removes Colab from selection and tool
+contracts. This is recorded as a release mismatch, not execution readiness.
+
+Only read-only capabilities were requested. Modal health was deferred; no
+provider health probe, Sandbox, GPU experiment, cleanup, credential, admission,
+deployment, or account setting was changed. The capability response does not
+report whether or how much the separate control-function call was billed.

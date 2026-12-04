@@ -44,5 +44,7 @@ plane already owning duplicate-free, finite JSON decoding in
 
 Gateway key configuration and architecture ownership tests, the Gateway API
 contract suite, repository architecture/ADR checks, and root Python tests pass.
+Independent review found and corrected an unpaired-surrogate error mapping gap;
+the key-map owner now preserves its `ValueError` contract for invalid encoding.
 No credential, trust setting, provider, admission policy, deployment, or
 experiment state changed.

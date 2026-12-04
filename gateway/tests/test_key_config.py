@@ -41,6 +41,10 @@ def test_settings_key_rings_keep_purpose_specific_ids(field, property_name, key_
 def test_public_key_map_rejects_invalid_json_and_non_object_values():
     with pytest.raises(ValueError, match="provider evidence public-key configuration is invalid JSON"):
         load_ed25519_public_key_map("{", purpose="provider evidence", key_id_pattern=r".+")
+    with pytest.raises(ValueError, match="provider evidence public-key configuration is invalid JSON"):
+        load_ed25519_public_key_map(
+            '{"worker":"\ud800"}', purpose="provider evidence", key_id_pattern=r".+"
+        )
     with pytest.raises(ValueError, match="credit authorization public-key configuration must be an object"):
         load_ed25519_public_key_map("[]", purpose="credit authorization", key_id_pattern=r".+")
 
