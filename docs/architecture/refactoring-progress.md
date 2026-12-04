@@ -13236,3 +13236,23 @@ no issues in the module split or its callers. PR #89 remains a Draft; no merge
 or deployment occurred.
 
 See [ADR 0325](decisions/0325-training-provider-observation-owner.md).
+
+## 2026-12-04 — A475: give training status and cancellation reconciliation one owner
+
+Moved status/cancel provider polling, cleanup projection, durable persistence,
+and response reconciliation from `training_tools.js` into
+`training_tool_reconciliation.js`. The MCP tool module now dispatches these
+operations to that lifecycle owner while retaining its existing prepare,
+preview, submit, registration, and source routes. The extraction preserves the
+existing public envelopes, provider lifecycle semantics, cleanup gates, and
+compare-and-swap persistence. Worker architecture CI now guards the direct
+owner dependency and rejects lifecycle policy in the tool router. The map
+records 111 Worker modules / 419 static edges.
+
+The first full local run caught one Python architecture assertion that still
+looked for the cleanup projection in `training_tools.js`; it now points to the
+new owner. Sites `npm test` passes all 341 tests and `npm run build` packages
+all 111 modules. Root test rerun and exact-head CI are pending. No provider,
+credential, deployment, budget, admission, migration, or experiment was used.
+
+See [ADR 0326](decisions/0326-training-tool-reconciliation-owner.md).
