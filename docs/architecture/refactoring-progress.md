@@ -13025,3 +13025,16 @@ Validation: Python/Gateway graph measurement, Sites Worker graph measurement,
 ordinary ChatGPT read-only MCP acceptance, status-contract test, and
 `git diff --check`. No runtime code, migration, GitHub permission, Site
 setting, provider resource, or deployment changed.
+
+## 2026-12-04 — A464: guard Project Status against mutable PR revisions
+
+A463 found that a 40-character PR head had been copied into the current status
+section, causing the repository snapshot to age as soon as the PR advanced.
+The status-contract test now requires the stable product-code SHA to be the
+only full commit SHA in that section. PR head, review, and check state stay on
+GitHub as the mutable authority. This preserves the stable product source pin
+without turning Project Status into a second PR database.
+
+Validation: `PYTHONPATH=src uv run --locked pytest -q
+tests/test_project_status_contract.py` passes (4 tests), and `git diff
+--check` passes. No product code, runtime contract, or deployment changed.
