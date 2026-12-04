@@ -16,25 +16,19 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-The stable product-code source `888c1ab4` is identified in project status; the
-graph snapshot below measures the separate PR #84 candidate.
-**Runtime graph snapshot:** measured on PR #84 product source
-`fb3e62f3ee9416c41c7f0675f88014bd43e2b89b` (2026-12-04). The reusable Python
-core has 55 modules/216 explicit import edges; Gateway has 77/229; and the
-Sites Worker has 109 reachable runtime modules/415 static import edges. All
-three graphs are acyclic under their repository-owned guards. A429 removes one
-unnecessary Worker dependency edge by having training capability import shared
-GitHub configuration directly instead of depending on connection lifecycle.
-A444 adds two imports to the shared GitHub App permission owner; A447/A448/A450
-add one import from local cancellation to its budget-release policy, so the
-no-allocation cancellation and reservation release share one owner. A440
-state-contract and A441 status-document changes do not alter graph size or
-dependency direction. A458's setup `update` callback fix adds no Worker module
-or dependency edge; the current Worker graph guard passes with 109 runtime
-modules.
+The stable product-code source is identified in project status; the graph
+snapshot below measures the latest architecture candidate source, not a hosted
+release.
+**Runtime graph snapshot:** measured on PR #89 source
+`f793a9e08df999f9566be8e9591955f0d57d16e5` (2026-12-04). The reusable Python
+core has 56 modules/225 explicit import edges; Gateway has 78/229; the Sites
+Worker has 110 reachable runtime modules/417 static import edges; and the Modal
+adapter plus Sites-owned provider-runtime graph has 51/86. All four graphs are
+acyclic under their repository-owned guards. These counts describe source
+imports only; dynamic provider loading and hosted state remain separate.
 Historical graph deltas belong in
-[`refactoring-progress.md`](refactoring-progress.md); this map records only
-the current measured snapshot.
+[`refactoring-progress.md`](refactoring-progress.md); this map records one
+current measured snapshot.
 
 The Gateway separates strict experiment input contracts and response
 construction from its owner-scoped experiment API read model (ADR 0110),
@@ -442,7 +436,10 @@ These are investigation targets, not automatic deletion instructions.
    case: owner-selected source (254), plan authorization (373), experiment
    prepare (234), training tools (432), execution tools (130), owner
    connections (85), capabilities/public status (230), and registration (39).
-   These sizes are navigation evidence, not extraction thresholds.
+   The current training lifecycle owners are `training_plan_state.js` (104)
+   and `training_provider_observations.js` (165), with `training_tools.js`
+   (202) composing their public operations. These sizes are navigation
+   evidence, not extraction thresholds.
 
    **Python line counts measured at PR #84 source `fb3e62f3`,
    2026-12-04:** substantial modules include Gateway `service.py` (546),

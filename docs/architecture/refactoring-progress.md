@@ -13222,8 +13222,9 @@ consumes generated lifecycle-state constants and does not depend on the
 owner-visible projection. Worker architecture CI enforces the ownership and
 one-way dependency.
 
-Validation: Sites `npm test` passes (341/341); the Worker dependency graph is
-acyclic at 110 reachable runtime modules / 417 static edges. `npm run build`
+Source commit `f793a9e08df999f9566be8e9591955f0d57d16e5`. Validation: Sites
+`npm test` passes (341/341); the Worker dependency graph is acyclic at 110
+reachable runtime modules / 417 static edges. `npm run build`
 passes and packages all 110 modules. A first full run caught one leftover call
 to the former terminal-state helper; the writer now reads the generated
 lifecycle vocabulary directly, and the full rerun passes. Existing result
