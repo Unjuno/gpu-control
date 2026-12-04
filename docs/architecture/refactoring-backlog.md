@@ -18,6 +18,8 @@ return verified results, while reducing architectural ambiguity.
 
 - **A497 — Distinguish GitHub Connector All-repositories from GPU Control owner linkage (complete, evidence/docs):** verify both ChatGPT Codex Connector installations are `repository_selection=all`, then separately query GPU Control's owner-scoped status/list. Record that GPU Control remains disconnected and its deployed start link is selected-repository-only; keep its all-repository-capable source separate from deployment. See the 2026-12-05 progress entry.
 
+- **A498 — Publish and verify the training authorization-boundary batch (complete, source/CI):** push the independently committed Sites authorization fix to PR #74, verify its exact-head CI and provider/Gateway contracts, and confirm the RunPod image pull-request workflow builds without publishing. Keep merge and production deployment behind the required independent security review. See the 2026-12-05 progress entry.
+
 - **A487 — Give approved execution-plan typed fields one declaration (complete, source):** share the integer, Decimal, and boolean field groups between in-memory validation and JSON restoration; enforce disjoint/exhaustive agreement with the dataclass and wire keys. See ADR 0335 and the 2026-12-04 progress entry.
 
 - **A488 — Reconcile the current ChatGPT capability surface with the four-provider source (complete, evidence):** re-read `experiment_capabilities` and the connected tool catalog; record the disabled-but-listed Colab route, owner GitHub blocker, Modal GPU admission state, and separate control-function fee without running health checks or experiments. Keep source-versus-deployment status explicit. See `docs/STATUS.md` and the 2026-12-04 progress entry.

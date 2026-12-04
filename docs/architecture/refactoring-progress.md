@@ -46,6 +46,18 @@ exact owner authorization. Focused authorization tests pass 9/9, the full Sites
 suite passes 350/350, and `git diff --check` passes. Independent follow-up
 review is still pending; no release claim is made.
 
+## 2026-12-05 — A498: publish the authorization-boundary batch to PR #74
+
+Pushed commit `c62159bad10ab06337d662b68d3f3b08206670f9` to the existing PR #74
+branch after confirming the remote had not advanced. The exact-head GitHub
+workflows `CI`, `Project bridge tests`, `GPU Control provider and Gateway
+contracts`, and `Publish Runpod canary image` all completed successfully. The
+RunPod image workflow used its pull-request path (`push: false`); publishing
+to GHCR is restricted to a manual run on `main`. The PR remains open and
+unmerged, and the GitHub review list is empty. Repository policy requires an
+independent security review before release. No merge, production deployment,
+credential change, or provider execution occurred.
+
 # 2026-12-03 — A449: refresh live GitHub source-access and execution readiness
 
 Re-read the connected GPU Control MCP's GitHub connection status,
