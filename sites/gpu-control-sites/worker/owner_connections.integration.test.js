@@ -53,6 +53,44 @@ test("GitHub App connection tools are owner-scoped and fail closed until configu
   } finally { close(); }
 });
 
+test("GitHub connection status distinguishes GPU Control linkage from browser sign-in and App installation", async () => {
+  const { close, DB } = createMigratedSitesDatabase();
+  try {
+    const env = { ...environment(), DB,
+      GITHUB_APP_ID: "12345", GITHUB_APP_SLUG: "gpu-control", GITHUB_APP_PRIVATE_KEY: "test-key-material",
+      GITHUB_APP_CLIENT_ID: "Iv1.test", GITHUB_APP_CLIENT_SECRET: "x".repeat(32),
+      GITHUB_APP_OAUTH_CALLBACK_URL: "https://site.invalid/github/oauth/callback",
+      GITHUB_APP_TOKEN_ENCRYPTION_KEY: "A".repeat(43),
+    };
+    const call = async (name) => {
+      const response = await callMcpTool(worker, env, "test-owner", name, {});
+      return JSON.parse((await response.json()).result.content[0].text);
+    };
+
+    const status = await call("github_connection_status");
+    assert.equal(status.status, "ok");
+    assert.equal(status.machine_state.connected, false);
+    assert.equal(status.machine_state.configured, true);
+    assert.equal(status.machine_state.setup_configured, true);
+    assert.deepEqual(status.next_allowed_actions, ["github_connection_start"]);
+    assert.match(status.human_summary, /GPU Control内のGitHubアカウント連携がまだ保存されていません/);
+    assert.match(status.human_summary, /ブラウザーでGitHubにログイン済みか/);
+
+    const repositories = await call("github_repositories");
+    assert.equal(repositories.status, "blocked");
+    assert.equal(repositories.blocking_reason, "GITHUB_CONNECTION_REQUIRED");
+    assert.match(repositories.human_summary, /GitHub Appをインストール済みか/);
+
+    const listed = await worker.fetch(new Request("https://site.invalid/mcp", { method: "POST",
+      headers: { "content-type": "application/json", "oai-authenticated-user-id": "test-owner" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }) }), env);
+    const body = await listed.json();
+    const byName = new Map(body.result.tools.map((tool) => [tool.name, tool]));
+    assert.match(byName.get("github_connection_status").description, /does not report browser sign-in state/);
+    assert.match(byName.get("github_repositories").description, /does not mean ChatGPT or the browser is signed out/);
+  } finally { close(); }
+});
+
 test("retired Colab calls are rejected without creating connections or exposing a provider route", async () => {
   const { close, DB } = createMigratedSitesDatabase();
   try {

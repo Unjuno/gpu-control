@@ -13585,3 +13585,29 @@ Secret environment values were masked and were not inspected. This status
 refresh changed no provider configuration, credentials, admission, budget,
 run, resource, cleanup state, Site deployment, or repository state. Owner
 GitHub authentication and required independent PR review remain release gates.
+
+## 2026-12-05 — A492: distinguish GitHub browser state from GPU Control linkage
+
+The owner-scoped `github_connection_status` and `github_repositories`
+responses used `connected=false` to report that GPU Control had no persisted
+owner-bound GitHub installation and linked-user authorization. Their wording
+did not distinguish that record from ChatGPT owner authentication, a browser
+session signed into GitHub, or an App installation performed on GitHub. That
+ambiguity led the agent to describe an already authenticated browser as
+unconnected.
+
+Kept the durable connection predicate and all authorization behavior
+unchanged. Updated both human summaries and the tool descriptions to define
+what `connected` means, explicitly state what it cannot infer, and direct the
+owner to complete the one-time callback flow. Added ChatGPT setup guidance and
+an owner-scoped integration regression for configured-but-not-yet-linked
+state. Recorded the contract in ADR 0336.
+
+Validation: the owner-connection and MCP tool-contract Node tests pass (9
+tests); the Worker architecture guard confirms an acyclic 111-module graph;
+architecture-decision-link and status-contract Python tests pass (6 tests)
+with `PYTHONPATH=src`; `git diff --check` passes. The initial Python invocation
+without `PYTHONPATH=src` did not load the package and was rerun with the
+repository's documented source path. This is a source/docs correction only;
+no GitHub OAuth flow, connection record, credential, provider, budget,
+admission, deployment, or experiment state was changed.

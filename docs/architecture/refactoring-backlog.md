@@ -6,6 +6,8 @@
 owner-selected experiment on a compatible external compute provider, then
 return verified results, while reducing architectural ambiguity.
 
+- **A492 — Distinguish GitHub browser access from the saved GPU Control connection (complete, source/docs):** explain that `connected` means the owner-bound GitHub authorization callback was persisted by GPU Control, not that ChatGPT/GitHub browser sign-in or App installation failed; make the status and repository-listing responses direct the owner to finish the existing one-time connection flow, and add a regression test. See ADR 0336 and the 2026-12-05 progress entry.
+
 - **A487 — Give approved execution-plan typed fields one declaration (complete, source):** share the integer, Decimal, and boolean field groups between in-memory validation and JSON restoration; enforce disjoint/exhaustive agreement with the dataclass and wire keys. See ADR 0335 and the 2026-12-04 progress entry.
 
 - **A488 — Reconcile the current ChatGPT capability surface with the four-provider source (complete, evidence):** re-read `experiment_capabilities` and the connected tool catalog; record the disabled-but-listed Colab route, owner GitHub blocker, Modal GPU admission state, and separate control-function fee without running health checks or experiments. Keep source-versus-deployment status explicit. See `docs/STATUS.md` and the 2026-12-04 progress entry.

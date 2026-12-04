@@ -6,6 +6,9 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0336](decisions/0336-distinguish-github-browser-and-gpu-control-link.md):
+  `connected` reports the persisted owner-bound GitHub authorization callback,
+  not the user's browser sign-in or GitHub App installation state.
 - [ADR 0333](decisions/0333-shared-jsonrpc-identifier-contract.md): share
   accepted JSON-RPC request IDs and numeric bounds across Sites and Gateway.
 - [ADR 0332](decisions/0332-reject-duplicate-sites-json-keys.md): reject

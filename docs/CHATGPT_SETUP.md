@@ -475,6 +475,17 @@ repository name. This registration fixes the source commit; it does not by
 itself make the repository executable. Today, the custom-source route uses
 Modal; `training_preview` / `training_prepare` report whether its manifest,
 runtime, admission, and budget are configured.
+
+The browser's GitHub sign-in, the GitHub App installation page, and the
+owner-bound connection saved by GPU Control are separate states. A signed-in
+GitHub tab or a completed All-repositories installation does not by itself
+make `github_connection_status.connected` true. That field becomes true only
+after the one-time flow returns through GPU Control's callback and saves the
+owner and linked GitHub identity. If it is false, do not describe the user as
+logged out; explain that GPU Control has not recorded the completed link, then
+continue or resume the `github_connection_start` link. Do not restart the
+authorization flow if the existing link is still open and usable.
+
 The server pins the current default-branch commit and creates the registration
 ID; the user does not need to find a commit or create an ID. For a run request,
 continue directly to `training_prepare`, which validates
