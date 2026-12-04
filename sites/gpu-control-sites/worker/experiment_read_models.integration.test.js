@@ -168,6 +168,30 @@ test("experiment_list includes owner-bound delegated provider runs from D1", asy
     "cleanup evidence alone does not make a running result available");
 });
 
+test("conflicting cleanup evidence never makes a delegated result available", async () => {
+  const env = readModelEnvironment();
+  const plan = providerAdapterTestPlan();
+  const runId = "4".repeat(32);
+  env.DB.prepare = (sql) => ({ bind(...values) { return { async all() {
+    assert.equal(values[sql.includes("FROM gateway_delegated_plans") ? 1 : 0], "test-owner");
+    if (sql.includes("FROM runs r")) return { results: [] };
+    if (sql.includes("FROM gateway_delegated_plans")) return { results: [{
+      run_id: runId, plan_state: "submitted", provider_state: "succeeded", projected_state: "succeeded",
+      created_at: 20, updated_at: 30, workload: plan.workload, terminal_at: 25,
+      provider_response_json: JSON.stringify({
+        result: { cleanup_state: "pending" },
+        machine_state: { state: "succeeded", result: { cleanup_state: "confirmed", metrics: { loss: 0.1 } } },
+      }),
+      approved_plan_json: JSON.stringify(plan),
+    }] };
+    throw new Error(`unexpected list query: ${sql}`);
+  } }; } });
+
+  const result = await listExperiments(env, "test-owner", {});
+  assert.equal(result.experiments[0].cleanup_state, "unknown");
+  assert.equal(result.experiments[0].result_available, false);
+});
+
 test("experiment_list marks a legacy Colab result available only after cleanup confirmation", async () => {
   const { sqlite, env } = sqliteListEnvironment();
   const plan = retiredColabPlan();

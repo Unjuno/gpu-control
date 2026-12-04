@@ -6,6 +6,8 @@
 owner-selected experiment on a compatible external compute provider, then
 return verified results, while reducing architectural ambiguity.
 
+- **A476 — Fail closed on conflicting cleanup evidence (implemented, pending exact-head CI):** treat divergent explicit cleanup assertions anywhere in a provider response as `unknown`; cover list, result, and artifact visibility with regressions. The independent Security Review confirms the prior HIGH bypass is closed. See the 2026-12-04 progress entry.
+
 - **A468 — Integrate all-repository GitHub OAuth with durable provider observations (in progress):** combine the existing-installation `update` callback fix with PR #72's compare-and-swap provider-observation store, preserving `claimed` to `queued` normalization and enforcing the generated adapter-state contract. Full local Sites, Gateway, and root suites pass at the integration worktree; exact-head CI and independent review remain pending. No deploy or provider execution was performed. See the 2026-12-04 progress entry.
 
 - **A474 — Separate provider observation persistence from training state projection (complete, source):** move provider result validation, bounded persistence, monotonic observation transitions, and terminal result writes into `training_provider_observations.js`; route tools to that owner; keep plan/status reads in `training_plan_state.js`; enforce one-way dependency and caller ownership in Worker architecture CI. Preserve the existing schemas and compare-and-swap behavior. See ADR 0325 and the 2026-12-04 progress entry.

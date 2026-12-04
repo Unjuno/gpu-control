@@ -184,6 +184,90 @@ test("delegated artifacts are withheld while provider cleanup is pending", async
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("delegated artifact reads reject conflicting cleanup evidence", async () => {
+  const runId = "7".repeat(32);
+  const approvedPlan = providerAdapterTestPlan();
+  const plan = { id: runId, owner_id: "test-owner", fingerprint: "d".repeat(64),
+    workload: approvedPlan.workload, approved_plan_json: JSON.stringify(approvedPlan), state: "submitted",
+    created_at: 1, expires_at: 9999999999,
+    provider_handle_json: JSON.stringify({ provider: "kaggle", run_id: runId,
+      plan_fingerprint: "d".repeat(64), transport: "modal_spawn_v1" }),
+    provider_state: "succeeded", provider_response_json: JSON.stringify({
+      result: { cleanup_state: "pending" },
+      machine_state: { run_id: runId, state: "succeeded", result: { cleanup_state: "confirmed",
+        external_artifacts: [{ service: "huggingface_hub", run_id: runId,
+          path_in_repo: `runs/${runId}/output.zip`, revision: "c".repeat(40) }] } },
+    }), updated_at: 2, cancelled_at: null, terminal_at: 3, source_run_id: null, submit_attempted_at: 2 };
+  const env = environment();
+  env.DB.prepare = (sql) => ({ bind() { return { async first() {
+    if (sql.includes("FROM gateway_delegated_plans")) return plan;
+    if (sql.includes("p.provider='runpod_gpu'")) return null;
+    throw new Error(`unexpected query: ${sql}`);
+  } }; } });
+  const originalFetch = globalThis.fetch;
+  let providerCalls = 0;
+  globalThis.fetch = async () => { providerCalls++; throw new Error("conflicting cleanup must block artifact reads"); };
+  try {
+    const response = await maybeDelegateRunTool(env, "test-owner", "experiment_artifact", {
+      run_id: runId, artifact_id: "model-bundle", offset: 0, max_bytes: 64,
+    });
+    assert.equal(response.status, "blocked");
+    assert.equal(response.blocking_reason, "CLEANUP_UNCONFIRMED");
+    assert.equal(response.machine_state.cleanup_state, "unknown");
+    assert.equal(providerCalls, 0);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("experiment_result withholds payload when persisted cleanup evidence conflicts", async () => {
+  const runId = "8".repeat(32);
+  const fingerprint = "e".repeat(64);
+  const approvedPlan = providerAdapterTestPlan();
+  const plan = { id: runId, owner_id: "test-owner", fingerprint, workload: approvedPlan.workload,
+    approved_plan_json: JSON.stringify(approvedPlan), state: "submitted", created_at: 1,
+    expires_at: 9999999999, provider_handle_json: JSON.stringify({ provider: "kaggle", run_id: runId,
+      plan_fingerprint: fingerprint, transport: "modal_spawn_v1" }), provider_state: "running",
+    provider_response_json: JSON.stringify({ schema_version: 2, status: "ok",
+      human_summary: "saved provider observation",
+      result: { cleanup_state: "pending" },
+      machine_state: { run_id: runId, state: "succeeded",
+        result: { cleanup_state: "confirmed", metrics: { private_score: 0.97 } } },
+      next_allowed_actions: [], blocking_reason: null }), updated_at: 2, cancelled_at: null, terminal_at: null,
+    source_run_id: null, submit_attempted_at: 2 };
+  const env = environment();
+  env.PROVIDER_ADAPTER_URL = "https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run";
+  env.PROVIDER_ADAPTER_KEY_ID = "sites-v1";
+  env.PROVIDER_ADAPTER_HMAC_KEY_B64 = Buffer.alloc(32, 7).toString("base64");
+  env.PROVIDER_ADAPTER_PROXY_TOKEN_ID = "wk-adaptertest123";
+  env.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET = "ws-adaptertestsecret123";
+  env.DB.prepare = (sql) => ({ bind(...values) { return {
+    async first() {
+      if (sql.includes("FROM gateway_delegated_plans")) return plan;
+      if (sql.includes("p.provider='runpod_gpu'")) return null;
+      throw new Error(`unexpected read: ${sql}`);
+    },
+    async run() {
+      if (sql.includes("UPDATE gateway_delegated_plans")) {
+        plan.provider_state = values[1];
+        plan.provider_response_json = values[2];
+        return { meta: { changes: 1 } };
+      }
+      throw new Error(`unexpected write: ${sql}`);
+    },
+  }; } });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ schema_version: 2, status: "pending",
+    human_summary: "provider still reports an earlier state",
+    machine_state: { run_id: runId, state: "running", cleanup_state: "unknown" },
+    next_allowed_actions: ["experiment_status"], blocking_reason: null });
+  try {
+    const response = await maybeDelegateRunTool(env, "test-owner", "experiment_result", { run_id: runId });
+    assert.equal(response.status, "blocked");
+    assert.equal(response.blocking_reason, "CLEANUP_UNCONFIRMED");
+    assert.equal(response.machine_state.cleanup_state, "unknown");
+    assert.equal(JSON.stringify(response).includes("0.97"), false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("Sites withholds adapter result payloads unless the same response is terminal and clean", async () => {
   const runId = "5".repeat(32);
   const fingerprint = "b".repeat(64);

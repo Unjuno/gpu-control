@@ -13265,3 +13265,21 @@ architecture guard, cleanup/state projection tests, owner/fingerprint binding,
 provider polling, cancellation, and result exposure. The Codex Security scan
 launcher could not resolve the worktree HEAD, so the exact Git range was
 reviewed directly by an independent reviewer instead. No changes were needed.
+
+## 2026-12-04 — A476: fail closed on conflicting cleanup evidence
+
+An independent review of A472 found that historical provider responses can
+contain cleanup assertions at multiple supported envelope paths. Conflicting
+values (for example, top-level `pending` and nested `confirmed`) now project to
+`unknown`, so run-list, result, and artifact reads cannot treat the run as
+clean. Regression cases cover all three read paths, including a persisted
+conflict that an older authenticated adapter observation cannot overwrite.
+The existing legacy Colab-history projection remains separate.
+
+Validation on source commit `92ec9f792fd7739cfb6e58aae25f49cf2656b49a`:
+Sites `npm test` passes (19 script/architecture and 344 Worker tests),
+`npm run build` packages all 111 reachable Worker modules, root `pytest`
+passes, and `git diff --check` passes. Independent Security Review confirms
+the previous HIGH finding is closed and found no similar bypass. No provider,
+credential, deployment, budget, admission, migration, or experiment was used.
+Exact-head CI and PR integration remain pending.
