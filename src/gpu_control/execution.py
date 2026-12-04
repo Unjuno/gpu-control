@@ -439,26 +439,28 @@ def build_approved_execution_plan(
     if not authorization_reference or not authorization_reference.strip():
         raise ExecutionGateError("authorization_reference is required for paid compute")
 
+    if not isinstance(effective_policy, Mapping):
+        raise ExecutionGateError("effective policy must be a mapping")
     if effective_policy.get("profile") != request.gpu_profile:
         raise ExecutionGateError("effective policy profile does not match the request")
 
-    try:
-        gpu_count = int(effective_policy.get("gpu_count", 0))
-        allowed_runtime = int(effective_policy.get("max_runtime_minutes", 0))
-    except (TypeError, ValueError) as exc:
-        raise ExecutionGateError("effective policy contains invalid numeric limits") from exc
+    gpu_count = effective_policy.get("gpu_count")
+    if type(gpu_count) is not int or gpu_count < 1:
+        raise ExecutionGateError("effective policy gpu_count must be a positive integer")
+    allowed_runtime = effective_policy.get("max_runtime_minutes")
+    if type(allowed_runtime) is not int or allowed_runtime < 1:
+        raise ExecutionGateError("effective policy max_runtime_minutes must be a positive integer")
 
     if gpu_count != 1:
         raise ExecutionGateError("paid MVP requires exactly one GPU")
     if request.max_runtime_minutes > allowed_runtime:
         raise ExecutionGateError("requested runtime exceeds the effective policy")
 
-    try:
-        allowed_cost = Decimal(str(effective_policy.get("max_cost_usd")))
-    except Exception as exc:
-        raise ExecutionGateError("effective policy max_cost_usd must be a decimal number") from exc
-    if not allowed_cost.is_finite() or allowed_cost <= 0:
-        raise ExecutionGateError("effective policy max_cost_usd must be finite and positive")
+    allowed_cost = parse_positive_decimal_string(
+        effective_policy.get("max_cost_usd"),
+        "effective policy max_cost_usd",
+        error_type=ExecutionGateError,
+    )
     if request.max_cost_usd > allowed_cost:
         raise ExecutionGateError("requested cost exceeds the effective policy")
 

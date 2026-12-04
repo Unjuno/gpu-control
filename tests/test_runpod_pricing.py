@@ -14,6 +14,7 @@ from gpu_control.providers.runpod_pricing import (
     build_priced_create_pod_payload,
     validate_created_pod_with_pricing,
 )
+from gpu_control.providers.runpod_errors import RunPodError
 from gpu_control.providers.runpod_v2 import PublishedImageEvidence, RunPodCompletionLaunch, RunPodV2Error
 from gpu_control.providers.runpod_v2_pricing import (
     build_priced_create_pod_payload as build_v2_priced_payload,
@@ -200,6 +201,40 @@ def test_catalog_evidence_fails_closed_on_vram_capacity_and_availability() -> No
         build_catalog_pricing_evidence(
             catalog(dataCenters=[{"id": "US-KS-2", "availability": "LOW"}]), request, policy,
             gpu_type_id="NVIDIA GeForce RTX 4090", cloud="SECURE", verified_at_utc=VERIFIED_AT,
+        )
+
+
+@pytest.mark.parametrize("value", [True, 1.0, "1"])
+def test_catalog_offer_rejects_coerced_effective_gpu_count(value: object) -> None:
+    request, policy = request_and_policy()
+    policy["gpu_count"] = value
+
+    with pytest.raises(RunPodError, match="exactly one GPU"):
+        build_catalog_pricing_evidence(
+            catalog(), request, policy, gpu_type_id="NVIDIA GeForce RTX 4090",
+            cloud="SECURE", verified_at_utc=VERIFIED_AT,
+        )
+
+
+@pytest.mark.parametrize("value", [True, 24.0, "24", 0])
+def test_catalog_offer_rejects_coerced_effective_vram_limit(value: object) -> None:
+    request, policy = request_and_policy()
+    policy["min_vram_gb"] = value
+
+    with pytest.raises(RunPodError, match="min_vram_gb must be a positive integer"):
+        build_catalog_pricing_evidence(
+            catalog(), request, policy, gpu_type_id="NVIDIA GeForce RTX 4090",
+            cloud="SECURE", verified_at_utc=VERIFIED_AT,
+        )
+
+
+def test_catalog_offer_rejects_non_mapping_effective_policy() -> None:
+    request, _ = request_and_policy()
+
+    with pytest.raises(RunPodError, match="effective policy must be a mapping"):
+        build_catalog_pricing_evidence(
+            catalog(), request, [], gpu_type_id="NVIDIA GeForce RTX 4090",
+            cloud="SECURE", verified_at_utc=VERIFIED_AT,
         )
 
 

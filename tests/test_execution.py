@@ -101,6 +101,21 @@ def approve(request, **overrides):  # type: ignore[no-untyped-def]
     )
 
 
+def approve_with_policy(request, effective_policy):  # type: ignore[no-untyped-def]
+    return build_approved_execution_plan(
+        request,
+        effective_policy,
+        make_source(),
+        make_container(),
+        make_pricing(),
+        dry_run_succeeded=True,
+        cleanup_guaranteed=True,
+        explicit_human_authorization=True,
+        authorization_reference="workflow_dispatch:12345",
+        decision_time_utc=DECISION_TIME,
+    )
+
+
 def test_builds_immutable_plan_only_after_all_gates_pass() -> None:
     request = make_request(max_cost_usd="0.10", runtime=15)
 
@@ -327,3 +342,38 @@ def test_rejects_policy_that_does_not_allow_exactly_one_gpu() -> None:
             authorization_reference="workflow_dispatch:12345",
             decision_time_utc=DECISION_TIME,
         )
+
+
+@pytest.mark.parametrize("value", [True, 1.0, "1", 0])
+def test_rejects_non_integer_effective_gpu_count(value: object) -> None:
+    request = make_request()
+    policy = make_policy(request)
+    policy["gpu_count"] = value
+
+    with pytest.raises(ExecutionGateError, match="gpu_count must be a positive integer"):
+        approve_with_policy(request, policy)
+
+
+@pytest.mark.parametrize("value", [True, 30.0, "30", 0])
+def test_rejects_non_integer_effective_runtime_limit(value: object) -> None:
+    request = make_request()
+    policy = make_policy(request)
+    policy["max_runtime_minutes"] = value
+
+    with pytest.raises(ExecutionGateError, match="max_runtime_minutes must be a positive integer"):
+        approve_with_policy(request, policy)
+
+
+@pytest.mark.parametrize("value", [True, 0.30, Decimal("0.30"), {"amount": "0.30"}])
+def test_rejects_non_string_effective_cost_limit(value: object) -> None:
+    request = make_request()
+    policy = make_policy(request)
+    policy["max_cost_usd"] = value
+
+    with pytest.raises(ExecutionGateError, match="max_cost_usd must be a decimal string"):
+        approve_with_policy(request, policy)
+
+
+def test_rejects_non_mapping_effective_policy() -> None:
+    with pytest.raises(ExecutionGateError, match="effective policy must be a mapping"):
+        approve_with_policy(make_request(), [])

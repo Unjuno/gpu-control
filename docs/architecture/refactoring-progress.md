@@ -13342,3 +13342,19 @@ YAML merge expansion may create duplicate keys; this is now specified as
 invalid in ADR 0327 and covered by a regression. Exact-head GitHub workflows
 for CI, Project bridge tests, provider/Gateway contracts, and RunPod canary
 image publish all passed on `99d1183b`.
+
+## 2026-12-04 — A479: enforce effective policy at paid execution boundaries
+
+The final plan builder and RunPod catalog offer selector consumed the
+effective-policy mapping independently. They previously coerced integer
+limits with `int()` or used Python equality, allowing values such as `True`,
+`1.0`, or `"1"` to be interpreted as policy integers. The plan builder also
+parsed its cost ceiling with a broad exception handler. Both boundaries now
+reject non-mapping inputs, require exact positive integers for GPU count,
+runtime and minimum VRAM, and require the plan cost ceiling to be a finite
+positive decimal string. The public mapping shape is unchanged.
+
+Regression tests cover boolean, float, numeric-string and zero limits as well
+as non-mapping input. The complete Python suite passed (`PYTHONPATH=src pytest
+-q`; one skipped), and `git diff --check` passed. No provider, credential,
+budget, admission, deployment or experiment action occurred. See ADR 0328.

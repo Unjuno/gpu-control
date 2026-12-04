@@ -117,6 +117,9 @@ GPU policy. Both paths use a 256 KiB bounded read, reject duplicate or
 non-string mapping keys, require exact integer version `1`, and validate
 resource integers without accepting booleans. `tests/test_policy.py` owns those
 input and effective-limit contracts (ADR 0327).
+The paid-plan builder and RunPod catalog selector consume the resulting
+effective-policy mapping through strict type checks; they do not coerce
+integers or cost ceilings at the provider boundary (ADR 0328).
 
 ## Modal provider credential boundaries
 

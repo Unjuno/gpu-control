@@ -40,17 +40,17 @@ def select_runpod_catalog_offer(
 ) -> RunPodCatalogOffer:
     """Validate shared profile, GPU, price, capacity and global availability facts."""
 
+    if not isinstance(effective_policy, Mapping):
+        raise RunPodError("effective policy must be a mapping")
     cloud = require_runpod_cloud(cloud)
     if effective_policy.get("profile") != request.gpu_profile:
         raise RunPodError("effective policy profile does not match workload request")
-    if effective_policy.get("gpu_count") != 1:
+    gpu_count = effective_policy.get("gpu_count")
+    if type(gpu_count) is not int or gpu_count != 1:
         raise RunPodError("RunPod catalog pricing requires exactly one GPU")
-    try:
-        min_vram_gb = int(effective_policy.get("min_vram_gb", 0))
-    except (TypeError, ValueError) as exc:
-        raise RunPodError("effective policy min_vram_gb is invalid") from exc
-    if min_vram_gb <= 0:
-        raise RunPodError("effective policy min_vram_gb must be positive")
+    min_vram_gb = effective_policy.get("min_vram_gb")
+    if type(min_vram_gb) is not int or min_vram_gb < 1:
+        raise RunPodError("effective policy min_vram_gb must be a positive integer")
 
     gpus = catalog.get("gpus")
     if not isinstance(gpus, list):

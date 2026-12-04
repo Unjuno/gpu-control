@@ -6,6 +6,9 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0328](decisions/0328-strict-effective-gpu-policy-consumers.md): validate
+  effective GPU limits at paid-plan and RunPod pricing boundaries without
+  Python numeric coercion.
 - [ADR 0327](decisions/0327-strict-packaged-gpu-policy-input.md): reject
   duplicate keys, permissive Python booleans, and unbounded input when loading
   the packaged Python GPU execution policy.
