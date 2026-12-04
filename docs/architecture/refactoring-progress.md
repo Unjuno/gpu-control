@@ -14044,3 +14044,27 @@ provider resource, or experiment changed.
 
 Validation: backlog and architecture-link tests pass (4/4),
 `git diff --check` passes, and the PR checks were refreshed on the exact head.
+
+## 2026-12-05 — A513: reconcile live MCP tool and capability evidence
+
+Fresh read-only production ChatGPT Sites MCP calls at 08:37 JST confirm that
+the owner connection is configured but not linked (`connected=false`), and
+repository listing remains blocked by `GITHUB_CONNECTION_REQUIRED` with no
+repositories returned. The user-confirmed All-repositories GitHub App grant
+therefore remains distinct from GPU Control's owner OAuth connection. The live
+tool catalog still advertises selected-only repository wording and Colab
+connection/capability tools; live capabilities still list Colab as disabled.
+The source candidate on PR #74 has the all-or-selected callback contract and
+removes Colab from active tool/provider selection, but is not deployed.
+
+The same capability payload reports Modal GPU blocked by
+`MODAL_GPU_WORKLOAD_ADMISSION_DISABLED` and owner-selected admission false,
+while a nested budget projection reports `modal_gpu_admission_enabled=true`;
+its owner-selected budget is unavailable while aggregate provider budgets are
+ready. Recorded this as an inconsistent read model and did not treat it as
+admission. No connection flow was restarted, and no health probe, provider
+operation, experiment, credential, setting, budget, or deployment was changed.
+
+Validation: read-only MCP responses and current PR/source evidence inspected;
+focused status, architecture-backlog, and decision-link tests pass; no secret
+or provider data was requested.

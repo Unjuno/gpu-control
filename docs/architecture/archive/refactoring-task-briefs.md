@@ -13,6 +13,8 @@ record. New active work must use a unique task number in the backlog.
 
 ## Recent task briefs
 
+- **A513 — Reconcile live ChatGPT MCP evidence with source and policy (complete, read-only evidence/docs):** refresh owner connection, repository listing, capabilities, and tool descriptions; record the still-disconnected owner OAuth link, stale selected-only/Colab catalog, and inconsistent Modal GPU admission projections without treating them as authorization. See the 2026-12-05 progress entry and `docs/STATUS.md`.
+
 - **A512 — Keep the README release-candidate pointer current (complete, docs):** update the README from the superseded PR #81 pointer to the current main-based consolidated PR #74, refresh Project Status with its exact head/check/review evidence, and distinguish the intentionally historical Release Matrix from mutable status. See the 2026-12-05 progress entry.
 
 - **A492 — Distinguish GitHub browser access from the saved GPU Control connection (complete, source/docs):** explain that `connected` means the owner-bound GitHub authorization callback was persisted by GPU Control, not that ChatGPT/GitHub browser sign-in or App installation failed; make the status and repository-listing responses direct the owner to finish the existing one-time connection flow, and add a regression test. See ADR 0336 and the 2026-12-05 progress entry.
