@@ -12977,5 +12977,9 @@ module boundary rather than restoring the former monolithic connection layer.
 The repeated A387 number on the PR #81 base is kept as a dated historical
 entry; this new task uses A462 to keep the task identity unique.
 
-Validation is pending on the updated PR #84 head. No provider, credential,
-budget, admission, permission, deployment, or experiment was changed.
+Validation: full Sites suite passes (19 architecture/script tests and 336
+Worker tests), D1 migration checks pass, and `PYTHONPATH=src uv run --locked
+pytest -q` passes with one skipped. `git diff --check` passes. The change is
+committed on the PR #84 candidate branch; exact-head GitHub checks and review
+remain pending. No provider, credential, budget, admission, permission,
+deployment, or experiment was changed.
