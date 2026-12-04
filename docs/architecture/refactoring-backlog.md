@@ -2693,3 +2693,11 @@ Detailed completed-batch evidence belongs in
 - **Change:** kept current provider behavior, repaired cleanup and RunPod lease integration defects, consolidated canonical encoders and prepared-run persistence, synchronized architecture inventories, and removed five unreferenced Gateway provider import aliases per ADR 0313.
 - **Evidence:** Sites 339 passed; Gateway suite passed with configured skips; root suite passed; `git diff --check` passed.
 - **Boundary:** no experiment, provider allocation, credential, production setting, or deployment changed. See [ADR 0322](decisions/0322-integrate-refactor-stack-with-current-provider-contracts.md).
+
+### A470 — Complete canonical provider-artifact validation integration
+
+- **Status:** implemented in the PR #82 candidate; exact-head CI rerun pending.
+- **Finding:** exact-head CI exposed stale packaging assertions after resource identity and RunPod endpoint ownership moved, and the Modal adapter plan plus ZeroGPU backend had not adopted the shared artifact-parameter validator recorded in ADR 0298.
+- **Change:** routed both boundaries through the single provider-runtime validator, shared the SHA-256 lexical predicate, aligned packaging guards and configuration inventory with canonical identity owners, and refreshed the guarded module graph count.
+- **Evidence:** exact Gateway provider-runtime CI command, full Gateway and root suites, focused adapter/runtime suite, and Sites `npm test` pass locally.
+- **Boundary:** no provider call, experiment, credential, deployment, production setting, or budget change. See A470 in [refactoring progress](refactoring-progress.md).

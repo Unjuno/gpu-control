@@ -30,6 +30,11 @@ def is_allowlisted_artifact_repository(
     )
 
 
+def is_sha256_hex(value: object) -> bool:
+    """Check the canonical lowercase hexadecimal SHA-256 representation."""
+    return isinstance(value, str) and _SHA256.fullmatch(value) is not None
+
+
 def is_provider_artifact_parameters(
     parameters: object,
     *,
@@ -53,6 +58,5 @@ def is_provider_artifact_parameters(
         and _REVISION.fullmatch(revision) is not None
         and isinstance(path, str)
         and _PATH.fullmatch(path) is not None
-        and isinstance(checksum, str)
-        and _SHA256.fullmatch(checksum) is not None
+        and is_sha256_hex(checksum)
     )

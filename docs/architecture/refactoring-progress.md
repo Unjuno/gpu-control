@@ -13124,3 +13124,24 @@ credential, deployment, production environment, or budget setting was touched.
 Exact-head CI and PR review remain pending.
 
 See [ADR 0322](decisions/0322-integrate-refactor-stack-with-current-provider-contracts.md).
+
+# 2026-12-04 — A470: finish adapter contract integration exposed by exact-head CI
+
+Exact-head CI for the first PR #82 integration commit exposed stale adapter
+packaging assertions and a real missed application of ADR 0298: the Gateway
+adapter plan and Hugging Face ZeroGPU boundary still repeated the immutable
+artifact field checks. Both now use the provider-runtime canonical validator;
+the Hub artifact reader continues to use the same contract. The canonical
+SHA-256 predicate is shared for those artifact checks and completion fingerprints.
+Updated the packaging guard to read Modal resource names from
+`modal_resource_identity.py`, removed a duplicate RunPod endpoint assertion in
+favor of the generated provider-catalog owner, and documented the existing
+resource creation flags. Refreshed the Modal import-graph edge count.
+
+Validation after correction: the exact Gateway provider-runtime CI command,
+full Gateway suite, full root Python suite, focused adapter/runtime suite, and
+Sites `npm test` pass locally; exact-head GitHub CI must be rerun after push.
+No provider, experiment, credential, deployment, production setting, or budget
+was changed. The initial CI failure was caused by stale assertions plus the
+missed shared-validator integration; both are now covered at their canonical
+owners.

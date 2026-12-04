@@ -12,11 +12,7 @@ from typing import Any, Callable, Mapping
 
 from .contracts import Observation
 from .git_commit import is_git_commit_sha
-from .artifact_contract import (
-    PROVIDER_ARTIFACT_PARAMETER_FIELDS, PROVIDER_ARTIFACT_PATH_PATTERN,
-    PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN, PROVIDER_ARTIFACT_REVISION_PATTERN,
-    PROVIDER_ARTIFACT_SHA256_PATTERN,
-)
+from .artifact_parameters import is_provider_artifact_parameters, is_sha256_hex
 from .settings import ProviderSettings
 from .namespace_name import is_namespace_name
 
@@ -32,12 +28,6 @@ class _RejectCompletionRedirects(HTTPRedirectHandler):
 
 
 _COMPLETION_OPENER = build_opener(_RejectCompletionRedirects())
-_ARTIFACT_REPO_ID_RE = re.compile(PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN)
-_ARTIFACT_REVISION_RE = re.compile(PROVIDER_ARTIFACT_REVISION_PATTERN)
-_ARTIFACT_PATH_RE = re.compile(PROVIDER_ARTIFACT_PATH_PATTERN)
-_ARTIFACT_SHA256_RE = re.compile(PROVIDER_ARTIFACT_SHA256_PATTERN)
-
-
 class ZeroGpuQuotaError(RuntimeError):
     pass
 
@@ -120,17 +110,8 @@ class HuggingFaceSpaceBackend:
             raise ValueError("Hugging Face Space evaluation must be at most 60 seconds")
         if not isinstance(parameters, dict):
             raise ValueError("Hugging Face Space parameters must be an object")
-        if set(parameters) != set(PROVIDER_ARTIFACT_PARAMETER_FIELDS):
-            raise ValueError("Hugging Face Space artifact reference is incomplete")
-        if (not isinstance(parameters.get("artifact_repo_id"), str) or
-                _ARTIFACT_REPO_ID_RE.fullmatch(parameters["artifact_repo_id"]) is None or
-                parameters.get("artifact_repo_id") not in self.settings.hf_artifact_repositories or
-                not isinstance(parameters.get("artifact_revision"), str) or
-                _ARTIFACT_REVISION_RE.fullmatch(parameters["artifact_revision"]) is None or
-                not isinstance(parameters.get("artifact_path"), str) or
-                _ARTIFACT_PATH_RE.fullmatch(parameters["artifact_path"]) is None or
-                not isinstance(parameters.get("artifact_sha256"), str) or
-                _ARTIFACT_SHA256_RE.fullmatch(parameters["artifact_sha256"]) is None):
+        if not is_provider_artifact_parameters(
+            parameters, allowed_repositories=self.settings.hf_artifact_repositories):
             raise ValueError("Hugging Face Space artifact reference is not allowlisted or immutable")
         encoded = json.dumps(parameters, allow_nan=False, sort_keys=True, separators=(",", ":"))
         if len(encoded.encode("utf-8")) > 16 * 1024:
@@ -241,7 +222,7 @@ class HuggingFaceSpaceBackend:
                 completion.get("request_id") != request_id or
                 not isinstance(completion.get("capability"), str) or
                 re.fullmatch(r"[0-9a-f]{64}", completion["capability"]) is None or
-                not isinstance(fingerprint, str) or _ARTIFACT_SHA256_RE.fullmatch(fingerprint) is None or
+                not is_sha256_hex(fingerprint) or
                 type(completion.get("expires_at")) is not int or
                 not _RUN_ID_RE.fullmatch(run_id or "") or
                 response.get("state") not in {"succeeded", "failed"}):

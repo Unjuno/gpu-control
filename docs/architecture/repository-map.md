@@ -126,7 +126,7 @@ The executable AST inventories currently report:
 
 - reusable Python core graph contains 56 implementation modules and 225 explicit runtime import edges.
 - Gateway graph contains 78 modules and 229 edges.
-- Modal adapter plus Sites-owned provider-runtime graph contains 51 modules and 85 edges.
+- Modal adapter plus Sites-owned provider-runtime graph contains 51 modules and 86 edges.
 
 `tests/test_architecture_map_graph_counts.py` keeps these recorded measurements
 synchronized with the source guards.

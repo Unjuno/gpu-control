@@ -190,7 +190,8 @@ def test_huggingface_artifact_parameters_have_one_runtime_validator() -> None:
     callers = (ADAPTER.with_name("provider_adapter_core.py"),
                runtime / "huggingface_space_backend.py",
                runtime / "huggingface_artifacts.py")
-    pattern_constants = {
+    contract_constants = {
+        "PROVIDER_ARTIFACT_PARAMETER_FIELDS",
         "PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN",
         "PROVIDER_ARTIFACT_REVISION_PATTERN",
         "PROVIDER_ARTIFACT_PATH_PATTERN",
@@ -207,7 +208,7 @@ def test_huggingface_artifact_parameters_have_one_runtime_validator() -> None:
             assert "is_allowlisted_artifact_repository" in calls
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module and node.module.endswith("artifact_contract"):
-                assert not pattern_constants.intersection(alias.name for alias in node.names)
+                assert not contract_constants.intersection(alias.name for alias in node.names)
             if isinstance(node, (ast.Assign, ast.AnnAssign)):
                 targets = node.targets if isinstance(node, ast.Assign) else [node.target]
                 names = {target.id for target in targets if isinstance(target, ast.Name)}
@@ -219,7 +220,7 @@ def test_huggingface_artifact_parameters_have_one_runtime_validator() -> None:
     helper_tree = ast.parse((runtime / "artifact_parameters.py").read_text(encoding="utf-8"))
     helper_names = {node.name for node in ast.walk(helper_tree)
                     if isinstance(node, ast.FunctionDef)}
-    assert "is_provider_artifact_parameters" in helper_names
+    assert {"is_provider_artifact_parameters", "is_sha256_hex"} <= helper_names
 
 
 def test_static_adapter_http_errors_match_the_shared_code_status_contract() -> None:
@@ -312,21 +313,26 @@ def test_slow_submission_uses_durable_idempotent_modal_spawn() -> None:
 def test_modal_provider_resources_match_the_documented_deployment_inventory() -> None:
     tree = ast.parse(ADAPTER.read_text(encoding="utf-8"))
     expected_declarations = {
-        "Volume": {
-            "gpu-control-provider-adapter-data": True,
-            "gpu-control-owner-training-source": True,
-            "gpu-control-owner-training-checkpoints": True,
-        },
-        "Dict": {
-            "gpu-control-provider-adapter-nonces": True,
-            "gpu-control-provider-adapter-submissions": True,
-        },
-        "Secret": {
-            "gpu-control-worker": None,
-            "gpu-control-provider-adapter-auth": None,
-        },
+        "PROVIDER_ADAPTER_DATA_VOLUME_NAME": ("gpu-control-provider-adapter-data", "Volume", True),
+        "OWNER_TRAINING_SOURCE_VOLUME_NAME": ("gpu-control-owner-training-source", "Volume", True),
+        "OWNER_TRAINING_CHECKPOINT_VOLUME_NAME": ("gpu-control-owner-training-checkpoints", "Volume", True),
+        "PROVIDER_ADAPTER_NONCE_STORE_NAME": ("gpu-control-provider-adapter-nonces", "Dict", True),
+        "PROVIDER_ADAPTER_SUBMISSION_STORE_NAME": ("gpu-control-provider-adapter-submissions", "Dict", True),
+        "PROVIDER_WORKER_SECRET_NAME": ("gpu-control-worker", "Secret", None),
+        "PROVIDER_ADAPTER_AUTH_SECRET_NAME": ("gpu-control-provider-adapter-auth", "Secret", None),
     }
-    declarations = {kind: {} for kind in expected_declarations}
+    identity_path = ADAPTER.with_name("modal_resource_identity.py")
+    identity_tree = ast.parse(identity_path.read_text(encoding="utf-8"))
+    identities = {
+        target.id: ast.literal_eval(node.value)
+        for node in identity_tree.body
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant)
+        for target in node.targets if isinstance(target, ast.Name)
+    }
+    assert {name: identities.get(name) for name in expected_declarations} == {
+        name: value[0] for name, value in expected_declarations.items()
+    }
+    declarations = {kind: {} for kind in {value[1] for value in expected_declarations.values()}}
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
             continue
@@ -335,14 +341,18 @@ def test_modal_provider_resources_match_the_documented_deployment_inventory() ->
                 not isinstance(factory.value, ast.Name) or factory.value.id != "modal" or
                 factory.attr not in declarations):
             continue
-        assert node.args and isinstance(node.args[0], ast.Constant)
+        assert node.args and isinstance(node.args[0], ast.Name)
+        resource_name = identities[node.args[0].id]
         create_if_missing = next(
             (keyword.value.value for keyword in node.keywords
              if keyword.arg == "create_if_missing" and isinstance(keyword.value, ast.Constant)),
             None,
         )
-        declarations[factory.attr][node.args[0].value] = create_if_missing
-    assert declarations == expected_declarations
+        declarations[factory.attr][resource_name] = create_if_missing
+    assert declarations == {
+        kind: {value[0]: value[2] for value in expected_declarations.values() if value[1] == kind}
+        for kind in declarations
+    }
 
     attached_resources = {}
     for function in tree.body:
@@ -381,20 +391,12 @@ def test_modal_provider_resources_match_the_documented_deployment_inventory() ->
     inventory = ADAPTER.parents[3] / "docs" / "architecture" / "configuration-ownership.md"
     documented = inventory.read_text(encoding="utf-8")
     assert "App `gpu-control-provider-adapter`" in documented
-    for kind, names in expected_declarations.items():
+    for kind, names in declarations.items():
         assert f"{kind}s" in documented
         for name, create_if_missing in names.items():
             assert f"`{name}`" in documented
             if create_if_missing is not None:
                 assert f"`create_if_missing={create_if_missing}`" in documented
-
-
-def test_runpod_relay_uses_the_generated_registered_endpoint_identity() -> None:
-    source = ADAPTER.read_text(encoding="utf-8")
-    assert 'RUNPOD_ENDPOINT_ID = WORKLOADS["runpod_canary"]["provider_resource_id"]' in source
-    assert 'RUNPOD_ENDPOINT_ID = "wwlos460xbfw5q"' not in source
-    registry = ADAPTER.parents[1] / "workloads" / "registry.json"
-    assert '"provider_resource_id": "wwlos460xbfw5q"' in registry.read_text(encoding="utf-8")
 
 
 def test_runpod_relay_uses_signed_tool_path_and_one_use_claim() -> None:

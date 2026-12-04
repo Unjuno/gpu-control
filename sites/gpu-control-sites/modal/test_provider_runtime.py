@@ -20,6 +20,7 @@ from provider_runtime.huggingface_artifacts import HuggingFaceArtifactStore
 from provider_runtime.artifact_parameters import (
     is_allowlisted_artifact_repository,
     is_provider_artifact_parameters,
+    is_sha256_hex,
 )
 from provider_runtime.git_commit import is_git_commit_sha
 from provider_runtime.orbitune_workload import (
@@ -196,6 +197,9 @@ def test_shared_huggingface_artifact_parameter_contract_is_exact_and_allowlisted
         "artifact_sha256": "c" * 64,
     }
     allowed = ("Unjuno/private-artifacts",)
+    assert is_sha256_hex("c" * 64)
+    assert not is_sha256_hex("C" * 64)
+    assert not is_sha256_hex("c" * 64 + "\n")
     assert is_allowlisted_artifact_repository(
         "Unjuno/private-artifacts", allowed_repositories=allowed)
     assert not is_allowlisted_artifact_repository(
