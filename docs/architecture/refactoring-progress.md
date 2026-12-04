@@ -8654,3 +8654,18 @@ contract checks pass. `git diff --check` passes. Exact-head hosted checks and
 review remain pending after push. No provider, credential, deployment,
 budget, admission, or experiment was used.
 
+
+# 2026-12-04 — A390: normalize provider observations at Gateway recovery
+
+The exact-head review found that the extracted recovery stage consumed the
+shared Sites provider observation as if it were already the richer Gateway
+contract. Normalize provider observations at the recovery boundary before
+candidate receipt validation or artifact persistence. Extend the successful
+candidate run regression to return the shared provider-runtime type, so the
+end-to-end Worker path exercises the conversion.
+
+Validation: full Gateway suite passes (586 passed, 26 skipped); focused
+candidate-cleanup and artifact suites pass (17 passed); root Python suite and
+Sites suite pass; `git diff --check` passes. This fixes a reviewed P1 in the
+current source candidate. No provider, credential, deployment, budget,
+admission, or experiment was used. Exact-head CI and review are pending.
