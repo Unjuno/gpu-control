@@ -12,6 +12,9 @@ conversations a reliable front end for external compute.
 - [ADR 0337](decisions/0337-canonical-github-owner-setup-guide.md): keep the
   owner-facing GitHub installation and authorization procedure in one canonical
   setup guide; component READMEs link to it instead of copying mutable steps.
+- [ADR 0338](decisions/0338-scope-training-native-confirmation-to-sites.md):
+  scope training submit's native confirmation to ChatGPT Sites and require
+  generic MCP OAuth clients to use the exact-plan Site confirmation flow.
 - [ADR 0333](decisions/0333-shared-jsonrpc-identifier-contract.md): share
   accepted JSON-RPC request IDs and numeric bounds across Sites and Gateway.
 - [ADR 0332](decisions/0332-reject-duplicate-sites-json-keys.md): reject

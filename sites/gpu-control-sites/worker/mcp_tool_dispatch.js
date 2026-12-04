@@ -17,7 +17,7 @@ export async function dispatchMcpTool(name, args, request, env, context, princip
   if (isGithubTool(name)) return handleGithubTool(name, env, owner);
   if (isTrainingTool(name)) return handleTrainingTool(name, args, { env, owner,
     delegate: callProviderAdapterTool, isConfigured: providerAdapterConfigured,
-    getSourceToken });
+    getSourceToken, authMethod: principal.auth_method });
   if (isExperimentTool(name)) return dispatchExperimentTool(name, args, request, env, context, owner, {
     readModalGpuProviderEvidence: services.readModalGpuProviderEvidence,
     getSourceToken,

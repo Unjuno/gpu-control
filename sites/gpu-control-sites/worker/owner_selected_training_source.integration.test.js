@@ -157,6 +157,25 @@ test("owner-selected training uses the selected GitHub repository and immutable 
       assert.equal(customPlan.approved_plan.execution_kind, "owner_selected_python");
       assert.equal(customPlan.machine_state.executable, false);
       assert.ok(!customPlan.next_allowed_actions.includes("training_submit"));
+      let unconfirmedSourceTokenRequests = 0;
+      let unconfirmedAdapterCalls = 0;
+      const unconfirmedSubmit = await submitTrainingPlan(env, "selected-owner", {
+        run_id: customPlan.machine_state.run_id,
+        plan_fingerprint: customPlan.machine_state.plan_fingerprint,
+        approved_plan: customPlan.approved_plan,
+      }, async () => { unconfirmedAdapterCalls++; throw new Error("adapter must not be called before authorization"); },
+      () => true, async () => { unconfirmedSourceTokenRequests++; return "single-repo-token"; }, "mcp_oauth");
+      assert.equal(unconfirmedSubmit.blocking_reason, "TRAINING_AUTHORIZATION_REQUIRED");
+      assert.match(unconfirmedSubmit.machine_state.authorization_url,
+        new RegExp(`run_id=${customPlan.machine_state.run_id}`));
+      assert.equal(unconfirmedSourceTokenRequests, 0,
+        "generic OAuth must not mint a GitHub token before exact-plan owner authorization");
+      assert.equal(unconfirmedAdapterCalls, 0,
+        "generic OAuth must not call the provider adapter before exact-plan owner authorization");
+      assert.equal(db.prepare("SELECT dispatch_claimed_at FROM training_plans WHERE id=?")
+        .get(customPlan.machine_state.run_id).dispatch_claimed_at, null);
+      assert.equal(db.prepare("SELECT COUNT(*) AS count FROM modal_compute_budget_reservations WHERE run_id=?")
+        .get(customPlan.machine_state.run_id).count, 0);
       const adapterProfileFingerprint = await trainingRuntimeProfileFingerprint({
         image_id: env.OWNER_TRAINING_RUNTIME_IMAGE_ID,
         hourly_microusd: Number(env.OWNER_TRAINING_HOURLY_MICROUSD),
@@ -205,13 +224,14 @@ test("owner-selected training uses the selected GitHub repository and immutable 
           admission_enabled: false, profile_fingerprint: adapterProfileFingerprint,
           blocker: "OWNER_TRAINING_ADMISSION_DISABLED",
         } } };
-      }, () => true, async () => "single-repo-token");
+      }, () => true, async () => "single-repo-token", "chatgpt_sites");
       assert.equal(preflightBlocked.blocking_reason, "OWNER_TRAINING_ADMISSION_DISABLED");
       assert.equal(preflightBlocked.machine_state.adapter_readiness_available, true);
       assert.equal(db.prepare("SELECT dispatch_claimed_at FROM training_plans WHERE id=?")
         .get(customPlan.machine_state.run_id).dispatch_claimed_at, null);
       assert.equal(db.prepare("SELECT COUNT(*) AS count FROM training_authorizations WHERE plan_id=?")
-        .get(customPlan.machine_state.run_id).count, 0);
+        .get(customPlan.machine_state.run_id).count, 1,
+      "the Sites native confirmation is recorded before adapter readiness is checked");
       const profileMismatch = await submitTrainingPlan(env, "selected-owner", {
         run_id: customPlan.machine_state.run_id,
         plan_fingerprint: customPlan.machine_state.plan_fingerprint,
@@ -219,12 +239,12 @@ test("owner-selected training uses the selected GitHub repository and immutable 
       }, async () => ({ machine_state: { owner_selected_training: {
         profile_configured: true, control_plane_configured: true, admission_enabled: true,
         profile_fingerprint: "0".repeat(64),
-      } } }), () => true, async () => "single-repo-token");
+      } } }), () => true, async () => "single-repo-token", "chatgpt_sites");
       assert.equal(profileMismatch.blocking_reason, "OWNER_TRAINING_ADAPTER_PROFILE_MISMATCH");
       assert.equal(db.prepare("SELECT dispatch_claimed_at FROM training_plans WHERE id=?")
         .get(customPlan.machine_state.run_id).dispatch_claimed_at, null);
       assert.equal(db.prepare("SELECT COUNT(*) AS count FROM training_authorizations WHERE plan_id=?")
-        .get(customPlan.machine_state.run_id).count, 0);
+        .get(customPlan.machine_state.run_id).count, 1);
       const admissionRace = await submitTrainingPlan(env, "selected-owner", {
         run_id: customPlan.machine_state.run_id,
         plan_fingerprint: customPlan.machine_state.plan_fingerprint,
@@ -235,7 +255,7 @@ test("owner-selected training uses the selected GitHub repository and immutable 
           profile_configured: true, control_plane_configured: true, admission_enabled: true,
           profile_fingerprint: adapterProfileFingerprint,
         } } };
-      }, () => true, async () => "single-repo-token");
+      }, () => true, async () => "single-repo-token", "chatgpt_sites");
       assert.equal(admissionRace.blocking_reason, "TRAINING_DISPATCH_NOT_RESERVED");
       assert.equal(db.prepare("SELECT dispatch_claimed_at FROM training_plans WHERE id=?")
         .get(customPlan.machine_state.run_id).dispatch_claimed_at, null);

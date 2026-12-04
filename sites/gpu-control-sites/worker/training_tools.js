@@ -18,7 +18,7 @@ export function isTrainingTool(name) {
 }
 
 /** Route the owner training lifecycle behind one domain boundary. */
-export async function handleTrainingTool(name, args, { env, owner, delegate, isConfigured, getSourceToken }) {
+export async function handleTrainingTool(name, args, { env, owner, delegate, isConfigured, getSourceToken, authMethod }) {
   if (name === "training_checkpoint") {
     const local = await trainingPlanState(env, owner, args.run_id);
     const timeoutRecovery = local.machine_state.state === "failed" &&
@@ -57,7 +57,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     return handleTrainingReconciliation(name, args, { env, owner, delegate, isConfigured });
   }
   if (name === "training_submit") return submitTrainingPlan(env, owner, args, delegate,
-    isConfigured, getSourceToken);
+    isConfigured, getSourceToken, authMethod);
   if (name === "training_prepare") return prepareTrainingPlan(env, owner, args, getSourceToken, isConfigured);
   if (name === "training_preview") return previewTrainingPlan(env, owner, args, getSourceToken);
   if (name === "training_list") return listTrainingSources(env.DB, owner, env);

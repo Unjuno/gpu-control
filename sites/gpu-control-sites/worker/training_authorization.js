@@ -6,7 +6,7 @@ import { isLowercaseHex } from "./hex.js";
 const CHALLENGE_TTL_SECONDS = 600;
 const MCP_CONFIRMABLE_EXECUTION_KINDS = new Set(["owner_selected_python", "map_training"]);
 
-export function supportsMcpTrainingSubmit(plan) {
+export function supportsSitesNativeTrainingSubmit(plan) {
   return MCP_CONFIRMABLE_EXECUTION_KINDS.has(plan?.execution_kind);
 }
 
@@ -64,13 +64,13 @@ export async function confirmTrainingChallenge(db, owner, runId, fingerprint, co
   return Boolean(row);
 }
 
-// A destructive MCP call is the client-facing confirmation surface for the
-// explicitly allowed training plan kinds. Bind that exact call to the
-// persisted plan; do not require a ChatGPT-only browser session from another
-// authenticated MCP client.
-// The persisted authorization_source value keeps its historical name because
-// it is part of the append-only migration contract; it applies to all MCP clients.
-export async function authorizeTrainingMcpSubmit(db, owner, runId, fingerprint, controlPlaneSha, now) {
+// Only the Sites-hosted ChatGPT transport has a product-defined native write
+// confirmation surface. Bind that exact call to the persisted plan. Generic
+// MCP OAuth clients must first use the owner-authenticated Sites confirmation
+// page; their tool call alone is not evidence of human confirmation.
+// The persisted authorization_source keeps its historical name because it is
+// part of the append-only migration contract.
+export async function authorizeSitesNativeTrainingSubmit(db, owner, runId, fingerprint, controlPlaneSha, now) {
   if (!isValidOwnerId(owner) ||
       !isLowercaseHex(runId || "", 16) || !isLowercaseHex(fingerprint || "", 32) ||
       !isLowercaseHex(controlPlaneSha || "", 20) || !Number.isSafeInteger(now)) return false;

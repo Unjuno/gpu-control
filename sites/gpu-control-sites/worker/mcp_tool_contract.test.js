@@ -134,12 +134,12 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
   assert.match(byName.experiment_capabilities.description,
     /legacy modal_gpu_admission_enabled field and owner_selected_training\.provider_budget_admission_enabled field echo only the workspace admission bit for compatibility/);
   assert.equal(trainingSubmit.annotations.destructiveHint, true);
-  assert.match(trainingSubmit.description, /destructive MCP write action/);
-  assert.match(trainingSubmit.description, /client may also show its own native write-approval UI/);
-  assert.doesNotMatch(trainingSubmit.description, /ChatGPT/);
-  assert.match(trainingSubmit.description, /No separate GPU Control browser confirmation or Modal login is needed/);
-  assert.match(trainingSubmit.description, /For MAP-44M and owner-selected GitHub sources/);
-  assert.doesNotMatch(trainingSubmit.description, /legacy MAP-44M lane, the Site confirmation link/);
+  assert.match(trainingSubmit.description, /ChatGPT Sites transport/);
+  assert.match(trainingSubmit.description, /host's destructive write confirmation/);
+  assert.match(trainingSubmit.description, /Generic MCP OAuth clients do not inherit that host confirmation/);
+  assert.match(trainingSubmit.description, /authorization_url and does not dispatch until the owner confirms it on the GPU Control Site/);
+  assert.match(trainingSubmit.description, /No second conversational confirmation is required/);
+  assert.match(trainingSubmit.description, /MAP-44M and owner-selected GitHub plans/);
   assert.deepEqual(trainingArtifact.inputSchema.required, ["run_id", "artifact_id", "offset", "max_bytes"]);
   assert.equal(trainingArtifact.annotations.readOnlyHint, true);
 

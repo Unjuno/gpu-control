@@ -285,7 +285,7 @@ test("MAP training plans preserve owner, budget, authorization, and cleanup inva
     env.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET = "ws-testsecret123";
     const readyStatus = await call("test-owner", "training_status", { run_id: submission.run_id });
     assert.ok(readyStatus.next_allowed_actions.includes("training_submit"),
-      "an MCP-native exact-plan confirmation is available without a ChatGPT-only browser step");
+      "the exact-plan submit action is available; its authorization source is enforced during submission");
     assert.equal(readyStatus.machine_state.authorization_state, "required");
     assert.equal(readyStatus.machine_state.authorization_url, undefined);
     env.MAP_TRAINING_ACCOUNT_EVIDENCE_JSON = JSON.stringify(modalAccountEvidence({
@@ -296,7 +296,17 @@ test("MAP training plans preserve owner, budget, authorization, and cleanup inva
       .blocking_reason, "MAP_TRAINING_ACCOUNT_EVIDENCE_STALE_OR_MISMATCHED");
     assert.equal(sends, 0);
     env.MAP_TRAINING_ACCOUNT_EVIDENCE_JSON = JSON.stringify(l4Evidence);
-    assert.equal((await submitTrainingPlan(env, "test-owner", submission, transport, () => true))
+    const genericOAuthSubmit = await submitTrainingPlan(env, "test-owner", submission,
+      transport, () => true, () => null, "mcp_oauth");
+    assert.equal(genericOAuthSubmit.blocking_reason, "TRAINING_AUTHORIZATION_REQUIRED");
+    assert.equal(genericOAuthSubmit.machine_state.authorization_url,
+      `${siteOrigin}/authorize-training?run_id=${submission.run_id}&plan_fingerprint=${submission.plan_fingerprint}`);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM training_authorizations WHERE plan_id=?")
+      .get(submission.run_id).count, 0,
+    "a generic MCP OAuth tool call alone must not create an authorization");
+    assert.equal(sends, 0, "generic OAuth cannot dispatch before the owner confirms the exact plan on Sites");
+    assert.equal((await submitTrainingPlan(env, "test-owner", submission, transport,
+      () => true, () => null, "chatgpt_sites"))
       .machine_state.state, "uncertain");
     const modalReservation = db.prepare(`SELECT source, reserved_microusd FROM modal_compute_budget_reservations WHERE run_id=?`)
       .get(submission.run_id);

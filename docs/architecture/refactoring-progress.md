@@ -1,3 +1,51 @@
+## 2026-12-05 — A496: bind training submit confirmation to transport
+
+An independent partial Security Review of PR #74 found that the owner-bound
+training submit path treated every authenticated MCP `training_submit` call as
+the human's exact-plan confirmation. The public OAuth client registration does
+not establish that generic clients present or enforce a native destructive
+approval screen. Owner and plan binding limited the target but did not prove
+the approval surface.
+
+The training boundary now receives the authenticated principal's
+`auth_method`. Only the ChatGPT Sites identity-header transport may create the
+native one-use authorization. Generic MCP OAuth submits return an exact-plan
+Site authorization URL and stop before provider dispatch; after the owner
+confirms that URL, the same plan can proceed. The persisted source string is
+preserved for the existing D1 contract. The tool description, function names,
+and authorization guide now describe this split explicitly.
+
+Validation: the focused authorization, submit integration, and MCP tool
+contract tests pass (9/9); the full Sites Worker suite passes (350/350).
+The integration test confirms generic OAuth creates no authorization row and
+sends no provider request. No compute, credentials, budget, admission, Site
+environment, deployment, or GitHub settings were changed. This remains
+source-only; production Sites is still Version 95 and GitHub owner connection
+still reports `connected=false`.
+
+## 2026-12-05 — A497: distinguish GitHub Connector installation from GPU Control OAuth
+
+The GitHub MCP reports two `ChatGPT Codex Connector` installations with
+`repository_selection=all`. That is a different GitHub App from GPU Control's
+`gpu-control-github-read-access` App. The owner-scoped GPU Control MCP still
+reports `configured=true`, `setup_configured=true`, `connected=false`, and an
+empty repository list (`GITHUB_CONNECTION_REQUIRED`). Its connection-start
+response asks for selected repositories and Contents/Metadata read access.
+Therefore the saved all-repository setting on the connector App does not
+complete GPU Control's owner OAuth or prove all-repository access for its App.
+
+No GitHub settings, provider credentials, budgets, admissions, experiments,
+Site variables, or deployment were changed. The current production connection
+link is selected-repository-only and does not meet the all-repository goal;
+the candidate source supports the separate all-or-selected installation
+contract but remains unreleased. The Sites identity-header provenance gate
+A324 also remains open.
+
+The A496 follow-up moved private-source token issuance and re-reading behind
+exact owner authorization. Focused authorization tests pass 9/9, the full Sites
+suite passes 350/350, and `git diff --check` passes. Independent follow-up
+review is still pending; no release claim is made.
+
 # 2026-12-03 — A449: refresh live GitHub source-access and execution readiness
 
 Re-read the connected GPU Control MCP's GitHub connection status,

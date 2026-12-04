@@ -1,6 +1,6 @@
 import { TRAINING_CANCELLABLE_STATES }
   from "./provider_lifecycle_contract.js";
-import { getTrainingAuthorization, supportsMcpTrainingSubmit, trainingAuthorizationUrl } from "./training_authorization.js";
+import { getTrainingAuthorization, supportsSitesNativeTrainingSubmit, trainingAuthorizationUrl } from "./training_authorization.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
 import { readModalGpuWorkloadAdmission } from "./modal_gpu_policy.js";
 import { ownerTrainingAdmissionEnabled } from "./training_runtime_profile.js";
@@ -30,7 +30,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     authorization?.consumed_at === null;
   let plan = {};
   try { plan = JSON.parse(row.plan_json); } catch {}
-  const mcpSubmitAuthorization = supportsMcpTrainingSubmit(plan);
+  const sitesNativeAuthorization = supportsSitesNativeTrainingSubmit(plan);
   const ownerSelected = plan.execution_kind === "owner_selected_python";
   const admission = ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
   const providerConfigured = isConfigured(env);
@@ -60,7 +60,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     : state === "cleanup_pending" ? ["training_status"]
     : state === "cancel_requested" ? ["training_status"]
     : TRAINING_CANCELLABLE_STATES.includes(state) ? ["training_status", "training_cancel"]
-    : state === "prepared" ? [...(submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization) ? ["training_submit"] : []), "training_cancel"] : [];
+    : state === "prepared" ? [...(submitAdmissionReady && providerConfigured && (authorized || sitesNativeAuthorization) ? ["training_submit"] : []), "training_cancel"] : [];
   return { schema_version: 2, status: "ok",
     human_summary: readinessBlocker === "OWNER_TRAINING_ADMISSION_DISABLED"
       ? "保存済み計画は確認できましたが、owner-selected GPUの受付は停止中です。"
@@ -84,7 +84,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       ...(outcome.execution_state ? { execution_state: outcome.execution_state } : {}),
       ...(providerResult && row.cleanup_confirmed_at !== null ? providerResult : {}),
       authorization_state: state !== "prepared" ? "none" : !submitAdmissionReady ? "unavailable" : authorized ? "authorized" : "required",
-      ...(!mcpSubmitAuthorization && submitAdmissionReady && providerConfigured && !authorized && state === "prepared"
+      ...(!sitesNativeAuthorization && submitAdmissionReady && providerConfigured && !authorized && state === "prepared"
         ? { authorization_url: trainingAuthorizationUrl(runId, row.fingerprint) } : {}),
       ...(row.dispatch_rejection ? { reason: row.dispatch_rejection } : {}) },
     next_allowed_actions: nextAllowedActions,

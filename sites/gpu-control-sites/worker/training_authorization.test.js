@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
-import { authorizeTrainingMcpSubmit, getTrainingAuthorization } from "./training_authorization.js";
+import { authorizeSitesNativeTrainingSubmit, getTrainingAuthorization } from "./training_authorization.js";
 
-test("native MCP submit confirmation is bound to one exact owner plan", async () => {
+test("ChatGPT Sites native submit confirmation is bound to one exact owner plan", async () => {
   const { sqlite: db, DB: bridge, close } = createMigratedSitesDatabase();
   try {
     const now = 1_800_000_000;
@@ -21,7 +21,7 @@ test("native MCP submit confirmation is bound to one exact owner plan", async ()
       (id, owner_id, registration_id, idempotency_key, fingerprint, plan_json, created_at, expires_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(runId, owner, "e".repeat(32), "intent-key-123456", fingerprint, JSON.stringify(plan), now, now + 600);
-    assert.equal(await authorizeTrainingMcpSubmit(bridge, owner, runId, fingerprint, controlPlaneSha, now), true);
+    assert.equal(await authorizeSitesNativeTrainingSubmit(bridge, owner, runId, fingerprint, controlPlaneSha, now), true);
     const first = await getTrainingAuthorization(bridge, owner, runId, fingerprint);
     assert.equal(first.authorization_source, "chatgpt_mcp_write_confirmation");
     assert.equal(first.authorized_by, owner);
@@ -30,14 +30,14 @@ test("native MCP submit confirmation is bound to one exact owner plan", async ()
     assert.equal(first.control_plane_sha, controlPlaneSha);
     assert.equal(first.max_cost_microusd, plan.max_cost_microusd);
     assert.equal(first.consumed_at, null);
-    assert.equal(await authorizeTrainingMcpSubmit(bridge, owner, runId, fingerprint, controlPlaneSha, now + 1), false);
+    assert.equal(await authorizeSitesNativeTrainingSubmit(bridge, owner, runId, fingerprint, controlPlaneSha, now + 1), false);
 
     db.prepare("UPDATE training_authorizations SET authorized_at=NULL, expires_at=? WHERE plan_id=?").run(now, runId);
-    assert.equal(await authorizeTrainingMcpSubmit(bridge, owner, runId, fingerprint, controlPlaneSha, now + 2), true);
+    assert.equal(await authorizeSitesNativeTrainingSubmit(bridge, owner, runId, fingerprint, controlPlaneSha, now + 2), true);
     const renewed = await getTrainingAuthorization(bridge, owner, runId, fingerprint);
     assert.notEqual(renewed.authorization_id, first.authorization_id);
-    assert.equal(await authorizeTrainingMcpSubmit(bridge, "other-owner", runId, fingerprint, controlPlaneSha, now + 3), false);
-    assert.equal(await authorizeTrainingMcpSubmit(bridge, owner, runId, fingerprint, "f".repeat(40), now + 3), false);
+    assert.equal(await authorizeSitesNativeTrainingSubmit(bridge, "other-owner", runId, fingerprint, controlPlaneSha, now + 3), false);
+    assert.equal(await authorizeSitesNativeTrainingSubmit(bridge, owner, runId, fingerprint, "f".repeat(40), now + 3), false);
 
     const mapRunId = "1".repeat(32);
     const mapFingerprint = "2".repeat(64);
@@ -50,13 +50,13 @@ test("native MCP submit confirmation is bound to one exact owner plan", async ()
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(mapRunId, owner, "e".repeat(32), "map-intent-key-1234", mapFingerprint,
         JSON.stringify(mapPlan), now, now + 600);
-    assert.equal(await authorizeTrainingMcpSubmit(bridge, owner, mapRunId, mapFingerprint, controlPlaneSha, now), true);
+    assert.equal(await authorizeSitesNativeTrainingSubmit(bridge, owner, mapRunId, mapFingerprint, controlPlaneSha, now), true);
     const mapAuthorization = await getTrainingAuthorization(bridge, owner, mapRunId, mapFingerprint);
     assert.equal(mapAuthorization.authorization_source, "chatgpt_mcp_write_confirmation");
     assert.equal(mapAuthorization.target_repository, mapPlan.repository);
     assert.equal(mapAuthorization.target_sha, mapPlan.commit);
     assert.equal(mapAuthorization.provider_resource_id, mapPlan.provider_resource_id);
-    assert.equal(await authorizeTrainingMcpSubmit(bridge, owner, mapRunId, mapFingerprint, controlPlaneSha, now + 1), false);
+    assert.equal(await authorizeSitesNativeTrainingSubmit(bridge, owner, mapRunId, mapFingerprint, controlPlaneSha, now + 1), false);
   } finally {
     close();
   }

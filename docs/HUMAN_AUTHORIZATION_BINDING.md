@@ -68,6 +68,27 @@ is not live acceptance: verify the actual ChatGPT confirmation UI, trusted
 identity-header provenance, cross-account denial, D1 migration, provider
 result, and cleanup before accepting or expanding compute.
 
+## Owner-selected GPU training on other MCP clients
+
+The native submit confirmation is scoped to the authenticated ChatGPT Sites
+transport (`auth_method=chatgpt_sites`). A generic MCP OAuth access token proves
+which owner is calling; it does not prove that the client displayed a native
+write-confirmation screen. For MAP-44M and owner-selected GitHub plans, a
+generic OAuth `training_submit` therefore returns the exact plan's
+`authorization_url` and creates no dispatch authorization. The owner must open
+the same-origin GPU Control Site page while signed in; that form records a
+short-lived, one-use authorization bound to the owner, plan fingerprint,
+control-plane SHA, source, image, provider, GPU, runtime, and cost. The generic
+client can then resubmit the same exact plan. The Site confirmation is still a
+user-facing approval surface, not cryptographic proof of human interaction.
+
+This transport distinction is enforced at the training submit boundary and is
+covered by an integration regression test: generic OAuth creates no
+`training_authorizations` row and does not call the provider adapter before the
+owner completes the Site confirmation. ChatGPT Sites continues to use its
+native destructive-action confirmation without a redundant conversational
+prompt. This source change does not alter the production Site by itself.
+
 ## Why exact plan binding matters
 
 Without exact binding, an approval for a small canary could be reused for a larger runtime, a different GPU, a different workload commit, or a different image. It could also be replayed after the control-plane code changed.
