@@ -21,8 +21,8 @@ snapshot below measures the latest architecture candidate source, not a hosted
 release.
 **Runtime graph snapshot:** measured against the checked-out source on
 2026-12-04. Python core, Gateway and Modal graph counts are enforced by
-`tests/test_architecture_map_graph_counts.py`; the Worker count is reported by
-`scripts/worker-module-graph.mjs`. The reusable Python core has 57 modules/240
+`tests/test_architecture_map_graph_counts.py`; the Worker graph builder is
+`sites/gpu-control-sites/scripts/worker-module-graph.mjs`. The reusable Python core has 57 modules/240
 explicit import edges; Gateway has
 77/229; the Sites Worker has 111 reachable runtime modules/419 static import
 edges; and the Modal adapter plus Sites-owned provider-runtime graph has
@@ -97,7 +97,7 @@ snapshot at source
 `134150b4ed2a5e7c69a13dfad183ea07e2c6430b` had the same core and Worker counts,
 while Gateway contained 41 modules and 103 edges. The Python measurements use
 `tests/test_package_boundaries.py`'s AST graph builder; the Worker measurement
-uses `scripts/worker-module-graph.mjs`. The Python guard omits
+uses `sites/gpu-control-sites/scripts/worker-module-graph.mjs`. The Python guard omits
 `__init__.py` aggregators and `TYPE_CHECKING` imports; the Worker guard covers
 its statically discovered relative imports. Dynamic imports, runtime plugin
 loading, and provider behavior are outside these graph checks. See [ADR 0026](decisions/0026-python-provider-contract-error-owner.md)

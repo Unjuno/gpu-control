@@ -1,3 +1,16 @@
+## 2026-12-05 — A502: correct the Worker graph builder paths in the architecture map
+
+While checking whether the repository map still matched the current checkout,
+both references to `scripts/worker-module-graph.mjs` proved unresolvable from
+the repository root. The authoritative module is
+`sites/gpu-control-sites/scripts/worker-module-graph.mjs`; corrected both
+references without changing graph ownership or recorded counts.
+
+Validation: `node scripts/check-worker-architecture.mjs` passes and reports an
+acyclic graph across 111 runtime modules. The focused root documentation and
+graph-count contract tests pass 7/7. No runtime code, provider, deployment,
+credential, setting, or external state changed.
+
 ## 2026-12-05 — A501: refresh the saved All-repositories grant against live owner linkage
 
 At 07:12 JST, the ordinary ChatGPT GPU Control MCP returned

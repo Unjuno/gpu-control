@@ -24,6 +24,8 @@ return verified results, while reducing architectural ambiguity.
 
 - **A501 — Refresh the saved All-repositories grant against the live owner connection (complete, evidence/docs):** re-read owner-scoped GitHub connection/repository tools and capabilities, confirm the saved grant remains distinct from GPU Control's disconnected owner OAuth, then refresh the stable status and append exact-head PR checks/review evidence. Do not issue another setup link or mutate installation, credentials, provider state, or deployment. See the 2026-12-05 progress entry.
 
+- **A502 — Keep the architecture map's Worker graph command locatable (complete, docs):** point both Worker graph references to the actual `sites/gpu-control-sites/scripts/worker-module-graph.mjs` path, then validate the current 111-module graph through its repository-owned architecture checker and keep the Python/Modal graph-count contract green. See the 2026-12-05 progress entry.
+
 - **A487 — Give approved execution-plan typed fields one declaration (complete, source):** share the integer, Decimal, and boolean field groups between in-memory validation and JSON restoration; enforce disjoint/exhaustive agreement with the dataclass and wire keys. See ADR 0335 and the 2026-12-04 progress entry.
 
 - **A488 — Reconcile the current ChatGPT capability surface with the four-provider source (complete, evidence):** re-read `experiment_capabilities` and the connected tool catalog; record the disabled-but-listed Colab route, owner GitHub blocker, Modal GPU admission state, and separate control-function fee without running health checks or experiments. Keep source-versus-deployment status explicit. See `docs/STATUS.md` and the 2026-12-04 progress entry.
