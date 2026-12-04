@@ -13183,3 +13183,85 @@ Focused delegated lifecycle, run-list, and adapter persistence tests pass
 or experiment was used. Exact-head CI and independent review remain pending.
 
 See [ADR 0323](decisions/0323-provider-cleanup-envelope-projection-owner.md).
+
+# 2026-12-04 — A473: unify Modal configuration AST alias inspection
+
+The Modal configuration ownership suite separately resolved `os.environ`
+aliases when inventorying individual setting reads and whole-environment
+handoffs. Moved that AST work to `modal/test_configuration_support.py`: one
+alias-resolution pass now feeds both inventories. Separated app/resource/Secret
+declaration tests into `test_modal_resource_ownership.py`, leaving the setting
+and whole-environment-handoff owner maps with the configuration test. The CI
+command includes both owners. Existing literal access and filtered
+child-environment coverage is preserved.
+
+Validation: the full Modal CI test subset passes (81 tests), including the
+configuration ownership and adapter packaging contracts. Sites `npm test`
+passes (339 tests); its Worker graph remains acyclic across 109 modules. No
+runtime source, secret, provider, deployment, setting, migration, or experiment
+changed. The first exact PR CI run caught that the helper filename caused the
+Modal packaging-graph audit to count test support as a runtime module (52
+instead of 51, with unchanged edges). Renamed it as an explicitly test-only
+module, separated resource/secret declaration tests into their own CI-listed
+owner, and verified the 51/86 package graph against the map. The corrected
+source head `a68af6725d8a58391d6d160cb00691b4b3722348` passed all nine
+exact-head GitHub checks, including the Modal package graph, Python
+3.11/3.12/3.13, Sites Worker/D1, Gateway, Gateway API, and Gateway PostgreSQL
+contracts. PR #88 remains a Draft; no deployment or provider call was made.
+
+See [ADR 0324](decisions/0324-modal-configuration-ast-scanner-owner.md).
+
+## 2026-12-04 — A474: separate provider observation persistence from plan-state projection
+
+Moved provider terminal-result validation, artifact identity checks, bounded
+result persistence, and monotonic provider-observation writes into
+`training_provider_observations.js`. `training_plan_state.js` now owns only
+owner-visible state projection and approved-plan reads; `training_tools.js`
+imports provider writes directly from their owner. The persistence module
+consumes generated lifecycle-state constants and does not depend on the
+owner-visible projection. Worker architecture CI enforces the ownership and
+one-way dependency.
+
+Source commit `f793a9e08df999f9566be8e9591955f0d57d16e5`. Validation: Sites
+`npm test` passes (341/341); the Worker dependency graph is acyclic at 110
+reachable runtime modules / 417 static edges. `npm run build`
+passes and packages all 110 modules. A first full run caught one leftover call
+to the former terminal-state helper; the writer now reads the generated
+lifecycle vocabulary directly, and the full rerun passes. Existing result
+schemas, D1 fields, monotonic rules, and compare-and-swap writes are unchanged.
+No migration, provider, credential, deployment, budget, admission, or
+experiment was used. Exact-head CI passed all six checks on
+`2f9240a6e56adb08d7859848b86e9927cf86eaca`. Independent Security Review found
+no issues in the module split or its callers. PR #89 remains a Draft; no merge
+or deployment occurred.
+
+See [ADR 0325](decisions/0325-training-provider-observation-owner.md).
+
+## 2026-12-04 — A475: give training status and cancellation reconciliation one owner
+
+Moved status/cancel provider polling, cleanup projection, durable persistence,
+and response reconciliation from `training_tools.js` into
+`training_tool_reconciliation.js`. The MCP tool module now dispatches these
+operations to that lifecycle owner while retaining its existing prepare,
+preview, submit, registration, and source routes. The extraction preserves the
+existing public envelopes, provider lifecycle semantics, cleanup gates, and
+compare-and-swap persistence. Worker architecture CI now guards the direct
+owner dependency and rejects lifecycle policy in the tool router. Source commit `13c0b873288c95fd4c1e237852239d4854e3c992`; the map records 111
+Worker modules / 419 static edges. The first full local run caught one Python
+architecture assertion that still looked for the cleanup projection in
+`training_tools.js`; it now points to the new owner. Sites `npm test` passes
+all 341 tests and `npm run build` packages all 111 modules. The full root suite
+passes, as do focused ownership, map-count, and ADR-link checks. All six exact-head
+GitHub checks passed on `02adab4dd3781f24ab382ad401c6ec8e154b8675`; PR #90 is
+open as a Draft stacked on PR #89. No provider, credential, deployment, budget,
+admission, migration, or experiment was used. No provider,
+credential, deployment, budget, admission, migration, or experiment was used.
+
+See [ADR 0326](decisions/0326-training-tool-reconciliation-owner.md).
+
+Independent read-only security review of the exact PR #90 range found no new
+security issues. The review covered the reconciliation owner, router handoff,
+architecture guard, cleanup/state projection tests, owner/fingerprint binding,
+provider polling, cancellation, and result exposure. The Codex Security scan
+launcher could not resolve the worktree HEAD, so the exact Git range was
+reviewed directly by an independent reviewer instead. No changes were needed.

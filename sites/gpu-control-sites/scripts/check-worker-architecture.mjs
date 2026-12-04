@@ -61,6 +61,35 @@ for (const file of providerCleanupProjectionConsumers) {
     `${file}: provider cleanup envelope fields must not be parsed outside run_output_policy.js`);
 }
 assert.ok(workerFiles.includes(runOutputPolicy), "Run-output policy must be a reachable Worker runtime module");
+const trainingPlanState = join(workerRoot, "training_plan_state.js");
+const trainingProviderObservations = join(workerRoot, "training_provider_observations.js");
+const trainingToolReconciliation = join(workerRoot, "training_tool_reconciliation.js");
+const trainingPlanStateSource = readFileSync(trainingPlanState, "utf8");
+const trainingObservationSource = readFileSync(trainingProviderObservations, "utf8");
+const trainingToolSource = readFileSync(join(workerRoot, "training_tools.js"), "utf8");
+const trainingReconciliationSource = readFileSync(trainingToolReconciliation, "utf8");
+assert.doesNotMatch(trainingPlanStateSource, /persistTraining(?:TerminalResult|Observation)/,
+  "Training state projection must not own provider observation persistence");
+assert.match(trainingObservationSource,
+  /export async function persistTrainingTerminalResult[\s\S]*export async function persistTrainingObservation/,
+  "Provider observation validation and persistence must have one module owner");
+assert.match(trainingReconciliationSource,
+  /import\s*\{[^}]*persistTrainingObservation[^}]*persistTrainingTerminalResult[^}]*\}\s*from\s*["']\.\/training_provider_observations\.js["']/,
+  "Training status reconciliation must consume the provider observation owner directly");
+assert.match(trainingToolSource,
+  /import\s*\{\s*handleTrainingReconciliation\s*\}\s*from\s*["']\.\/training_tool_reconciliation\.js["']/,
+  "Training tool routing must delegate status and cancellation to their lifecycle owner");
+assert.doesNotMatch(trainingToolSource,
+  /TRAINING_(?:CLEANUP_ORDER|OBSERVATION_STATES|RECONCILIATION_ORDER)|projectTerminalTrainingObservation|persistTraining(?:TerminalResult|Observation)/,
+  "Training tool routing must not contain provider status-reconciliation policy");
+assert.ok(!graph.get(trainingToolReconciliation).includes(join(workerRoot, "training_tools.js")),
+  "Training status reconciliation must not depend on the tool router");
+assert.ok(!graph.get(trainingPlanState).includes(trainingProviderObservations),
+  "Training read projection must not depend on the provider observation writer");
+assert.ok(!graph.get(trainingProviderObservations).includes(trainingPlanState),
+  "Provider observation persistence must not depend on the training read projection");
+assert.ok(!graph.get(trainingProviderObservations).includes(join(workerRoot, "training_run_projection.js")),
+  "Provider observation persistence must consume generated lifecycle policy, not the read projection");
 const lifecycleContract = join(workerRoot, "provider_lifecycle_contract.js");
 const duplicatedLifecycleTerminalStates = workerFiles.filter((file) =>
   file !== runOutputPolicy && file !== lifecycleContract &&
