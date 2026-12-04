@@ -29,6 +29,10 @@ acceptance.
 
 ## Active reconciliation
 
+- **A390:** Normalize shared provider observations at the Gateway recovery
+  boundary before candidate receipt and artifact processing. Keep an end-to-end
+  Worker regression and verify exact-head CI/review before integration.
+
 - **A389:** Keep the training lifecycle compare-and-swap/monotonic observation
   logic while syncing provider state normalization; preserve Colab retirement
   and historical reads. Verify exact-head CI and independent reviews before
