@@ -13977,3 +13977,33 @@ current blocker. The observable mismatch is old deployed source plus the
 missing owner-bound OAuth completion record. No environment variable was read
 out, changed, or deployed; no database, provider, budget, admission, or
 experiment state was mutated.
+
+## 2026-12-05 — A510: reconcile saved installation scope with live GitHub tools
+
+The owner confirmed that the GPU Control GitHub App installation was saved
+with **All repositories** selected. Fresh owner-scoped production MCP reads at
+08:11 JST still returned `configured=true`, `setup_configured=true`,
+`connected=false`; `github_repositories` returned
+`GITHUB_CONNECTION_REQUIRED` and an empty repository list. Read-only
+capabilities also reported owner-selected training not ready, the Modal GPU
+route disabled, and paid execution parked. No OAuth setup link was created or
+opened.
+
+The connected production tool descriptions still claim that only explicitly
+selected repositories are available. The current PR #74 candidate source has
+the all-or-selected installation contract, an All-repositories connection
+response, and both `install` and `update` callbacks. GitHub currently reports
+PR #74 open and unmerged; its `6199eb0a` head is the local worktree HEAD. The
+candidate therefore has not corrected the live catalog. The saved App scope
+is not the missing owner-bound OAuth record; no repository can yet be listed
+through GPU Control. This is deployed-source lag plus incomplete owner
+linkage, not evidence that the user's GitHub browser session is absent.
+
+Updated `docs/STATUS.md` with the fresh evidence and kept the Site environment
+inventory timestamp separate at 06:15 JST. No credential value, environment
+setting, D1 migration, OAuth connection, provider, budget, admission,
+deployment, or experiment was changed. No repository source was read through
+GPU Control.
+
+Validation: `git diff --check` passes. No tests were run because this batch
+only refreshes the append-only evidence log and compact project status.

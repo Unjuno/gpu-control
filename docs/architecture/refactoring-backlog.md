@@ -40,6 +40,8 @@ return verified results, while reducing architectural ambiguity.
 
 - **A509 — Keep training lifecycle ownership documented once (complete, architecture map):** remove the duplicate training state/reconciliation owner listing from the Worker test-suite paragraph while preserving the canonical module ownership and the distinct test ownership map. See the 2026-12-05 progress entry.
 
+- **A510 — Refresh the saved GitHub App scope against live MCP and candidate source (complete, evidence/docs):** record the owner's confirmation that All repositories was saved, re-read owner connection, repository listing, and capabilities, and compare the connected MCP tool descriptions with the current PR #74 callback/installation contract. Keep GitHub App installation scope distinct from GPU Control owner OAuth and the source-only release gate. See the 2026-12-05 progress entry and `docs/STATUS.md`.
+
 - **A487 — Give approved execution-plan typed fields one declaration (complete, source):** share the integer, Decimal, and boolean field groups between in-memory validation and JSON restoration; enforce disjoint/exhaustive agreement with the dataclass and wire keys. See ADR 0335 and the 2026-12-04 progress entry.
 
 - **A488 — Reconcile the current ChatGPT capability surface with the four-provider source (complete, evidence):** re-read `experiment_capabilities` and the connected tool catalog; record the disabled-but-listed Colab route, owner GitHub blocker, Modal GPU admission state, and separate control-function fee without running health checks or experiments. Keep source-versus-deployment status explicit. See `docs/STATUS.md` and the 2026-12-04 progress entry.
