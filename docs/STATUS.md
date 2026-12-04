@@ -1,186 +1,59 @@
 # Project status
 
-**Last checked:** 2026-12-04 (Asia/Tokyo)
-**Main:** `7c4ea0b0649c8b87ab0b92b6dc5eb528f84726cb`  
-**Product target:** Modal, Kaggle, Hugging Face Hub/ZeroGPU, and RunPod. The
-Colab retirement is a source candidate, not a deployed change.
+**Checked:** 2026-12-04 JST (ordinary ChatGPT MCP read-only acceptance rechecked). This page is a compact
+source/release snapshot. GitHub is authoritative for mutable PR, review, and
+check state; hosted platform pages are authoritative for deployed state.
+Detailed historical notes are preserved in
+[the status archive](archive/STATUS-history-through-2026-12-01.md).
 
-This file is the compact current source/release snapshot. GitHub owns live PR,
-branch, check, and deployment facts; the GPU Control MCP owns current Site
-readiness. Historical notes preserved from the prior status file are in
-[`STATUS-history-through-2026-12-01.md`](STATUS-history-through-2026-12-01.md).
-Architecture batches and local verification are in the
-[refactoring progress ledger](architecture/refactoring-progress.md).
+## Current source candidate
 
-## Candidate topology
+- **PR:** [#84 — support all-repository GitHub installs with scoped source reads](https://github.com/Unjuno/gpu-control/pull/84), based on [#81 — Colab retirement and four-provider lifecycle work](https://github.com/Unjuno/gpu-control/pull/81), with related work in [#72](https://github.com/Unjuno/gpu-control/pull/72). PR #74 is the first main-based stack entry. Follow GitHub for the live head, PR relationship, review, and checks.
+- **Duplicate cleanup:** the main-based duplicate [PR #85](https://github.com/Unjuno/gpu-control/pull/85) is closed unmerged because PR #84 is the canonical implementation path; its branch is retained for recovery.
+- **Product source:** PR #81 base source revision `888c1ab4245bfca15ebe3476eebcde99b7873228`; PR #84 adds all-repository source-access support, permission ownership, and subsequent lifecycle fixes. The candidate is source-only and has not been deployed.
+- **Validation:** GitHub is authoritative for PR #84's changing head and checks. At the latest observation, its three Actions workflows passed and Code Review reported no major issues; the Security Review receipt covered an earlier commit, so it does not cover all current changes. The candidate remains source-only.
+- **Activation:** in an ordinary signed-in ChatGPT conversation, `github_connection_status` reports the GitHub App and server setup configured, but `connected=false`. `github_repositories` returns `GITHUB_CONNECTION_REQUIRED`; no repository listing is available through GPU Control yet. No provider capability read, run, provider resource, credential, budget, admission, or deployment was changed.
+- **GitHub source access:** the signed-in GitHub App installation page confirms Contents/Metadata read-only access to **All repositories** for `@Unjuno`. That installation and the separate ChatGPT GitHub connector do not create GPU Control's owner-bound OAuth connection. The deployed `github_connection_start` flow redirects to existing GitHub App settings and does not finish OAuth; the connected MCP's selected-only callback contract is older than PR #84, whose source handles All repositories and `setup_action=update`. Thus GitHub login and installation scope are ready, but GPU Control's deployed connection is not. No repository has been read through GPU Control.
 
-All listed PRs are open and unmerged. PRs #74–#80 are Draft and form the
-sequential architecture stack from `main` through stack-07. The later branches
-are not one combined candidate:
+## Component state
 
-| PR | Verified source head | Base | State and scope |
-| --- | --- | --- | --- |
-| [#72](https://github.com/Unjuno/gpu-control/pull/72) | `eac60eaa6bfbf0088a5a9392ece840a17afa8810` | stack-07 (`6eb9cb69`) | Open; provider lifecycle and cleanup reconciliation |
-| [#81](https://github.com/Unjuno/gpu-control/pull/81) | `551684712d070b98588108aded47c9c75f083cca` | #72 (`eac60eaa`) | Draft; retire Colab execution and reconcile four-provider lifecycle |
-| [#82](https://github.com/Unjuno/gpu-control/pull/82) | `5e33cecb6ea49314f1b251c46999eb6135884494` | stack-07 (`6eb9cb69`) | Draft; architecture and ownership refactoring, parallel to #72/#81; A283–A293 provider-runtime, configuration-owner, CI, and ADR-reference guards; exact-head checks pass |
-| [#83](https://github.com/Unjuno/gpu-control/pull/83) | `a7bc548cb4347cc1459ca211895519b9144b8fad` | #81 (`55168471`) | Draft; harden MCP authentication principal selection |
-| [#84](https://github.com/Unjuno/gpu-control/pull/84) | `566ad87ee3681c86ba34a46e8128fa6e8b799aa8` | #81 (`55168471`) | Draft; All repositories GitHub App installations, parallel stack on #81 |
+These labels describe different evidence layers. `LIVE_VERIFIED` entries below
+are dated acceptance records, not proof that a provider or deployment remains
+available today.
 
-At the recorded heads, the normal CI, provider/Gateway, and Project bridge
-workflow runs succeeded for #72, #82, and #84. PR #83's normal CI and Project
-bridge checks pass. PR #81 has the normal CI, provider/Gateway, and Project
-bridge checks passing; its RunPod image workflow's build job succeeded and
-the `publish-image` job was skipped. For PR #82, exact-head checks for
-`cf2c9fa3a9f7cf5cae7ece4be333ad9f477dec30` are CI run `47153729002`, Sites
-provider runtime offline tests `47153728806`, and Project bridge tests
-`47153728852`. PR #82 A266 head `05fdfbf0e2b0da0e054088469bd0d8de69822065`
-passed exact-head checks: CI run `47155681322`, provider runtime offline tests
-`47155681279`, and Project bridge tests `47155681535`. These results validate
-only their recorded source heads, not a merge or deployment. PR #82 A267 head
-`73e2d785b3ca0c84b19112df92387f6ae10a9056` passed exact-head checks: CI run
-`47157183621`, provider runtime offline tests `47157183413`, and Project bridge
-tests `47157184163`. A287 implementation commit
-`3b1632a966be0f952c735ce8a39d71b83cfa1d2d` passed CI `47189907082`,
-provider/Gateway contracts `47189907023`, and Project bridge tests
-`47189906993`. A288 source head `8e27370e0f3bbafe5e8b7ca44a8bd7269166003e`
-passed CI `47191339452`, provider/Gateway contracts `47191339467`, and Project
-bridge tests `47191339676`. A289/A290 source head
-`acc16a71a76872f0b87d88830297e4b55fba61a4` passed CI `47193642422`,
-provider/Gateway contracts `47193642523`, and Project bridge tests
-`47193642486`. It corrects GitHub App setting owners and guards the CI
-environment inventory against workflow drift. The current documentation refresh at
-`b8b5a5d6ab47824ddb8d7d6fd52053793e9596b6` also passed all three workflows.
-The subsequent status/progress refresh at `fb78eb8a66f04832eb7a4a3bd4ce2a92bddc4858` passed CI run `47157768217`, provider runtime offline tests `47157768344`, and Project bridge tests `47157768440`. PR #82 A268 head `0203807bbcddc19bd7c08fc9f44b310c58a0eea3` passed CI run `47160107919`, provider runtime offline tests `47160108367`, and Project bridge tests `47160108216`.
+| Component | Candidate source | Latest live evidence |
+| --- | --- | --- |
+| ChatGPT Sites MCP | `SOURCE_ONLY` for PR #81/#84; their Colab-retirement, lifecycle, and GitHub source changes are not deployed. | Last hosted Site readback on 2026-12-02 20:02 UTC reported the Site active/public at [gpu-control-sites.unjuno.chatgpt.site](https://gpu-control-sites.unjuno.chatgpt.site), version 95, saved-source SHA `1910c7cf70c337386791eba0fbd5ebcf384c7b06`. A separate ordinary ChatGPT MCP acceptance on 2026-12-04 confirms the live GitHub tools remain on the old contract; the hosted version was not re-read in that acceptance. Earlier identity-header and Colab observations remain dated historical evidence, not current release proof. |
+| ChatGPT GitHub connector | Separate from GPU Control's GitHub App. | At 2026-12-03 02:29 UTC, GitHub MCP `github_list_installations` returned the `chatgpt-codex-connector` installation for Unjuno with `repository_selection=all`. This confirms the ChatGPT connector installation scope only. It does not configure or authorize the GPU Control Site's separate GitHub App. |
+| Google Colab route | `SOURCE_ONLY`: retired from new selection/execution; migration and read-only history compatibility remain. | On 2026-12-02 20:51 UTC, live capabilities report Colab `DISABLED` because OAuth is not configured, but the connected MCP catalog still exposes legacy Colab connection/capability tools. No Google API was called, so Google-side sessions/runtimes remain `UNKNOWN`. No credentials or Google settings were changed. |
+| Modal | `TESTED_OFFLINE` in candidate CI. | `LIVE_VERIFIED` historical CPU/GPU canaries (2026-11-15/22); pre-PR capability read showed CPU available and GPU admission disabled. Current account/admission configuration is `UNKNOWN`; see the separate existing-run readback below. |
+| Kaggle | `TESTED_OFFLINE` in candidate CI; free-quota route remains fail-closed. | `LIVE_VERIFIED` historical T4 training (2026-11-22); pre-PR capability read showed the route enabled. Current quota and run state are `UNKNOWN`. |
+| Hugging Face Hub / ZeroGPU | `TESTED_OFFLINE` in candidate CI; Hub storage and ZeroGPU evaluation remain separate routes. | `LIVE_VERIFIED` historical private artifact round-trip and ZeroGPU evaluation (2026-11-22/23); pre-PR capability read showed the route enabled. Current artifact/Space state is `UNKNOWN`. |
+| RunPod | `TESTED_OFFLINE` in candidate CI; paid route remains subject to exact-plan authorization. | `LIVE_VERIFIED` historical RTX 2000 Ada canary (2026-11-22); pre-PR capability read showed the route enabled. Current endpoint/job state is `UNKNOWN`. |
+| ZeroGPU durable receipt migration | `SOURCE_ONLY`; migration `0048` is additive and has not been applied. | `UNKNOWN`; no current D1 schema/deployment check was made. |
+| Owner-selected training | `TESTED_OFFLINE` source path; repository policy keeps admission disabled while parked. | At 2026-12-03 04:13 UTC, live capabilities report GitHub App unconfigured, owner-training profile unconfigured, `ready_to_prepare=false`, and admission disabled; the blocker is `GITHUB_APP_NOT_CONFIGURED`. The fixed Modal GPU workload is disabled. The top-level Modal budget is ready at $30 monthly / $1 per-run with $30 remaining, but the nested owner-training budget projection says unavailable. This does not provide GitHub-backed arbitrary-repository GPU execution. A 02:23 UTC owner-scoped `training_list` still shows three registrations and four runs `dispatching / cleanup_state=unknown`; no new training-list read was made. |
+| Owner GitHub repository access | `SOURCE_ONLY`: PR #84 supports **All repositories** installation coverage for current and future public and private repositories in each connected personal account or organization. It verifies the linked user's access and installation coverage, then limits each source token to one repository with Contents/Metadata read. Migration `0050` and the Worker release are not live-verified. | On 2026-12-04, ordinary ChatGPT called `github_connection_status` and `github_repositories`: App and setup are configured, connection is false, and listing is blocked with `GITHUB_CONNECTION_REQUIRED`. The GitHub App installation is All repositories with Contents/Metadata read only. Private repository access is not active through GPU Control because linked-user OAuth did not complete. The deployed start/callback contract remains older than PR #84. Earlier 2026-12-03 reads reported `GITHUB_APP_NOT_CONFIGURED`; that observation is superseded by the current configured-but-disconnected result. The App permission remains source-read only and does not authorize code execution. No live Site environment values were read in this acceptance. |
+| Existing provider runs and cleanup | Current run readback does not establish cleanup. | A fresh owner-scoped `training_list` at 2026-12-03 02:23 UTC still returns four MAP runs as `dispatching / cleanup_state=unknown`. Earlier same-run status polling returned two `succeeded` and two `failed`; cleanup remained unknown for all four, and the list stayed stale afterward. Actual Modal resource/cleanup state is `UNKNOWN`. No individual status poll, new run, cancellation, provider resource deletion, or cleanup operation was performed in this refresh. |
+| Sites identity-header provenance | `UNKNOWN`: source resolves the Sites identity header against the configured single owner, but source code cannot prove the hosting boundary rejects forged client headers. See A324. | The installed Sites identity/secrets skill says signed-in visitors receive `oai-authenticated-user-id` and that it is stable within a Site. The public [Sites data and connections documentation](https://learn.chatgpt.com/docs/sites/data-and-connections) documents email and full-name forwarding, but neither source specifies whether client-supplied user-ID headers are stripped or overwritten. A direct unauthenticated request carrying a synthetic non-owner value got HTTP 401 at the Sites sign-in edge before Worker auth; that does not test an authenticated caller forging the owner ID. SIWC bypass requests have no visitor identity. No separately authenticated non-owner spoof test is recorded; do not infer anti-spoofing from anonymous rejection. |
 
-PR #82 A269 head `ec7c2cd382c52b0602c76d6c7c495de51c99b653` passed CI run
-`47161822004`, provider runtime/Gateway contracts `47161821746`, and Project
-bridge tests `47161822024`.
+## Product scope and evidence boundary
 
-PR #82 A270 code head `5fcdf6871136a41160ebb8a7b5558032d9a9e764` passed CI run
-`47163732847`, provider runtime/Gateway contracts `47163732904`, and Project
-bridge tests `47163733090`. The latest progress-documentation head
-`44b1925aeb54ad2d3a6b95d082b06dd8aa0ba49e` also passed CI run `47165010550`,
-provider runtime/Gateway contracts `47165010606`, and Project bridge tests
-`47165010869`. Security setup validation accepted the exact diff, but the scan
-launcher returned the worktree-resolution error; no independent findings
-report exists.
+The intended compute services are Modal, Kaggle, Hugging Face Hub/ZeroGPU, and RunPod. The source candidate removes Colab from provider selection and new execution; historical records, forward-only migrations, and owner-scoped read compatibility remain. Do not infer hosted behavior from this source change.
 
-PR #82 head `b07c963e79eed833d724e525c5d9a8e86b0cc250` passes CI run
-`47165302597`, provider runtime/Gateway contracts `47165302886`, and Project
-bridge tests `47165302711`.
+The last recorded provider acceptance is dated 2026-11-23 in [the release matrix](RELEASE_MATRIX.md); it is historical, not a current deployment check. The 2026-12-04 ordinary ChatGPT read-only acceptance returned configured/setup configured, `connected=false`, and `GITHUB_CONNECTION_REQUIRED`; the target repository remains unverified. PR #84's current source fixes owner-login rename lookup and supports the existing all-repository installation callback, but is not deployed. The GitHub connector is separate from the GPU Control GitHub App. No secret values were inspected; no provider capability, experiment, Site setting, individual Modal run, or provider resource was changed or inspected.
 
-PR #82 A271 implementation head `41141c4d1511316d5cb005225924fe4899d227e1`
-passed CI run `47166722666`, provider runtime/Gateway contracts `47166722633`,
-and Project bridge tests `47166722657`.
+## Verification
 
-PR #82 A272 implementation head `01515f9db324056a9c28f522e1bad42cd348b1cf`
-passed CI run `47167931051`, provider runtime/Gateway contracts `47167931152`,
-and Project bridge tests `47167931054`.
+- Current PR checks and review state are linked from [PR #84](https://github.com/Unjuno/gpu-control/pull/84), [PR #81](https://github.com/Unjuno/gpu-control/pull/81), and [PR #72](https://github.com/Unjuno/gpu-control/pull/72); GitHub is authoritative for mutable PR state and exact-head check results. Do not infer merge, deployment, or live provider readiness from those checks. Product-code revision `b831ecdc` passes the full local Gateway suite (679 passed, 26 skipped). An initial Python CI run exposed two status-document contract mismatches; those were corrected and revalidated. RunPod image publishing was skipped; no image was published. At the latest observed PR #84 head, exact-head CI and Code Review pass; the independent Security Review is recorded only for an earlier head. Neither result constitutes merge, deployment, or live GitHub connection.
+- At exact PR #81 head `888c1ab4`, the complete local Sites suite passed (**310 Worker tests and 16 architecture/script tests**), migration tests passed, and the append-only guard reported 50 existing migrations plus only migration `0050`. The Worker graph was acyclic with 105 reachable modules and 387 static import edges. No Python/Gateway suite was rerun for that Sites-only follow-up. Earlier CI evidence remains tied to its historical revisions.
+- Production Sites MCP checks found zero owner-visible Colab run records and no configured Colab OAuth; because the capability tool did not call Google, it does not prove Google-side runtimes are absent. Same-run Modal status polling found two succeeded and two failed runs, all with cleanup unknown; `training_list` remained stale before and after the polls. No provider resources were changed, and cleanup is unverified.
+- A324 identity-header provenance and A326 cleanup/resource reconciliation for the four existing Modal runs remain open. Source tests and historical run records do not establish current hosting trust or live cleanup.
 
-PR #82 A273 implementation head `2c8c5898d3f7c0a8ee06bc7becba7b68a28fdb22`
-passed CI run `47169216251`, provider runtime/Gateway contracts `47169216215`,
-and Project bridge tests `47169216184`.
+## Next release gates
 
-The documentation-only PR #82 head `a92c68f2b445695d927dc0fd65ba86fd4866c1e0`
-also passed CI run `47169476467`, provider runtime/Gateway contracts
-`47169476324`, and Project bridge tests `47169476374`.
+1. Resolve the stacked PR order and satisfy the repository review gates. On 2026-12-04, PR #74 was re-read open against `main`, not Draft, mergeable, and with no submitted PR reviews; all four observed workflow runs passed. PR #84 is open and ready at its last observed head; its three workflows pass and Code Review reports no major issues, while Security Review covers only an earlier commit.
+2. Merge and release the reviewed stack through the repository's existing protections, then complete owner OAuth from ChatGPT and verify that `github_repositories` lists the intended repository.
+3. Reconcile source with the deployed Sites/MCP version before claiming live GitHub access.
+4. Keep provider calls and paid execution disabled unless current policy, exact-plan authorization, and the separate activation gates permit them.
 
-PR #82 A274 implementation head `6c5ad0cd0524387c7a54cba26bac9ec01f366fc9`
-passed CI run `47170632837`, provider runtime/Gateway contracts `47170632882`,
-and Project bridge tests `47170632806`.
-
-The documentation-only PR #82 head `73d44a00b2155310d8a49492ec5ac03ca23277d4`
-also passed CI run `47170935980`, provider runtime/Gateway contracts
-`47170935817`, and Project bridge tests `47170935830`.
-
-PR #82 A275 implementation head `e4bbbe874c358d340a88008ad954fa869df96ca9`
-passed CI run `47172037144`, Sites provider runtime/Gateway contracts
-`47172036840`, and Project bridge tests `47172036736`.
-
-PR #82 A276 implementation head `8b97ff5f9f089f926034daa36b3f4716b125885f`
-passed CI run `47173234830`, Sites provider runtime/Gateway contracts
-`47173234949`, and Project bridge tests `47173234801`.
-
-The documentation-only PR #82 head `72f60b604dac86545c24303fa16c9213723ded7a`
-also passed CI run `47173497136`, Sites provider runtime/Gateway contracts
-`47173497115`, and Project bridge tests `47173497392`.
-
-The documentation-only PR #82 head `3635043842fb9bc34eef137cf09adc8fd20a3952`
-also passed CI run `47174458418`, Sites provider runtime/Gateway contracts
-`47174458402`, and Project bridge tests `47174458435`.
-
-PR #82 A278 implementation head `5a2be4e02cd1bc88e15a286bb14349b1ef8b22aa`
-passed CI run `47175799360`, Sites provider runtime/Gateway contracts
-`47175799369`, and Project bridge tests `47175799437`.
-
-PR #82 A279 implementation head `2d5b3483ece31d596eed79771b305465720d9d35`
-passed CI run `47177888603`, Sites provider/Gateway contracts `47177888523`,
-and Project bridge tests `47177889145`. The PostgreSQL backup-integrity test
-ran in the PostgreSQL contract job. PR #82 remains Draft and unmerged.
-
-PR #82 A280 implementation head `c829eb095a923f716ca9fa4da79678f4bdd822cc`
-passed CI run `47179072958`, Sites provider/Gateway contracts `47179072735`,
-and Project bridge tests `47179072809`.
-
-PR #82 A281 implementation head `a31c685268b2121ca05ffb2dfc4eb4fad132463e`
-passed CI run `47179593735`, Sites provider/Gateway contracts `47179593741`,
-and Project bridge tests `47179593957`. The Gateway test-module CI ownership
-guard runs in `gateway-api-contracts`.
-
-PR #82 A282 architecture-inventory documentation head
-`5fe5f4c33916d34e9d5f052c7a9bee5b7671ddf7` passed CI run `47180795065`, Sites
-provider/Gateway contracts `47180795262`, and Project bridge tests
-`47180795140`.
-
-PR #82 A283 code head `8e61b56846dff33f3b6114f0b287b58d6f272dff` moved
-Kaggle quota parsing into the provider-runtime contract shared by execution
-and free-provider inventory. Its architecture-record head
-`6ff29e6b77b066abbb29380786e40a2a2efc78ef` passed CI run `47183075225`, Sites
-provider/Gateway contracts `47183075358`, and Project bridge tests `47183075228`.
-PR #82 remains Draft and unmerged; this is source/CI evidence, not a deployment
-or live-provider verification.
-
-PR #82 A284 source head `36263c9c777f368e7446c503d51b9b59d15d9b32` centralized
-the exact Hugging Face artifact parameter validator. Its architecture-record
-head `c1c909fc8cf8f89fde4caa5e5d2b131bec03b3bf` passed CI run `47184488857`,
-Sites provider/Gateway contracts `47184489143`, and Project bridge tests
-`47184489089`.
-
-PR #82 A285 source head `6f881c2c49748023c16c9bf7d4009c3718422f4a` completed
-the shared artifact validator migration in the Hub store. Its architecture-
-record head `615a992e8d2211536e514e0f0e9732c065d790d9` passed CI run
-`47186240720`, Sites provider/Gateway contracts `47186240196`, and Project
-bridge tests `47186240345`.
-
-PR #82 A286 graph-inventory head `4b304a8c7b0c61e122886e91b8fedab1bb44590c`
-passed CI run `47188061915`, Sites provider/Gateway contracts `47188061896`,
-and Project bridge tests `47188063151`.
-
-## GitHub source access
-
-The deployed ChatGPT Site was checked read-only on 2026-12-03 and returned
-`GITHUB_APP_NOT_CONFIGURED`; its GitHub connection is not configured and no
-repositories are available through that Site.
-
-PR #84 source supports **All repositories** for each personal-account or
-organization GitHub App installation. It requests Contents read and Metadata
-read; source reads still mint short-lived tokens scoped to one exact
-repository. This does not grant write/admin permissions or authorize compute.
-The candidate migration is unapplied and the Worker is not deployed. After the
-Site administrator configures and releases the App, the owner must install it
-with All repositories for each account/organization to connect, then complete
-the linked GitHub identity flow. No repository grant has been applied by this
-status update.
-
-## Release boundary
-
-- No candidate above is merged or deployed; the live tool catalog can differ
-  from every source branch listed here.
-- PR #81's Colab retirement and PR #84's all-repository setup remain
-  source-only. Do not treat their checks as live capability or as evidence
-  that historical Colab resources or sessions are absent.
-- No provider run, budget/admission change, GitHub permission change, migration,
-  deployment, or credential operation was performed for this refresh.
-- Verify the exact current PR head and Site readiness before a release or
-  owner-repository access claim. Preserve source, migration, deployment, and
-  provider acceptance as separate gates.
+For architecture ownership and remaining work, see [the architecture map](architecture/repository-map.md), [the refactoring backlog](architecture/refactoring-backlog.md), and [the append-only progress log](architecture/refactoring-progress.md).

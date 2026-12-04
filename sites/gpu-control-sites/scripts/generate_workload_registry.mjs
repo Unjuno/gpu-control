@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { isNamespaceName } from "../worker/namespace_name.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const registry = JSON.parse(readFileSync(`${root}/workloads/registry.json`, "utf8"));
@@ -9,7 +10,7 @@ assert.equal(registry.schema_version, 2);
 assert.ok(registry.sources && typeof registry.sources === "object");
 for (const [sourceId, source] of Object.entries(registry.sources)) {
   assert.match(sourceId, /^[a-z][a-z0-9_]*$/);
-  assert.match(source.repository, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/);
+  assert.ok(isNamespaceName(source.repository));
   assert.match(source.commit_sha, /^[0-9a-f]{40}$/);
 }
 const workloads = Object.fromEntries(Object.entries(registry.workloads).map(([key, workload]) => {
@@ -49,12 +50,32 @@ for (const [providerId, provider] of Object.entries(providerCatalog.providers)) 
   assert.equal(typeof provider.credit_eligible, "boolean");
   if (provider.budget_provider === null) assert.equal(provider.quota_limited, true);
   if (provider.billing_model === "included_quota") assert.equal(provider.paid_fallback_allowed, false);
+  if (provider.billing_model === "usage_billed") {
+    const ceiling = provider.sites_budget_ceiling;
+    assert.ok(ceiling && Object.keys(ceiling).sort().join(",") ===
+      "monthly_limit_microusd,per_run_limit_microusd", `${providerId}: missing Sites budget ceiling`);
+    assert.ok(ceiling.monthly_limit_microusd === null ||
+      Number.isSafeInteger(ceiling.monthly_limit_microusd) && ceiling.monthly_limit_microusd > 0,
+    `${providerId}: invalid Sites monthly budget ceiling`);
+    assert.ok(Number.isSafeInteger(ceiling.per_run_limit_microusd) && ceiling.per_run_limit_microusd > 0,
+      `${providerId}: invalid Sites per-run budget ceiling`);
+  } else {
+    const ceiling = provider.sites_budget_ceiling;
+    assert.ok(ceiling && Object.keys(ceiling).sort().join(",") ===
+      "monthly_limit_microusd,per_run_limit_microusd", `${providerId}: missing included-quota cost ceiling`);
+    assert.deepEqual(ceiling, { monthly_limit_microusd: 0, per_run_limit_microusd: 0 },
+      `${providerId}: included-quota routes must reject monetary spend`);
+    assert.equal(provider.paid_fallback_allowed, false,
+      `${providerId}: included-quota routes cannot fall back to paid execution`);
+  }
 }
 for (const [routeId, route] of Object.entries(providerCatalog.routes)) {
   assert.match(routeId, /^[a-z][a-z0-9_]*$/);
   assert.ok(providerCatalog.providers[route.provider], `${routeId}: unknown provider ${route.provider}`);
   assert.equal(typeof route.requires_gpu, "boolean");
   assert.equal(typeof route.adapter_hosted, "boolean");
+  if (routeId === "runpod_gpu") assert.match(route.endpoint_id, /^[A-Za-z0-9_-]{4,128}$/,
+    "RunPod route must pin one valid Serverless endpoint ID");
 }
 for (const workload of Object.values(workloads)) {
   const route = providerCatalog.routes[workload.provider];
@@ -77,7 +98,7 @@ assert.equal(new Set(capabilityOrders).size, capabilityOrders.length,
   "workload capability_order values must be unique");
 for (const workload of Object.values(workloads)) {
   assert.match(workload.id, /^[a-z0-9-]+$/);
-  assert.match(workload.repository, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/);
+  assert.ok(isNamespaceName(workload.repository));
   assert.match(workload.cost_ceiling_usd, /^(?:0|[0-9]+\.[0-9]{2})$/);
   assert.equal(typeof workload.requires_gpu, "boolean");
   if (workload.adapter_manifest) {

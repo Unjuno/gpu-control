@@ -1,6 +1,8 @@
 import { secureRandomHex } from "./secure_random.js";
 import { encodeHex, lowercaseHexPattern } from "./hex.js";
+import { PROVIDER_TERMINAL_STATES } from "./provider_lifecycle_contract.js";
 const SHA256_RE = new RegExp(lowercaseHexPattern(32));
+const PROVIDER_TERMINAL_STATE_PARAMETERS = PROVIDER_TERMINAL_STATES.map(() => "?").join(",");
 const PROVIDER_JOB_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const LEASE_STATES = new Set(["reserved", "submitting", "uncertain", "active", "cleanup_pending", "released"]);
 const TRANSITIONS = {
@@ -196,7 +198,7 @@ export async function transitionProviderAccountLease(db, input) {
           (? = 'cleanup_pending' AND ? = 'pod_termination_confirmed' AND EXISTS (
             SELECT 1 FROM runs r WHERE r.id=provider_account_leases.run_id
               AND r.owner_id=provider_account_leases.owner_id
-              AND r.state IN ('succeeded','failed','cancelled')
+              AND r.state IN (${PROVIDER_TERMINAL_STATE_PARAMETERS})
               AND r.cleanup_state='confirmed' AND r.cleanup_receipt_json IS NOT NULL
           ))
         ))
@@ -206,7 +208,7 @@ export async function transitionProviderAccountLease(db, input) {
       .bind(input.toState, jobId, nextRevision, input.now, evidenceType, evidenceSha256, released ? input.now : null,
         input.accountScopeSha256, input.leaseToken, input.generation, input.revision, current.state,
         input.toState, current.state, input.evidenceType, current.state, input.evidenceType,
-        current.state, input.evidenceType),
+        current.state, input.evidenceType, ...PROVIDER_TERMINAL_STATES),
     db.prepare(`INSERT INTO provider_account_lease_events (
         event_id, provider, account_scope_sha256, generation, revision, run_id,
         from_state, to_state, evidence_type, evidence_sha256, created_at

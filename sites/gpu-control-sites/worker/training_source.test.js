@@ -63,3 +63,18 @@ test("fails closed for private, archived, and malformed GitHub source metadata",
   { message: "TRAINING_GITHUB_REPOSITORY_NOT_PUBLIC" });
 });
 
+test("source parsing uses the shared GitHub identity grammar", async () => {
+  await assert.rejects(resolvePublicDefaultBranchCommit("invalid-owner-/project", async () => {
+    throw new Error("invalid owner must be rejected before network access");
+  }), { message: "TRAINING_SOURCE_INVALID" });
+  const seen = [];
+  const result = await resolvePublicDefaultBranchCommit("A/model..archive", async (url) => {
+    seen.push(String(url));
+    return seen.length === 1
+      ? new Response(JSON.stringify({ private: false, archived: false, default_branch: "main" }), { status: 200 })
+      : new Response(JSON.stringify([{ sha: "e".repeat(40) }]), { status: 200 });
+  });
+  assert.equal(result.repository, "a/model..archive");
+  assert.equal(seen[0], "https://api.github.com/repos/a/model..archive");
+});
+

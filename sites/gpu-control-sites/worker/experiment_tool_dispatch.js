@@ -14,11 +14,8 @@ import { submitModalCpuRun } from "./modal_cpu_submission.js";
 import { callProviderAdapterTool, providerAdapterConfigured } from "./provider_adapter_client.js";
 import { readRunResultArtifact } from "./run_artifacts.js";
 import { validToolArguments } from "./experiment_input_contract.js";
-import { readModalGpuProviderEvidence } from "./modal_gpu_policy.js";
-import { submitGoogleColabExperiment, googleColabRunTool } from "./google_colab_lifecycle.js";
 import { prepareExperiment } from "./experiment_prepare_dispatch.js";
-
-export { readModalGpuProviderEvidence as modalGpuProviderEvidence };
+import { isRetiredProvider } from "./retired_provider_policy.js";
 
 const EXPERIMENT_TOOLS = new Set([
   "experiment_provider_health",
@@ -42,16 +39,15 @@ export async function dispatchExperimentTool(name, args, request, env, context, 
   if (name === "experiment_provider_health") return providerHealthDiagnostic(env, owner, args.run_id, args.plan_fingerprint);
   if (name === "experiment_capabilities") return getExperimentCapabilities(env, owner, { modalConfigured });
   if (name === "experiment_prepare") {
+    if (isRetiredProvider(args.provider)) throw new Error("PROVIDER_RETIRED");
     return prepareExperiment(env, owner, args, {
-      modalGpuProviderEvidence: services.modalGpuProviderEvidence,
+      readModalGpuProviderEvidence: services.readModalGpuProviderEvidence,
       getSourceToken: services.getSourceToken,
     });
   }
   if (name === "experiment_submit") {
     if (!validToolArguments(name, args, env)) throw new Error("INVALID_ARGUMENTS");
-    if (args.provider_approved_plan?.provider === "google_colab") {
-      return submitGoogleColabExperiment(env, owner, args);
-    }
+    if (isRetiredProvider(args.provider_approved_plan?.provider)) throw new Error("PROVIDER_RETIRED");
     if (args.provider_approved_plan?.provider === "runpod_gpu") {
       return submitRunpodExperiment(env, owner, args, {
         reserveBudget: (input) => reserveProviderBudget(env, input),
@@ -59,7 +55,7 @@ export async function dispatchExperimentTool(name, args, request, env, context, 
       });
     }
     if (args.provider_approved_plan !== undefined) return submitDelegatedExperiment(env, owner, args, {
-      modalGpuProviderEvidence: services.modalGpuProviderEvidence, randomHex: services.randomHex,
+      readModalGpuProviderEvidence: services.readModalGpuProviderEvidence, randomHex: services.randomHex,
     });
     return submitModalCpuRun(env, owner, args, request, {
       randomHex: services.randomHex, authorizationUrl: services.authorizationUrl,
@@ -82,7 +78,7 @@ export async function dispatchExperimentTool(name, args, request, env, context, 
     return cancelLocalRun(env, owner, args.run_id, { synchronizeRunpod: synchronizeRunpodExperiment });
   }
   if (name === "experiment_reconcile") return reconcileProviderRuns(env, owner, {
-    maybeDelegateRunTool, synchronizeRunpod: synchronizeRunpodExperiment, googleColabRunTool,
+    maybeDelegateRunTool, synchronizeRunpod: synchronizeRunpodExperiment,
   });
   if (name === "experiment_artifact") {
     const delegated = await maybeDelegateRunTool(env, owner, name, args);

@@ -4,33 +4,26 @@ from __future__ import annotations
 import base64
 import binascii
 import json
-from datetime import datetime, timezone
 from decimal import Decimal
 import re
-from typing import Literal
 
-from gpu_control.canonical_json import canonical_json
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import ValidationError
 from sqlalchemy import and_, or_, select
 
 from .errors import GatewayError
-from .experiment_capabilities import build_experiment_capabilities
+from .scopes import EXPERIMENTS_READ, EXPERIMENTS_RUN
+from .experiment_api_contracts import (
+    ArtifactInput, EmptyInput, ListInput, PrepareInput, RunInput, SubmitInput, envelope as _envelope,
+)
+from .experiment_capabilities import build_capabilities
 from .service import ExperimentService, Principal, digest
-from .run_state import TERMINAL_RUN_STATES
-from .run_schema import control, runs
+from .store import runs
 from .admission import evaluate_admission, load_local_cpu_policy, plan_for_workload
 from .artifacts import ArtifactStore, inspect_artifact_storage
-from .provider_selection import (
-    gpu_requirements as _gpu_requirements,
-    plan_for_selected_gpu,
-    select_registered_candidate,
-)
-from gpu_control.hex import (
-    LOWERCASE_HEX_32_PATTERN,
-    LOWERCASE_HEX_40_PATTERN,
-    LOWERCASE_HEX_64_PATTERN,
-    LOWERCASE_SHA256_FRAGMENT,
-)
+from .provider_selection import plan_for_selected_gpu, select_registered_candidate
+from .run_state import TERMINAL_RUN_STATES
+from gpu_control.hex import LOWERCASE_SHA256_FRAGMENT
+from gpu_control.canonical_json import canonical_json
 
 
 STATUS_LOG_LIMIT = 4096
@@ -47,60 +40,6 @@ STATE_SUMMARY = {
     "cancelled": "実験を停止しました。",
     "expired": "実行前に承認または価格情報の期限が切れました。",
 }
-
-
-class StrictInput(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-
-
-class EmptyInput(StrictInput):
-    pass
-
-
-class PrepareInput(StrictInput):
-    repository: str = Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
-    commit: str = Field(pattern=LOWERCASE_HEX_40_PATTERN)
-    workload: str = Field(min_length=1, max_length=100)
-    parameters: dict = Field(default_factory=dict)
-    runtime_seconds: int = Field(default=300, ge=1, le=3600)
-    max_cost_usd: str = Field(default="0.00", pattern=r"^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,6})?$")
-    resource_policy: Literal["free_first"] = "free_first"
-    requires_gpu: bool | None = None
-    idempotency_key: str = Field(min_length=8, max_length=128, pattern=r"^[a-zA-Z0-9_.:-]+$")
-
-
-class RunInput(StrictInput):
-    run_id: str = Field(pattern=LOWERCASE_HEX_32_PATTERN)
-
-
-class ArtifactInput(RunInput):
-    artifact_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
-    offset: int = Field(default=0, ge=0)
-    length: int = Field(default=18 * 1024, ge=1, le=24 * 1024)
-
-
-class SubmitInput(RunInput):
-    plan_fingerprint: str = Field(pattern=LOWERCASE_HEX_64_PATTERN)
-
-
-class ListInput(StrictInput):
-    limit: int = Field(default=20, ge=1, le=50)
-    cursor: str | None = Field(default=None, max_length=512)
-    workload: str | None = Field(default=None, min_length=1, max_length=100)
-    repository: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
-    state: Literal[
-        "awaiting_approval", "approved", "authorized", "queued", "submitting", "submit_unknown",
-        "running", "succeeded", "failed", "cancelled", "expired",
-    ] | None = None
-    created_after: int | None = Field(default=None, ge=0)
-    created_before: int | None = Field(default=None, ge=0)
-
-
-def _envelope(*, status: str, summary: str, machine_state: dict,
-              next_actions: list[str], blocker: str | None = None, **extra) -> dict:
-    return {"schema_version": 2, "status": status, "human_summary": summary,
-            "machine_state": machine_state, "next_allowed_actions": next_actions,
-            "blocking_reason": blocker, **extra}
 
 
 def _cursor_encode(owner: str, created_at: int, run_id: str) -> str:
@@ -124,7 +63,7 @@ def _cursor_decode(value: str, owner: str) -> tuple[int, str]:
 
 
 def _list(service: ExperimentService, principal: Principal, request: ListInput) -> dict:
-    principal.require("experiments:read")
+    principal.require(EXPERIMENTS_READ)
     if request.created_after is not None and request.created_before is not None and request.created_after > request.created_before:
         raise GatewayError("invalid_arguments", "created_after must not be later than created_before")
     predicates = [runs.c.owner == principal.owner]
@@ -147,9 +86,6 @@ def _list(service: ExperimentService, principal: Principal, request: ListInput) 
             select(runs).where(*predicates).order_by(runs.c.created_at.desc(), runs.c.id.desc())
             .limit(request.limit + 1)
         ).mappings().all()
-        worker_last_seen_at = connection.execute(
-            select(control.c.worker_seen_at).where(control.c.id == 1)
-        ).scalar_one()
     has_more = len(rows) > request.limit
     page = rows[:request.limit]
     values = [{"run_id": row["id"], "state": row["state"], "created_at": row["created_at"],
@@ -164,17 +100,7 @@ def _list(service: ExperimentService, principal: Principal, request: ListInput) 
     return _envelope(status="ok", summary=f"{len(values)}件の実験を取得しました。",
                      machine_state={"count": len(values)}, next_actions=[],
                      experiments=values, next_cursor=next_cursor,
-                     worker_last_seen_at=worker_last_seen_at)
-
-
-def _capabilities(service: ExperimentService, principal: Principal) -> dict:
-    result = build_experiment_capabilities(service, principal)
-    return _envelope(
-        status=result.status, summary=result.summary,
-        machine_state=result.machine_state, next_actions=result.next_actions,
-        blocker=result.blocker,
-    )
-
+                     worker_last_seen_at=service.list(principal)["worker_last_seen_at"])
 
 
 def invoke(service: ExperimentService, principal: Principal, name: str, arguments: dict) -> dict:
@@ -182,18 +108,18 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
     try:
         if name == "experiment_capabilities":
             EmptyInput.model_validate(arguments)
-            return _capabilities(service, principal)
+            return build_capabilities(service, principal)
 
         if name == "experiment_prepare":
             request = PrepareInput.model_validate(arguments)
-            principal.require("experiments:run")
+            principal.require(EXPERIMENTS_RUN)
             request_payload = request.model_dump(mode="json")
             request_hash = digest(request_payload)
             existing = service.existing_prepare(principal, request_payload)
             if existing is not None:
                 state = existing["state"]
                 response_status = ("ok" if state in {"authorized", "succeeded"} else
-                                   "error" if state in TERMINAL_RUN_STATES and state != "succeeded" else
+                                   "error" if state in {"failed", "cancelled", "expired"} else
                                    "pending")
                 next_actions = (
                     ["approve_exact_plan_in_browser"] if state == "awaiting_approval" else
@@ -247,7 +173,7 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
                                      machine_state={"max_cost_usd": str(workload.max_cost_usd)},
                                      next_actions=["experiment_capabilities"], blocker="COST_LIMIT")
                 requirements, decision, missing, evidence_status, _complete = select_registered_candidate(
-                    service.store.provider_observations, service.settings, name=request.workload,
+                    service.store, service.settings, name=request.workload,
                     workload=workload, now=int(service.clock()),
                     max_cost_usd=Decimal(request.max_cost_usd),
                 )
@@ -348,7 +274,7 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
 
         if name == "experiment_submit":
             request = SubmitInput.model_validate(arguments)
-            principal.require("experiments:run")
+            principal.require(EXPERIMENTS_RUN)
             stored = service.get(principal, request.run_id)
             if stored["fingerprint"] != request.plan_fingerprint:
                 raise GatewayError("plan_changed", "The supplied fingerprint does not match the stored plan", 409)
@@ -362,7 +288,7 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
 
         if name == "experiment_artifact":
             request = ArtifactInput.model_validate(arguments)
-            principal.require("experiments:read")
+            principal.require(EXPERIMENTS_READ)
             run = service.get(principal, request.run_id)
             if run["state"] not in TERMINAL_RUN_STATES:
                 return _envelope(status="pending", summary="成果物は実験とcleanupが完了してから取得できます。",

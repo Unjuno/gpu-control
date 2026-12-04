@@ -21,10 +21,10 @@ from gpu_control.hex import (
     LOWERCASE_SHA256_FRAGMENT,
 )
 
-from .authorization_issuer import AUTHORIZATION_ISSUER_PATTERN, is_authorization_issuer
-from .authorization_money import parse_authorization_money
-from .authorization_text import is_authorization_text
 from .contracts import PlanV2, plan_fingerprint
+from .canonical_usd_amount import parse_canonical_usd_amount
+from .authorization_issuer import AUTHORIZATION_ISSUER_PATTERN, is_authorization_issuer
+from .authorization_text import is_authorization_text
 from .registry import candidate_plan_requires_paid_authorization
 from .signed_authorization import (
     MAX_SIGNED_AUTHORIZATION_BYTES,
@@ -90,7 +90,7 @@ def _required_text(envelope: Mapping, field: str) -> str:
 
 
 def _decimal(value: object, field: str) -> Decimal:
-    parsed = parse_authorization_money(value)
+    parsed = parse_canonical_usd_amount(value)
     if parsed is None:
         raise PaidAuthorizationBridgeError(f"authorization {field} is invalid")
     if parsed <= 0:

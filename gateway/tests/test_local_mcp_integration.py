@@ -12,9 +12,9 @@ from fastapi.testclient import TestClient
 
 from gpu_gateway.app import create_app
 from gpu_gateway.backend_factory import build_backends
-from gpu_gateway.workload_registry import Workload
+from gpu_gateway.workload_config import Workload
 from gpu_gateway.worker import Worker
-from artifact_test_support import fake_dedicated_filesystem
+from dedicated_filesystem_test_support import fake_dedicated_artifact_filesystem
 
 SOURCE_REPOSITORY = os.environ.get("GPU_CONTROL_CPU_SMOKE_SOURCE_REPOSITORY", "Unjuno/gpu-control")
 SOURCE_SHA = os.environ.get("GPU_CONTROL_CPU_SMOKE_SOURCE_SHA", "a" * 40)
@@ -35,7 +35,7 @@ def test_authenticated_mcp_cpu_run_and_cross_client_artifact_retrieval(web, tmp_
     # A deployed API has this worker-owned sticky probe directory installed.
     # Keep the integration fixture faithful to the readiness contract.
     (artifact_root / ".gpu-control-probes").mkdir(mode=0o700)
-    fake_dedicated_filesystem(monkeypatch, artifact_root)
+    fake_dedicated_artifact_filesystem(monkeypatch, artifact_root)
     settings = replace(web.settings, artifact_dir=str(artifact_root), artifact_min_free_bytes=0)
     web.service.settings = settings
     workload = Workload(

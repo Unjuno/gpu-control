@@ -109,9 +109,12 @@ def test_human_authorization_migration_preserves_existing_d1_rows() -> None:
     }
     assert {row[1] for row in db.execute("PRAGMA table_info(github_app_installations)")} == {
         "owner_id", "installation_id", "account_login", "repository_selection",
-        "user_authorized_repositories_json", "access_token_ciphertext", "access_token_iv",
+        "user_authorized_repositories_json", "connected_at",
+    }
+    assert {row[1] for row in db.execute("PRAGMA table_info(github_owner_identities)")} == {
+        "owner_id", "github_user_id", "verified_at", "access_token_ciphertext", "access_token_iv",
         "refresh_token_ciphertext", "refresh_token_iv", "access_token_expires_at",
-        "refresh_token_expires_at", "connected_at",
+        "refresh_token_expires_at",
     }
     assert "cleanup_confirmed_at" in {
         row[1] for row in db.execute("PRAGMA table_info(training_plans)")

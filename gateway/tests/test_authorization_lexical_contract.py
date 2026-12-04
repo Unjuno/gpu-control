@@ -32,14 +32,12 @@ def test_authorization_issuer_grammar_is_shared_by_verifiers_and_storage():
         "paid_authorization_bridge.py",
         "credit_authorization_bridge.py",
         "paid_authorization_store.py",
-        "config.py",
     ):
         source = (package / filename).read_text(encoding="utf-8")
         assert "is_authorization_issuer" in source
-        if filename != "config.py":
-            assert r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}" not in source
+        assert r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}" not in source
 
-    for filename in ("paid_authorization_bridge.py", "credit_authorization_bridge.py", "config.py"):
+    for filename in ("paid_authorization_bridge.py", "credit_authorization_bridge.py"):
         source = (package / filename).read_text(encoding="utf-8")
         assert "AUTHORIZATION_ISSUER_PATTERN" in source
     assert AUTHORIZATION_ISSUER_PATTERN == r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}"

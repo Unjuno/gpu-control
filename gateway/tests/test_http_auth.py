@@ -1,5 +1,6 @@
 
 import pytest
+from sqlalchemy.exc import SQLAlchemyError
 
 from gpu_gateway.service import GatewayError
 
@@ -87,6 +88,25 @@ def test_scope_is_enforced_at_tool_call(web):
     assert 'scope="experiments:run"' in challenge
 
 
+def test_http_scope_challenge_uses_structured_scope_not_error_message(web, monkeypatch):
+    from gpu_gateway.errors import GatewayError
+
+    def deny(*_args, **_kwargs):
+        raise GatewayError(
+            "insufficient_scope", "Permission is required", 403,
+            required_scope="experiments:run",
+        )
+
+    monkeypatch.setattr(web.service, "invoke", deny)
+    response = web.client.post(
+        "/api/tools/experiments_prepare", headers=web.headers,
+        json={"workload": "demo", "idempotency_key": "scope-test-0001"},
+    )
+    assert response.status_code == 403
+    assert response.json()["message"] == "Permission is required"
+    assert 'scope="experiments:run"' in response.headers["www-authenticate"]
+
+
 def test_origin_and_transport_headers(web):
     invalid = dict(web.headers, Origin="https://attacker.example")
     assert web.client.post("/mcp", headers=invalid, json={}).status_code == 403
@@ -97,12 +117,17 @@ def test_origin_and_transport_headers(web):
     assert web.client.post("/mcp", headers={"Authorization":web.headers["Authorization"]}, json={}).status_code == 406
 
 
-@pytest.mark.parametrize("body", ['{', '{"x":1,"x":2}', '{"x":NaN}', '{"x":1e999}'])
-def test_invalid_json_is_rejected(web, body):
+@pytest.mark.parametrize(("body", "error_code"), [
+    ('{', -32700), ('{"x":1,"x":2}', -32700), ('{"x":NaN}', -32700),
+    # The exponent is valid JSON syntax, but its decoded value is non-finite
+    # and therefore an invalid JSON-RPC request rather than a parse failure.
+    ('{"x":1e999}', -32600),
+])
+def test_invalid_json_is_rejected(web, body, error_code):
     headers = dict(web.headers, **{"Content-Type":"application/json"})
     response = web.client.post("/mcp", headers=headers, content=body)
     assert response.status_code == 400
-    assert response.json()["error"]["code"] == -32700
+    assert response.json()["error"]["code"] == error_code
 
 
 def test_mcp_invalid_requests_and_methods(web):
@@ -127,7 +152,22 @@ def test_body_size_and_ui_security_headers(web):
 def test_browser_cookie_tamper_rejected(web):
     web.client.cookies.clear()
     web.client.cookies.set("gpu_gateway_session", "forged")
-    assert web.client.get("/api/session").status_code == 401
+    response = web.client.get("/api/session")
+    assert response.status_code == 401
+    assert web.settings.public_url + "/.well-known/oauth-protected-resource/mcp" in response.headers["www-authenticate"]
+
+
+def test_sqlalchemy_route_failure_uses_shared_database_error_response(web, monkeypatch):
+    def fail(*_args, **_kwargs):
+        raise SQLAlchemyError("database details must not leak")
+
+    monkeypatch.setattr(web.service, "invoke", fail)
+    response = web.client.post("/api/tools/integrations_list", headers=web.headers, json={})
+    assert response.status_code == 503
+    assert response.json() == {
+        "code": "database_unavailable",
+        "message": "Initialize/configure the durable gateway database",
+    }
 
 
 def modern_rpc(web, method, parameters=None, header_changes=None):

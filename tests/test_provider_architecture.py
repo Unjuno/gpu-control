@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import ast
 
-from _architecture_support import CORE_PACKAGE
+from _architecture_support import CORE_PACKAGE, REPOSITORY_ROOT
 
 
 

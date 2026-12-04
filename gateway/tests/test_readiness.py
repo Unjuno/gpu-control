@@ -9,11 +9,14 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
+from gpu_gateway import readiness as readiness_module
 from gpu_gateway.app import create_app
+from gpu_gateway.config import Settings
+from gpu_gateway.workload_config import Workload
+from dedicated_filesystem_test_support import stat_with_distinct_artifact_device
 
 
 def test_configuration_failure_is_closed():
-    from gpu_gateway.config import Settings
     app = create_app(Settings(hosted=True))
     client = TestClient(app)
     assert client.get("/healthz").json()["configured"] is False
@@ -23,7 +26,7 @@ def test_configuration_failure_is_closed():
 def test_readiness_requires_current_database_migration_worker_and_registry(web):
     from sqlalchemy import update
     from gpu_gateway.migrations import SCHEMA_VERSION, schema_version
-    from gpu_gateway.run_schema import control
+    from gpu_gateway.store import control
 
     cold = web.client.get("/readyz")
     assert cold.status_code == 503
@@ -55,7 +58,6 @@ def test_readiness_requires_current_database_migration_worker_and_registry(web):
     with web.service.store.transaction() as connection:
         connection.execute(update(control).where(control.c.id == 1).values(supervisor_seen_at=int(time.time())))
 
-    from gpu_gateway.workload_registry import Workload
     web.service.workloads["unregistered"] = Workload(provider="ghost")
     invalid_registry = web.client.get("/readyz")
     assert invalid_registry.status_code == 503
@@ -76,10 +78,8 @@ def test_readiness_requires_current_database_migration_worker_and_registry(web):
 def test_readiness_checks_artifact_storage_for_enabled_local_cpu(
         web, tmp_path, monkeypatch, storage_available, expected_status):
     from sqlalchemy import update
-    from gpu_gateway import app as gateway_app
-    from gpu_gateway.workload_registry import Workload
     from gpu_gateway.registry import ProviderRegistration
-    from gpu_gateway.run_schema import control
+    from gpu_gateway.store import control
 
     now = int(time.time())
     policy_path = tmp_path / "local-cpu.json"
@@ -110,7 +110,7 @@ def test_readiness_checks_artifact_storage_for_enabled_local_cpu(
         calls.append((root, minimum_free_bytes))
         return probe
 
-    monkeypatch.setattr(gateway_app, "inspect_artifact_storage", inspect)
+    monkeypatch.setattr(readiness_module, "inspect_artifact_storage", inspect)
     response = web.client.get("/readyz")
 
     assert response.status_code == expected_status
@@ -129,10 +129,8 @@ def test_readiness_checks_artifact_storage_for_enabled_local_cpu(
 def test_readiness_probes_configured_artifact_path_for_enabled_local_cpu(
         web, tmp_path, monkeypatch, path_exists, separate_filesystem):
     from sqlalchemy import update
-    from gpu_gateway.app import create_app
-    from gpu_gateway.workload_registry import Workload
     from gpu_gateway.registry import ProviderRegistration
-    from gpu_gateway.run_schema import control
+    from gpu_gateway.store import control
 
     now = int(time.time())
     policy_path = tmp_path / "local-cpu.json"
@@ -154,16 +152,14 @@ def test_readiness_probes_configured_artifact_path_for_enabled_local_cpu(
         probe_path.chmod(0o3770)
     settings = replace(web.settings, artifact_dir=str(artifact_path), artifact_min_free_bytes=0)
     if path_exists and separate_filesystem:
-        original_stat = Path.stat
         probe_path = artifact_path / ".gpu-control-probes"
-
-        def stat_with_dedicated_mount(path, *args, **kwargs):
-            result = original_stat(path, *args, **kwargs)
-            if path in {artifact_path, probe_path}:
-                return SimpleNamespace(st_dev=2, st_mode=result.st_mode)
-            return result
-
-        monkeypatch.setattr(Path, "stat", stat_with_dedicated_mount)
+        monkeypatch.setattr(
+            Path,
+            "stat",
+            stat_with_distinct_artifact_device(
+                (artifact_path, probe_path), Path.stat
+            ),
+        )
     web.service.workloads["cpu-smoke"] = Workload(
         provider="local_cpu", image_digest="sha256:" + "b" * 64,
         execution_profile="smoke", requires_gpu=False,
@@ -188,10 +184,8 @@ def test_readiness_probes_configured_artifact_path_for_enabled_local_cpu(
 def test_readiness_fails_when_enabled_cpu_workload_is_not_admissible(
         web, tmp_path, monkeypatch, allowed_workloads, source_repository, source_sha, expected_blocker):
     from sqlalchemy import update
-    from gpu_gateway import app as gateway_app
-    from gpu_gateway.workload_registry import Workload
     from gpu_gateway.registry import ProviderRegistration
-    from gpu_gateway.run_schema import control
+    from gpu_gateway.store import control
 
     now = int(time.time())
     with web.service.store.transaction() as connection:
@@ -211,7 +205,7 @@ def test_readiness_fails_when_enabled_cpu_workload_is_not_admissible(
     web.service.registry["local_cpu"] = ProviderRegistration(
         name="local_cpu", execution="local_worker_container",
         enabled=lambda _settings: True, factory=lambda _settings: None)
-    monkeypatch.setattr(gateway_app, "inspect_artifact_storage", lambda *_: {
+    monkeypatch.setattr(readiness_module, "inspect_artifact_storage", lambda *_: {
         "configured": True, "available": True, "free_bytes": 1024,
         "minimum_free_bytes": 0, "reason": None,
     })
@@ -228,11 +222,10 @@ def test_readiness_fails_when_enabled_cpu_workload_is_not_admissible(
 
 def test_readiness_uses_stale_boundary_at_exactly_fifteen_seconds(web, monkeypatch):
     from sqlalchemy import update
-    from gpu_gateway import app as gateway_app
-    from gpu_gateway.run_schema import control
+    from gpu_gateway.store import control
 
     now = 1_800_000_000
-    monkeypatch.setattr(gateway_app, "time", SimpleNamespace(time=lambda: now))
+    monkeypatch.setattr(readiness_module, "time", SimpleNamespace(time=lambda: now))
     with web.service.store.transaction() as connection:
         connection.execute(update(control).where(control.c.id == 1).values(
             worker_seen_at=now - 15, supervisor_seen_at=now - 15))

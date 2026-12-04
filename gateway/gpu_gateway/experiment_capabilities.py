@@ -1,31 +1,20 @@
-"""Read-only workload readiness and provider capability projection."""
+"""Owner-scoped read model for current experiment submission readiness."""
 from __future__ import annotations
 
-from dataclasses import dataclass
 from decimal import Decimal
-import re
 
 from sqlalchemy import select
 
 from .admission import evaluate_admission, load_local_cpu_policy, plan_for_workload
 from .artifacts import inspect_artifact_storage
+from .experiment_api_contracts import envelope
 from .health import heartbeat_age, heartbeat_is_fresh
 from .provider_selection import select_registered_candidate
-from .run_schema import control
 from .service import ExperimentService, Principal
-from gpu_control.hex import LOWERCASE_SHA256_FRAGMENT
+from .store import control
 
 
-@dataclass(frozen=True)
-class CapabilityResult:
-    status: str
-    summary: str
-    machine_state: dict
-    next_actions: list[str]
-    blocker: str | None
-
-
-def build_experiment_capabilities(service: ExperimentService, principal: Principal) -> CapabilityResult:
+def build_capabilities(service: ExperimentService, principal: Principal) -> dict:
     """Describe workload-level readiness without treating configuration as capacity."""
     data = service.integrations(principal)
     now = int(service.clock())
@@ -146,7 +135,7 @@ def build_experiment_capabilities(service: ExperimentService, principal: Princip
         candidate_selection = None
         if workload.requires_gpu:
             requirements, decision, missing_requirements, evidence_status, inventory_complete = select_registered_candidate(
-                service.store.provider_observations, service.settings, name=name, workload=workload,
+                service.store, service.settings, name=name, workload=workload,
                 now=now, max_cost_usd=workload.max_cost_usd,
             )
             cpu_alternatives = sorted(
@@ -221,7 +210,7 @@ def build_experiment_capabilities(service: ExperimentService, principal: Princip
         })
 
     submission_available = any(resource["submission_available"] for resource in resources)
-    return CapabilityResult(
+    return envelope(
         status="ok" if submission_available else "blocked",
         summary=("現在受付可能な登録workloadを確認しました。" if submission_available else
                  "現在受付可能な実験環境はありません。blockerを確認してください。"),
@@ -243,4 +232,3 @@ def build_experiment_capabilities(service: ExperimentService, principal: Princip
         next_actions=["experiment_prepare"] if submission_available else ["retry_later"],
         blocker=None if submission_available else "NO_QUEUEABLE_RESOURCE",
     )
-

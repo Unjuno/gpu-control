@@ -14,13 +14,15 @@ from sqlalchemy import select, update
 from gpu_gateway.admission import evaluate_admission, plan_for_workload
 from gpu_gateway.artifacts import ArtifactStore
 from gpu_gateway.backend_factory import build_backends
-from gpu_gateway.workload_registry import Workload
 from gpu_gateway.config import Settings
+from gpu_gateway.workload_config import Workload
 from gpu_gateway.service import ExperimentService, Principal
-from gpu_gateway.run_schema import control, runs
-from gpu_gateway.store import Store
+from gpu_gateway.store import Store, control, runs
 from gpu_gateway.worker import Worker
-from artifact_test_support import fake_dedicated_filesystem
+from dedicated_filesystem_test_support import (
+    fake_dedicated_artifact_filesystem,
+    stat_with_distinct_artifact_device,
+)
 
 CPU_SMOKE_SOURCE_REPOSITORY = os.environ.get("GPU_CONTROL_CPU_SMOKE_SOURCE_REPOSITORY", "Unjuno/gpu-control")
 CPU_SMOKE_SOURCE_SHA = os.environ.get("GPU_CONTROL_CPU_SMOKE_SOURCE_SHA", "a" * 40)
@@ -48,7 +50,7 @@ def test_postgres_outage_after_capture_retains_resource_and_recovers(tmp_path, m
     artifact_root = tmp_path / "artifacts"
     artifact_root.mkdir()
     (artifact_root / ".gpu-control-probes").mkdir(mode=0o700)
-    fake_dedicated_filesystem(monkeypatch, artifact_root)
+    fake_dedicated_artifact_filesystem(monkeypatch, artifact_root)
     settings = Settings(database_url=url, artifact_dir=str(artifact_root))
     store = Store(url)
     store.initialize()
@@ -177,7 +179,7 @@ def test_postgres_worker_crash_after_docker_start_recovers_same_run(tmp_path, mo
     artifact_root = tmp_path / "artifacts"
     artifact_root.mkdir()
     (artifact_root / ".gpu-control-probes").mkdir(mode=0o700)
-    fake_dedicated_filesystem(monkeypatch, artifact_root)
+    fake_dedicated_artifact_filesystem(monkeypatch, artifact_root)
     settings = Settings(database_url=url, artifact_dir=str(artifact_root))
     store = Store(url)
     store.initialize()
@@ -216,9 +218,9 @@ def test_postgres_worker_crash_after_docker_start_recovers_same_run(tmp_path, mo
     # The child worker reaches the provider boundary, starts the real container,
     # then exits before persisting the returned handle.
     child = r'''
-import os, sys
-from pathlib import Path
-from types import SimpleNamespace
+import os, sys, pathlib
+sys.path.insert(0, os.path.join(os.getcwd(), "tests"))
+from dedicated_filesystem_test_support import stat_with_distinct_artifact_device
 from gpu_gateway.backend_factory import build_backends
 from gpu_gateway.config import Settings
 from gpu_gateway.store import Store
@@ -227,14 +229,9 @@ database_url = sys.stdin.buffer.readline().decode("utf-8").rstrip("\n")
 if not database_url:
     raise SystemExit("database URL was not provided on stdin")
 settings = Settings(database_url=database_url, artifact_dir=os.environ["GATEWAY_ARTIFACT_DIR"])
-root = Path(settings.artifact_dir)
-original_stat = Path.stat
-def stat_with_separate_device(path, *args, **kwargs):
-    result = original_stat(path, *args, **kwargs)
-    if path in {root, root / ".gpu-control-probes"}:
-        return SimpleNamespace(st_dev=2, st_mode=result.st_mode)
-    return result
-Path.stat = stat_with_separate_device
+pathlib.Path.stat = stat_with_distinct_artifact_device(
+    (settings.artifact_dir, os.path.join(settings.artifact_dir, ".gpu-control-probes")),
+    pathlib.Path.stat)
 backend = build_backends(settings)["local_cpu"]
 class CrashAfterStart:
     def start(self, job):

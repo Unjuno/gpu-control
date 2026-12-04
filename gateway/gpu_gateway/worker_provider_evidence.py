@@ -3,8 +3,8 @@ from __future__ import annotations
 import logging
 import time
 
-from .workload_registry import load_workloads
 from .config import Settings
+from .workload_config import load_workloads
 from .free_provider_inventory import (
     HF_SPACE_SOURCE, HF_SPACE_SOURCE_REVISION, KAGGLE_SOURCE,
     KAGGLE_SOURCE_REVISION, collect_huggingface_space_inventory,

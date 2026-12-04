@@ -3,6 +3,7 @@ import pytest
 from provider_adapter_core import AdapterError
 from provider_adapter_submission import (
     ProviderSubmissionLifecycle,
+    SAFE_PROVIDER_FAILURE_CODES,
     queued_response,
     submission_owner_binding,
 )
@@ -166,6 +167,25 @@ def test_worker_unknown_provider_outcome_is_recoverable_and_commits_journal():
     assert result == {"schema_version": 2, "status": "error", "code": "kaggle_submission_unknown"}
     assert store[RUN["id"]]["state"] == "uncertain"
     assert store[RUN["id"]]["failure_stage"] == "provider_submission"
+    assert volume.commits == 1
+
+
+def test_worker_preserves_unknown_zerogpu_receipt_as_uncertain_state_code():
+    message = "Hugging Face ZeroGPU request state is unavailable"
+    store = Store({RUN["id"]: {
+        "state": "claimed", "owner_binding_sha256": submission_owner_binding(OWNER),
+        "plan_fingerprint": RUN["fingerprint"], "provider": "huggingface_space",
+    }})
+    lifecycle, _store, _worker, _service, volume = make_lifecycle(
+        store=store, service=Service(submit_error=RuntimeError(message)),
+    )
+
+    result = lifecycle.execute_worker(OWNER, ARGUMENTS)
+
+    assert SAFE_PROVIDER_FAILURE_CODES[message] == "provider_state_unavailable"
+    assert result == {"schema_version": 2, "status": "error", "code": "provider_state_unavailable"}
+    assert store[RUN["id"]]["state"] == "uncertain"
+    assert store[RUN["id"]]["error_code"] == "provider_state_unavailable"
     assert volume.commits == 1
 
 

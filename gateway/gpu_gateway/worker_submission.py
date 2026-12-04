@@ -10,13 +10,12 @@ from sqlalchemy import update
 from .admission import evaluate_admission, load_local_cpu_policy
 from .artifacts import inspect_artifact_storage
 from .backend_contracts import Backend
-from .workload_registry import load_workloads
+from .workload_config import load_workloads
 from .contracts import PlanV2, plan_fingerprint
 from .provider_selection import current_bound_candidate
 from .registry import candidate_plan_authorization_kind, supports_candidate_execution
 from .service import digest
-from .sql_expressions import is_sql_or_json_null
-from .run_schema import runs
+from .store import _unset_json_value, runs
 
 if TYPE_CHECKING:
     from .worker import Worker
@@ -74,8 +73,7 @@ def submit_queued_job(worker: Worker, job: dict, now: int,
                                  job["approved_until"] > now and
                                  Decimal(plan["max_cost_usd"]) <= worker.settings.max_job_cost_usd)
                 current = (current_bound_candidate(
-                    worker.store.provider_observations, worker.settings, current_workloads,
-                    bound_plan, now=now,
+                    worker.store, worker.settings, current_workloads, bound_plan, now=now,
                 ) if binding_valid else None)
                 binding_valid = binding_valid and current is not None and current.selected is not None
                 registered = current_workloads.get(bound_plan.workload)
@@ -258,7 +256,7 @@ def submit_queued_job(worker: Worker, job: dict, now: int,
             with worker.store.transaction() as connection:
                 connection.execute(update(runs).where(
                     runs.c.id == job["id"],
-                    is_sql_or_json_null(runs.c.handle),
+                    _unset_json_value(runs.c.handle),
                 ).values(handle=handle, submission_intent=persisted_intent))
             worker.update(job, state="submit_unknown",
                         error="provider_account_lease_transition_pending", lease_until=now + 5)
@@ -269,7 +267,7 @@ def submit_queued_job(worker: Worker, job: dict, now: int,
     with worker.store.transaction() as c:
         persisted = c.execute(update(runs).where(
             runs.c.id == job["id"],
-            is_sql_or_json_null(runs.c.handle),
+            _unset_json_value(runs.c.handle),
         ).values(
             handle=handle, submission_intent=persisted_intent))
         if persisted.rowcount != 1:

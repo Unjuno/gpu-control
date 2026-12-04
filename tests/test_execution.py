@@ -141,6 +141,13 @@ def test_plan_serialization_is_canonical_and_json_compatible() -> None:
     assert canonical == json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
 
 
+def test_plan_provider_uses_the_shared_canonical_identifier_grammar() -> None:
+    invalid = replace(approve(make_request()), provider="RunPod")
+
+    with pytest.raises(ExecutionGateError, match="lowercase provider identifier"):
+        invalid.validate_shape()
+
+
 def test_plan_fingerprint_is_stable_content_identity_not_authorization() -> None:
     plan = approve(make_request())
     canonical = plan.canonical_json()

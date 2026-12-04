@@ -6,35 +6,115 @@ from uuid import uuid4
 
 from sqlalchemy import select
 
+from gpu_gateway.authorization_id import is_authorization_id
+from gpu_gateway.provider_account_lease_binding import (
+    ProviderLeaseIdentity,
+    submission_intent_matches_lease,
+)
+from gpu_gateway.provider_challenge import bind_provider_challenge
+from gpu_gateway.provider_account_lease_store import ProviderAccountLeaseStore
 from gpu_gateway.migrations import (
     SCHEMA_VERSION, migration_status, provider_account_leases,
 )
-from gpu_gateway.provider_account_challenge import canonical_provider_account_challenge
-from gpu_gateway.provider_account_lease_store import ProviderAccountLeaseStore
-from gpu_gateway.runpod_account_lease_coordinator import RunPodAccountLeaseCoordinator
 from gpu_gateway.store import Store
 
 
-def test_provider_lease_has_no_standalone_release_path():
-    assert not hasattr(Store, "release_provider_account_lease")
-    assert not hasattr(Store, "finish_run_after_provider_cleanup")
-    assert not hasattr(Store, "finish_run_after_pre_submission_abort")
-    store = Store("sqlite://")
-    assert isinstance(store.provider_account_leases, ProviderAccountLeaseStore)
-    assert callable(ProviderAccountLeaseStore.finish_run_after_provider_cleanup)
-    assert callable(ProviderAccountLeaseStore.finish_run_after_pre_submission_abort)
-    assert callable(RunPodAccountLeaseCoordinator.finish_after_provider_cleanup)
-    assert callable(RunPodAccountLeaseCoordinator.finish_pre_submission_abort)
-    package = Path(__file__).parents[1] / "gpu_gateway"
-    for filename in ("worker.py", "worker_recovery.py"):
-        source = (package / filename).read_text(encoding="utf-8")
-        assert "provider_account_leases.finish_run_after_" not in source
+def test_gateway_authorization_id_grammar_has_one_owner_and_exact_bounds():
+    assert all(is_authorization_id(value) for value in (
+        "authorization-1", "A_2:approved", "x" * 128,
+    ))
+    assert all(not is_authorization_id(value) for value in (
+        "", "-authorization", "authorization id", "x" * 129,
+    ))
+    gateway_package = Path(__file__).parents[1] / "gpu_gateway"
+    consumers = (
+        "paid_authorization_store.py",
+        "provider_account_lease_store.py",
+        "runpod_account_lease_coordinator.py",
+    )
+    duplicated_pattern = r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}"
+    for filename in consumers:
+        source = (gateway_package / filename).read_text(encoding="utf-8")
+        assert "is_authorization_id" in source
+        assert duplicated_pattern not in source
 
 
-def test_provider_challenge_digest_preserves_canonical_json_bytes():
-    assert canonical_provider_account_challenge({
-        "template_id": "gpu-template", "name": "run-fixed",
-    })[1] == "07515a0e1e890d421bc82f266ff361854339a1b00ef68d7e27dd1c4f22980063"
+def test_submission_intent_binding_rejects_identity_and_state_drift():
+    identity = ProviderLeaseIdentity(
+        provider="runpod", account_scope="a" * 64, run_id="b" * 32,
+        owner="owner-a", plan_fingerprint="c" * 64,
+        core_plan_fingerprint="d" * 64, authorization_id="auth-1",
+    )
+    challenge = {"template_id": "template-a", "name": "gpu-control-test"}
+    binding = bind_provider_challenge(challenge)
+    assert binding is not None
+    intent = {
+        "provider": identity.provider,
+        "account_scope": identity.account_scope,
+        "run_id": identity.run_id,
+        "owner": identity.owner,
+        "plan_fingerprint": identity.plan_fingerprint,
+        "core_plan_fingerprint": identity.core_plan_fingerprint,
+        "authorization_id": identity.authorization_id,
+        "attempt": 1,
+        "phase": "dispatching",
+        "provider_challenge_sha256": binding.sha256,
+    }
+    lease = {
+        "provider": identity.provider,
+        "account_scope": identity.account_scope,
+        "run_id": identity.run_id,
+        "owner": identity.owner,
+        "plan_fingerprint": identity.plan_fingerprint,
+        "core_plan_fingerprint": identity.core_plan_fingerprint,
+        "authorization_id": identity.authorization_id,
+        "request_challenge": binding.payload,
+        "request_challenge_sha256": binding.sha256,
+        "state": "reserved",
+        "lease_token": "e" * 64,
+    }
+    run = {"attempt": 1}
+    common = {
+        "run": run,
+        "lease": lease,
+        "identity": identity,
+        "allowed_phases": frozenset({"dispatching"}),
+        "allowed_lease_states": frozenset({"reserved"}),
+        "lease_token": lease["lease_token"],
+    }
+
+    assert submission_intent_matches_lease(intent=intent, **common)
+    for field in (
+        "provider", "account_scope", "run_id", "owner", "plan_fingerprint",
+        "core_plan_fingerprint", "authorization_id", "provider_challenge_sha256",
+    ):
+        changed = dict(intent)
+        changed[field] = "mismatch"
+        assert not submission_intent_matches_lease(intent=changed, **common)
+
+    for field in (
+        "provider", "account_scope", "run_id", "owner", "plan_fingerprint",
+        "core_plan_fingerprint", "authorization_id", "request_challenge_sha256",
+        "lease_token",
+    ):
+        changed = dict(lease)
+        changed[field] = "mismatch"
+        assert not submission_intent_matches_lease(
+            intent=intent, **{**common, "lease": changed},
+        )
+
+    assert not submission_intent_matches_lease(
+        intent=intent, **{**common, "run": {"attempt": 2}},
+    )
+    assert not submission_intent_matches_lease(
+        intent={**intent, "phase": "unknown"}, **common,
+    )
+    assert not submission_intent_matches_lease(
+        intent=intent, **{**common, "allowed_lease_states": frozenset({"active"})},
+    )
+    assert not submission_intent_matches_lease(
+        intent=intent, **{**common, "lease_token": "f" * 64},
+    )
 
 
 def test_provider_account_lease_excludes_a_second_run_until_confirmed_release(tmp_path):
@@ -132,15 +212,34 @@ def test_provider_account_lease_excludes_a_second_run_until_confirmed_release(tm
         expected_state="uncertain", new_state="active",
         provider_job_id="pod-1", now=103,
     )
+    assert not store.provider_account_leases.release_provider_account_lease(
+        account_scope=scope, run_id=first_run, owner="owner-a",
+        plan_fingerprint=plan, core_plan_fingerprint="e" * 64, authorization_id="auth-test", lease_token=lease.lease_token,
+        provider_job_id="pod-1", cleanup_confirmed=False, now=104,
+    )
     assert store.provider_account_leases.transition_provider_account_lease(
         account_scope=scope, run_id=first_run, owner="owner-a",
         plan_fingerprint=plan, core_plan_fingerprint="e" * 64, authorization_id="auth-test", lease_token=lease.lease_token,
         expected_state="active", new_state="cleanup_pending", now=105,
     )
-    assert store.provider_account_leases.reserve_provider_account_lease(
+    assert not store.provider_account_leases.release_provider_account_lease(
+        account_scope=scope, run_id=first_run, owner="owner-a",
+        plan_fingerprint=plan, core_plan_fingerprint="e" * 64, authorization_id="auth-test", lease_token=lease.lease_token,
+        provider_job_id="pod-2", cleanup_confirmed=True, now=106,
+    )
+    assert store.provider_account_leases.release_provider_account_lease(
+        account_scope=scope, run_id=first_run, owner="owner-a",
+        plan_fingerprint=plan, core_plan_fingerprint="e" * 64, authorization_id="auth-test", lease_token=lease.lease_token,
+        provider_job_id="pod-1", cleanup_confirmed=True, now=107,
+    )
+
+    next_lease = store.provider_account_leases.reserve_provider_account_lease(
         provider="runpod", account_scope=scope, run_id=second_run,
         owner="owner-b", plan_fingerprint="c" * 64, core_plan_fingerprint="e" * 64, authorization_id="auth-test", now=108,
-    ) is None
+    )
+    assert next_lease is not None
+    assert next_lease.run_id == second_run
+    assert next_lease.lease_token != lease.lease_token
     store.engine.dispose()
 
 
@@ -282,4 +381,21 @@ def test_provider_account_lease_rejects_mismatched_identity_after_insert_conflic
     )
 
     assert lease is None
+    store.engine.dispose()
+
+
+def test_provider_account_lease_persistence_has_one_dedicated_owner(tmp_path):
+    store = Store(f"sqlite:///{tmp_path / 'provider-lease-owner.db'}")
+    assert isinstance(store.provider_account_leases, ProviderAccountLeaseStore)
+    for legacy_method in (
+            "reserve_provider_account_lease",
+            "bind_provider_account_lease_challenge",
+            "reserve_provider_account_lease_with_submission_intent",
+            "read_provider_account_lease_for_run",
+            "transition_provider_account_lease",
+            "transition_provider_account_lease_for_run",
+            "finish_run_after_provider_cleanup",
+            "finish_run_after_pre_submission_abort",
+            "release_provider_account_lease"):
+        assert not hasattr(store, legacy_method)
     store.engine.dispose()

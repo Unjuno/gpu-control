@@ -75,6 +75,20 @@ class RunPodAccountLeaseCoordinator:
             provider_job_id=provider_job_id,
         )
 
+    def finish_pre_submission_abort(
+            self, job: dict, lease: ProviderAccountLease, *, state: str,
+            result: dict, error: str, record_version: int, now: int) -> bool:
+        """Close a reserved lease only after proving provider create never began."""
+        return self.lease_store.finish_run_after_pre_submission_abort(
+            account_scope=lease.account_scope, run_id=job["id"], owner=job["owner"],
+            plan_fingerprint=job["fingerprint"], lease_token=lease.lease_token,
+            run_lease_token=job["lease_token"],
+            core_plan_fingerprint=lease.core_plan_fingerprint,
+            authorization_id=lease.authorization_id,
+            state=state, result=result, error=error,
+            record_version=record_version, now=now, provider="runpod",
+        )
+
     def activate_for_handle(self, job: dict, backend, handle: dict, *, now: int) -> bool:
         intent = job.get("submission_intent")
         if not isinstance(intent, dict) or "account_scope" not in intent:

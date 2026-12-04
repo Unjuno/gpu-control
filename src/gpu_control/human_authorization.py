@@ -10,6 +10,7 @@ import weakref
 
 from .execution import ApprovedExecutionPlan, ExecutionGateError
 from .paid_authorization import PaidAuthorizationEvidence
+from .text_contract import require_control_text
 from .hex import (
     LOWERCASE_HEX_40_PATTERN,
     LOWERCASE_SHA256_PATTERN,
@@ -19,12 +20,12 @@ from .utc_timestamp import (
     parse_utc_timestamp,
     require_utc_datetime,
 )
+from .validation import is_canonical_provider_identifier
+from .namespace_name import is_namespace_name
 
 
 _SHA40_RE = re.compile(LOWERCASE_HEX_40_PATTERN)
 _SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
-_PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
-_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _MAX_AUTHORIZATION_TTL_SECONDS = 900
 _FIELDS = {
     "schema_version",
@@ -78,13 +79,7 @@ def _is_issued_live_permit(permit: LiveExecutionPermit) -> bool:
 
 
 def _text(value: object, field: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise HumanAuthorizationError(f"{field} is required")
-    if value != value.strip():
-        raise HumanAuthorizationError(f"{field} must not contain surrounding whitespace")
-    if any(ord(character) < 32 or ord(character) == 127 for character in value):
-        raise HumanAuthorizationError(f"{field} must not contain control characters")
-    return value
+    return require_control_text(value, field, error_type=HumanAuthorizationError)
 
 
 def _utc(value: object, field: str) -> datetime:
@@ -145,13 +140,13 @@ class HumanAuthorizationEvidence:
             raise HumanAuthorizationError("control_plane_sha must be a lowercase 40-character commit SHA")
         if not _SHA256_RE.fullmatch(self.plan_fingerprint):
             raise HumanAuthorizationError("plan_fingerprint must be a lowercase sha256 fingerprint")
-        if not _REPO_RE.fullmatch(self.target_repo):
+        if not is_namespace_name(self.target_repo):
             raise HumanAuthorizationError("target_repo must be a canonical owner/repository name")
         if not _SHA40_RE.fullmatch(self.target_sha):
             raise HumanAuthorizationError("target_sha must be a lowercase 40-character commit SHA")
         if not _SHA256_RE.fullmatch(self.image_digest):
             raise HumanAuthorizationError("image_digest must be a lowercase sha256 digest")
-        if not _PROVIDER_RE.fullmatch(self.provider):
+        if not is_canonical_provider_identifier(self.provider):
             raise HumanAuthorizationError("provider must be a canonical lowercase provider identifier")
         _text(self.provider_resource_id, "provider_resource_id")
         if isinstance(self.gpu_count, bool) or not isinstance(self.gpu_count, int) or self.gpu_count != 1:

@@ -133,7 +133,7 @@ def test_gateway_run_and_control_tables_have_one_schema_owner() -> None:
     assert {"_metadata", "_runs", "_control"} <= private_schema_names
 
 def test_gateway_workload_contract_and_registry_have_one_owner() -> None:
-    workload_path = GATEWAY_PACKAGE / "workload_registry.py"
+    workload_path = GATEWAY_PACKAGE / "workload_config.py"
     workload_tree = ast.parse(
         workload_path.read_text(encoding="utf-8"), filename=str(workload_path))
     workload_owners = {
@@ -258,20 +258,11 @@ def test_gateway_experiment_capability_projection_has_one_owner() -> None:
         if isinstance(node, ast.ImportFrom)
         for alias in node.names
     }
-    api_function = next(
-        node for node in api_tree.body
-        if isinstance(node, ast.FunctionDef) and node.name == "_capabilities"
-    )
-    api_calls = {
-        node.func.id for node in ast.walk(api_function)
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-    }
-    assert ("experiment_capabilities", "build_experiment_capabilities") in api_imports
-    assert "build_experiment_capabilities" in api_calls
-    assert len(api_function.body) <= 2, (
-        "experiment_api._capabilities should only adapt the read-only projection "
-        "to the API response envelope"
-    )
+    assert ("experiment_capabilities", "build_capabilities") in api_imports
+    invoke = next(node for node in api_tree.body
+                  if isinstance(node, ast.FunctionDef) and node.name == "invoke")
+    assert any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and
+               node.func.id == "build_capabilities" for node in ast.walk(invoke))
 
     capabilities_path = GATEWAY_PACKAGE / "experiment_capabilities.py"
     capabilities_tree = ast.parse(
@@ -280,7 +271,7 @@ def test_gateway_experiment_capability_projection_has_one_owner() -> None:
         node.name for node in capabilities_tree.body
         if isinstance(node, (ast.ClassDef, ast.FunctionDef))
     }
-    assert {"CapabilityResult", "build_experiment_capabilities"} <= definitions
+    assert "build_capabilities" in definitions
 
 
 def test_gateway_prepared_run_persistence_has_one_owner() -> None:
@@ -337,25 +328,32 @@ def test_gateway_prepared_run_persistence_has_one_owner() -> None:
 def test_gateway_terminal_run_states_have_one_python_owner() -> None:
     owner_path = GATEWAY_PACKAGE / "run_state.py"
     owner_tree = ast.parse(owner_path.read_text(encoding="utf-8"), filename=str(owner_path))
-    assignment = next(
+    values_assignment = next(
+        node for node in owner_tree.body
+        if isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == "TERMINAL_RUN_STATE_VALUES"
+            for target in node.targets
+        )
+    )
+    terminal_states = {
+        node.value for node in values_assignment.value.elts
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    }
+    assert terminal_states == {"succeeded", "failed", "cancelled", "expired"}
+    state_set = next(
         node for node in owner_tree.body
         if isinstance(node, ast.Assign) and any(
             isinstance(target, ast.Name) and target.id == "TERMINAL_RUN_STATES"
             for target in node.targets
         )
     )
-    call = assignment.value
-    assert isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
-    assert call.func.id == "frozenset"
-    assert len(call.args) == 1 and isinstance(call.args[0], ast.Set)
-    terminal_states = {
-        node.value for node in call.args[0].elts
-        if isinstance(node, ast.Constant) and isinstance(node.value, str)
-    }
-    assert terminal_states == {"succeeded", "failed", "cancelled", "expired"}
+    assert isinstance(state_set.value, ast.Call)
+    assert state_set.value.func.id == "frozenset"
+    assert isinstance(state_set.value.args[0], ast.Name)
+    assert state_set.value.args[0].id == "TERMINAL_RUN_STATE_VALUES"
 
     consumers = {
-        "service.py", "experiment_api.py", "worker.py", "worker_recovery.py",
+        "service.py", "experiment_api.py", "worker_recovery.py",
         "owner_migration.py", "artifacts.py", "sites_delegation.py",
         "provider_account_lease_store.py", "store.py",
     }
@@ -375,7 +373,7 @@ def test_gateway_terminal_run_states_have_one_python_owner() -> None:
         ), f"{filename} must not define a second terminal state set"
 
     api_tree = ast.parse(
-        (GATEWAY_PACKAGE / "experiment_api.py").read_text(encoding="utf-8"))
+        (GATEWAY_PACKAGE / "experiment_api_contracts.py").read_text(encoding="utf-8"))
     list_input = next(
         node for node in api_tree.body
         if isinstance(node, ast.ClassDef) and node.name == "ListInput"
@@ -385,40 +383,25 @@ def test_gateway_terminal_run_states_have_one_python_owner() -> None:
         if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
         and node.target.id == "state"
     )
-    state_literals = {
-        node.value for node in ast.walk(state_field.annotation)
-        if isinstance(node, ast.Constant) and isinstance(node.value, str)
-    }
-    assert terminal_states <= state_literals
+    assert any(isinstance(node, ast.Name) and node.id == "GatewayRunState"
+               for node in ast.walk(state_field.annotation))
+    gateway_states = next(node for node in owner_tree.body
+        if isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == "GATEWAY_RUN_STATE_VALUES"
+            for target in node.targets))
+    assert isinstance(gateway_states.value, ast.BinOp)
+    assert any(isinstance(node, ast.Name) and node.id == "TERMINAL_RUN_STATE_VALUES"
+               for node in ast.walk(gateway_states.value))
 
     backup_path = REPOSITORY_ROOT / "gateway" / "deploy" / "backup_generation.py"
     backup_tree = ast.parse(backup_path.read_text(encoding="utf-8"), filename=str(backup_path))
     assert any(
         isinstance(node, ast.ImportFrom) and node.module == "gpu_gateway.run_state" and
-        any(alias.name == "TERMINAL_RUN_STATES" for alias in node.names)
+        any(alias.name == "TERMINAL_RUN_STATES_SQL" for alias in node.names)
         for node in ast.walk(backup_tree)
     )
-    backup_sql = next(
-        node.value for node in backup_tree.body
-        if isinstance(node, ast.Assign) and any(
-            isinstance(target, ast.Name) and target.id == "_TERMINAL_STATES_SQL"
-            for target in node.targets
-        )
-    )
-    assert (isinstance(backup_sql, ast.Call) and
-            isinstance(backup_sql.func, ast.Attribute) and
-            backup_sql.func.attr == "join" and
-            isinstance(backup_sql.func.value, ast.Constant) and
-            backup_sql.func.value.value == "," and len(backup_sql.args) == 1 and
-            isinstance(backup_sql.args[0], ast.GeneratorExp))
-    sql_generator = backup_sql.args[0]
-    assert (isinstance(sql_generator.elt, ast.JoinedStr) and
-            len(sql_generator.generators) == 1 and
-            isinstance(sql_generator.generators[0].iter, ast.Call) and
-            isinstance(sql_generator.generators[0].iter.func, ast.Name) and
-            sql_generator.generators[0].iter.func.id == "sorted" and
-            any(isinstance(node, ast.Name) and node.id == "TERMINAL_RUN_STATES"
-                for node in ast.walk(sql_generator.generators[0].iter)))
+    assert any(isinstance(node, ast.Name) and node.id == "TERMINAL_RUN_STATES_SQL"
+               for node in ast.walk(backup_tree))
 
     roles_sql = (REPOSITORY_ROOT / "gateway" / "deploy" /
                  "database-runtime-roles.sql").read_text(encoding="utf-8")

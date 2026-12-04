@@ -11,6 +11,8 @@ from pathlib import Path
 from collections.abc import Iterable
 
 from .contracts import ArtifactMetadata
+from .artifact_filesystem import available_bytes, dedicated_filesystem_issue
+from .artifact_identity import is_artifact_id
 from .run_state import TERMINAL_RUN_STATES
 from gpu_control.hex import (
     LOWERCASE_HEX_32_FRAGMENT,
@@ -21,7 +23,6 @@ from gpu_control.hex import (
 MAX_ARTIFACT_BYTES = 1 * 1024 * 1024
 MAX_RUN_ARTIFACT_BYTES = 10 * 1024 * 1024
 MAX_ARTIFACTS_PER_RUN = 10
-ARTIFACT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 
 
 def inspect_artifact_storage(root: str, minimum_free_bytes: int = 0) -> dict:
@@ -34,16 +35,12 @@ def inspect_artifact_storage(root: str, minimum_free_bytes: int = 0) -> dict:
                 "reason": "not_configured"}
     try:
         path = Path(root).expanduser()
-        if path.is_symlink():
+        issue = dedicated_filesystem_issue(path)
+        if issue is not None:
             return {"configured": True, "available": False, "free_bytes": None,
-                    "reason": "symlink"}
-        if not path.is_dir():
-            return {"configured": True, "available": False, "free_bytes": None,
-                    "reason": "not_directory"}
-        if path.stat().st_dev == path.parent.stat().st_dev:
-            return {"configured": True, "available": False, "free_bytes": None,
-                    "minimum_free_bytes": minimum_free_bytes,
-                    "reason": "not_dedicated_filesystem"}
+                    **({"minimum_free_bytes": minimum_free_bytes}
+                       if issue == "not_dedicated_filesystem" else {}),
+                    "reason": "unavailable" if issue == "probe_failed" else issue}
         probe_path = path / ".gpu-control-probes"
         if probe_path.is_symlink() or not probe_path.is_dir():
             return {"configured": True, "available": False, "free_bytes": None,
@@ -57,8 +54,7 @@ def inspect_artifact_storage(root: str, minimum_free_bytes: int = 0) -> dict:
         if not os.access(probe_path, os.R_OK | os.W_OK | os.X_OK):
             return {"configured": True, "available": False, "free_bytes": None,
                     "reason": "probe_directory_permissions"}
-        values = os.statvfs(path)
-        free_bytes = values.f_bavail * values.f_frsize
+        free_bytes = available_bytes(path)
         available = free_bytes > 0 and free_bytes >= minimum_free_bytes
         if not available:
             return {"configured": True, "available": False,
@@ -155,7 +151,7 @@ class ArtifactStore:
             media_type: str, expires_at: int | None) -> dict:
         if (not isinstance(owner, str) or not owner or not isinstance(run_id, str) or
                 not re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_id) or
-                not isinstance(artifact_id, str) or not ARTIFACT_ID.fullmatch(artifact_id)):
+                not is_artifact_id(artifact_id)):
             raise ValueError("invalid artifact identity")
         if not isinstance(data, bytes) or len(data) > MAX_ARTIFACT_BYTES:
             raise ValueError("artifact exceeds per-object size limit")
@@ -207,7 +203,7 @@ class ArtifactStore:
 
     def get(self, owner: str, run_id: str, artifact_id: str, *, offset: int,
             length: int, expected_sha256: str, expected_size: int) -> bytes:
-        if (not ARTIFACT_ID.fullmatch(artifact_id) or type(offset) is not int or offset < 0 or
+        if (not is_artifact_id(artifact_id) or type(offset) is not int or offset < 0 or
                 type(length) is not int or not 1 <= length <= 24 * 1024 or
                 not isinstance(expected_sha256, str) or not re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, expected_sha256) or
                 type(expected_size) is not int or not 0 <= expected_size <= MAX_ARTIFACT_BYTES):
@@ -260,7 +256,7 @@ class ArtifactStore:
                 if not isinstance(item, dict):
                     continue
                 artifact_id, expiry = item.get("artifact_id"), item.get("expires_at")
-                if (isinstance(artifact_id, str) and ARTIFACT_ID.fullmatch(artifact_id) and
+                if (is_artifact_id(artifact_id) and
                         (expiry is None or type(expiry) is int)):
                     values[hashlib.sha256(artifact_id.encode()).hexdigest() + ".blob"] = expiry
 

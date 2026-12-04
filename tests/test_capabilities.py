@@ -80,6 +80,20 @@ def make_evidence(**overrides):  # type: ignore[no-untyped-def]
     return CapabilityEvidence(**values)
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("resource_id", " resource-1"),
+        ("evidence_reference", "quota\x00fixture"),
+        ("supported_runtime_requirements", ("python:3.12\n",)),
+        ("supported_runtime_requirements", ("python:3.12", "python:3.12")),
+    ],
+)
+def test_capability_text_contracts_preserve_rejection(field, value):  # type: ignore[no-untyped-def]
+    with pytest.raises(ValueError):
+        make_evidence(**{field: value})
+
+
 def test_capability_evidence_strict_json_round_trip():
     evidence = make_evidence(quota_evidence=QuotaEvidence(
         remaining_usage_usd=Decimal("2.00"),

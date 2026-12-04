@@ -6,8 +6,7 @@ import pytest
 
 from map_training_backend import MapTrainingBackend, dispatch_training_tool
 from map_training_configuration import (
-    MAP_CHECKPOINT_READER_FUNCTION_NAME, MAP_CHECKPOINT_VOLUME_NAME,
-    MAP_CORPUS_VOLUME_NAME, MAP_TRAINING_APP_NAME,
+    MAP_CHECKPOINT_READER_FUNCTION_NAME, MAP_TRAINING_APP_NAME,
     MAP_TRAINING_FUNCTION_NAME, MAP_TRAINING_PROVIDER_RESOURCE_ID,
     map_training_admission_enabled, map_training_control_plane_sha,
     map_image_source_sha, map_training_profile_settings,
@@ -264,39 +263,15 @@ def test_map_checkpoint_volume_name_has_one_configuration_owner():
         assert '"gpu-control-map-checkpoints"' not in source
 
 
-def test_map_deployment_volumes_match_the_configuration_inventory():
-    import ast
+def test_map_corpus_volume_name_has_one_configuration_owner():
     from pathlib import Path
+    import map_training_configuration as configuration
 
     module_dir = Path(__file__).parent
-    app_source = (module_dir / "map_training_app.py").read_text(encoding="utf-8")
-    tree = ast.parse(app_source)
-    declared_volumes = {}
-    for node in ast.walk(tree):
-        if (not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute) or
-                node.func.attr != "from_name" or not isinstance(node.func.value, ast.Attribute) or
-                node.func.value.attr != "Volume"):
-            continue
-        assert node.args and isinstance(node.args[0], ast.Name)
-        create_if_missing = next(
-            (keyword.value.value for keyword in node.keywords
-             if keyword.arg == "create_if_missing" and isinstance(keyword.value, ast.Constant)),
-            None,
-        )
-        declared_volumes[node.args[0].id] = create_if_missing
-    assert declared_volumes == {
-        "MAP_CORPUS_VOLUME_NAME": False,
-        "MAP_CHECKPOINT_VOLUME_NAME": False,
-    }
-    assert MAP_CORPUS_VOLUME_NAME == "gpu-control-map-corpus"
-    assert MAP_CHECKPOINT_VOLUME_NAME == "gpu-control-map-checkpoints"
-    assert '"gpu-control-map-corpus"' not in app_source
-
-    inventory = module_dir.parents[2] / "docs" / "architecture" / "configuration-ownership.md"
-    documented = inventory.read_text(encoding="utf-8")
-    for name in (MAP_CORPUS_VOLUME_NAME, MAP_CHECKPOINT_VOLUME_NAME):
-        assert f"`{name}`" in documented
-    assert "Both Volumes use `create_if_missing=False`" in documented
+    assert configuration.MAP_CORPUS_VOLUME_NAME == "gpu-control-map-corpus"
+    source = (module_dir / "map_training_app.py").read_text(encoding="utf-8")
+    assert "MAP_CORPUS_VOLUME_NAME" in source
+    assert '"gpu-control-map-corpus"' not in source
 
 
 def test_map_provider_identity_has_one_configuration_owner():

@@ -39,7 +39,7 @@ class PaidAuthorizationContext:
 
 
 class PaidAuthorizationCoordinator:
-    """Verify before storage writes and reverify after storage reads.
+    """Verify before Store writes and reverify after Store reads.
 
     ``resolve_context`` must load the exact current run approval and immutable
     decision/core-plan context from trusted server state. Never implement it
@@ -66,7 +66,7 @@ class PaidAuthorizationCoordinator:
             raise ValueError("paid authorization coordinator configuration is invalid")
         if not callable(getattr(authorization_store, "persist_verified", None)) or not callable(
                 getattr(authorization_store, "read_current", None)):
-            raise ValueError("paid authorization storage contract is invalid")
+            raise ValueError("paid authorization coordinator storage contract is invalid")
         self.authorization_store = authorization_store
         self.resolve_context = resolve_context
         self.trusted_keys = dict(trusted_keys)

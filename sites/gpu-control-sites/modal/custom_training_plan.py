@@ -8,9 +8,7 @@ import json
 import re
 import time
 from provider_runtime.git_commit import is_git_commit_sha
-
-
-OWNER_TRAINING_PROVIDER_RESOURCE_ID = "gpu-control-provider-adapter/owner_training"
+from modal_resource_identity import OWNER_TRAINING_PROVIDER_RESOURCE_ID
 
 
 _ADAPTER_ENVIRONMENT_KEYS = (

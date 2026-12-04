@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from gpu_gateway.authorization_money import parse_authorization_money
+from gpu_gateway.canonical_usd_amount import parse_canonical_usd_amount
 from gpu_gateway.credit_authorization_bridge import CreditAuthorizationError, _money
 from gpu_gateway.paid_authorization_bridge import PaidAuthorizationBridgeError, _decimal
 
@@ -16,14 +16,14 @@ from gpu_gateway.paid_authorization_bridge import PaidAuthorizationBridgeError, 
     ("999999999999999999999999.99", Decimal("999999999999999999999999.99")),
 ])
 def test_parse_authorization_money_accepts_canonical_values(raw, expected):
-    assert parse_authorization_money(raw) == expected
+    assert parse_canonical_usd_amount(raw) == expected
 
 
 @pytest.mark.parametrize("raw", [
     None, 0, True, "", " 1", "1 ", "01", "-1", "+1", "1.001", "1e2", "NaN", "Infinity",
 ])
 def test_parse_authorization_money_rejects_noncanonical_values(raw):
-    assert parse_authorization_money(raw) is None
+    assert parse_canonical_usd_amount(raw) is None
 
 
 def test_domain_verifiers_keep_zero_and_error_policies():
@@ -46,8 +46,8 @@ def test_signed_authorization_bridges_share_the_money_parser():
         tree = ast.parse(path.read_text(encoding="utf-8"))
         assert any(
             isinstance(node, ast.ImportFrom)
-            and node.module == "authorization_money"
-            and any(alias.name == "parse_authorization_money" for alias in node.names)
+            and node.module == "canonical_usd_amount"
+            and any(alias.name == "parse_canonical_usd_amount" for alias in node.names)
             for node in ast.walk(tree)
         ), f"{path.name} must use the canonical authorization money parser"
         assert not any(
@@ -57,11 +57,11 @@ def test_signed_authorization_bridges_share_the_money_parser():
             for node in ast.walk(tree)
         ), f"{path.name} must not parse decimal strings independently"
 
-    owner = ast.parse((repository_root / "gateway/gpu_gateway/authorization_money.py")
+    owner = ast.parse((repository_root / "gateway/gpu_gateway/canonical_usd_amount.py")
                       .read_text(encoding="utf-8"))
     definitions = [
         node for node in ast.walk(owner)
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        and node.name == "parse_authorization_money"
+        and node.name == "parse_canonical_usd_amount"
     ]
     assert len(definitions) == 1

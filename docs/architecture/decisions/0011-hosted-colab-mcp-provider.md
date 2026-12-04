@@ -1,8 +1,12 @@
 # ADR 0011: Integrate hosted Colab MCP as a Sites provider
 
-- Status: accepted for implementation
+- Status: superseded by ADR 0142; do not implement or reactivate
 - Date: 2026-11-28
 - Supersedes: ADR 0010
+
+> **Historical proposal only.** Colab is retired from GPU Control execution.
+> This ADR is retained as design history; its provider and OAuth guidance is
+> no longer current.
 
 ## Context
 

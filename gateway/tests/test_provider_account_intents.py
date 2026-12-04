@@ -2,9 +2,8 @@
 
 from uuid import uuid4
 
-from gpu_gateway.provider_account_challenge import canonical_provider_account_challenge
-from gpu_gateway.run_schema import runs
-from gpu_gateway.store import Store
+from gpu_gateway.provider_challenge import bind_provider_challenge
+from gpu_gateway.store import Store, runs
 from provider_account_lease_test_support import _queued_for_worker
 
 
@@ -33,7 +32,7 @@ def test_provider_account_reservation_and_submission_intent_commit_together(tmp_
         "attempt": 1, "plan_fingerprint": fingerprint,
         "account_scope": "b" * 64, "core_plan_fingerprint": "c" * 64,
             "authorization_id": "paid-auth-1",
-            "provider_challenge_sha256": canonical_provider_account_challenge(challenge)[1],
+            "provider_challenge_sha256": bind_provider_challenge(challenge).sha256,
             "phase": "dispatching", "created_at": 110,
     }
     store.engine.dispose()

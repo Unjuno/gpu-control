@@ -2,7 +2,10 @@
 
 ## Status
 
-Accepted for the PR #72 architecture refactoring batch.
+Historical: implemented only in the retired Colab route; current scope is
+governed by [ADR 0142](0142-authoritative-colab-retirement.md).
+
+> No active Colab execution code or setup is supported by this repository.
 
 ## Context
 

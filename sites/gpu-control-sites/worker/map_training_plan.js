@@ -5,6 +5,7 @@ import { DEFAULT_MAP_EXECUTION, MAP_TRAINING_MAX_COST_MICROUSD, MAP_TRAINING_MAX
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { trainingControlPlaneSha } from "./training_security_configuration.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
+import { MAP_TRAINING_PROVIDER_RESOURCE_ID } from "./map_training_identity.js";
 
 const MAX_PRICING_AGE_SECONDS = 30 * 24 * 60 * 60;
 
@@ -113,7 +114,7 @@ export async function previewMapTrainingPlan(env, owner, args, source) {
     machine_state: { ...machine, execution_kind: "map_training", control_plane_sha: controlPlaneSha,
       ...(executionSpecId ? { execution_spec_id: executionSpecId } : {}),
       ...execution, image_digest: imageIdentity, provider: "modal",
-      provider_resource_id: "gpu-control-map-training/train_map",
+      provider_resource_id: MAP_TRAINING_PROVIDER_RESOURCE_ID,
       gpu: "L4", gpu_count: 1, runtime_seconds: args.runtime_seconds,
       estimated_cost_microusd: estimatedCost, hourly_microusd: hourlyRate, quote_expires_at: quoteExpires,
       max_cost_microusd: args.max_cost_microusd, provider_evidence: accountEvidence,

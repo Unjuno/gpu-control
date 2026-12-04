@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-import re
 
 from ..execution import ApprovedExecutionPlan, ExecutionGateError
 from ..lifecycle import (
@@ -17,6 +16,7 @@ from ..lifecycle import (
     validate_plan_for_submission,
 )
 from ..results import ResultManifest, ResultPolicy, build_result_manifest
+from ..text_contract import require_control_text
 from .base import (
     ProviderAdapter,
     ProviderCleanupSnapshot,
@@ -25,10 +25,9 @@ from .base import (
     ProviderStatusSnapshot,
     ProviderSubmission,
     format_provider_utc_timestamp,
+    require_adapter_provider,
+    require_provider_job_id,
 )
-
-
-_PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 
 
 @dataclass(frozen=True)
@@ -37,42 +36,6 @@ class SubmittedJob:
 
     receipt: SubmissionReceipt
     initial_observation: JobObservation
-
-
-def _require_text(value: object, field: str, *, max_length: int = 512) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise ProviderContractError(f"{field} is required")
-    if value != value.strip():
-        raise ProviderContractError(f"{field} must not contain surrounding whitespace")
-    if len(value) > max_length:
-        raise ProviderContractError(f"{field} exceeds maximum length {max_length}")
-    if any(ord(character) < 32 or ord(character) == 127 for character in value):
-        raise ProviderContractError(f"{field} must not contain control characters")
-    return value
-
-
-def _adapter_provider(adapter: ProviderAdapter) -> str:
-    try:
-        provider = adapter.provider_name
-    except Exception as exc:
-        raise ProviderContractError("provider adapter must expose provider_name") from exc
-    provider = _require_text(provider, "provider adapter name", max_length=64)
-    if not _PROVIDER_RE.fullmatch(provider):
-        raise ProviderContractError("provider adapter name must be a canonical lowercase identifier")
-    return provider
-
-
-def _require_provider_match(adapter: ProviderAdapter, provider: str) -> str:
-    adapter_provider = _adapter_provider(adapter)
-    if adapter_provider != provider:
-        raise ProviderContractError(
-            f"provider adapter {adapter_provider!r} does not match lifecycle provider {provider!r}"
-        )
-    return adapter_provider
-
-
-def _require_job_id(value: object) -> str:
-    return _require_text(value, "provider_job_id", max_length=512)
 
 
 def submit_approved_plan(
@@ -96,11 +59,11 @@ def submit_approved_plan(
     except (ExecutionGateError, LifecycleError) as exc:
         raise ProviderContractError(str(exc)) from exc
 
-    provider = _require_provider_match(adapter, plan.provider)
+    provider = require_adapter_provider(adapter, expected_provider=plan.provider)
     response = adapter.submit(plan)
     if not isinstance(response, ProviderSubmission):
         raise ProviderContractError("provider submit must return ProviderSubmission")
-    provider_job_id = _require_job_id(response.provider_job_id)
+    provider_job_id = require_provider_job_id(response.provider_job_id)
 
     try:
         receipt = build_submission_receipt(
@@ -133,7 +96,7 @@ def observe_provider_job(
 ) -> JobObservation:
     """Translate one untrusted provider status response into correlated lifecycle state."""
 
-    _require_provider_match(adapter, receipt.provider)
+    require_adapter_provider(adapter, expected_provider=receipt.provider)
     try:
         receipt.validate_shape()
         if previous_observation is not None:
@@ -146,12 +109,13 @@ def observe_provider_job(
     response = adapter.observe(receipt)
     if not isinstance(response, ProviderStatusSnapshot):
         raise ProviderContractError("provider observe must return ProviderStatusSnapshot")
-    provider_job_id = _require_job_id(response.provider_job_id)
+    provider_job_id = require_provider_job_id(response.provider_job_id)
     if provider_job_id != receipt.provider_job_id:
         raise ProviderContractError("provider status job id does not match submission receipt")
     if not isinstance(response.state, JobState):
         raise ProviderContractError("provider status state must be a JobState")
-    status_reference = _require_text(response.status_reference, "provider status reference")
+    status_reference = require_control_text(response.status_reference, "provider status reference",
+                                            max_length=512, error_type=ProviderContractError)
 
     observation = JobObservation(
         provider=receipt.provider,
@@ -180,7 +144,7 @@ def cleanup_provider_job(
 ) -> JobObservation:
     """Run one bounded cleanup operation and record its correlated lifecycle state."""
 
-    _require_provider_match(adapter, receipt.provider)
+    require_adapter_provider(adapter, expected_provider=receipt.provider)
     try:
         receipt.validate_shape()
         validate_observation(receipt, terminal_observation)
@@ -192,14 +156,15 @@ def cleanup_provider_job(
     response = adapter.cleanup(receipt, terminal_observation)
     if not isinstance(response, ProviderCleanupSnapshot):
         raise ProviderContractError("provider cleanup must return ProviderCleanupSnapshot")
-    provider_job_id = _require_job_id(response.provider_job_id)
+    provider_job_id = require_provider_job_id(response.provider_job_id)
     if provider_job_id != receipt.provider_job_id:
         raise ProviderContractError("provider cleanup job id does not match submission receipt")
     if not isinstance(response.cleanup_state, CleanupState):
         raise ProviderContractError("provider cleanup_state must be a CleanupState")
     if response.cleanup_state is CleanupState.NOT_STARTED:
         raise ProviderContractError("provider cleanup response cannot return not_started")
-    cleanup_reference = _require_text(response.cleanup_reference, "provider cleanup reference")
+    cleanup_reference = require_control_text(response.cleanup_reference, "provider cleanup reference",
+                                             max_length=512, error_type=ProviderContractError)
 
     current = JobObservation(
         provider=receipt.provider,
@@ -228,7 +193,7 @@ def collect_provider_results(
 ) -> ResultManifest:
     """Translate provider result metadata only after terminal cleanup has completed."""
 
-    _require_provider_match(adapter, receipt.provider)
+    require_adapter_provider(adapter, expected_provider=receipt.provider)
     try:
         receipt.validate_shape()
         validate_observation(receipt, final_observation)
@@ -240,7 +205,7 @@ def collect_provider_results(
     response = adapter.collect_results(receipt, final_observation)
     if not isinstance(response, ProviderResultSnapshot):
         raise ProviderContractError("provider collect_results must return ProviderResultSnapshot")
-    provider_job_id = _require_job_id(response.provider_job_id)
+    provider_job_id = require_provider_job_id(response.provider_job_id)
     if provider_job_id != receipt.provider_job_id:
         raise ProviderContractError("provider result job id does not match submission receipt")
     if not isinstance(response.artifacts, tuple):

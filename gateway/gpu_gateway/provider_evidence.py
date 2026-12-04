@@ -15,18 +15,18 @@ from typing import Any, Mapping
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+    Ed25519PrivateKey,
     Ed25519PublicKey,
 )
 from gpu_control.canonical_json import canonical_json
 from gpu_control.hex import (
     LOWERCASE_HEX_64_PATTERN,
 )
-from .ed25519_private_key import load_ed25519_private_key
+from .provider_identity import is_gateway_provider_id
 
 
 MAX_OBSERVATION_TTL_SECONDS = 300
 MAX_ENVELOPE_BYTES = 1_048_576
-_PROVIDER = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$")
 _SHA256 = re.compile(LOWERCASE_HEX_64_PATTERN)
 _KEY_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
@@ -86,7 +86,7 @@ def build_signed_observation(
     private_key_pem: bytes,
 ) -> dict[str, Any]:
     """Create a canonical Ed25519-signed observation envelope in the worker."""
-    if not isinstance(provider, str) or not _PROVIDER.fullmatch(provider):
+    if not is_gateway_provider_id(provider):
         raise ProviderEvidenceError("provider identifier is invalid")
     if not isinstance(source, str) or not _IDENTIFIER.fullmatch(source):
         raise ProviderEvidenceError("source identifier is invalid")
@@ -117,13 +117,11 @@ def build_signed_observation(
     }
     signing_bytes = _canonical(unsigned)
     try:
-        key = load_ed25519_private_key(
-            private_key_pem,
-            invalid_pem_message="worker signing key is invalid",
-            invalid_type_message="worker signing key must be Ed25519",
-        )
-    except ValueError as exc:
-        raise ProviderEvidenceError(str(exc)) from exc
+        key = serialization.load_pem_private_key(private_key_pem, password=None)
+    except (TypeError, ValueError) as exc:
+        raise ProviderEvidenceError("worker signing key is invalid") from exc
+    if not isinstance(key, Ed25519PrivateKey):
+        raise ProviderEvidenceError("worker signing key must be Ed25519")
     envelope = unsigned | {"signature": _b64url_encode(key.sign(signing_bytes))}
     _canonical(envelope)
     return envelope
@@ -152,7 +150,7 @@ def verify_signed_observation(
     revision = envelope["source_revision"]
     if not isinstance(key_id, str) or not _KEY_ID.fullmatch(key_id):
         raise ProviderEvidenceError("signing key ID is invalid")
-    if not isinstance(provider, str) or not _PROVIDER.fullmatch(provider):
+    if not is_gateway_provider_id(provider):
         raise ProviderEvidenceError("provider identifier is invalid")
     if not isinstance(source, str) or not _IDENTIFIER.fullmatch(source):
         raise ProviderEvidenceError("source identifier is invalid")

@@ -22,6 +22,26 @@ class Observation:
             raise ValueError("Backend returned an unsupported state")
 
 
+def normalize_observation(value: object) -> Observation:
+    """Convert provider-runtime observations into the Gateway-owned contract.
+
+    Provider adapters are shared with Sites and intentionally avoid importing
+    Gateway types. Normalize their structural result once at the worker boundary
+    so Gateway-only fields such as inline artifact payloads have safe defaults.
+    """
+    if isinstance(value, Observation):
+        return value
+    artifacts = getattr(value, "artifacts", ())
+    if not isinstance(artifacts, tuple):
+        raise ValueError("Backend returned invalid artifact payloads")
+    return Observation(
+        state=getattr(value, "state", None),
+        result=getattr(value, "result", None),
+        artifacts=artifacts,
+        candidate_receipt=getattr(value, "candidate_receipt", None),
+    )
+
+
 @dataclass(frozen=True)
 class ArtifactPayload:
     artifact_id: str

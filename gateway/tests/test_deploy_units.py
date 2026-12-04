@@ -22,7 +22,8 @@ def test_gateway_api_is_loopback_only_and_has_no_docker_authority():
     env_files = [line.partition("=")[2] for line in
                  (DEPLOY / "gpu-control-api.service").read_text(encoding="utf-8").splitlines()
                  if line.startswith("EnvironmentFile=")]
-    assert env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/api-db.env",
+    assert env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/capacity.env",
+                         "/etc/gpu-control/api-db.env",
                          "/etc/gpu-control/api.env"]
     assert "--host 127.0.0.1 --port 8000" in service["ExecStart"]
     assert "--no-proxy-headers" in service["ExecStart"]
@@ -41,7 +42,8 @@ def test_database_migration_unit_is_restricted_and_never_enabled_automatically()
     env_files = [line.partition("=")[2] for line in
                  (DEPLOY / "gpu-control-db-migrate.service").read_text(encoding="utf-8").splitlines()
                  if line.startswith("EnvironmentFile=")]
-    assert env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/migrate-db.env"]
+    assert env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/capacity.env",
+                         "/etc/gpu-control/migrate-db.env"]
     assert service["ExecStartPre"].endswith("-m gpu_gateway.worker --check-db")
     assert service["ExecStart"].endswith("-m gpu_gateway.worker --init-db")
     assert service["SupplementaryGroups"] == "gpu-control-config"
@@ -59,7 +61,8 @@ def test_database_preflight_unit_is_manual_read_only_and_uses_migration_identity
     env_files = [line.partition("=")[2] for line in
                  (DEPLOY / "gpu-control-db-check.service").read_text(encoding="utf-8").splitlines()
                  if line.startswith("EnvironmentFile=")]
-    assert env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/migrate-db.env"]
+    assert env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/capacity.env",
+                         "/etc/gpu-control/migrate-db.env"]
     assert service["ExecStart"].endswith("-m gpu_gateway.worker --check-db")
     assert service["ProtectSystem"] == "strict"
     assert service["NoNewPrivileges"] == "true"
@@ -78,11 +81,16 @@ def test_only_worker_and_recovery_supervisor_join_docker_group():
     supervisor_env_files = [line.partition("=")[2].removeprefix("-") for line in
                             (DEPLOY / "gpu-control-supervisor.service").read_text(encoding="utf-8").splitlines()
                             if line.startswith("EnvironmentFile=")]
-    assert worker_env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/worker-db.env",
+    assert worker_env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/capacity.env",
+                                "/etc/gpu-control/worker-db.env",
                                 "/etc/gpu-control/worker-secrets.env",
-                                "/etc/gpu-control/provider-evidence.env"]
-    assert supervisor_env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/worker-db.env",
-                                    "/etc/gpu-control/worker-secrets.env"]
+                                "/etc/gpu-control/worker-provider.env",
+                                "/etc/gpu-control/provider-evidence.env",
+                                "/etc/gpu-control/worker-crypto.env"]
+    assert supervisor_env_files == ["/etc/gpu-control/gateway.env", "/etc/gpu-control/capacity.env",
+                                    "/etc/gpu-control/worker-db.env",
+                                    "/etc/gpu-control/worker-secrets.env",
+                                    "/etc/gpu-control/worker-provider.env"]
     assert worker["StateDirectory"] == supervisor["StateDirectory"] == "gpu-control"
     assert worker["StateDirectoryMode"] == supervisor["StateDirectoryMode"] == "2750"
     assert worker["ReadWritePaths"] == supervisor["ReadWritePaths"] == "-/var/lib/gpu-control/artifacts"
@@ -174,8 +182,14 @@ def test_shared_deployment_environment_uses_public_https_and_persistent_artifact
             key, value = line.split("=", 1)
             values[key] = value
     assert values["GATEWAY_PUBLIC_URL"].startswith("https://")
-    assert values["GATEWAY_ARTIFACT_DIR"] == "/var/lib/gpu-control/artifacts"
-    assert int(values["GATEWAY_ARTIFACT_MIN_FREE_BYTES"]) > 0
+    capacity = {}
+    for line in (DEPLOY / "capacity.env.example").read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            key, value = line.split("=", 1)
+            capacity[key] = value
+    assert capacity["GATEWAY_ARTIFACT_DIR"] == "/var/lib/gpu-control/artifacts"
+    assert int(capacity["GATEWAY_ARTIFACT_MIN_FREE_BYTES"]) > 0
     assert values["GATEWAY_ENABLE_MODAL"] == "false"
     assert values["GATEWAY_ENABLE_RUNPOD_BRIDGE"] == "false"
     assert values["GATEWAY_ENABLE_KAGGLE"] == "false"
@@ -258,14 +272,12 @@ def test_authentication_and_capacity_settings_are_environment_isolated():
     assert "GATEWAY_CLIENT_IP_HASH_KEY=" not in (
         DEPLOY / "gateway.env.example").read_text(encoding="utf-8")
     assert "--no-proxy-headers" in (DEPLOY.parent / "Dockerfile").read_text(encoding="utf-8")
-    api_deployment = (DEPLOY.parent / ".env.example").read_text(encoding="utf-8")
-    assert "API-only deployment example" in api_deployment
-    assert "gpu_control_api:" in api_deployment and "sslmode=verify-full" in api_deployment
-    assert "sslrootcert=/absolute/path/to/trusted-provider-ca.pem" in api_deployment
-    assert "deployment runtime is" in api_deployment
-    assert "unverified; do not deploy" in api_deployment
+    assert not (DEPLOY.parent / ".env.example").exists(), (
+        "The superseded mixed API template must not compete with the split deployment files")
     assert not {"GATEWAY_DATABASE_URL", "GATEWAY_COOKIE_KEY", "GATEWAY_OIDC_CLIENT_SECRET"} & capacity.keys()
     assert set(capacity) == {"GATEWAY_ARTIFACT_DIR", "GATEWAY_ARTIFACT_MIN_FREE_BYTES"}
+    gateway = values("gateway.env.example")
+    assert not {"GATEWAY_ARTIFACT_DIR", "GATEWAY_ARTIFACT_MIN_FREE_BYTES"} & gateway.keys()
     for name in ("gpu-control-worker.service", "gpu-control-supervisor.service"):
         unit_text = (DEPLOY / name).read_text(encoding="utf-8")
         assert "/etc/gpu-control/api.env" not in unit_text
@@ -275,23 +287,45 @@ def test_authentication_and_capacity_settings_are_environment_isolated():
                  "gpu-control-db-check.service", "gpu-control-db-migrate.service",
                  "gpu-control-capacity-bridge.service"):
         assert "worker-secrets.env" not in (DEPLOY / name).read_text(encoding="utf-8")
+        assert "worker-provider.env" not in (DEPLOY / name).read_text(encoding="utf-8")
     secret_example = (DEPLOY / "worker-secrets.env.example").read_text(encoding="utf-8")
     assert "MODAL_TOKEN_ID" in secret_example and "MODAL_TOKEN_SECRET" in secret_example
     assert "KAGGLE_API_TOKEN" in secret_example
     assert "HF_ARTIFACT_WRITE_TOKEN" in secret_example
     assert "HF_SPACE_READ_TOKEN" in secret_example
     assert "HF_TOKEN" not in secret_example
+    assert "GATEWAY_PROVIDER_ACCOUNT_SCOPE_HMAC_KEY_B64" not in secret_example
+    assert "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64" not in secret_example
     assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" not in secret_example
     evidence_example = (DEPLOY / "provider-evidence.env.example").read_text(encoding="utf-8")
-    assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" in evidence_example
+    assert "root:root mode 0600" in evidence_example
+    assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" not in evidence_example
     assert "RUNPOD_API_KEY" in evidence_example
     assert "GATEWAY_ENABLE_RUNPOD_EVIDENCE" in evidence_example
     assert "GATEWAY_ENABLE_KAGGLE_EVIDENCE" in evidence_example
     assert "GATEWAY_ENABLE_HUGGINGFACE_SPACE_EVIDENCE" in evidence_example
     assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" not in api_example
+    assert "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64" not in api_example
     common_example = (DEPLOY / "gateway.env.example").read_text(encoding="utf-8")
+    assert "GATEWAY_RUNPOD_FACTORY" not in common_example
+    worker_provider_example = (DEPLOY / "worker-provider.env.example").read_text(encoding="utf-8")
+    assert "GATEWAY_RUNPOD_FACTORY" in worker_provider_example
+    assert all(line.lstrip().startswith("#") for line in worker_provider_example.splitlines() if line.strip())
     assert "GATEWAY_PROVIDER_EVIDENCE_PUBLIC_KEYS_JSON" in common_example
     assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" not in common_example
+    assert "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64" not in common_example
+    assert "GATEWAY_MAX_JOB_COST_USD=1" in common_example
+    assert "GATEWAY_MODAL_APP=gpu-control" in common_example
+    signing_example = (DEPLOY / "worker-crypto.env.example").read_text(encoding="utf-8")
+    assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" in signing_example
+    assert "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64" in signing_example
+    assert "GATEWAY_PROVIDER_ACCOUNT_SCOPE_HMAC_KEY_B64" in signing_example
+    assert "root:root mode 0600" in signing_example
+    assert all(line.lstrip().startswith("#") for line in signing_example.splitlines() if line.strip())
+    for name in ("gpu-control-api.service", "gpu-control-supervisor.service",
+                 "gpu-control-db-migrate.service", "gpu-control-db-check.service"):
+        text = (DEPLOY / name).read_text(encoding="utf-8")
+        assert "worker-crypto.env" not in text
     assert "/etc/gpu-control/provider-evidence.env" not in (DEPLOY / "gpu-control-supervisor.service").read_text(encoding="utf-8")
     assert all(line.lstrip().startswith("#") for line in secret_example.splitlines() if line.strip())
 
@@ -308,3 +342,16 @@ def test_capacity_monitor_timer_is_installed_and_polling_unit_shares_deployment_
     assert capacity_unit["RequiresMountsFor"] == "/var/lib/gpu-control/artifacts"
     assert "check_artifact_capacity.py" in service["ExecStart"]
     assert "SupplementaryGroups" not in service
+
+
+def test_gateway_services_and_capacity_monitor_load_one_artifact_capacity_file():
+    for name in (
+        "gpu-control-api.service",
+        "gpu-control-worker.service",
+        "gpu-control-supervisor.service",
+        "gpu-control-db-check.service",
+        "gpu-control-db-migrate.service",
+        "gpu-control-artifact-capacity.service",
+    ):
+        unit = (DEPLOY / name).read_text(encoding="utf-8").splitlines()
+        assert unit.count("EnvironmentFile=/etc/gpu-control/capacity.env") == 1, name

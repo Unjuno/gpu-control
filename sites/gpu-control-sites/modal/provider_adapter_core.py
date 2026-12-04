@@ -15,9 +15,11 @@ from typing import Any, Mapping
 from workload_registry import WORKLOADS, KAGGLE_WORKLOAD, HF_WORKLOAD, MODAL_GPU_WORKLOAD
 from provider_catalog import PROVIDERS, PROVIDER_ROUTES
 from provider_runtime.artifact_contract import (
-    PROVIDER_ARTIFACT_ID,
+    PROVIDER_ARTIFACT_ID, PROVIDER_ARTIFACT_PARAMETER_FIELDS,
+    PROVIDER_ARTIFACT_PATH_PATTERN, PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN,
+    PROVIDER_ARTIFACT_REVISION_PATTERN, PROVIDER_ARTIFACT_SHA256_PATTERN,
 )
-from provider_runtime.artifact_parameters import is_provider_artifact_parameters
+from provider_runtime.huggingface_space_backend import ProviderStateUnavailable
 from canonical_json import canonical_json_bytes
 from mcp_result_contract import MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES
 from provider_runtime.provider_lifecycle_contract import PUBLIC_CLEANUP_STATES, PROVIDER_OBSERVATION_STATES
@@ -46,6 +48,10 @@ _RUN_ID = re.compile(r"^[0-9a-f]{32}$")
 _FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
 _IDEMPOTENCY = re.compile(r"^[A-Za-z0-9_.:-]{8,128}$")
 _ZERO_COST = re.compile(r"^0(?:\.0{1,6})?$")
+_ARTIFACT_PATH = re.compile(PROVIDER_ARTIFACT_PATH_PATTERN)
+_ARTIFACT_REPO_ID = re.compile(PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN)
+_ARTIFACT_REVISION = re.compile(PROVIDER_ARTIFACT_REVISION_PATTERN)
+_ARTIFACT_SHA256 = re.compile(PROVIDER_ARTIFACT_SHA256_PATTERN)
 HF_ARTIFACT_REPOSITORY = WORKLOADS["huggingface_evaluation"]["artifact_repository"]
 
 
@@ -58,6 +64,31 @@ class AdapterError(RuntimeError):
         super().__init__(code)
         self.code = code
         self.status = status
+
+
+def provider_operation_failure_code(tool: str) -> str:
+    """Keep retrieval failures distinct from execution and delegation failures."""
+    if tool in {"experiment_artifact", "training_artifact", "training_checkpoint"}:
+        return "artifact_retrieval_failed"
+    return "provider_operation_failed"
+
+
+def adapter_exception_response(error: Exception, verified_tool: str | None) -> tuple[str, int]:
+    """Translate auth exceptions only before verification; bound provider errors."""
+    if verified_tool is None:
+        if isinstance(error, RuntimeError) and str(error) == "adapter auth is not configured":
+            return "provider_not_configured", 503
+        if isinstance(error, PermissionError):
+            return "invalid_delegation", 401
+        if isinstance(error, FileExistsError):
+            return "delegation_replayed", 409
+        if isinstance(error, ValueError):
+            return "invalid_delegation", 400
+    if isinstance(error, AdapterError):
+        return error.code, error.status
+    if isinstance(error, ProviderStateUnavailable):
+        return "provider_state_unavailable", 503
+    return provider_operation_failure_code(verified_tool or "unverified"), 503
 
 
 def provider_submission_failure_state(failure_stage: str, error_code: str) -> str:
@@ -139,8 +170,12 @@ def _validate_prepare(arguments: object) -> dict[str, Any]:
                 "provider_evidence" in arguments or
                 not _is_zero_cost(arguments["max_cost_usd"]) or
                 not 1 <= arguments["runtime_seconds"] <= WORKLOADS["huggingface_evaluation"]["runtime_seconds"] or
-                not is_provider_artifact_parameters(
-                    parameters, allowed_repositories=(HF_ARTIFACT_REPOSITORY,))):
+                set(parameters) != set(PROVIDER_ARTIFACT_PARAMETER_FIELDS) or
+                not isinstance(parameters["artifact_repo_id"], str) or _ARTIFACT_REPO_ID.fullmatch(parameters["artifact_repo_id"]) is None or
+                parameters["artifact_repo_id"] != HF_ARTIFACT_REPOSITORY or
+                not isinstance(parameters["artifact_revision"], str) or _ARTIFACT_REVISION.fullmatch(parameters["artifact_revision"]) is None or
+                not isinstance(parameters["artifact_path"], str) or _ARTIFACT_PATH.fullmatch(parameters["artifact_path"]) is None or
+                not isinstance(parameters["artifact_sha256"], str) or _ARTIFACT_SHA256.fullmatch(parameters["artifact_sha256"]) is None):
             raise AdapterError("invalid_arguments")
     elif workload == MODAL_GPU_WORKLOAD:
         evidence = arguments.get("provider_evidence")
@@ -215,7 +250,7 @@ def _validated_run(owner: str, arguments: object, now: int) -> dict[str, Any]:
     if not isinstance(arguments, dict):
         raise AdapterError("invalid_arguments")
     required = {"run_id", "plan_fingerprint", "approved_plan", "authorization"}
-    if set(arguments) != required:
+    if frozenset(arguments) not in {frozenset(required), frozenset(required | {"zero_gpu_completion"})}:
         raise AdapterError("invalid_arguments")
     run_id, fingerprint = arguments["run_id"], arguments["plan_fingerprint"]
     plan, authorization = arguments["approved_plan"], arguments["authorization"]
@@ -243,6 +278,18 @@ def _validated_run(owner: str, arguments: object, now: int) -> dict[str, Any]:
             authorization["authorized_at"] > now or authorization["expires_at"] < now or
             authorization["expires_at"] - authorization["authorized_at"] > 600):
         raise AdapterError("plan_or_authorization_invalid", 409)
+    zero_gpu_completion = arguments.get("zero_gpu_completion")
+    if plan["provider"] == "huggingface_space":
+        if (not isinstance(zero_gpu_completion, dict) or
+                set(zero_gpu_completion) != {"request_id", "capability", "expires_at"} or
+                zero_gpu_completion.get("request_id") != f"{run_id}-{fingerprint[:12]}" or
+                not isinstance(zero_gpu_completion.get("capability"), str) or
+                re.fullmatch(r"[0-9a-f]{64}", zero_gpu_completion["capability"]) is None or
+                type(zero_gpu_completion.get("expires_at")) is not int or
+                not now <= zero_gpu_completion["expires_at"] <= now + 24 * 60 * 60 + 600):
+            raise AdapterError("plan_or_authorization_invalid", 409)
+    elif zero_gpu_completion is not None:
+        raise AdapterError("invalid_arguments")
     try:
         _validate_prepare({
             "workload": plan["workload"], "repository": plan["repository"],
@@ -262,6 +309,7 @@ def _validated_run(owner: str, arguments: object, now: int) -> dict[str, Any]:
     return {
         "id": run_id, "fingerprint": fingerprint, "plan": plan,
         "registered_workload_manifest": plan["workload_manifest"], "started_at": now,
+        **({"zero_gpu_completion": zero_gpu_completion} if zero_gpu_completion is not None else {}),
     }
 
 
@@ -390,19 +438,33 @@ class ProviderAdapter:
         if handle.get("run_id") != arguments["run_id"]:
             raise AdapterError("provider_handle_mismatch", 409)
         if tool == "experiment_cancel":
-            if provider == "kaggle":
-                return _envelope(status="blocked", summary="Kaggleは信頼できる取消APIを提供していません。",
+            if provider in {"kaggle", "huggingface_space"}:
+                message = ("Hugging Face ZeroGPUは実行中評価の取消を保証するAPIを提供していません。"
+                           if provider == "huggingface_space" else
+                           "Kaggleは信頼できる取消APIを提供していません。")
+                return _envelope(status="blocked", summary=message,
                     state={"run_id": arguments["run_id"], "state": "running", "provider_handle": handle},
                     next_actions=["experiment_status"], blocker="CANCELLATION_UNSUPPORTED")
             backend.cancel(handle)
             return _envelope(status="pending", summary="取消を要求しました。",
                 state={"run_id": arguments["run_id"], "state": "running", "provider_handle": handle},
                 next_actions=["experiment_status"])
-        observation = backend.capture(handle)
+        completion_receipt = arguments.get("zero_gpu_receipt")
+        completion_capability = arguments.get("zero_gpu_completion")
+        if ((completion_receipt is not None or completion_capability is not None) and
+                provider != "huggingface_space"):
+            raise AdapterError("invalid_arguments")
+        if provider == "huggingface_space":
+            observation = backend.capture(handle, completion_receipt=completion_receipt,
+                completion_capability=completion_capability)
+        else:
+            observation = backend.capture(handle)
         state = observation.state
         if not isinstance(state, str) or state not in PROVIDER_OBSERVATION_STATES:
             raise AdapterError("provider_observation_state_invalid", 502)
-        result = observation.result if isinstance(observation.result, dict) else None
+        if observation.result is not None and not isinstance(observation.result, dict):
+            raise AdapterError("provider_observation_result_invalid", 502)
+        result = observation.result
         if result is not None and "run_id" in result and result["run_id"] != arguments["run_id"]:
             raise AdapterError("provider_result_run_id_invalid", 502)
         if (result is not None and "cleanup_state" in result and
@@ -411,6 +473,22 @@ class ProviderAdapter:
             raise AdapterError("provider_cleanup_state_invalid", 502)
         stalled = (state == "running" and result is not None and
                    result.get("lifecycle_condition") == "provider_deadline_exceeded")
+        if state == "running":
+            cleanup_state = result.get("cleanup_state") if result is not None else None
+            state_fields = {"run_id": arguments["run_id"], "state": state, "provider": provider,
+                            "provider_handle": handle,
+                            "cleanup_state": cleanup_state if cleanup_state in PUBLIC_CLEANUP_STATES else "unknown"}
+            if stalled:
+                state_fields.update({"lifecycle_condition": "provider_deadline_exceeded",
+                                     "replacement_submission_allowed": False})
+            if tool == "experiment_result":
+                return _envelope(status="blocked", summary="provider実行が終端状態になり、cleanupが確認されるまで確定結果は取得できません。",
+                    state={**state_fields, "result_available": False},
+                    next_actions=["experiment_status"], blocker="RESULT_NOT_READY")
+            return _envelope(status="blocked" if stalled else "pending",
+                summary="provider状態を確認しました。終端状態とcleanup確認前の出力は返していません。",
+                state=state_fields, next_actions=["experiment_status"],
+                **({"blocker": "PROVIDER_DEADLINE_EXCEEDED_CLEANUP_UNCONFIRMED"} if stalled else {}))
         if state != "running":
             backend.cleanup(handle)
             if not backend.is_clean(handle):

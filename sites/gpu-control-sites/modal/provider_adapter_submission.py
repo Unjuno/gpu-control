@@ -24,6 +24,7 @@ SAFE_PROVIDER_FAILURE_CODES = {
     "Kaggle latest snapshot returned invalid JSON": "kaggle_latest_snapshot_invalid",
     "Kaggle latest snapshot returned an invalid object": "kaggle_latest_snapshot_invalid",
     "Kaggle submission outcome unknown": "kaggle_submission_unknown",
+    "Hugging Face ZeroGPU request state is unavailable": "provider_state_unavailable",
 }
 
 

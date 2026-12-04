@@ -1,23 +1,19 @@
-"""Durable, signed provider capability observations.
-
-This repository owns the observation table and its integrity/freshness reads.
-Run state and provider-account leases remain owned by :mod:`store`.
-"""
 from __future__ import annotations
 
 import hashlib
-import re
+
+from collections.abc import Callable
 
 from sqlalchemy import select, text
 
 from .migrations import provider_observations
-from .provider_evidence import ProviderEvidenceError
+from .provider_identity import is_gateway_provider_id
 
 
 class ProviderObservationStore:
-    """Persist monotonic signed snapshots and expose verified reads."""
+    """Persist signed, versioned provider snapshots independently of run state."""
 
-    def __init__(self, engine, transaction):
+    def __init__(self, engine, transaction: Callable):
         self.engine = engine
         self.transaction = transaction
 
@@ -28,19 +24,21 @@ class ProviderObservationStore:
         if not isinstance(envelope, dict):
             raise ValueError("provider observation envelope must be an object")
         try:
-            envelope = verify_signed_observation(envelope, trusted_public_keys, now=now)
+            verified = verify_signed_observation(envelope, trusted_public_keys, now=now)
+            envelope = verified
             serialized = _canonical(envelope)
             provider = envelope["provider"]
             version = envelope["version"]
             observed_at = envelope["observed_at"]
             expires_at = envelope["expires_at"]
-            if (not isinstance(provider, str) or type(version) is not int or version < 1 or
-                    re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", provider) is None or
+            if (not is_gateway_provider_id(provider) or type(version) is not int or version < 1 or
                     type(observed_at) is not int or observed_at < 0 or
                     type(expires_at) is not int or expires_at <= observed_at):
+                from .provider_evidence import ProviderEvidenceError
                 raise ProviderEvidenceError("provider observation storage fields are invalid")
         except KeyError as exc:
             raise ValueError("provider observation envelope is invalid") from exc
+
         digest_value = hashlib.sha256(serialized).hexdigest()
         values = {"version": version, "observed_at": observed_at,
                   "expires_at": expires_at, "envelope": envelope,
@@ -59,11 +57,12 @@ class ProviderObservationStore:
                 set_=values,
                 where=provider_observations.c.version < statement.excluded.version,
             )
-            return connection.execute(statement).rowcount == 1
+            result = connection.execute(statement)
+            return result.rowcount == 1
 
     def read(self, provider: str, *, connection=None, lock: bool = False):
-        """Read a stored envelope; callers must verify signature and freshness."""
-        from .provider_evidence import _canonical
+        """Return a stored envelope after checking its indexed digest and fields."""
+        from .provider_evidence import ProviderEvidenceError, _canonical
 
         if lock and connection is None:
             raise ValueError("locking provider evidence requires the active transaction connection")
@@ -96,8 +95,8 @@ class ProviderObservationStore:
         return value
 
     def read_verified(self, provider: str, trusted_public_keys, *, now: int,
-                      minimum_version: int | None = None, connection=None,
-                      lock: bool = False):
+                      minimum_version: int | None = None,
+                      connection=None, lock: bool = False):
         """Return only a current envelope whose worker signature verifies."""
         from .provider_evidence import verify_signed_observation
 

@@ -10,8 +10,8 @@ import zipfile
 
 import pytest
 
-from gpu_gateway.workload_registry import Workload
 from gpu_gateway import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
+from gpu_gateway.workload_config import Workload
 from gpu_gateway._provider_runtime import orbitune_workload
 from gpu_gateway._provider_runtime.orbitune_workload import (
     stage_orbitune_checkout, stage_orbitune_zero_gpu_space,

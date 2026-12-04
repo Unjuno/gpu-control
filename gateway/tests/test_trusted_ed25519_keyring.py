@@ -16,10 +16,6 @@ _KEYRINGS = (
      "provider evidence", "worker-2026-01"),
     ("candidate_receipt_public_keys_json", "candidate_receipt_trusted_keys",
      "candidate receipt", "provider:runpod:receipt-v1"),
-    ("paid_authorization_public_keys_json", "paid_authorization_trusted_keys",
-     "paid authorization", "paid:org-authority:worker-2026-01"),
-    ("credit_authorization_public_keys_json", "credit_authorization_trusted_keys",
-     "credit authorization", "credit:org-authority:worker-2026-01"),
 )
 
 

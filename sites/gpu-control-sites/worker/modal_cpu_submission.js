@@ -1,4 +1,5 @@
-import { normalizeTrainingArguments, validToolArguments } from "./experiment_input_contract.js";
+import { validToolArguments } from "./experiment_input_contract.js";
+import { normalizeTrainingArguments } from "./training_input_contract.js";
 import { HUMAN_AUTHORIZATION_TTL_SECONDS } from "./human_authorization_policy.js";
 import { estimateModalSandboxCostUsd, modalCpuAdmissionEnabled } from "./modal_cpu_policy.js";
 import { prepareModalComputeBudgetReservation, utcMonthKey } from "./provider_budget_policy.js";

@@ -10,6 +10,7 @@ RUN useradd --uid 10001 --create-home gateway
 
 COPY gateway/gpu_gateway ./gpu_gateway
 COPY sites/gpu-control-sites/modal/provider_runtime ./provider_runtime
+COPY sites/gpu-control-sites/modal/workload_registry.py ./workload_registry.py
 COPY gateway/app.py ./app.py
 
 USER gateway

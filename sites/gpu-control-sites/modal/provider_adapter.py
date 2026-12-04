@@ -19,12 +19,24 @@ import modal
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from canonical_json import canonical_json_bytes
+from provider_catalog import PROVIDER_ROUTES
+from modal_resource_identity import (
+    OWNER_TRAINING_APP_NAME,
+    OWNER_TRAINING_CHECKPOINT_VOLUME_NAME,
+    OWNER_TRAINING_SOURCE_VOLUME_NAME,
+    PROVIDER_ADAPTER_AUTH_SECRET_NAME,
+    PROVIDER_ADAPTER_DATA_VOLUME_NAME,
+    PROVIDER_ADAPTER_NONCE_STORE_NAME,
+    PROVIDER_ADAPTER_SUBMISSION_STORE_NAME,
+    PROVIDER_WORKER_SECRET_NAME,
+)
 from custom_training_plan import (
-    OWNER_TRAINING_PROVIDER_RESOURCE_ID, owner_training_adapter_environment,
+    owner_training_adapter_environment,
 )
 from custom_training_tool_args import uses_custom_training_lane
 from map_training_configuration import map_training_adapter_environment
 from provider_adapter_auth import MAX_BODY_BYTES, authenticate_delegation
+from provider_adapter_core import adapter_exception_response
 from workload_registry import WORKLOADS
 from provider_adapter_submission import (
     ProviderSubmissionLifecycle,
@@ -33,13 +45,13 @@ from provider_adapter_submission import (
 from provider_adapter_http_errors import PROVIDER_ADAPTER_HTTP_ERROR_STATUSES
 
 
-APP_NAME = OWNER_TRAINING_PROVIDER_RESOURCE_ID.split("/", 1)[0]
+APP_NAME = OWNER_TRAINING_APP_NAME
 SOURCE_SHA = WORKLOADS["kaggle_training"]["source_sha"]
 ADAPTER_ENVIRONMENT = {
     **map_training_adapter_environment(os.environ),
     **owner_training_adapter_environment(os.environ),
 }
-RUNPOD_ENDPOINT_ID = WORKLOADS["runpod_canary"]["provider_resource_id"]
+RUNPOD_ENDPOINT_ID = PROVIDER_ROUTES["runpod_gpu"]["endpoint_id"]
 
 REPOSITORY_ROOT = next(
     (parent for parent in Path(__file__).resolve().parents if (parent / "sites" / "gpu-control-sites" / "modal").is_dir()),
@@ -48,13 +60,13 @@ REPOSITORY_ROOT = next(
 MODAL_ROOT = REPOSITORY_ROOT / "sites" / "gpu-control-sites" / "modal"
 
 app = modal.App(APP_NAME)
-data_volume = modal.Volume.from_name("gpu-control-provider-adapter-data", create_if_missing=True)
-custom_source_volume = modal.Volume.from_name("gpu-control-owner-training-source", create_if_missing=True)
-custom_checkpoint_volume = modal.Volume.from_name("gpu-control-owner-training-checkpoints", create_if_missing=True)
-nonce_store = modal.Dict.from_name("gpu-control-provider-adapter-nonces", create_if_missing=True)
-submission_store = modal.Dict.from_name("gpu-control-provider-adapter-submissions", create_if_missing=True)
-provider_secret = modal.Secret.from_name("gpu-control-worker")
-adapter_auth_secret = modal.Secret.from_name("gpu-control-provider-adapter-auth")
+data_volume = modal.Volume.from_name(PROVIDER_ADAPTER_DATA_VOLUME_NAME, create_if_missing=True)
+custom_source_volume = modal.Volume.from_name(OWNER_TRAINING_SOURCE_VOLUME_NAME, create_if_missing=True)
+custom_checkpoint_volume = modal.Volume.from_name(OWNER_TRAINING_CHECKPOINT_VOLUME_NAME, create_if_missing=True)
+nonce_store = modal.Dict.from_name(PROVIDER_ADAPTER_NONCE_STORE_NAME, create_if_missing=True)
+submission_store = modal.Dict.from_name(PROVIDER_ADAPTER_SUBMISSION_STORE_NAME, create_if_missing=True)
+provider_secret = modal.Secret.from_name(PROVIDER_WORKER_SECRET_NAME)
+adapter_auth_secret = modal.Secret.from_name(PROVIDER_ADAPTER_AUTH_SECRET_NAME)
 
 adapter_image = (
     modal.Image.debian_slim(python_version="3.12")
@@ -121,7 +133,7 @@ def _service():
     settings.validate()
     artifact_store = HuggingFaceArtifactStore(settings) if hf_write else None
     kaggle = KaggleBackend(settings, artifact_store=artifact_store) if kaggle_token else None
-    huggingface = HuggingFaceSpaceBackend(settings) if hf_read else None
+    huggingface = HuggingFaceSpaceBackend(settings, require_zero_gpu_completion=True) if hf_read else None
     owner_training_config = owner_training_profile_settings(
         os.environ, control_plane_sha=map_training_control_plane_sha(os.environ))
     owner_training = owner_training_profile_status(owner_training_config,
@@ -383,6 +395,7 @@ async def invoke(tool: str, request: Request):
     if content_length is not None and (not content_length.isdigit() or int(content_length) > MAX_BODY_BYTES):
         return _error("request_too_large", 413)
     raw = await request.body()
+    verified_tool = None
     try:
         owner, verified_tool, arguments = _verify(
             raw, request.headers.get("x-gpu-control-sites-signature"), tool)
@@ -420,19 +433,18 @@ async def invoke(tool: str, request: Request):
         if not verified_tool.startswith("training_"):
             data_volume.commit()
         return result
-    except PermissionError:
-        return _error("invalid_delegation", 401)
-    except FileExistsError:
-        return _error("delegation_replayed", 409)
-    except ValueError:
-        return _error("invalid_delegation", 400)
     except Exception as exc:
-        from provider_adapter_core import AdapterError
-        if isinstance(exc, AdapterError):
-            return _error(exc.code, exc.status)
-        if tool in {"training_submit", "training_status", "training_cancel", "training_checkpoint", "training_artifact"}:
-            print(f"MAP adapter failure in {tool}: {type(exc).__module__}.{type(exc).__name__}")
-        return _error("provider_operation_failed", 503)
+        # Built-in exceptions only describe an invalid/replayed delegation
+        # while the signed envelope is being verified. Provider code may raise
+        # the same types and must not be reported as an authentication failure.
+        code, status = adapter_exception_response(exc, verified_tool)
+        if verified_tool is not None:
+            safe_code = (code if status in PROVIDER_ADAPTER_HTTP_ERROR_STATUSES.get(code, ())
+                         else "provider_operation_failed")
+            print(json.dumps({"event": "provider_adapter_operation_failed", "tool": verified_tool,
+                              "code": safe_code,
+                              "exception_type": f"{type(exc).__module__}.{type(exc).__name__}"[:128]}))
+        return _error(code, status)
 
 
 @app.function(

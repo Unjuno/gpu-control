@@ -1,18 +1,8 @@
 """Guard the Gateway test-module structure against silent test shadowing."""
 
 import ast
-import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
-
-
-_CI_EXCLUDED_TEST_MODULES = {
-    "test_caddy_proxy_integration.py": "opt-in disposable Docker/Caddy acceptance",
-    "test_local_backend_integration.py": "requires a disposable local container runtime",
-    "test_local_lifecycle_integration.py": "requires a disposable local container runtime",
-    "test_local_mcp_integration.py": "requires a disposable local container runtime",
-    "test_postgres_lifecycle_integration.py": "requires operator-provided Docker and CPU image fixtures",
-}
 
 
 def test_gateway_test_modules_define_each_top_level_test_once():
@@ -39,31 +29,116 @@ def test_gateway_test_modules_define_each_top_level_test_once():
     )
 
 
-def test_gateway_test_modules_have_a_ci_owner_or_documented_environment_exemption():
+def test_gateway_ci_manifests_assign_every_test_module_once():
     repository_root = Path(__file__).resolve().parents[2]
-    test_directory = Path(__file__).parent
+    test_directory = Path(__file__).resolve().parent
+    manifest_directory = test_directory / "ci"
+    suite_manifests = (
+        "provider-runtime.txt",
+        "api-contracts.txt",
+        "postgres-contracts.txt",
+    )
+    assigned = []
+
+    for manifest_name in suite_manifests:
+        manifest = manifest_directory / manifest_name
+        entries = [
+            line.strip()
+            for line in manifest.read_text(encoding="utf-8").splitlines()
+        ]
+        assert entries and all(entries), f"{manifest} must contain nonempty paths"
+        for entry in entries:
+            path = repository_root / entry
+            assert path.is_file(), f"{manifest} refers to missing test module {entry}"
+            assert (
+                path.parent == test_directory
+                and path.name.startswith("test_")
+                and path.suffix == ".py"
+            ), (
+                f"{manifest} contains a path outside Gateway test modules: {entry}"
+            )
+        assigned.extend(entries)
+
+    opt_in_manifest = manifest_directory / "opt-in.txt"
+    opt_in_entries = {}
+    duplicate_opt_in_entries = []
+    for line_number, line in enumerate(
+        opt_in_manifest.read_text(encoding="utf-8").splitlines(), start=1
+    ):
+        path, separator, reason = line.partition("\t")
+        assert separator and path.strip() and reason.strip(), (
+            f"{opt_in_manifest}:{line_number} must contain a path and a reason separated by a tab"
+        )
+        if path.strip() in opt_in_entries:
+            duplicate_opt_in_entries.append(path.strip())
+        opt_in_entries[path.strip()] = reason.strip()
+    assert duplicate_opt_in_entries == [], (
+        f"{opt_in_manifest} assigns opt-in modules more than once: {sorted(duplicate_opt_in_entries)}"
+    )
+
+    all_modules = {
+        path.relative_to(repository_root).as_posix()
+        for path in test_directory.glob("test_*.py")
+    }
+    assignment_counts = Counter(assigned)
+    duplicated = sorted(entry for entry, count in assignment_counts.items() if count != 1)
+    assert duplicated == [], f"Gateway CI suite manifests assign modules more than once: {duplicated}"
+    assert not (set(assigned) & set(opt_in_entries)), (
+        "Opt-in test modules must not also run in routine CI"
+    )
+
+    listed = set(assigned) | set(opt_in_entries)
+    assert listed == all_modules, (
+        "Every Gateway test module must belong to exactly one routine CI suite "
+        "or have a documented "
+        f"opt-in reason. Missing: {sorted(all_modules - listed)}; stale: {sorted(listed - all_modules)}"
+    )
+
     workflow = (repository_root / ".github/workflows/gateway-ci.yml").read_text(
         encoding="utf-8"
     )
-    ci_owned = set(re.findall(r"gateway/tests/(test_[A-Za-z0-9_]+\.py)", workflow))
-    repository_modules = {path.name for path in test_directory.glob("test_*.py")}
-    exempt = set(_CI_EXCLUDED_TEST_MODULES)
+    for manifest_name in suite_manifests:
+        command = f"$(cat gateway/tests/ci/{manifest_name})"
+        assert command in workflow, (
+            f"Gateway CI must expand {manifest_name} into the test command"
+        )
 
-    assert all(reason.strip() for reason in _CI_EXCLUDED_TEST_MODULES.values()), (
-        "Each environment exemption needs a reason"
+
+def test_dedicated_artifact_filesystem_fixture_has_one_owner():
+    test_directory = Path(__file__).parent
+    support = test_directory / "dedicated_filesystem_test_support.py"
+    owned_helpers = {"stat_with_distinct_artifact_device", "fake_dedicated_artifact_filesystem"}
+    definitions = defaultdict(list)
+
+    for path in sorted(test_directory.glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in owned_helpers:
+                definitions[node.name].append(path.name)
+
+    assert definitions == {name: [support.name] for name in sorted(owned_helpers)}, (
+        "Dedicated artifact filesystem fixtures must have one implementation "
+        "in dedicated_filesystem_test_support.py; found " + repr(dict(definitions))
     )
-    assert ci_owned <= repository_modules, (
-        "Gateway CI selects missing test modules: "
-        + ", ".join(sorted(ci_owned - repository_modules))
+
+    guard = Path(__file__)
+    legacy_copies = [path.name for path in test_directory.glob("*.py")
+        if path not in {support, guard} and
+        "fake_dedicated_filesystem(" in path.read_text(encoding="utf-8")]
+    assert legacy_copies == [], (
+        "Gateway tests must use the named dedicated artifact filesystem fixture: "
+        + ", ".join(legacy_copies)
     )
-    assert ci_owned.isdisjoint(exempt), (
-        "Gateway modules cannot be both CI-owned and environment-exempt: "
-        + ", ".join(sorted(ci_owned & exempt))
-    )
-    assert repository_modules == ci_owned | exempt, (
-        "Every Gateway test module needs a CI job or a documented environment "
-        "exemption. Missing ownership: "
-        + ", ".join(sorted(repository_modules - ci_owned - exempt))
-        + "; stale exemptions: "
-        + ", ".join(sorted(exempt - repository_modules))
+
+    duplicated_stat_spoofs = []
+    for path in sorted(test_directory.glob("*.py")):
+        if path in {support, guard}:
+            continue
+        source = path.read_text(encoding="utf-8")
+        if "st_dev=2" in source or "st_dev = 2" in source:
+            duplicated_stat_spoofs.append(path.name)
+    assert duplicated_stat_spoofs == [], (
+        "Dedicated-filesystem device spoofing must be implemented only by "
+        "dedicated_filesystem_test_support.py; found "
+        + ", ".join(duplicated_stat_spoofs)
     )

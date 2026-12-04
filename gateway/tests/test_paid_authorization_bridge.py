@@ -9,7 +9,6 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from gpu_control.execution import ApprovedExecutionPlan
 from gpu_gateway.contracts import CandidateBinding, CostEvidence, PlanV2, plan_fingerprint
-from gpu_gateway.config import Settings
 from gpu_gateway.paid_authorization_bridge import (
     PaidAuthorizationBridgeError,
     verify_paid_authorization,
@@ -306,42 +305,3 @@ def test_stale_policy_version_with_valid_signature_is_rejected(bridge_case):
     changed = resign(dict(envelope, policy_version="retired-policy"))
     with pytest.raises(PaidAuthorizationBridgeError, match="policy version"):
         verify_paid_authorization(changed, **args)
-
-
-def test_paid_authorization_trust_keys_are_namespace_scoped_in_settings(bridge_case):
-    envelope, args, _ = bridge_case
-    key_pem = args["trusted_keys"][envelope["key_id"]].decode("ascii")
-    settings = Settings(
-        paid_authorization_issuer="org-authority",
-        paid_authorization_policy_version="paid-authority-v1",
-        paid_authorization_public_keys_json=json.dumps({envelope["key_id"]: key_pem}),
-    )
-    settings.validate()
-    assert settings.paid_authorization_trusted_keys == args["trusted_keys"]
-
-
-def test_paid_authorization_trust_settings_reject_mismatched_issuer(bridge_case):
-    envelope, args, _ = bridge_case
-    key_pem = args["trusted_keys"][envelope["key_id"]].decode("ascii")
-    settings = Settings(
-        paid_authorization_issuer="another-authority",
-        paid_authorization_policy_version="paid-authority-v1",
-        paid_authorization_public_keys_json=json.dumps({envelope["key_id"]: key_pem}),
-    )
-    with pytest.raises(ValueError, match="matching trusted keys"):
-        settings.validate()
-
-
-def test_paid_authorization_trust_settings_load_from_environment(bridge_case, monkeypatch):
-    envelope, args, _ = bridge_case
-    key_pem = args["trusted_keys"][envelope["key_id"]].decode("ascii")
-    monkeypatch.setenv("GATEWAY_PAID_AUTHORIZATION_ISSUER", "org-authority")
-    monkeypatch.setenv("GATEWAY_PAID_AUTHORIZATION_POLICY_VERSION", "paid-authority-v1")
-    monkeypatch.setenv(
-        "GATEWAY_PAID_AUTHORIZATION_PUBLIC_KEYS_JSON",
-        json.dumps({envelope["key_id"]: key_pem}),
-    )
-    settings = Settings.from_env()
-    assert settings.paid_authorization_issuer == "org-authority"
-    assert settings.paid_authorization_policy_version == "paid-authority-v1"
-    assert envelope["key_id"] in settings.paid_authorization_trusted_keys

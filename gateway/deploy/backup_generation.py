@@ -19,11 +19,10 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
+from gpu_gateway.artifact_identity import is_artifact_id
+from gpu_gateway.run_state import TERMINAL_RUN_STATES_SQL
 
-from gpu_gateway.run_state import TERMINAL_RUN_STATES
 
-
-_TERMINAL_STATES_SQL = ",".join(f"'{state}'" for state in sorted(TERMINAL_RUN_STATES))
 _SCOPE_NAME = re.compile(r"^[0-9a-f]{64}$")
 _BLOB_NAME = re.compile(r"^[0-9a-f]{64}\.blob$")
 _MAX_ARTIFACT_BYTES = 1024 * 1024
@@ -203,7 +202,7 @@ def _verify_live_artifact_files(root: Path, records: list[dict], *, now: int | N
             digest = item.get("sha256")
             size = item.get("size_bytes")
             expiry = item.get("expires_at")
-            if (not isinstance(artifact_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", artifact_id) or
+            if (not is_artifact_id(artifact_id) or
                     not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) or
                     type(size) is not int or not 0 <= size <= _MAX_ARTIFACT_BYTES or
                     (expiry is not None and type(expiry) is not int)):
@@ -255,7 +254,7 @@ def _verify_artifact_archive_manifests(
                         raise ValueError("database artifact manifest entry is invalid")
                     artifact_id, digest = item.get("artifact_id"), item.get("sha256")
                     size, expiry = item.get("size_bytes"), item.get("expires_at")
-                    if (not isinstance(artifact_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", artifact_id) or
+                    if (not is_artifact_id(artifact_id) or
                             not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) or
                             type(size) is not int or not 0 <= size <= _MAX_ARTIFACT_BYTES or
                             (expiry is not None and type(expiry) is not int)):
@@ -287,7 +286,7 @@ def _verify_artifact_archive_manifests(
 
 def _quiescence() -> dict:
     nonterminal = int(_sql(
-        f"SELECT count(*) FROM gateway_runs_v1 WHERE state NOT IN ({_TERMINAL_STATES_SQL})"
+        f"SELECT count(*) FROM gateway_runs_v1 WHERE state NOT IN ({TERMINAL_RUN_STATES_SQL})"
     ))
     active_count = int(_sql(
         "SELECT COALESCE((SELECT active_count FROM gateway_control_v1 WHERE id=1), -1)"

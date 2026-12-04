@@ -1,4 +1,4 @@
-"""Keep owner-training cleanup compatibility reads away from write paths."""
+"""Keep cleanup compatibility at provider-read boundaries and writes canonical."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ def _production_sources():
     yield from (path for path in MODAL_ROOT.rglob("*.py") if not path.name.startswith("test_"))
 
 
-def test_legacy_training_cleanup_field_is_confined_to_read_normalizers() -> None:
+def test_legacy_training_cleanup_field_is_confined_to_read_boundaries() -> None:
     legacy_readers = set()
     provider_resource_cleanup_calls = []
     for path in _production_sources():
@@ -31,13 +31,15 @@ def test_legacy_training_cleanup_field_is_confined_to_read_normalizers() -> None
 
     assert legacy_readers == {
         "modal/custom_training_lifecycle.py",
-        "worker/training_cleanup_state.js",
+        "worker/delegated_experiment_operations.js",
+        "worker/training_plan_state.js",
+        "worker/training_run_projection.js",
+        "worker/training_tools.js",
     }
     assert provider_resource_cleanup_calls == [".cleanup(handle)"]
 
 
-def test_new_training_result_writes_use_only_the_canonical_cleanup_field() -> None:
-    backend = (MODAL_ROOT / "custom_training_backend.py").read_text(encoding="utf-8")
+def test_new_training_result_persistence_uses_one_cleanup_field() -> None:
     state = (WORKER_ROOT / "training_plan_state.js").read_text(encoding="utf-8")
     tools = (WORKER_ROOT / "training_tools.js").read_text(encoding="utf-8")
     persisted_fields = re.search(
@@ -47,28 +49,29 @@ def test_new_training_result_writes_use_only_the_canonical_cleanup_field() -> No
     assert persisted_fields is not None
     assert '"cleanup_state"' in persisted_fields.group(1)
     assert '"cleanup"' not in persisted_fields.group(1)
-    assert not re.search(r"[\"']cleanup[\"']\s*:", backend)
-    assert "canonicalTrainingCleanupResult(remote)" in tools
+    assert 'cleanup_state: "confirmed"' in tools
+    assert 'cleanup: "confirmed"' not in tools
+    assert "delete bounded.cleanup;" in state
 
 
-def test_training_status_and_list_share_persisted_result_decoding() -> None:
+def test_training_status_and_list_share_one_persisted_projection() -> None:
     state = (WORKER_ROOT / "training_plan_state.js").read_text(encoding="utf-8")
     sources = (WORKER_ROOT / "training_source.js").read_text(encoding="utf-8")
-    decoder = (WORKER_ROOT / "training_provider_result.js").read_text(encoding="utf-8")
+    projection = (WORKER_ROOT / "training_run_projection.js").read_text(encoding="utf-8")
 
-    assert 'readPersistedTrainingProviderResult(row.provider_result_json)' in state
-    assert 'readPersistedTrainingProviderResult(resultJson)' in sources
-    assert "trainingCleanupState(result) !== \"confirmed\"" in decoder
-    assert "JSON.parse(resultJson)" not in sources
-    assert "function readProviderResult(" not in state
+    assert "projectTrainingRun(row, now)" in state
+    assert "projectTrainingRun(row, now)" in sources
+    assert "readTerminalProviderResultEvidence" in projection
+    assert "readTerminalProviderResultEvidence(row.provider_result_json)" in projection
+    assert "const { cleanup: legacyCleanup, ...canonicalResult }" in projection
 
 
 def test_training_status_and_list_share_durable_cleanup_projection() -> None:
     state = (WORKER_ROOT / "training_plan_state.js").read_text(encoding="utf-8")
     sources = (WORKER_ROOT / "training_source.js").read_text(encoding="utf-8")
-    cleanup = (WORKER_ROOT / "training_cleanup_state.js").read_text(encoding="utf-8")
+    projection = (WORKER_ROOT / "training_run_projection.js").read_text(encoding="utf-8")
 
-    assert "persistedTrainingCleanupState(row.dispatch_claimed_at, row.cleanup_confirmed_at)" in state
-    assert "persistedTrainingCleanupState(run.dispatch_claimed_at, cleanup_confirmed_at)" in sources
-    assert 'if (dispatchClaimedAt === null) return "not_required";' in cleanup
-    assert 'return cleanupConfirmedAt !== null ? "confirmed" : "unknown";' in cleanup
+    assert "projectTrainingRun(row, now)" in state
+    assert "projectTrainingRun(row, now)" in sources
+    assert "row.cleanup_confirmed_at !== null" in projection
+    assert 'cleanup_state: cleanupState' in projection

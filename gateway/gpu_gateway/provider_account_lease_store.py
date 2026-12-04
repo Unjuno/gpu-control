@@ -2,16 +2,25 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 import re
 import secrets
 
-from sqlalchemy import select, text, update
+from sqlalchemy import select, update
 
 from .authorization_id import is_authorization_id
+from .provider_identity import is_gateway_provider_id
+from .run_state import PROVIDER_ACTIVE_RUN_STATES, TERMINAL_RUN_STATES
+from .provider_account_lease_binding import (
+    ProviderLeaseIdentity,
+    submission_intent_matches_lease,
+)
 from .migrations import provider_account_leases
-from .provider_account_challenge import canonical_provider_account_challenge
-from .run_state import TERMINAL_RUN_STATES
-from gpu_control.hex import LOWERCASE_HEX_32_FRAGMENT, LOWERCASE_HEX_64_FRAGMENT
+from .provider_challenge import bind_provider_challenge
+from gpu_control.hex import (
+    LOWERCASE_HEX_32_FRAGMENT,
+    LOWERCASE_HEX_64_FRAGMENT,
+)
 
 
 @dataclass(frozen=True)
@@ -44,27 +53,25 @@ _PROVIDER_LEASE_TRANSITIONS = {
 class ProviderAccountLeaseStore:
     """One durable authority for account holds and their atomic run binding.
 
-    Lease transitions bind provider allocation state to run submission intent.
-    The shared transaction and narrow run-table callbacks preserve atomicity
-    without making the general run Store own provider-specific persistence.
+    Provider lease transitions often lock both the provider allocation and a
+    run submission intent. Injecting the shared transaction factory and run
+    table preserves that atomic boundary without making generic Store the
+    authority for provider-specific state.
     """
 
-    def __init__(self, engine, transaction, run_table, control_table,
-                 lock_control, release_finished_slot):
+    def __init__(self, engine, transaction, run_table, lock_control, release_finished_slot):
         if (engine is None or not callable(transaction) or run_table is None or
-                control_table is None or not callable(lock_control) or
-                not callable(release_finished_slot)):
+                not callable(lock_control) or not callable(release_finished_slot)):
             raise ValueError("provider account lease storage dependencies are invalid")
         self.engine = engine
         self.transaction = transaction
         self.run_table = run_table
-        self.control_table = control_table
         self.lock_control = lock_control
         self.release_finished_slot = release_finished_slot
 
     @staticmethod
     def _validate_provider_lease_identity(provider, account_scope, run_id, owner, plan_fingerprint):
-        if (not isinstance(provider, str) or re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", provider) is None or
+        if (not is_gateway_provider_id(provider) or
                 not isinstance(account_scope, str) or re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, account_scope) is None or
                 not isinstance(run_id, str) or re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_id) is None or
                 not isinstance(owner, str) or not owner or len(owner) > 128 or
@@ -140,10 +147,10 @@ class ProviderAccountLeaseStore:
                 type(now) is not int or now < 0 or not isinstance(lease_token, str) or
                 re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, lease_token) is None):
             return False
-        challenge_binding = canonical_provider_account_challenge(request_challenge)
+        challenge_binding = bind_provider_challenge(request_challenge)
         if challenge_binding is None:
             return False
-        request_challenge, challenge_digest = challenge_binding
+        request_challenge, challenge_digest = challenge_binding.payload, challenge_binding.sha256
         with self.transaction() as connection:
             result = connection.execute(update(provider_account_leases).where(
                 provider_account_leases.c.account_scope == account_scope,
@@ -178,10 +185,10 @@ class ProviderAccountLeaseStore:
                 re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_lease_token) is None or
                 type(attempt) is not int or attempt < 1 or type(now) is not int or now < 0):
             return None
-        challenge_binding = canonical_provider_account_challenge(request_challenge)
+        challenge_binding = bind_provider_challenge(request_challenge)
         if challenge_binding is None:
             return None
-        request_challenge, challenge_digest = challenge_binding
+        request_challenge, challenge_digest = challenge_binding.payload, challenge_binding.sha256
 
         intent = {
             "provider": provider, "owner": owner, "run_id": run_id,
@@ -274,7 +281,7 @@ class ProviderAccountLeaseStore:
         The lease row is locked before the run row, matching the reservation
         transaction's lock order and avoiding a lease/run deadlock.
         """
-        if (not isinstance(provider, str) or re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", provider) is None or
+        if (not is_gateway_provider_id(provider) or
                 not isinstance(run_id, str) or re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_id) is None or
                 not isinstance(owner, str) or not owner or len(owner) > 128 or
                 not isinstance(plan_fingerprint, str) or re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, plan_fingerprint) is None or
@@ -288,7 +295,7 @@ class ProviderAccountLeaseStore:
                 self.run_table.c.fingerprint == plan_fingerprint,
                 self.run_table.c.lease_token == run_lease_token,
                 self.run_table.c.lease_until > now,
-                self.run_table.c.state.in_(("submitting", "submit_unknown", "running")),
+                self.run_table.c.state.in_(PROVIDER_ACTIVE_RUN_STATES),
             )).mappings().first()
             if initial is None:
                 return None
@@ -318,19 +325,20 @@ class ProviderAccountLeaseStore:
                 self.run_table.c.fingerprint == plan_fingerprint,
                 self.run_table.c.lease_token == run_lease_token,
                 self.run_table.c.lease_until > now,
-                self.run_table.c.state.in_(("submitting", "submit_unknown", "running")),
+                self.run_table.c.state.in_(PROVIDER_ACTIVE_RUN_STATES),
             ).with_for_update()).mappings().first()
             if current is None or current["submission_intent"] != intent or lease_row is None:
                 return None
-            challenge_binding = canonical_provider_account_challenge(lease_row["request_challenge"])
-            if (challenge_binding is None or lease_row["request_challenge_sha256"] != challenge_digest or
-                    challenge_binding[1] != challenge_digest or
-                    lease_row["provider"] != provider or lease_row["run_id"] != run_id or
-                    lease_row["owner"] != owner or lease_row["plan_fingerprint"] != plan_fingerprint or
-                    lease_row["core_plan_fingerprint"] != core_plan_fingerprint or
-                    lease_row["authorization_id"] != authorization_id or
-                    lease_row["state"] not in _PROVIDER_LEASE_TRANSITIONS or
-                    lease_row["state"] == "released"):
+            identity = ProviderLeaseIdentity(
+                provider=provider, account_scope=account_scope, run_id=run_id,
+                owner=owner, plan_fingerprint=plan_fingerprint,
+                core_plan_fingerprint=core_plan_fingerprint,
+                authorization_id=authorization_id,
+            )
+            if not submission_intent_matches_lease(
+                    intent=intent, run=current, lease=lease_row, identity=identity,
+                    allowed_phases=frozenset({"dispatching", "handle_persisted"}),
+                    allowed_lease_states=frozenset(_PROVIDER_LEASE_TRANSITIONS) - {"released"}):
                 return None
             if lease_row["state"] in {"active", "cleanup_pending"} and not lease_row["provider_job_id"]:
                 return None
@@ -405,29 +413,21 @@ class ProviderAccountLeaseStore:
                 self.run_table.c.fingerprint == plan_fingerprint,
                 self.run_table.c.lease_token == run_lease_token,
                 self.run_table.c.lease_until > now,
-                self.run_table.c.state.in_(("submitting", "submit_unknown", "running")),
+                self.run_table.c.state.in_(PROVIDER_ACTIVE_RUN_STATES),
             ).with_for_update()).mappings().first()
             if lease_row is None or run_row is None:
                 return False
             intent = run_row["submission_intent"]
-            challenge_binding = canonical_provider_account_challenge(lease_row["request_challenge"])
-            if (not isinstance(intent, dict) or intent.get("provider") != provider or
-                    intent.get("account_scope") != account_scope or
-                    intent.get("run_id") != run_id or intent.get("owner") != owner or
-                    intent.get("plan_fingerprint") != plan_fingerprint or
-                    intent.get("core_plan_fingerprint") != core_plan_fingerprint or
-                    intent.get("authorization_id") != authorization_id or
-                    type(intent.get("attempt")) is not int or
-                    intent.get("attempt") != run_row["attempt"] or
-                    intent.get("phase") not in {"dispatching", "handle_persisted"} or
-                    intent.get("provider_challenge_sha256") != lease_row["request_challenge_sha256"] or
-                    challenge_binding is None or challenge_binding[1] != lease_row["request_challenge_sha256"] or
-                    lease_row["provider"] != provider or lease_row["run_id"] != run_id or
-                    lease_row["owner"] != owner or lease_row["plan_fingerprint"] != plan_fingerprint or
-                    lease_row["core_plan_fingerprint"] != core_plan_fingerprint or
-                    lease_row["authorization_id"] != authorization_id or
-                    lease_row["lease_token"] != lease_token or
-                    lease_row["state"] != expected_state):
+            identity = ProviderLeaseIdentity(
+                provider=provider, account_scope=account_scope, run_id=run_id,
+                owner=owner, plan_fingerprint=plan_fingerprint,
+                core_plan_fingerprint=core_plan_fingerprint,
+                authorization_id=authorization_id,
+            )
+            if not submission_intent_matches_lease(
+                    intent=intent, run=run_row, lease=lease_row, identity=identity,
+                    allowed_phases=frozenset({"dispatching", "handle_persisted"}),
+                    allowed_lease_states=frozenset({expected_state}), lease_token=lease_token):
                 return False
             if expected_state == "reserved" and new_state == "submitting" and not lease_row["request_challenge_sha256"]:
                 return False
@@ -464,7 +464,7 @@ class ProviderAccountLeaseStore:
         ``cleanup_confirmed`` must come from the trusted adapter's exact-resource
         cleanup check. This method also requires the durable run record to be
         pending cleanup and the adapter-validated provider job ID to match.
-        Lock order is provider lease -> self.control_table row -> run row.
+        Lock order is provider lease -> control row -> run row.
         """
         self._validate_provider_lease_identity(provider, account_scope, run_id, owner, plan_fingerprint)
         if (not isinstance(core_plan_fingerprint, str) or
@@ -494,28 +494,21 @@ class ProviderAccountLeaseStore:
                     self.run_table.c.fingerprint == plan_fingerprint,
                     self.run_table.c.lease_token == run_lease_token,
                     self.run_table.c.lease_until > now,
-                    self.run_table.c.state.in_(("submitting", "submit_unknown", "running")),
+                    self.run_table.c.state.in_(PROVIDER_ACTIVE_RUN_STATES),
                 ).with_for_update()).mappings().first()
                 if lease_row is None or run_row is None:
                     raise _AbortProviderCleanupFinish()
                 intent = run_row["submission_intent"]
-                challenge_binding = canonical_provider_account_challenge(lease_row["request_challenge"])
-                if (not isinstance(intent, dict) or intent.get("provider") != provider or
-                        intent.get("account_scope") != account_scope or
-                        intent.get("run_id") != run_id or intent.get("owner") != owner or
-                        intent.get("plan_fingerprint") != plan_fingerprint or
-                        intent.get("core_plan_fingerprint") != core_plan_fingerprint or
-                        intent.get("authorization_id") != authorization_id or
-                        type(intent.get("attempt")) is not int or
-                        intent.get("attempt") != run_row["attempt"] or
-                        intent.get("phase") != "handle_persisted" or
-                        intent.get("provider_challenge_sha256") != lease_row["request_challenge_sha256"] or
-                        challenge_binding is None or challenge_binding[1] != lease_row["request_challenge_sha256"] or
-                        lease_row["provider"] != provider or lease_row["run_id"] != run_id or
-                        lease_row["owner"] != owner or lease_row["plan_fingerprint"] != plan_fingerprint or
-                        lease_row["core_plan_fingerprint"] != core_plan_fingerprint or
-                        lease_row["authorization_id"] != authorization_id or
-                        lease_row["lease_token"] != lease_token or lease_row["state"] != "cleanup_pending" or
+                identity = ProviderLeaseIdentity(
+                    provider=provider, account_scope=account_scope, run_id=run_id,
+                    owner=owner, plan_fingerprint=plan_fingerprint,
+                    core_plan_fingerprint=core_plan_fingerprint,
+                    authorization_id=authorization_id,
+                )
+                if (not submission_intent_matches_lease(
+                        intent=intent, run=run_row, lease=lease_row, identity=identity,
+                        allowed_phases=frozenset({"handle_persisted"}),
+                        allowed_lease_states=frozenset({"cleanup_pending"}), lease_token=lease_token) or
                         lease_row["provider_job_id"] != provider_job_id or
                         run_row["cleanup_state"] != "pending" or run_row["slot_reserved"] is not True or
                         not isinstance(run_row["result"], dict) or
@@ -538,7 +531,7 @@ class ProviderAccountLeaseStore:
                 ).values(state="released", updated_at=now))
                 finished = connection.execute(update(self.run_table).where(
                     self.run_table.c.id == run_id, self.run_table.c.lease_token == run_lease_token,
-                    self.run_table.c.state.in_(("submitting", "submit_unknown", "running")),
+                    self.run_table.c.state.in_(PROVIDER_ACTIVE_RUN_STATES),
                     self.run_table.c.cleanup_state == "pending", self.run_table.c.slot_reserved.is_(True),
                 ).values(
                     state=state, result=result, error=error,
@@ -605,23 +598,16 @@ class ProviderAccountLeaseStore:
                 if lease_row is None or run_row is None:
                     raise _AbortPreSubmissionFinish()
                 intent = run_row["submission_intent"]
-                challenge_binding = canonical_provider_account_challenge(lease_row["request_challenge"])
-                if (not isinstance(intent, dict) or intent.get("provider") != provider or
-                        intent.get("account_scope") != account_scope or
-                        intent.get("run_id") != run_id or intent.get("owner") != owner or
-                        intent.get("plan_fingerprint") != plan_fingerprint or
-                        intent.get("core_plan_fingerprint") != core_plan_fingerprint or
-                        intent.get("authorization_id") != authorization_id or
-                        type(intent.get("attempt")) is not int or
-                        intent.get("attempt") != run_row["attempt"] or
-                        intent.get("phase") != "dispatching" or
-                        intent.get("provider_challenge_sha256") != lease_row["request_challenge_sha256"] or
-                        challenge_binding is None or challenge_binding[1] != lease_row["request_challenge_sha256"] or
-                        lease_row["provider"] != provider or lease_row["run_id"] != run_id or
-                        lease_row["owner"] != owner or lease_row["plan_fingerprint"] != plan_fingerprint or
-                        lease_row["core_plan_fingerprint"] != core_plan_fingerprint or
-                        lease_row["authorization_id"] != authorization_id or
-                        lease_row["lease_token"] != lease_token or lease_row["state"] != "reserved" or
+                identity = ProviderLeaseIdentity(
+                    provider=provider, account_scope=account_scope, run_id=run_id,
+                    owner=owner, plan_fingerprint=plan_fingerprint,
+                    core_plan_fingerprint=core_plan_fingerprint,
+                    authorization_id=authorization_id,
+                )
+                if (not submission_intent_matches_lease(
+                        intent=intent, run=run_row, lease=lease_row, identity=identity,
+                        allowed_phases=frozenset({"dispatching"}),
+                        allowed_lease_states=frozenset({"reserved"}), lease_token=lease_token) or
                         lease_row["provider_job_id"] is not None or run_row["handle"] is not None or
                         run_row["slot_reserved"] is not True or
                         run_row["cancel_requested"] is not (state == "cancelled") or
@@ -667,3 +653,29 @@ class ProviderAccountLeaseStore:
         except _AbortPreSubmissionFinish:
             return False
         return True
+
+    def release_provider_account_lease(self, *, account_scope: str, run_id: str, owner: str,
+                                       plan_fingerprint: str, lease_token: str,
+                                       core_plan_fingerprint: str, authorization_id: str,
+                                       provider_job_id: str, cleanup_confirmed: bool, now: int,
+                                       provider: str = "runpod") -> bool:
+        self._validate_provider_lease_identity(provider, account_scope, run_id, owner, plan_fingerprint)
+        if (not isinstance(core_plan_fingerprint, str) or re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, core_plan_fingerprint) is None or
+                not is_authorization_id(authorization_id)):
+            return False
+        if cleanup_confirmed is not True or type(now) is not int or now < 0:
+            return False
+        with self.transaction() as connection:
+            result = connection.execute(update(provider_account_leases).where(
+                provider_account_leases.c.account_scope == account_scope,
+                provider_account_leases.c.provider == provider,
+                provider_account_leases.c.run_id == run_id,
+                provider_account_leases.c.owner == owner,
+                provider_account_leases.c.plan_fingerprint == plan_fingerprint,
+                provider_account_leases.c.core_plan_fingerprint == core_plan_fingerprint,
+                provider_account_leases.c.authorization_id == authorization_id,
+                provider_account_leases.c.lease_token == lease_token,
+                provider_account_leases.c.state == "cleanup_pending",
+                provider_account_leases.c.provider_job_id == provider_job_id,
+            ).values(state="released", updated_at=now))
+            return result.rowcount == 1

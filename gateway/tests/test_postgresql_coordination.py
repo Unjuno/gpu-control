@@ -11,12 +11,11 @@ import pytest
 from sqlalchemy import insert, select, text, update
 
 from gpu_gateway.backends import DemoBackend
-from gpu_gateway.workload_registry import Workload
 from gpu_gateway.config import Settings
+from gpu_gateway.workload_config import Workload
 from gpu_gateway.paid_authorization_bridge import VerifiedPaidAuthorization
 from gpu_gateway.service import ExperimentService, Prepare, Principal
-from gpu_gateway.run_schema import control, runs
-from gpu_gateway.store import Store
+from gpu_gateway.store import Store, control, runs
 from gpu_gateway.worker import Worker
 
 def test_postgres_paid_authorization_rechecks_approval_clock_after_lock_wait():

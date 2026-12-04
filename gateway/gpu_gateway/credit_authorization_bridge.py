@@ -23,10 +23,10 @@ from gpu_control.hex import (
 )
 from gpu_control.utc_timestamp import format_utc_timestamp
 
-from .authorization_issuer import AUTHORIZATION_ISSUER_PATTERN, is_authorization_issuer
-from .authorization_money import parse_authorization_money
-from .authorization_text import is_authorization_text
 from .contracts import PlanV2, plan_fingerprint
+from .canonical_usd_amount import parse_canonical_usd_amount
+from .authorization_issuer import AUTHORIZATION_ISSUER_PATTERN, is_authorization_issuer
+from .authorization_text import is_authorization_text
 from .signed_authorization import (
     MAX_SIGNED_AUTHORIZATION_BYTES,
     SignedAuthorizationError,
@@ -86,8 +86,9 @@ def _text(envelope: Mapping, field: str) -> str:
 
 
 def _money(envelope: Mapping, field: str) -> Decimal:
-    amount = parse_authorization_money(envelope.get(field))
-    if amount is None or amount < 0:
+    value = envelope.get(field)
+    amount = parse_canonical_usd_amount(value)
+    if amount is None:
         raise CreditAuthorizationError(f"authorization {field} is invalid")
     return amount
 

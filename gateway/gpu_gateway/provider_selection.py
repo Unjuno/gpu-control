@@ -6,15 +6,14 @@ from decimal import Decimal
 import re
 from typing import TYPE_CHECKING
 
-from gpu_control.canonical_json import sha256_digest
-
-from .workload_registry import Workload
 from .config import Settings
+from .workload_config import Workload
 from .contracts import CandidateBinding, CostEvidence, PlanV2
 from .provider_evidence import ProviderEvidenceError
 if TYPE_CHECKING:
-    from .provider_observation_store import ProviderObservationStore
+    from .store import Store
 from gpu_control.capabilities import CapabilityEvidence
+from gpu_control.canonical_json import sha256_digest
 from gpu_control.selection import SelectionBlocker, SelectionResult, revalidate_approved_candidate, select_candidate
 from gpu_control.workloads import (
     AcceleratorKind,
@@ -75,14 +74,13 @@ def gpu_requirements(name: str, workload: Workload) -> tuple[WorkloadRequirement
     return requirements, []
 
 
-def verified_provider_candidates(observations: ProviderObservationStore, settings: Settings,
-                                provider: str, now: int):
+def verified_provider_candidates(store: Store, settings: Settings, provider: str, now: int):
     """Load only a current, signed, exact-schema provider snapshot."""
     try:
         keys = settings.provider_evidence_trusted_keys
         if not keys:
             return [], False, "NOT_CONFIGURED"
-        envelope = observations.read_verified(provider, keys, now=now)
+        envelope = store.provider_observations.read_verified(provider, keys, now=now)
     except (ProviderEvidenceError, ValueError, TypeError, KeyError, OverflowError):
         return [], False, "INVALID_OR_STALE"
     if envelope is None:
@@ -107,13 +105,13 @@ def verified_provider_candidates(observations: ProviderObservationStore, setting
     return candidates, payload["inventory_complete"], "VERIFIED"
 
 
-def select_registered_candidate(observations: ProviderObservationStore, settings: Settings, *, name: str,
+def select_registered_candidate(store: Store, settings: Settings, *, name: str,
                                 workload: Workload, now: int, max_cost_usd: Decimal):
     requirements, missing = gpu_requirements(name, workload)
     if requirements is None:
         return requirements, None, missing, "NOT_EVALUATED", False
     candidates, inventory_complete, status = verified_provider_candidates(
-        observations, settings, workload.provider, now)
+        store, settings, workload.provider, now)
     now_utc = format_utc_timestamp(datetime.fromtimestamp(now, timezone.utc))
     decision = select_candidate(
         requirements, candidates, now_utc=now_utc, max_cost_usd=max_cost_usd,
@@ -161,8 +159,7 @@ def plan_for_selected_gpu(*, name: str, workload: Workload,
     )
 
 
-def current_bound_candidate(observations: ProviderObservationStore, settings: Settings,
-                            workloads: dict[str, Workload],
+def current_bound_candidate(store: Store, settings: Settings, workloads: dict[str, Workload],
                             plan: PlanV2, *, now: int, connection=None,
                             lock_observation: bool = False) -> SelectionResult:
     """Revalidate one exact plan resource without selecting a replacement."""
@@ -193,7 +190,7 @@ def current_bound_candidate(observations: ProviderObservationStore, settings: Se
         keys = settings.provider_evidence_trusted_keys
         if not keys:
             raise ProviderEvidenceError("no trusted provider keys")
-        envelope = observations.read_verified(
+        envelope = store.provider_observations.read_verified(
             binding.provider, keys, now=now, connection=connection,
             lock=lock_observation,
         )

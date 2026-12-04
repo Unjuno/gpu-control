@@ -1,11 +1,11 @@
 import { sha256Hex } from "./sha256.js";
-import { GOOGLE_COLAB_MAX_ARTIFACT_BYTES } from "./google_colab_execution_limits.js";
-import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.js";
+import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES, MAX_RUN_ARTIFACT_BYTES } from "./artifact_transfer_policy.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
+import { successfulRunOutputAvailable } from "./run_output_policy.js";
 
 const RUN_ARTIFACT_ID = "result-json-v1";
 const RUN_ARTIFACT_MAX_BYTES = 8 * 1024;
-const COLAB_ARTIFACT_KEY = new RegExp(`^colab/runs/${lowercaseHexFragment(16)}/${lowercaseHexFragment(32)}/artifact-[0-9]{2}$`);
+const COLAB_HISTORY_ARTIFACT_KEY = new RegExp(`^colab/runs/${lowercaseHexFragment(16)}/${lowercaseHexFragment(32)}/artifact-[0-9]{2}$`);
 
 function base64(bytes) {
   let binary = "";
@@ -32,31 +32,15 @@ export function runArtifactBytes(resultJson) {
   return new TextEncoder().encode(resultJson);
 }
 
-/** Shared immutable R2 write boundary for provider-owned run artifacts. */
-export async function putVerifiedRunArtifactObject(env, { key, bytes, metadata }) {
-  if (!runArtifactStorageAvailable(env, { write: true }) || !(bytes instanceof Uint8Array) ||
-      bytes.byteLength < 1 || bytes.byteLength > GOOGLE_COLAB_MAX_ARTIFACT_BYTES ||
-      typeof key !== "string" || !COLAB_ARTIFACT_KEY.test(key) ||
-      !metadata || typeof metadata !== "object" || Array.isArray(metadata) ||
-      !isLowercaseHex(metadata.run_id || "", 16) || typeof metadata.owner_id !== "string" ||
-      !isLowercaseHex(metadata.plan_fingerprint || "", 32) ||
-      !/^artifact-[0-9]{2}$/.test(metadata.artifact_id || "") ||
-      !isLowercaseHex(metadata.sha256 || "", 32) || await sha256Hex(bytes) !== metadata.sha256) {
-    throw new Error("RUN_ARTIFACT_OBJECT_INVALID");
-  }
-  await env.BUCKET.put(key, bytes, { customMetadata: { run_id: metadata.run_id, owner_id: metadata.owner_id,
-    plan_fingerprint: metadata.plan_fingerprint, artifact_id: metadata.artifact_id, sha256: metadata.sha256 } });
-}
-
-/** Bounded chunk read with owner/plan metadata binding and a full-object checksum check. */
-export async function readVerifiedRunArtifactObjectChunk(env, { key, expected, offset, maxBytes }) {
+/** Read a legacy Colab object only through its historical owner-bound index. */
+export async function readVerifiedColabHistoryArtifactChunk(env, { key, expected, offset, maxBytes }) {
   if (!runArtifactStorageAvailable(env, { read: true }) ||
-      typeof key !== "string" || !COLAB_ARTIFACT_KEY.test(key) ||
+      typeof key !== "string" || !COLAB_HISTORY_ARTIFACT_KEY.test(key) ||
       !expected || typeof expected !== "object" || Array.isArray(expected) ||
       !Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(maxBytes) || maxBytes < 1 ||
       maxBytes > MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES ||
       !Number.isSafeInteger(expected.size_bytes) || expected.size_bytes < 1 ||
-      expected.size_bytes > GOOGLE_COLAB_MAX_ARTIFACT_BYTES || !isLowercaseHex(expected.sha256 || "", 32)) {
+      expected.size_bytes > MAX_RUN_ARTIFACT_BYTES || !isLowercaseHex(expected.sha256 || "", 32)) {
     throw new Error("RUN_ARTIFACT_OBJECT_INVALID");
   }
   const object = await env.BUCKET.get(key);
@@ -112,12 +96,12 @@ export async function readRunResultArtifact(env, ownerId, args) {
   };
   if (!Number.isSafeInteger(args.offset) || args.offset < 0 || !Number.isSafeInteger(args.max_bytes) ||
       args.max_bytes < 1 || args.max_bytes > RUN_ARTIFACT_MAX_BYTES) throw new Error("INVALID_ARGUMENTS");
-  const row = await env.DB.prepare(`SELECT r.id, r.state, r.result_artifact_id, r.result_artifact_sha256, r.result_artifact_size,
+  const row = await env.DB.prepare(`SELECT r.id, r.state, r.cleanup_state, r.result_artifact_id, r.result_artifact_sha256, r.result_artifact_size,
       p.fingerprint, p.source_sha
     FROM runs r JOIN plans p ON p.id=r.plan_id WHERE r.id = ? AND r.owner_id = ?`)
     .bind(args.run_id, ownerId).first();
   if (!row) throw new Error("RUN_NOT_FOUND");
-  if (row.state !== "succeeded" || typeof row.result_artifact_id !== "string" ||
+  if (!successfulRunOutputAvailable(row) || typeof row.result_artifact_id !== "string" ||
       typeof row.result_artifact_sha256 !== "string" || !isLowercaseHex(row.result_artifact_sha256, 32) ||
       !Number.isSafeInteger(row.result_artifact_size) || row.result_artifact_size < 1 ||
       row.result_artifact_size > RUN_ARTIFACT_MAX_BYTES) {

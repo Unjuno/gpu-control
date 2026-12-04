@@ -4,33 +4,40 @@
     "modal": {
       "budget_provider": "modal",
       "billing_model": "usage_billed",
-      "credit_eligible": true
+      "credit_eligible": true,
+      "sites_budget_ceiling": {
+        "monthly_limit_microusd": 30000000,
+        "per_run_limit_microusd": 1000000
+      }
     },
     "runpod_gpu": {
       "budget_provider": "runpod_gpu",
       "billing_model": "usage_billed",
-      "credit_eligible": false
+      "credit_eligible": false,
+      "sites_budget_ceiling": {
+        "monthly_limit_microusd": null,
+        "per_run_limit_microusd": 1000000
+      }
     },
     "kaggle": {
       "budget_provider": "kaggle",
       "billing_model": "included_quota",
       "credit_eligible": false,
-      "paid_fallback_allowed": false
+      "paid_fallback_allowed": false,
+      "sites_budget_ceiling": {
+        "monthly_limit_microusd": 0,
+        "per_run_limit_microusd": 0
+      }
     },
     "huggingface_space": {
       "budget_provider": "huggingface_space",
       "billing_model": "included_quota",
       "credit_eligible": false,
-      "paid_fallback_allowed": false
-    },
-    "google_colab": {
-      "budget_provider": null,
-      "billing_model": "included_quota",
-      "credit_eligible": false,
       "paid_fallback_allowed": false,
-      "subscription_cost_outside_gpu_control": true,
-      "quota_balance_available_via_api": false,
-      "quota_limited": true
+      "sites_budget_ceiling": {
+        "monthly_limit_microusd": 0,
+        "per_run_limit_microusd": 0
+      }
     }
   },
   "routes": {
@@ -51,7 +58,8 @@
       "adapter_hosted": false,
       "gpu_count": 1,
       "api_version": "v2",
-      "execution_interface": "registered_workload_only"
+      "execution_interface": "registered_workload_only",
+      "endpoint_id": "wwlos460xbfw5q"
     },
     "kaggle": {
       "provider": "kaggle",
@@ -62,13 +70,6 @@
       "provider": "huggingface_space",
       "requires_gpu": true,
       "adapter_hosted": true
-    },
-    "google_colab": {
-      "provider": "google_colab",
-      "requires_gpu": true,
-      "adapter_hosted": false,
-      "gpu_count": 1,
-      "execution_interface": "owner_selected_public_source"
     }
   }
 }

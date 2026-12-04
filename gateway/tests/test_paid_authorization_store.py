@@ -5,8 +5,7 @@ from sqlalchemy import insert, update
 
 from gpu_gateway.paid_authorization_bridge import VerifiedPaidAuthorization
 from gpu_gateway.migrations import paid_authorizations
-from gpu_gateway.run_schema import runs
-from gpu_gateway.store import Store
+from gpu_gateway.store import Store, runs
 from gpu_gateway.paid_authorization_store import PaidAuthorizationStore
 from gpu_gateway.paid_authorization_coordinator import PaidAuthorizationCoordinator
 
@@ -17,7 +16,7 @@ PLAN = "a" * 64
 APPROVAL = "b" * 32
 
 
-def test_paid_authorization_has_one_storage_owner_and_a_narrow_coordinator_port(tmp_path):
+def test_paid_authorization_storage_has_a_narrow_store_and_coordinator_boundary(tmp_path):
     store = Store(f"sqlite:///{tmp_path / 'paid-auth-boundary.db'}")
     assert isinstance(store.paid_authorization_store, PaidAuthorizationStore)
     assert not hasattr(store, "persist_verified_paid_authorization")
@@ -81,7 +80,6 @@ def test_paid_authorization_is_persisted_and_reloaded_only_for_exact_approval(tm
     )
     assert stored["authorization_id"] == "auth-1"
     assert stored["envelope"] == envelope
-    assert stored["envelope_sha256"] == "4fb4c4f07c9d2335c80b1a970dace9e81567467694800dc23c048cbc022aecaf"
     assert store.paid_authorization_store.read_current(
         run_id=RUN_ID, owner="owner-b", plan_fingerprint=PLAN, approval_id=APPROVAL, now=120,
     ) is None

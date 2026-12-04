@@ -30,11 +30,12 @@ def _authorization_now(value) -> int:
 
 
 class PaidAuthorizationStore:
-    """Persist and reload envelopes against their exact live run approval.
+    """Persist and reload envelopes against the run's exact live approval.
 
-    The supplied transaction factory is shared with ``Store``. The run row
-    remains the serialization lock used by approval changes and worker reads;
-    this module owns the paid-authorization persistence contract.
+    The supplied transaction factory is the same one used by ``Store``. The
+    run row remains the serialization lock shared with approval changes and
+    worker reads; this module owns only the paid-authorization persistence
+    contract.
     """
 
     def __init__(self, transaction: Callable, run_table):
@@ -45,17 +46,20 @@ class PaidAuthorizationStore:
 
     def persist_verified(self, *, run_id: str, owner: str,
                          plan_fingerprint: str, approval_id: str,
-                         envelope: dict, verified, now) -> bool:
-        """Persist a previously verified envelope against the current exact approval.
+                         envelope: dict, verified,
+                         now) -> bool:
+        """Persist an already verified envelope against the current approval.
 
-        Callers must run the signature, authority, revocation, and plan verifier
-        first. This method independently rechecks identity claims and the live
-        browser approval under the run-row lock; it is not an HTTP/MCP input API.
+        Signature, authority, revocation, and plan verification must happen
+        before this method. Identity and live approval are checked again under
+        the run-row lock; this is not an HTTP/MCP input API.
         """
         if (not isinstance(run_id, str) or re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_id) is None or
                 not isinstance(owner, str) or not owner or len(owner) > 128 or
-                not isinstance(plan_fingerprint, str) or re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, plan_fingerprint) is None or
-                not isinstance(approval_id, str) or re.fullmatch(LOWERCASE_HEX_32_64_FRAGMENT, approval_id) is None or
+                not isinstance(plan_fingerprint, str) or
+                re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, plan_fingerprint) is None or
+                not isinstance(approval_id, str) or
+                re.fullmatch(LOWERCASE_HEX_32_64_FRAGMENT, approval_id) is None or
                 not (callable(now) or (type(now) is int and now >= 0)) or type(envelope) is not dict):
             raise ValueError("paid authorization persistence binding is invalid")
         initial_now = _authorization_now(now)
@@ -90,15 +94,16 @@ class PaidAuthorizationStore:
         envelope_sha256 = hashlib.sha256(encoded).hexdigest()
         with self.transaction() as connection:
             run = connection.execute(select(self.run_table).where(
-                self.run_table.c.id == run_id, self.run_table.c.owner == owner).with_for_update()).mappings().first()
+                self.run_table.c.id == run_id,
+                self.run_table.c.owner == owner,
+            ).with_for_update()).mappings().first()
             locked_now = _authorization_now(now)
             if (run is None or run["state"] != "approved" or run["approval_id"] != approval_id or
                     run["fingerprint"] != plan_fingerprint or run["approved_until"] <= locked_now or
                     verified.valid_until <= locked_now):
                 return False
-            # The run row is the serialization lock shared with readers. Keep
-            # this supported writer and read_current on that lock so
-            # worker SELECT-only access never needs UPDATE for row locking.
+            # Keep the run row as the common lock so API approval writes and
+            # worker SELECT-only reads retain the existing privilege boundary.
             old = connection.execute(select(paid_authorizations).where(
                 paid_authorizations.c.run_id == run_id)).mappings().first()
             values = dict(run_id=run_id, owner=owner, plan_fingerprint=plan_fingerprint,
@@ -120,17 +125,17 @@ class PaidAuthorizationStore:
     def read_current(self, *, run_id: str, owner: str,
                      plan_fingerprint: str, approval_id: str,
                      now) -> dict | None:
-        """Reload only an unexpired envelope bound to the current approval.
+        """Read an unexpired envelope bound to the exact live run approval.
 
-        This checks the durable browser approval and envelope identity at read
-        time. Callers must still verify the issuer signature, current revocation
-        state, and provider evidence before each consequential boundary.
+        Callers must still verify issuer signature and revocation before any
+        consequential boundary.
         """
         if (not isinstance(run_id, str) or re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_id) is None or
                 not isinstance(owner, str) or not owner or len(owner) > 128 or
                 not isinstance(plan_fingerprint, str) or
                 re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, plan_fingerprint) is None or
-                not isinstance(approval_id, str) or re.fullmatch(LOWERCASE_HEX_32_64_FRAGMENT, approval_id) is None or
+                not isinstance(approval_id, str) or
+                re.fullmatch(LOWERCASE_HEX_32_64_FRAGMENT, approval_id) is None or
                 not (callable(now) or (type(now) is int and now >= 0))):
             raise ValueError("paid authorization read binding is invalid")
         with self.transaction() as connection:
@@ -173,4 +178,3 @@ class PaidAuthorizationStore:
             return None
         return {"authorization_id": row["authorization_id"], "issuer": row["issuer"],
                 "envelope": envelope, "envelope_sha256": row["envelope_sha256"]}
-

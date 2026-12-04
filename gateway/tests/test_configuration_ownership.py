@@ -1,216 +1,254 @@
-"""Guard the legacy Gateway configuration owner and workload source snapshot."""
+"""Guard Gateway Settings ownership and validation contracts."""
 import ast
-import json
 from pathlib import Path
 
-from gpu_gateway.workload_registry import load_workloads, workload_registry_source
+import pytest
 
+from gpu_gateway.artifact_capacity_config import ARTIFACT_CAPACITY_ENVIRONMENT_NAMES
+from configuration_environment_test_support import (
+    _environment_reads,
+    _settings_environment_names,
+)
+from gpu_gateway.config import (
+    Settings,
+    _comma_separated_values,
+    _read_bool_environment,
+    _UNINTEGRATED_AUTHORIZATION_ENV,
+)
 
 GATEWAY_ROOT = Path(__file__).parents[1] / "gpu_gateway"
-REGISTRY_SETTINGS = {"GATEWAY_WORKLOADS_JSON", "GATEWAY_WORKLOADS_FILE"}
-LOCAL_CPU_POLICY_PATH = "GATEWAY_LOCAL_CPU_POLICY_FILE"
-
-
-def _settings_environment_names():
-    path = GATEWAY_ROOT / "config.py"
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    settings = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "Settings")
-    factory = next(node for node in settings.body if isinstance(node, ast.FunctionDef) and node.name == "from_env")
-    return {
-        node.args[0].value for node in ast.walk(factory)
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and
-        node.func.attr == "get" and isinstance(node.func.value, ast.Name) and
-        node.func.value.id == "e" and node.args and isinstance(node.args[0], ast.Constant) and
-        isinstance(node.args[0].value, str)
-    }
-
-
-def _is_os_environ(node):
-    return (isinstance(node, ast.Attribute) and node.attr == "environ" and
-            isinstance(node.value, ast.Name) and node.value.id == "os")
-
-
-def _is_environment_binding(node):
-    if _is_os_environ(node):
-        return True
-    return (isinstance(node, ast.IfExp) and
-            (_is_environment_binding(node.body) or _is_environment_binding(node.orelse)))
-
-
-def _environment_aliases(tree):
-    aliases = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign) and _is_environment_binding(node.value):
-            aliases.update(target.id for target in node.targets if isinstance(target, ast.Name))
-        elif (isinstance(node, ast.AnnAssign) and isinstance(node.value, ast.AST) and
-              _is_environment_binding(node.value) and
-              isinstance(node.target, ast.Name)):
-            aliases.add(node.target.id)
-    return aliases
-
-
-def _environment_reads(path, names):
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    aliases = _environment_aliases(tree)
-    reads = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant):
-            setting = node.args[0].value
-            if setting in names and (
-                    (isinstance(node.func, ast.Attribute) and node.func.attr == "get" and
-                     ((isinstance(node.func.value, ast.Name) and node.func.value.id in aliases) or
-                      _is_os_environ(node.func.value))) or
-                    (isinstance(node.func, ast.Attribute) and node.func.attr == "getenv" and
-                     isinstance(node.func.value, ast.Name) and node.func.value.id == "os")):
-                reads.add(setting)
-        if (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and
-                node.slice.value in names and
-                ((isinstance(node.value, ast.Name) and node.value.id in aliases) or
-                 _is_os_environ(node.value))):
-            reads.add(node.slice.value)
-    return reads
 
 
 def test_settings_environment_is_owned_by_the_settings_factory():
-    names = _settings_environment_names()
+    names = _settings_environment_names(GATEWAY_ROOT, ARTIFACT_CAPACITY_ENVIRONMENT_NAMES)
     assert names
     observed = {setting: [] for setting in names}
     for path in GATEWAY_ROOT.rglob("*.py"):
         for setting in _environment_reads(path, names):
             observed[setting].append(path.name)
-    assert observed == {setting: ["config.py"] for setting in names}
+    owners = {
+        setting: ["artifact_capacity_config.py"]
+        if setting in ARTIFACT_CAPACITY_ENVIRONMENT_NAMES else ["config.py"]
+        for setting in names
+    }
+    assert observed == owners
 
 
-def test_environment_read_scanner_covers_common_python_access_forms(tmp_path):
-    module = tmp_path / "settings_reader.py"
-    module.write_text(
-        "import os\n"
-        "env = os.environ\n"
-        "os.getenv('DIRECT_GETENV')\n"
-        "env.get('ALIASED_GET')\n"
-        "os.environ.get('DIRECT_GET')\n"
-        "os.environ['DIRECT_SUBSCRIPT']\n",
-        encoding="utf-8",
+def test_comma_separated_settings_share_one_normalizer():
+    assert _comma_separated_values(" owner, ,other,owner, ") == (
+        "owner", "other", "owner",
     )
-    expected = {"DIRECT_GETENV", "ALIASED_GET", "DIRECT_GET", "DIRECT_SUBSCRIPT"}
-    assert _environment_reads(module, expected) == expected
+    assert _comma_separated_values("") == ()
 
-
-def test_workload_registry_environment_is_read_only_by_registry_owner():
-    observed = {setting: [] for setting in REGISTRY_SETTINGS}
-    for path in GATEWAY_ROOT.rglob("*.py"):
-        for setting in _environment_reads(path, REGISTRY_SETTINGS):
-            observed[setting].append(path.name)
-    assert observed == {setting: ["workload_registry.py"] for setting in REGISTRY_SETTINGS}
-
-
-def test_provider_observation_persistence_has_one_repository_owner():
-    store_path = GATEWAY_ROOT / "store.py"
-    observation_path = GATEWAY_ROOT / "provider_observation_store.py"
-    store_tree = ast.parse(store_path.read_text(encoding="utf-8"))
-    observation_tree = ast.parse(observation_path.read_text(encoding="utf-8"))
-    store = next(node for node in store_tree.body
-                 if isinstance(node, ast.ClassDef) and node.name == "Store")
-    observation_store = next(node for node in observation_tree.body
-                              if isinstance(node, ast.ClassDef) and
-                              node.name == "ProviderObservationStore")
-    assert not {node.name for node in store.body if isinstance(node, ast.FunctionDef)} & {
-        "write_provider_observation", "read_provider_observation",
-        "read_verified_provider_observation",
-    }
-    assert {node.name for node in observation_store.body
-            if isinstance(node, ast.FunctionDef)} >= {"write", "read", "read_verified"}
-    assert "provider_observations" in store_path.read_text(encoding="utf-8")
-
-
-def test_provider_challenge_validation_has_one_domain_owner():
-    store_path = GATEWAY_ROOT / "store.py"
-    challenge_path = GATEWAY_ROOT / "provider_account_challenge.py"
-    store_tree = ast.parse(store_path.read_text(encoding="utf-8"))
-    challenge_tree = ast.parse(challenge_path.read_text(encoding="utf-8"))
-    store = next(node for node in store_tree.body
-                 if isinstance(node, ast.ClassDef) and node.name == "Store")
-    assert not {node.name for node in store.body if isinstance(node, ast.FunctionDef)} & {
-        "_canonical_provider_challenge", "_provider_challenge_digest",
-    }
-    assert [node.name for node in challenge_tree.body
-            if isinstance(node, ast.FunctionDef)] == ["canonical_provider_account_challenge"]
-
-
-def test_local_cpu_policy_path_is_owned_by_admission():
-    observed = []
-    for path in GATEWAY_ROOT.rglob("*.py"):
-        if LOCAL_CPU_POLICY_PATH in _environment_reads(path, {LOCAL_CPU_POLICY_PATH}):
-            observed.append(path.name)
-    assert observed == ["admission.py"]
-
-
-def test_trusted_ed25519_keyrings_share_one_parser_without_moving_domain_grammars():
-    config_path = GATEWAY_ROOT / "config.py"
-    keyring_path = GATEWAY_ROOT / "trusted_ed25519_keyring.py"
-    config_tree = ast.parse(config_path.read_text(encoding="utf-8"))
-    settings = next(node for node in config_tree.body
+    path = GATEWAY_ROOT / "config.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    settings = next(node for node in tree.body
                     if isinstance(node, ast.ClassDef) and node.name == "Settings")
-    fields = {
-        "provider_evidence_trusted_keys": ("provider_evidence_public_keys_json", "provider evidence"),
-        "candidate_receipt_trusted_keys": ("candidate_receipt_public_keys_json", "candidate receipt"),
-        "paid_authorization_trusted_keys": ("paid_authorization_public_keys_json", "paid authorization"),
-        "credit_authorization_trusted_keys": ("credit_authorization_public_keys_json", "credit authorization"),
+    parser = next(node for node in settings.body
+                  if isinstance(node, ast.FunctionDef) and node.name == "from_environment")
+    expected_fields = {
+        "allowed_subjects": "GATEWAY_ALLOWED_SUBJECTS",
+        "hf_artifact_repositories": "GATEWAY_HF_ARTIFACT_REPOSITORIES",
+        "hf_space_allowlist": "GATEWAY_HF_SPACE_ALLOWLIST",
+        "trusted_proxy_cidrs": "GATEWAY_TRUSTED_PROXY_CIDRS",
+        "candidate_receipt_signing_key_ids": "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_IDS",
     }
-    properties = {node.name: node for node in settings.body
-                  if isinstance(node, ast.FunctionDef) and node.name in fields}
-    assert set(properties) == set(fields)
-    for name, (json_field, domain) in fields.items():
-        calls = [node for node in ast.walk(properties[name])
-                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and
-                 node.func.id == "load_trusted_ed25519_keyring"]
-        assert len(calls) == 1
-        call = calls[0]
-        assert isinstance(call.args[0], ast.Attribute) and call.args[0].attr == json_field
-        keywords = {node.arg: node.value for node in call.keywords}
-        assert isinstance(keywords["domain"], ast.Constant) and keywords["domain"].value == domain
-        assert "key_id_pattern" in keywords
-        assert not any(isinstance(node, ast.Call) and (
-            (isinstance(node.func, ast.Name) and node.func.id == "loads") or
-            (isinstance(node.func, ast.Attribute) and node.func.attr == "load_pem_public_key")
-        ) for node in ast.walk(properties[name]))
+    constructor = next(node for node in ast.walk(parser)
+                       if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                       and node.func.id == "cls")
+    observed = {}
+    for keyword in constructor.keywords:
+        if keyword.arg not in expected_fields:
+            continue
+        call = keyword.value
+        assert isinstance(call, ast.Call)
+        assert isinstance(call.func, ast.Name) and call.func.id == "_comma_separated_values"
+        environment_read = call.args[0]
+        assert isinstance(environment_read, ast.Call)
+        assert isinstance(environment_read.func, ast.Attribute)
+        assert environment_read.func.attr == "get"
+        assert isinstance(environment_read.func.value, ast.Name)
+        assert environment_read.func.value.id == "e"
+        observed[keyword.arg] = environment_read.args[0].value
+    assert observed == expected_fields
 
-    keyring_tree = ast.parse(keyring_path.read_text(encoding="utf-8"))
-    assert sum(isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and
-               node.func.attr == "load_pem_public_key"
-               for node in ast.walk(keyring_tree)) == 1
+    split_calls = [
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "split" and node.args
+        and isinstance(node.args[0], ast.Constant) and node.args[0].value == ","
+    ]
+    assert len(split_calls) == 1
+    normalizer = next(node for node in tree.body
+                      if isinstance(node, ast.FunctionDef)
+                      and node.name == "_comma_separated_values")
+    assert split_calls[0] in set(ast.walk(normalizer))
 
 
-def test_ed25519_private_key_pem_loading_has_one_owner():
-    owner_path = GATEWAY_ROOT / "ed25519_private_key.py"
-    readers = []
+def test_settings_validation_keeps_domain_checks_in_one_ordered_composition():
+    path = GATEWAY_ROOT / "config.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    settings = next(node for node in tree.body
+                    if isinstance(node, ast.ClassDef) and node.name == "Settings")
+    methods = {
+        node.name: node for node in settings.body
+        if isinstance(node, ast.FunctionDef)
+    }
+    validation = methods["validate"]
+    calls = [
+        node.value.func.attr for node in validation.body
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)
+        and isinstance(node.value.func, ast.Attribute)
+        and isinstance(node.value.func.value, ast.Name)
+        and node.value.func.value.id == "self"
+    ]
+
+    assert calls == [
+        "_validate_client_ip_configuration",
+        "_validate_endpoint_and_storage_configuration",
+        "_validate_resource_limits",
+        "_validate_signing_key_configuration",
+        "_validate_provider_evidence_configuration",
+        "_validate_provider_execution_configuration",
+    ]
+    assert all(name in methods for name in calls)
+
+
+def test_candidate_receipt_signing_key_ids_have_one_normalization_owner():
+    observed = []
+    consumers = {}
     for path in GATEWAY_ROOT.rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        calls = [node for node in ast.walk(tree)
-                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and
-                 node.func.attr == "load_pem_private_key"]
-        if calls:
-            readers.append((path, len(calls)))
-    assert readers == [(owner_path, 1)]
+        for class_node in ast.walk(tree):
+            if not isinstance(class_node, ast.ClassDef) or class_node.name != "Settings":
+                continue
+            for method in class_node.body:
+                if not isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                if method.name in {
+                    "_validate_signing_key_configuration", "candidate_receipt_signer",
+                }:
+                    consumers[method.name] = any(
+                        isinstance(attribute, ast.Attribute)
+                        and attribute.attr == "_configured_candidate_receipt_signing_key_ids"
+                        and isinstance(attribute.value, ast.Name)
+                        and attribute.value.id == "self"
+                        for attribute in ast.walk(method)
+                    )
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            has_normalizer = any(
+                isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Attribute)
+                and isinstance(call.func.value, ast.Name)
+                and call.func.value.id == "dict"
+                and call.func.attr == "fromkeys"
+                for call in ast.walk(node)
+            )
+            references_key_fields = any(
+                isinstance(attribute, ast.Attribute)
+                and attribute.attr in {
+                    "candidate_receipt_signing_key_id",
+                    "candidate_receipt_signing_key_ids",
+                }
+                for attribute in ast.walk(node)
+            )
+            if has_normalizer and references_key_fields:
+                observed.append((path.relative_to(GATEWAY_ROOT).as_posix(), node.name))
+
+    assert observed == [("config.py", "_configured_candidate_receipt_signing_key_ids")]
+    assert consumers == {
+        "_validate_signing_key_configuration": True,
+        "candidate_receipt_signer": True,
+    }
 
 
-def test_registry_source_snapshot_preserves_inline_precedence_and_legacy_default(tmp_path):
-    inline = json.dumps({"inline": {"provider": "demo"}})
-    source = workload_registry_source({
-        "GATEWAY_WORKLOADS_JSON": inline,
-        "GATEWAY_WORKLOADS_FILE": str(tmp_path / "missing.json"),
-    })
-    assert source.configured is True
-    assert set(load_workloads(source)) == {"inline"}
+def test_unintegrated_authorization_environment_fails_closed(monkeypatch):
+    expected = {
+        "GATEWAY_PAID_AUTHORIZATION_ISSUER",
+        "GATEWAY_PAID_AUTHORIZATION_POLICY_VERSION",
+        "GATEWAY_PAID_AUTHORIZATION_PUBLIC_KEYS_JSON",
+        "GATEWAY_CREDIT_AUTHORIZATION_ISSUER",
+        "GATEWAY_CREDIT_AUTHORIZATION_POLICY_VERSION",
+        "GATEWAY_CREDIT_AUTHORIZATION_PUBLIC_KEYS_JSON",
+    }
+    assert set(_UNINTEGRATED_AUTHORIZATION_ENV) == expected
+    for setting in expected:
+        monkeypatch.delenv(setting, raising=False)
 
-    unconfigured = workload_registry_source({})
-    assert unconfigured.configured is False
-    assert set(load_workloads(unconfigured)) == {"demo"}
+    for setting in expected:
+        monkeypatch.setenv(setting, "configured-value")
+        with pytest.raises(ValueError, match="not integrated into the Gateway runtime") as error:
+            Settings.from_env()
+        assert "configured-value" not in str(error.value)
+        monkeypatch.delenv(setting)
 
 
-def test_registry_source_snapshot_loads_operator_file(tmp_path):
-    registry_file = tmp_path / "workloads.json"
-    registry_file.write_text(json.dumps({"from-file": {"provider": "demo"}}), encoding="utf-8")
-    source = workload_registry_source({"GATEWAY_WORKLOADS_FILE": str(registry_file)})
-    assert source.configured is True
-    assert set(load_workloads(source)) == {"from-file"}
+@pytest.mark.parametrize(("raw", "expected"), [
+    ("true", True),
+    ("TRUE", True),
+    (" false ", False),
+])
+def test_boolean_environment_parser_accepts_explicit_values(raw, expected):
+    assert _read_bool_environment({"GATEWAY_HOSTED": raw}, "GATEWAY_HOSTED") is expected
+
+
+def test_boolean_environment_parser_uses_default_only_when_unset():
+    assert _read_bool_environment({}, "GATEWAY_HOSTED") is False
+    assert _read_bool_environment({}, "GATEWAY_HOSTED", default=True) is True
+    with pytest.raises(ValueError, match="GATEWAY_HOSTED must be 'true' or 'false'"):
+        _read_bool_environment({"GATEWAY_HOSTED": ""}, "GATEWAY_HOSTED")
+
+
+@pytest.mark.parametrize("raw", ["tru", "yes", "1", "enabled"])
+def test_boolean_environment_parser_rejects_ambiguous_values(raw):
+    with pytest.raises(ValueError, match="must be 'true' or 'false'"):
+        _read_bool_environment({"GATEWAY_ENABLE_MODAL": raw}, "GATEWAY_ENABLE_MODAL")
+
+
+def test_settings_environment_parser_uses_one_strict_boolean_contract(monkeypatch):
+    names = {
+        "GATEWAY_ENABLE_MODAL",
+        "GATEWAY_ENABLE_RUNPOD_BRIDGE",
+        "GATEWAY_ENABLE_RUNPOD_EVIDENCE",
+        "GATEWAY_ENABLE_KAGGLE",
+        "GATEWAY_ENABLE_KAGGLE_EVIDENCE",
+        "GATEWAY_ENABLE_HUGGINGFACE_SPACE",
+        "GATEWAY_ENABLE_HUGGINGFACE_SPACE_EVIDENCE",
+        "GATEWAY_HOSTED",
+    }
+    config_source = (GATEWAY_ROOT / "config.py").read_text(encoding="utf-8")
+    factory = ast.parse(config_source)
+    settings = next(
+        node for node in factory.body
+        if isinstance(node, ast.ClassDef) and node.name == "Settings")
+    from_environment = next(
+        node for node in settings.body
+        if isinstance(node, ast.FunctionDef) and node.name == "from_environment")
+    boolean_names = {
+        node.args[1].value for node in ast.walk(from_environment)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and
+        node.func.id == "_read_bool_environment" and len(node.args) >= 2 and
+        isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str)
+    }
+    assert boolean_names == names
+
+    for name in names:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GATEWAY_ENABLE_MODAL", "TRUE")
+    assert Settings.from_env().enable_modal is True
+    monkeypatch.setenv("GATEWAY_ENABLE_MODAL", "tru")
+    with pytest.raises(ValueError, match="GATEWAY_ENABLE_MODAL must be 'true' or 'false'"):
+        Settings.from_env()
+
+
+def test_settings_from_environment_uses_only_the_supplied_snapshot(monkeypatch):
+    monkeypatch.setenv("GATEWAY_ENABLE_MODAL", "true")
+    monkeypatch.setenv("GATEWAY_DATABASE_URL", "not-used-by-explicit-snapshot")
+
+    settings = Settings.from_environment({})
+
+    assert settings.enable_modal is False
+    assert settings.database_url == "sqlite:///./gateway-local.db"
+    assert Settings.from_env().enable_modal is True

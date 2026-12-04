@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 from gpu_gateway import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
-from gpu_gateway._provider_runtime import huggingface_space_backend as space_module
 from gpu_gateway.config import Settings
+from gpu_gateway._provider_runtime import huggingface_space_backend as space_module
 from gpu_gateway._provider_runtime.huggingface_space_backend import (
     HuggingFaceSpaceBackend, ZeroGpuQuotaError, space_contract_digest,
 )
@@ -120,6 +120,11 @@ def run():
         "id": "run-1",
         "fingerprint": "f" * 64,
         "started_at": 1000,
+        "zero_gpu_completion": {
+            "request_id": "run-1-" + "f" * 12,
+            "capability": "b" * 64,
+            "expires_at": 1030,
+        },
         "plan": {
             "runtime_seconds": 30,
             "image_digest": digest,
@@ -161,6 +166,73 @@ def test_start_checks_free_quota_and_returns_bounded_durable_request_handle():
     assert request[1] == "/evaluate"
     assert request[0][0] == "run-1-" + "f" * 12
     assert "hf_read_token" not in repr(request)
+
+
+def test_gateway_start_does_not_require_sites_completion_callback():
+    client = FakeClient([{"request_id": "run-1-" + "f" * 12, "state": "running"}])
+    backend = HuggingFaceSpaceBackend(
+        settings(), api=FakeApi(Quota()), client_factory=lambda _space, _token: client,
+    )
+    gateway_run = run()
+    gateway_run.pop("zero_gpu_completion")
+
+    handle = backend.start(gateway_run)
+
+    assert handle["request_id"] == "run-1-" + "f" * 12
+    assert client.calls[0][1] == "/evaluate"
+
+
+def test_sites_backend_requires_completion_capability():
+    client = FakeClient([])
+    backend = HuggingFaceSpaceBackend(
+        settings(), api=FakeApi(Quota()), client_factory=lambda _space, _token: client,
+        require_zero_gpu_completion=True,
+    )
+    sites_run = run()
+    sites_run.pop("zero_gpu_completion")
+
+    with pytest.raises(ValueError, match="completion capability is invalid"):
+        backend.start(sites_run)
+    assert client.calls == []
+
+
+def test_terminal_status_poll_publishes_completion_receipt(monkeypatch):
+    request_id = "run-1-" + "f" * 12
+    client = FakeClient([{
+        "request_id": request_id,
+        "state": "succeeded",
+        "result": {"score": 0.75, "device": "NVIDIA A10G", "gpu_used": True,
+                   "exit_code": 0, "checksum": "c" * 64, "runtime_seconds": 4.5},
+    }])
+    backend = HuggingFaceSpaceBackend(
+        settings(), api=FakeApi(Quota()), client_factory=lambda _space, _token: client,
+    )
+    current = run()
+    digest = space_contract_digest("owner/approved-zero-gpu", "e" * 40)
+    handle = {
+        "request_id": request_id, "space_id": "owner/approved-zero-gpu",
+        "space_revision": "e" * 40, "run_id": current["id"],
+        "plan_fingerprint": current["fingerprint"], "source_sha": "a" * 40,
+        "image_digest": digest, "started_at": 1000,
+    }
+    published = []
+    monkeypatch.setattr(
+        space_module.HuggingFaceSpaceBackend, "_publish_completion_receipt",
+        staticmethod(lambda saved_run, saved_request_id, receipt:
+            published.append((saved_run, saved_request_id, receipt))),
+    )
+
+    observation = backend.capture(handle, completion_capability=current["zero_gpu_completion"])
+
+    assert observation.state == "succeeded"
+    assert published == [(
+        {"id": "run-1", "fingerprint": "f" * 64,
+         "zero_gpu_completion": current["zero_gpu_completion"]},
+        request_id,
+        {"request_id": request_id, "state": "succeeded",
+         "result": {"score": 0.75, "device": "NVIDIA A10G", "gpu_used": True,
+                    "exit_code": 0, "checksum": "c" * 64, "runtime_seconds": 4.5}},
+    )]
 
 
 @pytest.mark.parametrize("quota", [
@@ -244,10 +316,11 @@ def test_space_parameter_contract_must_be_exact_before_any_remote_operation():
     assert client.calls == []
 
 
-def test_cancel_verifies_revision_and_contract_before_call():
+def test_cancel_is_explicitly_unsupported_without_contacting_the_space():
     client = FakeClient([])
+    api = FakeApi(Quota(), SpaceInfo(sha="0" * 40))
     backend = HuggingFaceSpaceBackend(
-        settings(), api=FakeApi(Quota(), SpaceInfo(sha="0" * 40)),
+        settings(), api=api,
         client_factory=lambda _space, _token: client,
     )
     handle = {
@@ -256,9 +329,10 @@ def test_cancel_verifies_revision_and_contract_before_call():
         "request_id": "run-1-" + "f" * 12,
     }
 
-    with pytest.raises(RuntimeError, match="revision"):
+    with pytest.raises(NotImplementedError, match="cancellation is unsupported"):
         backend.cancel(handle)
     assert client.calls == []
+    assert api.calls == []
 
 
 def test_public_space_is_rejected_before_evaluation():

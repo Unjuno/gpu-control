@@ -2,17 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { RunpodProviderError, RunpodV2Client, validateJobStatus, validateSubmittedJob } from "./runpod_provider.js";
 import { inspectRunpodConfiguration, readRunpodConfiguration } from "./runpod_configuration.js";
-import { WORKLOADS } from "./workload_registry.js";
+import { PROVIDER_ROUTES } from "./provider_catalog.js";
+
+const ENDPOINT_ID = PROVIDER_ROUTES.runpod_gpu.endpoint_id;
 
 const env = { RUNPOD_API_KEY: "secret-api-key-with-enough-bytes",
   RUNPOD_WORKLOAD_IMAGE: `ghcr.io/unjuno/gpu-control-runpod@sha256:${"a".repeat(64)}`,
-  RUNPOD_GPU_ID: "NVIDIA RTX 2000 Ada Generation", RUNPOD_SERVERLESS_ENDPOINT_ID: WORKLOADS.runpod_canary.provider_resource_id,
+  RUNPOD_GPU_ID: "NVIDIA RTX 2000 Ada Generation",
   RUNPOD_SERVERLESS_HOURLY_PRICE_USD: "0.240000", RUNPOD_SERVERLESS_GPU_POOL_ID: "ADA_24",
   RUNPOD_WORKLOAD_SOURCE_SHA: "b".repeat(40) };
 function jsonResponse(value, status = 200, headers = {}) {
   return new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json", ...headers } });
 }
-function endpoint() { return { id: env.RUNPOD_SERVERLESS_ENDPOINT_ID, type: "QUEUE", image: env.RUNPOD_WORKLOAD_IMAGE,
+function endpoint() { return { id: ENDPOINT_ID, type: "QUEUE", image: env.RUNPOD_WORKLOAD_IMAGE,
   gpu: { count: 1, pools: [env.RUNPOD_SERVERLESS_GPU_POOL_ID] }, workers: { min: 0, max: 1, idleTimeout: 5 }, timeout: 30000,
   ports: [], networkVolumes: [], mounts: { network: [], global: [] }, args: "", env: {
     GPU_CONTROL_SOURCE_SHA: env.RUNPOD_WORKLOAD_SOURCE_SHA,
@@ -22,28 +24,16 @@ function catalog(price = 0.24, pool = env.RUNPOD_SERVERLESS_GPU_POOL_ID) {
   return { gpus: [{ id: env.RUNPOD_GPU_ID, pool, price: { serverless: price } }] };
 }
 
-test("configuration requires an immutable image, endpoint, price, and bounded secret", () => {
+test("configuration uses the catalog-owned endpoint and requires immutable image, price, and bounded secret", () => {
   const configuration = readRunpodConfiguration(env);
   assert.ok(configuration);
-  assert.deepEqual(configuration, { image: env.RUNPOD_WORKLOAD_IMAGE, endpointId: env.RUNPOD_SERVERLESS_ENDPOINT_ID,
+  assert.deepEqual(configuration, { image: env.RUNPOD_WORKLOAD_IMAGE, endpointId: ENDPOINT_ID,
     gpuId: env.RUNPOD_GPU_ID, maximumHourlyPriceUsd: 0.24, hourlyPriceUsd: "0.240000",
     gpuPoolId: "ADA_24", sourceSha: "b".repeat(40), relay: false });
   assert.equal(Object.hasOwn(configuration, "apiKey"), false);
   assert.equal(JSON.stringify(configuration).includes(env.RUNPOD_API_KEY), false);
   assert.equal(inspectRunpodConfiguration({ ...env, RUNPOD_WORKLOAD_IMAGE: "image:latest" }).configuration, null);
-  assert.equal(inspectRunpodConfiguration({ ...env, RUNPOD_SERVERLESS_ENDPOINT_ID: ".." }).configuration, null);
   assert.equal(inspectRunpodConfiguration({ ...env, RUNPOD_SERVERLESS_HOURLY_PRICE_USD: "free" }).configuration, null);
-});
-
-test("relay mode fails closed when Sites endpoint differs from the fixed Modal relay endpoint", () => {
-  const relay = { ...env, RUNPOD_USE_PROVIDER_ADAPTER: "true",
-    PROVIDER_ADAPTER_URL: "https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run",
-    PROVIDER_ADAPTER_KEY_ID: "adapter-key", PROVIDER_ADAPTER_HMAC_KEY_B64: Buffer.alloc(32, 5).toString("base64"),
-    PROVIDER_ADAPTER_PROXY_TOKEN_ID: "wk-proxy-id", PROVIDER_ADAPTER_PROXY_TOKEN_SECRET: "ws-proxy-secret" };
-  assert.equal(inspectRunpodConfiguration(relay).configuration.endpointId, WORKLOADS.runpod_canary.provider_resource_id);
-  assert.deepEqual(inspectRunpodConfiguration({ ...relay, RUNPOD_SERVERLESS_ENDPOINT_ID: "endpoint_other123" }), {
-    configuration: null, blocker: "RUNPOD_RELAY_ENDPOINT_MISMATCH",
-  });
 });
 
 test("submit sends an asynchronous bounded serverless job", async () => {
@@ -55,7 +45,7 @@ test("submit sends an asynchronous bounded serverless job", async () => {
     nonce: "c".repeat(64), completionKeyB64: Buffer.alloc(32, 7).toString("base64"),
     completionKeyId: "d".repeat(32), sourceSha: "e".repeat(40) }));
   assert.deepEqual(result, { id: "job_abc123", status: "IN_QUEUE" });
-  assert.equal(request.url, `https://api.runpod.ai/v2/${WORKLOADS.runpod_canary.provider_resource_id}/run`);
+  assert.equal(request.url, `https://api.runpod.ai/v2/${ENDPOINT_ID}/run`);
   assert.deepEqual(request.body.policy, { executionTimeout: 30000, ttl: 300000 });
   assert.equal(request.body.input.execution_name, "gpu-control-111111111111");
 });
@@ -135,7 +125,7 @@ test("relay receipt recovers only the exact signed run and plan binding", async 
 
 test("offer is accepted only from the exact bounded endpoint configuration", async () => {
   const client = new RunpodV2Client(env, { fetchImpl: async (url) => {
-    if (url.endsWith(`/v2/serverless/${env.RUNPOD_SERVERLESS_ENDPOINT_ID}`)) return jsonResponse(endpoint());
+    if (url.endsWith(`/v2/serverless/${ENDPOINT_ID}`)) return jsonResponse(endpoint());
     assert.equal(url, "https://api.runpod.io/v2/catalog/gpus"); return jsonResponse(catalog());
   } });
   const offer = await client.getVerifiedOffer();
@@ -180,8 +170,8 @@ test("job and management REST requests share bounded HTTP error mapping", async 
       error.code === "RUNPOD_RATE_LIMITED" && error.status === 429 && error.retryAfterSeconds === 15);
   }
   assert.deepEqual(seen, [
-    `https://api.runpod.ai/v2/${env.RUNPOD_SERVERLESS_ENDPOINT_ID}/status/job_abc123`,
-    `https://api.runpod.io/v2/serverless/${env.RUNPOD_SERVERLESS_ENDPOINT_ID}`,
+    `https://api.runpod.ai/v2/${ENDPOINT_ID}/status/job_abc123`,
+    `https://api.runpod.io/v2/serverless/${ENDPOINT_ID}`,
   ]);
 
   const redirect = new RunpodV2Client(env, { fetchImpl: async () => new Response(null, { status: 302 }) });
@@ -193,7 +183,7 @@ test("status and cancellation are endpoint-scoped and validate job ids", async (
   const client = new RunpodV2Client(env, { fetchImpl: async (url) => { urls.push(url); return jsonResponse({ id: "job_abc123", status: "CANCELLED" }); } });
   validateJobStatus(await client.getJob("job_abc123"), "job_abc123");
   await client.cancelJob("job_abc123");
-  assert.deepEqual(urls, [`https://api.runpod.ai/v2/${env.RUNPOD_SERVERLESS_ENDPOINT_ID}/status/job_abc123`, `https://api.runpod.ai/v2/${env.RUNPOD_SERVERLESS_ENDPOINT_ID}/cancel/job_abc123`]);
+  assert.deepEqual(urls, [`https://api.runpod.ai/v2/${ENDPOINT_ID}/status/job_abc123`, `https://api.runpod.ai/v2/${ENDPOINT_ID}/cancel/job_abc123`]);
   assert.throws(() => client.getJob("../../account"), RunpodProviderError);
 });
 

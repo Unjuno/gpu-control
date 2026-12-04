@@ -1,18 +1,8 @@
-"""Canonical SQLAlchemy schema for Gateway run and control state."""
+"""SQLAlchemy schema owner for Gateway run and worker control rows."""
 from __future__ import annotations
 
-from sqlalchemy import (
-    JSON,
-    Boolean,
-    Column,
-    Integer,
-    MetaData,
-    String,
-    Table,
-    Text,
-    UniqueConstraint,
-)
-
+from sqlalchemy import (JSON, Boolean, Column, Integer, MetaData, String, Table,
+                        Text, UniqueConstraint)
 
 metadata = MetaData()
 runs = Table(

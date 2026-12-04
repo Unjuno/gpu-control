@@ -11,6 +11,7 @@ import { releaseCancelledRunpodReservation } from "./provider_budget_policy.js";
 import { secureRandomHex, secureRandomBytes } from "./secure_random.js";
 import { runpodManagedStatusReceipt, runpodNoJobReceipt, runpodTerminationReceipt } from "./runpod_cleanup_receipt.js";
 import { finalizeRunpodTerminalLease, recordRunpodTerminal, resumeRunpodTerminalLease } from "./runpod_terminal_lease.js";
+import { runCleanupConfirmedAfterTerminal } from "./run_output_policy.js";
 
 const JOB_ID = /^[A-Za-z0-9_-]{4,128}$/;
 
@@ -277,12 +278,11 @@ export async function synchronizeRunpodExperiment(env, owner, runId, { client = 
     // already-terminal result unreadable. Only unfinished runs require the
     // current lease because only they may need provider reconciliation or
     // cleanup side effects.
-    if (["succeeded", "failed", "cancelled"].includes(row.state) &&
-        row.cleanup_state === "confirmed" && row.cleanup_receipt_json) return row;
+    if (runCleanupConfirmedAfterTerminal(row) && row.cleanup_receipt_json) return row;
     throw new Error("RUNPOD_ACCOUNT_LEASE_MISSING");
   }
   if (!["queued", "running"].includes(row.state)) {
-    if (["succeeded", "failed", "cancelled"].includes(row.state) && row.cleanup_state === "confirmed") {
+    if (runCleanupConfirmedAfterTerminal(row)) {
       await resumeRunpodTerminalLease(env, row, lease, accountScopeSha256,
         suppliedNow ?? Math.floor(Date.now() / 1000));
       return env.DB.prepare(`SELECT * FROM runs WHERE id=? AND owner_id=?`).bind(runId, owner).first();
