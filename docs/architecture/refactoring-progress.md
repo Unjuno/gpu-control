@@ -13204,6 +13204,9 @@ Modal packaging-graph audit to count test support as a runtime module (52
 instead of 51, with unchanged edges). Renamed it as an explicitly test-only
 module, separated resource/secret declaration tests into their own CI-listed
 owner, and verified the 51/86 package graph against the map. The corrected
-exact-head CI run is pending.
+source head `a68af6725d8a58391d6d160cb00691b4b3722348` passed all nine
+exact-head GitHub checks, including the Modal package graph, Python
+3.11/3.12/3.13, Sites Worker/D1, Gateway, Gateway API, and Gateway PostgreSQL
+contracts. PR #88 remains a Draft; no deployment or provider call was made.
 
 See [ADR 0324](decisions/0324-modal-configuration-ast-scanner-owner.md).
