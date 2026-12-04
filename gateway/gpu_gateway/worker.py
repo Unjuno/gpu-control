@@ -15,7 +15,8 @@ from sqlalchemy import String, and_, cast, or_, select, update
 
 from .artifacts import (ArtifactStore, MAX_ARTIFACTS_PER_RUN,
                         MAX_RUN_ARTIFACT_BYTES, inspect_artifact_storage)
-from .backend_contracts import Backend, Observation, ProviderAccountLeaseRequest
+from .backend_contracts import (Backend, Observation, ProviderAccountLeaseRequest,
+                                normalize_observation)
 from .backend_factory import build_backends
 from .config import Settings, load_workloads, workload_registry_source
 from .registry import (candidate_plan_authorization_kind, default_registry,
@@ -925,7 +926,9 @@ class Worker:
             registration = self.registry.get(plan["provider"])
             if cancelling and registration is not None and registration.supports_cancellation:
                 backend.cancel(handle)
-            observation = backend.capture(handle) if lifecycle_backend else backend.inspect(handle)
+            observation = normalize_observation(
+                backend.capture(handle) if lifecycle_backend else backend.inspect(handle)
+            )
             observed_at = int(self.clock())
             if observation.state == "running":
                 self.update(job, state="running", lease_until=now + 3,

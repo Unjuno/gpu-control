@@ -45,6 +45,24 @@ test("provider observations are bounded, persisted owner-scoped, and handles are
   } finally { close(); }
 });
 
+test("submission claims are exposed and persisted as queued while the worker starts", async () => {
+  const { db, close } = database();
+  try {
+    const response = { status: "pending", machine_state: {
+      run_id: "1".repeat(32), state: "claimed",
+      provider_handle: { provider: "modal", run_id: "1".repeat(32) },
+    } };
+    await persistProviderAdapterObservation({ DB: db }, "owner-a", "1".repeat(32), response);
+    const stored = await readDelegatedPlan({ DB: db }, "owner-a", "1".repeat(32));
+    assert.equal(stored.provider_state, "queued");
+    assert.equal(JSON.parse(stored.provider_response_json).machine_state.state, "queued");
+    assert.equal(response.machine_state.state, "claimed", "normalization must not mutate adapter data");
+    const publicResponse = publicProviderAdapterResponse(response);
+    assert.equal(publicResponse.machine_state.state, "queued");
+    assert.equal(publicResponse.machine_state.provider_handle, undefined);
+  } finally { close(); }
+});
+
 test("malformed handles and oversized observations are rejected before persistence", async () => {
   const { db, close } = database();
   try {

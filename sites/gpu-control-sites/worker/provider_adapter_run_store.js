@@ -26,10 +26,17 @@ function boundedProviderHandle(value) {
 }
 
 export async function persistProviderAdapterObservation(env, owner, runId, response) {
-  const machine = response?.machine_state;
-  if (!machine || typeof machine !== "object" || Array.isArray(machine)) return;
-  if (machine.state !== undefined &&
-      (typeof machine.state !== "string" || !PUBLIC_RUN_STATES.includes(machine.state) || machine.run_id !== runId)) {
+  const sourceMachine = response?.machine_state;
+  if (!sourceMachine || typeof sourceMachine !== "object" || Array.isArray(sourceMachine)) return;
+  const machine = sourceMachine.state === "claimed"
+    ? { ...sourceMachine, state: "queued" }
+    : sourceMachine;
+  const normalizedResponse = machine === sourceMachine
+    ? response
+    : { ...response, machine_state: machine };
+  const state = machine.state;
+  if (state !== undefined &&
+      (typeof state !== "string" || !PUBLIC_RUN_STATES.includes(state) || machine.run_id !== runId)) {
     throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
   }
   if (machine.cleanup_state !== undefined &&
@@ -49,8 +56,8 @@ export async function persistProviderAdapterObservation(env, owner, runId, respo
       (handleJson === null || machine.provider_handle.run_id !== runId)) {
     throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
   }
-  const state = machine.state ?? null;
-  const responseJson = canonicalJson(response);
+  const persistedState = state ?? null;
+  const responseJson = canonicalJson(normalizedResponse);
   if (new TextEncoder().encode(responseJson).byteLength > 64 * 1024) {
     throw new Error("GATEWAY_DELEGATION_RESPONSE_TOO_LARGE");
   }
@@ -58,14 +65,18 @@ export async function persistProviderAdapterObservation(env, owner, runId, respo
   await env.DB.prepare(`UPDATE gateway_delegated_plans
     SET provider_handle_json=COALESCE(?, provider_handle_json), provider_state=COALESCE(?, provider_state),
       provider_response_json=?, updated_at=? WHERE owner_id=? AND id=?`)
-    .bind(handleJson, state, responseJson, now, owner, runId).run();
+    .bind(handleJson, persistedState, responseJson, now, owner, runId).run();
 }
 
 export function publicProviderAdapterResponse(response) {
-  if (!response?.machine_state || typeof response.machine_state !== "object" ||
-      Array.isArray(response.machine_state) || response.machine_state.provider_handle === undefined) {
+  const sourceMachine = response?.machine_state;
+  if (!sourceMachine || typeof sourceMachine !== "object" || Array.isArray(sourceMachine)) {
     return response;
   }
-  const { provider_handle: _privateHandle, ...publicMachineState } = response.machine_state;
+  const { provider_handle: _privateHandle, ...publicMachineState } = sourceMachine;
+  if (publicMachineState.state === "claimed") publicMachineState.state = "queued";
+  if (sourceMachine.provider_handle === undefined && publicMachineState.state === sourceMachine.state) {
+    return response;
+  }
   return { ...response, machine_state: publicMachineState };
 }
