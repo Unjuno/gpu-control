@@ -34,6 +34,8 @@ return verified results, while reducing architectural ambiguity.
 
 - **A506 — Refresh persisted training projections without provider polling (complete, evidence):** read owner-scoped `training_list` only; update the four-run dispatching/unknown-cleanup observation and identify registrations without execution profiles. Do not infer provider state or cleanup, or call same-run status synchronization. See the 2026-12-05 progress entry.
 
+- **A507 — Rebind architecture-map measurements to the current source (complete, documentation architecture):** update the dated graph/hotspot snapshot to the latest code commit in PR #74, correct current module sizes and test-owner names, and remove volatile test-file line counts while preserving contract ownership. Re-run the repository-owned graph and documentation contracts. See the 2026-12-05 progress entry.
+
 - **A487 — Give approved execution-plan typed fields one declaration (complete, source):** share the integer, Decimal, and boolean field groups between in-memory validation and JSON restoration; enforce disjoint/exhaustive agreement with the dataclass and wire keys. See ADR 0335 and the 2026-12-04 progress entry.
 
 - **A488 — Reconcile the current ChatGPT capability surface with the four-provider source (complete, evidence):** re-read `experiment_capabilities` and the connected tool catalog; record the disabled-but-listed Colab route, owner GitHub blocker, Modal GPU admission state, and separate control-function fee without running health checks or experiments. Keep source-versus-deployment status explicit. See `docs/STATUS.md` and the 2026-12-04 progress entry.

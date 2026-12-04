@@ -1,3 +1,27 @@
+## 2026-12-05 — A507: rebind architecture-map measurements to the current source
+
+The repository map still labeled its runtime graph and source hotspots with
+the 2026-12-04 source snapshot `2d24fcd5`, although the latest non-documentation
+code in the consolidated PR #74 worktree is `68858836` (2026-12-05). Recounted
+the listed Worker, Gateway, Python-core, and Sites-owned Modal modules; fixed
+the training lifecycle counts and made the Modal paths explicit. Replaced
+volatile Gateway test-file line counts and informal suite labels with the
+current contract-owner filenames and CI-manifest ownership.
+
+The same refresh re-read the owner-scoped GitHub connection/repository tools:
+the saved All-repositories grant remains distinct from the GPU Control owner
+link, which still reports `connected=false` and `GITHUB_CONNECTION_REQUIRED`.
+GitHub reports PR #74 open and unmerged at `e092903e`; ten exact-head checks
+succeeded, `publish-image` was skipped, and no review has been submitted. The
+map now identifies the measured source, and Project Status preserves the
+source-versus-live boundary.
+
+Validation: `node sites/gpu-control-sites/scripts/check-worker-architecture.mjs`
+reports an acyclic graph across 111 runtime modules. The architecture map,
+decision-link, and backlog-ID contract tests pass (4 tests), and
+`git diff --check` passes. No provider, credential, App scope, Site setting,
+deployment, or experiment was changed.
+
 ## 2026-12-05 — A506: refresh owner training projections without provider polling
 
 At 2026-12-04 22:40 UTC, the owner-scoped `training_list` returned four MAP

@@ -1,6 +1,6 @@
 # Repository architecture map
 
-**Snapshot:** 2026-12-04 (Asia/Tokyo)
+**Snapshot:** 2026-12-05 (Asia/Tokyo)
 **Source and release checkpoint:** changing head, CI, review, deployment, and
 provider acceptance are maintained in [Project status](../STATUS.md), which
 is authoritative for release state. This map describes module ownership and
@@ -16,11 +16,10 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-The stable product-code source `888c1ab4` is identified in project status; the graph
-snapshot below measures the latest architecture candidate source, not a hosted
-release.
+The measured architecture candidate source is `68858836`; the graph snapshot
+below measures this source, not a hosted release.
 **Runtime graph snapshot:** measured against the checked-out source on
-2026-12-04. Python core, Gateway and Modal graph counts are enforced by
+2026-12-05 at `68858836`. Python core, Gateway and Modal graph counts are enforced by
 `tests/test_architecture_map_graph_counts.py`; the Worker graph builder is
 `sites/gpu-control-sites/scripts/worker-module-graph.mjs`. The reusable Python core has 57 modules/240
 explicit import edges; Gateway has
@@ -416,7 +415,7 @@ These are investigation targets, not automatic deletion instructions.
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
 5. **Sites size and cohesion hotspots (line counts measured at PR #74 source
-   `2d24fcd5`, 2026-12-04):** Sites `worker/index.js` (161) is the HTTP
+   `68858836`, 2026-12-05):** Sites `worker/index.js` (161) is the HTTP
    composition root; `mcp_tool_dispatch.js` (29) routes tools, and the extracted
    `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
    Contract-heavy Worker modules include `mcp_tool_contract.js` (256),
@@ -437,45 +436,51 @@ These are investigation targets, not automatic deletion instructions.
    The Modal GPU admission and budget owners are `modal_gpu_policy.js` (41)
    and `provider_budget_policy.js` (196). Training-plan state, provider
    observations, and lifecycle reconciliation have separate owners in
-   `training_plan_state.js` (104),
+   `training_plan_state.js` (105),
    `training_provider_observations.js` (167), and
-   `training_tool_reconciliation.js` (130); `training_tools.js` (81) routes to
+   `training_tool_reconciliation.js` (131); `training_tools.js` (82) routes to
    them. These sizes identify where to inspect responsibilities, not a mandate
    to split files.
    `google_colab_lifecycle.js` is absent after Colab retirement; retired history
    readers remain separate. Worker integration suites stay organized by use
-   case: owner-selected source (261), plan authorization (378), experiment
-   prepare (234), training tools (467), execution tools (130), owner
-   connections (85), capabilities/public status (230), and registration (39).
-   The current training lifecycle owners are `training_plan_state.js` (104),
+   case: owner-selected source, plan authorization, experiment prepare,
+   training tools, execution tools, owner connections, capabilities/public
+   status, and registration. The current training lifecycle owners are
+   `training_plan_state.js` (105),
    `training_provider_observations.js` (167), and
-   `training_tool_reconciliation.js` (130); `training_tools.js` (81) routes
+   `training_tool_reconciliation.js` (131); `training_tools.js` (82) routes
    status/cancel calls to the reconciliation owner and other operations to
    their direct owners. These sizes are navigation
    evidence, not extraction thresholds.
 
-   **Python line counts measured at PR #74 source `2d24fcd5`,
-   2026-12-04:** substantial modules include Gateway `service.py` (538),
+   **Python line counts measured at PR #74 source `68858836`,
+   2026-12-05:** substantial modules include Gateway `service.py` (538),
    `provider_account_lease_store.py` (681), `experiment_api.py` (392),
    `config.py` (422), `worker.py` (292), and `store.py` (193); artifact
    capacity parsing and read-only filesystem measurements now have focused
    owners in `artifact_capacity_config.py` (29) and `artifact_filesystem.py`
    (25). Reusable core
-   `execution.py` (493) and `results.py` (475); and Modal
-   `provider_adapter_core.py` (531), `custom_training_backend.py` (389), and
-   `provider_adapter.py` (459). Investigate cohesive responsibilities and
+   `execution.py` (485) and `results.py` (475); and Sites-owned Modal
+   `modal/provider_adapter_core.py` (531),
+   `modal/custom_training_backend.py` (389), and `modal/provider_adapter.py`
+   (459). Investigate cohesive responsibilities and
    caller-facing interface cost before splitting these modules.
 
-   Gateway configuration ownership tests are grouped by contract: Settings
-   parsing/validation (288 lines), deployment environment templates (169),
-   workload registry/OAuth scopes (87), process environment ownership (100),
-   and shared environment AST/inventory support (180). Gateway experiment API
-   tests currently comprise eight focused files (344/41/118/287/201/92/360/184
-   lines) plus the 100-line shared helper. PostgreSQL contracts are grouped in
-   coordination (281 lines), migrations (200), OAuth rotation (294), runtime
-   roles (388), runtime Store paths (240), and read-only schema (48) suites.
-   The test modules are grouped by contracts; these counts should not be read
-   as a reason to move tests or split production modules.
+   Gateway configuration ownership is covered by
+   `test_configuration_ownership.py`,
+   `test_deployment_environment_ownership.py`,
+   `test_workload_registry_ownership.py`, and
+   `test_process_environment_ownership.py`, with shared AST inventory in
+   `configuration_environment_test_support.py`. Experiment API contracts are
+   split by admission, architecture, artifact readiness, capabilities,
+   lifecycle, owner reads, provider cleanup, and RunPod authorization, with
+   shared setup in `experiment_api_test_support.py`. PostgreSQL/database
+   runtime contracts are split across coordination, migrations, OAuth and
+   rotation, backup integrity, runtime roles, Store paths, and read-only
+   behavior. The `gateway/tests/ci/*.txt` manifests own suite membership and
+   `test_test_module_contracts.py` enforces the assignments. These are
+   navigation/ownership links; test-file line counts are omitted because they
+   change frequently without changing test ownership.
 6. **Documentation state drift:** `chatgpt-selected-repository-experiments.md`
    and `sites/README.md` have previously described source inspection as the end
    of the owner-selected lane. The candidate implements a larger owner-selected
