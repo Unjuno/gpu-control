@@ -13611,3 +13611,36 @@ without `PYTHONPATH=src` did not load the package and was rerun with the
 repository's documented source path. This is a source/docs correction only;
 no GitHub OAuth flow, connection record, credential, provider, budget,
 admission, deployment, or experiment state was changed.
+
+## 2026-12-05 — A493: reconcile GitHub source and live connection evidence
+
+At 2026-12-05 06:05 JST, the owner-scoped GPU Control MCP returned
+`configured=true`, `setup_configured=true`, and `connected=false`; the
+repository-list tool returned `GITHUB_CONNECTION_REQUIRED` with no repositories.
+The currently connected tool catalog still describes a selected-repository
+installation flow. The owner reports that the GitHub App installation is saved
+for All repositories; that GitHub-side setting alone does not establish the
+owner-bound callback record in GPU Control.
+
+Read-only GitHub inspection found PR #74 open and unmerged, based on `main`
+`7c4ea0b0649c8b87ab0b92b6dc5eb528f84726cb`, with current head
+`745f71137b4daf686ad7802aae7a85dc169a430c`. Its four exact-head workflow runs
+completed successfully, and the pull-request review list returned no submitted
+reviews. The PR description still documents an older source head, which is
+stale metadata; GitHub remains authoritative for mutable review and check
+state. The source at the PR head supports both `install` and `update` callbacks
+and all-or-selected installation scope, while `main` and the live MCP contract
+remain older. The local follow-up commit `2a3ab849` only clarifies connection
+state wording and is not part of the remote PR.
+
+The last recorded Sites version remains version 95 at source SHA
+`1910c7cf70c337386791eba0fbd5ebcf384c7b06` from 2026-12-04 22:22 JST; it was
+not re-read in this check. The MCP reports configuration presence, not whether
+secret values are correct; secret values were not inspected. No repository was
+read, and no OAuth flow, credential, provider, budget, admission, deployment,
+or experiment state was changed.
+
+Validation: `tests/test_project_status_contract.py` and
+`tests/test_architecture_decision_links.py` pass after keeping mutable PR
+revision/check snapshots in this append-only evidence log and leaving the
+Project Status section delegated to GitHub. `git diff --check` passes.

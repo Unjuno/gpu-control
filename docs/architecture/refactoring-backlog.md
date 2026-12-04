@@ -1,12 +1,14 @@
 # Architecture and product-fitness backlog
 
 **Owner:** repository maintainers  
-**Last refreshed:** 2026-12-04
+**Last refreshed:** 2026-12-05
 **Scope:** make an ordinary ChatGPT request reliably run an authorized
 owner-selected experiment on a compatible external compute provider, then
 return verified results, while reducing architectural ambiguity.
 
 - **A492 — Distinguish GitHub browser access from the saved GPU Control connection (complete, source/docs):** explain that `connected` means the owner-bound GitHub authorization callback was persisted by GPU Control, not that ChatGPT/GitHub browser sign-in or App installation failed; make the status and repository-listing responses direct the owner to finish the existing one-time connection flow, and add a regression test. See ADR 0336 and the 2026-12-05 progress entry.
+
+- **A493 — Reconcile repository, PR, and live MCP GitHub connection evidence (complete, evidence/docs):** refresh the owner-scoped connection state, inspect the exact main-based integration PR metadata and workflow runs, compare the live tool wording with the source callback contract, and record the source-only release boundary without putting mutable PR heads or check snapshots in Project Status. See the 2026-12-05 progress entry.
 
 - **A487 — Give approved execution-plan typed fields one declaration (complete, source):** share the integer, Decimal, and boolean field groups between in-memory validation and JSON restoration; enforce disjoint/exhaustive agreement with the dataclass and wire keys. See ADR 0335 and the 2026-12-04 progress entry.
 
