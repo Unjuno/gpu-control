@@ -13441,3 +13441,26 @@ the unmerged/undeployed boundary.
 The document links and architecture-map graph guard pass. This is a source
 documentation correction only; no provider, credential, budget, admission,
 deployment, or experiment action occurred. See the repository map.
+
+## 2026-12-04 — A484: reject ambiguous duplicate keys in Sites JSON
+
+The shared Sites JSON codec previously delegated directly to `JSON.parse`,
+which silently retained the last value for duplicate object members. Python
+control-plane decoders reject duplicate keys, so equivalent JSON requests and
+provider responses could be interpreted differently by the two runtimes.
+Extended the codec with a structural scan that rejects duplicate decoded keys
+at each object boundary before native parsing. Escaped-equivalent names such
+as `"a"` and `"\\u0061"` are duplicates; equal names in sibling objects are
+valid. Bounded body acquisition, UTF-8 decoding, domain shapes, and caller
+error mappings remain unchanged.
+
+Regression coverage exercises duplicates at the MCP request envelope, nested
+objects, arrays, escaped names, sibling scopes, and valid JSON preservation.
+The Sites architecture index, map, backlog, and ADR 0332 record the policy.
+Focused JSON codec/request/response tests pass (14 tests), including an 8,000-level
+valid JSON nesting regression; independent review found and prompted a fix for
+the original recursive scanner's stack limit, then confirmed the iterative scan.
+`git diff --check`
+passes. Full Sites and exact-head CI validation remain pending. No provider,
+credential, budget, admission, deployment, migration, or experiment action
+occurred.

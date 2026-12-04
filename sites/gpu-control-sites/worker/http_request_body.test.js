@@ -20,6 +20,11 @@ test("bounded request readers preserve format-specific empty-body errors", async
     { message: "INVALID_FORM" });
 });
 
+test("JSON request bodies reject duplicate keys instead of silently taking the last value", async () => {
+  await assert.rejects(readJsonRequest(request('{"jsonrpc":"2.0","method":"tools/list","method":"tools/call"}')),
+    /Duplicate JSON object key/);
+});
+
 test("declared and streamed overages preserve format-specific errors", async () => {
   await assert.rejects(readJsonRequest(request("{}", { "content-length": "9" }), 8), { message: "BODY_TOO_LARGE" });
   await assert.rejects(readUrlEncodedFormRequest(request("name=long"), 4), { message: "FORM_TOO_LARGE" });

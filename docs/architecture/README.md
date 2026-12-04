@@ -6,6 +6,8 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0332](decisions/0332-reject-duplicate-sites-json-keys.md): reject
+  duplicate JSON object keys consistently through the Sites JSON codec.
 - [ADR 0331](decisions/0331-one-jsonrpc-identifier-validator.md): normalize
   JSON-RPC IDs through one protocol owner for dispatch and HTTP auth errors.
 - [ADR 0330](decisions/0330-one-exact-schema-version-validator.md): validate

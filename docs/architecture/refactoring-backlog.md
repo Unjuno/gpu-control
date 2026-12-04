@@ -6,6 +6,8 @@
 owner-selected experiment on a compatible external compute provider, then
 return verified results, while reducing architectural ambiguity.
 
+- **A484 — Reject ambiguous duplicate keys in Sites JSON (complete, source):** extend the shared Sites JSON codec to reject duplicate decoded object keys, including escaped-equivalent names, while retaining native JSON grammar validation, existing byte limits, and caller error mappings. Align Sites request/response decoding with Gateway and Python control-plane parsers. See ADR 0332 and the 2026-12-04 progress entry.
+
 - **A476 — Fail closed on conflicting cleanup evidence (complete, source):** treat divergent explicit cleanup assertions anywhere in a provider response as `unknown`; cover list, result, and artifact visibility with regressions. The independent Security Review confirms the prior HIGH bypass is closed; all exact-head checks passed and PR #87 merged into the refactor stack. See the 2026-12-04 progress entry.
 
 - **A478 — Make packaged GPU policy parsing unambiguous and bounded (complete, source/security):** give `gpu_control.policy` one strict parser for packaged and user-selected policy files; reject duplicate/non-string keys and non-integer resource limits, bound reads, and require exact version `1`. Preserve the valid policy schema and add regression coverage. See ADR 0327 and the 2026-12-04 progress entry.
