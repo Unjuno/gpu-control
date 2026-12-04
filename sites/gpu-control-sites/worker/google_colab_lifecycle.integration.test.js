@@ -86,6 +86,8 @@ test("Colab recovers create and cleanup response loss without rerunning or confi
     const providerResources = new Map();
     let createCalls = 0;
     let executionCalls = 0;
+    const liveClock = [102];
+    let executionLeaseAtProviderCall = null;
     let deleteCalls = 0;
     let cancelDeleteCalls = 0;
     const fetchImpl = async (url, init = {}) => {
@@ -105,13 +107,18 @@ test("Colab recovers create and cleanup response loss without rerunning or confi
           providerResources.set(args.requestId, runtime);
         }
         if (createCalls === 1) throw new TypeError("provider created runtime but response was lost");
+        liveClock[0] = 700;
         return mcpResponse(request.id, { runtime });
       }
-      if (name === "create_session") return mcpResponse(request.id, {
-        session: { name: sessionName },
-      });
+      if (name === "create_session") {
+        liveClock[0] = 800;
+        return mcpResponse(request.id, { session: { name: sessionName } });
+      }
       if (name === "execute_code") {
         executionCalls += 1;
+        executionLeaseAtProviderCall = sqlite.prepare(
+          "SELECT execution_claimed_until FROM google_colab_run_operations WHERE run_id=?").get(runId)
+          .execution_claimed_until;
         const receipt = { run_id: runId, repository: plan.repository, commit: plan.source_sha,
           state: "failed", elapsed_seconds: 1, artifacts: [], metrics: null, gpu: null,
           exit_code: 1, error_code: "COLAB_EXECUTION_FAILED" };
@@ -142,12 +149,14 @@ test("Colab recovers create and cleanup response loss without rerunning or confi
       "runtime_create_pending");
 
     const recovered = await googleColabRunTool(env, owner, "experiment_status", runId,
-      { fetchImpl, now: 102 });
+      { fetchImpl, now: 102, nowAt: () => liveClock[0] });
     assert.equal(recovered.machine_state.state, "uncertain");
     assert.equal(recovered.machine_state.cleanup_state, "unknown");
     assert.equal(recovered.machine_state.operation_state, "cleanup_pending");
     assert.equal((await readGoogleColabOperation(db, owner, runId, fingerprint)).state, "cleanup_pending");
     assert.equal(executionCalls, 1, "execution is not replayed while cleanup is pending");
+    assert.equal(executionLeaseAtProviderCall, 1430,
+      "the execution lease starts after runtime and session provisioning, not at request entry");
 
     const cleaned = await googleColabRunTool(env, owner, "experiment_status", runId,
       { fetchImpl, now: 103 });
