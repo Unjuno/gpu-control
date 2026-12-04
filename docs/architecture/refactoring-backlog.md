@@ -52,6 +52,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A227 — Reconcile stack 6/7 contracts:** sync the latest provider/Gateway
+  lifecycle fixes into the final scope-catalog branch, preserve the deeper
+  module owners, and align inherited regression tests with the public state
+  contract. Local validation is complete; hosted exact-head checks and review
+  remain pending after push.
+
 - **A225 — Separate Sites MCP OAuth client registration:** give public client
   metadata validation, redirect/client identity rules, registration quotas,
   persistence, and discovery metadata one owner apart from authorization and

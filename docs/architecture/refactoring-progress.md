@@ -8638,3 +8638,19 @@ contract checks pass; Worker graph is acyclic across 109 modules and 406 edges;
 `git diff --check` passes. Source `3090049db12572c325472b78889b324a962a42ae`
 is pushed to PR #72; all nine exact-head checks pass. No provider, credential,
 budget, admission, deployment, or experiment changed. See ADR 0108.
+# 2026-12-04 — A227: reconcile provider and Worker contracts across stack 6/7
+
+Merged the latest stack 6 base into stack 7 while preserving the shared RunPod
+validation, inventory, and adapter owners in stack 7. Updated the inherited
+Gateway artifact regression to exercise `WorkerArtifactLifecycle` instead of
+the removed `Worker._persist_artifacts` facade, and removed the stale rejection
+assertion for `claimed`, which stack 7 deliberately normalizes to public
+`queued`. This keeps the implementation and tests aligned with their current
+contract owners.
+
+Validation: root Python tests, Gateway Python tests, all RunPod tests, Sites
+tests (297/297), D1 migration tests, Sites build, Worker graph and generated
+contract checks pass. `git diff --check` passes. Exact-head hosted checks and
+review remain pending after push. No provider, credential, deployment,
+budget, admission, or experiment was used.
+
