@@ -14083,3 +14083,16 @@ PR worktree remains clean.
 
 Validation: pre/post `git worktree list --porcelain`; pre-prune status for all
 registered paths; explicit Git dry-run; current primary-worktree status.
+
+## 2026-12-05 — A515: bind the README candidate link to Project Status
+
+The previous refresh corrected the README's current-candidate link, but the
+project-status contract only required the README to defer mutable PR state to
+GitHub. A future refresh could reintroduce a stale feature-PR pointer without
+failing CI. Added a focused contract that extracts the consolidated main-based
+PR URL from the canonical `docs/STATUS.md` section and requires the README to
+name that same link. This adds drift detection without duplicating the PR
+number as a test constant.
+
+Validation: `tests/test_project_status_contract.py` passes (5 tests);
+`git diff --check` passes.

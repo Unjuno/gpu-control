@@ -59,6 +59,25 @@ def test_user_docs_delegate_mutable_pull_request_state_to_github() -> None:
     assert "GitHub merge state" in setup
 
 
+def test_readme_points_to_the_consolidated_candidate_from_project_status() -> None:
+    status_section = STATUS.read_text(encoding="utf-8").split(
+        "## Current source candidate", 1
+    )[1].split("\n## ", 1)[0]
+    pr_line = next(
+        line for line in status_section.splitlines()
+        if line.startswith("- **PR stack:**")
+    )
+    candidate = re.search(
+        r"consolidates the latest stack into \[(#\d+)\]"
+        r"\((https://github\.com/Unjuno/gpu-control/pull/\d+)\)",
+        pr_line,
+    )
+    assert candidate is not None, "Project Status must identify the consolidated main-based PR"
+
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert f"the main-based PR [{candidate.group(1)}]({candidate.group(2)})" in readme
+
+
 def test_worker_graph_snapshot_points_at_current_product_source() -> None:
     status = STATUS.read_text(encoding="utf-8")
     product_source_line = next(line for line in status.splitlines() if line.startswith("- **Product source:**"))
