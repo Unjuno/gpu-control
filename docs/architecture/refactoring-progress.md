@@ -12894,7 +12894,14 @@ when another is removed.
 
 Validation: focused GitHub App installation/access tests pass (25 tests); the
 full Sites suite passes (335 Worker tests and 19 script/architecture tests),
-and migration checks pass.
+and migration checks pass. All nine exact-head Actions checks pass for PR #84
+head `76f6e8fc3ff831b9a32cf9d005efb8185576acff`. The follow-up Code Review
+reported no major issues, and all three prior P2 review threads were answered
+with the corresponding fix and resolved. A fresh GitHub Security Review was
+requested but has not returned; the latest recorded security result remains at
+the earlier `628676ee` head. The local Codex Security diff scanner rejected
+the valid isolated worktree with “requires a non-bare Git worktree with a
+resolvable HEAD,” so no fresh independent diff-scan result is claimed.
 The ordinary ChatGPT test remains blocked at the deployed service boundary:
 the production MCP reports the owner disconnected, and the PR #84 candidate is
 not deployed. No credential, provider, experiment, or production setting was
