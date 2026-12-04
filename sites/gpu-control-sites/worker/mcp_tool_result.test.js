@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CURRENT_MCP_VERSION, LEGACY_MCP_VERSIONS } from "./mcp_protocol.js";
-import { mcpToolErrorResponse, mcpToolSuccessResponse, normalizeMcpToolResult } from "./mcp_tool_result.js";
+import { mcpToolErrorResponse, mcpToolSuccessResponse } from "./mcp_tool_result.js";
+import { normalizeMcpToolResult } from "./mcp_result_envelope.js";
 import { isMcpResultEnvelope } from "./mcp_result_envelope.js";
 
 test("tool values normalize to the shared versioned result envelope", () => {

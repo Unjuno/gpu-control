@@ -1,0 +1,5 @@
+gateway/tests/test_caddy_proxy_integration.py	Requires explicit GPU_CONTROL_CADDY_PROXY_INTEGRATION=1 and a disposable Docker network stack.
+gateway/tests/test_local_backend_integration.py	Requires Docker and a pinned GPU_CONTROL_CPU_SMOKE_IMAGE_DIGEST.
+gateway/tests/test_local_lifecycle_integration.py	Requires Docker and a pinned GPU_CONTROL_CPU_SMOKE_IMAGE_DIGEST.
+gateway/tests/test_local_mcp_integration.py	Requires Docker and a pinned GPU_CONTROL_CPU_SMOKE_IMAGE_DIGEST.
+gateway/tests/test_postgres_lifecycle_integration.py	Stops and restarts a dedicated PostgreSQL container and requires a pinned CPU smoke image.

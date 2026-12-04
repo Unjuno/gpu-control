@@ -6,6 +6,7 @@ import sys
 from types import SimpleNamespace
 
 from jsonschema import Draft202012Validator
+from dedicated_filesystem_test_support import stat_with_distinct_artifact_device
 
 DEPLOY = Path(__file__).resolve().parents[1] / "deploy"
 sys.path.insert(0, str(DEPLOY))
@@ -20,14 +21,11 @@ capacity_event_validator = Draft202012Validator(CAPACITY_EVENT_SCHEMA)
 def test_capacity_probe_requires_dedicated_filesystem_and_reports_low_space(tmp_path, monkeypatch):
     root = tmp_path / "artifacts"
     root.mkdir()
-    original_stat = check_artifact_capacity.Path.stat
-
-    def different_devices(path, *args, **kwargs):
-        result = original_stat(path, *args, **kwargs)
-        return SimpleNamespace(st_dev=2 if path == root else result.st_dev,
-                               st_mode=result.st_mode)
-
-    monkeypatch.setattr(check_artifact_capacity.Path, "stat", different_devices)
+    monkeypatch.setattr(
+        check_artifact_capacity.Path,
+        "stat",
+        stat_with_distinct_artifact_device((root,), check_artifact_capacity.Path.stat),
+    )
     monkeypatch.setattr(check_artifact_capacity.os, "statvfs", lambda _: SimpleNamespace(
         f_bavail=10, f_frsize=1024 * 1024,
     ))
@@ -46,14 +44,11 @@ def test_capacity_probe_fails_closed_on_same_filesystem_and_probe_error(tmp_path
     same_fs = check_artifact_capacity.inspect_capacity(str(root), 1024)
     assert same_fs == {"available": False, "reason": "not_dedicated_filesystem"}
 
-    original_stat = check_artifact_capacity.Path.stat
-
-    def different_devices(path, *args, **kwargs):
-        result = original_stat(path, *args, **kwargs)
-        return SimpleNamespace(st_dev=2 if path == root else result.st_dev,
-                               st_mode=result.st_mode)
-
-    monkeypatch.setattr(check_artifact_capacity.Path, "stat", different_devices)
+    monkeypatch.setattr(
+        check_artifact_capacity.Path,
+        "stat",
+        stat_with_distinct_artifact_device((root,), check_artifact_capacity.Path.stat),
+    )
     monkeypatch.setattr(check_artifact_capacity.os, "statvfs", lambda _: (_ for _ in ()).throw(OSError()))
     failed = check_artifact_capacity.inspect_capacity(str(root), 1024)
     assert failed == {"available": False, "reason": "probe_failed"}
@@ -79,14 +74,11 @@ def test_capacity_monitor_cli_emits_machine_readable_failure_and_nonzero_exit(tm
 def test_capacity_monitor_cli_emits_machine_readable_success(tmp_path, monkeypatch, capsys):
     root = tmp_path / "artifacts"
     root.mkdir()
-    original_stat = Path.stat
-
-    def different_devices(path, *args, **kwargs):
-        result = original_stat(path, *args, **kwargs)
-        return SimpleNamespace(st_dev=2 if path == root else result.st_dev,
-                               st_mode=result.st_mode)
-
-    monkeypatch.setattr(check_artifact_capacity.Path, "stat", different_devices)
+    monkeypatch.setattr(
+        check_artifact_capacity.Path,
+        "stat",
+        stat_with_distinct_artifact_device((root,), check_artifact_capacity.Path.stat),
+    )
     monkeypatch.setattr(check_artifact_capacity.os, "statvfs", lambda _: SimpleNamespace(
         f_bavail=4, f_frsize=1024,
     ))

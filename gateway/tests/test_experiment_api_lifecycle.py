@@ -8,8 +8,10 @@ from sqlalchemy import select, update
 from experiment_api_test_support import (
     REPOSITORY,
     SOURCE_SHA,
+)
+from dedicated_filesystem_test_support import (
     create_artifact_probe_directory,
-    fake_dedicated_filesystem,
+    fake_dedicated_artifact_filesystem,
 )
 from gpu_gateway.workload_config import Workload
 from gpu_gateway.experiment_api import invoke
@@ -54,7 +56,7 @@ def test_prepare_rechecks_artifact_storage_headroom_before_creating_run(system, 
     create_artifact_probe_directory(artifact_root)
     system.service.settings = replace(system.settings, artifact_dir=str(artifact_root),
                                       artifact_min_free_bytes=10 * 1024 * 1024)
-    fake_dedicated_filesystem(monkeypatch, artifact_root)
+    fake_dedicated_artifact_filesystem(monkeypatch, artifact_root)
     monkeypatch.setattr("gpu_gateway.artifacts.os.statvfs", lambda _: SimpleNamespace(
         f_bavail=8, f_frsize=1024 * 1024))
     args = {"repository": REPOSITORY, "commit": SOURCE_SHA, "workload": "cpu",
@@ -85,7 +87,7 @@ def test_prepare_persists_distinct_operator_local_authorization(tmp_path, monkey
     artifact_root = tmp_path / "artifacts"
     artifact_root.mkdir()
     create_artifact_probe_directory(artifact_root)
-    fake_dedicated_filesystem(monkeypatch, artifact_root)
+    fake_dedicated_artifact_filesystem(monkeypatch, artifact_root)
     system.service.settings = replace(system.settings, artifact_dir=str(artifact_root))
     monkeypatch.setenv("GATEWAY_LOCAL_CPU_POLICY_FILE", str(policy_path))
     args = {"repository": REPOSITORY, "commit": SOURCE_SHA, "workload": "cpu",

@@ -68,6 +68,8 @@ test("RunPod cancellation winning after budget reservation stops submit and rele
       const cancelled = await cancelLocalRun(env, "site-owner", prepared.run_id,
         { synchronizeRunpod: synchronizeRunpodExperiment });
       assert.equal(cancelled.status, "ok");
+      assert.equal(raw.prepare("SELECT COUNT(*) AS count FROM provider_budget_reservations WHERE run_id=?")
+        .get(prepared.run_id).count, 0, "cancellation itself releases the reservation before submit resumes");
       return reserved;
     } });
 
@@ -102,6 +104,8 @@ test("RunPod cancellation of a queued D1 run wins before account lease or provid
           { synchronizeRunpod: synchronizeRunpodExperiment });
         assert.equal(response.status, "ok");
         assert.equal(response.machine_state.state, "cancelled");
+        assert.equal(raw.prepare("SELECT COUNT(*) AS count FROM provider_budget_reservations WHERE run_id=?")
+          .get(prepared.run_id).count, 0, "queued cancellation releases reservation atomically");
       }
       return result;
     };
@@ -117,6 +121,26 @@ test("RunPod cancellation of a queued D1 run wins before account lease or provid
     assert.equal(raw.prepare("SELECT COUNT(*) AS count FROM provider_budget_reservations WHERE run_id=?")
       .get(prepared.run_id).count, 0);
     assert.equal(raw.prepare("SELECT COUNT(*) AS count FROM provider_account_leases WHERE run_id=?")
+      .get(prepared.run_id).count, 0);
+  } finally { raw.close(); }
+});
+
+test("repeating cancellation repairs an older leaked reservation on a confirmed RunPod tombstone", async () => {
+  const { raw, env } = environment(); const client = new FakeRunpod();
+  try {
+    const prepared = await prepareRunpodExperiment(env, "site-owner", { repository: RUNPOD_REPOSITORY,
+      commit: SOURCE, workload: RUNPOD_WORKLOAD, parameters: {}, runtime_seconds: 30,
+      max_cost_usd: "1.00", idempotency_key: "runpod-replay-cancelled-tombstone" }, { client, now: 100 });
+    await cancelLocalRun(env, "site-owner", prepared.run_id, { synchronizeRunpod: synchronizeRunpodExperiment });
+    raw.prepare(`INSERT INTO provider_budget_reservations
+      (run_id, provider, period_key, reserved_microusd, created_at) VALUES (?, 'runpod_gpu', '2026-12', 100000, 101)`)
+      .run(prepared.run_id);
+
+    const repeated = await cancelLocalRun(env, "site-owner", prepared.run_id,
+      { synchronizeRunpod: synchronizeRunpodExperiment });
+
+    assert.equal(repeated.status, "ok");
+    assert.equal(raw.prepare("SELECT COUNT(*) AS count FROM provider_budget_reservations WHERE run_id=?")
       .get(prepared.run_id).count, 0);
   } finally { raw.close(); }
 });
@@ -329,6 +353,16 @@ test("Runpod submit is idempotent and cancellation confirms cleanup before relea
     assert.equal(cancelled.state, "cancelled"); assert.equal(cancelled.cleanup_state, "confirmed");
     assert.equal(client.terminated, 1);
     assert.equal(raw.prepare("SELECT state FROM provider_account_leases").get().state, "released");
+    raw.prepare(`INSERT INTO provider_budget_reservations
+      (run_id, provider, period_key, reserved_microusd, created_at) VALUES (?, 'runpod_gpu', '2026-12', 100000, 103)`)
+      .run(prepared.run_id);
+    const repeatedCancel = await cancelLocalRun(env, "site-owner", prepared.run_id,
+      { synchronizeRunpod: synchronizeRunpodExperiment });
+    assert.equal(repeatedCancel.machine_state.provider_resource_created, true);
+    assert.equal(repeatedCancel.machine_state.cancellation_requested, true);
+    assert.equal(repeatedCancel.machine_state.cleanup_state, "confirmed");
+    assert.equal(raw.prepare("SELECT COUNT(*) AS count FROM provider_budget_reservations WHERE run_id=?")
+      .get(prepared.run_id).count, 0);
   } finally { raw.close(); }
 });
 

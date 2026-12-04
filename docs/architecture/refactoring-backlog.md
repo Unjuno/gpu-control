@@ -6,6 +6,22 @@
 owner-selected experiment on a compatible external compute provider, then
 return verified results, while reducing architectural ambiguity.
 
+- **A468 — Integrate all-repository GitHub OAuth with durable provider observations (in progress):** combine the existing-installation `update` callback fix with PR #72's compare-and-swap provider-observation store, preserving `claimed` to `queued` normalization and enforcing the generated adapter-state contract. Full local Sites, Gateway, and root suites pass at the integration worktree; exact-head CI and independent review remain pending. No deploy or provider execution was performed. See the 2026-12-04 progress entry.
+
+- **A452 — Prove linked-user access to every GitHub App installation (complete, security):** OAuth completion verifies exact installation access for `all` with a one-item user-access probe and preserves the one-repository read-token boundary. Focused and full Sites tests pass; exact-head CI passed and the targeted independent security review found no issues. See the 2026-12-03 progress entry.
+- **A455 — Activate the GPU Control GitHub App for all owner repositories (blocked on release):** GitHub is already signed in, the App installation is All repositories with Contents/Metadata read only, and the production Site reports App/OAuth configuration present. The deployed flow still creates a selected-repository link and fails to complete the existing installation callback. PR #84 is open and ready for review (not Draft); it accepts `install` and `update` callbacks in source, but remains unreleased in the stack. From an ordinary ChatGPT conversation, a fresh connection URL redirected to the already-installed GitHub App settings; the deployed MCP still reports `connected=false` and `GITHUB_CONNECTION_REQUIRED`. Release the stack, then complete owner OAuth and verify source listing through ordinary chat. No GPU experiment is part of this task. See A457 and A458.
+- **A458 — Keep one canonical all-repository GitHub connection path (complete, source/docs):** add the existing-installation `update` callback to the PR #84 stack, verify it at exact head, and close the duplicate main-based PR #85 without deleting its branch. Full Sites CI, migration checks, Worker graph, and independent read-only security review pass at an earlier code head; latest PR head `fa305eaa` passes all three workflows/nine jobs. PR #84 remains source-only pending stack release. See the 2026-12-04 progress entry.
+- **A459 — Resolve renamed GitHub installation owners from live identity (complete, source):** stop treating persisted account login as authoritative; preserve saved authorization scope, isolate removed unrelated installations, and keep exact repository ID token binding. Full Sites and migration suites pass; all exact-head checks pass; Code Review found no major issues and the three prior threads are resolved. Fresh security review remains pending. Ordinary ChatGPT acceptance remains blocked on release and owner OAuth. See the 2026-12-04 progress entry.
+- **A454 — Refresh the live GitHub App connection blocker (complete, evidence/docs):** read the owner-scoped production `github_connection_status` without listing repositories or calling provider capabilities; record whether the App configuration has changed since the prior check. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+- **A453 — Refresh the architecture map after atomic RunPod reservation release (complete, evidence/docs):** remeasure Python core, Gateway, and Sites Worker graphs after the RunPod cancellation changes, preserve the added dependency edge's reason, and record the exact measured commit. See `docs/architecture/repository-map.md` and the 2026-12-03 progress entry.
+
+- **A451 — Keep the source/release snapshot tied to the current exact PR head (complete, evidence/docs):** record PR #84 head `ce79e8eb` and its nine passing checks, without implying the candidate or GitHub App is live. Preserve the last independently observed production configuration timestamp. See `docs/STATUS.md` and the 2026-12-03 progress entry.
+
+- **A457 — Reconcile the live All-repositories installation with ChatGPT MCP (complete, evidence/docs):** record the signed-in installation scope, deployed `configured=true`/`connected=false` state, selected-only start response, blocked repository listing, and ordinary ChatGPT read-only call. Keep PR #84 source support separate from deployed capability. See `docs/STATUS.md` and the 2026-12-04 progress entry.
+- **A463 — Reconcile current ChatGPT evidence and architecture measurements (complete, evidence/docs):** replace stale `GITHUB_APP_NOT_CONFIGURED` and old PR-head claims with the current ordinary-chat result (`configured=true`, `connected=false`, `GITHUB_CONNECTION_REQUIRED`) and the latest observed PR #84 review state; bind the architecture map's graph and hotspot counts to the exact measured source. Keep the source-only/release boundary explicit. See `docs/STATUS.md`, `repository-map.md`, and the 2026-12-04 progress entry.
+- **A464 — Keep mutable pull-request state out of Project Status (complete, architecture guard):** extend the status contract test so only the stable product-code SHA can appear as a 40-character revision in the current source section; PR heads, checks, and review state remain delegated to GitHub. See `tests/test_project_status_contract.py` and the 2026-12-04 progress entry.
+- **A465 — Keep Sites Worker settings inventory aligned with the ownership guard (complete, architecture guard):** compare the documented Sites Worker setting names with the executable static and computed-key owner maps during the existing Worker architecture check. Missing, stale, or undocumented names now fail with one actionable set mismatch. See the 2026-12-04 progress entry.
+
 This backlog is a task pool, not authorization to enable paid compute, change
 provider accounts, deploy production, or remove externally used interfaces.
 Current mode is `parked` in `policies/repository-state.yaml`.
@@ -63,9 +79,142 @@ acceptance.
 
 ## Active architecture cleanup
 
-- **A388 — Run Gateway backup commands in the installed runtime (complete, source/docs):** make every legacy backup and restore-verification example invoke `/opt/gpu-control/venv/bin/python`, matching the pinned Gateway installation, and add a CLI smoke/doc-contract test so system-Python import drift is caught. The current status is source-only; exact-head CI/review and release remain separate.
+- **A467 — Make the authenticated MCP principal explicit:** when an
+  Authorization bearer is present, validate it as the MCP OAuth identity and
+  never fall back to Sites identity headers. Preserve the Sites path only when
+  no bearer is supplied; keep conflicting-owner and invalid-bearer regressions
+  in the combined all-repository GitHub candidate.
 
-- **A387 — Isolate definitively unavailable GitHub installations (complete, source):** during owner repository discovery, skip a connected installation only when GitHub definitively reports it missing (404/410) while minting its read-only listing token. Continue to intersect remaining repositories with the linked user's current access and exact-repository token scope; fail closed on transient, authorization, and other API errors. Keep the stale connection record intact for owner-managed recovery. See ADR 0220 and the 2026-12-04 progress entry.
+- **A466 — Run Gateway backup commands in the installed runtime (complete, source/docs):** align the archived backup and restore CLI examples with `/opt/gpu-control/venv/bin/python`, the pinned Gateway installation, and guard the CLI invocation/runbook contract with a regression test. This batch is now included in the PR #81 base update; exact-head CI/review remain separate.
+
+- **A462 — Isolate disconnected installations during all-repository discovery (complete, source):** skip only an installation whose listing-token request returns definitive HTTP 404/410, continue discovering repositories from remaining owner-bound installations, and fail closed on transient/API failures. Keep exact-repository access intersection and token scope unchanged. See ADR 0220 and the 2026-12-04 progress entry.
+- **A449 — Refresh all-repository GitHub activation evidence against the live MCP (complete, evidence/docs):** re-read owner-scoped GitHub status, repository list, and experiment capabilities after the latest source push; separate all-repository candidate support from the still-unconfigured deployed GitHub App and stale selected-only tool contract. Record readiness projection inconsistencies without enabling providers or changing credentials. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+- **A448 — Reconcile leaked budget reservations on repeated RunPod cancellation (complete, source):** when an owner repeats cancellation for a confirmed terminal RunPod run, repair any reservation leaked by an interrupted/older cancellation path. Fast-path only known pre-allocation cancellations; provider-backed terminal runs continue through the existing synchronization projection so job/allocation and cancellation evidence stays intact. See the 2026-12-03 progress entry.
+- **A447 — Release RunPod budget reservations atomically with cancellation (complete, source):** use the same D1 batch that records a confirmed pre-submit cancellation to delete only the matching owner/run's RunPod reservation, covering both prepared tombstones and queued runs; retain the existing guarded cleanup helper for lifecycle recovery. Add interruption-focused regression assertions. See the 2026-12-03 progress entry.
+- **A446 — Preserve the source-to-release dependency and review state (complete, evidence/docs):** re-read the current PR #74–#84 stack, verify which exact heads have green checks, and record the required review on the main-based PR #74 separately from code/test status. Keep PR #84 explicitly source-only until its base stack is integrated; record the independent A444 code review and the failed dedicated scan without claiming a scan pass. See the 2026-12-03 progress entry.
+
+- **A445 — Keep the architecture map tied to the permission-policy owner (complete, evidence/docs):** remeasure the Python core, Gateway and Worker graphs at A444's exact source commit, update the Worker edge count and GitHub configuration-module size, and preserve the source-versus-release boundary. See the 2026-12-03 progress entry.
+
+- **A444 — Give GitHub App repository permissions one configuration owner (complete, source):** centralize the exact read-only permission map and user-facing summary; reuse it for installation verification, source-token minting, connection responses, and MCP descriptions; guard against inline policy copies and setup-guide drift. See ADR 0245 and the 2026-12-03 progress entry.
+
+- **A443 — Keep GitHub installation scope distinct from execution readiness (complete, evidence/docs):** refresh the live owner-scoped GitHub and capability state, verify all-repository exact-source behavior with focused integration tests, and preserve the source-only versus deployed distinction. State that the App remains unconfigured, owner-selected GPU training remains disabled, and installation grants source-read access rather than executable-code authority. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
+- **A442 — Tie the measured architecture map to the current candidate (complete, evidence):** remeasure Python core, Gateway and Sites Worker runtime graphs at the exact PR #84 head after the A440 contract changes; record module/edge counts and cycle status without inferring deployment readiness. See the 2026-12-03 progress entry.
+
+- **A441 — Refresh the release snapshot without retaining stale PR check claims (complete, evidence/docs):** re-read owner-scoped GitHub readiness and capabilities, confirm the live repository list remains empty while the App is unconfigured, compare the connected tool catalog's selected-only wording with the all-repository source contract, and remove stale exact-head CI assertions from the status page in favor of GitHub's live PR. Keep all-repository access marked source-only. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
+- **A439 — Reject non-object provider observation results at both runtime boundaries (complete, source):** make `result` object-or-null at the Modal adapter and Sites Worker persistence boundaries; share scalar/array rejection vectors and a stable generated adapter error. Preserve valid object results and existing size checks. See ADR 0243 and the 2026-12-03 progress entry.
+
+- **A440 — Give provider-adapter run responses their own state vocabulary (complete, source):** distinguish adapter responses (`queued`, `uncertain`, and provider-observation states) from pre-submit/public projection states; generate the vocabulary for Worker and Modal, then reject `prepared` and `expired` at the persisted adapter-response boundary while retaining legitimate submit/recovery states. See ADR 0244 and the 2026-12-03 progress entry.
+
+- **A438 — Give Gateway artifact reads a focused contract owner (complete, test organization):** move the two MCP artifact-read authorization/chunking/expiry cases from the combined filesystem store/readiness/pruning module into `test_artifact_read_contract.py`; preserve their assertions, register the new suite exactly once in Gateway API-contract CI, and leave runtime behavior unchanged. See ADR 0242 and the 2026-12-03 progress entry.
+
+- **A437 — Refresh all-repository GitHub access readiness after owner scope clarification (complete, evidence/docs):** re-read GPU Control's live GitHub connection status, capabilities, and repository listing; distinguish source support for **All repositories** from the unconfigured production App; record the stale connected MCP description and preserve least-privilege exact-repository read tokens. Do not configure credentials, change the GitHub App, or start compute. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
+- **A436 — Give Gateway configuration validation a focused test owner (complete, test organization):** move the seven hosted, environment, and provider-credential Settings tests out of the experiment lifecycle service tests into `test_service_configuration.py`, preserve their assertions, and include the module exactly once in the Gateway API-contract manifest. Remove imports made unused by the move; runtime behavior and public contracts remain unchanged. See the 2026-12-03 progress entry.
+
+- **A435 — Give the shared filesystem-measurement contract a domain test owner (complete, test organization):** move the cross-consumer assertion for Gateway artifact capacity out of Settings ownership tests, keep the assertions unchanged, register the new focused module exactly once in the Gateway API-contract manifest, and remove the unused deploy-root test constant. Runtime behavior and public contracts remain unchanged. See the 2026-12-03 progress entry.
+
+- **A434 — Reconcile the Sites identity skill with the public header contract (complete, evidence/docs):** record that the installed Sites skill describes a stable per-Site authenticated user ID while the public docs omit it, and keep A324 open because neither source specifies spoof resistance for client-supplied IDs. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
+- **A433 — Refresh live GitHub source readiness after connector-scope check (complete, evidence/docs):** re-read the owner's GPU Control GitHub connection status and repository listing after confirming the separate ChatGPT GitHub connector installation. Record that GPU Control remains unconfigured and repository listing empty; do not infer its state from the connector installation. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
+- **A432 — Distinguish ChatGPT GitHub connector scope from GPU Control App readiness (complete, evidence/docs):** record the live GitHub MCP connector installation scope and explicitly state that it is separate from GPU Control's own GitHub App and does not configure the Site. Keep the existing `GITHUB_APP_NOT_CONFIGURED` evidence authoritative for the product path. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
+- **A431 — Refresh the existing Modal run projection without provider calls (complete, evidence):** perform an owner-scoped `training_list` read only; record whether the four persisted runs remain dispatching with cleanup unknown; do not call status, reconcile, cancel, or allocate. Keep A326 open because list evidence cannot establish Modal-side cleanup. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
+- **A430 — Refresh the exact architecture graph after setup-guidance ownership (complete, evidence):** remeasure Python core, Gateway, and Sites Worker graphs at A429's exact commit, refresh changed GitHub module line counts, and document the removed capability-to-connection dependency. Preserve the stable source/release boundary. See the 2026-12-03 progress entry.
+
+- **A429 — Keep GitHub setup guidance in configuration ownership (complete, source):** move the canonical setup-guide URL from GitHub connection orchestration into shared App configuration; migrate all callers; structurally forbid capability-to-connection dependency; preserve the public MCP response. See ADR 0241 and the 2026-12-03 progress entry.
+
+- **A428 — Reconcile all-repository source access with live Site configuration (complete, evidence/docs):** refresh the owner-scoped connection and repository-list tools, inspect the redacted production Site environment-key inventory without reading values, and state clearly whether all public/private GitHub repositories are available now or only supported by the PR source. Preserve the distinction between an all-repository read grant and exact-repository, read-only source tokens. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
+- **A427 — Refresh the architecture map after the GitHub connection-store refactor (complete, evidence):** remeasure Python core, Gateway, and Sites Worker import graphs at the exact PR #84 product source; update GitHub connection/store hotspots and name their new persistence boundary. Preserve the stable product-code reference separately from candidate measurements. See the 2026-12-03 progress entry.
+
+- **A426 — Give GitHub connection persistence one store operation (complete, source):** move OAuth completion and disconnect writes plus their conflict classification from the external GitHub connection orchestrator into the installation store. Keep remote verification and token sealing in the orchestrator; assert a rejected concurrent installation leaves no partial identity or consumed setup state, and guard that table SQL stays in the store. See ADR 0240 and the 2026-12-03 progress entry.
+
+- **A425 — Keep the architecture map to one current structural snapshot (complete, documentation):** replace the duplicated stale PR/source graph chronology with the exact measured PR #84 candidate, retain historical deltas only in the append-only progress log, and refresh the affected GitHub App module sizes after A423. Re-run the Python and Sites Worker graph guards and preserve the source-versus-live boundary. See the 2026-12-03 progress entry.
+
+- **A424 — Refresh owner-scoped GitHub and training readiness evidence (complete, evidence):** read the deployed connection status, repository list, and training list without provider status synchronization. Record the live `GITHUB_APP_NOT_CONFIGURED` blocker, empty repository list, three registrations (one `can_prepare=true`), and four existing Modal runs still projected as `dispatching / cleanup_state=unknown`. Keep A326 open; do not infer provider cleanup or trigger a potentially billed status call. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
+- **A423 — Enforce GitHub installation capacity when OAuth completes (complete, source):** the setup-time count was only a preflight; overlapping callbacks could exceed the 20-installation bound and make all owner installation reads fail closed. Put the capacity predicate in the atomic one-use completion claim, allow idempotent reconnects for an already-owned installation, and return the existing limit error when a new installation cannot fit. A regression reproduces 19 existing installs plus two pending callbacks. See ADR 0239 and the 2026-12-03 progress entry.
+
+- **A422 — Refresh the exact PR #84 architecture map after Gateway test reorganization (complete, evidence):** remeasure the reusable Python, Gateway, and Sites Worker runtime graphs at the current product source; refresh named Gateway ownership-test sizes; record that test-only changes do not alter runtime graphs; and retain source/deployment separation. See the 2026-12-03 progress entry.
+
+- **A421 — Separate deployment environment contracts from Settings ownership tests (complete, test organization):** move the exact deployment-template inventory, secret-placeholder parser, and deployment-only environment assertions into a cohesive test module; register it in Gateway API contract CI; preserve every assertion and leave runtime behavior unchanged. See ADR 0238 and the 2026-12-03 progress entry.
+
+- **A420 — Separate process-environment ownership tests from Settings contracts (complete, test organization):** move scanner, alias, wrapper and environment-owner tests into a dedicated module; keep scanner code in its shared support owner; preserve assertions and add the new module to Gateway API contract CI. See ADR 0237 and the 2026-12-03 progress entry.
+
+- **A419 — Split Gateway workload-registry ownership tests by domain (complete, test organization):** move registry model/loader ownership, environment access, source precedence, local CPU policy path, and OAuth-scope ownership contracts out of the broad configuration test module; put the environment AST scanner in one shared test-support owner; retain all assertions and assign the new suite to Gateway API contract CI. See ADR 0236 and the 2026-12-03 progress entry.
+
+- **A418 — Reconfirm the Modal list projection without provider calls (complete, evidence):** refresh owner-scoped `training_list` only and preserve the result that the four existing MAP runs remain `dispatching` with cleanup unknown. Do not claim provider-side state or invoke potentially billed Modal status synchronization. A326 remains open. See the 2026-12-03 progress entry.
+
+- **A417 — Keep all-repository candidate and live GitHub readiness distinct (complete, evidence/docs):** rerun the owner-scoped connection read and exact-head CI after the status-contract correction; record that all current checks pass while the production App remains unconfigured and PR #84 has no review decision. Do not imply that private-source access is active. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
+- **A416 — Refresh All repositories live readiness and exact-head evidence (complete, evidence):** verify the owner-scoped GitHub App connection and PR #84 checks at the exact current head. Keep source support distinct from the live Site; record the unavailable production prerequisite and any review-tool limitation without claiming the scan passed. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
+- **A414 — Separate Gateway HTTP-route ownership checks from configuration ownership tests (complete, test organization):** move the six route-composition assertions and their route-discovery helper into `gateway/tests/test_http_route_ownership.py`, keep Gateway environment/configuration checks in `test_configuration_ownership.py`, and run both suites in Gateway CI. Preserve assertions and runtime behavior. See ADR 0234 and the 2026-12-03 progress entry.
+
+- **A415 — Make Gateway CI test ownership explicit (complete, test organization):** define one manifest per routine Gateway CI suite and a documented opt-in manifest; assign every Gateway test module exactly once; enforce the assignment and workflow references in a structural contract. Preserve isolation boundaries and keep infrastructure-destructive tests opt-in. Exact-head PR #84 CI passed for Gateway API, PostgreSQL, and provider-runtime suites. See ADR 0235 and the 2026-12-03 progress entry.
+
+- **A413 — Identify the missing production GitHub App configuration (complete, evidence/docs):** compare the owner-scoped MCP blocker against a value-redacted Sites production variable inventory and the source-owned required setting contract. Record missing setting names only, update setup guidance, and preserve the no-secret-output boundary. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
+- **A412 — Align owner-selected source language with All repositories access (complete, documentation):** describe source choice as a per-experiment user decision over repositories covered by connected GitHub App installations and current linked-user access. State that an All repositories installation removes per-repository installation selection while commit pinning and execution-profile validation remain per experiment. Refresh the live connection blocker separately from the candidate contract. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
+- **A411 — Split GitHub repository-access tests by contract (complete, test organization):** move source authorization, all-repository access, scoped-token, refresh, and multi-installation cases into a dedicated integration test; share only the fixtures they need. Preserve every assertion and ensure test support is excluded from the Worker runtime bundle. See ADR 0233 and the 2026-12-03 progress entry.
+
+- **A410 — Centralize GitHub installation capacity reads (complete, source):** move the setup-time installation count query into the installation store, prevent connection orchestration from querying that table for capacity, and test that an owner at the bound creates no setup intent. Keep the existing bound, error, and all-or-selected access contract. See ADR 0232 and the 2026-12-03 progress entry.
+
+- **A409 — Refresh exact PR and live GitHub readiness evidence (complete, evidence):** check all PR #84 Actions at its exact head and use the authenticated production MCP's read-only `github_connection_status` to establish current App readiness. Keep all-repository candidate support distinct from an installed/authorized production App. See the 2026-12-03 progress entry and `docs/STATUS.md`.
+
+- **A408 — Separate GitHub App configuration and installation reads (complete, source):** move composed App/OAuth/vault readiness and owner-scoped installation queries into narrow owners; migrate callers directly; enforce the dependency direction. Preserve all-or-selected access, exact-repository read-token scope, and live authorization behavior. See ADR 0231 and the 2026-12-03 progress entry.
+
+- **A407 — Separate GitHub App connection lifecycle from repository source access (complete, source):** move linked-user token refresh/identity checks, live repository authorization, bounded listing, and exact-repository token minting to `github_app_repository_access.js`; migrate MCP/tool callers and integration imports; enforce one-way module ownership. Preserve the existing all-or-selected access contract and exact read-token scope. See ADR 0230 and the 2026-12-03 progress entry.
+
+- **A406 — Refresh the exact-head architecture map after A405 (complete, evidence):** remeasure the Python, Gateway, and Sites Worker graphs and current cohesion hotspots at PR #84 head `a8f0c716`; correct stale “current head” and test-suite labels, and record A405's four added Worker import edges. See the 2026-12-03 progress entry.
+
+- **A405 — Separate GPU workload admission from monetary budget policy (complete, source):** give the environment kill switch plus D1 workspace gate one owner in `modal_gpu_policy.js`; remove admission reads from the provider-budget read model and its assessment; make capabilities and prepare/status/submit combine budget and admission independently; keep legacy output aliases for compatibility; and keep the D1 gate in the atomic reservation SQL. MCP guidance now treats `providers[].enabled` and `ready_to_prepare` as readiness signals. See ADR 0229 and the 2026-12-03 progress entry.
+
+- **A404 — Reconfirm the live Modal run-list discrepancy without provider calls (complete, evidence):** read owner-scoped `training_list` only; record that the four persisted Modal runs still project as `dispatching` with cleanup unknown, while keeping prior same-run observations distinct. No status polling, provider call, cleanup, or replacement submission. A326 remains open. See the 2026-12-03 progress entry.
+
+- **A403 — Refresh exact-head architecture graph and hotspot evidence (complete, evidence):** remeasure Python core, Gateway, and Sites Worker graphs plus named module/test line counts at PR #84 head `0d86c067`; retain analyzer scope and distinguish the Draft candidate from live deployment. See the 2026-12-03 progress entry.
+
+- **A402 — Name GitHub App installation coverage accurately in capabilities (complete, source):** replace the stale selected-repository-only capability value with a mode-neutral installation-coverage value, retain actual all-or-selected scope in connection status, and guard the public projection. See ADR 0228 and the 2026-12-03 progress entry.
+
+- **A401 — Route remaining artifact-filesystem simulations through the shared fixture owner (complete, source):** migrate capacity monitor, local admission, and readiness tests to `stat_with_distinct_artifact_device`, and extend the architecture guard to reject copied device simulations. See ADR 0227 and the 2026-12-03 progress entry.
+
+- **A400 — Give the dedicated artifact-filesystem test fixture one owner (complete, source):** migrate in-process and isolated worker tests to one narrow test-support module, remove copies from the prior fixture owner and test modules, guard against reintroducing duplicates, and add the direct artifact-storage suite to Gateway CI. See ADR 0226 and the 2026-12-03 progress entry.
+
+- **A399 — Reconfirm live GitHub App readiness after all-repository source changes (complete, evidence):** call only the owner-scoped read-only connection-status tool and preserve the current live blocker separately from PR candidate support. See the 2026-12-03 progress entry.
+
+- **A398 — Refresh the architecture map after direct GPU policy binding (complete, evidence):** measure the exact PR #84 source head after A397, record graph and dispatch hotspot counts, and identify the direct policy-owner injection boundary. See the 2026-12-03 progress entry.
+
+- **A397 — Bind Modal GPU evidence at the Worker composition root (complete, source):** remove the unused forwarding exports through experiment and MCP dispatch, import the policy-owned reader directly from `index.js`, and use its owner name in the injected service contract. Keep the module boundary in the architecture guard. See ADR 0225 and the 2026-12-03 progress entry.
+
+- **A396 — Record independent Security Review for PR #84 (complete, evidence):** review the exact code candidate `d17be5e1` against PR #84's base, focusing on all-repository installation scope, linked-user access, token restrictions, and the latest module-boundary refactors. No actionable issue was found. This is not a GitHub approval, merge, deployment, or live authorization. See the 2026-12-03 progress entry.
+
+- **A395 — Refresh the architecture map after forwarding-export removal (complete, evidence):** measure the exact PR #84 head after A394, update contract ownership notes and the Worker graph/hotspot source stamp. See the 2026-12-03 progress entry.
+
+- **A394 — Remove internal Worker forwarding exports (complete, source):** move input normalization and MCP result contract consumers to their actual owner modules, remove three unused forwarding exports, and guard the import ownership. Preserve the MCP and experiment input contracts. See ADR 0224 and the 2026-12-03 progress entry.
+
+- **A393 — Refresh the architecture map after GitHub boundary cleanup (complete, evidence):** measure the exact PR #84 head after A392, update the Worker graph and the changed module size, and retain prior measurements as dated evidence. See the 2026-12-03 progress entry.
+
+- **A392 — Remove lower-level GitHub capability re-exports (complete, source):**
+  have OAuth routes, external MCP OAuth, and focused tests import JWT,
+  Installation API, user identity, and token-vault capabilities from their
+  owning modules; remove the shallow re-exports from connection orchestration
+  and guard the boundary. Preserve all-repository and selected-repository
+  source semantics. See ADR 0223 and the 2026-12-03 progress entry.
+
+- **A391 — Refresh the architecture map at the exact PR #84 source (complete, evidence):** remeasure the reachable Worker graph and named Site/Python/Gateway/Modal hotspots at the exact candidate head, record A390's graph delta, and confirm unaffected runtime roots match the PR base. See the 2026-12-03 progress entry.
+
+- **A390 — Give GitHub repository identity syntax one owner (complete, source):** centralize GitHub owner, repository, full-name and exact metadata-path validation; migrate source registration, access checks, OAuth path fencing, App token minting and API response validation; preserve operation error semantics and reject grammar drift in architecture checks. See ADR 0222 and the 2026-12-03 progress entry.
+
+- **A389 — Recheck the persisted Modal training projection without provider calls (complete, evidence):** repeat the owner-scoped `training_list` read after the earlier same-run status reads. Record whether the four existing runs still disagree with terminal provider observations, without polling/reconciling or changing provider resources. Keep A326 open because a list read cannot prove current provider cleanup. See the 2026-12-03 progress entry.
+
+- **A388 — Keep live MCP catalog and candidate tool contracts distinct (complete, evidence):** compare the connected production MCP catalog and read-only capability/connection responses against the exact PR #84 candidate. Record that production still exposes legacy Colab connection tools and returns the older GitHub setup response, while the candidate removes Colab from new execution and returns explicit all-repository setup guidance. Do not present candidate behavior as live; keep the production GitHub App and owner-selected execution blockers explicit. See the 2026-12-03 progress entry.
+
+- **A387 — Make All repositories usable without full-list enumeration (complete, source):** separate bounded repository discovery from authorization of a user-named repository. Verify the linked user's exact repo access and the connected installation's exact scope, preserve selected-installation repository IDs, and mint only a one-repository read token. All-mode OAuth completion must not fail because the account exceeds the listing cap. See ADR 0221 and the 2026-12-03 progress entry. Runtime release remains pending.
 
 - **A386 — Refresh live owner-source and provider capability evidence (complete, evidence):** read the deployed owner-scoped capability and GitHub connection status without preparing or submitting an experiment. Record current owner authorization separately from GitHub App readiness, and distinguish Modal GPU admission from the four fixed workload routes. See the 2026-12-03 progress entry.
 
@@ -215,11 +364,11 @@ acceptance.
 
 - **A323 — Classify source and hosted capability evidence separately (complete):** use the required state vocabulary for each provider and release component, retain observation dates, and show where current runtime state remains unknown. Historical live acceptance must not be presented as current availability. See the 2026-12-01 progress entry.
 
-- **A324 — Establish Sites identity-header provenance (open, security follow-up):** obtain authoritative evidence that the deployed Sites boundary strips or overwrites client-supplied `oai-authenticated-user-id` before forwarding the trusted principal, or reproduce the boundary with a separately authenticated non-owner OAuth client and a forged owner header. The public OpenAI docs checked in A334 do not establish this property. Do not mark owner isolation proven from anonymous rejection alone. Keep the review read-only and do not expose bearer tokens. See the 2026-12-01 progress entry.
+- **A324 — Establish Sites identity-header provenance (open, security follow-up):** obtain authoritative evidence that the deployed Sites boundary strips or overwrites client-supplied `oai-authenticated-user-id` before forwarding the trusted principal, or reproduce the boundary with a separately authenticated non-owner OAuth client and a forged owner header. The installed Sites skill describes a stable per-Site ID, but the public OpenAI docs omit it and neither source specifies spoof resistance. Do not mark owner isolation proven from anonymous rejection alone. Keep the review read-only and do not expose bearer tokens. See the 2026-12-01 and 2026-12-03 progress entries.
 
 - **A325 — Keep README current-state claims subordinate to the release snapshot (complete):** replace stale PR #68/#72 and pre-retirement deployment claims with the current PR #81 source/deployment boundary, and label dated provider runs and limits as historical acceptance evidence. Point the setup guide at the current stacked candidate. Preserve historical run records. See the 2026-12-01 progress entry.
 
-- **A326 — Reconcile the four existing Modal training projections (open, external cleanup evidence required):** source candidate projects persisted status consistently in `training_list` and same-run status. On 2026-12-02, production same-run status polling returned two succeeded and two failed runs, all with `cleanup_state=unknown`; a list fetched after polling still showed all four as `dispatching`. The candidate is not deployed, so its source tests do not close this live discrepancy. Do not cancel, delete, or recreate provider resources until their current Modal identities and owner authorization for the exact operation are established. Do not report cleanup complete from result state alone. See the 2026-12-02 progress entry.
+- **A326 — Reconcile the four existing Modal training projections (open, external cleanup evidence required):** source candidate projects persisted status consistently in `training_list` and same-run status. On 2026-12-02, same-run status polling returned two succeeded and two failed runs, all with `cleanup_state=unknown`; the list still showed all four as `dispatching`. Read-only `training_list` refreshes at 2026-12-03 00:21 UTC and 02:23 UTC again showed four persisted records as `dispatching` with cleanup unknown. The candidate is not deployed, so its source tests do not close this live discrepancy. Do not cancel, delete, or recreate provider resources until their current Modal identities and owner authorization for the exact operation are established. Do not report cleanup complete from result state alone. See the 2026-12-02 and 2026-12-03 progress entries.
 
 - **A327 — Keep mutable PR evidence out of Project Status (complete):** remove copied PR heads, check counts/results, and review state from the current snapshot; link to GitHub for mutable state and retain only the stable product-code revision and release boundary. Add a regression test so future docs-only commits cannot make the status page stale by construction. See ADR 0183 and the 2026-12-01 progress entry.
 
@@ -1039,7 +1188,11 @@ acceptance.
   narrower provider observation states; Worker/Modal bindings are generated,
   and observation persistence rejects unknown states or mismatched run IDs.
   Cleanup, artifact, capability, typed-error and provider-plan contracts remain
-  open.
+  open. A439 additionally enforces the shared observation result container
+  shape (object or null) before either runtime persists or projects it. A440
+  separates adapter run responses from provider observations: `queued` and
+  `uncertain` are legitimate adapter lifecycle responses, while `prepared` and
+  `expired` belong to separate public/plan projections.
 - **A155 — Share provider-prepare conformance cases:** implemented a single
   JSON test-vector set for Worker and Modal Python's duplicate Kaggle/Hugging
   Face prepare validators. Both runtime checks remain independent; the vectors
@@ -1939,17 +2092,21 @@ acceptance.
   compatible-client lifecycle through result retrieval and cleanup. Current PR
   heads, CI, deployment and live account state remain only in Project status.
   Source/tests do not close product acceptance.
-- **Work:** from a request such as “try training this repository,” discover
-  repositories selected in the owner's GitHub App, pin the current default
-  commit, inspect the contract, and select only a currently compatible and
-  admitted external GPU route. The agent generates and carries internal
-  registration/run IDs; it never asks the user to find or provide them. It
-  previews bounded defaults, presents the exact destructive MCP confirmation
-  once, submits idempotently, polls the same run, retrieves bounded
-  metrics/artifacts, and verifies cleanup. Ask only for a missing product
-  choice such as repository when the request is ambiguous. Keep missing
-  capability explicit; never silently fall back to a different or paid
-  provider.
+- **Work:** from a request such as “try training this repository,” resolve the
+  named repository from the coverage of the owner's connected GitHub App
+  installations and current linked-user access. An **All repositories**
+  installation makes every current and future repository in that account or
+  organization eligible for this source check without selecting each
+  repository during installation; GitHub's **Only select repositories** option
+  remains narrower. Then pin the current default commit, inspect the contract,
+  and select only a currently compatible and admitted external GPU route. The
+  agent generates and carries internal registration/run IDs; it never asks
+  the user to find or provide them. It previews bounded defaults, presents
+  the exact destructive MCP confirmation once, submits idempotently, polls
+  the same run, retrieves bounded metrics/artifacts, and verifies cleanup.
+  Ask only for a missing product choice such as repository when the request is
+  ambiguous. Keep missing capability explicit; never silently fall back to a
+  different or paid provider.
 - **Product requirement:** the user can make an ordinary-language request in
   ChatGPT/Work or another authenticated compatible MCP client, such as “try
   this experiment.” The agent discovers the owner-selected repository and
@@ -2339,8 +2496,10 @@ this retired integration plan must not be resumed.
   cleanup integration module and kept the new module in Gateway CI. Other
   Gateway store/worker test decomposition remains open; A229 split Gateway
   capability selection from artifact-storage readiness and A230 isolated
-  owner-scoped read contracts without changing assertions. Preserve runtime
-  contracts and split only along a useful test owner.
+  owner-scoped read contracts without changing assertions. A438 separated
+  Gateway artifact-read authorization/chunking/expiry from filesystem storage,
+  readiness and pruning. Preserve runtime contracts and split only along a
+  useful test owner.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
@@ -2520,3 +2679,10 @@ deployment and live acceptance as separate fields; remaining backlog IDs.
 
 Detailed completed-batch evidence belongs in
 [`refactoring-progress.md`](refactoring-progress.md), not in this task pool.
+### A450 — Bind RunPod reservation release to the owning plan provider
+
+- **Status:** completed in PR #84 candidate.
+- **Finding:** reservation rows are provider-labelled, but malformed or legacy state could pair a RunPod reservation with a non-RunPod plan. Release must validate both the reservation provider and the owner-bound plan provider.
+- **Change:** the atomic pre-submit cancellation release statement now joins the run's plan and requires `plans.provider='runpod_gpu'`; a regression case preserves a mismatched reservation.
+- **Evidence:** `npm test` in `sites/gpu-control-sites` passed (19 script/architecture tests and 322 Worker tests).
+- **Scope:** no provider calls, experiment submissions, or billing state changes.

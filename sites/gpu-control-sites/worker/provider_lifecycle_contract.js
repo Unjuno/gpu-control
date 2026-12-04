@@ -3,6 +3,7 @@ export const PUBLIC_RUN_STATES = Object.freeze(["prepared","queued","running","s
 export const PUBLIC_TERMINAL_STATES = Object.freeze(["succeeded","failed","cancelled","expired"]);
 export const PUBLIC_NONTERMINAL_STATES = Object.freeze(["prepared","queued","running","uncertain"]);
 export const PROVIDER_OBSERVATION_STATES = Object.freeze(["running","succeeded","failed","cancelled"]);
+export const PROVIDER_ADAPTER_RUN_STATES = Object.freeze(["queued","uncertain","running","succeeded","failed","cancelled"]);
 export const PROVIDER_TERMINAL_STATES = Object.freeze(["succeeded","failed","cancelled"]);
 export const PROVIDER_NONTERMINAL_STATES = Object.freeze(["running"]);
 export const PUBLIC_CLEANUP_STATES = Object.freeze(["pending","confirmed","unknown","unconfirmed","not_required"]);

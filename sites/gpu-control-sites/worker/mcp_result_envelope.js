@@ -1,4 +1,3 @@
-export { MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES } from "./mcp_result_contract.js";
 import { MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES } from "./mcp_result_contract.js";
 const RESULT_STATUSES = new Set(MCP_RESULT_STATUSES);
 

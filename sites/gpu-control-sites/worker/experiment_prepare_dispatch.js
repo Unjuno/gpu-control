@@ -41,7 +41,7 @@ export async function prepareExperiment(env, owner, args, services) {
   }
   if (validGatewayPrepare(prepareArgs)) {
     return prepareDelegatedExperiment(env, owner, prepareArgs, {
-      modalGpuProviderEvidence: services.modalGpuProviderEvidence,
+      readModalGpuProviderEvidence: services.readModalGpuProviderEvidence,
     });
   }
   return prepareModalCpuPlan(env, owner, prepareArgs);

@@ -205,7 +205,7 @@ def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity(
     from provider_adapter_core import AdapterError
     from provider_runtime.provider_lifecycle_contract import (
         PUBLIC_CLEANUP_STATES, PUBLIC_NONTERMINAL_STATES, PUBLIC_RUN_STATES, PUBLIC_TERMINAL_STATES,
-        PROVIDER_NONTERMINAL_STATES, PROVIDER_OBSERVATION_STATES,
+        PROVIDER_ADAPTER_RUN_STATES, PROVIDER_NONTERMINAL_STATES, PROVIDER_OBSERVATION_STATES,
         PROVIDER_TERMINAL_STATES,
     )
 
@@ -216,6 +216,7 @@ def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity(
     assert set(PUBLIC_TERMINAL_STATES).isdisjoint(PUBLIC_NONTERMINAL_STATES)
     assert set(PUBLIC_TERMINAL_STATES) | set(PUBLIC_NONTERMINAL_STATES) == set(PUBLIC_RUN_STATES)
     assert list(PROVIDER_OBSERVATION_STATES) == contract["provider_observation_states"]
+    assert list(PROVIDER_ADAPTER_RUN_STATES) == contract["provider_adapter_run_states"]
     assert list(PROVIDER_TERMINAL_STATES) == contract["provider_terminal_states"]
     assert list(PROVIDER_NONTERMINAL_STATES) == contract["provider_nonterminal_states"]
     assert set(PROVIDER_OBSERVATION_STATES).issubset(contract["public_run_states"])
@@ -262,7 +263,8 @@ def test_modal_provider_observation_matches_shared_conformance_cases():
             result["cleanup_state"] = example["cleanup_state"]
         if example["result_run_id"] is not None:
             result["run_id"] = example["result_run_id"]
-        backend.observation = SimpleNamespace(state=example["state"], result=result or None)
+        observation_result = example["result"] if "result" in example else result or None
+        backend.observation = SimpleNamespace(state=example["state"], result=observation_result)
         observed = adapter.observe("experiment_status", arguments)
         assert observed["machine_state"]["state"] == example["state"], example["name"]
 
@@ -272,8 +274,10 @@ def test_modal_provider_observation_matches_shared_conformance_cases():
             result["cleanup_state"] = example["cleanup_state"]
         if example["result_run_id"] is not None:
             result["run_id"] = example["result_run_id"]
-        backend.observation = SimpleNamespace(state=example["state"], result=result or None)
-        error = {"state": "provider_observation_state_invalid", "cleanup": "provider_cleanup_state_invalid",
+        observation_result = example["result"] if "result" in example else result or None
+        backend.observation = SimpleNamespace(state=example["state"], result=observation_result)
+        error = {"state": "provider_observation_state_invalid", "result": "provider_observation_result_invalid",
+                 "cleanup": "provider_cleanup_state_invalid",
                  "run_id": "provider_result_run_id_invalid"}[example["failure"]]
         with pytest.raises(AdapterError, match=error):
             adapter.observe("experiment_status", arguments)

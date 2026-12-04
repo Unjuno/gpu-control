@@ -7,8 +7,10 @@ from sqlalchemy import delete
 from experiment_api_test_support import (
     REPOSITORY,
     SOURCE_SHA,
+)
+from dedicated_filesystem_test_support import (
     create_artifact_probe_directory,
-    fake_dedicated_filesystem,
+    fake_dedicated_artifact_filesystem,
 )
 from gpu_gateway.workload_config import Workload
 from gpu_gateway.experiment_api import invoke
@@ -49,7 +51,7 @@ def test_capabilities_block_when_artifact_headroom_is_below_configured_floor(sys
     create_artifact_probe_directory(root)
     system.service.settings = replace(system.settings, artifact_dir=str(root),
                                       artifact_min_free_bytes=10 * 1024 * 1024)
-    fake_dedicated_filesystem(monkeypatch, root)
+    fake_dedicated_artifact_filesystem(monkeypatch, root)
     monkeypatch.setattr("gpu_gateway.artifacts.os.statvfs", lambda _: SimpleNamespace(
         f_bavail=8, f_frsize=1024 * 1024))
     result = invoke(system.service, system.owner, "experiment_capabilities", {})
@@ -72,7 +74,7 @@ def test_capabilities_fail_closed_when_artifact_capacity_query_raises(system, tm
     root = tmp_path / "artifacts"
     root.mkdir()
     create_artifact_probe_directory(root)
-    fake_dedicated_filesystem(monkeypatch, root)
+    fake_dedicated_artifact_filesystem(monkeypatch, root)
 
     def capacity_failure(_path):
         raise OSError("simulated statvfs failure")

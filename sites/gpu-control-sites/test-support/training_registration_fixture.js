@@ -10,6 +10,7 @@ export function createTrainingRegistrationFixture() {
   db.prepare("UPDATE modal_gpu_admission_policy SET admission_enabled=1 WHERE scope='workspace'").run();
   const env = {
     CPU_WORKLOAD_ADMISSION_ENABLED: "false",
+    MODAL_GPU_WORKLOAD_ADMISSION_ENABLED: "true",
     GPU_CONTROL_ALLOWED_USER_IDS: "test-owner",
     CPU_WORKLOAD_REPOSITORY: "Unjuno/gpu-control",
     CPU_WORKLOAD_SOURCE_SHA: SOURCE_SHA,

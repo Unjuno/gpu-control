@@ -1,7 +1,8 @@
 import { canonicalJson } from "./canonical_json.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { GOOGLE_COLAB_WORKLOAD } from "./retired_colab_history.js";
-import { PUBLIC_CLEANUP_STATES, PUBLIC_RUN_STATES, PUBLIC_TERMINAL_STATES, PROVIDER_CLEANUP_ORDER, PROVIDER_STATE_ORDER }
+import { PUBLIC_CLEANUP_STATES, PUBLIC_RUN_STATES, PUBLIC_TERMINAL_STATES, PROVIDER_ADAPTER_RUN_STATES,
+  PROVIDER_CLEANUP_ORDER, PROVIDER_STATE_ORDER }
   from "./provider_lifecycle_contract.js";
 
 const DELEGATED_WORKLOADS = [WORKLOADS.kaggle_training.id,
@@ -28,17 +29,13 @@ function boundedProviderHandle(value) {
   return new TextEncoder().encode(encoded).byteLength <= 16 * 1024 ? encoded : null;
 }
 
-export async function persistProviderAdapterObservation(env, owner, runId, response) {
+export async function persistProviderAdapterRunResponse(env, owner, runId, response) {
   const sourceMachine = response?.machine_state;
   if (!sourceMachine || typeof sourceMachine !== "object" || Array.isArray(sourceMachine)) return response;
-  const machine = sourceMachine.state === "claimed"
-    ? { ...sourceMachine, state: "queued" }
-    : sourceMachine;
-  const normalizedResponse = machine === sourceMachine
-    ? response
-    : { ...response, machine_state: machine };
+  const machine = sourceMachine.state === "claimed" ? { ...sourceMachine, state: "queued" } : sourceMachine;
+  const normalizedResponse = machine === sourceMachine ? response : { ...response, machine_state: machine };
   if (machine.state !== undefined &&
-      (typeof machine.state !== "string" || !PUBLIC_RUN_STATES.includes(machine.state) || machine.run_id !== runId)) {
+      (typeof machine.state !== "string" || !PROVIDER_ADAPTER_RUN_STATES.includes(machine.state) || machine.run_id !== runId)) {
     throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
   }
   if (machine.cleanup_state !== undefined &&
@@ -46,6 +43,10 @@ export async function persistProviderAdapterObservation(env, owner, runId, respo
     throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
   }
   const result = machine.result;
+  if (result !== undefined && result !== null &&
+      (typeof result !== "object" || Array.isArray(result))) {
+    throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
+  }
   if (result && typeof result === "object" && !Array.isArray(result)) {
     if ((result.run_id !== undefined && result.run_id !== runId) ||
         (result.cleanup_state !== undefined &&
