@@ -298,10 +298,16 @@ async function listOwnedGithubRepositoryAccess(env, db, owner, options = {}) {
           typeof item.repository !== "string" || !/^[a-z0-9-]+\/[a-z0-9_.-]+$/.test(item.repository))) {
       throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED");
     }
+    let installationRepositories;
+    try {
+      installationRepositories = await listGithubInstallationRepositories(env, connection.installation_id, options);
+    } catch (error) {
+      if (error?.message === "GITHUB_INSTALLATION_UNAVAILABLE") continue;
+      throw error;
+    }
     const userRepositories = await listUserAccessibleInstallationRepositories(
       connection.installation_id, userToken, options.fetchImpl || fetch);
     const currentlyAuthorizedIds = new Set(userRepositories.map((item) => item.id));
-    const installationRepositories = await listGithubInstallationRepositories(env, connection.installation_id, options);
     const originallyAuthorizedIds = new Set(authorized.map((item) => item.id));
     const installationWasAll = connection.repository_selection === "all";
     for (const repository of installationRepositories) {

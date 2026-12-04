@@ -483,6 +483,59 @@ test("one Sites owner can connect multiple account and organization installation
   } finally { db.close(); }
 });
 
+test("a definitively unavailable GitHub App installation is skipped without hiding transient failures", async () => {
+  async function connectedDatabase() {
+    const db = database();
+    await seedConnection(db, "site-owner", [{ id: "11", repository: "unjuno/removed" }],
+      2_000_000_000, "all", "98765", "Unjuno");
+    await seedConnection(db, "site-owner", [{ id: "22", repository: "researchlab/available" }],
+      2_000_000_100, "all", "22222", "ResearchLab");
+    return db;
+  }
+
+  const availableFetch = async (url, init) => {
+    const parsed = new URL(url);
+    const body = init.body ? JSON.parse(init.body) : null;
+    if (parsed.pathname === "/user") return mockResponse({ id: 7654321, login: "Unjuno" });
+    if (parsed.pathname === "/app/installations/98765/access_tokens") {
+      return mockResponse({ message: "Not Found" }, 404);
+    }
+    if (parsed.pathname === "/app/installations/22222/access_tokens") {
+      return mockResponse({ token: "ghs-list-22222", expires_at: new Date(Date.now() + 60_000).toISOString(),
+        permissions: { contents: "read", metadata: "read" } });
+    }
+    if (parsed.pathname === "/installation/repositories") {
+      assert.equal(init.headers.authorization, "Bearer ghs-list-22222");
+      return mockResponse({ total_count: 1, repositories: [{ id: 22, full_name: "ResearchLab/available",
+        private: true, default_branch: "main" }] });
+    }
+    if (parsed.pathname === "/user/installations/22222/repositories") {
+      return mockResponse({ total_count: 1, repositories: [{ id: 22, full_name: "ResearchLab/available" }] });
+    }
+    throw new Error(`unexpected GitHub request: ${parsed.pathname}${body ? " with body" : ""}`);
+  };
+
+  const db = await connectedDatabase();
+  try {
+    const repositories = await listOwnedGithubRepositories(env, db, "site-owner", { fetchImpl: availableFetch });
+    assert.deepEqual(repositories.map((item) => item.repository), ["researchlab/available"]);
+  } finally { db.close(); }
+
+  const transientDb = await connectedDatabase();
+  try {
+    const transientFetch = async (url, init) => {
+      const parsed = new URL(url);
+      if (parsed.pathname === "/user") return mockResponse({ id: 7654321, login: "Unjuno" });
+      if (parsed.pathname === "/app/installations/98765/access_tokens") {
+        return mockResponse({ message: "temporarily unavailable" }, 503);
+      }
+      throw new Error(`unexpected GitHub request: ${parsed.pathname}`);
+    };
+    await assert.rejects(listOwnedGithubRepositories(env, transientDb, "site-owner", { fetchImpl: transientFetch }),
+      { message: "GITHUB_APP_API_FAILED" });
+  } finally { transientDb.close(); }
+});
+
 test("expired GitHub user tokens refresh in storage before current repository authorization", async () => {
   const db = database();
   const linkedAt = 2_000_000_000;
