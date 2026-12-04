@@ -15,6 +15,8 @@ from experiment_api_test_support import (
 )
 from gpu_control.capabilities import CostBreakdown, CostClassification, OverageBehavior
 from gpu_gateway.backends import Observation
+from gpu_gateway import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
+from gpu_gateway._provider_runtime.contracts import Observation as ProviderRuntimeObservation
 from gpu_gateway.contracts import PlanV2, plan_fingerprint
 from gpu_gateway.experiment_api import invoke
 from gpu_gateway.migrations import provider_account_leases
@@ -108,7 +110,7 @@ def test_free_candidate_backend_success_requires_bound_receipt_and_confirmed_cle
         def capture(self, handle):
             self.captured += 1
             assert handle == self.handle
-            return Observation("succeeded", self.result)
+            return ProviderRuntimeObservation("succeeded", self.result)
 
         def candidate_receipt_claims(self, handle, observation):
             assert observation.result == self.result
@@ -144,7 +146,7 @@ def test_free_candidate_backend_success_requires_bound_receipt_and_confirmed_cle
     browser = Principal(system.owner.owner, system.owner.scopes, browser=True)
     system.service.approve(browser, run_id, prepared["machine_state"]["plan_fingerprint"])
     assert system.service.submit(system.owner, run_id)["state"] == "queued"
-    monkeypatch.setattr("gpu_gateway.worker.load_workloads",
+    monkeypatch.setattr("gpu_gateway.worker_submission.load_workloads",
                         lambda _source=None: system.service.workloads)
     assert Worker(system.store, system.service.settings, {"modal": backend},
                   system.clock, registry=system.service.registry).tick()

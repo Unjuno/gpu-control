@@ -25,6 +25,7 @@ from custom_training_plan import (
 from custom_training_tool_args import uses_custom_training_lane
 from map_training_configuration import map_training_adapter_environment
 from provider_adapter_auth import MAX_BODY_BYTES, authenticate_delegation
+from workload_registry import WORKLOADS
 from provider_adapter_submission import (
     ProviderSubmissionLifecycle,
     submission_owner_binding as _submission_binding,
@@ -33,7 +34,7 @@ from provider_adapter_http_errors import PROVIDER_ADAPTER_HTTP_ERROR_STATUSES
 
 
 APP_NAME = OWNER_TRAINING_PROVIDER_RESOURCE_ID.split("/", 1)[0]
-SOURCE_SHA = "44a1b806160ab5bc721a370d034a6dfcb28f27a8"
+SOURCE_SHA = WORKLOADS["kaggle_training"]["source_sha"]
 ADAPTER_ENVIRONMENT = {
     **map_training_adapter_environment(os.environ),
     **owner_training_adapter_environment(os.environ),

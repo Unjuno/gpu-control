@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -16,9 +17,11 @@ PROVIDER_RUNTIME_MODULES = {
     "contracts.py",
     "huggingface_artifacts.py",
     "huggingface_space_backend.py",
+    "git_commit.py",
     "kaggle_backend.py",
     "kaggle_bridge.py",
     "orbitune_workload.py",
+    "provider_lifecycle_contract.py",
     "settings.py",
 }
 def _os_environ_read(node: ast.AST) -> str | None:
@@ -122,11 +125,16 @@ def test_adapter_packages_sites_owned_provider_runtime() -> None:
     assert "WORKLOAD_ROOT" not in source
     assert 'from workload_registry import WORKLOADS' in source
     assert (ADAPTER.with_name("workload_registry.py")).is_file()
+    assert not ADAPTER.with_name("provider_lifecycle_contract.py").exists()
+    core = ADAPTER.with_name("provider_adapter_core.py").read_text(encoding="utf-8")
+    assert "from provider_runtime.provider_lifecycle_contract import" in core
     registry = (ADAPTER.parents[1] / "workloads" / "registry.json").read_text(encoding="utf-8")
     assert "orbitune-zero-gpu-eval-v1" in registry
     runtime = ADAPTER.with_name("provider_runtime")
     assert (runtime / "workloads" / "orbitune-kaggle-100" / "train.py").is_file()
     assert (runtime / "workloads" / "orbitune-zero-gpu-eval" / "app.py").is_file()
+    map_app = ADAPTER.with_name("map_training_app.py").read_text(encoding="utf-8")
+    assert '"map_training_configuration", "provider_runtime.git_commit"' in map_app
 
 
 def test_packaged_modules_do_not_import_gateway_services_or_databases() -> None:
@@ -145,6 +153,21 @@ def test_packaged_modules_do_not_import_gateway_services_or_databases() -> None:
             elif isinstance(node, ast.Import):
                 imported.update(alias.name.rsplit(".", 1)[-1] for alias in node.names)
         assert imported.isdisjoint(forbidden), f"{name} imports a legacy service module"
+
+
+def test_modal_runtime_has_one_git_commit_sha_syntax_owner() -> None:
+    modal_root = ADAPTER.parent
+    pattern = re.compile(r"\[(?:0-9a-f|a-f0-9)\]\{40\}")
+    allowed = {
+        "provider_runtime/git_commit.py",
+        "provider_runtime/artifact_contract.py",  # generated cross-runtime wire contract
+    }
+    modules = [*modal_root.glob("*.py"), *(modal_root / "provider_runtime").glob("*.py")]
+    for path in modules:
+        relative = path.relative_to(modal_root).as_posix()
+        if path.name.startswith("test_") or relative in allowed:
+            continue
+        assert pattern.search(path.read_text(encoding="utf-8")) is None, relative
 
 
 def test_runtime_configuration_is_read_only_by_its_domain_owner() -> None:

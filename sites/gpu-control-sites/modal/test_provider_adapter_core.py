@@ -44,9 +44,13 @@ def test_modal_prepare_validation_matches_shared_cross_runtime_cases():
     contracts = Path(__file__).parents[1] / "contracts"
     cases = json.loads((contracts / "provider-adapter-prepare-cases.json").read_text(encoding="utf-8"))
     artifacts = Path(__file__).parents[1]
-    workload_profiles = json.loads((artifacts / "workloads" / "registry.json").read_text(encoding="utf-8"))["workloads"]
+    workload_registry = json.loads((artifacts / "workloads" / "registry.json").read_text(encoding="utf-8"))
+    workload_profiles = workload_registry["workloads"]
     for case in cases:
-        profile = workload_profiles[case["profile"]]
+        profile = dict(workload_profiles[case["profile"]])
+        if "source_id" in profile:
+            source = workload_registry["sources"][profile.pop("source_id")]
+            profile.update(repository=source["repository"], source_sha=source["commit_sha"])
         parameters = {}
         if case["profile"] == "huggingface_evaluation":
             parameters = {
@@ -195,7 +199,7 @@ def test_gateway_manifests_and_pinned_space_bundle_bind_the_shared_artifact_cont
 def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity():
     from mcp_result_contract import MCP_RESULT_STATUSES
     from provider_adapter_core import AdapterError
-    from provider_lifecycle_contract import PUBLIC_CLEANUP_STATES, PROVIDER_OBSERVATION_STATES
+    from provider_runtime.provider_lifecycle_contract import PUBLIC_CLEANUP_STATES, PROVIDER_OBSERVATION_STATES
 
     contract = json.loads((Path(__file__).parents[1] / "contracts" / "provider-lifecycle-states.json").read_text(encoding="utf-8"))
     assert list(PROVIDER_OBSERVATION_STATES) == contract["provider_observation_states"]

@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import update
 
 from gpu_gateway.artifacts import ArtifactStore, inspect_artifact_storage
+from gpu_gateway.worker_artifact_lifecycle import WorkerArtifactLifecycle
 
 
 def create_probe_directory(root):
@@ -161,8 +162,9 @@ def test_gateway_normalizes_sites_provider_observation_before_artifact_persisten
 
     assert isinstance(gateway_observation, Observation)
     assert gateway_observation.artifacts == ()
-    assert Worker._persist_artifacts(
-        None, {"owner": "owner", "id": "1" * 32}, gateway_observation,
+    lifecycle = WorkerArtifactLifecycle(None, None, lambda: 0)
+    assert lifecycle.persist_result_artifacts(
+        {"owner": "owner", "id": "1" * 32}, gateway_observation,
     ) == {"simulation": False, "artifacts": []}
 
 
@@ -173,7 +175,7 @@ def test_artifact_tool_is_owner_scoped_and_returns_bounded_chunks(system, tmp_pa
     data = b'{"answer":42}'
     system.service.settings = replace(system.settings, artifact_dir=str(tmp_path / "artifacts"))
     worker = Worker(system.store, system.service.settings, {}, system.clock)
-    result = worker._persist_artifacts(
+    result = worker.artifact_lifecycle.persist_result_artifacts(
         {"owner": system.owner.owner, "id": prepared["id"]},
         Observation("succeeded", {"artifacts": [], "simulation": False},
                     (ArtifactPayload(artifact_id, data, "application/json"),)))
@@ -248,3 +250,24 @@ def test_artifact_pruning_removes_expired_and_old_orphans_but_preserves_active_a
     assert paths["b" * 32].exists()
     assert not paths["c" * 32].exists()
     assert paths["d" * 32].exists()
+
+
+def test_worker_artifact_lifecycle_prunes_only_when_due(system, tmp_path, monkeypatch):
+    calls = []
+
+    def prune(_store, rows, *, now):
+        calls.append((rows, now))
+        return {"expired_files": 0, "orphan_files": 0, "bytes_removed": 0}
+
+    monkeypatch.setattr(ArtifactStore, "prune", prune)
+    settings = replace(system.settings, artifact_dir=str(tmp_path / "artifacts"))
+    lifecycle = WorkerArtifactLifecycle(system.store, settings, system.clock)
+
+    lifecycle.prune_due(3599)
+    assert calls == []
+    lifecycle.prune_due(3600)
+    assert len(calls) == 1
+    lifecycle.prune_due(5000)
+    assert len(calls) == 1
+    lifecycle.prune_due(7200)
+    assert [now for _rows, now in calls] == [3600, 7200]

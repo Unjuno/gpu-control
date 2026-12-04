@@ -8,16 +8,15 @@ runs, artifacts, and cleanup records; see [MCP_CLIENTS.md](MCP_CLIENTS.md).
 That path requires the OAuth migration and deployment and is not live just
 because it is present in this repository.
 
-## Source and release status — 2026-11-28
+## Source and release status — 2026-12-01
 
-This file's older hosted-state notes below are historical snapshots and must
-not be used as the current Site or provider status. The current source candidate
-is PR #70 branch `codex/owner-training-workloads`; it is open and
-blocked on required review. That candidate has an owner-selected GitHub source
-to Modal GPU implementation, while `policies/repository-state.yaml` keeps
-admission disabled and the repository parked. It has not been established here
-that the candidate is merged, deployed, migrated in hosted D1, or accepted by a
-fresh ChatGPT run.
+PR #70, which added owner-selected GitHub experiments and external MCP OAuth,
+is merged. PR #72 remains an open source candidate; it has not been deployed.
+The repository remains parked and owner-selected admission remains disabled.
+This README's dated hosted-state notes below are historical. The authoritative
+current Site, migration, review, provider and acceptance status is
+[../../docs/STATUS.md](../../docs/STATUS.md); do not infer hosted behavior from
+the source tree or PR state.
 
 Read [the repository architecture map](../../docs/architecture/repository-map.md)
 for source ownership and state authority, and
@@ -90,21 +89,17 @@ used to infer today's live Site, billing, provider readiness, or acceptance.
   [Modal deployment acceptance](../../docs/acceptance/2026-11-13-modal-main-deploy.md),
   and [latest Modal local smoke and live gate](../../docs/acceptance/2026-11-14-modal-local-smoke-and-live-gate.md).
 
-## MCP write authorization and owner-training source — PR #70 candidate
+## MCP write authorization and owner-selected training source
 
-PR #70 uses a destructive MCP write action for exact-plan authorization and
-adds an owner-selected GitHub repository training path. A client may show its
-own native write approval UI; the backend binds the resulting tool call to the
-exact owner plan and one-use authorization. The current source
-pins a repository commit, validates its `.gpu-control/experiment.json` and
-hash-locked requirements, prepares a bounded Modal GPU plan, and binds submit to
-the authenticated Site owner and one-use authorization. The tool descriptions
-and the operator Skill are intended to let the agent carry registration IDs
-internally. PR #70 remains an unmerged source candidate; the historical Site
-snapshot above does not prove this path is deployed or accepted. See the
-[architecture map](../../docs/architecture/repository-map.md) and [ChatGPT
-workflow](../../docs/architecture/chat-operations.md) for source behavior and
-its remaining release gates.
+PR #70 merged the owner-selected GitHub training path and exact-plan MCP write
+authorization into `main`. A client may show its native write approval UI; the
+backend binds the resulting tool call to the exact owner plan and one-use
+authorization. The source pins a repository commit, validates its
+`.gpu-control/experiment.json` and hash-locked requirements, prepares a bounded
+Modal GPU plan, and keeps registration IDs internal to the agent. The merge
+does not prove this path is deployed or accepted. See the
+[current release status](../../docs/STATUS.md), [architecture map](../../docs/architecture/repository-map.md),
+and [ChatGPT workflow](../../docs/architecture/chat-operations.md).
 
 ## Target execution architecture
 
@@ -114,13 +109,14 @@ Kaggle, and Hugging Face. Each stays behind separate authorization, pricing or
 free-quota, availability, result-integrity, and cleanup gates. D1/R2 lifecycle
 data is authoritative.
 
-### Modal provider adapter (source candidate, disabled by repository policy)
+### Modal provider adapter (source; admission remains parked)
 
 The source includes a fail-closed Sites-to-Modal-adapter transport for the
 Kaggle/Hugging Face extension and selected-repository Modal training. It is not
-enabled merely by publishing this Site. PR #70 requires forward D1 migrations
-through `0033_github_installation_user_authorization.sql`. Configure
-the Site only with `PROVIDER_ADAPTER_URL` (the authenticated Modal HTTPS
+enabled merely by publishing this Site. Apply the migrations required by the
+current source and check their hosted state in the
+[release record](../../docs/STATUS.md). Configure the Site only with
+`PROVIDER_ADAPTER_URL` (the authenticated Modal HTTPS
 origin), `PROVIDER_ADAPTER_KEY_ID`, and secret
 `PROVIDER_ADAPTER_HMAC_KEY_B64`, plus the adapter-specific Modal proxy token
 pair. Legacy `GATEWAY_*` configuration is rejected.
@@ -149,20 +145,22 @@ MCP client -> Sites MCP Worker -> owner-scoped D1/R2
                                        -> private ZeroGPU evaluation
 ```
 
-### Modal GPU candidate
+### Fixed Modal GPU workload (source; admission remains parked)
 
-The candidate source registers `modal-gpu-vector-add-v1` as a fifth execution
-route across the four target services. It is not a generic GPU shell: the
-separately deployed Modal app embeds one reviewed CUDA vector-add kernel, fixes
+The source registers `modal-gpu-vector-add-v1` as an execution route. It is not
+a generic GPU shell: the separately deployed Modal app embeds one reviewed
+CUDA vector-add kernel, fixes
 the GPU to one T4, blocks networking, attaches no secrets, uses single-use
 containers, pins the amd64 Debian base manifest, binds a deterministic build
 digest into the plan/result, and has a 30-second timeout. Sites prepares an
 owner-bound exact plan, requires a destructive MCP write action, binds a maximum
 one-hour Workspace usage/charge/limit/T4-price evidence record, and reserves
 `$0.01` from the shared Sites D1 Modal-compute ceiling of `$30` per UTC month
-and `$1` per run. Migration `0032_modal_compute_budget.sql` carries forward
-the prior CPU, fixed-GPU and training reservations into one ledger. The submit
-claim and reservation are atomic, and a workspace lease is held through
+and `$1` per run. Migration `0032_modal_compute_budget.sql` introduced the
+shared CPU, fixed-GPU and training reservation ledger. Later migration and
+deployment requirements are tracked in the
+[current release status](../../docs/STATUS.md). The submit claim and
+reservation are atomic, and a workspace lease is held through
 provider-confirmed terminal cleanup. Admission stays closed unless
 `MODAL_GPU_WORKLOAD_ADMISSION_ENABLED=true` and the D1 admission bit is enabled.
 The Sites D1 ceiling is separate from Modal's Workspace billing controls; it
@@ -170,7 +168,7 @@ does not include Modal control-function charges, Kaggle/Hugging Face provider
 adapter hosting, external-provider costs, or unrelated Modal usage.
 
 Offline Worker, adapter, GPU-backend, canary, packaging, migration, and artifact
-tests pass for this candidate. This is not live acceptance. The payment-method
+tests cover this path. They are not live acceptance. The payment-method
 requirement was recorded on 2026-11-14 and must be rechecked before any current
 provider or billing claim. No GPU call is authorized merely by publishing the
 Site.
@@ -257,7 +255,7 @@ the checkpoint size and SHA-256. `training_checkpoint` reads bounded
 base64 ranges for an authenticated client to reconstruct and verify; a typical
 model checkpoint is too large to copy through a chat transcript.
 
-## Owner-selected GitHub source (PR #70 source candidate)
+## Owner-selected GitHub source
 
 For a custom repository, the owner connects the GitHub App once with
 `github_connection_start`, selecting only repositories GPU Control may read.
@@ -268,8 +266,9 @@ the App OAuth client ID and client secret plus the exact callback URL in
 server-side secret storage. Installation IDs from the Setup URL are not treated
 as proof of user identity: GitHub user authorization must confirm the user can
 access that installation. Its short-lived token is discarded after verification.
-Migration 0033 invalidates prior GitHub installation bindings and pending setup
-states; each owner must connect once again after migration.
+The forward migration invalidates prior unverified GitHub installation
+bindings and pending setup states. Check [current migration and deployment
+status](../../docs/STATUS.md) before expecting the flow to be available.
 `github_repositories` lists the selected repositories; `training_register`
 accepts the repository name and pins its current default-branch commit. The
 server creates the registration ID. For a run request, `training_prepare`
@@ -279,17 +278,18 @@ detailed diagnostic or inspect-only request. The short-lived source token is
 scoped to that one repository and is never returned to MCP or passed to
 training code.
 
-The source candidate continues through manifest inspection, preview, expiring
+The source flow covers manifest inspection, preview, expiring
 plan preparation, exact MCP-client write confirmation, owner/monthly and
 per-run reservation, authenticated Modal adapter dispatch, trusted source
 staging, isolated GPU execution, bounded result retrieval and cleanup evidence.
 The source manifest contract is `.gpu-control/experiment.json`; the workload
-does not provide a Dockerfile or arbitrary shell command. The owner-selected
-custom-code route implemented by this candidate is Modal-only. Fixed RunPod,
-Kaggle and Hugging Face workloads remain distinct and do not imply support for
-arbitrary repositories on those providers.
+does not provide a Dockerfile or arbitrary shell command. Owner-selected
+repository execution is implemented in source for Modal GPU and Google Colab.
+RunPod arbitrary-source execution is not implemented; fixed RunPod, Kaggle and
+Hugging Face workloads do not imply support for arbitrary repositories on
+those providers.
 
-This is candidate source, not a live capability. The code may report
+Source presence is not proof of live capability. The code may report
 `CUSTOM_TRAINING_RUNTIME_NOT_CONNECTED` when runtime image/quote settings are
 absent; `OWNER_TRAINING_ADMISSION_ENABLED` is a separate gate. Keep admission
 off while repository mode is parked. Release requires exact-head review and

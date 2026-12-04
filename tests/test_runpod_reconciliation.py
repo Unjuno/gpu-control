@@ -184,6 +184,11 @@ def test_inventory_is_bounded_and_rejects_duplicate_pod_ids() -> None:
     with pytest.raises(RunPodV2Error, match="bounded Pod count"):
         inventory(value, many)
 
+    with pytest.raises(RunPodV2Error, match="RunPod List Pods response must be a JSON object"):
+        build_pod_inventory_evidence(value, [], checked_at_utc=NOW)
+    with pytest.raises(RunPodV2Error, match="RunPod List Pods entry must be a JSON object"):
+        build_pod_inventory_evidence(value, {"pods": [None]}, checked_at_utc=NOW)
+
     duplicates = [
         {"id": "pod-1", "name": "name-1", "status": "RUNNING"},
         {"id": "pod-1", "name": "name-2", "status": "RUNNING"},

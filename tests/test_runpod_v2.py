@@ -165,6 +165,12 @@ def test_create_payload_rejects_untrusted_or_mutable_image_binding() -> None:
             make_image(plan, image_reference="ghcr.io/example/model:latest"),
         )
 
+
+def test_published_image_evidence_preserves_whitespace_error_contract() -> None:
+    plan = make_plan()
+    with pytest.raises(RunPodV2Error, match="verification_reference must not contain surrounding whitespace"):
+        build_create_pod_payload(plan, make_image(plan, verification_reference="registry-publish:100 "))
+
     with pytest.raises(RunPodV2Error, match="digest does not match"):
         build_create_pod_payload(
             plan,
@@ -249,6 +255,7 @@ def test_created_pod_must_confirm_exact_network_volume_mount() -> None:
         dict(pod, mounts={"network": [{"volumeId": "volume-123", "path": "/wrong"}]}),
         dict(pod, dataCenterId="US-IL-1"),
         dict(pod, cloud="COMMUNITY"),
+        dict(pod, mounts=[]),
         {key: value for key, value in pod.items() if key != "mounts"},
     ]
     for response in invalid:

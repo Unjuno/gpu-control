@@ -13,13 +13,13 @@ import re
 from typing import Any
 
 import modal
+from provider_runtime.git_commit import is_git_commit_sha
 
 
 APP_NAME = "gpu-control-modal-gpu-canary"
 WORKLOAD = "modal-gpu-vector-add-v1"
 BASE_IMAGE_DIGEST = "sha256:c67e92c8099ba22853ab4cfda7cfb494d253d6012ca82dee98ba8976772af018"
 RUN_ID = re.compile(r"^[0-9a-f]{32}$")
-SOURCE_SHA = re.compile(r"^[0-9a-f]{40}$")
 FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
 
 # Four-thread vector addition.  PTX is embedded and reviewed; callers cannot
@@ -189,7 +189,7 @@ CANARY_IMAGE_DIGEST = _canary_image_digest()
     single_use_containers=True,
 )
 def run_canary(run_id: str, source_sha: str, plan_fingerprint: str) -> dict[str, Any]:
-    if (RUN_ID.fullmatch(run_id) is None or SOURCE_SHA.fullmatch(source_sha) is None or
+    if (RUN_ID.fullmatch(run_id) is None or not is_git_commit_sha(source_sha) or
             FINGERPRINT.fullmatch(plan_fingerprint) is None):
         raise ValueError("invalid owner-bound canary identifiers")
     return _result(run_id, source_sha, plan_fingerprint, _gpu_compute())

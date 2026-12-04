@@ -4,8 +4,9 @@ import { storedPlan, environment, worker } from "../test-support/worker_integrat
 import { callMcpTool } from "../test-support/mcp_tools_call.js";
 import { createHash } from "node:crypto";
 import { canonicalJson } from "./canonical_json.js";
-import { maybeDelegateRunTool } from "./delegated_experiment_lifecycle.js";
+import { maybeDelegateRunTool } from "./delegated_experiment_operations.js";
 import { providerAdapterTestPlan } from "./provider_adapter_plan.fixture.test.js";
+import { WORKLOADS } from "./workload_registry.js";
 
 test("prepared delegated plans answer lifecycle reads locally without contacting a provider", async () => {
   const runId = "8".repeat(32);
@@ -408,8 +409,9 @@ test("provider adapter submit retries reuse one owner-bound ChatGPT authorizatio
     { status: 200, headers: { "content-type": "application/json" } });
   };
   try {
-    const prepareArgs = { workload: "orbitune-kaggle-100-step-v1", repository: "Unjuno/orbitune",
-      commit: "44a1b806160ab5bc721a370d034a6dfcb28f27a8", parameters: {}, runtime_seconds: 300,
+    const prepareArgs = { workload: WORKLOADS.kaggle_training.id,
+      repository: WORKLOADS.kaggle_training.repository,
+      commit: WORKLOADS.kaggle_training.source_sha, parameters: {}, runtime_seconds: 300,
       max_cost_usd: "0.00", idempotency_key: "kaggle-retry-001" };
     const prepared = await callMcpTool(worker, env, "test-owner", "experiment_prepare", prepareArgs);
     const preparedValue = JSON.parse((await prepared.json()).result.content[0].text);

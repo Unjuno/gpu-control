@@ -5,6 +5,14 @@ const RESOURCE_ID = "[a-z][a-z0-9-]{0,62}";
 const RUNTIME_NAME = new RegExp(`^runtimes/${RESOURCE_ID}$`);
 const SESSION_NAME = new RegExp(`^runtimes/${RESOURCE_ID}/sessions/${RESOURCE_ID}$`);
 
+/** Stable provider identities derived only from the server-owned run ID. */
+export function googleColabRuntimeId(runId) { return `gpu-control-${runId.slice(0, 24)}`; }
+export function googleColabSessionId(runId) { return googleColabRuntimeId(runId); }
+export function googleColabRuntimeName(runId) { return `runtimes/${googleColabRuntimeId(runId)}`; }
+export function googleColabSessionName(runId) {
+  return `${googleColabRuntimeName(runId)}/sessions/${googleColabSessionId(runId)}`;
+}
+
 const TOOL_ARGUMENTS = {
   get_subscription: (args) => exactKeys(args, []),
   list_runtime_specs: (args) => exactKeys(args, []),

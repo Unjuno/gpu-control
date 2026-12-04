@@ -18,6 +18,7 @@ from gpu_control.providers.runpod_v1_adapter import (
     RunPodV1InventoryProbe,
     RunPodV1OccupancyProbe,
 )
+from gpu_control.providers.runpod_errors import RunPodError
 from gpu_control.providers.runpod_v2 import PublishedImageEvidence
 from gpu_control.validation import WorkloadRequest
 from conftest import issue_live_permit_for_plan
@@ -107,6 +108,7 @@ def permit(value: ApprovedExecutionPlan) -> LiveExecutionPermit:
 class FakeV1Client:
     def __init__(self, value: ApprovedExecutionPlan) -> None:
         self.value = value
+        self.network_volume_id = "volume-123"
         self.create_payloads: list[dict[str, object]] = []
         self.list_responses = [
             {"pods": []},
@@ -126,6 +128,10 @@ class FakeV1Client:
             "cloud": "SECURE",
             "cost": Decimal("0.44"),
             "status": "RUNNING",
+            "dataCenterId": "US-KS-2",
+            "networkVolumeId": self.network_volume_id,
+            "networkVolumeDataCenterId": "US-KS-2",
+            "volumeMountPath": "/outputs",
         }
 
     def get_pod(self, pod_id):  # type: ignore[no-untyped-def]
@@ -138,6 +144,10 @@ class FakeV1Client:
             "cloud": "SECURE",
             "cost": Decimal("0.44"),
             "status": "RUNNING",
+            "dataCenterId": "US-KS-2",
+            "networkVolumeId": self.network_volume_id,
+            "networkVolumeDataCenterId": "US-KS-2",
+            "volumeMountPath": "/outputs",
         }
 
     def terminate_pod(self, pod_id):  # type: ignore[no-untyped-def]
@@ -192,6 +202,39 @@ def test_current_v1_adapter_builds_only_current_create_fields() -> None:
     assert "gpu" not in payload
     assert "disk" not in payload
     assert "cloud" not in payload
+
+
+def test_v1_lifecycle_validates_normalized_network_volume_shape() -> None:
+    value = plan()
+    client = FakeV1Client(value)
+    runpod = adapter(value, client, lambda: NOW + timedelta(seconds=1))
+    submitted = submit_approved_plan(
+        runpod,
+        value,
+        expected_plan_fingerprint=value.fingerprint(),
+        submitted_at_utc=NOW,
+    )
+
+    observed = runpod.observe(submitted.receipt)
+
+    assert observed.provider_job_id == "pod-123"
+    assert observed.state.value == "running"
+
+
+def test_v1_lifecycle_rejects_a_different_normalized_network_volume() -> None:
+    value = plan()
+    client = FakeV1Client(value)
+    runpod = adapter(value, client, lambda: NOW + timedelta(seconds=1))
+    submitted = submit_approved_plan(
+        runpod,
+        value,
+        expected_plan_fingerprint=value.fingerprint(),
+        submitted_at_utc=NOW,
+    )
+    client.network_volume_id = "attacker-volume"
+
+    with pytest.raises(RunPodV1AdapterError, match="network volume id does not match"):
+        runpod.observe(submitted.receipt)
 
 
 def test_v1_adapter_rejects_missing_current_pricing_before_provider_work() -> None:
@@ -269,3 +312,13 @@ def test_v1_list_pods_probes_preserve_fail_closed_occupancy_and_inventory() -> N
     assert len(second.pods) == 1
     assert second.pods[0].provider_job_id == "pod-123"
     assert second.pods[0].status == "RUNNING"
+
+
+def test_shared_occupancy_probe_rejects_missing_normalized_pod_list() -> None:
+    value = plan()
+    client = FakeV1Client(value)
+    client.list_responses = [{}]
+    probe = RunPodV1OccupancyProbe(client=client, clock=lambda: NOW)  # type: ignore[arg-type]
+
+    with pytest.raises(RunPodError, match="List Pods response is missing pods"):
+        probe(value)

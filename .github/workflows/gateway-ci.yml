@@ -37,6 +37,7 @@ jobs:
           sites/gpu-control-sites/modal/test_provider_adapter_auth.py
           sites/gpu-control-sites/modal/test_provider_adapter_submission.py
           sites/gpu-control-sites/modal/test_custom_training_dependencies.py
+          sites/gpu-control-sites/modal/test_custom_training_handles.py
           sites/gpu-control-sites/modal/test_provider_runtime.py
           sites/gpu-control-sites/modal/test_provider_adapter_packaging.py
           sites/gpu-control-sites/modal/test_provider_adapter_core.py
@@ -49,6 +50,7 @@ jobs:
           gateway/tests/test_orbitune_zero_gpu_space.py
           gateway/tests/test_provider_runtime_compat.py
           gateway/tests/test_deploy_units.py
+          gateway/tests/test_capacity_monitor.py
           gateway/tests/test_paid_authorization_bridge.py
           gateway/tests/test_credit_authorization_bridge.py
           gateway/tests/test_contracts_v2.py
@@ -83,8 +85,19 @@ jobs:
           gateway/tests/test_experiment_api_lifecycle.py
           gateway/tests/test_experiment_api_provider_cleanup.py
           gateway/tests/test_experiment_api_runpod_authorization.py
+          gateway/tests/test_signed_authorization.py
+          gateway/tests/test_candidate_receipts.py
+          gateway/tests/test_candidate_result_read.py
+          gateway/tests/test_provider_evidence.py
+          gateway/tests/test_free_provider_inventory.py
           gateway/tests/test_tool_surface.py
           gateway/tests/test_local_backend.py
+          gateway/tests/test_http_auth.py
+          gateway/tests/test_readiness.py
+          gateway/tests/test_health.py
+          gateway/tests/test_client_ip.py
+          gateway/tests/test_registry.py
+          gateway/tests/test_extensions.py
           gateway/tests/test_test_module_contracts.py
           gateway/tests/test_configuration_ownership.py
           gateway/tests/test_capacity_event_state.py

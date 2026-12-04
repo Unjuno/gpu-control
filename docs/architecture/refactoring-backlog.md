@@ -1,7 +1,7 @@
 # Architecture and product-fitness backlog
 
 **Owner:** repository maintainers  
-**Last refreshed:** 2026-11-30
+**Last refreshed:** 2026-12-01
 **Scope:** make an ordinary ChatGPT request reliably run an authorized
 owner-selected experiment on a compatible external compute provider, then
 return verified results, while reducing architectural ambiguity.
@@ -52,6 +52,281 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A227 — Reconcile stack 6/7 contracts:** sync the latest provider/Gateway
+  lifecycle fixes into the final scope-catalog branch, preserve the deeper
+  module owners, and align inherited regression tests with the public state
+  contract. Local validation is complete; hosted exact-head checks and review
+  remain pending after push.
+
+- **A225 — Separate Sites MCP OAuth client registration:** give public client
+  metadata validation, redirect/client identity rules, registration quotas,
+  persistence, and discovery metadata one owner apart from authorization and
+  token operations. Completed at `3090049d`; 296 Sites tests and all nine
+  exact-head checks pass. See ADR 0108.
+
+- **A224 — Give Sites experiment routing a feature boundary:** move experiment
+  tool membership and provider lifecycle selection out of MCP transport
+  composition while keeping authenticated source-token creation at one owner.
+  Completed at `92847ac4`; 296 Sites tests and all nine exact-head checks pass.
+  See ADR 0107.
+
+- **A223 — Separate Sites delegated operation routing and Modal lease writes:**
+  move delegated status/cancel/artifact handling out of prepare/submit and
+  give the Modal active-lease table one guarded mutation owner. Completed at
+  `f32dbbf5`; 296 Sites tests and all nine exact-head checks pass. See ADR 0106.
+
+- **A222 — Give Gateway Worker artifacts one lifecycle owner:** centralize
+  result payload validation, private persistence, TTL, and periodic prune
+  behind `WorkerArtifactLifecycle`, with `ArtifactStore` remaining the storage
+  authority. Full Python suite passed (730 passed, 1 skipped); focused artifact,
+  recovery, and boundary suite passed (47 passed, 1 skipped); graph is acyclic
+  at 46 modules and 128 edges. Source `fa43faba` is pushed to PR #72; CI
+  `46472618723`, Gateway `46472618823`, and Project bridge `46472618839` all
+  pass. See ADR 0105.
+- **A221 — Give Gateway RunPod account leases one coordinator:** reservation,
+  claim-bound load, lease transitions, provider-resource activation, and
+  cleanup-context validation now have one provider-specific orchestration
+  owner. Store remains the durable state authority. Full Python suite passed
+  (729 passed, 1 skipped); the focused lease/recovery/package suite passed (62
+  passed); graph is acyclic at 45 modules and 124 edges. Source `bab6278b` is
+  pushed to PR #72; CI `46471352183`, Gateway `46471352164`, and Project bridge
+  `46471352178` all pass. See ADR 0104.
+- **A220 — Give Gateway provider observations a collector owner:** move idle
+  RunPod, Kaggle, and Hugging Face evidence polling, signing, and persistence
+  behind `ProviderEvidenceCollector`; keep adapters out of `worker.py` and
+  supervisor publishing denied. Full Python suite passed (728 passed, 1
+  skipped); graph is acyclic at 44 modules and 120 edges. Source `9e13003e` is
+  pushed to PR #72; CI `46469775759`, Gateway `46469775622`, and Project bridge
+  `46469775567` all pass. See ADR 0103.
+- **A219 — Give Gateway worker lifecycle stages named owners:** `Worker.tick()`
+  now composes distinct queued submission and claimed-run recovery modules;
+  persistence-specific SQL NULL/JSON-null matching lives in `store.py`.
+  Full Python suite passed (727 tests, 1 skipped); focused Gateway suite passed
+  (76 passed, 1 skipped); graph is acyclic at 43 modules and 117 edges. Source
+  `9c306bc3` is pushed to PR #72; CI `46468362656`, Gateway `46468362708`, and
+  Project bridge `46468362706` all pass. See ADR 0102.
+- **A218 — Share RunPod object-shape validation:** REST v1/v2, account
+  inventory, and reconciliation use `object_contracts.require_mapping` rather
+  than local mapping checks; each boundary retains its `RunPodError` and
+  message contract. Full Python suite 726 passed, 1 skipped, 5 subtests passed;
+  core graph is acyclic at 53 modules and 203 edges. Source `9a4d191d` and
+  follow-up `134150b4` are pushed to PR #72. The initial source and follow-up
+  exact-head CI, Provider/Gateway, and Project bridge checks pass. See ADR 0101.
+- **A217 — Give RunPod catalog offer normalization one owner:** catalog and
+  current-price lanes share profile, offer, VRAM, price, capacity and catalog
+  shape validation, while retaining different global versus exact-datacenter
+  availability policies. Full Python suite 725 passed, 1 skipped; graph is
+  acyclic at 53 modules and 199 edges. Source `65cc8c44` passes CI
+  `46462120917`, provider/Gateway `46462120845`, and Project bridge
+  `46462120855`. See ADR 0100.
+- **A216 — Keep MCP client setup and Sites README release facts current:**
+  PR #70 is merged, but client/setup docs still described it as an unmerged
+  source-only candidate and named an outdated migration boundary. They now
+  distinguish merged source from deployed readiness and link to `docs/STATUS.md`
+  as the single authority for changing hosted facts. Source `522eaa6a` passes
+  exact-head CI `46460776947`, provider/Gateway `46460776864`, and Project
+  bridge `46460776834`. Local link/text review and `git diff --check` pass. No
+  hosted Site or provider state was read or changed.
+- **A215 — Give normalized RunPod inventory probes one owner:** consolidate
+  duplicated v1/v2 occupancy and reconciliation probe implementations behind
+  the shared normalized `{"pods": [...]}` client contract. Preserve all four
+  versioned import names as identity aliases and reject malformed inventory
+  consistently. Full Python suite 724 passed, 1 skipped; core graph acyclic at
+  52 modules and 195 explicit edges. Source `88702050` passes CI
+  `46458861873`, provider/Gateway `46458861416`, and Project bridge
+  `46458861756`; documentation `598bbf3b` passes CI `46458880336`,
+  provider/Gateway `46458880499`, and Project bridge `46458880321`. See ADR
+  0099.
+- **A214 — Validate RunPod Pods at the versioned adapter boundary:** use one
+  shared lifecycle hook so REST v1 validates its normalized network-volume
+  identity while v2 retains its `mounts.network` wire contract. Submit,
+  ambiguous-create recovery, and status observation all pass through the
+  active adapter's validator. Full Python suite 722 passed, 1 skipped; exact
+  source plus compatibility follow-up `087cce4c` is pushed; the initial A214
+  source `c56cfdd3` checks pass (CI `46457281083`, provider/Gateway
+  `46457280554`, Project bridge `46457280535`); documentation `deeecf77`
+  checks pass (CI `46457298351`, provider/Gateway `46457298488`, Project
+  bridge `46457298475`). See ADR 0098.
+- **A213 — Separate RunPod price evidence from REST v2 operations:** keep
+  normalized catalog evidence in `runpod_pricing.py`; compose its validated
+  cloud with v2 create/response contracts in `runpod_v2_pricing.py`. Preserve
+  the current compatibility imports and add a boundary check. The full Python
+  suite passes (720 passed, 1 skipped); the core graph is acyclic at 51 modules
+  and 193 explicit import edges. Source `2df9edb5` passes exact-head CI
+  `46456169776`, provider/Gateway `46456169747`, Project bridge `46456169708`;
+  documentation `40bbc6b6` passes CI `46456309258`, provider/Gateway
+  `46456309025`, and Project bridge `46456309348`. See ADR 0097.
+- **A212 — Move shared RunPod evidence and status out of REST v2:** make
+  `runpod_contracts.py` own image-publication and completion-launch evidence,
+  and `runpod_status.py` own translation of normalized Pod status. Preserve
+  v2 import names as identity aliases and test the dependency boundary. The
+  full Python suite passes (718 passed, 1 skipped); all exact-head checks pass
+  for source `1e41e0f7bb5a1235e2af406e7f4143ca7c97de46` (CI `46453253479`,
+  provider/Gateway `46453253492`, Project bridge `46453253440`). Documentation
+  `871e6f85ca56c3b5d05fe593db7279168fe88d32` also passes all three exact-head
+  checks. Follow-up `285d6777a4235cdf293312ab910bebe8728650c3` preserves the
+  prior validation error text, adds a regression, and passes the full suite
+  (719 passed, 1 skipped); exact-head CI `46454228181`, provider/Gateway
+  `46454228290`, and Project bridge `46454228315` pass. See ADR 0096.
+- **A211 — Type the shared RunPod lifecycle against a normalized client:**
+  define the minimal create/get/terminate `RunPodClient` protocol and make the
+  shared base depend on it. Keep concrete REST client types on each versioned
+  adapter. The full Python suite passes (716 passed, 1 skipped); source
+  `be69342be778fae6aebc385cb0a9cde1d193a860` passes CI `46452251615`,
+  provider/Gateway `46452251549`, Project bridge `46452251489`; documentation
+  `1a64f4113b8044c119a5e28a32bc33432a9560da` passes CI `46452617792`,
+  provider/Gateway `46452619142`, Project bridge `46452617648`. See ADR 0095.
+- **A210 — Give shared RunPod errors a provider-neutral owner:** move the
+  canonical exception type into `runpod_errors.py`, switch shared modules to
+  `RunPodError`, and retain `RunPodV2Error` as an identity-preserving alias.
+  Add a boundary guard against importing the versioned exception symbol.
+  The full Python suite passes (714 passed, 1 skipped); all exact-head checks
+  pass for source `5b9541e12113edda1bfb21ee9149ae33416c7c63` (CI
+  `46450906694`, provider/Gateway `46450905865`, Project bridge `46450905916`).
+  Documentation commit `381738a528e66b8a1eee859eeeb0ba8f00108c37` also passes
+  CI `46451587710`, provider/Gateway `46451587702`, and Project bridge
+  `46451587653`. See ADR 0094.
+- **A209 — Give the shared RunPod lifecycle a version-neutral owner:** name
+  the common adapter base and error `RunPodAdapter`/`RunPodAdapterError`, make
+  V1 and V2-current classes inherit it, and preserve the existing exported V2
+  names and type identity. Keep REST clients, payloads, and current-price
+  evidence version-specific. The full repository Python suite passes
+  (712 passed, 1 skipped); targeted RunPod and package-boundary tests pass.
+  Source `975b44c462dfdac5e551567738e3ee8185f7e6a6` is pushed to PR #72; its
+  source and documentation exact-head checks pass. See ADR 0093.
+- **A208 — Give Colab run-owned resource naming one authority:** put the
+  deterministic runtime/session IDs and complete names beside the provider
+  resource contract validators, use those builders in create/recovery/cleanup,
+  and guard lifecycle against restoring local formatting. Keep the exact
+  externally persisted names unchanged. Focused Colab lifecycle and contract
+  tests pass (11/11); all Sites tests pass (296/296), the Worker graph remains
+  acyclic across 105 modules, build and artifact validation pass. Source
+  `e2621304` is pushed to PR #72; all three exact-head checks pass (CI
+  `46445184082`, provider/Gateway `46445184132`, Project bridge `46445184401`).
+  See ADR 0092.
+- **A207 — Check Modal commit syntax against shared vectors:** extend the
+  existing `lowercase-hex-vectors.json` conformance set to the Modal commit
+  validator, including invalid lengths, uppercase, non-hex characters, and
+  trailing newlines. Focused Modal tests and all 295 Sites tests pass locally;
+  all exact-head checks pass at `77a728ce` (CI `46443938828`, provider/Gateway
+  `46443938865`, Project bridge `46443938833`). No runtime behavior changes.
+- **A206 — Give Modal Git commit syntax one owner:** moved repeated lowercase
+  40-hex commit checks into `provider_runtime.git_commit.is_git_commit_sha`;
+  retained provider-specific errors, generated cross-runtime artifact syntax,
+  and the standalone ZeroGPU validator. The MAP function image explicitly
+  packages the helper. Local Modal-targeted tests, all 295 Sites tests, Worker
+  build and artifact validation pass. The repository-defined Modal and
+  provider/Gateway test selections pass; all exact-head checks pass at
+  `2a32f348` (CI `46441489773`, provider/Gateway `46441489705`, Project bridge
+  `46441489647`). No independent review is claimed. See ADR 0091.
+- **A205 — Give registered source SHA validation one owner:** Kaggle staging,
+  ZeroGPU staging, and source marker rendering now call the same
+  `orbitune_workload` validator for the registered commit. Checkout integrity
+  checks remain in their staging workflow. Focused Modal and Gateway tests pass;
+  all three exact-head checks pass at `caf67468`, and exact-head Codex review
+  found no major issues. See ADR 0090.
+- **A204 — Normalize shared workload source identity:** one source record now
+  owns the shared Orbitune repository and immutable commit used by Kaggle and
+  Hugging Face workloads. The generator expands that record into the existing
+  Worker/Modal runtime shape; the adapter and staged provider payloads consume
+  the generated authority, while exact registered-SHA and checkout checks
+  remain fail-closed. Provider-specific manifests and runtime policies remain
+  distinct. Local Sites, Modal and Gateway tests pass; all three exact-head CI
+  checks pass at `09e400d0`; exact-head Codex review found no major issues.
+  See ADR 0089.
+- **A203 — Remove the duplicate Modal lifecycle-state module:** the generator
+  emitted identical Python copies at the Modal root and in `provider_runtime`.
+  The adapter core already packages and imports the `provider_runtime` package;
+  it now uses that single generated module, and a packaging contract prevents
+  the unused root copy from returning. Focused Modal tests and the full Sites
+  suite pass locally. Exact-head CI passes and Codex review found no issues for
+  source `d40207d5f9fd80f3613d4fa69f60d35ab5fecf78`. See ADR 0088.
+- **A202 — Remove identical Colab operation reread branches:** a lifecycle
+  compare-and-set result selected between identical reads. The redundant
+  branch is removed while the journal reread remains unconditional, preserving
+  race recovery. Full Sites tests, migration replay, Worker build, and artifact
+  validation pass locally; all three exact-head checks pass and exact-source
+  Codex review found no issues.
+- **A201 — Start the Colab execution lease at dispatch:** a review found that
+  the lease could expire during a legitimate run because it was anchored before
+  runtime/session provisioning. The lifecycle now samples its injected or live
+  clock at each transition, starts the lease immediately before `execute_code`,
+  and checks it again against a fresh time after the provider response. A
+  500-second startup plus 131-second execution regression passes locally. The
+  source is pushed to PR #72; the exact-source Codex review found no further
+  issues, and all three exact-head CI checks pass. See ADR 0087.
+- **A200 — Remove RunPod timestamp forwarding facades:** pricing, occupancy,
+  and reconciliation kept fixed-argument wrappers/aliases around the shared
+  timestamp codec. Their call sites now use `format_utc`, `parse_utc`, and
+  `require_utc` directly; provider-specific parse errors remain local. The
+  full Python suite passes locally. Its exact-head review found the Colab lease
+  defect, fixed and re-reviewed in A201. Exact-head checks pass (CI
+  `46428047580`, provider/Gateway `46428047594`, Project bridge `46428047559`).
+  See ADR 0086.
+- **A199 — Give RunPod's default clock one owner:** five RunPod boundaries
+  duplicated `datetime.now(timezone.utc)`. They now use the dependency-free
+  `providers.runpod_clock.utc_now`; injected clocks remain supported. Focused
+  RunPod and package-boundary tests pass, the independent review found no major
+  issues, and all nine exact-head checks pass at source `1cf71d6d`. See ADR 0085.
+- **A198 — Give RunPod Pod ID validation one owner:** REST v1/v2 duplicated
+  blank/whitespace rejection and URL-path encoding. Both clients now use
+  `providers.runpod_pod_id.encode_runpod_pod_id`, while retaining their existing
+  `RunPodV2Error` contract. A focused AST test guards against restoring local
+  validators; local RunPod and package-boundary tests pass. Source
+  `0f99ca9c` passes all nine exact-head CI checks, and independent Codex review
+  found no major issues. See ADR 0084.
+- **A197 — Keep Modal dispatch claims inside the public lifecycle contract:**
+  an independent review found that an in-flight private `claimed` record was
+  leaked as a public run state and rejected by Sites. Modal now projects that
+  internal state to public `queued` for status and cancel, while retaining
+  `claimed` in its durable journal. Focused producer and consumer tests pass;
+  all nine exact-head checks pass at `e457987e`, and the follow-up Codex review
+  reports no findings.
+- **A196 — Give owner-selected Sandbox handles one parser:** centralize the
+  fixed custom-training handle syntax in `custom_training_handles.py`, migrate
+  backend and lifecycle callers, and guard against local copies. The focused
+  Modal boundary and packaging set passes 50/50; all nine exact-head checks
+  pass at `9815931b`. The initial review found the A197 public-state issue,
+  which was fixed in the follow-up batch. See ADR 0083.
+- **A195 — Give Gateway signed authorization mechanics one owner:** extract
+  bounded flat-envelope canonicalization and Ed25519 PEM/signature verification
+  from the Paid and Credit authorization bridges into
+  `gpu_gateway.signed_authorization`. Keep their distinct claims, cost/quota
+  evidence, revocation rules, and public error types local. Existing auth and
+  new shared-boundary tests pass locally (69/69); all nine exact-head PR checks
+  pass at `fe8ec819`. The Gateway implementation graph remains acyclic at 41
+  modules and 103 edges. See ADR 0082.
+- **A194 — Verify signed execution evidence in Gateway CI:** select the
+  candidate-receipt signature verifier, persisted-result integrity check,
+  provider-evidence signer, and free-provider inventory tests in the Gateway
+  API contract job. These establish whether agent-visible run results and free
+  provider choices are cryptographically and economically trustworthy. The
+  focused set passes locally at 36/36; all nine exact-head checks pass at
+  `791268da`.
+- **A193 — Cover core Gateway boundary contracts in CI:** add the dedicated
+  heartbeat, trusted-client-IP, provider-registry, and extension-composition
+  test modules to the Gateway API contract job. These safety and extension
+  points were present in the repository but outside its explicit CI test list.
+  The focused set passes locally at 26/26; all nine exact-head PR checks pass
+  at `b962a115`. No runtime behavior changed.
+- **A192 — Give Gateway readiness its own test owner:** separate health/readiness
+  and local CPU admission checks from MCP HTTP/OAuth request authentication.
+  Include both modules in provider/Gateway CI so those contracts cannot silently
+  fall out of automated coverage. The split passes locally at 34/34; all nine
+  exact-head PR checks pass at `c2a8207e`. Runtime behavior and routes do not
+  change.
+- **A191 — Prove RunPod lease-loss behavior is fail-closed:** when an
+  unfinished run still exists but its account lease journal row is gone,
+  status returns the stable `RUNPOD_ACCOUNT_LEASE_MISSING` error without
+  querying, cancelling, or reallocating provider work. The D1 run remains
+  unchanged because missing lease evidence cannot safely be reconstructed.
+  SQLite-backed regression coverage and all nine exact-head PR checks pass at
+  `2c73ee8`.
+- **A190 — Isolate Gateway artifact-capacity test contracts:** split filesystem
+  capacity probing, CLI event, and schema tests out of the systemd deployment
+  unit module. CI invokes the new domain-focused module explicitly; the existing
+  duplicate-test-name guard covers it. The focused suite passes 18/18 and all
+  nine exact-head PR checks pass. No runtime behavior changed.
 - **A189 — Journal Colab execution claims and terminal receipts:** close a
   duplicate-execution hazard at the provider boundary. A D1 lease serializes
   concurrent `execute_code` calls and fences stale responses. If Google returns
@@ -1215,6 +1490,11 @@ acceptance.
   and ambiguous-submit TTL terminalization, then prove recovery releases the
   same lease without repeating provider cancellation or creating another job.
   Missing lease records and live provider behavior remain separate open cases.
+- **A191:** a SQLite-backed lifecycle test now deletes the RunPod account lease
+  while preserving the active D1 run and job ID. It verifies that status
+  returns `RUNPOD_ACCOUNT_LEASE_MISSING`, makes no provider read or cleanup call,
+  allocates no replacement job, and does not rewrite the run. Manual
+  reconciliation after actual journal loss remains necessary.
 
 ### A4. Retire or isolate the legacy Gateway service without losing its real callers
 
@@ -1222,8 +1502,11 @@ acceptance.
   labels its FastAPI app a local compatibility entrypoint. The repository still
   contains the FastAPI/OAuth/SQLAlchemy/PostgreSQL API, worker, Compose and
   systemd deployment templates, plus their historical service tests. Current
-  `gateway-ci.yml` runs only the Sites-owned provider-runtime contract tests and
-  compatibility imports; it does not build or test the Gateway service.
+  `gateway-ci.yml` selects separate Sites-owned provider-runtime, in-process
+  Gateway API, and PostgreSQL contract groups; it does not run all Gateway
+  integration, deployment, local-provider, or packaging modules. At this
+  snapshot 57 of 82 `test_*.py` modules are explicitly selected by that
+  workflow; selection is intentional and should be reviewed by contract.
   `.github/workflows/project-checks-ci.yml` uses only `project_control/`.
   The retired comment-to-Gateway bridge had no active workflow and its disabled
   CLI, FastAPI routes, policy and tests have now been removed. These source
@@ -1414,6 +1697,27 @@ acceptance.
   cleanup integration module and kept the new module in Gateway CI. Other
   Gateway store/worker test decomposition remains open; preserve runtime
   contracts and split only along a useful test owner.
+- **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
+  `test_extensions.py` to the in-process Gateway contract invocation. Their
+  heartbeat freshness, proxy trust, provider admission, and provider-agnostic
+  lifecycle-extension assertions now run on every matching Gateway CI change.
+- **A194:** added `test_candidate_receipts.py`,
+  `test_candidate_result_read.py`, `test_provider_evidence.py`, and
+  `test_free_provider_inventory.py` to the same job. Signature verification,
+  tamper detection, evidence freshness, and fail-closed free-quota inventory
+  selection are now explicit CI contracts.
+- **A195:** `gpu_gateway.signed_authorization` now owns the identical
+  flat-envelope canonicalization, PEM loading, signature decoding, and
+  Ed25519 verification previously implemented in both authorization bridges.
+  Domain authorization policies and error classes remain distinct. ADR 0082
+  records the boundary.
+- **A192:** moved liveness/readiness, local CPU admission, and artifact-storage
+  readiness checks from `test_http_auth.py` into `test_readiness.py`. Both
+  focused modules are now explicit inputs to provider/Gateway CI.
+- **A190:** split `test_capacity_monitor.py` from `test_deploy_units.py` so
+  probe filesystem behavior, machine-readable CLI events, and the event schema
+  have an independently runnable test owner. The systemd timer remains in the
+  deployment module because it verifies installation and service wiring.
 - **Work:** partition tests by domain and lifecycle; extract only stable test
   builders. Preserve explicit failure cases and avoid generic fixture engines.
 - **Done when:** a contributor can run one domain's tests and understand its

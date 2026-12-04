@@ -5,6 +5,7 @@ current price and budget, trusted image identity, and source staging. This
 module deliberately accepts no credentials and creates no public endpoint.
 """
 import re
+from provider_runtime.git_commit import is_git_commit_sha
 
 from custom_training_plan import validate_custom_command
 
@@ -18,7 +19,7 @@ def create_training_sandbox(plan, *, app, image, source_volume, checkpoint_volum
     run_id, commit, command = plan["run_id"], plan["commit"], plan["command"]
     runtime = plan["runtime_seconds"]
     if (not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None or
-            not isinstance(commit, str) or re.fullmatch(r"[a-f0-9]{40}", commit) is None or
+            not is_git_commit_sha(commit) or
             type(runtime) is not int or not 120 <= runtime <= 3000 or plan["gpu"] not in {"T4", "L4"} or
             plan["python_version"] not in {"3.11", "3.12"}):
         raise ValueError("invalid_sandbox_plan")
@@ -60,7 +61,7 @@ def create_training_stage_sandbox(plan, *, app, image, source_volume, checkpoint
             not isinstance(plan.get("run_id"), str) or re.fullmatch(r"[a-f0-9]{32}", plan["run_id"]) is None or
             not isinstance(plan.get("repository"), str) or
             re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}", plan["repository"]) is None or
-            not isinstance(plan.get("commit"), str) or re.fullmatch(r"[0-9a-f]{40}", plan["commit"]) is None):
+            not is_git_commit_sha(plan.get("commit"))):
         raise ValueError("invalid_stage_plan")
     if source_token is not None and (not isinstance(source_token, str) or not 20 <= len(source_token) <= 512 or
             any(not (char.isascii() and (char.isalnum() or char in "_-")) for char in source_token)):
