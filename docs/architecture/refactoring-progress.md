@@ -13461,6 +13461,29 @@ Focused JSON codec/request/response tests pass (14 tests), including an 8,000-le
 valid JSON nesting regression; independent review found and prompted a fix for
 the original recursive scanner's stack limit, then confirmed the iterative scan.
 `git diff --check`
-passes. Full Sites and exact-head CI validation remain pending. No provider,
+passes. The full Sites suite and Worker build passed before the following
+A485 batch; PR #74 exact-head checks passed at `40afee60`. No provider,
 credential, budget, admission, deployment, migration, or experiment action
 occurred.
+
+## 2026-12-04 — A485: share JSON-RPC request ID semantics across runtimes
+
+Gateway rejected booleans, fractions, nulls and non-scalar IDs but accepted
+integers too large for exact JavaScript representation. Sites passed arbitrary
+parsed IDs through unchanged. Added one contract fixture consumed by both test
+suites; both runtimes now accept strings and finite integral numbers within
+the JavaScript safe-integer range, normalizing integral numeric spellings, and
+reject invalid IDs before MCP authorization or tool dispatch. Invalid Sites
+IDs return the existing JSON-RPC error envelope with `-32600`, a null ID, and
+HTTP 400. Added direct parity and dispatch-boundary regressions. See ADR 0333
+and the JSON-RPC ownership row in `repository-map.md`.
+
+After independent review, explicit invalid IDs now take precedence over
+protocol-version/header diagnostics in both authenticated runtimes. The
+Gateway retains its unauthenticated ChatGPT linking challenge as the
+transport-auth exception; that behavior has an integration regression. The
+review found no remaining issue. Full Sites tests pass (349/349), full Gateway
+and root Python suites pass, the Sites build packages all 111 reachable Worker
+modules, ADR/map checks and `git diff --check` pass. Exact-head GitHub checks
+will run after this batch is pushed. No provider, credential, budget, admission,
+deployment, migration, or experiment action occurred.

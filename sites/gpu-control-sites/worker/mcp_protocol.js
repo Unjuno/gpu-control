@@ -7,14 +7,20 @@ export const CURRENT_MCP_VERSION = "2026-07-28";
 export const SUPPORTED_MCP_VERSIONS = Object.freeze([...LEGACY_MCP_VERSIONS, CURRENT_MCP_VERSION]);
 export const MCP_META_PREFIX = "io.modelcontextprotocol/";
 
+export function normalizeJsonrpcIdentifier(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" && Number.isSafeInteger(value)) return value;
+  return null;
+}
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: {
     "content-type": "application/json; charset=utf-8", "cache-control": "no-store",
   } });
 }
 
-export function mcpRpcError(id, code, message) {
-  return json({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
+export function mcpRpcError(id, code, message, status = 200) {
+  return json({ jsonrpc: "2.0", id: id ?? null, error: { code, message } }, status);
 }
 
 /** Parse and authorize the MCP protocol envelope before tool dispatch. */
@@ -24,9 +30,17 @@ export async function parseMcpProtocolRequest(request, principal, readJson) {
     return { response: mcpRpcError(null, -32700,
       error.message === "BODY_TOO_LARGE" ? "Request too large" : "Invalid JSON") };
   }
-  const id = message?.id;
-  if (message?.jsonrpc !== "2.0" || !message.method) {
+  const id = normalizeJsonrpcIdentifier(message?.id);
+  const hasIdentifier = message !== null && typeof message === "object" && !Array.isArray(message) &&
+    Object.hasOwn(message, "id");
+  if (hasIdentifier && id === null) {
+    return { response: mcpRpcError(null, -32600, "Invalid request id", 400) };
+  }
+  if (message?.jsonrpc !== "2.0" || typeof message.method !== "string") {
     return { response: mcpRpcError(id, -32600, "Invalid Request") };
+  }
+  if (id === null) {
+    return { response: mcpRpcError(null, -32600, "Invalid request id", 400) };
   }
   const requestedVersion = request.headers.get("mcp-protocol-version") || LEGACY_MCP_VERSIONS[0];
   if (!SUPPORTED_MCP_VERSIONS.includes(requestedVersion)) {

@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import base64
 import binascii
+import math
 
 from .errors import GatewayError
 from .service import ExperimentService, Prepare, Principal, RunID
@@ -93,10 +94,16 @@ def error(identifier, code: int, message: str) -> dict:
 
 
 def normalize_jsonrpc_identifier(value):
-    """Return a valid JSON-RPC request ID, or None for an invalid value."""
-    if isinstance(value, bool) or not isinstance(value, (str, int)):
+    """Return a string or safe integral-number request ID, else None."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    return value
+    if isinstance(value, float):
+        if not math.isfinite(value) or not value.is_integer():
+            return None
+        value = int(value)
+    return value if abs(value) <= (2**53 - 1) else None
 
 
 def validate_headers(payload, headers):
@@ -106,6 +113,8 @@ def validate_headers(payload, headers):
     body_version = meta.get(META_PREFIX + "protocolVersion") if isinstance(meta, dict) else None
     version = headers.get("mcp-protocol-version", LEGACY_VERSIONS[0])
     identifier = normalize_jsonrpc_identifier(payload.get("id") if isinstance(payload, dict) else None)
+    if isinstance(payload, dict) and "id" in payload and identifier is None:
+        return version, (error(None, -32600, "Invalid request id"), 400)
     if version not in VERSIONS:
         response = error(identifier, -32022, "Unsupported protocol version")
         response["error"]["data"] = {"supported": list(VERSIONS), "requested": version}

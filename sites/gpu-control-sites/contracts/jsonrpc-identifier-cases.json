@@ -1,0 +1,20 @@
+{
+  "valid": [
+    { "value": "request-1", "normalized": "request-1" },
+    { "value": "", "normalized": "" },
+    { "value": 0, "normalized": 0 },
+    { "value": 1.0, "normalized": 1 },
+    { "value": -9007199254740991, "normalized": -9007199254740991 },
+    { "value": 9007199254740991, "normalized": 9007199254740991 }
+  ],
+  "invalid": [
+    true,
+    false,
+    null,
+    1.5,
+    9007199254740992,
+    -9007199254740992,
+    [],
+    {}
+  ]
+}

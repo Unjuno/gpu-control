@@ -41,6 +41,29 @@ def test_unauthenticated_tool_call_returns_chatgpt_oauth_challenge(web):
     assert web.settings.public_url + "/.well-known/oauth-protected-resource/mcp" in challenge
 
 
+def test_unauthenticated_tool_call_keeps_linking_challenge_for_invalid_request_id(web):
+    headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json",
+               "MCP-Protocol-Version": "2025-06-18"}
+    response = web.client.post("/mcp", headers=headers, json={
+        "jsonrpc": "2.0", "id": True, "method": "tools/call",
+        "params": {"name": "experiment_capabilities", "arguments": {}},
+    })
+    assert response.status_code == 200
+    result = response.json()["result"]
+    assert result["isError"] is True
+    assert result["_meta"]["mcp/www_authenticate"]
+    assert response.json()["id"] is None
+
+
+def test_authenticated_invalid_id_precedes_gateway_envelope_diagnostics(web):
+    response = web.client.post("/mcp", headers={
+        **web.headers, "MCP-Protocol-Version": "2026-07-28",
+    }, json={"jsonrpc": "2.0", "id": True})
+    assert response.status_code == 400
+    assert response.json()["id"] is None
+    assert response.json()["error"] == {"code": -32600, "message": "Invalid request id"}
+
+
 def test_initialize_list_and_notification(web):
     response = rpc(web, "initialize", {"protocolVersion":"2025-11-25", "capabilities":{}, "clientInfo":{"name":"test", "version":"1"}})
     assert response.json()["result"]["protocolVersion"] == "2025-11-25"

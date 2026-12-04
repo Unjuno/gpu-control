@@ -1,19 +1,37 @@
 import ast
+import json
 from pathlib import Path
 
 import pytest
 
-from gpu_gateway.protocol import normalize_jsonrpc_identifier
+from gpu_gateway.protocol import MODERN, normalize_jsonrpc_identifier, validate_headers
+
+_IDENTIFIER_CASES = json.loads((
+    Path(__file__).resolve().parents[2]
+    / "sites/gpu-control-sites/contracts/jsonrpc-identifier-cases.json"
+).read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("identifier", ["request-1", 0, 17])
-def test_jsonrpc_identifier_owner_preserves_valid_string_and_integer_ids(identifier):
-    assert normalize_jsonrpc_identifier(identifier) == identifier
+@pytest.mark.parametrize("case", _IDENTIFIER_CASES["valid"])
+def test_jsonrpc_identifier_owner_preserves_shared_valid_ids(case):
+    assert normalize_jsonrpc_identifier(case["value"]) == case["normalized"]
 
 
-@pytest.mark.parametrize("identifier", [True, False, None, 1.0, [], {}])
-def test_jsonrpc_identifier_owner_rejects_non_string_non_integer_ids(identifier):
+@pytest.mark.parametrize("identifier", _IDENTIFIER_CASES["invalid"])
+def test_jsonrpc_identifier_owner_rejects_shared_invalid_ids(identifier):
     assert normalize_jsonrpc_identifier(identifier) is None
+
+
+@pytest.mark.parametrize("identifier", _IDENTIFIER_CASES["invalid"])
+def test_invalid_ids_precede_gateway_protocol_header_diagnostics(identifier):
+    version, response = validate_headers(
+        {"jsonrpc": "2.0", "id": identifier, "method": "tools/list", "params": {}},
+        {"mcp-protocol-version": MODERN},
+    )
+    assert version == MODERN
+    assert response[1] == 400
+    assert response[0]["error"]["code"] == -32600
+    assert response[0]["id"] is None
 
 
 def test_jsonrpc_identifier_validation_has_one_owner():
