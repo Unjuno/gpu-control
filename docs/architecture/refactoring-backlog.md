@@ -2323,15 +2323,22 @@ the historical A389/A390 identifiers for new work.
   systemd deployment templates, plus their historical service tests. Current
   `gateway-ci.yml` selects separate Sites-owned provider-runtime, in-process
   Gateway API, and PostgreSQL contract groups; it does not run all Gateway
-  integration, deployment, local-provider, or packaging modules. At this
-  snapshot 57 of 82 `test_*.py` modules are explicitly selected by that
-  workflow; selection is intentional and should be reviewed by contract.
+  integration, deployment, local-provider, or packaging modules. The exact
+  routine/opt-in module ownership is recorded in the dated inventory below and
+  should be reviewed by contract.
   `.github/workflows/project-checks-ci.yml` uses only `project_control/`.
   The retired comment-to-Gateway bridge had no active workflow and its disabled
   CLI, FastAPI routes, policy and tests have now been removed. These source
   facts do not prove that nobody outside this repository uses the legacy
   package or deployment files.
-- **Caller inventory refreshed (2026-12-01):** in-repository consumers are
+- **CI module inventory refreshed (2026-12-05):** the three routine manifests
+  select 105 of 110 top-level `test_*.py` modules (14 provider-runtime, 83 API,
+  and 8 PostgreSQL modules); the remaining five are explicitly opt-in in
+  `gateway/tests/ci/opt-in.txt`. The test-module contract verifies that every
+  top-level test module is assigned exactly once to routine CI or to an
+  opt-in reason. This replaces the stale 57-of-82 snapshot. Nested helper
+  modules are not test modules and are not included in this count.
+- **Caller inventory refreshed (2026-12-05):** in-repository consumers are
   concrete, even though no production Gateway dependency is intended:
   `gateway-ci.yml` installs and runs provider-runtime compatibility, in-process
   Gateway API, packaging, deployment-unit, and PostgreSQL contract suites;
@@ -2754,3 +2761,11 @@ Detailed completed-batch evidence belongs in
 - **Change:** corrected the older A172/A250 backlog and progress descriptions and superseded ADR 0312 with ADR 0313, so current architecture records consistently show the unreferenced aliases as removed while preserving historical context.
 - **Evidence:** architecture decision-link tests pass (2/2); `git diff --check` passes.
 - **Boundary:** documentation only; no runtime or provider state changed.
+
+### A472 — Refresh Gateway CI ownership evidence
+
+- **Status:** complete in the PR #74 candidate.
+- **Finding:** A4 still cited the older 57-of-82 CI snapshot although the current test-module guard and manifest inventory had changed.
+- **Change:** replaced the stale count with the current routine/opt-in split and refreshed the caller inventory date. Updated the owner GitHub linkage observation to the current MCP read.
+- **Evidence:** `gateway/tests/test_test_module_contracts.py` passes 3/3 and verifies exact assignment coverage across 110 top-level modules; `git diff --check` passes.
+- **Boundary:** documentation and source-inventory evidence only. No runtime, credential, provider, budget, admission, deployment, or experiment state changed.

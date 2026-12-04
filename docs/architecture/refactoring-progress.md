@@ -1,3 +1,26 @@
+## 2026-12-05 — A503: refresh live GitHub linkage and Gateway CI inventory evidence
+
+At 07:26 JST, the current owner-scoped GPU Control MCP still reports the
+GitHub App setup as configured while the owner connection is disconnected;
+repository listing returns `GITHUB_CONNECTION_REQUIRED`. The saved
+All-repositories installation grant and this owner OAuth link are separate
+states. PR #74 is open and unmerged at `0596944e530b965ac7c55fe025070651ebef0429`;
+its live tool catalog has not caught up with the candidate's all-repository
+callback contract. No installation scope, credential, provider, admission,
+budget, deployment, or experiment was changed.
+
+The Gateway architecture backlog still carried a 2026-12-01 CI count of 57/82.
+Current routine manifests assign 105 of 110 top-level Gateway test modules
+(14 provider-runtime, 83 API, 8 PostgreSQL); five more have explicit opt-in
+reasons. `gateway/tests/test_test_module_contracts.py` verifies exact assignment
+coverage. Updated the inventory and caller-check date in the backlog, and
+refreshed the live-linkage timestamp in `docs/STATUS.md`.
+
+Validation: `gateway/.venv/bin/python -m pytest -q
+gateway/tests/test_test_module_contracts.py` passes (3 tests); the focused
+architecture ownership tests pass (3 tests); `git diff --check` passes. No
+runtime or external state was changed.
+
 ## 2026-12-05 — A502: correct the Worker graph builder paths in the architecture map
 
 While checking whether the repository map still matched the current checkout,
