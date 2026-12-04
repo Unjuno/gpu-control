@@ -101,6 +101,10 @@ conversations a reliable front end for external compute.
   all-repository installations expose current and future private sources
   without per-repository installation selection; exact-source reads remain
   read-only and do not authorize compute.
+- [ADR 0216](decisions/0216-github-all-repository-read-installation.md) and
+  [ADR 0221](decisions/0221-exact-repository-authorization-without-enumeration.md):
+  distinguish installation coverage from exact-repository authorization and
+  keep source tokens bound to the immutable identity of one repository.
 - [ADR 0222](decisions/0222-github-repository-identity-owner.md): GitHub
   owner/repository syntax and exact metadata-route parsing have one owner.
 - [ADR 0008](decisions/0008-runpod-owner-selected-execution.md): the RunPod

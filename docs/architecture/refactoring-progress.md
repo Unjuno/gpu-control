@@ -12844,3 +12844,35 @@ configuration write, or deployment was performed. After the candidate is
 released through the existing PR stack, repeat owner OAuth and verify that
 `github_repositories` lists the intended repository from an ordinary ChatGPT
 chat.
+
+### 2026-12-04 — A458: make an existing GitHub App installation finish owner OAuth
+
+The installed App already covers all `@Unjuno` repositories with Contents and
+Metadata read permissions, but a fresh chat test still returns
+`connected=false` and `GITHUB_CONNECTION_REQUIRED`. The previous installation
+redirect uses GitHub's `setup_action=update`; the production route is still
+older source, while the candidate route accepted only `install`. PR #84 now
+accepts both callback actions and verifies the current installation before
+continuing the same one-time owner-bound OAuth/PKCE flow. Its focused callback
+test covers an All-repositories update callback.
+
+Consolidated the implementation into the existing, more modular PR #84 stack
+instead of maintaining the duplicate main-based PR #85. Closed PR #85 without
+merging and retained its source branch. PR #84 remains the single active
+candidate for this behavior.
+
+Validation at code head `26491d40d4b74fb7e468c3abc85f95eb994e47a0`: full Sites
+tests passed (332 Worker tests and 19 script/architecture tests), migration
+checks passed, `git diff --check` passed, and the Worker graph guard passed
+with 109 runtime modules. Exact-head Actions runs `47252777616` (CI),
+`47252777632` (provider/Gateway contracts), and `47252777629` (Project bridge)
+all succeeded. Independent read-only Security Review found no actionable
+findings in installation scope, linked-user authorization, or exact-repository
+token checks. No source repository was read through live GPU Control; no
+provider, experiment, secret, setting, or deployment was changed.
+
+The ordinary ChatGPT read-only retest still returns `connected=false` and
+`GITHUB_CONNECTION_REQUIRED`, so configuration is ready but the owner
+connection cannot be completed until PR #84 and its base stack are reviewed
+and released. After release, repeat the OAuth callback and verify the repository
+list in ChatGPT. This does not authorize GPU execution or spending.

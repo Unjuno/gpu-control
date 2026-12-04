@@ -1,6 +1,6 @@
 # Repository architecture map
 
-**Snapshot:** 2026-12-03 (Asia/Tokyo)
+**Snapshot:** 2026-12-04 (Asia/Tokyo)
 **Source and release checkpoint:** changing head, CI, review, deployment, and
 provider acceptance are maintained in [Project status](../STATUS.md), which
 is authoritative for release state. This map describes module ownership and
@@ -19,7 +19,7 @@ behavior from them.
 The stable product-code source `888c1ab4` is identified in project status; the
 graph snapshot below measures the separate PR #84 candidate.
 **Runtime graph snapshot:** measured on PR #84 product source
-`ea2e0a73e24b0af70f0ec6684e52d6f81ce61744` (2026-12-03). The reusable Python
+`26491d40d4b74fb7e468c3abc85f95eb994e47a0` (2026-12-04). The reusable Python
 core has 55 modules/216 explicit import edges; Gateway has 77/229; and the
 Sites Worker has 109 reachable runtime modules/415 static import edges. All
 three graphs are acyclic under their repository-owned guards. A429 removes one
@@ -29,7 +29,9 @@ A444 adds two imports to the shared GitHub App permission owner; A447/A448/A450
 add one import from local cancellation to its budget-release policy, so the
 no-allocation cancellation and reservation release share one owner. A440
 state-contract and A441 status-document changes do not alter graph size or
-dependency direction.
+dependency direction. A458's setup `update` callback fix adds no Worker module
+or dependency edge; the current Worker graph guard passes with 109 runtime
+modules.
 Historical graph deltas belong in
 [`refactoring-progress.md`](refactoring-progress.md); this map records only
 the current measured snapshot.
