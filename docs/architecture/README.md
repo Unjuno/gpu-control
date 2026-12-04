@@ -229,7 +229,10 @@ conversations a reliable front end for external compute.
 - [MCP client connection](../../sites/gpu-control-sites/MCP_CLIENTS.md):
   source-level OAuth client requirements, owner link, scopes and release gate.
 - [Refactoring backlog](refactoring-backlog.md): ordered, evidence-linked
-  architecture work with dependencies and acceptance conditions.
+  architecture work with dependencies and acceptance conditions; this contains
+  only open work.
+- [Historical task briefs](archive/refactoring-task-briefs.md): completed and
+  superseded task statements retained for traceability, not current status.
 - [Refactoring progress](refactoring-progress.md): completed batches and
   remaining product/release acceptance, kept separate from the task pool.
 - [Chat operations](chat-operations.md): registered workload lifecycle and

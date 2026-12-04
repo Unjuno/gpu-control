@@ -14007,3 +14007,22 @@ GPU Control.
 
 Validation: `git diff --check` passes. No tests were run because this batch
 only refreshes the append-only evidence log and compact project status.
+
+## 2026-12-05 — A511: separate completed task briefs from active architecture work
+
+The architecture backlog had grown to 2,779 lines and mixed completed or
+superseded task briefs with the current task pool. This made stale work appear
+active and obscured the remaining release and security follow-ups. Moved 468
+historical briefs to `docs/architecture/archive/refactoring-task-briefs.md`;
+all 468 archived identifiers are unique. The active backlog is now 717 lines,
+with only A455 (owner-bound GitHub source access after release), A324 (Sites
+identity-header provenance), and A326 (existing Modal run cleanup evidence)
+as open follow-ups. The architecture index and backlog link readers to the
+archive and append-only evidence log.
+
+Extended `tests/test_architecture_backlog_contract.py` to recognize both
+compact and detailed task headings, enforce unique active task IDs, enforce
+unique archived task IDs, and keep completed briefs outside the active pool.
+Validation: focused backlog/decision-link tests pass (4/4); `git diff --check`
+passes. This batch changes documentation and architecture contracts only; no
+runtime, provider, credential, budget, deployment, or experiment state changed.
