@@ -13336,3 +13336,9 @@ After review, the bounded read was tightened to cap raw bytes before UTF-8
 decoding; invalid UTF-8 and non-mapping validator input now have explicit
 regressions. The complete Python suite passed again (`PYTHONPATH=src pytest
 -q`; one skipped), followed by `git diff --check`.
+
+An independent read-only review found no material issue. It identified that
+YAML merge expansion may create duplicate keys; this is now specified as
+invalid in ADR 0327 and covered by a regression. Exact-head GitHub workflows
+for CI, Project bridge tests, provider/Gateway contracts, and RunPod canary
+image publish all passed on `99d1183b`.

@@ -81,6 +81,16 @@ def test_policy_rejects_non_string_mapping_keys(tmp_path: Path) -> None:
         load_policy(path)
 
 
+def test_policy_rejects_duplicate_keys_after_yaml_merge(tmp_path: Path) -> None:
+    path = tmp_path / "merged-duplicate.yaml"
+    path.write_text(
+        "base: &base\n  version: 1\n<<: *base\nversion: 1\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(PolicyError, match="unique strings"):
+        load_policy(path)
+
+
 def test_policy_read_is_bounded(tmp_path: Path) -> None:
     path = tmp_path / "large.yaml"
     path.write_text("#" + "x" * 262_144, encoding="utf-8")

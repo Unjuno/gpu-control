@@ -21,8 +21,9 @@ GPU policy. It rejects duplicate or non-string mapping keys, requires integer
 version `1`, bounds policy input to 256 KiB, and accepts resource counts,
 runtime, and VRAM only as positive integers (excluding booleans). Cost values
 must be finite positive numeric scalars; booleans and compound YAML values are
-invalid. Packaged and user-selected files use the same bounded read and parse
-path.
+invalid. Duplicate keys are rejected after YAML merge expansion as well; a
+merge that overrides an existing key is therefore invalid. Packaged and
+user-selected files use the same bounded read and parse path.
 
 ## Consequences
 
@@ -35,5 +36,7 @@ path.
 ## Validation
 
 `tests/test_policy.py` covers duplicate/non-string keys, exact versioning,
-bounded reads, strict integer resource fields, boolean costs, and the existing
-valid-policy and resource-limit contracts.
+duplicate keys created by YAML merges, bounded reads, strict integer resource
+fields, boolean costs, and the existing valid-policy and resource-limit
+contracts. An independent read-only review found no material issue; it noted
+the merge behavior, which is now explicit and regression-tested.
