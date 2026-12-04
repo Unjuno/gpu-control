@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import update
 
-from .backend_contracts import Backend, Observation
+from .backend_contracts import Backend, Observation, normalize_observation
 from .candidate_receipts import sign_adapter_candidate_receipt, verify_candidate_receipt
 from .contracts import PlanV2
 from .service import TERMINAL
@@ -149,7 +149,8 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
         registration = worker.registry.get(plan["provider"])
         if cancelling and registration is not None and registration.supports_cancellation:
             backend.cancel(handle)
-        observation = backend.capture(handle) if lifecycle_backend else backend.inspect(handle)
+        observation = normalize_observation(
+            backend.capture(handle) if lifecycle_backend else backend.inspect(handle))
         observed_at = int(worker.clock())
         if observation.state == "running":
             worker.update(job, state="running", lease_until=now + 3,
