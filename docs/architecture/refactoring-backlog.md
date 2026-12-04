@@ -36,6 +36,8 @@ return verified results, while reducing architectural ambiguity.
 
 - **A507 — Rebind architecture-map measurements to the current source (complete, documentation architecture):** update the dated graph/hotspot snapshot to the latest code commit in PR #74, correct current module sizes and test-owner names, and remove volatile test-file line counts while preserving contract ownership. Re-run the repository-owned graph and documentation contracts. See the 2026-12-05 progress entry.
 
+- **A508 — Preserve the canonical status/map assertions during evidence refresh (complete, documentation contracts):** keep Project Status links to the active feature PRs, the GitHub authority statement, and the stable main product-code source while adding mutable exact-head evidence. This keeps status refreshes verifiable without storing mutable source heads in the stable-product section. See the 2026-12-05 progress entry.
+
 - **A487 — Give approved execution-plan typed fields one declaration (complete, source):** share the integer, Decimal, and boolean field groups between in-memory validation and JSON restoration; enforce disjoint/exhaustive agreement with the dataclass and wire keys. See ADR 0335 and the 2026-12-04 progress entry.
 
 - **A488 — Reconcile the current ChatGPT capability surface with the four-provider source (complete, evidence):** re-read `experiment_capabilities` and the connected tool catalog; record the disabled-but-listed Colab route, owner GitHub blocker, Modal GPU admission state, and separate control-function fee without running health checks or experiments. Keep source-versus-deployment status explicit. See `docs/STATUS.md` and the 2026-12-04 progress entry.

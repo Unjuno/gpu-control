@@ -16,8 +16,9 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-The measured architecture candidate source is `68858836`; the graph snapshot
-below measures this source, not a hosted release.
+The stable product-code source `888c1ab4` is identified in project status; the
+graph snapshot below measures the architecture candidate at `68858836`, not a
+hosted release.
 **Runtime graph snapshot:** measured against the checked-out source on
 2026-12-05 at `68858836`. Python core, Gateway and Modal graph counts are enforced by
 `tests/test_architecture_map_graph_counts.py`; the Worker graph builder is

@@ -1,3 +1,19 @@
+## 2026-12-05 — A508: preserve canonical status/map assertions
+
+The first exact-head CI run for the A507 documentation refresh exposed two
+existing Project Status contract assertions: Verification must retain links to
+the feature PRs and the GitHub-authority statement, and the architecture map
+must keep identifying the stable main product-code source separately from its
+current candidate graph snapshot. Python 3.11/3.12/3.13 failed on those
+documentation assertions; the other completed jobs passed, while
+`gateway-postgres-contracts` and `publish` were still running at the time of
+the first read.
+
+Restored those stable references and kept the new mutable PR-head evidence in
+the dedicated live-verification section. The focused map, ADR-link, backlog,
+and Project Status tests now pass (8 tests); `git diff --check` passes. The
+fixed change is awaiting exact-head CI on the next PR revision.
+
 ## 2026-12-05 — A507: rebind architecture-map measurements to the current source
 
 The repository map still labeled its runtime graph and source hotspots with
