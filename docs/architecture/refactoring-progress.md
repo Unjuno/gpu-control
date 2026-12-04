@@ -12908,3 +12908,32 @@ not deployed. No credential, provider, experiment, or production setting was
 changed. Push this fix to PR #84, pass exact-head CI and review, then release
 the existing stack before repeating owner OAuth and repository listing from
 ordinary ChatGPT.
+
+
+### 2026-12-04 — A460: retry GitHub source activation from an ordinary ChatGPT chat
+
+The GitHub connector available in this chat is authenticated as `Unjuno` and can
+list repositories independently of GPU Control. The GPU Control MCP connection
+status instead reports `configured=true`, `setup_configured=true`,
+`connected=false`; its repository tool returns `GITHUB_CONNECTION_REQUIRED`. A
+fresh `github_connection_start` returned a URL with `repository_selection=selected`.
+Opening that exact URL in the signed-in GitHub browser redirected to the existing
+GPU Control GitHub App installation settings, which visibly has **All
+repositories** and Contents/Metadata read-only access. The browser also contains
+a previous failed callback with a different, stale state; it was not reused.
+
+The active PR #84 is ready for review (not Draft), has exact head
+`489a67899c16fa9d6a58aa71430057df2ce6830a`, and all three exact-head workflows
+plus six matrix jobs succeeded. The candidate callback accepts `setup_action=update`;
+the deployed Site still behaves as an older selected-only contract. PR #84
+description was updated with the fresh CI and live-chat evidence. No callback
+was completed, no repository was read through GPU Control, and no GitHub App
+permissions, secret, experiment, provider setting, or deployment was changed.
+
+The next required step is release of the reviewed stack, then start a fresh
+owner-bound connection from ChatGPT and finish the returned OAuth flow in that
+same signed-in browser context. After callback completion, call
+`github_connection_status` and `github_repositories` in ordinary ChatGPT and
+verify the expected repository. Current acceptance remains blocked; an
+independently authenticated chat-level GitHub connector does not substitute
+for GPU Control's owner-bound connection.
