@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createGithubOAuthRoutes } from "./github_oauth_routes.js";
+import { createGithubInstallationUrl } from "./github_app_connection.js";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const privatePem = privateKey.export({ type: "pkcs8", format: "pem" });
@@ -25,6 +28,41 @@ const routes = createGithubOAuthRoutes({ htmlPage, escapeHtml: (value) => String
 test("GitHub OAuth setup accepts only GET", async () => {
   const response = await routes.setup(new Request("https://gpu-control.example/github/setup", { method: "POST" }), {});
   assert.equal(response.status, 405);
+});
+
+test("GitHub setup accepts an update callback for an all-repository installation", async () => {
+  const sqlite = new DatabaseSync(":memory:");
+  for (const migration of ["0030_github_app_connections.sql", "0033_github_installation_user_authorization.sql",
+    "0035_github_owner_identity.sql", "0041_github_user_repository_scope.sql",
+    "0042_github_live_user_authorization.sql"]) {
+    sqlite.exec(readFileSync(new URL(`../drizzle/${migration}`, import.meta.url), "utf8"));
+  }
+  const db = {
+    prepare(sql) {
+      return { bind(...values) {
+        const statement = sqlite.prepare(sql);
+        return { run: async () => statement.run(...values), first: async () => statement.get(...values) };
+      } };
+    },
+  };
+  try {
+    const setup = await createGithubInstallationUrl(db, "site-owner", env.GITHUB_APP_SLUG);
+    const state = new URL(setup.authorization_url).searchParams.get("state");
+    const routes = createGithubOAuthRoutes({ htmlPage, escapeHtml: String, fetchImpl: async (url) => {
+      assert.equal(String(url), "https://api.github.com/app/installations/98765");
+      return new Response(JSON.stringify({ id: 98765, account: { login: "Unjuno" },
+        repository_selection: "all", permissions: { contents: "read", metadata: "read" }, suspended_at: null }),
+      { status: 200, headers: { "content-type": "application/json" } });
+    } });
+    const response = await routes.setup(new Request(`https://gpu-control.example/github/setup?installation_id=98765&setup_action=update&state=${state}`),
+      { ...env, DB: db });
+    assert.equal(response.status, 302);
+    assert.match(response.headers.get("location"), /^https:\/\/github\.com\/login\/oauth\/authorize\?/);
+    assert.match(response.headers.get("set-cookie"), /__Host-gpu-control-oauth=/);
+    const stateRow = sqlite.prepare("SELECT pending_installation_id FROM github_installation_states WHERE owner_id=?")
+      .get("site-owner");
+    assert.equal(stateRow.pending_installation_id, "98765");
+  } finally { sqlite.close(); }
 });
 
 test("invalid GitHub callback state is rejected and clears the one-time cookie", async () => {

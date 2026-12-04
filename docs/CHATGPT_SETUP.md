@@ -388,11 +388,13 @@ cancellation. If the submit response is interrupted, check that run before
 starting another. After success, retrieve and verify the checkpoint with an
 authenticated client that can assemble the ranges and compare SHA-256.
 
-## Connecting an owner-selected GitHub repository
+## Connecting owner repositories on GitHub
 
-The authenticated Sites owner can connect a GitHub App once and select only
-the repositories GPU Control may read. The App must be configured with
-Contents: read, Metadata: read, selected-repository installation, Setup URL
+The authenticated Sites owner can connect a read-only GitHub App to an account
+or organization. Choose **All repositories** to cover its current and future
+public and private repositories, or keep a narrower selected-repository scope.
+The App must be configured with Contents: read, Metadata: read, all-repository
+installation support, Setup URL
 https://gpu-control-sites.unjuno.chatgpt.site/github/setup, and OAuth Callback
 URL https://gpu-control-sites.unjuno.chatgpt.site/github/oauth/callback.
 The Sites Worker needs GITHUB_APP_ID, GITHUB_APP_SLUG,
@@ -410,10 +412,14 @@ migration. Never put any GitHub token, private key, or installation token in
 ChatGPT, a training container, repository files, or logs.
 
 In ChatGPT, call `github_connection_status`. If it is disconnected, call
-github_connection_start and open its one-time link; install the App with the
-specific repository selected, then authorize GPU Control on GitHub to prove
-your account can access that installation. Then call github_repositories to
-verify the selection and training_register with the repository name. The server pins
+`github_connection_start` and open its one-time link; install the App with
+**All repositories** for the account or organization, then authorize GPU
+Control on GitHub to prove your account can access that installation. This
+grants source-read access only. Each repository read is checked against the
+linked GitHub user's current access and uses a short-lived Contents/Metadata
+read token scoped to exactly one repository. Then call `github_repositories`
+to verify the visible repositories and `training_register` with the repository
+name. The server pins
 the current default-branch commit and creates the registration ID; the user
 does not need to find a commit or create an ID. For a run request, continue
 directly to `training_prepare`, which validates `.gpu-control/experiment.json`,
