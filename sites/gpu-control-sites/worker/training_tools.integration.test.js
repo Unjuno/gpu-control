@@ -4,7 +4,8 @@ import test from "node:test";
 import { createTrainingPlanFixture } from "../test-support/training_plan_fixture.js";
 import { handleTrainingTool } from "./training_tools.js";
 import { listTrainingSources } from "./training_source.js";
-import { persistTrainingObservation, persistTrainingTerminalResult, trainingPlanState } from "./training_plan_state.js";
+import { trainingPlanState } from "./training_plan_state.js";
+import { persistTrainingObservation, persistTrainingTerminalResult } from "./training_provider_observations.js";
 
 test("missing owner-training adapter journal stays uncertain and cannot resubmit", async () => {
   const runId = "a".repeat(32);

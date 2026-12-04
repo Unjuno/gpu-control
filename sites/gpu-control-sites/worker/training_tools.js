@@ -1,7 +1,8 @@
 import { prepareTrainingPlan } from "./training_prepare.js";
 import { previewTrainingPlan } from "./training_preview.js";
 import { submitTrainingPlan } from "./training_submit.js";
-import { loadApprovedTrainingPlan, persistTrainingObservation, persistTrainingTerminalResult, trainingPlanState } from "./training_plan_state.js";
+import { loadApprovedTrainingPlan, trainingPlanState } from "./training_plan_state.js";
+import { persistTrainingObservation, persistTrainingTerminalResult } from "./training_provider_observations.js";
 import { ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { listTrainingSources, MAP_TRAINING_REPOSITORY, parseTrainingRepository, registerTrainingSource,
   resolvePublicDefaultBranchCommit, verifyGithubCommit } from "./training_source.js";

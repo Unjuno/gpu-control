@@ -13210,3 +13210,25 @@ exact-head GitHub checks, including the Modal package graph, Python
 contracts. PR #88 remains a Draft; no deployment or provider call was made.
 
 See [ADR 0324](decisions/0324-modal-configuration-ast-scanner-owner.md).
+
+## 2026-12-04 — A474: separate provider observation persistence from plan-state projection
+
+Moved provider terminal-result validation, artifact identity checks, bounded
+result persistence, and monotonic provider-observation writes into
+`training_provider_observations.js`. `training_plan_state.js` now owns only
+owner-visible state projection and approved-plan reads; `training_tools.js`
+imports provider writes directly from their owner. The persistence module
+consumes generated lifecycle-state constants and does not depend on the
+owner-visible projection. Worker architecture CI enforces the ownership and
+one-way dependency.
+
+Validation: Sites `npm test` passes (341/341); the Worker dependency graph is
+acyclic at 110 reachable runtime modules / 417 static edges. `npm run build`
+passes and packages all 110 modules. A first full run caught one leftover call
+to the former terminal-state helper; the writer now reads the generated
+lifecycle vocabulary directly, and the full rerun passes. Existing result
+schemas, D1 fields, monotonic rules, and compare-and-swap writes are unchanged.
+No migration, provider, credential, deployment, budget, admission, or
+experiment was used. Exact-head CI remains pending.
+
+See [ADR 0325](decisions/0325-training-provider-observation-owner.md).

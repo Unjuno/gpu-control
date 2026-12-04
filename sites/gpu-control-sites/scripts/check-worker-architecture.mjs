@@ -61,6 +61,25 @@ for (const file of providerCleanupProjectionConsumers) {
     `${file}: provider cleanup envelope fields must not be parsed outside run_output_policy.js`);
 }
 assert.ok(workerFiles.includes(runOutputPolicy), "Run-output policy must be a reachable Worker runtime module");
+const trainingPlanState = join(workerRoot, "training_plan_state.js");
+const trainingProviderObservations = join(workerRoot, "training_provider_observations.js");
+const trainingPlanStateSource = readFileSync(trainingPlanState, "utf8");
+const trainingObservationSource = readFileSync(trainingProviderObservations, "utf8");
+const trainingToolSource = readFileSync(join(workerRoot, "training_tools.js"), "utf8");
+assert.doesNotMatch(trainingPlanStateSource, /persistTraining(?:TerminalResult|Observation)/,
+  "Training state projection must not own provider observation persistence");
+assert.match(trainingObservationSource,
+  /export async function persistTrainingTerminalResult[\s\S]*export async function persistTrainingObservation/,
+  "Provider observation validation and persistence must have one module owner");
+assert.match(trainingToolSource,
+  /import\s*\{[^}]*persistTrainingObservation[^}]*persistTrainingTerminalResult[^}]*\}\s*from\s*["']\.\/training_provider_observations\.js["']/,
+  "Training lifecycle tools must consume the provider observation owner directly");
+assert.ok(!graph.get(trainingPlanState).includes(trainingProviderObservations),
+  "Training read projection must not depend on the provider observation writer");
+assert.ok(!graph.get(trainingProviderObservations).includes(trainingPlanState),
+  "Provider observation persistence must not depend on the training read projection");
+assert.ok(!graph.get(trainingProviderObservations).includes(join(workerRoot, "training_run_projection.js")),
+  "Provider observation persistence must consume generated lifecycle policy, not the read projection");
 const lifecycleContract = join(workerRoot, "provider_lifecycle_contract.js");
 const duplicatedLifecycleTerminalStates = workerFiles.filter((file) =>
   file !== runOutputPolicy && file !== lifecycleContract &&
