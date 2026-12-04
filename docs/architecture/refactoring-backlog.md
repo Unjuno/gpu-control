@@ -12,6 +12,8 @@ return verified results, while reducing architectural ambiguity.
 
 - **A494 — Give owner GitHub setup instructions one canonical source (complete, documentation architecture):** make `docs/CHATGPT_SETUP.md` authoritative for installation scope, OAuth/storage semantics, migration, and conversational use; reduce the Site README to the security/lifecycle summary and a canonical-guide link; reject stale duplicated statements in the existing ownership test. See ADR 0337 and the 2026-12-05 progress entry.
 
+- **A495 — Reconcile GitHub App runtime settings with the saved Sites version (complete, evidence/docs):** inspect the production environment variable inventory without printing secret values, compare required GitHub App setting names with the code-owned contract, and compare the live MCP wording/source with the latest PR candidate. Distinguish absent configuration from deployed-source lag, and keep the remaining OAuth/migration blockers explicit. See the 2026-12-05 progress entry.
+
 - **A487 — Give approved execution-plan typed fields one declaration (complete, source):** share the integer, Decimal, and boolean field groups between in-memory validation and JSON restoration; enforce disjoint/exhaustive agreement with the dataclass and wire keys. See ADR 0335 and the 2026-12-04 progress entry.
 
 - **A488 — Reconcile the current ChatGPT capability surface with the four-provider source (complete, evidence):** re-read `experiment_capabilities` and the connected tool catalog; record the disabled-but-listed Colab route, owner GitHub blocker, Modal GPU admission state, and separate control-function fee without running health checks or experiments. Keep source-versus-deployment status explicit. See `docs/STATUS.md` and the 2026-12-04 progress entry.

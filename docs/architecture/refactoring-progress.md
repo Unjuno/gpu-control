@@ -13663,3 +13663,31 @@ modules. `PYTHONPATH=src pytest -q tests/test_project_status_contract.py
 tests/test_architecture_decision_links.py` passes all 6 tests, and
 `git diff --check` passes. No runtime behavior, migration, credential,
 provider, or deployment setting changed.
+
+## 2026-12-05 — A495: verify GitHub App runtime setting presence
+
+At 2026-12-05 06:15 JST, Sites returned the GPU Control project as active,
+with latest saved version 95 from source SHA
+`1910c7cf70c337386791eba0fbd5ebcf384c7b06` and runtime environment revision
+70. The owner-scoped MCP still reports `configured=true`,
+`setup_configured=true`, `connected=false`; repository listing remains blocked
+with `GITHUB_CONNECTION_REQUIRED`. The connected MCP catalog still describes
+the selected-only GitHub flow. PR #74 contains the newer all-or-selected and
+`install`/`update` callback source; it is not the source SHA of saved version
+95.
+
+The production environment inventory includes all seven GitHub App setting
+names in the source setup contract: App ID, slug, private key, OAuth client ID,
+OAuth client secret, callback URL, and token-encryption key. The Sites API masks
+secret values, so their contents or cryptographic validity were not inspected.
+Presence of these names and the MCP's `setup_configured=true` do not prove that
+the user authorization callback was persisted or that migration 0050 is
+deployed. The repository has no checked-in `.openai/hosting.json` or
+Sites-specific Wrangler environment file; production settings are managed by
+Sites, separately from this repository.
+
+This confirms that missing environment-variable names do not explain the
+current blocker. The observable mismatch is old deployed source plus the
+missing owner-bound OAuth completion record. No environment variable was read
+out, changed, or deployed; no database, provider, budget, admission, or
+experiment state was mutated.
