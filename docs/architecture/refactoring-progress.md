@@ -13183,3 +13183,27 @@ Focused delegated lifecycle, run-list, and adapter persistence tests pass
 or experiment was used. Exact-head CI and independent review remain pending.
 
 See [ADR 0323](decisions/0323-provider-cleanup-envelope-projection-owner.md).
+
+# 2026-12-04 — A473: unify Modal configuration AST alias inspection
+
+The Modal configuration ownership suite separately resolved `os.environ`
+aliases when inventorying individual setting reads and whole-environment
+handoffs. Moved that AST work to `modal/test_configuration_support.py`: one
+alias-resolution pass now feeds both inventories. Separated app/resource/Secret
+declaration tests into `test_modal_resource_ownership.py`, leaving the setting
+and whole-environment-handoff owner maps with the configuration test. The CI
+command includes both owners. Existing literal access and filtered
+child-environment coverage is preserved.
+
+Validation: the full Modal CI test subset passes (81 tests), including the
+configuration ownership and adapter packaging contracts. Sites `npm test`
+passes (339 tests); its Worker graph remains acyclic across 109 modules. No
+runtime source, secret, provider, deployment, setting, migration, or experiment
+changed. The first exact PR CI run caught that the helper filename caused the
+Modal packaging-graph audit to count test support as a runtime module (52
+instead of 51, with unchanged edges). Renamed it as an explicitly test-only
+module, separated resource/secret declaration tests into their own CI-listed
+owner, and verified the 51/86 package graph against the map. The corrected
+exact-head CI run is pending.
+
+See [ADR 0324](decisions/0324-modal-configuration-ast-scanner-owner.md).

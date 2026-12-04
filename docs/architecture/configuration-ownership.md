@@ -38,6 +38,10 @@ The scanner recognizes literal `get`, `pop`, and `setdefault` calls on
 `os.environ`, and literal key sets that filter `os.environ.items()` into a
 child-process dictionary. It does not claim data-flow coverage for dynamically
 computed keys or arbitrary copies of the environment.
+`modal/test_configuration_support.py` owns this AST scanning behavior. It
+resolves environment and `getenv` aliases once, then reports both named reads
+and whole-environment handoffs from the same parsed module. The ownership test
+retains the authoritative setting and allowed-handoff maps.
 The MAP profile and security settings belong to
 `modal/map_training_configuration.py`; owner-selected profile settings belong
 to `modal/custom_training_plan.py`. `MAP_IMAGE_SOURCE_SHA` remains a distinct
@@ -82,7 +86,7 @@ Modal Secret attachments remain a separate credential mechanism.
 | MAP training app and Volumes | `contracts/map-training-identity.json`, generated for Worker and Modal | `map_training_app.py` binds `gpu-control-map-corpus` and `gpu-control-map-checkpoints` with `create_if_missing=False`; provider lookup code consumes generated identity. Resource provisioning and hosted contents are external state. |
 | `gpu-control-modal-gpu-canary` app / `run_canary` | Isolated deployment declarations in `gpu_canary.py`; the fixed `provider_resource_id` is in the workload registry. | `test_modal_gpu_backend.py` asserts source equality with the control-plane route. The local app declaration is intentional: ADR 0063 keeps the canary image independent from control-plane modules. It has no attached Secret or persistent Volume. |
 
-`test_configuration_ownership.py` scans Modal runtime ASTs and constrains
+`test_modal_resource_ownership.py` scans Modal runtime ASTs and constrains
 `modal.App`, persistent `Volume.from_name(create_if_missing=...)`, `Dict`, and
 `Secret` declaration sites to these owner modules. It also requires the
 owner-training Modal resource names to be defined only in
