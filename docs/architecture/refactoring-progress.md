@@ -13556,3 +13556,32 @@ read-only D1 projection, not current Modal evidence. No per-run status or
 reconcile call, provider poll, submission, cancellation, cleanup, resource
 deletion, credential action, or deployment occurred. Kept A326 open because
 current provider terminal state and cleanup remain unverified.
+
+## 2026-12-04 — A491: reproduce the live training projection mismatch
+
+Rechecked the ordinary ChatGPT Sites MCP, production Site version, and Site
+environment. The owner GitHub connection remains `connected=false`, and
+`github_repositories` returns `GITHUB_CONNECTION_REQUIRED`. `training_list`
+still reports four existing MAP runs as `dispatching / cleanup_state=unknown`.
+Exact-run `training_status` calls report two succeeded and two failed, each
+with cleanup unknown; a subsequent `training_list` remains unchanged. The
+production status route also returns terminal/checkpoint metadata before
+cleanup is confirmed. This reproduces a user-visible lifecycle inconsistency
+and an output-release boundary defect.
+
+The current Site is version 95, source SHA
+`1910c7cf70c337386791eba0fbd5ebcf384c7b06`, not consolidated PR #74 head
+`6ec42219dc65e8f2ed0a7fa0345342a25a768f28`. The exact-head PR candidate
+already contains a shared persisted run projection, cleanup-gated results,
+and reconciliation changes; `node --test
+sites/gpu-control-sites/worker/training_tools.integration.test.js` passes all
+14 cases. PR #74 checks remain green, but GitHub still reports
+`REVIEW_REQUIRED` / `BLOCKED`, so that fix is not in production.
+
+The production Modal GPU route is stopped by the non-secret Site setting
+`MODAL_GPU_WORKLOAD_ADMISSION_ENABLED=false`. The current $30 monthly / $1
+per-run Modal budget is a separate ceiling and does not enable that route.
+Secret environment values were masked and were not inspected. This status
+refresh changed no provider configuration, credentials, admission, budget,
+run, resource, cleanup state, Site deployment, or repository state. Owner
+GitHub authentication and required independent PR review remain release gates.
