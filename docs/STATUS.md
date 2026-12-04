@@ -1,6 +1,6 @@
 # Project status
 
-**Checked:** 2026-12-03 JST (current source validation after 04:50 UTC). This page is a compact
+**Checked:** 2026-12-04 JST (live GitHub connection read at 01:39 UTC). This page is a compact
 source/release snapshot. GitHub is authoritative for mutable PR, review, and
 check state; hosted platform pages are authoritative for deployed state.
 Detailed historical notes are preserved in
@@ -10,9 +10,9 @@ Detailed historical notes are preserved in
 
 - **PR:** [#84 — support all-repository GitHub installs with scoped source reads](https://github.com/Unjuno/gpu-control/pull/84), based on [#81 — Colab retirement and four-provider lifecycle work](https://github.com/Unjuno/gpu-control/pull/81), with related work in [#72](https://github.com/Unjuno/gpu-control/pull/72). PR #74 is the first main-based stack entry. Follow GitHub for the live head, PR relationship, review, and checks.
 - **Product source:** PR #81 base source revision `888c1ab4245bfca15ebe3476eebcde99b7873228`; PR #84 adds all-repository source-access support, permission ownership, and subsequent lifecycle fixes. The candidate is source-only and has not been deployed.
-- **Validation:** PR #84 exact head `fa2e03d264ecc0b761f3e83b097871d0f5bb532f` passed all nine exact-head checks; full Sites tests passed (330 Worker tests, 19 script/architecture tests), and targeted independent Security Review found no issues.
-- **Activation:** the live owner-scoped capability response reports the owner-selected Modal GPU profile is unconfigured, GitHub App unconfigured, `ready_to_prepare=false`, and admission disabled; the fixed Modal GPU workload is also disabled. Modal's provider budget row reports $30 monthly / $1 per-run and zero reserved, while the nested owner-training budget projection says unavailable. Same-run status polls for the four existing Modal runs are recorded below. No run, provider resource, credential, budget, admission, or deployment was changed in this refresh.
-- **GitHub source access:** latest live GPU Control `github_connection_status` still returns `GITHUB_APP_NOT_CONFIGURED`, `configured=false`, `connected=false`. Sites production environment inventory is revision 69 (last updated 2026-11-28) and has none of the seven required `GITHUB_APP_*` keys. GitHub App settings are open but require sudo-mode reauthentication before the all-repositories installation can be set. Live source read is not yet verified.
+- **Validation:** current PR #84 head `e8925873c084b80f93074da22ef4a5bac8d8dcd0` has all nine exact-head checks passing. Full Sites tests and independent Security Review for the A456 source-token identity fix are recorded in the architecture progress log. This candidate remains source-only.
+- **Activation:** the live owner-scoped GitHub connection reports `configured=true`, `setup_configured=true`, and `connected=false`. No provider capability read was made in this refresh. No run, provider resource, credential, budget, admission, or deployment was changed.
+- **GitHub source access:** the signed-in GitHub App installation page confirms Contents/Metadata read-only access to **All repositories** for `@Unjuno`. GPU Control's live `github_connection_status` reports configured but disconnected; `github_repositories` returns `GITHUB_CONNECTION_REQUIRED`. A fresh `github_connection_start` still reports `repository_selection=selected`, while PR #84 source supports All repositories. The generated link returned to the already-installed GitHub App settings and did not finish owner OAuth. A normal ChatGPT chat called the read-only status and repository tools and received the same disconnected/blocked result. Therefore GitHub login and installation scope are ready, but GPU Control's deployed connection contract is not. No source repository has been read through the live GPU Control MCP.
 
 ## Component state
 
@@ -39,7 +39,7 @@ available today.
 
 The intended compute services are Modal, Kaggle, Hugging Face Hub/ZeroGPU, and RunPod. The source candidate removes Colab from provider selection and new execution; historical records, forward-only migrations, and owner-scoped read compatibility remain. Do not infer hosted behavior from this source change.
 
-The last recorded production acceptance is dated 2026-11-23 in [the release matrix](RELEASE_MATRIX.md); it is historical, not a current deployment check. This snapshot rechecked owner-scoped GitHub connection status, capabilities, and repository listing at 2026-12-03 04:13 UTC; the redacted Sites environment-variable inventory is still the revision 69 snapshot (last updated 2026-11-28), `training_list` was last read at 02:23 UTC, and GitHub connector installation scope at 02:29 UTC. The Sites identity contract was compared against the installed Sites skill and public documentation at 02:40 UTC. The GitHub connector is separate from the GPU Control GitHub App. No secret values were inspected; the capabilities read included adapter readiness and may incur a separate Modal control-function charge, but it did not start a GPU run. No Site settings, individual Modal runs, or provider resources were changed or inspected.
+The last recorded provider acceptance is dated 2026-11-23 in [the release matrix](RELEASE_MATRIX.md); it is historical, not a current deployment check. This snapshot rechecked owner-scoped GitHub connection status and repository listing at 2026-12-04 01:39 UTC, and exercised the same read-only checks from an ordinary ChatGPT conversation at 01:34 JST. The GitHub connector is separate from the GPU Control GitHub App. No secret values were inspected; no provider capability, experiment, Site setting, individual Modal run, or provider resource was changed or inspected.
 
 ## Verification
 

@@ -12821,3 +12821,26 @@ the fixture was corrected and the complete suite passed on rerun. No production
 credentials, Site configuration, provider state, or deployment were changed.
 Fresh independent Security Review of the A456 diff found no actionable
 findings; exact-head CI remains pending.
+
+### 2026-12-04 — A457: reconcile live GitHub installation with ChatGPT connection
+
+At 01:39 UTC, the production owner-scoped `github_connection_status` returned
+`configured=true`, `setup_configured=true`, and `connected=false`; the
+repository-list tool returned `GITHUB_CONNECTION_REQUIRED`. The signed-in
+GitHub App installation page shows Contents/Metadata read-only access to All
+repositories for `@Unjuno`. A fresh production `github_connection_start`
+reported `repository_selection=selected`, and its link returned to the
+existing installation settings instead of completing owner OAuth. An
+ordinary ChatGPT conversation invoked the same read-only status and repository
+tools and received the same disconnected/blocked responses. This verifies
+that the ChatGPT MCP route is callable, but not that GitHub source access is
+connected.
+
+PR #84 source already accepts All-repositories installations and remains
+open/Draft at `e8925873c084b80f93074da22ef4a5bac8d8dcd0`; all nine exact-head
+checks pass. It is based on PR #81 and is not deployed. No repository source
+was read through GPU Control, and no experiment, provider call, secret access,
+configuration write, or deployment was performed. After the candidate is
+released through the existing PR stack, repeat owner OAuth and verify that
+`github_repositories` lists the intended repository from an ordinary ChatGPT
+chat.
