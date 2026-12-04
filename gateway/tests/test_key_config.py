@@ -2,6 +2,7 @@
 import ast
 import base64
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -42,6 +43,27 @@ def test_public_key_map_rejects_invalid_json_and_non_object_values():
         load_ed25519_public_key_map("{", purpose="provider evidence", key_id_pattern=r".+")
     with pytest.raises(ValueError, match="credit authorization public-key configuration must be an object"):
         load_ed25519_public_key_map("[]", purpose="credit authorization", key_id_pattern=r".+")
+
+
+def test_public_key_map_rejects_duplicate_fields_and_oversized_configuration():
+    with pytest.raises(ValueError, match="provider evidence public-key configuration is invalid JSON"):
+        load_ed25519_public_key_map(
+            '{"worker":"first","worker":"second"}',
+            purpose="provider evidence",
+            key_id_pattern=r".+",
+        )
+    with pytest.raises(ValueError, match="provider evidence public-key configuration is invalid JSON"):
+        load_ed25519_public_key_map(
+            '{"worker":"first","wo\\u0072ker":"second"}',
+            purpose="provider evidence",
+            key_id_pattern=r".+",
+        )
+    with pytest.raises(ValueError, match="provider evidence public-key configuration exceeds its size limit"):
+        load_ed25519_public_key_map(
+            '{"worker":"' + "x" * (256 * 1024) + '"}',
+            purpose="provider evidence",
+            key_id_pattern=r".+",
+        )
 
 
 def test_public_key_map_bounds_key_count_and_entry_size(ed25519_pem):
@@ -180,3 +202,62 @@ def test_settings_delegates_each_trusted_key_ring_to_the_shared_parser():
             and call.func.attr in {"loads", "load_pem_public_key"}
             for call in ast.walk(method) if isinstance(call, ast.Call)
         ), name
+
+
+@pytest.mark.parametrize(("field", "property_name", "domain", "key_id"), [
+    ("provider_evidence_public_keys_json", "provider_evidence_trusted_keys",
+     "provider evidence", "worker-2026-01"),
+    ("candidate_receipt_public_keys_json", "candidate_receipt_trusted_keys",
+     "candidate receipt", "provider:runpod:receipt-v1"),
+])
+def test_settings_key_rings_preserve_domain_specific_errors(
+    field, property_name, domain, key_id, ed25519_pem,
+):
+    settings = Settings(**{field: "{"})
+    invalid_json_error = re.escape(
+        f"{domain} public-key configuration is invalid JSON"
+    )
+    with pytest.raises(ValueError, match=invalid_json_error):
+        getattr(settings, property_name)
+
+    settings = Settings(**{field: json.dumps({"invalid key id": ed25519_pem})})
+    invalid_entry_error = re.escape(f"{domain} public-key entry is invalid")
+    with pytest.raises(ValueError, match=invalid_entry_error):
+        getattr(settings, property_name)
+
+    settings = Settings(**{field: json.dumps({key_id: "not a PEM"})})
+    invalid_pem_error = re.escape(f"{domain} public key is invalid PEM")
+    with pytest.raises(ValueError, match=invalid_pem_error):
+        getattr(settings, property_name)
+
+    rsa_key = generate_private_key(public_exponent=65537, key_size=2048)
+    rsa_pem = rsa_key.public_key().public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    ).decode("ascii")
+    settings = Settings(**{field: json.dumps({key_id: rsa_pem})})
+    wrong_type_error = re.escape(f"{domain} public key must be Ed25519")
+    with pytest.raises(ValueError, match=wrong_type_error):
+        getattr(settings, property_name)
+
+
+def test_key_config_is_the_only_trusted_key_ring_owner():
+    source_root = Path(__file__).parents[1] / "gpu_gateway"
+    parser = source_root / "key_config.py"
+    legacy_parser = source_root / "trusted_ed25519_keyring.py"
+    assert not legacy_parser.exists()
+
+    tree = ast.parse(parser.read_text(encoding="utf-8"), filename=str(parser))
+    imports_shared_decoder = any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == "gpu_control.json_object"
+        and any(alias.name == "load_json_value" for alias in node.names)
+        for node in tree.body
+    )
+    assert imports_shared_decoder
+    assert not any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "loads"
+        for node in ast.walk(tree)
+    )

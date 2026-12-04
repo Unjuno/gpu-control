@@ -1,6 +1,11 @@
 # ADR 0278: Give Gateway trusted Ed25519 key-ring parsing one owner
 
-**Status:** accepted for the PR #82 source candidate
+**Status:** Superseded by ADR 0334
+
+This decision records the original extraction. Before release, a later source
+inventory found that `Settings` and all runtime callers use `key_config.py`,
+while this module has no callers. ADR 0334 retires the unused parallel parser
+and records the current owner.
 **Date:** 2026-12-04
 
 ## Context

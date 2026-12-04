@@ -13487,3 +13487,22 @@ and root Python suites pass, the Sites build packages all 111 reachable Worker
 modules, ADR/map checks and `git diff --check` pass. Exact-head GitHub checks
 will run after this batch is pushed. No provider, credential, budget, admission,
 deployment, migration, or experiment action occurred.
+
+## 2026-12-04 — A486: remove the unused duplicate Ed25519 key-ring owner
+
+Repository-wide reference tracing found that `Settings` and every runtime
+caller use `key_config.py`; the older `trusted_ed25519_keyring.py` had no
+callers, while its separately assigned test module duplicated the Settings
+contracts. Removed that dead implementation and consolidated its unique
+domain-error checks into `test_key_config.py`. The active key-ring parser now
+uses `gpu_control.json_object.load_json_value` for one strict JSON contract,
+adds a 256 KiB whole-map bound, and rejects duplicate decoded keys while
+preserving the existing 16-key, PEM-size, key-ID, cryptographic-type, and
+public-error behavior. ADR 0278 is marked superseded; ADR 0334 records the
+current ownership.
+
+Validation: Gateway key-config/ownership and ADR/map tests pass (21 tests);
+Gateway API-contract plus provider-runtime suites pass; the full root Python
+suite passes. The Gateway import graph is 77 modules/229 edges and remains
+acyclic; `git diff --check` passes. No credential, trust setting, provider,
+admission policy, deployment, or experiment state changed.

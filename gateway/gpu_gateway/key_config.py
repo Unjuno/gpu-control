@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import base64
-import json
 import re
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from gpu_control.json_object import JsonObjectError, load_json_value
+
+
+MAX_PUBLIC_KEY_MAP_JSON_BYTES = 256 * 1024
 
 
 def load_base64_hmac_key(encoded: str, *, purpose: str) -> bytes:
@@ -36,8 +39,15 @@ def load_ed25519_public_key_map(
     """Parse a bounded purpose-specific key map and require Ed25519 PEM keys."""
     label = f"{purpose} public-key"
     try:
-        raw = json.loads(serialized)
-    except (json.JSONDecodeError, TypeError) as exc:
+        raw = load_json_value(
+            serialized,
+            f"{label} configuration",
+            max_bytes=MAX_PUBLIC_KEY_MAP_JSON_BYTES,
+            invalid_json_message=f"{label} configuration is invalid JSON",
+        )
+    except JsonObjectError as exc:
+        if exc.reason == "too_large":
+            raise ValueError(f"{label} configuration exceeds its size limit") from exc
         raise ValueError(f"{label} configuration is invalid JSON") from exc
     if not isinstance(raw, dict) or len(raw) > 16:
         raise ValueError(f"{label} configuration must be an object of at most 16 keys")

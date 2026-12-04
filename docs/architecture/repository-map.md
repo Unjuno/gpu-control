@@ -24,7 +24,7 @@ release.
 `tests/test_architecture_map_graph_counts.py`; the Worker count is reported by
 `scripts/worker-module-graph.mjs`. The reusable Python core has 57 modules/240
 explicit import edges; Gateway has
-78/229; the Sites Worker has 111 reachable runtime modules/419 static import
+77/229; the Sites Worker has 111 reachable runtime modules/419 static import
 edges; and the Modal adapter plus Sites-owned provider-runtime graph has
 51/86. All four graphs are acyclic under their repository-owned guards. These
 counts describe source imports only; dynamic provider loading and hosted state
@@ -50,9 +50,11 @@ owners, sharing one opaque-token digest contract; browser cookie names have
 one authority (ADR 0267, ADR 0269). Provider behavior suites exercise the
 canonical Sites runtime, with legacy module paths isolated to compatibility
 coverage (ADR 0270). `key_config.py` owns bounded Ed25519 public-key map
-parsing for the provider-evidence and candidate-receipt runtime trust maps
-(ADR 0271), purpose-labelled private-key parsing (ADR 0272), and bounded
-Base64 decoding for Gateway HMAC settings (ADR 0273). PAID/CREDIT verifier
+parsing for the provider-evidence and candidate-receipt runtime trust maps,
+using `gpu_control.json_object` for strict duplicate-free JSON syntax
+(ADR 0271, ADR 0334); the unused parallel key-ring parser was removed (ADR
+0278). It also owns purpose-labelled private-key parsing (ADR 0272) and
+bounded Base64 decoding for Gateway HMAC settings (ADR 0273). PAID/CREDIT verifier
 utilities now receive trust maps through injection; their dormant runtime
 environment settings fail startup (ADR 0140). Worker cryptographic settings
 are isolated to the normal Worker service (ADR 0137, ADR 0139), and process
@@ -122,7 +124,7 @@ listed source paths are active in the hosted product.
 The executable AST inventories currently report:
 
 - reusable Python core graph contains 57 implementation modules and 240 explicit runtime import edges.
-- Gateway graph contains 78 modules and 229 edges.
+- Gateway graph contains 77 modules and 229 edges.
 - Modal adapter plus Sites-owned provider-runtime graph contains 51 modules and 86 edges.
 - Sites Worker graph contains 111 reachable runtime modules and 419 static import edges.
 
