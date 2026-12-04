@@ -13405,7 +13405,8 @@ the focused Gateway bridge/provider/local-backend suite passes (76 tests),
 module graph check pass. Independent review found and prompted removal of one
 remaining lifecycle parser copy; follow-up review found no issue. No provider,
 credential, budget, admission, deployment, or experiment action occurred.
-Exact-head GitHub checks are pending. See ADR 0330.
+Exact-head PR #74 checks all passed at source `15e2e27d`; the PR remains open
+and unmerged. See ADR 0330.
 
 ## 2026-12-04 — A482: give JSON-RPC request IDs one Gateway owner
 
@@ -13421,6 +13422,22 @@ The full Gateway Python suite and full root Python suite pass; `git diff
 --check`, core/Gateway `compileall`, and the Worker module graph check pass.
 Independent review found one post-dispatch OAuth error path that still used
 the raw ID; it now uses the shared normalizer, and the architecture guard
-covers both OAuth error sites. Follow-up review found no issue. Exact-head
-GitHub checks are pending. No provider, credential, budget, admission,
-deployment, or experiment action occurred. See ADR 0331.
+covers both OAuth error sites. Follow-up review found no issue. All exact-head
+GitHub checks passed at source `2d24fcd5`; PR #74 remains open and unmerged. No
+provider, credential, budget, admission, deployment, or experiment action
+occurred. See ADR 0331.
+
+## 2026-12-04 — A483: re-anchor the architecture map to PR #74
+
+The repository map still measured Python and Sites hotspots at a PR #84 source
+revision, and its training ownership paragraph described modules already
+replaced by the plan-state, observation, and reconciliation owners. Refreshed
+the hotspot measurements against PR #74 source `2d24fcd5`, including the
+changed Gateway and result modules, and replaced the stale training layout.
+Updated A455 to delegate mutable PR head/check/review state to GitHub instead
+of snapshotting it, and marked A467 source-complete while explicitly retaining
+the unmerged/undeployed boundary.
+
+The document links and architecture-map graph guard pass. This is a source
+documentation correction only; no provider, credential, budget, admission,
+deployment, or experiment action occurred. See the repository map.

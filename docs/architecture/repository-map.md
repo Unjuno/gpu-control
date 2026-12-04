@@ -411,11 +411,11 @@ These are investigation targets, not automatic deletion instructions.
    such as Kaggle/HF backends that delegate to `modal/provider_runtime`; tests
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
-5. **Sites size and cohesion hotspots (line counts measured at PR #84 source
-   `fb3e62f3`, 2026-12-04):** Sites `worker/index.js` (161) is the HTTP
+5. **Sites size and cohesion hotspots (line counts measured at PR #74 source
+   `2d24fcd5`, 2026-12-04):** Sites `worker/index.js` (161) is the HTTP
    composition root; `mcp_tool_dispatch.js` (29) routes tools, and the extracted
    `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
-   Contract-heavy Worker modules include `mcp_tool_contract.js` (255),
+   Contract-heavy Worker modules include `mcp_tool_contract.js` (256),
    `delegated_experiment_lifecycle.js` (265), and `runpod_lifecycle.js` (374).
    GitHub App lifecycle orchestration is concentrated in
    `github_app_connection.js` (128), `github_app_repository_access.js` (161),
@@ -431,30 +431,34 @@ These are investigation targets, not automatic deletion instructions.
    orchestration. `github_repository_identity.js` (33) owns GitHub
    owner/name syntax and remains a small leaf module.
    The Modal GPU admission and budget owners are `modal_gpu_policy.js` (41)
-   and `provider_budget_policy.js` (191); owner-training prepare/status/submit
-   remain distinct modules at 82/272/221 lines. These sizes identify where to
-   inspect responsibilities, not a mandate to split files.
+   and `provider_budget_policy.js` (196). Training-plan state, provider
+   observations, and lifecycle reconciliation have separate owners in
+   `training_plan_state.js` (104),
+   `training_provider_observations.js` (167), and
+   `training_tool_reconciliation.js` (130); `training_tools.js` (81) routes to
+   them. These sizes identify where to inspect responsibilities, not a mandate
+   to split files.
    `google_colab_lifecycle.js` is absent after Colab retirement; retired history
    readers remain separate. Worker integration suites stay organized by use
-   case: owner-selected source (254), plan authorization (373), experiment
-   prepare (234), training tools (432), execution tools (130), owner
+   case: owner-selected source (261), plan authorization (378), experiment
+   prepare (234), training tools (467), execution tools (130), owner
    connections (85), capabilities/public status (230), and registration (39).
    The current training lifecycle owners are `training_plan_state.js` (104),
-   `training_provider_observations.js` (165), and
+   `training_provider_observations.js` (167), and
    `training_tool_reconciliation.js` (130); `training_tools.js` (81) routes
    status/cancel calls to the reconciliation owner and other operations to
    their direct owners. These sizes are navigation
    evidence, not extraction thresholds.
 
-   **Python line counts measured at PR #84 source `fb3e62f3`,
-   2026-12-04:** substantial modules include Gateway `service.py` (546),
-   `provider_account_lease_store.py` (681), `experiment_api.py` (393),
-   `config.py` (422), `worker.py` (285), and `store.py` (233); artifact
+   **Python line counts measured at PR #74 source `2d24fcd5`,
+   2026-12-04:** substantial modules include Gateway `service.py` (538),
+   `provider_account_lease_store.py` (681), `experiment_api.py` (392),
+   `config.py` (422), `worker.py` (292), and `store.py` (193); artifact
    capacity parsing and read-only filesystem measurements now have focused
    owners in `artifact_capacity_config.py` (29) and `artifact_filesystem.py`
    (25). Reusable core
-   `execution.py` (493) and `results.py` (462); and Modal
-   `provider_adapter_core.py` (540), `custom_training_backend.py` (389), and
+   `execution.py` (493) and `results.py` (475); and Modal
+   `provider_adapter_core.py` (531), `custom_training_backend.py` (389), and
    `provider_adapter.py` (459). Investigate cohesive responsibilities and
    caller-facing interface cost before splitting these modules.
 
@@ -462,7 +466,7 @@ These are investigation targets, not automatic deletion instructions.
    parsing/validation (288 lines), deployment environment templates (169),
    workload registry/OAuth scopes (87), process environment ownership (100),
    and shared environment AST/inventory support (180). Gateway experiment API
-   tests currently comprise eight focused files (344/41/118/287/201/92/351/184
+   tests currently comprise eight focused files (344/41/118/287/201/92/360/184
    lines) plus the 100-line shared helper. PostgreSQL contracts are grouped in
    coordination (281 lines), migrations (200), OAuth rotation (294), runtime
    roles (388), runtime Store paths (240), and read-only schema (48) suites.
