@@ -13,6 +13,8 @@ record. New active work must use a unique task number in the backlog.
 
 ## Recent task briefs
 
+- **A514 — Remove dangling Git worktree registrations (complete, local repository hygiene):** inspect all worktree registrations and per-worktree status, dry-run Git pruning, then remove only the eight entries Git marked prunable because their gitdir files point to missing locations. Preserve all existing branch refs, live worktrees, and the dirty primary worktree. See the 2026-12-05 progress entry.
+
 - **A513 — Reconcile live ChatGPT MCP evidence with source and policy (complete, read-only evidence/docs):** refresh owner connection, repository listing, capabilities, and tool descriptions; record the still-disconnected owner OAuth link, stale selected-only/Colab catalog, and inconsistent Modal GPU admission projections without treating them as authorization. See the 2026-12-05 progress entry and `docs/STATUS.md`.
 
 - **A512 — Keep the README release-candidate pointer current (complete, docs):** update the README from the superseded PR #81 pointer to the current main-based consolidated PR #74, refresh Project Status with its exact head/check/review evidence, and distinguish the intentionally historical Release Matrix from mutable status. See the 2026-12-05 progress entry.

@@ -14068,3 +14068,18 @@ operation, experiment, credential, setting, budget, or deployment was changed.
 Validation: read-only MCP responses and current PR/source evidence inspected;
 focused status, architecture-backlog, and decision-link tests pass; no secret
 or provider data was requested.
+
+## 2026-12-05 — A514: remove dangling Git worktree registrations
+
+The local repository had 60 registered worktrees. A read-only inventory found
+one dirty primary worktree containing 125 existing changes; it was left
+untouched. Eight other registrations were marked `prunable`, each because its
+gitdir file pointed to a nonexistent location. `git worktree prune --dry-run
+--verbose` listed exactly those eight entries. Ran the same prune without
+`--dry-run`; it removed only their stale administrative registrations and
+retained all branch refs. The repository now reports 52 registered worktrees.
+No existing worktree directory or branch was deleted, and the current isolated
+PR worktree remains clean.
+
+Validation: pre/post `git worktree list --porcelain`; pre-prune status for all
+registered paths; explicit Git dry-run; current primary-worktree status.
