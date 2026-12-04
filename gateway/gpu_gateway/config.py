@@ -1,120 +1,54 @@
 from __future__ import annotations
 
-import json
+import base64
 import ipaddress
 import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-import base64
 from decimal import Decimal
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
-from gpu_control.hex import (
-    LOWERCASE_HEX_40_FRAGMENT,
-    LOWERCASE_SHA256_FRAGMENT,
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from .artifact_capacity_config import ArtifactCapacitySettings
+from .key_config import (
+    load_base64_hmac_key,
+    load_ed25519_private_key,
+    load_ed25519_public_key_map,
+)
+from .provider_identity import GATEWAY_PROVIDER_ID_PATTERN
+
+_UNINTEGRATED_AUTHORIZATION_ENV = (
+    "GATEWAY_PAID_AUTHORIZATION_ISSUER",
+    "GATEWAY_PAID_AUTHORIZATION_POLICY_VERSION",
+    "GATEWAY_PAID_AUTHORIZATION_PUBLIC_KEYS_JSON",
+    "GATEWAY_CREDIT_AUTHORIZATION_ISSUER",
+    "GATEWAY_CREDIT_AUTHORIZATION_POLICY_VERSION",
+    "GATEWAY_CREDIT_AUTHORIZATION_PUBLIC_KEYS_JSON",
 )
 
 
-class Workload(BaseModel):
-    """Operator-owned manifest, never supplied by an MCP client."""
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    provider: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")
-    image_id: str = ""
-    image_digest: str = ""
-    execution_profile: str = "general"
-    source_revision: str = ""
-    source_repository: str = ""
-    source_sha: str = ""
-    requires_gpu: bool = True
-    argv: tuple[str, ...] = ()
-    gpu: str = "T4"
-    provider_resource_id: str | None = None
-    provider_data_center_id: str | None = None
-    # Explicit P4 compatibility requirements. None means unknown, never inferred.
-    operating_system: str | None = None
-    architecture: str | None = None
-    gpu_count: int | None = Field(default=None, ge=1, le=16)
-    minimum_vram_mib: int | None = Field(default=None, ge=1, le=1_048_576)
-    network_requirement: str | None = Field(default=None, pattern=r"^(disabled|restricted|required)$")
-    result_transport: str | None = Field(default=None, pattern=r"^(shared_filesystem|object_storage|database|stdout)$")
-    max_result_bytes: int | None = Field(default=None, ge=1, le=1_073_741_824)
-    cancellation_required: bool | None = None
-    cleanup_proof_required: bool | None = None
-    runtime_requirements: tuple[str, ...] = ()
-    max_queue_wait_seconds: int | None = Field(default=None, ge=0, le=604800)
-    cpu: float = Field(default=1, ge=0.125, le=8)
-    memory_mib: int = Field(default=4096, ge=128, le=65536)
-    max_runtime_seconds: int = Field(default=600, ge=1, le=3600)
-    max_cost_usd: Decimal = Field(default=Decimal("1"), gt=0, le=100)
-    # Conservative ALL-IN compute quote; not a GPU-only advertised price.
-    quoted_usd_per_hour: Decimal | None = Field(default=None, gt=0)
-    quote_reference: str = ""
-    quote_expires_at: int = 0
-    parameter_schema: dict = Field(default_factory=lambda: {"type": "object", "additionalProperties": False})
+def _read_bool_environment(
+    environment: Mapping[str, str], name: str, *, default: bool = False,
+) -> bool:
+    """Read one explicit true/false setting; reject typos instead of disabling it."""
+    value = environment.get(name)
+    if value is None:
+        return default
+    normalized = value.strip().lower()
+    if normalized == "true":
+        return True
+    if normalized == "false":
+        return False
+    raise ValueError(f"{name} must be 'true' or 'false'")
 
-    @model_validator(mode="after")
-    def valid(self):
-        from jsonschema import Draft202012Validator
-        Draft202012Validator.check_schema(self.parameter_schema)
-        def check_refs(value):
-            if isinstance(value, dict):
-                for key, item in value.items():
-                    if key in {"$ref", "$dynamicRef"} and (not isinstance(item, str) or not item.startswith("#")):
-                        raise ValueError("External schema references are not allowed")
-                    check_refs(item)
-            elif isinstance(value, list):
-                for item in value: check_refs(item)
-        check_refs(self.parameter_schema)
-        if self.parameter_schema.get("type") != "object":
-            raise ValueError("parameter_schema must describe an object")
-        if self.parameter_schema.get("additionalProperties") is not False:
-            raise ValueError("parameter_schema must reject unknown parameters")
-        if any(not isinstance(x, str) or not x or "\x00" in x for x in self.argv):
-            raise ValueError("argv must contain nonempty NUL-free arguments")
-        if (not isinstance(self.runtime_requirements, tuple) or
-                any(not isinstance(item, str) or not item or item != item.strip() or
-                    any(ord(char) < 32 or ord(char) == 127 for char in item)
-                    for item in self.runtime_requirements) or
-                len(set(self.runtime_requirements)) != len(self.runtime_requirements)):
-            raise ValueError("runtime_requirements must be unique canonical strings")
-        if self.provider == "modal":
-            if not self.image_id.startswith("im-") or not self.argv or not self.source_revision:
-                raise ValueError("Modal requires a prebuilt image ID, fixed argv and source revision")
-        if self.execution_profile not in {"general", "smoke", "training"}:
-            raise ValueError("execution_profile is unsupported")
-        if self.provider == "local_cpu":
-            if not re.fullmatch(LOWERCASE_SHA256_FRAGMENT, self.image_digest):
-                raise ValueError("local_cpu requires an immutable image_digest")
-            if self.requires_gpu:
-                raise ValueError("local_cpu workload must not require a GPU")
-            if self.execution_profile != "smoke":
-                raise ValueError("local_cpu policy only supports the smoke profile")
-        if bool(self.source_repository) != bool(self.source_sha):
-            raise ValueError("source_repository and source_sha must be configured together")
-        if self.provider == "runpod" and bool(self.provider_resource_id) != bool(self.provider_data_center_id):
-            raise ValueError("RunPod resource and data-center IDs must be configured together")
-        if self.provider in {"kaggle", "huggingface_space"}:
-            if self.provider_resource_id is None or self.provider_data_center_id is not None:
-                raise ValueError(f"{self.provider} requires one provider resource ID and no data-center ID")
-            if not self.source_repository or not self.source_sha:
-                raise ValueError(f"{self.provider} requires an immutable source repository and SHA")
-        if self.provider == "huggingface_space" and re.fullmatch(LOWERCASE_HEX_40_FRAGMENT, self.source_revision) is None:
-            raise ValueError("huggingface_space requires an immutable approved Space revision")
-        for field_name, value in (("provider_resource_id", self.provider_resource_id),
-                                  ("provider_data_center_id", self.provider_data_center_id)):
-            if value is not None and (not isinstance(value, str) or not value or
-                                      value != value.strip() or len(value) > 128 or
-                                      any(ord(char) < 32 or ord(char) == 127 for char in value)):
-                raise ValueError(f"{field_name} must be bounded canonical text")
-        if self.source_repository and not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", self.source_repository):
-            raise ValueError("source_repository must be owner/name")
-        if self.source_sha and not re.fullmatch(LOWERCASE_HEX_40_FRAGMENT, self.source_sha):
-            raise ValueError("source_sha must be a canonical full commit SHA")
-        return self
+
+def _comma_separated_values(value: str) -> tuple[str, ...]:
+    """Trim comma-separated values and omit empty entries, preserving order."""
+    return tuple(item.strip() for item in value.split(",") if item.strip())
 
 
 @dataclass(frozen=True)
@@ -166,12 +100,6 @@ class Settings:
     candidate_receipt_signing_key_id: str = ""
     candidate_receipt_signing_key_ids: tuple[str, ...] = ()
     candidate_receipt_signing_key_pem: bytes | None = field(default=None, repr=False, compare=False)
-    paid_authorization_issuer: str = ""
-    paid_authorization_policy_version: str = ""
-    paid_authorization_public_keys_json: str = "{}"
-    credit_authorization_issuer: str = ""
-    credit_authorization_policy_version: str = ""
-    credit_authorization_public_keys_json: str = "{}"
     provider_account_scope_hmac_key_b64: str = field(default="", repr=False, compare=False)
     sites_delegation_key_id: str = ""
     sites_delegation_hmac_key_b64: str = field(default="", repr=False, compare=False)
@@ -187,26 +115,14 @@ class Settings:
         encoded = self.provider_account_scope_hmac_key_b64
         if not encoded:
             return None
-        try:
-            key = base64.b64decode(encoded, validate=True)
-        except (ValueError, base64.binascii.Error) as exc:
-            raise ValueError("provider account scope HMAC key must be valid base64") from exc
-        if not 32 <= len(key) <= 4096:
-            raise ValueError("provider account scope HMAC key must decode to 32-4096 bytes")
-        return key
+        return load_base64_hmac_key(encoded, purpose="provider account scope HMAC key")
 
     @property
     def sites_delegation_hmac_key(self) -> bytes | None:
         encoded = self.sites_delegation_hmac_key_b64
         if not encoded:
             return None
-        try:
-            key = base64.b64decode(encoded, validate=True)
-        except (ValueError, base64.binascii.Error) as exc:
-            raise ValueError("Sites delegation HMAC key must be valid base64") from exc
-        if len(key) < 32 or len(key) > 4096:
-            raise ValueError("Sites delegation HMAC key must decode to 32-4096 bytes")
-        return key
+        return load_base64_hmac_key(encoded, purpose="Sites delegation HMAC key")
 
     @property
     def auth_ready(self) -> bool:
@@ -218,119 +134,53 @@ class Settings:
 
     @property
     def provider_evidence_trusted_keys(self) -> dict[str, bytes]:
-        try:
-            raw = json.loads(self.provider_evidence_public_keys_json)
-        except (json.JSONDecodeError, TypeError) as exc:
-            raise ValueError("provider evidence public-key configuration is invalid JSON") from exc
-        if not isinstance(raw, dict) or len(raw) > 16:
-            raise ValueError("provider evidence public-key configuration must be an object of at most 16 keys")
-        keys = {}
-        for key_id, pem in raw.items():
-            if (not isinstance(key_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", key_id)
-                    or not isinstance(pem, str) or not pem or len(pem) > 8192):
-                raise ValueError("provider evidence public-key entry is invalid")
-            try:
-                key = serialization.load_pem_public_key(pem.encode("ascii"))
-            except (ValueError, TypeError, UnicodeEncodeError) as exc:
-                raise ValueError("provider evidence public key is invalid PEM") from exc
-            if not isinstance(key, Ed25519PublicKey):
-                raise ValueError("provider evidence public key must be Ed25519")
-            keys[key_id] = pem.encode("ascii")
-        return keys
+        return load_ed25519_public_key_map(
+            self.provider_evidence_public_keys_json,
+            purpose="provider evidence",
+            key_id_pattern=r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}",
+        )
 
     @property
     def candidate_receipt_trusted_keys(self) -> dict[str, bytes]:
-        try:
-            raw = json.loads(self.candidate_receipt_public_keys_json)
-        except (json.JSONDecodeError, TypeError) as exc:
-            raise ValueError("candidate receipt public-key configuration is invalid JSON") from exc
-        if not isinstance(raw, dict) or len(raw) > 16:
-            raise ValueError("candidate receipt public-key configuration must be an object of at most 16 keys")
-        keys = {}
-        for key_id, pem in raw.items():
-            if (not isinstance(key_id, str) or not re.fullmatch(
-                    r"(?:provider|adapter):[a-z][a-z0-9_-]{0,31}:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", key_id)
-                    or not isinstance(pem, str) or not pem or len(pem) > 8192):
-                raise ValueError("candidate receipt public-key entry is invalid")
-            try:
-                key = serialization.load_pem_public_key(pem.encode("ascii"))
-            except (ValueError, TypeError, UnicodeEncodeError) as exc:
-                raise ValueError("candidate receipt public key is invalid PEM") from exc
-            if not isinstance(key, Ed25519PublicKey):
-                raise ValueError("candidate receipt public key must be Ed25519")
-            keys[key_id] = pem.encode("ascii")
-        return keys
+        return load_ed25519_public_key_map(
+            self.candidate_receipt_public_keys_json,
+            purpose="candidate receipt",
+            key_id_pattern=(
+                rf"(?:provider|adapter):(?:{GATEWAY_PROVIDER_ID_PATTERN}):"
+                r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}"
+            ),
+        )
 
     @property
     def candidate_receipt_signing_private_key(self) -> Ed25519PrivateKey:
         if self.candidate_receipt_signing_key_pem is None:
             raise ValueError("candidate receipt signing key is not configured")
-        try:
-            key = serialization.load_pem_private_key(
-                self.candidate_receipt_signing_key_pem, password=None)
-        except (TypeError, ValueError) as exc:
-            raise ValueError("candidate receipt signing key is invalid PEM") from exc
-        if not isinstance(key, Ed25519PrivateKey):
-            raise ValueError("candidate receipt signing key must be Ed25519")
-        return key
+        return load_ed25519_private_key(
+            self.candidate_receipt_signing_key_pem, purpose="candidate receipt signing key")
+
+    @property
+    def _configured_candidate_receipt_signing_key_ids(self) -> tuple[str, ...]:
+        legacy = ((self.candidate_receipt_signing_key_id,)
+                  if self.candidate_receipt_signing_key_id else ())
+        return tuple(dict.fromkeys(legacy + self.candidate_receipt_signing_key_ids))
 
     def candidate_receipt_signer(self, provider: str) -> tuple[str, Ed25519PrivateKey]:
-        configured = tuple(dict.fromkeys(
-            ((self.candidate_receipt_signing_key_id,) if self.candidate_receipt_signing_key_id else ()) +
-            self.candidate_receipt_signing_key_ids
-        ))
+        configured = self._configured_candidate_receipt_signing_key_ids
         matches = [key_id for key_id in configured if key_id.startswith(f"adapter:{provider}:")]
         if len(matches) != 1:
             raise ValueError("candidate receipt signing key is not scoped to this provider")
         return matches[0], self.candidate_receipt_signing_private_key
 
-    @property
-    def paid_authorization_trusted_keys(self) -> dict[str, bytes]:
-        try:
-            raw = json.loads(self.paid_authorization_public_keys_json)
-        except (json.JSONDecodeError, TypeError) as exc:
-            raise ValueError("paid authorization public-key configuration is invalid JSON") from exc
-        if not isinstance(raw, dict) or len(raw) > 16:
-            raise ValueError("paid authorization public-key configuration must be an object of at most 16 keys")
-        keys = {}
-        for key_id, pem in raw.items():
-            if (not isinstance(key_id, str) or
-                    not re.fullmatch(r"paid:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", key_id) or
-                    not isinstance(pem, str) or not pem or len(pem) > 8192):
-                raise ValueError("paid authorization public-key entry is invalid")
-            try:
-                key = serialization.load_pem_public_key(pem.encode("ascii"))
-            except (ValueError, TypeError, UnicodeEncodeError) as exc:
-                raise ValueError("paid authorization public key is invalid PEM") from exc
-            if not isinstance(key, Ed25519PublicKey):
-                raise ValueError("paid authorization public key must be Ed25519")
-            keys[key_id] = pem.encode("ascii")
-        return keys
-
-    @property
-    def credit_authorization_trusted_keys(self) -> dict[str, bytes]:
-        try:
-            raw = json.loads(self.credit_authorization_public_keys_json)
-        except (json.JSONDecodeError, TypeError) as exc:
-            raise ValueError("credit authorization public-key configuration is invalid JSON") from exc
-        if not isinstance(raw, dict) or len(raw) > 16:
-            raise ValueError("credit authorization public-key configuration must be an object of at most 16 keys")
-        keys = {}
-        for key_id, pem in raw.items():
-            if (not isinstance(key_id, str) or
-                    not re.fullmatch(r"credit:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", key_id) or
-                    not isinstance(pem, str) or not pem or len(pem) > 8192):
-                raise ValueError("credit authorization public-key entry is invalid")
-            try:
-                key = serialization.load_pem_public_key(pem.encode("ascii"))
-            except (ValueError, TypeError, UnicodeEncodeError) as exc:
-                raise ValueError("credit authorization public key is invalid PEM") from exc
-            if not isinstance(key, Ed25519PublicKey):
-                raise ValueError("credit authorization public key must be Ed25519")
-            keys[key_id] = pem.encode("ascii")
-        return keys
-
     def validate(self) -> None:
+        """Validate settings through the owner for each configuration domain."""
+        self._validate_client_ip_configuration()
+        self._validate_endpoint_and_storage_configuration()
+        self._validate_resource_limits()
+        self._validate_signing_key_configuration()
+        self._validate_provider_evidence_configuration()
+        self._validate_provider_execution_configuration()
+
+    def _validate_client_ip_configuration(self) -> None:
         if self.client_ip_mode not in {"direct", "trusted_proxy"}:
             raise ValueError("GATEWAY_CLIENT_IP_MODE must be direct or trusted_proxy")
         try:
@@ -344,6 +194,8 @@ class Settings:
             raise ValueError("trusted_proxy mode requires explicit trusted proxy CIDRs")
         if self.client_ip_mode != "trusted_proxy" and trusted_networks:
             raise ValueError("trusted proxy CIDRs are only valid in trusted_proxy mode")
+
+    def _validate_endpoint_and_storage_configuration(self) -> None:
         parsed = urlsplit(self.public_url)
         if parsed.path not in ("", "/") or parsed.query or parsed.fragment or parsed.username:
             raise ValueError("public URL must be an origin without credentials, path, query or fragment")
@@ -363,6 +215,8 @@ class Settings:
                 p = urlsplit(value)
                 if p.scheme != "https" or not p.hostname or p.username or p.fragment:
                     raise ValueError("OIDC URLs must use trusted HTTPS endpoints")
+
+    def _validate_resource_limits(self) -> None:
         if not self.max_job_cost_usd.is_finite() or not Decimal("0") < self.max_job_cost_usd <= Decimal("100"):
             raise ValueError("max_job_cost_usd must be finite, positive and at most 100")
         if not 1 <= self.max_inflight <= 10:
@@ -371,13 +225,12 @@ class Settings:
             raise ValueError("approval TTL must be between 1 and 900 seconds")
         if type(self.artifact_min_free_bytes) is not int or self.artifact_min_free_bytes < 0:
             raise ValueError("artifact_min_free_bytes must be a nonnegative integer")
+
+    def _validate_signing_key_configuration(self) -> None:
         trusted_keys = self.provider_evidence_trusted_keys
         receipt_keys = self.candidate_receipt_trusted_keys
         if self.candidate_receipt_signing_key_pem is not None:
-            signing_ids = tuple(dict.fromkeys(
-                ((self.candidate_receipt_signing_key_id,) if self.candidate_receipt_signing_key_id else ()) +
-                self.candidate_receipt_signing_key_ids
-            ))
+            signing_ids = self._configured_candidate_receipt_signing_key_ids
             if (not signing_ids or any(not key_id.startswith("adapter:") or key_id not in receipt_keys
                                        for key_id in signing_ids)):
                 raise ValueError("candidate receipt signing key ID must be a trusted adapter key")
@@ -398,30 +251,12 @@ class Settings:
                 raise ValueError("Sites delegation key ID is required with the HMAC key")
         elif self.sites_delegation_key_id:
             raise ValueError("Sites delegation key ID is set without an HMAC key")
-        paid_keys = self.paid_authorization_trusted_keys
-        if paid_keys or self.paid_authorization_issuer or self.paid_authorization_policy_version:
-            if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", self.paid_authorization_issuer) or
-                    not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", self.paid_authorization_policy_version) or
-                    not paid_keys or any(not key_id.startswith(f"paid:{self.paid_authorization_issuer}:")
-                                         for key_id in paid_keys)):
-                raise ValueError("paid authorization issuer, policy version, and matching trusted keys are required together")
-        credit_keys = self.credit_authorization_trusted_keys
-        if credit_keys or self.credit_authorization_issuer or self.credit_authorization_policy_version:
-            if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", self.credit_authorization_issuer) or
-                    not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", self.credit_authorization_policy_version) or
-                    not credit_keys or any(not key_id.startswith(f"credit:{self.credit_authorization_issuer}:")
-                                           for key_id in credit_keys)):
-                raise ValueError("credit authorization issuer, policy version, and matching trusted keys are required together")
         if self.provider_evidence_signing_key_pem is not None:
             if not self.provider_evidence_signing_key_id or self.provider_evidence_signing_key_id not in trusted_keys:
                 raise ValueError("worker provider evidence signing key ID must be present in the trusted key set")
-            try:
-                private_key = serialization.load_pem_private_key(
-                    self.provider_evidence_signing_key_pem, password=None)
-            except (ValueError, TypeError) as exc:
-                raise ValueError("worker provider evidence private key is invalid PEM") from exc
-            if not isinstance(private_key, Ed25519PrivateKey):
-                raise ValueError("worker provider evidence signing key must be Ed25519")
+            private_key = load_ed25519_private_key(
+                self.provider_evidence_signing_key_pem,
+                purpose="worker provider evidence signing key")
             expected = serialization.load_pem_public_key(trusted_keys[self.provider_evidence_signing_key_id])
             derived = private_key.public_key().public_bytes(
                 serialization.Encoding.Raw, serialization.PublicFormat.Raw)
@@ -431,6 +266,8 @@ class Settings:
                 raise ValueError("worker private key does not match configured trusted public key")
         elif self.provider_evidence_signing_key_id:
             raise ValueError("provider evidence signing key ID is set without a private key")
+
+    def _validate_provider_evidence_configuration(self) -> None:
         if self.enable_runpod_evidence:
             if not self.runpod_api_key or any(character.isspace() for character in self.runpod_api_key):
                 raise ValueError("RunPod evidence collection requires a worker-only API key")
@@ -451,6 +288,8 @@ class Settings:
                 raise ValueError("Hugging Face evidence collection requires a Space read token")
             if self.provider_evidence_signing_key_pem is None:
                 raise ValueError("Hugging Face evidence collection requires a worker signing key")
+
+    def _validate_provider_execution_configuration(self) -> None:
         if self.enable_kaggle:
             if (not self.kaggle_api_token or
                     any(character.isspace() for character in self.kaggle_api_token)):
@@ -492,7 +331,16 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
-        e = os.environ
+        """Load settings from this process environment."""
+        return cls.from_environment(os.environ)
+
+    @classmethod
+    def from_environment(cls, environment: Mapping[str, str]) -> "Settings":
+        """Parse and validate settings from an explicit environment snapshot."""
+        e = environment
+        if any(e.get(name, "") for name in _UNINTEGRATED_AUTHORIZATION_ENV):
+            raise ValueError(
+                "Paid and provider-credit authorization configuration is not integrated into the Gateway runtime")
 
         database_url = e.get("GATEWAY_DATABASE_URL") or e.get("DATABASE_URL") or "sqlite:///./gateway-local.db"
         if database_url.startswith("postgresql://"):
@@ -506,6 +354,7 @@ class Settings:
 
         evidence_private = e.get("GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64", "")
         receipt_private = e.get("GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64", "")
+        artifact_capacity = ArtifactCapacitySettings.from_environment(e)
         try:
             evidence_private_pem = (base64.b64decode(evidence_private, validate=True)
                                     if evidence_private else None)
@@ -524,14 +373,15 @@ class Settings:
             client_id=e.get("GATEWAY_OIDC_CLIENT_ID", ""),
             client_secret=e.get("GATEWAY_OIDC_CLIENT_SECRET", ""),
             cookie_key=e.get("GATEWAY_COOKIE_KEY", ""),
-            allowed_subjects=tuple(s.strip() for s in e.get("GATEWAY_ALLOWED_SUBJECTS", "").split(",") if s.strip()),
-            enable_modal=e.get("GATEWAY_ENABLE_MODAL") == "true",
-            enable_runpod_bridge=e.get("GATEWAY_ENABLE_RUNPOD_BRIDGE") == "true",
-            enable_runpod_evidence=e.get("GATEWAY_ENABLE_RUNPOD_EVIDENCE") == "true",
-            enable_kaggle=e.get("GATEWAY_ENABLE_KAGGLE") == "true",
-            enable_kaggle_evidence=e.get("GATEWAY_ENABLE_KAGGLE_EVIDENCE") == "true",
-            enable_huggingface_space=e.get("GATEWAY_ENABLE_HUGGINGFACE_SPACE") == "true",
-            enable_huggingface_space_evidence=e.get("GATEWAY_ENABLE_HUGGINGFACE_SPACE_EVIDENCE") == "true",
+            allowed_subjects=_comma_separated_values(e.get("GATEWAY_ALLOWED_SUBJECTS", "")),
+            enable_modal=_read_bool_environment(e, "GATEWAY_ENABLE_MODAL"),
+            enable_runpod_bridge=_read_bool_environment(e, "GATEWAY_ENABLE_RUNPOD_BRIDGE"),
+            enable_runpod_evidence=_read_bool_environment(e, "GATEWAY_ENABLE_RUNPOD_EVIDENCE"),
+            enable_kaggle=_read_bool_environment(e, "GATEWAY_ENABLE_KAGGLE"),
+            enable_kaggle_evidence=_read_bool_environment(e, "GATEWAY_ENABLE_KAGGLE_EVIDENCE"),
+            enable_huggingface_space=_read_bool_environment(e, "GATEWAY_ENABLE_HUGGINGFACE_SPACE"),
+            enable_huggingface_space_evidence=_read_bool_environment(
+                e, "GATEWAY_ENABLE_HUGGINGFACE_SPACE_EVIDENCE"),
             runpod_api_key=e.get("RUNPOD_API_KEY", ""),
             runpod_account_scope_id=e.get("GATEWAY_RUNPOD_ACCOUNT_SCOPE_ID", ""),
             runpod_factory=e.get("GATEWAY_RUNPOD_FACTORY", ""),
@@ -541,37 +391,27 @@ class Settings:
             kaggle_source_cache_root=e.get("GATEWAY_KAGGLE_SOURCE_CACHE_ROOT", ""),
             hf_artifact_write_token=e.get("HF_ARTIFACT_WRITE_TOKEN", ""),
             hf_space_read_token=e.get("HF_SPACE_READ_TOKEN", ""),
-            hf_artifact_repositories=tuple(
-                item.strip() for item in e.get("GATEWAY_HF_ARTIFACT_REPOSITORIES", "").split(",")
-                if item.strip()),
-            hf_space_allowlist=tuple(
-                item.strip() for item in e.get("GATEWAY_HF_SPACE_ALLOWLIST", "").split(",")
-                if item.strip()),
+            hf_artifact_repositories=_comma_separated_values(
+                e.get("GATEWAY_HF_ARTIFACT_REPOSITORIES", "")),
+            hf_space_allowlist=_comma_separated_values(
+                e.get("GATEWAY_HF_SPACE_ALLOWLIST", "")),
             modal_app=e.get("GATEWAY_MODAL_APP", "gpu-control"),
             max_inflight=int(e.get("GATEWAY_MAX_INFLIGHT", "1")),
             max_job_cost_usd=Decimal(e.get("GATEWAY_MAX_JOB_COST_USD", "1")),
-            artifact_dir=e.get("GATEWAY_ARTIFACT_DIR", ""),
-            artifact_min_free_bytes=int(e.get("GATEWAY_ARTIFACT_MIN_FREE_BYTES", "0")),
-            hosted=e.get("GATEWAY_HOSTED") == "true",
+            artifact_dir=artifact_capacity.artifact_dir,
+            artifact_min_free_bytes=artifact_capacity.minimum_free_bytes,
+            hosted=_read_bool_environment(e, "GATEWAY_HOSTED"),
             client_ip_mode=e.get("GATEWAY_CLIENT_IP_MODE") or "direct",
-            trusted_proxy_cidrs=tuple(
-                item.strip() for item in e.get("GATEWAY_TRUSTED_PROXY_CIDRS", "").split(",")
-                if item.strip()),
+            trusted_proxy_cidrs=_comma_separated_values(
+                e.get("GATEWAY_TRUSTED_PROXY_CIDRS", "")),
             client_ip_hash_key=e.get(
                 "GATEWAY_CLIENT_IP_HASH_KEY", "local-development-only-do-not-use"),
             provider_evidence_public_keys_json=e.get("GATEWAY_PROVIDER_EVIDENCE_PUBLIC_KEYS_JSON", "{}"),
             candidate_receipt_public_keys_json=e.get("GATEWAY_CANDIDATE_RECEIPT_PUBLIC_KEYS_JSON", "{}"),
             candidate_receipt_signing_key_id=e.get("GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_ID", ""),
-            candidate_receipt_signing_key_ids=tuple(
-                item.strip() for item in e.get("GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_IDS", "").split(",")
-                if item.strip()),
+            candidate_receipt_signing_key_ids=_comma_separated_values(
+                e.get("GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_IDS", "")),
             candidate_receipt_signing_key_pem=receipt_private_pem,
-            paid_authorization_issuer=e.get("GATEWAY_PAID_AUTHORIZATION_ISSUER", ""),
-            paid_authorization_policy_version=e.get("GATEWAY_PAID_AUTHORIZATION_POLICY_VERSION", ""),
-            paid_authorization_public_keys_json=e.get("GATEWAY_PAID_AUTHORIZATION_PUBLIC_KEYS_JSON", "{}"),
-            credit_authorization_issuer=e.get("GATEWAY_CREDIT_AUTHORIZATION_ISSUER", ""),
-            credit_authorization_policy_version=e.get("GATEWAY_CREDIT_AUTHORIZATION_POLICY_VERSION", ""),
-            credit_authorization_public_keys_json=e.get("GATEWAY_CREDIT_AUTHORIZATION_PUBLIC_KEYS_JSON", "{}"),
             provider_account_scope_hmac_key_b64=e.get("GATEWAY_PROVIDER_ACCOUNT_SCOPE_HMAC_KEY_B64", ""),
             sites_delegation_key_id=e.get("GATEWAY_SITES_DELEGATION_KEY_ID", ""),
             sites_delegation_hmac_key_b64=e.get("GATEWAY_SITES_DELEGATION_HMAC_KEY_B64", ""),
@@ -580,38 +420,3 @@ class Settings:
         )
         value.validate()
         return value
-
-
-@dataclass(frozen=True)
-class WorkloadRegistrySource:
-    """One immutable snapshot of the operator-selected workload registry source."""
-
-    inline_json: str | None
-    file_path: str | None
-
-    @property
-    def configured(self) -> bool:
-        return bool(self.inline_json or self.file_path)
-
-    def load(self) -> dict[str, Workload]:
-        data = (json.loads(self.inline_json) if self.inline_json else
-                json.loads(Path(self.file_path).read_text()) if self.file_path else
-                {"demo": {"provider": "demo"}})
-        if not isinstance(data, dict) or len(data) > 100:
-            raise ValueError("workload registry must be an object with at most 100 entries")
-        return {name: Workload.model_validate(value) for name, value in data.items()}
-
-
-def workload_registry_source(environ=None) -> WorkloadRegistrySource:
-    """Resolve the operator-owned registry source once for a readiness check."""
-    environ = os.environ if environ is None else environ
-    return WorkloadRegistrySource(
-        inline_json=environ.get("GATEWAY_WORKLOADS_JSON"),
-        file_path=environ.get("GATEWAY_WORKLOADS_FILE"),
-    )
-
-
-def load_workloads(source: WorkloadRegistrySource | None = None) -> dict[str, Workload]:
-    """Load only operator-controlled configuration. No URL/file inputs from tools."""
-    source = workload_registry_source() if source is None else source
-    return source.load()

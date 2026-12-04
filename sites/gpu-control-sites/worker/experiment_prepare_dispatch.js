@@ -4,7 +4,7 @@ import { WORKLOADS } from "./workload_registry.js";
 import { validGatewayPrepare } from "./experiment_input_contract.js";
 import { prepareDelegatedExperiment } from "./delegated_experiment_lifecycle.js";
 import { prepareModalCpuPlan } from "./prepare_modal_cpu_plan.js";
-import { prepareGoogleColabExperiment } from "./google_colab_plan.js";
+import { isRetiredProvider } from "./retired_provider_policy.js";
 
 const ZERO_GPU_WORKLOAD = WORKLOADS.huggingface_evaluation.id;
 
@@ -14,10 +14,8 @@ const ZERO_GPU_WORKLOAD = WORKLOADS.huggingface_evaluation.id;
  * domain interface; the MCP dispatcher only supplies owner-bound ports.
  */
 export async function prepareExperiment(env, owner, args, services) {
-  if (args.provider === "google_colab") {
-    return prepareGoogleColabExperiment(env, owner, args, {
-      getSourceToken: services.getSourceToken,
-    });
+  if (isRetiredProvider(args.provider)) {
+    throw new Error("PROVIDER_RETIRED");
   }
 
   let prepareArgs = args;
@@ -43,7 +41,7 @@ export async function prepareExperiment(env, owner, args, services) {
   }
   if (validGatewayPrepare(prepareArgs)) {
     return prepareDelegatedExperiment(env, owner, prepareArgs, {
-      modalGpuProviderEvidence: services.modalGpuProviderEvidence,
+      readModalGpuProviderEvidence: services.readModalGpuProviderEvidence,
     });
   }
   return prepareModalCpuPlan(env, owner, prepareArgs);

@@ -28,6 +28,35 @@ _GATEWAY_DIGEST_FUNCTIONS = {
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "contracts.py": "plan_fingerprint",
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "service.py": "digest",
 }
+_GATEWAY_DOMAIN_DIGEST_FUNCTIONS = {
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "admission.py": (
+        "plan_for_workload", "matches_registered_local_workload", "evaluate_admission",
+    ),
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "provider_selection.py": (
+        "plan_for_selected_gpu", "current_bound_candidate",
+    ),
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "local_oauth.py": (
+        "register_client",
+    ),
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "modal_evidence.py": (
+        "collect_modal_billing_observation",
+    ),
+}
+_GATEWAY_CANONICAL_BYTES_FUNCTIONS = {
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "candidate_receipts.py": "_canonical",
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "provider_evidence.py": "_canonical",
+}
+_GATEWAY_CANONICAL_CURSOR_FUNCTIONS = {
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "experiment_api.py": "_cursor_encode",
+}
+_GATEWAY_STORAGE_CANONICAL_JSON_FUNCTIONS = {
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "paid_authorization_store.py": (
+        "persist_verified", "read_current",
+    ),
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "provider_account_challenge.py": (
+        "canonical_provider_account_challenge",
+    ),
+}
 
 
 def test_canonical_json_is_stable_across_mapping_order_and_nested_values():
@@ -188,3 +217,171 @@ def test_gateway_fingerprints_use_the_shared_core_digest():
                         duplicates.append(f"{path.name}:{function_name}:{call.lineno} duplicates digest logic")
 
     assert duplicates == [], "Gateway plan digests must use the core authority:\n" + "\n".join(duplicates)
+
+
+def test_gateway_domain_digests_use_the_shared_core_digest():
+    duplicates = []
+    for path, function_names in _GATEWAY_DOMAIN_DIGEST_FUNCTIONS.items():
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imported_shared_digest = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "gpu_control.canonical_json"
+            and any(alias.name == "sha256_digest" for alias in node.names)
+            for node in tree.body
+        )
+        if not imported_shared_digest:
+            duplicates.append(f"{path.name}: missing shared sha256_digest import")
+        for function_name in function_names:
+            function = next((
+                node for node in ast.walk(tree)
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and node.name == function_name
+            ), None)
+            if function is None:
+                duplicates.append(f"{path.name}: missing {function_name}")
+                continue
+            if not any(
+                isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "sha256_digest"
+                for node in ast.walk(function)
+            ):
+                duplicates.append(f"{path.name}:{function_name} does not call sha256_digest")
+            for call in ast.walk(function):
+                if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
+                    continue
+                owner = call.func.value
+                if isinstance(owner, ast.Name) and (
+                    (owner.id == "json" and call.func.attr == "dumps")
+                    or (owner.id == "hashlib" and call.func.attr == "sha256")
+                ):
+                    # Parameter serialization remains a validation step in the local lane.
+                    parameter_validation = (
+                        path.name == "admission.py"
+                        and function_name == "matches_registered_local_workload"
+                        and owner.id == "json"
+                        and call.func.attr == "dumps"
+                        and call.args
+                        and isinstance(call.args[0], ast.Attribute)
+                        and call.args[0].attr == "parameters"
+                        and isinstance(call.args[0].value, ast.Name)
+                        and call.args[0].value.id == "plan"
+                    )
+                    if parameter_validation:
+                        continue
+                    duplicates.append(f"{path.name}:{function_name}:{call.lineno} duplicates digest logic")
+
+    assert duplicates == [], "Gateway admission/selection digests must use the core authority:\n" + "\n".join(duplicates)
+
+
+def test_gateway_signed_evidence_uses_the_shared_core_json_encoder():
+    duplicates = []
+    for path, function_name in _GATEWAY_CANONICAL_BYTES_FUNCTIONS.items():
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imported_shared_encoder = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "gpu_control.canonical_json"
+            and any(alias.name == "canonical_json" for alias in node.names)
+            for node in tree.body
+        )
+        if not imported_shared_encoder:
+            duplicates.append(f"{path.name}: missing shared canonical_json import")
+        function = next((
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == function_name
+        ), None)
+        calls_shared_encoder = function is not None and any(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id == "canonical_json" and len(node.args) == 1
+            and isinstance(node.args[0], ast.Name) and node.args[0].id == "value"
+            for node in ast.walk(function)
+        )
+        if not calls_shared_encoder:
+            duplicates.append(f"{path.name}:{function_name} does not call canonical_json")
+        if function is not None and any(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name) and node.func.value.id == "json"
+            and node.func.attr == "dumps"
+            for node in ast.walk(function)
+        ):
+            duplicates.append(f"{path.name}:{function_name} duplicates JSON encoding")
+
+    assert duplicates == [], (
+        "Gateway signed evidence must use one canonical JSON encoder:\n"
+        + "\n".join(duplicates)
+    )
+
+
+def test_gateway_opaque_cursors_use_the_shared_core_json_encoder():
+    violations = []
+    for path, function_name in _GATEWAY_CANONICAL_CURSOR_FUNCTIONS.items():
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imported_encoder = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "gpu_control.canonical_json"
+            and any(alias.name == "canonical_json" for alias in node.names)
+            for node in tree.body
+        )
+        function = next((
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == function_name
+        ), None)
+        calls_encoder = function is not None and any(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id == "canonical_json"
+            for node in ast.walk(function)
+        )
+        duplicates_json = function is not None and any(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name) and node.func.value.id == "json"
+            and node.func.attr == "dumps"
+            for node in ast.walk(function)
+        )
+        if not imported_encoder or not calls_encoder or duplicates_json:
+            violations.append(f"{path.name}:{function_name}")
+
+    assert violations == [], (
+        "Gateway opaque cursor serialization must use the canonical JSON owner: "
+        + ", ".join(violations)
+    )
+
+
+def test_gateway_store_encoding_uses_the_shared_core_json_encoder():
+    duplicates = []
+    for path, function_names in _GATEWAY_STORAGE_CANONICAL_JSON_FUNCTIONS.items():
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_shared_encoder = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "gpu_control.canonical_json"
+            and any(alias.name == "canonical_json" for alias in node.names)
+            for node in tree.body
+        )
+        if not imports_shared_encoder:
+            duplicates.append(f"{path.name}: missing shared canonical_json import")
+        for function_name in function_names:
+            function = next((
+                node for node in ast.walk(tree)
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and node.name == function_name
+            ), None)
+            if function is None:
+                duplicates.append(f"{path.name}: missing {function_name}")
+                continue
+            calls_shared_encoder = any(
+                isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "canonical_json"
+                for node in ast.walk(function)
+            )
+            if not calls_shared_encoder:
+                duplicates.append(f"{path.name}:{function_name} does not call canonical_json")
+            if any(
+                isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name) and node.func.value.id == "json"
+                and node.func.attr == "dumps"
+                for node in ast.walk(function)
+            ):
+                duplicates.append(f"{path.name}:{function_name} duplicates JSON encoding")
+
+    assert duplicates == [], (
+        "Gateway storage must use the shared canonical JSON encoder:\n"
+        + "\n".join(duplicates)
+    )

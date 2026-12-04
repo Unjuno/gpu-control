@@ -8,7 +8,7 @@ time/revocation checks immediately before allocation.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 import re
 from collections.abc import Callable, Mapping
 
@@ -22,6 +22,9 @@ from gpu_control.hex import (
 )
 
 from .contracts import PlanV2, plan_fingerprint
+from .canonical_usd_amount import parse_canonical_usd_amount
+from .authorization_issuer import AUTHORIZATION_ISSUER_PATTERN, is_authorization_issuer
+from .authorization_text import is_authorization_text
 from .registry import candidate_plan_requires_paid_authorization
 from .signed_authorization import (
     MAX_SIGNED_AUTHORIZATION_BYTES,
@@ -47,9 +50,7 @@ _RUN_ID = re.compile(LOWERCASE_HEX_32_PATTERN)
 _APPROVAL_ID = re.compile(LOWERCASE_HEX_32_64_PATTERN)
 _SHA40 = re.compile(LOWERCASE_HEX_40_PATTERN)
 _SHA64 = re.compile(LOWERCASE_HEX_64_PATTERN)
-_ISSUER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
-_KEY_ID = re.compile(r"^paid:([A-Za-z0-9][A-Za-z0-9_.-]{0,63}):([A-Za-z0-9][A-Za-z0-9_.-]{0,63})$")
-_TEXT = re.compile(r"^[^\x00-\x1f\x7f]{1,256}$")
+_KEY_ID = re.compile(rf"^paid:({AUTHORIZATION_ISSUER_PATTERN}):({AUTHORIZATION_ISSUER_PATTERN})$")
 
 
 class PaidAuthorizationBridgeError(ValueError):
@@ -83,19 +84,16 @@ def _canonical(value: object) -> bytes:
 
 def _required_text(envelope: Mapping, field: str) -> str:
     value = envelope.get(field)
-    if not isinstance(value, str) or not _TEXT.fullmatch(value) or value != value.strip():
+    if not is_authorization_text(value):
         raise PaidAuthorizationBridgeError(f"authorization {field} is invalid")
     return value
 
 
 def _decimal(value: object, field: str) -> Decimal:
-    if not isinstance(value, str) or not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?", value):
+    parsed = parse_canonical_usd_amount(value)
+    if parsed is None:
         raise PaidAuthorizationBridgeError(f"authorization {field} is invalid")
-    try:
-        parsed = Decimal(value)
-    except InvalidOperation as exc:
-        raise PaidAuthorizationBridgeError(f"authorization {field} is invalid") from exc
-    if not parsed.is_finite() or parsed <= 0:
+    if parsed <= 0:
         raise PaidAuthorizationBridgeError(f"authorization {field} must be positive")
     return parsed
 
@@ -165,7 +163,7 @@ def verify_paid_authorization(
 
     issuer = _required_text(envelope, "issuer")
     key_id = _required_text(envelope, "key_id")
-    if not _ISSUER.fullmatch(issuer) or issuer != expected_issuer:
+    if not is_authorization_issuer(issuer) or issuer != expected_issuer:
         raise PaidAuthorizationBridgeError("authorization issuer is not trusted")
     key_match = _KEY_ID.fullmatch(key_id)
     if key_match is None or key_match.group(1) != issuer:

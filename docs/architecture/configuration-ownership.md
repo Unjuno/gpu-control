@@ -2,13 +2,14 @@
 
 **Status:** incremental inventory; Sites Worker bindings, every statically
 named Modal Python environment read, and legacy Gateway parser ownership have
-executable guards. Deployment-resource declarations and dynamic environment
-projections remain separate inventory work.
+executable guards. Modal's computed adapter projections and Kaggle child-process
+allowlist are source-owned and covered by exact-set tests. Deployment-resource
+ownership and hosted configuration remain separate inventory work.
 
 ## Scope and evidence
 
 `sites/gpu-control-sites/scripts/check-worker-architecture.mjs` contains the
-executable owner map for the 57 statically named Sites Worker settings. The
+executable owner map for all statically named Sites Worker settings. The
 guard scans reachable Worker modules for dot access, optional chaining,
 literal bracket access, and direct destructuring. A newly introduced setting
 must be assigned an owner, and existing settings cannot be read outside that
@@ -37,6 +38,10 @@ The scanner recognizes literal `get`, `pop`, and `setdefault` calls on
 `os.environ`, and literal key sets that filter `os.environ.items()` into a
 child-process dictionary. It does not claim data-flow coverage for dynamically
 computed keys or arbitrary copies of the environment.
+`modal/test_configuration_support.py` owns this AST scanning behavior. It
+resolves environment and `getenv` aliases once, then reports both named reads
+and whole-environment handoffs from the same parsed module. The ownership test
+retains the authoritative setting and allowed-handoff maps.
 The MAP profile and security settings belong to
 `modal/map_training_configuration.py`; owner-selected profile settings belong
 to `modal/custom_training_plan.py`. `MAP_IMAGE_SOURCE_SHA` remains a distinct
@@ -44,6 +49,25 @@ build-time image identity: `workloads/map-training/Dockerfile` embeds it from
 the immutable build argument, and `modal/map_training_configuration.py` owns
 its canonical parsing before `modal/map_training_app.py` compares it with the
 authorized plan source. It is not a deployment-time setting.
+The MAP Modal app, training/checkpoint functions, provider resource ID, corpus
+volume, and checkpoint volume names are defined once in
+`contracts/map-training-identity.json` and generated for Worker and Modal.
+`modal/map_training_configuration.py` imports the generated Modal constants;
+the app declaration and backend lookups consume them rather than repeating
+external resource identities. ADR 0169 records this cross-runtime contract.
+The fixed RunPod Serverless endpoint ID is owned by
+`workloads/provider-catalog.json` and generated for Worker and Modal. The
+Sites runtime does not accept an independently configured endpoint ID;
+`policies/repository-state.yaml` retains the distinct approved-resource record,
+and `tests/test_repository_state.py` checks that record against the catalog.
+The provider catalog also owns Sites monetary policy: paid Modal/RunPod
+monthly and per-run ceilings, plus zero-cost ceilings and no-paid-fallback for
+Kaggle/Hugging Face included-quota routes. Generated Worker validation and MCP
+descriptions consume those values; D1 remains the runtime source of configured
+policy and reservations and fails closed if its provider rows differ. Migration
+seeds and constraints are checked against the catalog without rewriting
+applied migrations. Provider compute quota is live external state; MAP's
+narrower lane ceiling and Modal account-usage evidence remain separate facts.
 
 The environment passed to Modal's `provider_adapter_api` is composed from
 `map_training_adapter_environment()` and
@@ -52,6 +76,24 @@ projection keys; `provider_adapter.py` no longer maintains a second combined
 literal key list. The owner test checks each projection against the exact
 reader inventory and confirms that the adapter function uses both owners.
 Modal Secret attachments remain a separate credential mechanism.
+
+## Modal application and persistent-resource declarations
+
+| Source identity or resource | Declaration / authority | Use and boundary |
+| --- | --- | --- |
+| `gpu-control-sites` app | `modal/app.py` (`APP_NAME`) | Fixed CPU inference endpoint and owner-run Sandbox lookup. No Modal Volume, Dict, or Secret declaration lives in this module. |
+| `gpu-control-provider-adapter` app and resources | `modal_resource_identity.py` owns the provider resource ID, derived app name, three Volume names, two Dict names, and two Secret names. `custom_training_plan.py` re-exports the provider resource ID through its import for existing in-package callers. | `provider_adapter.py` declares and attaches these resources. The ownership test prevents the resource-name literals from spreading to other Modal runtime modules. Secret values are not part of this inventory. |
+| MAP training app and Volumes | `contracts/map-training-identity.json`, generated for Worker and Modal | `map_training_app.py` binds `gpu-control-map-corpus` and `gpu-control-map-checkpoints` with `create_if_missing=False`; provider lookup code consumes generated identity. Resource provisioning and hosted contents are external state. |
+| `gpu-control-modal-gpu-canary` app / `run_canary` | Isolated deployment declarations in `gpu_canary.py`; the fixed `provider_resource_id` is in the workload registry. | `test_modal_gpu_backend.py` asserts source equality with the control-plane route. The local app declaration is intentional: ADR 0063 keeps the canary image independent from control-plane modules. It has no attached Secret or persistent Volume. |
+
+`test_modal_resource_ownership.py` scans Modal runtime ASTs and constrains
+`modal.App`, persistent `Volume.from_name(create_if_missing=...)`, `Dict`, and
+`Secret` declaration sites to these owner modules. It also requires the
+owner-training Modal resource names to be defined only in
+`modal_resource_identity.py`. Runtime `from_name` lookups without a creation
+policy remain consumers, not declarations. This protects
+source ownership only; it does not query Modal, prove resources exist, or
+establish which Secret values are attached in the hosted account.
 
 ## Canonical policies and packaged resources
 
@@ -140,6 +182,79 @@ passes only `PATH`, `HOME`, fixed `LANG=C`, and the explicitly supported
 environment instead of maintaining a second fallback copy. Its test rejects
 ambient GitHub, AWS, and database credentials.
 
+## Gateway deployment environment templates
+
+`gateway/tests/test_configuration_ownership.py` records the exact checked-in
+`gateway/deploy/*.env.example` file set and the variable names shown by each
+template, preventing examples from silently losing or gaining settings. Every
+listed name must belong to the Gateway Settings factory, workload registry,
+local CPU policy, artifact-capacity utility, or the Modal SDK credential
+reader. Every Gateway Settings, registry, local CPU policy, artifact-capacity,
+and Modal SDK environment name must also appear in a
+template or an explicit exclusion. Exclusions cover the
+legacy `DATABASE_URL` fallback (deployments use `GATEWAY_DATABASE_URL`), the
+legacy singular `GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_ID` (deployments use the
+key-ID set), inline `GATEWAY_WORKLOADS_JSON` (deployments use the file path),
+and paid/credit authorization settings that the Gateway rejects because that
+integration is not implemented. Token IDs and secrets are both required to be
+empty or placeholders in templates. The parser rejects malformed or
+repeated assignments and accepts only empty values or placeholders for known
+secret-bearing keys; failure messages never include a value. This is a
+source-template contract only: it does not prove
+hosted environment values, secret-manager grants, deployed revisions, or
+provider-account state. Hosted Sites bindings and effective runtime
+configuration remain separate A11 work.
+
+`GATEWAY_RUNPOD_FACTORY` is deliberately isolated in
+`worker-provider.env.example`, loaded only by the worker and recovery
+supervisor. It selects an installed Python adapter factory, so it is not
+injected into the API, migration, or capacity-monitor processes.
+
+The artifact storage root and headroom threshold are defined only by
+`capacity.env.example` and read by every Gateway Settings process plus the
+capacity monitor. The deploy-unit test checks that each consumer loads the same
+file; the template inventory rejects a second owner for either key. On an
+existing host, provision the matching `/etc/gpu-control/capacity.env` before
+restarting any updated Gateway unit. Keep it root-owned with mode `0600`; the
+systemd manager reads it before dropping service privileges. No provider or
+database credentials belong in this file.
+
+The shared read-only mount identity and free-byte probes are owned by
+`gpu_gateway/artifact_filesystem.py`. The Gateway admission path retains its
+additional write-permission probe; the separate capacity monitor stays
+read-only. AST contracts require both to use the shared checks and keep the
+`statvfs` implementation in one place.
+
+### Gateway worker cryptographic configuration boundary
+
+The normal worker signs provider-evidence and candidate-receipt envelopes and
+derives opaque RunPod account-scope IDs. Their Ed25519 private keys and the
+provider-account-scope HMAC key are held in the dedicated
+`gateway/deploy/worker-crypto.env.example` boundary; the systemd manager loads
+this file only for `gpu-control-worker.service`. The separate
+`gateway/deploy/provider-evidence.env.example` contains evidence-lane switches
+and its optional provider credential, and is also loaded only by that worker.
+Both files are installed as `root:root` mode `0600`. The recovery supervisor
+does not load the cryptographic settings file. This limits routine environment
+exposure, but it is not a hard compromise boundary because Worker and
+Supervisor both join Docker's host-root-equivalent socket group. A future hard
+boundary requires distinct host identities or a restricted cleanup broker.
+The public trust maps, maximum job cost estimate, and Modal application name
+remain non-secret settings in `gateway.env`; the cost value is an application
+estimate bound, not a provider billing stop.
+
+`Settings.from_env()` performs one Base64 decode for each private signing-key
+environment variable; `key_config.load_ed25519_private_key` owns PEM and
+Ed25519 validation. The candidate receipt and provider evidence settings keep
+distinct key IDs and public trust maps. `worker_recovery.py` consumes the
+candidate-receipt signer; provider-evidence collection consumes its separate
+signer. The deployment-unit contract verifies the file, group, and environment
+boundaries. The optional legacy singular candidate-receipt key ID and current
+key-ID tuple are combined, order-preserving deduplicated, and validated by
+`Settings._configured_candidate_receipt_signing_key_ids`; both startup
+validation and provider-specific signer selection consume this one projection.
+An AST guard prevents a second normalization copy.
+
 ## Provider-runtime workload environments
 
 These values live inside the external provider workload or Space. They do not
@@ -168,13 +283,42 @@ read.
 
 | Runtime owner | Declared external resource | Source-level attachment or use | State not established here |
 | --- | --- | --- | --- |
-| Modal provider adapter | Secrets `gpu-control-worker` and `gpu-control-provider-adapter-auth` | Both `provider_submit_worker` and `provider_adapter_api` attach these Secrets. The first supplies provider credentials; the second supplies the adapter request-signing key and key ID. | Whether these named Secrets exist or which values they contain. |
-| Modal provider adapter | App `gpu-control-provider-adapter`; Volumes `gpu-control-provider-adapter-data`, `gpu-control-owner-training-source`, `gpu-control-owner-training-checkpoints` | `custom_training_plan.py` owns the owner-training provider resource ID; `provider_adapter.py` derives the App name from it and mounts the shared provider/source/checkpoint state. | Whether the named App or Volumes exist, their contents, lifecycle/retention settings, or account binding. |
-| Modal provider adapter | Dicts `gpu-control-provider-adapter-nonces`, `gpu-control-provider-adapter-submissions` | Adapter functions use these named stores for replay protection and submission claims. | Current records, availability, or retention configuration. |
+| Modal provider adapter | Secrets `gpu-control-worker` and `gpu-control-provider-adapter-auth` | `modal_resource_identity.py` owns both names; `provider_adapter.py` attaches both only to `provider_submit_worker` and `provider_adapter_api`. The former supplies provider credentials; the latter supplies the adapter request-signing key and key ID. `test_modal_resource_ownership.py` locks the complete source attachment set. | Whether these named Secrets exist, which values they contain, or whether the deployed functions match source. |
+| Modal provider adapter | App `gpu-control-provider-adapter`; Volumes `gpu-control-provider-adapter-data`, `gpu-control-owner-training-source`, `gpu-control-owner-training-checkpoints` | `modal_resource_identity.py` owns the provider resource ID, derived App name, and Volume names; `provider_adapter.py` declares them with `create_if_missing=True` and mounts shared provider/source/checkpoint state. `custom_training_plan.py` re-exports the provider resource ID. | Whether the named App or Volumes exist, their contents, lifecycle/retention settings, or account binding. |
+| Modal provider adapter | Dicts `gpu-control-provider-adapter-nonces`, `gpu-control-provider-adapter-submissions` | `modal_resource_identity.py` owns the names; `provider_adapter.py` declares the stores with `create_if_missing=True` for replay protection and submission claims. | Current records, availability, or retention configuration. |
 | Modal GPU canary | `gpu-control-modal-gpu-canary/run_canary` | `workload_registry.py` owns the registered provider resource ID; `modal_gpu_backend.py` derives its function lookup from it. A source contract verifies the ID against the function declared in `gpu_canary.py`, whose isolated deployment image does not import the control-plane registry. | Whether the named app or function is currently deployed in Modal. |
-| Modal MAP app | App `gpu-control-map-training`; functions `train_map`, `read_map_checkpoint`; volumes `gpu-control-map-corpus`, `gpu-control-map-checkpoints` | `map_training_configuration.py` owns the app/function identities, derived training provider resource ID and checkpoint volume identity. The app definitions and backend lookups consume that authority; the corpus volume remains app-local. | Whether the named app, functions or volumes exist in Modal, or whether the volumes contain data. |
-| GitHub Actions image publishing | Workflow-scoped `GITHUB_TOKEN` | `publish-map-training.yml` and `publish-runpod-canary.yml` use the generated token to authenticate to GHCR only in main-branch image-publish jobs; the pull-request RunPod job builds without publishing. | Repository/org policy and actual token grants at run time. |
-| ChatGPT Sites deployment | Platform bindings `DB`, `BUCKET` | The Site README and Worker use D1/R2 binding names, but this checkout has no Wrangler deployment manifest declaring them. | Hosted binding IDs, secret values, environment revisions, or deployment state. |
+| Modal MAP app | App `gpu-control-map-training`; functions `train_map`, `read_map_checkpoint`; volumes `gpu-control-map-corpus`, `gpu-control-map-checkpoints` | `contracts/map-training-identity.json` is the canonical identity source; generated `map_training_identity.py` bindings provide the names, and `map_training_configuration.py` re-exports them to app/backend consumers. The corpus Volume remains app-local. | Whether the named app, functions or volumes exist in Modal, or whether the volumes contain data. |
+| GitHub Actions image publishing | Workflow-scoped `GITHUB_TOKEN` | `publish-map-training.yml` and `publish-runpod-canary.yml` use the generated token to authenticate to GHCR only in main-branch image-publish jobs; the pull-request RunPod job builds without publishing. RunPod canary checkout does not persist credentials into local Git configuration. | Repository/org policy and actual token grants at run time. |
+| ChatGPT Sites deployment | `.openai/hosting.json` owns the Sites `project_id`, D1 alias `DB`, R2 alias `BUCKET`, and MCP capability. `scripts/validate-artifact.mjs` checks the manifest's exact minimal schema and that the built artifact copies it byte-for-byte. | Hosted D1/R2 resource IDs, secret values, environment revisions, and deployment state. The repository has no Wrangler config; it is not the Sites deployment authority. |
+
+### GitHub Actions workflow inputs and environment
+
+`.github/workflows/*.yml` is the authority for workflow-only environment
+values and their scopes. `tests/test_workflow_security.py` parses the workflow
+files and requires the complete set of names, values, and job/service/step
+scopes to match an explicit inventory; adding a workflow or moving a variable
+to a broader scope requires an intentional contract update. This is a source
+configuration check, not a read of GitHub repository/org policy or an observed
+run-time token grant.
+
+| Workflow-owned values | Scope and purpose | Boundary |
+| --- | --- | --- |
+| `MIGRATION_BASE_SHA` | CI `sites-worker` job; selects the base for append-only migration comparison. | Derived from the triggering PR, merge group, or push event. |
+| `GPU_CONTROL_SECRET_SENTINEL` | One reference-workload test step; sentinel value for container secret-isolation verification. | Deliberately a test fixture, not a credential. |
+| `TARGET_REPO`, `TARGET_SHA`, `DOCKERFILE_PATH`, `GPU_PROFILE`, `MAX_RUNTIME_MINUTES`, `MAX_COST_USD` | Manual dry-run validation job; forwards only the dispatch inputs to source/policy validation. | No resource creation; actual workflow is main-only and the token is separately scoped to the single source-verification step. |
+| `PYTHONPATH` | Individual Gateway contract-test steps. | Test import path only. |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `GATEWAY_TEST_DATABASE_URL` | Local PostgreSQL contract-test service and job. | Fixed ephemeral test database values; not production credentials. |
+| `RUN_ID` | Project cleanup step only. | Names the workflow's local test container for cleanup. |
+| `MAP_SOURCE_REVISION`, `MAP_PYTHON_BASE` | Manual main-only MAP image publication job. | Pin the source commit and base image digest; do not contain provider credentials. |
+| `SOURCE_REVISION` | RunPod canary PR build job or main-only image-publish job. | PR builds have push disabled; the publication job is manual and main-only. |
+
+The automatically supplied `github.token` is exposed as `GITHUB_TOKEN` only to
+the dry-run source-verification step and the separately authorized, sanitized
+Project issue-report step. GHCR login actions receive `${{ secrets.GITHUB_TOKEN
+}}` only in the manual image-publish jobs, which declare `contents: read` and
+`packages: write`; it is not exported as a job environment variable. The
+credential-free workload execution job has no token. These source checks do
+not verify the effective permissions configured in GitHub at runtime.
 
 The table intentionally separates repository declarations from platform
 configuration. An absent manifest means this inventory cannot mechanically
@@ -187,37 +331,101 @@ R2 reads, writes, and deletes are owned by `run_artifacts.js` and separately
 guarded. The current Worker scan does not claim to analyze aliased `env`
 objects or dynamic property names.
 
+## CI-only environment and token scope
+
+The names below are inventory only; this document records no values. The exact
+set is checked against workflow declarations by `tests/test_workflow_security.py`.
+
+| Runtime owner | Environment names | Purpose |
+| --- | --- | --- |
+| GitHub Actions workflows | `DOCKERFILE_PATH`, `EXPECTED_MAP_SHA`, `GATEWAY_TEST_DATABASE_URL`, `GITHUB_TOKEN`, `GPU_CONTROL_SECRET_SENTINEL`, `GPU_PROFILE`, `MAP_PYTHON_BASE`, `MAP_SOURCE_REVISION`, `MAX_COST_USD`, `MAX_RUNTIME_MINUTES`, `MIGRATION_BASE_SHA`, `POSTGRES_DB`, `POSTGRES_PASSWORD`, `POSTGRES_USER`, `PYTHONPATH`, `RUN_ID`, `SOURCE_REVISION`, `TARGET_REPO`, `TARGET_SHA` | CI-only test, build, and publish inputs. |
+
+## Project Checks runner environment
+
+The runner's event contract and the workflow's explicit token handoff are kept
+in sync by the same executable inventory test.
+
+| Runtime owner | Environment names | Purpose |
+| --- | --- | --- |
+| `project_control.runner.validate_event` | `GITHUB_ACTOR_ID`, `GITHUB_EVENT_NAME`, `GITHUB_EVENT_PATH`, `GITHUB_REF`, `GITHUB_REPOSITORY`, `GITHUB_RUN_ATTEMPT`, `GITHUB_RUN_ID`, `GITHUB_SHA`, `GITHUB_TOKEN`, `PATH`, `RUNNER_TEMP` | Sanitized event identity, isolated runner paths, and report-only GitHub API access. |
+
+## CI token permission scopes
+
+Workflow permission scopes are explicit and checked against this table. A
+permission absent from this list must not be added implicitly.
+
+| Workflow | Scope | Permission | Access | Purpose |
+| --- | --- | --- | --- | --- |
+| `ci.yml` | `workflow` | `contents` | `read` | Checkout and verification. |
+| `dry-run.yml` | `workflow` | `contents` | `read` | Checkout and verification. |
+| `gateway-ci.yml` | `workflow` | `contents` | `read` | Checkout and verification. |
+| `project-checks-ci.yml` | `workflow` | `contents` | `read` | Checkout and verification. |
+| `project-checks.yml` | `workflow` | `contents` | `read` | Checkout event source. |
+| `project-checks.yml` | `job:execute` | `contents` | `read` | Read source in isolated execution. |
+| `project-checks.yml` | `job:report` | `contents` | `read` | Checkout sanitized report context. |
+| `project-checks.yml` | `job:report` | `issues` | `write` | Publish sanitized result. |
+| `publish-map-training.yml` | `workflow` | `contents` | `read` | Checkout and verify pinned source. |
+| `publish-map-training.yml` | `job:publish` | `contents` | `read` | Build from repository source. |
+| `publish-map-training.yml` | `job:publish` | `packages` | `write` | Publish the pinned training image. |
+| `publish-runpod-canary.yml` | `workflow` | `contents` | `read` | Checkout and verify pinned source. |
+| `publish-runpod-canary.yml` | `job:publish` | `contents` | `read` | Build from repository source. |
+| `publish-runpod-canary.yml` | `job:publish-image` | `contents` | `read` | Build from repository source. |
+| `publish-runpod-canary.yml` | `job:publish-image` | `packages` | `write` | Publish the pinned canary image. |
+
 ## Sites Worker settings
 
 | Domain | Binding names | Kind / provider / stage | Default and validation owner |
 | --- | --- | --- | --- |
 | ChatGPT owner boundary | `GPU_CONTROL_ALLOWED_USER_IDS` | Owner allowlist; Sites request authentication | Missing or unmatched identity denies access; `mcp_request_auth.js` parses and checks it. |
-| GitHub App and repository access | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_OAUTH_CALLBACK_URL`, `GITHUB_APP_TOKEN_ENCRYPTION_KEY` | GitHub App identity, OAuth, signing and token-encryption settings; Sites deployment | No usable fallback; `github_app_connection.js` validates App identifiers, PEM, OAuth callback and client values, and the 32-byte encryption key. Incomplete configuration disables connection. |
-| Google Colab connection and admission | `GOOGLE_COLAB_OAUTH_CLIENT_ID`, `GOOGLE_COLAB_OAUTH_CLIENT_SECRET`, `GOOGLE_COLAB_OAUTH_CALLBACK_URL`, `GOOGLE_COLAB_TOKEN_ENCRYPTION_KEY`, `GOOGLE_COLAB_WORKLOAD_ADMISSION_ENABLED` | Google OAuth credentials and Colab admission; Sites deployment | OAuth settings are required for connection; `google_colab_connection.js` validates lengths, exact HTTPS callback, and encryption key. Admission is off unless `google_colab_policy.js` sees literal `true`. |
+| GitHub App and repository access | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_OAUTH_CALLBACK_URL`, `GITHUB_APP_TOKEN_ENCRYPTION_KEY` | GitHub App identity, OAuth, signing and token-encryption settings; Sites deployment | No usable fallback; `github_app_jwt.js`, `github_user_oauth.js`, and `github_user_token_vault.js` validate their respective values. `github_app_configuration.js` composes readiness. Incomplete configuration disables connection. |
 | Modal CPU profile and transport | `CPU_WORKLOAD_ADMISSION_ENABLED`, `CPU_WORKLOAD_REPOSITORY`, `CPU_WORKLOAD_SOURCE_SHA`, `CPU_WORKLOAD_IMAGE_DIGEST`, `MODAL_WORKLOAD_IMAGE_FINGERPRINT`, `MODAL_API_URL`, `MODAL_PROXY_TOKEN_ID`, `MODAL_PROXY_TOKEN_SECRET` | Fixed CPU workload profile and authenticated Modal control API; Sites deployment | Admission is off unless `modal_cpu_policy.js` sees literal `true`. `modal_cpu_configuration.js` validates repository/source/image identity; `modal_http_client.js` requires the pinned HTTPS origin and well-formed proxy token identifiers. Missing configuration reports unavailable. |
-| Modal GPU account evidence and admission | `MODAL_GPU_WORKLOAD_ADMISSION_ENABLED`, `MODAL_GPU_ACCOUNT_EVIDENCE_JSON` | GPU admission gate and short-lived operator-observed Modal account evidence; Sites deployment | Admission is off unless `modal_gpu_policy.js` sees literal `true`. The fixed T4 evidence key is allowlisted by `modal_account_evidence.js`, which rejects absent, expired, mismatched, oversized, or malformed evidence; no evidence means unavailable. |
+| Modal GPU account evidence and admission | `MODAL_GPU_WORKLOAD_ADMISSION_ENABLED`, `MODAL_GPU_ACCOUNT_EVIDENCE_JSON`; D1 `modal_gpu_admission_policy` workspace row | GPU workload admission gate and short-lived operator-observed Modal account evidence; Sites deployment and Sites D1 | `modal_gpu_policy.js` owns the environment kill switch plus the D1 workspace bit and reports them separately; workload admission is enabled only when both are available and true. Provider budget projection does not read the admission row. The fixed T4 evidence key is allowlisted by `modal_account_evidence.js`, which rejects absent, expired, mismatched, oversized, or malformed evidence; no evidence means unavailable. See ADR 0229. |
 | MAP fixed training profile and account evidence | `MAP_TRAINING_ADMISSION_ENABLED`, `MAP_TRAINING_SOURCE_SHA`, `MAP_TRAINING_MODAL_IMAGE_ID`, `MAP_TRAINING_IMAGE_DIGEST`, `MAP_TRAINING_HOURLY_MICROUSD`, `MAP_TRAINING_QUOTE_EXPIRES_AT`, `MAP_TRAINING_RUNTIME_SECONDS`, `MAP_TRAINING_MONTHLY_MICROUSD`, `MAP_TRAINING_CONTROL_PLANE_SHA`, `MAP_TRAINING_ACCOUNT_EVIDENCE_JSON` | Fixed MAP source/image/rate/runtime, admission, authorization identity, and short-lived Modal L4 evidence; Sites deployment | Admission requires literal `true`. `map_training_configuration.js` owns profile parsing, `training_security_configuration.js` owns the immutable control-plane identity, and `modal_account_evidence.js` owns the allowlisted computed evidence read. Plan and submission boundaries reject invalid or mismatched profile data. |
 | Owner-selected training profile | `OWNER_TRAINING_RUNTIME_IMAGE_ID`, `OWNER_TRAINING_HOURLY_MICROUSD`, `OWNER_TRAINING_STAGING_HOURLY_MICROUSD`, `OWNER_TRAINING_QUOTE_EXPIRES_AT`, `OWNER_TRAINING_MAX_RUNTIME_SECONDS`, `OWNER_TRAINING_MAX_COST_MICROUSD`, `OWNER_TRAINING_MONTHLY_MICROUSD`, `OWNER_TRAINING_ADMISSION_ENABLED` | Modal owner-selected training image, price, budget, runtime and admission; Sites deployment | No profile fallback; `training_runtime_profile.js` is the only binding reader. Admission requires literal `true`; capability and exact-plan validation enforce numeric bounds and quote expiry. |
 | Modal provider-adapter transport | `PROVIDER_ADAPTER_URL`, `PROVIDER_ADAPTER_HMAC_KEY_B64`, `PROVIDER_ADAPTER_KEY_ID`, `PROVIDER_ADAPTER_PROXY_TOKEN_ID`, `PROVIDER_ADAPTER_PROXY_TOKEN_SECRET` | Fixed authenticated Sites-to-Modal adapter transport; Sites deployment | No default credentials; `provider_adapter_client.js` pins the adapter host and validates key/token formats and HMAC key length. Invalid or incomplete configuration makes the adapter unavailable. |
-| RunPod profile and transport selection | `RUNPOD_API_KEY`, `RUNPOD_WORKLOAD_IMAGE`, `RUNPOD_SERVERLESS_ENDPOINT_ID`, `RUNPOD_GPU_ID`, `RUNPOD_SERVERLESS_HOURLY_PRICE_USD`, `RUNPOD_SERVERLESS_GPU_POOL_ID`, `RUNPOD_WORKLOAD_SOURCE_SHA`, `RUNPOD_USE_PROVIDER_ADAPTER` | RunPod fixed workload profile and direct-versus-relay selection; Sites deployment | `runpod_configuration.js` validates immutable image/source, endpoint, GPU, pool, price ceiling and credential/relay selection. Missing or malformed values do not produce a usable profile. |
+| RunPod profile and transport selection | `RUNPOD_API_KEY`, `RUNPOD_WORKLOAD_IMAGE`, `RUNPOD_GPU_ID`, `RUNPOD_SERVERLESS_HOURLY_PRICE_USD`, `RUNPOD_SERVERLESS_GPU_POOL_ID`, `RUNPOD_WORKLOAD_SOURCE_SHA`, `RUNPOD_USE_PROVIDER_ADAPTER` | RunPod fixed workload profile and direct-versus-relay selection; Sites deployment | `runpod_configuration.js` validates immutable image/source, catalog-owned endpoint, GPU, pool, price ceiling and credential/relay selection. The endpoint ID is defined in `workloads/provider-catalog.json` and generated for Worker and Modal; it is not separately configured. Missing or malformed runtime profile settings do not produce a usable profile. |
 | RunPod admission and account state | `RUNPOD_LIVE_COMPLETION_TRANSPORT_VERIFIED`, `RUNPOD_WORKLOAD_ADMISSION_ENABLED`, `RUNPOD_ACCOUNT_SCOPE_ID`, `RUNPOD_ACCOUNT_SCOPE_HMAC_KEY_B64`, `RUNPOD_STATE_KEY_B64` | RunPod admission, provider-account lease identity, and encrypted completion-key state; Sites deployment | Admission requires literal `true` for both transport verification and workload gate in `runpod_admission.js`. `runpod_lifecycle.js` consumes account-scope and state keys; downstream cryptographic operations reject malformed key material. |
 
 All rows above are deployment-time Sites settings. Per-run plan fields are not
 deployment settings: they are validated against their immutable plan and
 projected into a bounded workload environment by the execution path.
 
+Google Colab has no active Sites Worker setting or configuration owner. Its
+historical migrations remain append-only, and any old cached operation name is
+rejected as `PROVIDER_RETIRED`; external Google credentials and runtime state
+are not represented by this source inventory. The former configuration owner
+decision is historical and superseded by
+[ADR 0142](decisions/0142-authoritative-colab-retirement.md).
+
 ## Remaining inventory work
 
 - **Modal Python adapter:** every statically named environment read is guarded
   by the `SETTING_OWNERS` registry. MAP and owner-selected adapter profile
-  projections now come from their domain owners. Adapter HMAC key reads and
-  signed-envelope/replay validation belong to `provider_adapter_auth.py`;
+  projections now come from their domain owners. Passing the full process
+  environment is restricted to five named domain readers in
+  `provider_adapter.py`; `test_configuration_ownership.py` follows `os.environ`
+  aliases and direct `os.environ` imports and rejects new handoff targets. The
+  profile projection tests continue to require exact key sets. Adapter HMAC key
+  reads and signed-envelope/replay validation belong to
+  `provider_adapter_auth.py`;
   the owner-selected wheel-download subprocess now receives a fixed exact
-  environment. Remaining work covers dynamic allowlist projections, Modal
-  Secret/Volume/Dict declarations, and deployment ownership without inferring
-  hosted credential state.
+  environment. MAP Modal resource identities come from the generated
+  `contracts/map-training-identity.json` contract;
+  `map_training_configuration.py` re-exports those generated bindings. App, Volume, Dict, and Secret declaration
+  sites are now inventoried and guarded by `test_modal_resource_ownership.py`;
+  the isolated canary remains a separately tested boundary. MAP and owner
+  profile projections are checked against their domain-owned keys; Kaggle's
+  computed child-process projection is checked against the declared static
+  reader inventory and exact subprocess key set (ADR 0060). These checks cover
+  declared projections, not arbitrary computed environment-key dataflow. CI
+  workflow values and scopes are source-inventoried under A313. Remaining work
+  covers deployment ownership and hosted resource verification without
+  inferring credential state.
 - **Legacy Gateway:** `Settings.from_env()` in `gateway/gpu_gateway/config.py`
-  is the single parser for its deployment settings. The workload source is
+  parses its deployment settings, delegating the shared artifact root and
+  headroom pair to `ArtifactCapacitySettings` in
+  `gateway/gpu_gateway/artifact_capacity_config.py`, which is also used by the
+  capacity monitor. The workload source is
   owned by `WorkloadRegistrySource`/`workload_registry_source()` in the same
   module; the worker consumes one captured source for readiness and exact
   registry match. An AST contract derives the parser's setting names and
@@ -229,8 +437,12 @@ projected into a bounded workload environment by the execution path.
   resolving the operator policy path and its default. `PATH`, `HOME`, and
   `LANG` are child-process environment controls owned by the local backend;
   these runtime inputs are not deployment settings parsed by
-  `Settings.from_env()`. This service is not the Sites runtime, and its
-  retirement remains an open external-consumer decision.
+  `Settings.from_env()`. A255 also restricts process-environment access to the
+  four explicit Gateway owners and recognizes imported aliases for `os`,
+  `environ`, and `getenv`. The PAID/CREDIT envelope verifiers are isolated
+  utilities with injected key maps, not runtime providers; their former env
+  settings are rejected at startup (A257). This service is not the Sites
+  runtime, and its retirement remains an open external-consumer decision.
 - **Local CLI:** `GITHUB_TOKEN` is an optional credential read only by
   `src/gpu_control/source.py` to improve GitHub API rate limits while verifying
   public sources. It does not grant private-repository access or relax the
@@ -241,9 +453,22 @@ projected into a bounded workload environment by the execution path.
   omitted, it uses the generated bundled default. Per-run `GPU_CONTROL_*`
   values remain a separate workload input class, not hosted deployment
   settings.
-- **Deployment manifests and CI:** inventory Wrangler bindings, Modal Secret
-  declarations, and CI-only variables in a separate stage; do not infer
-  runtime defaults from test fixtures or secret-store state.
+- **Deployment manifests and hosted resources:** `.openai/hosting.json` now
+  owns and validates the Sites project/binding aliases and MCP capability.
+  Modal Secret names and attachments are source-inventoried in code. Checked-in
+  CI-only workflow values and scopes are source-inventoried under A313.
+  Hosted D1/R2 resource IDs, Sites environment revisions, GitHub effective
+  token grants, and Modal Secret values/resources remain external state; no
+  Wrangler config is part of the supported Sites path.
+
+The unused legacy `gateway/.env.example` mixed the API-only PostgreSQL/OIDC
+configuration with worker provider switches and workload settings. No current
+Compose file, deployment unit, or operator runbook consumed it; the supported
+legacy Gateway examples are the process-specific files under `gateway/deploy/`.
+The duplicate was removed, and `gateway/tests/test_deploy_units.py` rejects its
+reintroduction. This removes one stale template only; it does not complete the
+Gateway and Modal runtime setting inventories or hosted Sites/Modal deployment
+state; checked-in Sites manifest and CI source settings are covered above.
 
 Do not mark A11 complete until each of these runtime stages has a verified
 owner/default/validation/consumer record and any contradictory or orphaned

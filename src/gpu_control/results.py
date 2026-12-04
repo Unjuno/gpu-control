@@ -6,18 +6,25 @@ from enum import Enum
 from importlib.resources import files
 from pathlib import Path, PurePosixPath
 import re
-from typing import Any, Mapping, Sequence
+from typing import Any, Literal, Mapping, Sequence
 
 import yaml
 
 from .canonical_json import canonical_json as encode_canonical_json
 from .canonical_json import sha256_fingerprint
-from .lifecycle import JobObservation, JobState, SubmissionReceipt, validate_observation
+from .lifecycle import (
+    JobObservation,
+    JobState,
+    SubmissionReceipt,
+    is_terminal_job_state,
+    validate_observation,
+)
 from .hex import (
     LOWERCASE_SHA256_PATTERN,
 )
 from .json_object import JsonObjectError, load_json_object
 from .object_contracts import require_exact_keys
+from .text_contract import require_control_text
 from .utc_timestamp import (
     UtcTimestampError,
     format_utc_timestamp,
@@ -48,14 +55,6 @@ _MANIFEST_KEYS = {
     "artifacts",
     "schema_version",
 }
-_TERMINAL_STATES = {
-    JobState.SUCCEEDED,
-    JobState.FAILED,
-    JobState.CANCELLED,
-    JobState.TIMED_OUT,
-}
-
-
 class ResultContractError(ValueError):
     """Raised when collected provider output violates the result contract."""
 
@@ -94,8 +93,7 @@ class ResultPolicy:
             "max_total_collected_bytes": self.max_total_collected_bytes,
         }
         for field, value in positive_fields.items():
-            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-                raise ResultContractError(f"result policy {field} must be a positive integer")
+            _positive_int(value, field)
         if self.max_collected_file_bytes > self.max_total_collected_bytes:
             raise ResultContractError("max_collected_file_bytes cannot exceed max_total_collected_bytes")
         if self.max_total_collected_bytes > self.max_declared_artifact_bytes * self.max_artifact_entries:
@@ -196,15 +194,7 @@ def _load_json_object(value: str, label: str) -> dict[str, Any]:
 
 def validate_result_text(value: object, field: str, max_length: int) -> str:
     """Validate bounded, trimmed text used by result-contract payloads."""
-    if not isinstance(value, str) or not value.strip():
-        raise ResultContractError(f"{field} is required")
-    if value != value.strip():
-        raise ResultContractError(f"{field} must not contain surrounding whitespace")
-    if len(value) > max_length:
-        raise ResultContractError(f"{field} exceeds maximum length {max_length}")
-    if any(ord(character) < 32 or ord(character) == 127 for character in value):
-        raise ResultContractError(f"{field} must not contain control characters")
-    return value
+    return require_control_text(value, field, max_length=max_length, error_type=ResultContractError)
 
 
 def _validate_artifact_name(value: object, policy: ResultPolicy) -> str:
@@ -276,6 +266,47 @@ class OutputArtifact:
         return artifact
 
 
+def validate_result_payload(
+    *,
+    artifacts: tuple[OutputArtifact, ...],
+    log_bytes_retained: int,
+    logs_truncated: bool,
+    policy: ResultPolicy,
+    context: Literal["capture", "manifest"],
+) -> None:
+    """Validate the shared bounded artifact and log contract for stored results."""
+    prefix = "captured " if context == "capture" else ""
+    policy.validate_shape()
+    if (
+        isinstance(log_bytes_retained, bool)
+        or not isinstance(log_bytes_retained, int)
+        or log_bytes_retained < 0
+    ):
+        raise ResultContractError(f"{prefix}log_bytes_retained must be a non-negative integer")
+    if log_bytes_retained > policy.max_log_bytes:
+        raise ResultContractError(f"{prefix}retained logs exceed result policy")
+    if not isinstance(logs_truncated, bool):
+        raise ResultContractError(f"{prefix}logs_truncated must be a boolean")
+    if not isinstance(artifacts, tuple):
+        raise ResultContractError(f"{prefix}artifacts must be a tuple")
+    if len(artifacts) > policy.max_artifact_entries:
+        raise ResultContractError(f"{prefix}artifact count exceeds result policy")
+
+    seen_names: set[str] = set()
+    collected_total = 0
+    for artifact in artifacts:
+        if not isinstance(artifact, OutputArtifact):
+            raise ResultContractError(f"{prefix}artifacts must contain OutputArtifact values")
+        artifact.validate_shape(policy)
+        if artifact.name in seen_names:
+            raise ResultContractError(f"duplicate {prefix}artifact name: {artifact.name}")
+        seen_names.add(artifact.name)
+        if artifact.disposition is ArtifactDisposition.COLLECTED:
+            collected_total += artifact.size_bytes
+    if collected_total > policy.max_total_collected_bytes:
+        raise ResultContractError(f"{prefix}collected artifact total exceeds result policy")
+
+
 @dataclass(frozen=True)
 class ResultManifest:
     provider: str
@@ -303,36 +334,15 @@ class ResultManifest:
         ):
             if not isinstance(value, str) or not _SHA256_RE.fullmatch(value):
                 raise ResultContractError(f"{field} must be a lowercase sha256 fingerprint")
-        if not isinstance(self.terminal_state, JobState) or self.terminal_state not in _TERMINAL_STATES:
+        if not is_terminal_job_state(self.terminal_state):
             raise ResultContractError("terminal_state must be a terminal JobState")
-        if (
-            isinstance(self.log_bytes_retained, bool)
-            or not isinstance(self.log_bytes_retained, int)
-            or self.log_bytes_retained < 0
-        ):
-            raise ResultContractError("log_bytes_retained must be a non-negative integer")
-        if self.log_bytes_retained > policy.max_log_bytes:
-            raise ResultContractError("retained logs exceed result policy")
-        if not isinstance(self.logs_truncated, bool):
-            raise ResultContractError("logs_truncated must be a boolean")
-        if not isinstance(self.artifacts, tuple):
-            raise ResultContractError("artifacts must be a tuple")
-        if len(self.artifacts) > policy.max_artifact_entries:
-            raise ResultContractError("artifact count exceeds result policy")
-
-        seen_names: set[str] = set()
-        collected_total = 0
-        for artifact in self.artifacts:
-            if not isinstance(artifact, OutputArtifact):
-                raise ResultContractError("artifacts must contain OutputArtifact values")
-            artifact.validate_shape(policy)
-            if artifact.name in seen_names:
-                raise ResultContractError(f"duplicate artifact name: {artifact.name}")
-            seen_names.add(artifact.name)
-            if artifact.disposition is ArtifactDisposition.COLLECTED:
-                collected_total += artifact.size_bytes
-        if collected_total > policy.max_total_collected_bytes:
-            raise ResultContractError("collected artifact total exceeds result policy")
+        validate_result_payload(
+            artifacts=self.artifacts,
+            log_bytes_retained=self.log_bytes_retained,
+            logs_truncated=self.logs_truncated,
+            policy=policy,
+            context="manifest",
+        )
 
         return _parse_utc(self.collected_at_utc, "collected_at_utc")
 

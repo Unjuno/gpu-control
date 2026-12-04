@@ -9,17 +9,20 @@ from pathlib import Path
 import pytest
 
 from test_configuration_ownership import SETTING_OWNERS
+from test_architecture_graph import _modal_import_graph
 
 
 ADAPTER = Path(__file__).with_name("provider_adapter.py")
 PROVIDER_RUNTIME_MODULES = {
     "artifact_contract.py",
+    "artifact_parameters.py",
     "contracts.py",
     "huggingface_artifacts.py",
     "huggingface_space_backend.py",
     "git_commit.py",
     "kaggle_backend.py",
     "kaggle_bridge.py",
+    "kaggle_quota.py",
     "orbitune_workload.py",
     "provider_lifecycle_contract.py",
     "settings.py",
@@ -51,46 +54,6 @@ def _assert_config_owner_reads(path: str, tree: ast.AST) -> None:
             assert path in owners, (
                 f"{name} is owned by {', '.join(owners)}, read found in {path}"
             )
-
-
-def _modal_import_graph(modal_root: Path) -> dict[str, set[str]]:
-    sources = [path for path in modal_root.glob("*.py") if not path.name.startswith("test_")]
-    sources.extend(path for path in (modal_root / "provider_runtime").glob("*.py"))
-    modules = {}
-    for path in sources:
-        relative = path.relative_to(modal_root).with_suffix("")
-        name = ".".join(relative.parts).removesuffix(".__init__")
-        modules[name] = path
-    graph = {name: set() for name in modules}
-    for name, path in modules.items():
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                graph[name].update(alias.name for alias in node.names if alias.name in modules)
-            elif isinstance(node, ast.ImportFrom):
-                if node.level:
-                    package = name.rpartition(".")[0]
-                    parts = package.split(".") if package else []
-                    if node.level > 1:
-                        parts = parts[:-(node.level - 1)]
-                    base = ".".join([*parts, *(node.module.split(".") if node.module else [])])
-                else:
-                    base = node.module or ""
-                if base in modules:
-                    graph[name].add(base)
-                else:
-                    graph[name].update(
-                        f"{base}.{alias.name}" for alias in node.names
-                        if f"{base}.{alias.name}" in modules
-                    )
-            elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and
-                  isinstance(node.func.value, ast.Name) and node.func.value.id == "importlib" and
-                  node.func.attr == "import_module" and node.args and
-                  isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
-                imported = node.args[0].value
-                if imported in modules:
-                    graph[name].add(imported)
-    return graph
 
 
 def _assert_acyclic(graph: dict[str, set[str]]) -> None:
@@ -134,7 +97,7 @@ def test_adapter_packages_sites_owned_provider_runtime() -> None:
     assert (runtime / "workloads" / "orbitune-kaggle-100" / "train.py").is_file()
     assert (runtime / "workloads" / "orbitune-zero-gpu-eval" / "app.py").is_file()
     map_app = ADAPTER.with_name("map_training_app.py").read_text(encoding="utf-8")
-    assert '"map_training_configuration", "provider_runtime.git_commit"' in map_app
+    assert '"map_training_configuration", "map_training_identity", "provider_runtime.git_commit"' in map_app
 
 
 def test_packaged_modules_do_not_import_gateway_services_or_databases() -> None:
@@ -196,6 +159,68 @@ def test_configuration_owner_guard_accepts_only_declared_kaggle_token_readers() 
 def test_modal_runtime_import_graph_is_acyclic() -> None:
     graph = _modal_import_graph(ADAPTER.parent)
     _assert_acyclic(graph)
+
+
+def test_kaggle_quota_parser_has_one_provider_contract_owner() -> None:
+    runtime = ADAPTER.with_name("provider_runtime")
+    gateway_inventory = (ADAPTER.parents[3] / "gateway" / "gpu_gateway" / "free_provider_inventory.py")
+    owned_helpers = {"_duration_seconds", "_displayed_remaining_seconds", "remaining_gpu_seconds"}
+    definitions = []
+    for path in [*runtime.glob("*.py"), gateway_inventory]:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        definitions.extend(
+            ("kaggle_quota.py" if path.name == "kaggle_quota.py" else str(path), node.name)
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in owned_helpers
+        )
+    assert set(definitions) == {("kaggle_quota.py", name) for name in owned_helpers}
+
+    inventory_tree = ast.parse(gateway_inventory.read_text(encoding="utf-8"))
+    imports = {
+        node.module: {alias.name for alias in node.names}
+        for node in ast.walk(inventory_tree)
+        if isinstance(node, ast.ImportFrom)
+    }
+    assert imports.get("gpu_gateway._provider_runtime.kaggle_quota") == {"remaining_gpu_seconds"}
+    assert "gpu_gateway._provider_runtime.kaggle_backend" not in imports
+
+
+def test_huggingface_artifact_parameters_have_one_runtime_validator() -> None:
+    runtime = ADAPTER.with_name("provider_runtime")
+    callers = (ADAPTER.with_name("provider_adapter_core.py"),
+               runtime / "huggingface_space_backend.py",
+               runtime / "huggingface_artifacts.py")
+    contract_constants = {
+        "PROVIDER_ARTIFACT_PARAMETER_FIELDS",
+        "PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN",
+        "PROVIDER_ARTIFACT_REVISION_PATTERN",
+        "PROVIDER_ARTIFACT_PATH_PATTERN",
+        "PROVIDER_ARTIFACT_SHA256_PATTERN",
+    }
+    for path in callers:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        calls = {
+            node.func.id for node in ast.walk(tree)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        }
+        assert "is_provider_artifact_parameters" in calls
+        if path.name == "huggingface_artifacts.py":
+            assert "is_allowlisted_artifact_repository" in calls
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module and node.module.endswith("artifact_contract"):
+                assert not contract_constants.intersection(alias.name for alias in node.names)
+            if isinstance(node, (ast.Assign, ast.AnnAssign)):
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                names = {target.id for target in targets if isinstance(target, ast.Name)}
+                assert not names.intersection({
+                    "_ARTIFACT_REPO_ID", "_ARTIFACT_REPO_ID_RE", "_ARTIFACT_REVISION",
+                    "_ARTIFACT_REVISION_RE", "_ARTIFACT_PATH", "_ARTIFACT_PATH_RE",
+                    "_ARTIFACT_SHA256", "_ARTIFACT_SHA256_RE",
+                })
+    helper_tree = ast.parse((runtime / "artifact_parameters.py").read_text(encoding="utf-8"))
+    helper_names = {node.name for node in ast.walk(helper_tree)
+                    if isinstance(node, ast.FunctionDef)}
+    assert {"is_provider_artifact_parameters", "is_sha256_hex"} <= helper_names
 
 
 def test_static_adapter_http_errors_match_the_shared_code_status_contract() -> None:
@@ -265,7 +290,7 @@ def test_slow_submission_uses_durable_idempotent_modal_spawn() -> None:
     source = ADAPTER.read_text(encoding="utf-8")
     submission = ADAPTER.with_name("provider_adapter_submission.py").read_text(encoding="utf-8")
     core = ADAPTER.with_name("provider_adapter_core.py").read_text(encoding="utf-8")
-    assert 'modal.Dict.from_name("gpu-control-provider-adapter-submissions"' in source
+    assert 'modal.Dict.from_name(PROVIDER_ADAPTER_SUBMISSION_STORE_NAME' in source
     assert "ProviderSubmissionLifecycle(" in source
     assert "submission_lifecycle.submit(owner, arguments)" in source
     assert "submission_lifecycle.observe(owner, verified_tool, arguments)" in source
@@ -285,6 +310,95 @@ def test_slow_submission_uses_durable_idempotent_modal_spawn() -> None:
     assert 'blocker="SUBMISSION_OUTCOME_UNCONFIRMED"' in core
 
 
+def test_modal_provider_resources_match_the_documented_deployment_inventory() -> None:
+    tree = ast.parse(ADAPTER.read_text(encoding="utf-8"))
+    expected_declarations = {
+        "PROVIDER_ADAPTER_DATA_VOLUME_NAME": ("gpu-control-provider-adapter-data", "Volume", True),
+        "OWNER_TRAINING_SOURCE_VOLUME_NAME": ("gpu-control-owner-training-source", "Volume", True),
+        "OWNER_TRAINING_CHECKPOINT_VOLUME_NAME": ("gpu-control-owner-training-checkpoints", "Volume", True),
+        "PROVIDER_ADAPTER_NONCE_STORE_NAME": ("gpu-control-provider-adapter-nonces", "Dict", True),
+        "PROVIDER_ADAPTER_SUBMISSION_STORE_NAME": ("gpu-control-provider-adapter-submissions", "Dict", True),
+        "PROVIDER_WORKER_SECRET_NAME": ("gpu-control-worker", "Secret", None),
+        "PROVIDER_ADAPTER_AUTH_SECRET_NAME": ("gpu-control-provider-adapter-auth", "Secret", None),
+    }
+    identity_path = ADAPTER.with_name("modal_resource_identity.py")
+    identity_tree = ast.parse(identity_path.read_text(encoding="utf-8"))
+    identities = {
+        target.id: ast.literal_eval(node.value)
+        for node in identity_tree.body
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant)
+        for target in node.targets if isinstance(target, ast.Name)
+    }
+    assert {name: identities.get(name) for name in expected_declarations} == {
+        name: value[0] for name, value in expected_declarations.items()
+    }
+    declarations = {kind: {} for kind in {value[1] for value in expected_declarations.values()}}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+            continue
+        factory = node.func.value
+        if (node.func.attr != "from_name" or not isinstance(factory, ast.Attribute) or
+                not isinstance(factory.value, ast.Name) or factory.value.id != "modal" or
+                factory.attr not in declarations):
+            continue
+        assert node.args and isinstance(node.args[0], ast.Name)
+        resource_name = identities[node.args[0].id]
+        create_if_missing = next(
+            (keyword.value.value for keyword in node.keywords
+             if keyword.arg == "create_if_missing" and isinstance(keyword.value, ast.Constant)),
+            None,
+        )
+        declarations[factory.attr][resource_name] = create_if_missing
+    assert declarations == {
+        kind: {value[0]: value[2] for value in expected_declarations.values() if value[1] == kind}
+        for kind in declarations
+    }
+
+    attached_resources = {}
+    for function in tree.body:
+        if not isinstance(function, ast.FunctionDef):
+            continue
+        for decorator in function.decorator_list:
+            if (not isinstance(decorator, ast.Call) or not isinstance(decorator.func, ast.Attribute) or
+                    decorator.func.attr != "function"):
+                continue
+            keywords = {keyword.arg: keyword.value for keyword in decorator.keywords}
+            secrets = keywords.get("secrets")
+            volumes = keywords.get("volumes")
+            if isinstance(secrets, ast.List) and isinstance(volumes, ast.Dict):
+                attached_resources[function.name] = {
+                    "secrets": {value.id for value in secrets.elts if isinstance(value, ast.Name)},
+                    "volumes": {
+                        key.value: value.id for key, value in zip(volumes.keys, volumes.values)
+                        if isinstance(key, ast.Constant) and isinstance(value, ast.Name)
+                    },
+                }
+    assert attached_resources == {
+        "provider_submit_worker": {
+            "secrets": {"provider_secret", "adapter_auth_secret"},
+            "volumes": {"/data": "data_volume"},
+        },
+        "provider_adapter_api": {
+            "secrets": {"provider_secret", "adapter_auth_secret"},
+            "volumes": {
+                "/data": "data_volume",
+                "/source-store": "custom_source_volume",
+                "/checkpoint-store": "custom_checkpoint_volume",
+            },
+        },
+    }
+
+    inventory = ADAPTER.parents[3] / "docs" / "architecture" / "configuration-ownership.md"
+    documented = inventory.read_text(encoding="utf-8")
+    assert "App `gpu-control-provider-adapter`" in documented
+    for kind, names in declarations.items():
+        assert f"{kind}s" in documented
+        for name, create_if_missing in names.items():
+            assert f"`{name}`" in documented
+            if create_if_missing is not None:
+                assert f"`create_if_missing={create_if_missing}`" in documented
+
+
 def test_runpod_relay_uses_signed_tool_path_and_one_use_claim() -> None:
     source = ADAPTER.read_text(encoding="utf-8")
     assert '@api.post("/internal/runpod/v1/proxy")' not in source
@@ -294,6 +408,13 @@ def test_runpod_relay_uses_signed_tool_path_and_one_use_claim() -> None:
     assert 'record.get("job_id") != job_id' in source
     assert '"owner_binding_sha256": _submission_binding(owner)' in source
     assert 'operation == "receipt"' in source
+
+
+def test_runpod_adapter_uses_the_generated_provider_catalog_endpoint() -> None:
+    source = ADAPTER.read_text(encoding="utf-8")
+    assert "from provider_catalog import PROVIDER_ROUTES" in source
+    assert 'RUNPOD_ENDPOINT_ID = PROVIDER_ROUTES["runpod_gpu"]["endpoint_id"]' in source
+    assert 'RUNPOD_ENDPOINT_ID = "wwlos460xbfw5q"' not in source
 
 
 def test_custom_training_adapter_forwards_bounded_artifact_chunk_arguments() -> None:

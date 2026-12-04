@@ -20,6 +20,7 @@ test("run artifact storage readiness has one read/write capability owner", () =>
 
 function storage({ updateChanges = 1, currentRun = null } = {}) {
   const objects = new Map();
+  let reads = 0;
   const run = currentRun || { state: "running", cancel_requested: 0 };
   const env = {
     DB: { prepare(sql) { return { bind(...values) { return {
@@ -41,6 +42,7 @@ function storage({ updateChanges = 1, currentRun = null } = {}) {
     BUCKET: {
       async put(key, body, options) { objects.set(key, { bytes: new Uint8Array(body), metadata: options.customMetadata }); },
       async get(key) {
+        reads++;
         const object = objects.get(key);
         return object && { size: object.bytes.length, customMetadata: object.metadata,
           async arrayBuffer() { return object.bytes.slice().buffer; } };
@@ -48,7 +50,7 @@ function storage({ updateChanges = 1, currentRun = null } = {}) {
       async delete(key) { objects.delete(key); },
     },
   };
-  return { env, objects, run };
+  return { env, objects, run, getReads: () => reads };
 }
 
 test("run artifact persistence writes immutable metadata and only then finalizes the owner run", async () => {
@@ -77,6 +79,7 @@ test("run artifact reads recheck owner metadata and the complete checksum before
   const stored = await persistRunResultArtifact(env, { runId, ownerId, sourceSha, planFingerprint: fingerprint,
     resultJson, now: 1_800_000_000 });
   run.artifactRow = { id: runId, state: "succeeded", result_artifact_id: stored.artifact_id,
+    cleanup_state: "confirmed",
     result_artifact_sha256: stored.sha256, result_artifact_size: stored.size_bytes,
     fingerprint, source_sha: sourceSha };
   const chunk = await readRunResultArtifact(env, ownerId, { run_id: runId,
@@ -87,6 +90,20 @@ test("run artifact reads recheck owner metadata and the complete checksum before
   objects.get(key).bytes[0] ^= 1;
   await assert.rejects(readRunResultArtifact(env, ownerId, { run_id: runId,
     artifact_id: stored.artifact_id, offset: 0, max_bytes: 8 }), /ARTIFACT_CHECKSUM_MISMATCH/);
+});
+
+test("run artifacts remain unavailable until successful provider cleanup is confirmed", async () => {
+  const { env, run, getReads } = storage();
+  const stored = await persistRunResultArtifact(env, { runId, ownerId, sourceSha, planFingerprint: fingerprint,
+    resultJson, now: 1_800_000_000 });
+  run.artifactRow = { id: runId, state: "succeeded", cleanup_state: "pending",
+    result_artifact_id: stored.artifact_id, result_artifact_sha256: stored.sha256,
+    result_artifact_size: stored.size_bytes, fingerprint, source_sha: sourceSha };
+  const result = await readRunResultArtifact(env, ownerId, { run_id: runId,
+    artifact_id: stored.artifact_id, offset: 0, max_bytes: 8 });
+  assert.equal(result.status, "blocked");
+  assert.equal(result.blocking_reason, "ARTIFACT_NOT_READY");
+  assert.equal(getReads(), 0);
 });
 
 test("run artifact content and chunk limits share one bounded policy", async () => {

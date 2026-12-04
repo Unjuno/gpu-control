@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 import worker from "./index.js";
 import { submitTrainingPlan } from "./training_submit.js";
-import { persistTrainingTerminalResult } from "./training_plan_state.js";
+import { persistTrainingTerminalResult } from "./training_provider_observations.js";
 import { claimTrainingDispatch } from "./training_dispatch_claim.js";
 import { confirmTrainingChallenge, issueTrainingChallenge } from "./training_authorization.js";
 import { getOwnedTrainingSource } from "./training_source.js";
@@ -238,7 +238,7 @@ test("MAP training plans preserve owner, budget, authorization, and cleanup inva
       second.plan_fingerprint, now, 200000, secondAuthorization));
     db.prepare("UPDATE training_plans SET cleanup_confirmed_at=? WHERE id=?").run(now, second.run_id);
     assert.equal((await call("test-owner", "training_cancel",
-      { run_id: fresh.run_id })).error, "GATEWAY_DELEGATION_FAILED");
+      { run_id: fresh.run_id })).error, "PROVIDER_ADAPTER_UNAVAILABLE");
     assert.equal(db.prepare("SELECT cancelled_at FROM training_plans WHERE id=?")
       .get(fresh.run_id).cancelled_at, null);
     const candidate = await call("test-owner", "training_prepare",
@@ -335,6 +335,11 @@ test("MAP training plans preserve owner, budget, authorization, and cleanup inva
         exit_code: 0, checkpoint: { filename: "checkpoint.pt", size_bytes: 1, sha256: "d".repeat(64) },
         metrics: { filename: "metrics.json", size_bytes: 2, sha256: "e".repeat(64), values: { loss: 0.5 } },
         artifacts: [] }, now), true);
+    const persisted = JSON.parse(db.prepare("SELECT provider_result_json FROM training_plans WHERE id=?")
+      .get(submission.run_id).provider_result_json);
+    const { cleanup_state: oldCleanupState, ...oldFields } = persisted;
+    db.prepare("UPDATE training_plans SET provider_result_json=? WHERE id=?")
+      .run(JSON.stringify({ ...oldFields, cleanup: oldCleanupState }), submission.run_id);
     const recoveredHistory = await call("test-owner", "training_list", {});
     assert.equal(recoveredHistory.machine_state.runs.find(run => run.run_id === submission.run_id).state,
       "succeeded");
@@ -348,10 +353,17 @@ test("MAP training plans preserve owner, budget, authorization, and cleanup inva
     const rejected = await submitTrainingPlan(env, "test-owner", rejectedArgs,
       async () => ({ state: "blocked", reason: "TRAINING_ADMISSION_DISABLED" }), () => true);
     assert.equal(rejected.blocking_reason, "TRAINING_ADMISSION_DISABLED");
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM modal_compute_budget_reservations WHERE run_id=?")
+      .get(rejectedArgs.run_id).count, 0,
+    "a definite pre-allocation rejection releases only its unused reservation");
     const rejectedStatus = await call("test-owner", "training_status", { run_id: rejectedArgs.run_id });
     assert.equal(rejectedStatus.machine_state.state, "blocked");
     assert.equal(rejectedStatus.machine_state.reason, "TRAINING_ADMISSION_DISABLED");
+    assert.equal(rejectedStatus.machine_state.cleanup_state, "not_required");
     assert.deepEqual(rejectedStatus.next_allowed_actions, []);
+    const rejectedList = await call("test-owner", "training_list", {});
+    assert.equal(rejectedList.machine_state.runs.find((run) => run.run_id === rejectedArgs.run_id).cleanup_state,
+      "not_required");
     assert.equal((await call("other-owner", "training_status",
       { run_id: submission.run_id })).error, "SITE_USER_NOT_AUTHORIZED");
     assert.equal((await call("other-owner", "training_checkpoint",

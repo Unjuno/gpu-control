@@ -1,9 +1,9 @@
 import { listMcpTools, OUTPUT_SCHEMA, schemas } from "./mcp_tool_contract.js";
-import { normalizeTrainingArguments, validToolArguments } from "./experiment_input_contract.js";
+import { validToolArguments } from "./experiment_input_contract.js";
+import { normalizeTrainingArguments } from "./training_input_contract.js";
 import { executionOrigin } from "./execution_origin.js";
 import { authenticateMcpPrincipal, mcpAuthorizationChallenge } from "./mcp_request_auth.js";
-import { dispatchMcpTool, modalGpuProviderEvidence } from "./mcp_tool_dispatch.js";
-import { createGoogleColabOAuthRoutes } from "./google_colab_oauth_routes.js";
+import { dispatchMcpTool } from "./mcp_tool_dispatch.js";
 import { createMcpOAuthRoutes } from "./mcp_oauth_routes.js";
 import { createGithubOAuthRoutes } from "./github_oauth_routes.js";
 import { mcpToolErrorCode } from "./mcp_tool_errors.js";
@@ -13,6 +13,9 @@ import { mcpToolErrorResponse, mcpToolSuccessResponse } from "./mcp_tool_result.
 import { readJsonRequest } from "./http_request_body.js";
 import { createTrainingAuthorizationRoutes } from "./training_authorization_routes.js";
 import { secureRandomHex } from "./secure_random.js";
+import { isRetiredProviderCall } from "./retired_provider_policy.js";
+import { acceptZeroGpuCompletionReceipt, zeroGpuReceiptLimits } from "./zero_gpu_completion_receipt.js";
+import { readModalGpuProviderEvidence } from "./modal_gpu_policy.js";
 
 const SITE_PUBLIC_ORIGIN = "https://gpu-control-sites.unjuno.chatgpt.site";
 
@@ -53,8 +56,6 @@ function htmlPage(title, content, status = 200) {
   } });
 }
 
-const { setup: handleGoogleColabSetup, callback: handleGoogleColabOAuthCallback } =
-  createGoogleColabOAuthRoutes({ htmlPage, escapeHtml });
 const mcpOAuthRoutes = createMcpOAuthRoutes({ htmlPage, escapeHtml });
 const githubOAuthRoutes = createGithubOAuthRoutes({ htmlPage, escapeHtml });
 
@@ -81,10 +82,14 @@ async function handleMcp(request, env, context = null, principal = null) {
   if (message.method === "tools/call") {
     try {
       const name = message.params?.name;
-      const args = normalizeTrainingArguments(name, message.params?.arguments ?? {}, env);
+      const rawArgs = message.params?.arguments ?? {};
+      if (isRetiredProviderCall(name, rawArgs)) {
+        throw new Error("PROVIDER_RETIRED");
+      }
+      const args = normalizeTrainingArguments(name, rawArgs, env);
       if (!schemas[name] || !args || typeof args !== "object" || Array.isArray(args) || !validToolArguments(name, args, env)) throw new Error("INVALID_ARGUMENTS");
       const value = await dispatchMcpTool(name, args, request, env, context, principal, {
-        modalGpuProviderEvidence, randomHex: secureRandomHex, authorizationUrl, submitSummary,
+        readModalGpuProviderEvidence, randomHex: secureRandomHex, authorizationUrl, submitSummary,
       });
       return mcpToolSuccessResponse(id, name, value, requestedVersion);
     } catch (error) {
@@ -94,8 +99,6 @@ async function handleMcp(request, env, context = null, principal = null) {
   }
   return mcpRpcError(id, -32601, "Method not found");
 }
-
-export { modalGpuProviderEvidence };
 
 export default {
   async fetch(request, env, context) {
@@ -116,10 +119,25 @@ export default {
         <p><a href="/health">Service health</a></p>`);
     }
     if (url.pathname === "/health" && request.method === "GET") return json({ ok: true, service: "gpu-control-sites", storage: !!env.DB });
+    if (url.pathname === "/zerogpu/completion" && request.method === "POST") {
+      if (!env.DB || !hasMediaType(request, "application/json")) {
+        return json({ error: "INVALID_RECEIPT" }, 400);
+      }
+      let body;
+      try { body = await readJsonRequest(request, zeroGpuReceiptLimits.maxBodyBytes); }
+      catch { return json({ error: "INVALID_RECEIPT" }, 400); }
+      try {
+        const accepted = await acceptZeroGpuCompletionReceipt(env, body);
+        return accepted.status === 204 ? new Response(null, { status: 204,
+          headers: { "cache-control": "no-store" } }) : json({ error: accepted.code }, accepted.status);
+      } catch {
+        return json({ error: "RECEIPT_STORE_UNAVAILABLE" }, 503);
+      }
+    }
     if (url.pathname === "/github/setup") return githubOAuthRoutes.setup(request, env);
     if (url.pathname === "/github/oauth/callback") return githubOAuthRoutes.callback(request, env);
-    if (url.pathname === "/google/setup") return handleGoogleColabSetup(request, env);
-    if (url.pathname === "/google/oauth/callback") return handleGoogleColabOAuthCallback(request, env);
+    if (url.pathname === "/google/setup" || url.pathname === "/google/oauth/callback")
+      return json({ error: "PROVIDER_RETIRED" }, 410);
     if (url.pathname.startsWith("/runner/")) return json({ error: "NOT_FOUND" }, 404);
     if (url.pathname === "/authorize" || url.pathname === "/authorize-training") {
       try { return await trainingAuthorizationRoutes.handleAuthorizationRequest(request, env); }

@@ -16,7 +16,13 @@ from ..json_object import JsonObjectError, load_json_object
 from .runpod_live_gate import require_runpod_live_allocation_enabled, validate_runpod_create_authorization
 from .runpod_pod_id import encode_runpod_pod_id
 from .runpod_errors import RunPodError
-from .runpod_contracts import PublishedImageEvidence, RunPodCompletionLaunch
+from .runpod_contracts import (
+    PublishedImageEvidence,
+    RunPodCompletionLaunch,
+    require_positive_disk_gb,
+    require_positive_gpu_count,
+    require_runpod_cloud,
+)
 from .runpod_status import translate_runpod_status
 
 
@@ -25,7 +31,6 @@ if TYPE_CHECKING:
 
 
 RUNPOD_V2_BASE_URL = "https://api.runpod.io/v2"
-_ALLOWED_CLOUDS = {"SECURE", "COMMUNITY"}
 _MAX_API_RESPONSE_BYTES = 2 * 1024 * 1024
 _MAX_ACCOUNT_PODS = 256
 _MAX_LIST_POD_PAGES = 32
@@ -51,10 +56,8 @@ def build_create_pod_payload(
     if plan.provider != "runpod":
         raise RunPodError("RunPod v2 payload requires a runpod approved plan")
     image.validate_against_plan(plan)
-    if isinstance(disk_gb, bool) or not isinstance(disk_gb, int) or disk_gb < 1:
-        raise RunPodError("disk_gb must be a positive integer")
-    if cloud not in _ALLOWED_CLOUDS:
-        raise RunPodError("cloud must be SECURE or COMMUNITY")
+    disk_gb = require_positive_disk_gb(disk_gb, error_message="disk_gb must be a positive integer")
+    cloud = require_runpod_cloud(cloud)
 
     name = f"gpu-control-{plan.fingerprint()[7:19]}"
     environment = None
@@ -255,10 +258,11 @@ class RunPodV2HttpClient:
         return payload
 
     def list_gpu_types(self, *, cloud: str = "SECURE", count: int = 1) -> dict[str, Any]:
-        if cloud not in _ALLOWED_CLOUDS:
-            raise RunPodError("cloud must be SECURE or COMMUNITY")
-        if isinstance(count, bool) or not isinstance(count, int) or count < 1:
-            raise RunPodError("count must be a positive integer")
+        cloud = require_runpod_cloud(cloud)
+        count = require_positive_gpu_count(
+            count,
+            error_message="count must be a positive integer",
+        )
         path = f"/catalog/gpus?include=AVAILABILITY&product=POD&count={count}&cloud={quote(cloud)}"
         payload = self._request("GET", path, expected_status=200)
         assert payload is not None

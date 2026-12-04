@@ -1,7 +1,7 @@
 import { providerAdapterConfigurationStatus } from "./provider_adapter_client.js";
 import { lowercaseHexFragment, lowercaseHexPattern } from "./hex.js";
+import { PROVIDER_ROUTES } from "./provider_catalog.js";
 
-const ENDPOINT_ID_RE = /^[A-Za-z0-9_-]{4,128}$/;
 const IMAGE_DIGEST_RE = new RegExp(`^[a-z0-9][a-z0-9._/-]{0,199}@sha256:${lowercaseHexFragment(32)}$`);
 const GPU_ID_RE = /^[A-Za-z0-9 ._()+-]{3,128}$/;
 const PRICE_RE = /^(?:0|[1-9][0-9]?)\.[0-9]{6}$/;
@@ -31,14 +31,13 @@ export function inspectRunpodConfiguration(env) {
   const directKey = validApiKey(env.RUNPOD_API_KEY);
   const relay = relayRequested;
   const image = env.RUNPOD_WORKLOAD_IMAGE;
-  const endpointId = env.RUNPOD_SERVERLESS_ENDPOINT_ID;
+  const endpointId = PROVIDER_ROUTES.runpod_gpu.endpoint_id;
   const gpuId = env.RUNPOD_GPU_ID;
   const hourlyPriceUsd = env.RUNPOD_SERVERLESS_HOURLY_PRICE_USD;
   const gpuPoolId = env.RUNPOD_SERVERLESS_GPU_POOL_ID;
   const sourceSha = readRunpodWorkloadSourceSha(env);
 
   if (!(directKey || relay) || typeof image !== "string" || !IMAGE_DIGEST_RE.test(image) ||
-      typeof endpointId !== "string" || !ENDPOINT_ID_RE.test(endpointId) ||
       typeof gpuId !== "string" || !GPU_ID_RE.test(gpuId) ||
       typeof hourlyPriceUsd !== "string" || !PRICE_RE.test(hourlyPriceUsd) || Number(hourlyPriceUsd) <= 0 ||
       typeof gpuPoolId !== "string" || !GPU_POOL_RE.test(gpuPoolId) ||

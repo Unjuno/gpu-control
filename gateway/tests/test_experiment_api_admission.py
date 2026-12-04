@@ -15,7 +15,7 @@ from gpu_gateway.contracts import PlanV2, plan_fingerprint
 from gpu_gateway.experiment_api import invoke
 from gpu_gateway.registry import ProviderRegistration
 from gpu_gateway.service import GatewayError, Prepare, Principal, digest
-from gpu_gateway.store import control, runs
+from gpu_gateway.run_schema import control, runs
 from gpu_gateway.worker import Worker
 
 

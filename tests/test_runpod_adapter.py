@@ -256,6 +256,13 @@ def test_adapter_requires_live_execution_permit_before_any_provider_work() -> No
     assert client.create_calls == 0
 
 
+@pytest.mark.parametrize("disk_gb", [True, 0, 1.0])
+def test_adapter_rejects_invalid_disk_size(disk_gb: object) -> None:
+    value, _, _ = adapter()
+    with pytest.raises(RunPodV2AdapterError, match="RunPod adapter disk_gb must be a positive integer"):
+        replace(value, disk_gb=disk_gb)  # type: ignore[arg-type]
+
+
 def test_adapter_rejects_manually_forged_permit() -> None:
     value = plan()
     runpod, _client, _occupancy = adapter(value)

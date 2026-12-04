@@ -4,7 +4,8 @@ import json
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from gpu_gateway.config import Settings, Workload
+from gpu_gateway.config import Settings
+from gpu_gateway.workload_config import Workload
 from gpu_gateway.free_provider_inventory import (
     collect_huggingface_space_inventory,
     collect_kaggle_inventory,
@@ -148,7 +149,7 @@ def test_worker_signs_both_free_provider_snapshots_without_submitting(tmp_path, 
     worker.provider_evidence.collect_due_free_providers(1000)
 
     for provider in ("kaggle", "huggingface_space"):
-        envelope = store.read_verified_provider_observation(
+        envelope = store.provider_observations.read_verified(
             provider, settings.provider_evidence_trusted_keys, now=1001,
         )
         assert envelope["payload"]["inventory_complete"] is True

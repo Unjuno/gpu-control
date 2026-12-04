@@ -44,7 +44,9 @@ def test_modal_billing_adapter_calls_only_read_methods_and_marks_quota_unavailab
     assert result["summary"]["adjustments"] == {"credits": "-10.00"}
     assert result["quota_evidence"] == "NOT_AVAILABLE_FROM_THIS_RESPONSE"
     assert result["selection_eligible"] is False
-    assert len(result["fingerprint"]) == 64
+    assert result["fingerprint"] == (
+        "895fb190fc74e627a558efdae178f218a7699921ea40c33c98d13af31eae6959"
+    )
 
 
 def test_modal_billing_adapter_uses_default_cycle_without_provider_mutations():

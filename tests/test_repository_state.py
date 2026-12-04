@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import yaml
@@ -9,6 +10,7 @@ PAID = ROOT / "policies" / "paid-execution-policy.yaml"
 RUNPOD = ROOT / "policies" / "runpod-v2-policy.yaml"
 AGENT = ROOT / "policies" / "agent-policy.yaml"
 CONTAINER = ROOT / "policies" / "container-verification-policy.yaml"
+PROVIDER_CATALOG = ROOT / "sites" / "gpu-control-sites" / "workloads" / "provider-catalog.json"
 WORKFLOWS = ROOT / ".github" / "workflows"
 
 
@@ -16,6 +18,14 @@ def load(path: Path) -> dict:
     value = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert isinstance(value, dict)
     return value
+
+
+def test_runpod_endpoint_matches_the_runtime_provider_catalog() -> None:
+    state = load(STATE)
+    catalog = json.loads(PROVIDER_CATALOG.read_text(encoding="utf-8"))
+    endpoint_id = catalog["routes"]["runpod_gpu"]["endpoint_id"]
+    assert state["runpod_credential_provisioning_exception"]["fixed_resource"]["endpoint_id"] == endpoint_id
+    assert state["runpod_serverless_canary_exception"]["fixed_resource"]["endpoint_id"] == endpoint_id
 
 
 def test_repository_is_explicitly_parked_with_active_workload_recorded() -> None:
@@ -61,9 +71,14 @@ def test_repository_is_explicitly_parked_with_active_workload_recorded() -> None
     assert owner_lane["implementation_allowed_while_parked"] is True
     assert owner_lane["live_admission_enabled"] is False
     assert owner_lane["supported_control_plane"] == "chatgpt_sites"
-    assert owner_lane["source_authority"]["repository_must_be_selected_in_owner_github_app_installation"] is True
+    assert owner_lane["source_authority"]["repository_must_be_covered_by_connected_github_app_installation"] is True
+    assert owner_lane["source_authority"]["repository_must_be_accessible_to_linked_github_user"] is True
+    assert owner_lane["source_authority"]["all_repository_installation_includes_current_and_future_repositories"] is True
+    assert owner_lane["source_authority"]["selected_repository_installation_remains_narrower"] is True
+    assert "repository_must_be_selected_in_owner_github_app_installation" not in owner_lane["source_authority"]
     assert owner_lane["source_authority"]["commit_must_be_immutable_40_character_sha"] is True
     assert owner_lane["source_authority"]["token_may_enter_training_sandbox_logs_or_artifacts"] is False
+    assert owner_lane["source_staging"]["github_installation_token_scope"] == "exact_repository_read_only"
     assert owner_lane["execution_contract"]["only_manifest_declared_python_entrypoint_allowed"] is True
     assert owner_lane["execution_contract"]["arbitrary_shell_command_allowed"] is False
     assert owner_lane["execution_contract"]["repository_dockerfile_allowed"] is False
@@ -104,8 +119,13 @@ def test_repository_is_explicitly_parked_with_active_workload_recorded() -> None
     assert cpu["credentials"]["credentials_exposed_to_sandbox"] is False
     provisioning = state["runpod_credential_provisioning_exception"]
     assert provisioning["allowed_while_parked"] is True
+    registry = load(ROOT / "sites" / "gpu-control-sites" / "workloads" / "registry.json")
+    runpod_endpoint_id = registry["workloads"]["runpod_canary"]["provider_resource_id"]
     assert provisioning["fixed_resource"] == {
-        "type": "serverless_endpoint", "endpoint_id": "wwlos460xbfw5q"}
+        "type": "serverless_endpoint", "endpoint_id": runpod_endpoint_id}
+    canary = state["runpod_serverless_canary_exception"]
+    assert canary["fixed_resource"] == {
+        "type": "serverless_endpoint", "endpoint_id": runpod_endpoint_id}
     credential = provisioning["credential"]
     assert credential["storage_boundary"] == "modal_secret"
     assert credential["modal_workspace"] == "unjuno"

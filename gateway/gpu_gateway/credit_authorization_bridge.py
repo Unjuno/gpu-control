@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 import re
 from collections.abc import Callable, Mapping
 
@@ -24,6 +24,9 @@ from gpu_control.hex import (
 from gpu_control.utc_timestamp import format_utc_timestamp
 
 from .contracts import PlanV2, plan_fingerprint
+from .canonical_usd_amount import parse_canonical_usd_amount
+from .authorization_issuer import AUTHORIZATION_ISSUER_PATTERN, is_authorization_issuer
+from .authorization_text import is_authorization_text
 from .signed_authorization import (
     MAX_SIGNED_AUTHORIZATION_BYTES,
     SignedAuthorizationError,
@@ -46,10 +49,7 @@ _FIELDS = frozenset({
 _RUN_ID = re.compile(LOWERCASE_HEX_32_PATTERN)
 _SHA40 = re.compile(LOWERCASE_HEX_40_PATTERN)
 _SHA64 = re.compile(LOWERCASE_HEX_64_PATTERN)
-_ISSUER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
-_KEY_ID = re.compile(r"^credit:([A-Za-z0-9][A-Za-z0-9_.-]{0,63}):([A-Za-z0-9][A-Za-z0-9_.-]{0,63})$")
-_TEXT = re.compile(r"^[^\x00-\x1f\x7f]{1,256}$")
-_MONEY = re.compile(r"^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?$")
+_KEY_ID = re.compile(rf"^credit:({AUTHORIZATION_ISSUER_PATTERN}):({AUTHORIZATION_ISSUER_PATTERN})$")
 
 
 class CreditAuthorizationError(ValueError):
@@ -80,20 +80,15 @@ def _canonical(value: object) -> bytes:
 
 def _text(envelope: Mapping, field: str) -> str:
     value = envelope.get(field)
-    if not isinstance(value, str) or not _TEXT.fullmatch(value) or value != value.strip():
+    if not is_authorization_text(value):
         raise CreditAuthorizationError(f"authorization {field} is invalid")
     return value
 
 
 def _money(envelope: Mapping, field: str) -> Decimal:
     value = envelope.get(field)
-    if not isinstance(value, str) or not _MONEY.fullmatch(value):
-        raise CreditAuthorizationError(f"authorization {field} is invalid")
-    try:
-        amount = Decimal(value)
-    except InvalidOperation as exc:
-        raise CreditAuthorizationError(f"authorization {field} is invalid") from exc
-    if not amount.is_finite() or amount < 0:
+    amount = parse_canonical_usd_amount(value)
+    if amount is None:
         raise CreditAuthorizationError(f"authorization {field} is invalid")
     return amount
 
@@ -152,7 +147,7 @@ def verify_credit_authorization(
     issuer = _text(envelope, "issuer")
     key_id = _text(envelope, "key_id")
     match = _KEY_ID.fullmatch(key_id)
-    if not _ISSUER.fullmatch(issuer) or issuer != expected_issuer or match is None or match.group(1) != issuer:
+    if not is_authorization_issuer(issuer) or issuer != expected_issuer or match is None or match.group(1) != issuer:
         raise CreditAuthorizationError("authorization issuer or key scope is not trusted")
     key_pem = trusted_keys.get(key_id)
     if not isinstance(key_pem, bytes) or not key_pem or len(key_pem) > 8192:

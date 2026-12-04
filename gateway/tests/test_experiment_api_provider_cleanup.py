@@ -22,7 +22,7 @@ from gpu_gateway.experiment_api import invoke
 from gpu_gateway.migrations import provider_account_leases
 from gpu_gateway.registry import ProviderRegistration
 from gpu_gateway.service import Principal
-from gpu_gateway.store import control, runs
+from gpu_gateway.run_schema import control, runs
 from gpu_gateway.worker import Worker
 
 
@@ -193,20 +193,20 @@ def test_worker_cleanup_releases_provider_lease_with_terminal_commit(
             last_observed_at=None,
         ))
         connection.execute(control.update().where(control.c.id == 1).values(active_count=1))
-    lease = system.store.reserve_provider_account_lease_with_submission_intent(
+    lease = system.store.provider_account_leases.reserve_provider_account_lease_with_submission_intent(
         provider="runpod", account_scope=scope, run_id=run_id, owner=owner,
         plan_fingerprint=fingerprint, core_plan_fingerprint="c" * 64,
         authorization_id="paid-auth-test", run_lease_token=worker_token,
         attempt=1, request_challenge=challenge, now=now,
     )
     assert lease is not None
-    assert system.store.transition_provider_account_lease_for_run(
+    assert system.store.provider_account_leases.transition_provider_account_lease_for_run(
         account_scope=scope, run_id=run_id, owner=owner, plan_fingerprint=fingerprint,
         lease_token=lease.lease_token, run_lease_token=worker_token,
         core_plan_fingerprint="c" * 64, authorization_id="paid-auth-test",
         expected_state="reserved", new_state="submitting", now=now,
     )
-    assert system.store.transition_provider_account_lease_for_run(
+    assert system.store.provider_account_leases.transition_provider_account_lease_for_run(
         account_scope=scope, run_id=run_id, owner=owner, plan_fingerprint=fingerprint,
         lease_token=lease.lease_token, run_lease_token=worker_token,
         core_plan_fingerprint="c" * 64, authorization_id="paid-auth-test",
@@ -269,6 +269,13 @@ def test_worker_cleanup_releases_provider_lease_with_terminal_commit(
     assert lease_state == "released"
     assert active_count == 0
     assert backend.cleanup_calls == (2 if recover_after_unconfirmed_cleanup else 1)
+    replacement = system.store.provider_account_leases.reserve_provider_account_lease(
+        provider="runpod", account_scope=scope, run_id="f" * 32,
+        owner=owner + "-next", plan_fingerprint="d" * 64,
+        core_plan_fingerprint="c" * 64, authorization_id="next-auth",
+        now=int(system.clock()),
+    )
+    assert replacement is not None and replacement.run_id == "f" * 32
 
 
 @pytest.mark.parametrize(
@@ -306,7 +313,7 @@ def test_worker_recovery_releases_reserved_runpod_lease_before_provider_submissi
             last_observed_at=None,
         ))
         connection.execute(control.update().where(control.c.id == 1).values(active_count=1))
-    lease = system.store.reserve_provider_account_lease_with_submission_intent(
+    lease = system.store.provider_account_leases.reserve_provider_account_lease_with_submission_intent(
         provider="runpod", account_scope=scope, run_id=run_id, owner=owner,
         plan_fingerprint=fingerprint, core_plan_fingerprint="c" * 64,
         authorization_id="allocation-decision-1", run_lease_token=worker_token,

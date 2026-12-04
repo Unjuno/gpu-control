@@ -6,10 +6,54 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0163](decisions/0163-preserve-uncertain-zerogpu-receipts.md): missing
+  Hugging Face ZeroGPU receipts remain unresolved, and unsupported cancellation
+  cannot be reported as completed.
+- [ADR 0235](decisions/0235-gateway-test-suite-manifests.md): Gateway CI suite
+  membership is explicit, complete, and checked against all test modules.
+- [ADR 0236](decisions/0236-gateway-workload-registry-test-ownership.md):
+  workload-registry and OAuth-scope ownership contracts have a focused suite.
+- [ADR 0237](decisions/0237-gateway-process-environment-test-ownership.md):
+  process-environment access scans and their owner tests have a focused suite.
+- [ADR 0239](decisions/0239-atomic-github-installation-capacity.md): enforce
+  the per-owner installation limit inside the atomic OAuth completion claim.
+- [ADR 0240](decisions/0240-github-installation-completion-store-owner.md): keep
+  GitHub connection persistence and atomic conflict classification in one D1
+  store operation.
+- [ADR 0241](decisions/0241-github-app-setup-guide-configuration-owner.md): keep
+  the GitHub App setup-guide URL with shared App configuration, not connection
+  orchestration.
+- [ADR 0242](decisions/0242-gateway-artifact-read-test-owner.md): keep Gateway
+  artifact-read authorization, chunking and expiry tests in their own contract
+  module.
+- [ADR 0243](decisions/0243-provider-observation-result-container.md): require
+  provider observation results to be objects or null at both runtime boundaries.
+- [ADR 0244](decisions/0244-provider-adapter-run-state-vocabulary.md): validate
+  provider observations against their narrower lifecycle-state contract.
+- [ADR 0164](decisions/0164-preserve-provider-state-error-in-submit-journal.md):
+  the asynchronous submit journal preserves the typed ZeroGPU state-unavailable
+  code while keeping the run uncertain.
+
 - [Project status](../STATUS.md) is the current-state entry point. GitHub PR
   and deployment records remain authoritative for live review, CI, and hosted
   state; architecture documents link to them instead of copying volatile
   checkpoints.
+- [ADR 0181](decisions/0181-live-pull-request-status-authority.md): use the
+  live GitHub PR for its changing head, review decision, and checks; keep only
+  dated snapshots and stable product-code identities in repository status.
+- [ADR 0182](decisions/0182-archive-release-status-history.md): keep Project
+  Status concise and preserve detailed snapshots in a dated archive.
+- [ADR 0185](decisions/0185-single-owner-training-terminal-projection.md): use
+  one terminal-state projection rule for live and persisted owner-training
+  views, while keeping durable cleanup proof in D1.
+- [ADR 0186](decisions/0186-bounded-text-contract-owner.md): use one lexical
+  validator for bounded control-plane text while preserving domain errors.
+- [ADR 0187](decisions/0187-unified-control-plane-text-owner.md): extend the
+  bounded validator into a shared trimmed-text owner for authorization inputs
+  without inventing new limits.
+- [ADR 0188](decisions/0188-capability-text-contract-owner.md): reuse the
+  same lexical owner for capability/workload text while keeping collection
+  constraints local.
 
 - [Repository map](repository-map.md): module ownership, runtime/data flow,
   state authority, duplicated concepts, and measured complexity hotspots.
@@ -32,6 +76,23 @@ conversations a reliable front end for external compute.
   [ADR 0076](decisions/0076-runpod-cleanup-receipt-owner.md): own the adapter
   plan shape, cross-runtime observation conformance cases, removal of an
   unused Modal provider payload, and RunPod cleanup receipt construction.
+- [ADR 0109](decisions/0246-split-python-architecture-guards.md): split
+  architecture tests by dependency, Gateway, provider, and core-contract
+  ownership while preserving every test AST.
+- [ADR 0121](decisions/0258-gateway-evidence-canonical-json-owner.md): candidate
+  receipts and provider observations use the core canonical JSON encoder while
+  retaining their own bounds and domain errors.
+- [ADR 0122](decisions/0259-gateway-admission-selection-digest-owner.md): CPU
+  admission and GPU selection share the core SHA-256 digest implementation.
+- [ADR 0123](decisions/0260-dynamic-oauth-client-id-digest-owner.md): dynamic
+  OAuth client IDs use the core digest while preserving their stable identifier.
+- [ADR 0124](decisions/0261-paid-authorization-storage-canonical-json.md):
+  paid-authorization persistence shares the core encoder with signature checks.
+- [ADR 0125](decisions/0262-provider-challenge-canonical-json.md): provider
+  challenge normalization and hashing share the core JSON encoder.
+- [ADR 0120](decisions/0257-reconcile-provider-target-and-source-map.md): keep
+  the selected four-provider product target distinct from legacy Colab source
+  and separately stacked GitHub all-repository changes.
 - [ADR 0001](decisions/0001-agent-centered-experiment-lifecycle.md): the
   proposed product and control-plane boundary for agent-operated experiments.
 - [ADR 0002](decisions/0002-run-state-authority.md): which system owns each
@@ -48,13 +109,28 @@ conversations a reliable front end for external compute.
 - [ADR 0007](decisions/0007-github-installation-owner-proof.md): GitHub
   installation callbacks require one-time user authorization before an
   owner-bound source connection is trusted.
+- [ADR 0217](decisions/0217-multiple-github-installations-per-owner.md): one
+  owner identity can connect multiple personal/organization installations;
+  source reads remain repository-scoped.
+- [ADR 0218](decisions/0218-github-repository-access-bounds.md): GitHub
+  repository pagination and aggregate limits have one policy owner.
+- [ADR 0219](decisions/0219-github-source-authority-is-installation-coverage.md):
+  all-repository installations expose current and future private sources
+  without per-repository installation selection; exact-source reads remain
+  read-only and do not authorize compute.
+- [ADR 0216](decisions/0216-github-all-repository-read-installation.md) and
+  [ADR 0221](decisions/0221-exact-repository-authorization-without-enumeration.md):
+  distinguish installation coverage from exact-repository authorization and
+  keep source tokens bound to the immutable identity of one repository.
+- [ADR 0222](decisions/0222-github-repository-identity-owner.md): GitHub
+  owner/repository syntax and exact metadata-route parsing have one owner.
 - [ADR 0008](decisions/0008-runpod-owner-selected-execution.md): the RunPod
   fixed canary is not an owner-selected execution route; retry, isolation,
   billing, and durable results must be proven before adding one.
 - [ADR 0010](decisions/0010-colab-cli-owner-runner.md): superseded proposal
   for a local Colab CLI runner; retained as history and must not be revived.
-- [ADR 0011](decisions/0011-hosted-colab-mcp-provider.md): integrate Google's
-  hosted Colab API MCP through an owner-scoped Sites provider adapter.
+- [ADR 0011](decisions/0011-hosted-colab-mcp-provider.md): superseded historical
+  proposal for a hosted Colab provider; the current decision retires Colab.
 - [ADR 0012](decisions/0012-mcp-oauth-multi-client.md): authenticate
   compatible external MCP clients to the same owner-scoped experiment ledger.
 - [ADR 0013](decisions/0013-map-modal-account-evidence.md): bind current
@@ -76,20 +152,52 @@ conversations a reliable front end for external compute.
 - [ADR 0077](decisions/0077-mcp-tool-surface-test-owner.md): MCP discovery,
   scope visibility, compatibility aliases, and protocol-version tests have a
   focused contract owner separate from provider capability behavior.
-- [ADR 0078](decisions/0078-gateway-canonical-provider-runtime-imports.md):
-  Gateway internals import the Sites-owned provider runtime directly while
-  preserving historical Gateway import shims for outside callers.
+- [ADR 0313](decisions/0313-retire-gateway-provider-import-aliases.md):
+  Gateway uses the Sites-owned provider runtime through one private namespace;
+  unreferenced top-level import aliases were removed. ADR 0078 is superseded.
 - [ADR 0079](decisions/0079-isolate-workload-payload-imports.md): workload
   payloads cannot import trusted control-plane packages; cross the boundary
   through bounded inputs and results.
 - [ADR 0080](decisions/0080-provider-runtime-lifecycle-state-owner.md): the
   packaged provider runtime consumes generated observation states from the
   shared lifecycle contract.
-- [Colab provider specification](google-colab-provider.md): OAuth, runtime,
-  idempotency, quota, artifact and cleanup contracts for the integration.
-- [Google Colab CLI guide](../GOOGLE_COLAB_CLI.md): what the official CLI can
-  do in local/CI workflows, how it differs from GPU Control, and why chat use
-  must go through the shared Sites lifecycle.
+- [Historical Colab decision record](google-colab-provider.md): why the
+  provider was retired and what history/migrations remain; not setup or
+  execution guidance.
+- [Google Colab retirement notice](../GOOGLE_COLAB_CLI.md): current product
+  boundary and compatibility behavior. Standalone Colab clients are outside
+  GPU Control's owner-bound run, budget, artifact, and cleanup lifecycle.
+- [ADR 0149](decisions/0149-colab-history-artifact-read-boundary.md): keep
+  historical Colab R2 reads namespace-specific and remove the unused writer.
+- [ADR 0150](decisions/0150-gate-results-on-terminal-cleanup.md): withhold
+  results and artifacts until the same owner-bound run is terminal and cleanup
+  is confirmed.
+- [ADR 0151](decisions/0151-require-terminal-state-for-retired-results.md):
+  enforce the same terminal-and-cleanup requirement for retired-provider
+  result compatibility reads.
+- [ADR 0152](decisions/0152-defer-legacy-gateway-retirement.md): keep Sites as
+  the product boundary while deferring Gateway deletion until real callers
+  and external resources are reconciled.
+- [ADR 0153](decisions/0153-scope-adapter-auth-errors.md): scope adapter auth
+  errors to signed-request verification and report artifact failures separately.
+- [ADR 0154](decisions/0154-retired-provider-policy-owner.md): give retired
+  provider compatibility identifiers and rejection one policy owner.
+- [ADR 0155](decisions/0155-require-terminal-cleanup-for-local-run-outputs.md):
+  keep local run output hidden until terminal state and cleanup are confirmed.
+- [ADR 0156](decisions/0156-gate-r2-artifact-reads-on-cleanup.md): use that
+  same readiness policy before reading direct R2 artifact chunks.
+- [ADR 0157](decisions/0157-use-provider-lifecycle-terminal-policy.md): keep
+  provider terminal-and-cleanup decisions on the generated lifecycle policy.
+- [ADR 0158](decisions/0158-classify-public-run-terminal-states.md): classify
+  public run completion separately from provider terminal observations.
+- [ADR 0159](decisions/0159-project-legacy-terminal-results-as-cleanup-pending.md):
+  preserve legacy terminal evidence without exposing unverified outputs.
+- [ADR 0160](decisions/0160-use-modal-assessment-for-training-readiness.md):
+  derive owner-training budget readiness from the validated Modal assessment.
+- [ADR 0161](decisions/0161-centralize-training-reconciliation-order.md):
+  keep owner-training stale-response ordering in the generated lifecycle contract.
+- [ADR 0162](decisions/0162-centralize-training-cancellation-eligibility.md):
+  centralize owner-training cancellation eligibility and preserve polling after cancel request.
 - [MCP client connection](../../sites/gpu-control-sites/MCP_CLIENTS.md):
   source-level OAuth client requirements, owner link, scopes and release gate.
 - [Refactoring backlog](refactoring-backlog.md): ordered, evidence-linked
@@ -101,7 +209,7 @@ conversations a reliable front end for external compute.
 - [Selected-repository experiments](chatgpt-selected-repository-experiments.md):
   owner-selected GitHub source and constrained custom training lane.
 - [Sites provider control plane](sites-four-provider-control-plane.md):
-  fixed-workload provider topology and Colab's shared-lifecycle integration.
+  fixed-workload four-provider topology and the retired Colab boundary.
 
 The active source candidate, review/CI state, deployment provenance, and latest
 provider observations are maintained in [Project status](../STATUS.md). Do not

@@ -197,9 +197,13 @@ def test_settings_require_adapter_private_key_to_match_trusted_receipt_key():
         candidate_receipt_signing_key_id="",
         candidate_receipt_signing_key_ids=(
             "adapter:kaggle:worker-v1", "adapter:huggingface_space:worker-v1",
+            "adapter:kaggle:worker-v1",
         ),
     )
     multi.validate()
+    assert multi._configured_candidate_receipt_signing_key_ids == (
+        "adapter:kaggle:worker-v1", "adapter:huggingface_space:worker-v1",
+    )
     assert multi.candidate_receipt_signer("kaggle")[0] == "adapter:kaggle:worker-v1"
     assert multi.candidate_receipt_signer("huggingface_space")[0] == "adapter:huggingface_space:worker-v1"
 

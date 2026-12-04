@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from gpu_gateway.config import Workload
+from gpu_gateway.workload_config import Workload
 from gpu_gateway import worker_provider_evidence as evidence_module
 from gpu_gateway.runpod_inventory import SOURCE, collect_runpod_inventory
 from gpu_control.capabilities import Availability, CapabilityEvidence
@@ -120,7 +120,7 @@ def test_worker_collects_only_when_enabled_and_never_from_supervisor(tmp_path, m
 
     worker = Worker(store, settings, {}, clock=lambda: 1_800_000_001, registry={})
     worker.provider_evidence.collect_due_runpod(1_800_000_000)
-    envelope = store.read_verified_provider_observation(
+    envelope = store.provider_observations.read_verified(
         "runpod", settings.provider_evidence_trusted_keys, now=1_800_000_001,
     )
     assert envelope["source"] == SOURCE

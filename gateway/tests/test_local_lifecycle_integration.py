@@ -7,34 +7,25 @@ import sys
 import time
 import uuid
 from dataclasses import replace
-from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import update
 
 from gpu_gateway.backend_factory import build_backends
 from gpu_gateway.artifacts import ArtifactStore
-from gpu_gateway.config import Settings, Workload
+from gpu_gateway.config import Settings
+from gpu_gateway.workload_config import Workload
 from gpu_gateway.admission import evaluate_admission, plan_for_workload
 from gpu_gateway.contracts import plan_fingerprint
 from gpu_gateway.store import runs
 from gpu_gateway.worker import Worker
+from dedicated_filesystem_test_support import (
+    fake_dedicated_artifact_filesystem,
+    stat_with_distinct_artifact_device,
+)
 
 CPU_SMOKE_SOURCE_REPOSITORY = os.environ.get("GPU_CONTROL_CPU_SMOKE_SOURCE_REPOSITORY", "Unjuno/gpu-control")
 CPU_SMOKE_SOURCE_SHA = os.environ.get("GPU_CONTROL_CPU_SMOKE_SOURCE_SHA", "a" * 40)
-
-
-def fake_dedicated_filesystem(monkeypatch, root):
-    original_stat = Path.stat
-
-    def stat_with_separate_device(path, *args, **kwargs):
-        result = original_stat(path, *args, **kwargs)
-        if path in {root, root / ".gpu-control-probes"}:
-            return SimpleNamespace(st_dev=2, st_mode=result.st_mode)
-        return result
-
-    monkeypatch.setattr(Path, "stat", stat_with_separate_device)
 
 
 def _docker_ready():
@@ -50,7 +41,7 @@ def test_os_worker_crash_after_container_start_reconciles_same_run(system, tmp_p
     artifact_root = tmp_path / "artifacts"
     artifact_root.mkdir()
     (artifact_root / ".gpu-control-probes").mkdir(mode=0o700)
-    fake_dedicated_filesystem(monkeypatch, artifact_root)
+    fake_dedicated_artifact_filesystem(monkeypatch, artifact_root)
     system.settings = replace(system.settings, artifact_dir=str(artifact_root))
     system.service.settings = system.settings
     monkeypatch.setenv("GATEWAY_ARTIFACT_DIR", str(artifact_root))
@@ -86,22 +77,17 @@ def test_os_worker_crash_after_container_start_reconciles_same_run(system, tmp_p
     # Simulate SIGKILL at the exact ambiguous boundary: Docker has started the
     # container, but the worker has not returned/persisted its handle.
     child = r'''
-import os, sys
+import os, sys, pathlib
+sys.path.insert(0, os.path.join(os.getcwd(), "tests"))
+from dedicated_filesystem_test_support import stat_with_distinct_artifact_device
 from gpu_gateway.backend_factory import build_backends
 from gpu_gateway.config import Settings
 from gpu_gateway.store import Store
 from gpu_gateway.worker import Worker
-from pathlib import Path
-from types import SimpleNamespace
 settings = Settings(database_url=sys.argv[1], artifact_dir=os.environ.get("GATEWAY_ARTIFACT_DIR", ""))
-artifact_root = Path(settings.artifact_dir)
-original_stat = Path.stat
-def stat_with_separate_device(path, *args, **kwargs):
-    result = original_stat(path, *args, **kwargs)
-    if path in {artifact_root, artifact_root / ".gpu-control-probes"}:
-        return SimpleNamespace(st_dev=2, st_mode=result.st_mode)
-    return result
-Path.stat = stat_with_separate_device
+pathlib.Path.stat = stat_with_distinct_artifact_device(
+    (settings.artifact_dir, os.path.join(settings.artifact_dir, ".gpu-control-probes")),
+    pathlib.Path.stat)
 class CrashAfterDockerStart:
     def __init__(self): self.backend = build_backends(settings)["local_cpu"]
     def start(self, job):

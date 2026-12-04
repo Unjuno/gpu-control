@@ -146,6 +146,32 @@ def test_v1_create_payload_uses_current_official_field_names_and_trusted_volume(
     assert "cloud" not in payload
 
 
+@pytest.mark.parametrize("disk_gb", [True, 0, 1.0])
+def test_v1_create_payload_rejects_invalid_disk_size(disk_gb: object) -> None:
+    with pytest.raises(RunPodV2Error, match="RunPod REST v1 disk_gb must be a positive integer"):
+        build_create_pod_payload_v1(
+            plan(), image(plan()), cloud="SECURE", disk_gb=disk_gb  # type: ignore[arg-type]
+        )
+
+
+def test_v1_create_payload_rejects_invalid_cloud_type() -> None:
+    with pytest.raises(RunPodV2Error, match="RunPod REST v1 cloud must be SECURE or COMMUNITY"):
+        build_create_pod_payload_v1(
+            plan(), image(plan()), cloud=[]  # type: ignore[arg-type]
+        )
+
+
+@pytest.mark.parametrize("gpu_count", [True, 0, 1.0])
+def test_v1_pod_normalization_rejects_invalid_gpu_count(gpu_count: object) -> None:
+    pod = raw_pod(plan())
+    pod["gpu"] = {"id": "NVIDIA GeForce RTX 4090", "count": gpu_count}
+    with pytest.raises(
+        RunPodV2Error,
+        match="RunPod REST v1 Pod gpu.count must be a positive integer",
+    ):
+        normalize_v1_pod(pod, require_machine=True)
+
+
 def test_network_volume_create_is_forced_to_secure_cloud() -> None:
     value = plan()
     with pytest.raises(RunPodV2Error, match="requires SECURE"):

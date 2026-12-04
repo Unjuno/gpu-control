@@ -1,7 +1,9 @@
 import { parseTrainingSource } from "./training_source.js";
 import { sha256Hex } from "./sha256.js";
-import { readBoundedResponseBytes } from "./http_response_body.js";
+import { readGithubApiJson } from "./github_api_read.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
+import { OWNER_TRAINING_MAX_COST_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
+import { decodeUtf8Bytes, parseJsonBytes } from "./json_codec.js";
 
 export const TRAINING_MANIFEST_PATH = ".gpu-control/experiment.json";
 const MANIFEST_PATH = TRAINING_MANIFEST_PATH;
@@ -45,7 +47,7 @@ function validManifest(value) {
 function validateDependencyLock(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength < 1 || bytes.byteLength > 64 * 1024) return false;
   let text;
-  try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  try { text = decodeUtf8Bytes(bytes); }
   catch { return false; }
   const packages = new Set();
   for (const raw of text.split(/\r?\n/)) {
@@ -75,9 +77,9 @@ export function trainingRuntimeProfileConfigured(executionConfig, now = Math.flo
     Number.isSafeInteger(executionConfig.max_runtime_seconds) && executionConfig.max_runtime_seconds >= 120 &&
     executionConfig.max_runtime_seconds <= 3000 &&
     Number.isSafeInteger(executionConfig.max_cost_microusd) && executionConfig.max_cost_microusd >= 1 &&
-    executionConfig.max_cost_microusd <= 1_000_000 &&
+    executionConfig.max_cost_microusd <= OWNER_TRAINING_MAX_COST_MICROUSD &&
     Number.isSafeInteger(executionConfig.monthly_microusd) && executionConfig.monthly_microusd > 0 &&
-    executionConfig.monthly_microusd <= 30_000_000);
+    executionConfig.monthly_microusd <= OWNER_TRAINING_MAX_MONTHLY_MICROUSD);
 }
 
 export async function trainingRuntimeProfileFingerprint(executionConfig, now = Math.floor(Date.now() / 1000)) {
@@ -122,16 +124,10 @@ async function readPublicFile(repository, path, commit, maxBytes, fetchImpl, ins
   const encodedPath = path.split("/").map(encodeURIComponent).join("/");
   const url = new URL(`https://api.github.com/repos/${repository}/contents/${encodedPath}`);
   url.searchParams.set("ref", commit);
-  let response;
-  try {
-    response = await fetchImpl(url.toString(), { method: "GET", redirect: "error",
-      headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28",
-        ...(installationToken ? { authorization: `Bearer ${installationToken}` } : {}) },
-      signal: AbortSignal.timeout(5_000) });
-  } catch {
-    throw new Error("TRAINING_GITHUB_LOOKUP_FAILED");
-  }
-  const value = await boundedJson(response, maxBytes * 2);
+  const value = await readGithubApiJson(url.toString(), { fetchImpl, installationToken, maxBytes: maxBytes * 2,
+    notFoundCode: "TRAINING_EXPERIMENT_MANIFEST_NOT_FOUND",
+    invalidJsonCode: "TRAINING_EXPERIMENT_MANIFEST_INVALID",
+    responseTooLargeCode: "TRAINING_EXPERIMENT_MANIFEST_TOO_LARGE" });
   if (!value || value.type !== "file" || value.path !== path || value.encoding !== "base64" ||
       !Number.isSafeInteger(value.size) || value.size < 1 || value.size > maxBytes ||
       typeof value.content !== "string") throw new Error("TRAINING_SOURCE_FILE_INVALID");
@@ -146,20 +142,6 @@ async function readPublicFile(repository, path, commit, maxBytes, fetchImpl, ins
   return bytes;
 }
 
-async function boundedJson(response, maxBytes) {
-  if (!response.ok) {
-    if (response.status === 404) throw new Error("TRAINING_EXPERIMENT_MANIFEST_NOT_FOUND");
-    if (response.status === 403 || response.status === 429) throw new Error("TRAINING_GITHUB_RATE_LIMITED");
-    throw new Error("TRAINING_GITHUB_LOOKUP_FAILED");
-  }
-  const bytes = await readBoundedResponseBytes(response, {
-    maxBytes, tooLargeCode: "TRAINING_EXPERIMENT_MANIFEST_TOO_LARGE",
-    missingBodyCode: "TRAINING_GITHUB_RESPONSE_INVALID",
-  });
-  try { return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
-  catch { throw new Error("TRAINING_EXPERIMENT_MANIFEST_INVALID"); }
-}
-
 export function validateTrainingManifest(value) {
   return validManifest(value);
 }
@@ -168,16 +150,11 @@ export async function readTrainingSourceContract(repository, commit, fetchImpl =
   const source = parseTrainingSource(repository, commit);
   const url = new URL(`https://api.github.com/repos/${source.repository}/contents/${MANIFEST_PATH}`);
   url.searchParams.set("ref", source.commit);
-  let response;
-  try {
-    response = await fetchImpl(url.toString(), { method: "GET", redirect: "error",
-      headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28",
-        ...(installationToken ? { authorization: `Bearer ${installationToken}` } : {}) },
-      signal: AbortSignal.timeout(5_000) });
-  } catch {
-    throw new Error("TRAINING_GITHUB_LOOKUP_FAILED");
-  }
-  const value = await boundedJson(response, MAX_MANIFEST_BYTES * 2);
+  const value = await readGithubApiJson(url.toString(), { fetchImpl, installationToken,
+    maxBytes: MAX_MANIFEST_BYTES * 2,
+    notFoundCode: "TRAINING_EXPERIMENT_MANIFEST_NOT_FOUND",
+    invalidJsonCode: "TRAINING_EXPERIMENT_MANIFEST_INVALID",
+    responseTooLargeCode: "TRAINING_EXPERIMENT_MANIFEST_TOO_LARGE" });
   if (Number.isSafeInteger(value?.size) && value.size > MAX_MANIFEST_BYTES) {
     throw new Error("TRAINING_EXPERIMENT_MANIFEST_TOO_LARGE");
   }
@@ -195,7 +172,7 @@ export async function readTrainingSourceContract(repository, commit, fetchImpl =
     throw new Error("TRAINING_EXPERIMENT_MANIFEST_INVALID");
   }
   let manifest;
-  try { manifest = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(manifestBytes)); }
+  try { manifest = parseJsonBytes(manifestBytes); }
   catch { throw new Error("TRAINING_EXPERIMENT_MANIFEST_INVALID"); }
   if (!validManifest(manifest)) throw new Error("TRAINING_EXPERIMENT_MANIFEST_INVALID");
   let lockBytes;

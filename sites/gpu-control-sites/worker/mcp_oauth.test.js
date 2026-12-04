@@ -181,7 +181,8 @@ test("OAuth capacity is released as soon as consent is consumed or expires", asy
 test("independent OAuth MCP clients and ChatGPT share one owner ledger with separate revocable grants", async () => {
   const db = database();
   try {
-    db.sqlite.prepare("INSERT INTO github_owner_identities VALUES (?, ?, ?)").run("owner-1", "1234567", now);
+    db.sqlite.prepare("INSERT INTO github_owner_identities (owner_id,github_user_id,verified_at) VALUES (?, ?, ?)")
+      .run("owner-1", "1234567", now);
     db.sqlite.prepare(`INSERT INTO plans (id, owner_id, idempotency_key, fingerprint, workload, repository,
       source_sha, image_digest, parameters_json, runtime_seconds, max_cost_usd, state, created_at, expires_at, provider)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, 'modal_cpu')`)
@@ -282,7 +283,7 @@ test("MCP OAuth authorizes one linked owner, binds audience, rotates refresh tok
     const githubState = githubUrl.searchParams.get("state");
     assert.equal(githubUrl.searchParams.get("code_challenge_method"), "S256");
 
-    db.sqlite.exec("INSERT INTO github_owner_identities VALUES ('owner-1','1234567',1)");
+    db.sqlite.exec("INSERT INTO github_owner_identities (owner_id,github_user_id,verified_at) VALUES ('owner-1','1234567',1)");
     const identityFetch = async () => new Response(JSON.stringify({ id: 1234567, login: "owner" }), { status: 200 });
     await assert.rejects(completeMcpOAuthGitHubLogin(db, githubState, "ghu_abcdefghijklmnop",
       identityFetch, now + 1, (ownerId) => ownerId === "owner-2"), /MCP_OAUTH_OWNER_NOT_ALLOWED/);

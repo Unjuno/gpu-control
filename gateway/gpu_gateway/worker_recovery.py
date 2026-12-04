@@ -9,8 +9,9 @@ from sqlalchemy import update
 from .backend_contracts import Backend, Observation, normalize_observation
 from .candidate_receipts import sign_adapter_candidate_receipt, verify_candidate_receipt
 from .contracts import PlanV2
-from .service import TERMINAL
-from .store import _unset_json_value, runs
+from .run_state import TERMINAL_RUN_STATES
+from .sql_expressions import is_sql_or_json_null
+from .run_schema import runs
 
 if TYPE_CHECKING:
     from .worker import Worker
@@ -62,17 +63,10 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
                     (terminal_state, result, failure_code,
                      record_version) = worker._terminal_record(
                         job, terminal_state, result, failure_code)
-                    finished = worker.store.finish_run_after_pre_submission_abort(
-                        account_scope=lease.account_scope,
-                        run_id=job["id"], owner=job["owner"],
-                        plan_fingerprint=job["fingerprint"],
-                        lease_token=lease.lease_token,
-                        run_lease_token=job["lease_token"],
-                        core_plan_fingerprint=lease.core_plan_fingerprint,
-                        authorization_id=lease.authorization_id,
-                        state=terminal_state, result=result, error=failure_code,
-                        record_version=record_version, now=observed_at,
-                        provider="runpod",
+                    finished = worker.runpod_account_leases.finish_pre_submission_abort(
+                        job, lease, state=terminal_state, result=result,
+                        error=failure_code, record_version=record_version,
+                        now=observed_at,
                     )
                     if finished:
                         return True
@@ -120,7 +114,7 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
             with worker.store.transaction() as connection:
                 connection.execute(update(runs).where(
                     runs.c.id == job["id"],
-                    _unset_json_value(runs.c.handle),
+                    is_sql_or_json_null(runs.c.handle),
                 ).values(handle=handle, submission_intent=intent))
             if not worker.update(job, state="running", error="", last_observed_at=observed_at):
                 return True
@@ -143,7 +137,7 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
             saved["cleanup_state"] = "complete"
             intended = (latest.get("error", "").removeprefix("cleanup_pending:")
                         if isinstance(latest.get("error"), str) else "")
-            if intended not in TERMINAL:
+            if intended not in TERMINAL_RUN_STATES:
                 intended = "cancelled" if latest["cancel_requested"] else "failed" if saved.get("exit_code") else "succeeded"
             failure_error = (saved.get("failure_code", "")
                              if intended == "failed" and isinstance(saved.get("failure_code"), str)

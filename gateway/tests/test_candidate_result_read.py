@@ -10,7 +10,7 @@ from sqlalchemy import update
 from gpu_gateway.candidate_receipts import candidate_result_digest
 from gpu_gateway.contracts import CandidateBinding, PlanV2, ResultV2, plan_fingerprint
 from gpu_gateway.service import Prepare
-from gpu_gateway.store import runs
+from gpu_gateway.run_schema import runs
 
 
 def _canonical(value):

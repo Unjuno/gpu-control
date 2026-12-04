@@ -8,6 +8,7 @@ import re
 _REPO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+$")
 _SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 _PROFILE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+_PROVIDER_IDENTIFIER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 
 
 class ValidationError(ValueError):
@@ -22,6 +23,11 @@ class WorkloadRequest:
     gpu_profile: str
     max_runtime_minutes: int
     max_cost_usd: Decimal
+
+
+def is_canonical_provider_identifier(value: object) -> bool:
+    """Return whether a provider ID follows the shared lowercase grammar."""
+    return isinstance(value, str) and _PROVIDER_IDENTIFIER_RE.fullmatch(value) is not None
 
 
 def validate_repo(value: str) -> str:

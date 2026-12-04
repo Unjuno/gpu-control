@@ -68,12 +68,18 @@ class CleanupState(str, Enum):
     FAILED = "failed"
 
 
-_TERMINAL_JOB_STATES = {
+_TERMINAL_JOB_STATES = frozenset({
     JobState.SUCCEEDED,
     JobState.FAILED,
     JobState.CANCELLED,
     JobState.TIMED_OUT,
-}
+})
+
+
+def is_terminal_job_state(state: object) -> bool:
+    """Return whether a value is a terminal provider-job state."""
+    return isinstance(state, JobState) and state in _TERMINAL_JOB_STATES
+
 
 _ALLOWED_JOB_TRANSITIONS = {
     JobState.SUBMITTED: {
@@ -291,13 +297,13 @@ class JobObservation:
             raise LifecycleError("cleanup_state must be a CleanupState")
         if not isinstance(self.status_reference, str) or not self.status_reference.strip():
             raise LifecycleError("status_reference is required")
-        if self.state not in _TERMINAL_JOB_STATES and self.cleanup_state is not CleanupState.NOT_STARTED:
+        if not is_terminal_job_state(self.state) and self.cleanup_state is not CleanupState.NOT_STARTED:
             raise LifecycleError("cleanup cannot begin before the provider job is terminal")
         return _parse_utc(self.observed_at_utc, "observed_at_utc")
 
     @property
     def terminal(self) -> bool:
-        return self.state in _TERMINAL_JOB_STATES
+        return is_terminal_job_state(self.state)
 
     @property
     def finalized(self) -> bool:

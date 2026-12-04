@@ -247,6 +247,8 @@ def test_runpod_v2_source_review_does_not_activate_live_provider_calls() -> None
 def test_parked_mode_allows_only_the_fixed_sites_runpod_canary() -> None:
     state = load(REPOSITORY_STATE)
     exception = state["runpod_serverless_canary_exception"]
+    registry = load(ROOT / "sites" / "gpu-control-sites" / "workloads" / "registry.json")
+    endpoint_id = registry["workloads"]["runpod_canary"]["provider_resource_id"]
 
     assert state["mode"] == "parked"
     assert state["while_parked"]["runpod_live_calls_allowed"] is False
@@ -254,7 +256,7 @@ def test_parked_mode_allows_only_the_fixed_sites_runpod_canary() -> None:
     assert exception["control_plane"] == "chatgpt_sites"
     assert exception["fixed_resource"] == {
         "type": "serverless_endpoint",
-        "endpoint_id": "wwlos460xbfw5q",
+        "endpoint_id": endpoint_id,
     }
     assert exception["workload"]["workload_id"] == "runpod-gpu-canary-v1"
     assert exception["workload"]["source_sha"] == "44cc4501afeb6c1fd2d977859980c05f830f58a1"

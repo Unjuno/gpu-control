@@ -13,7 +13,8 @@ from sqlalchemy import select, update
 
 from gpu_gateway.app import create_app
 from gpu_gateway.auth import Auth
-from gpu_gateway.config import Settings, Workload
+from gpu_gateway.config import Settings
+from gpu_gateway.workload_config import Workload
 from gpu_gateway.local_oauth import LocalOAuth, oauth_clients, oauth_codes, oauth_tokens
 from gpu_gateway.service import ExperimentService, GatewayError
 from gpu_gateway.store import Store
@@ -46,7 +47,7 @@ def test_local_oauth_bootstrap_login_dcr_pkce_refresh_and_mcp(tmp_path):
     store.initialize()
     service = ExperimentService(store, settings, {"demo": Workload(provider="demo")})
     auth = Auth(settings, store=store)
-    auth.local.seed_bootstrap("bootstrap-secret", ttl_seconds=3600)
+    auth.owner_auth.seed_bootstrap("bootstrap-secret", ttl_seconds=3600)
     client = TestClient(create_app(settings, service=service, auth=auth),
                         base_url="https://gateway.example", client=("127.0.0.1", 54321))
 
@@ -103,7 +104,7 @@ def test_local_oauth_bootstrap_login_dcr_pkce_refresh_and_mcp(tmp_path):
     with store.engine.connect() as connection:
         assert connection.execute(select(oauth_codes.c.code_hash)).first() is None
 
-    owner_session = auth.local.session(client.cookies.get("gpu_gateway_session"))
+    owner_session = auth.owner_auth.session(client.cookies.get("gpu_gateway_session"))
     denied = client.post("/oauth/authorize", data={**params, "csrf": owner_session["csrf"], "decision": "deny"},
                          headers={"Origin": settings.public_url}, follow_redirects=False)
     assert denied.status_code == 303
@@ -252,8 +253,8 @@ def test_local_oauth_rejects_untrusted_redirect_and_wrong_pkce(tmp_path):
     store.initialize()
     service = ExperimentService(store, settings, {"demo": Workload(provider="demo")})
     auth = Auth(settings, store=store)
-    auth.local.seed_bootstrap("bootstrap-secret")
-    auth.local.bootstrap_admin("bootstrap-secret", "correct horse battery staple")
+    auth.owner_auth.seed_bootstrap("bootstrap-secret")
+    auth.owner_auth.bootstrap_admin("bootstrap-secret", "correct horse battery staple")
     client = TestClient(create_app(settings, service=service, auth=auth),
                         base_url="https://gateway.example", client=("127.0.0.1", 54321))
 
@@ -280,7 +281,7 @@ def test_local_oauth_rejects_untrusted_redirect_and_wrong_pkce(tmp_path):
     }
     consent = client.get("/oauth/authorize", params=params, follow_redirects=False)
     assert consent.status_code == 200
-    owner_session = auth.local.session(client.cookies.get("gpu_gateway_session"))
+    owner_session = auth.owner_auth.session(client.cookies.get("gpu_gateway_session"))
     authorized = client.post("/oauth/authorize", data={
         **params, "csrf": owner_session["csrf"], "decision": "approve",
     }, headers={"Origin": settings.public_url}, follow_redirects=False)

@@ -81,7 +81,8 @@ jobs:
           test_map_training_backend.py test_custom_training_plan.py
           test_custom_training_dependencies.py
           test_custom_training_handles.py
-          test_configuration_ownership.py test_custom_training_sandbox.py
+          test_configuration_ownership.py test_modal_resource_ownership.py
+          test_custom_training_sandbox.py
           test_modal_sandbox_environment.py
 
   sites-worker:

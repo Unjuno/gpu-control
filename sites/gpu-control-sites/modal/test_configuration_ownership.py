@@ -4,9 +4,20 @@ from pathlib import Path
 
 from custom_training_plan import owner_training_adapter_environment
 from map_training_configuration import map_training_adapter_environment
+from test_configuration_support import (
+    dotted_name, environment_reads, process_environment_handoffs,
+    scan_environment_accesses,
+)
 
 
 MODAL_ROOT = Path(__file__).parent
+PROCESS_ENVIRONMENT_HANDOFF_OWNERS = {
+    "map_training_adapter_environment": {"provider_adapter.py"},
+    "owner_training_adapter_environment": {"provider_adapter.py"},
+    "owner_training_profile_settings": {"provider_adapter.py"},
+    "owner_training_admission_enabled": {"provider_adapter.py"},
+    "map_training_control_plane_sha": {"provider_adapter.py"},
+}
 SETTING_OWNERS = {
     # Build-baked identity and deployment-owned MAP profile.
     "MAP_IMAGE_SOURCE_SHA": "map_training_configuration.py",
@@ -71,157 +82,6 @@ SETTING_OWNERS = {
 }
 
 
-def _environment_reads(path):
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    environ_names = {"environ"}
-    getenv_names = set()
-    os_names = {"os"}
-    assignments = [
-        node for node in ast.walk(tree)
-        if isinstance(node, (ast.Assign, ast.AnnAssign))
-    ]
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            os_names.update(
-                alias.asname or alias.name for alias in node.names if alias.name == "os"
-            )
-        if isinstance(node, ast.ImportFrom) and node.module == "os":
-            for alias in node.names:
-                local_name = alias.asname or alias.name
-                if alias.name == "getenv":
-                    getenv_names.add(local_name)
-                elif alias.name == "environ":
-                    environ_names.add(local_name)
-
-    def targets(node):
-        if isinstance(node, ast.Assign):
-            return node.targets
-        if isinstance(node, ast.AnnAssign):
-            return [node.target]
-        return []
-
-    def names(target):
-        if isinstance(target, ast.Name):
-            return {target.id}
-        if isinstance(target, (ast.Tuple, ast.List)):
-            return set().union(*(names(item) for item in target.elts))
-        return set()
-
-    def string_collection(value):
-        if (isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and
-                value.func.id in {"set", "frozenset"} and len(value.args) == 1):
-            value = value.args[0]
-        if isinstance(value, (ast.Set, ast.Tuple, ast.List)):
-            return {
-                item.value for item in value.elts
-                if isinstance(item, ast.Constant) and isinstance(item.value, str)
-            }
-        return set()
-
-    constant_collections = {}
-    for assignment in assignments:
-        values = string_collection(assignment.value)
-        if values:
-            for target in targets(assignment):
-                for name in names(target):
-                    constant_collections[name] = values
-
-    changed = True
-    while changed:
-        changed = False
-        for node in assignments:
-            value = node.value
-            new_environ_names = set()
-            if (isinstance(value, ast.Attribute) and value.attr == "environ" and
-                    isinstance(value.value, ast.Name) and value.value.id in os_names):
-                new_environ_names = set().union(*(names(target) for target in targets(node)))
-            elif isinstance(value, ast.Name) and value.id in environ_names:
-                new_environ_names = set().union(*(names(target) for target in targets(node)))
-            new_getenv_names = set()
-            if (isinstance(value, ast.Attribute) and value.attr == "getenv" and
-                    isinstance(value.value, ast.Name) and value.value.id in os_names):
-                new_getenv_names = set().union(*(names(target) for target in targets(node)))
-            elif isinstance(value, ast.Name) and value.id in getenv_names:
-                new_getenv_names = set().union(*(names(target) for target in targets(node)))
-            if not new_environ_names <= environ_names or not new_getenv_names <= getenv_names:
-                environ_names.update(new_environ_names)
-                getenv_names.update(new_getenv_names)
-                changed = True
-
-    reads = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant):
-            target = node.func.value if isinstance(node.func, ast.Attribute) else None
-            reads_environment = (
-                isinstance(node.func, ast.Name) and node.func.id in getenv_names
-            ) or (
-                isinstance(node.func, ast.Attribute) and node.func.attr == "getenv" and
-                isinstance(node.func.value, ast.Name) and node.func.value.id in os_names
-            ) or (
-                isinstance(node.func, ast.Attribute) and node.func.attr in {"get", "pop", "setdefault"} and
-                ((isinstance(target, ast.Name) and target.id in environ_names) or
-                 (isinstance(target, ast.Attribute) and target.attr == "environ" and
-                  isinstance(target.value, ast.Name) and target.value.id in os_names))
-            )
-            if reads_environment and isinstance(node.args[0].value, str):
-                reads.add(node.args[0].value)
-        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                and node.func.id == "integer" and node.args
-                and isinstance(node.args[0], ast.Constant)
-                and isinstance(node.args[0].value, str)
-                and node.args[0].value.startswith("OWNER_TRAINING_")):
-            reads.add(node.args[0].value)
-        if isinstance(node, ast.Subscript):
-            if isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str):
-                value = node.value
-                if isinstance(value, ast.Name) and value.id in environ_names:
-                    reads.add(node.slice.value)
-                elif (isinstance(value, ast.Attribute) and value.attr == "environ"
-                      and isinstance(value.value, ast.Name) and value.value.id in os_names):
-                    reads.add(node.slice.value)
-        if isinstance(node, ast.Compare) and len(node.ops) == 1 and isinstance(node.ops[0], ast.In):
-            left = node.left
-            right = node.comparators[0]
-            right_is_environment = (
-                isinstance(right, ast.Name) and right.id in environ_names
-            ) or (
-                isinstance(right, ast.Attribute) and right.attr == "environ" and
-                isinstance(right.value, ast.Name) and right.value.id in os_names
-            )
-            if isinstance(left, ast.Constant) and isinstance(left.value, str) and right_is_environment:
-                reads.add(left.value)
-        if isinstance(node, ast.DictComp) and len(node.generators) == 1:
-            generator = node.generators[0]
-            if not (isinstance(generator.target, (ast.Tuple, ast.List)) and
-                    len(generator.target.elts) == 2 and
-                    isinstance(generator.target.elts[0], ast.Name)):
-                continue
-            key_name = generator.target.elts[0].id
-            source = generator.iter
-            reads_environment_items = (
-                isinstance(source, ast.Call) and isinstance(source.func, ast.Attribute) and
-                source.func.attr == "items" and not source.args and
-                isinstance(source.func.value, ast.Attribute) and
-                source.func.value.attr == "environ" and
-                isinstance(source.func.value.value, ast.Name) and
-                source.func.value.value.id in os_names
-            ) or (
-                isinstance(source, ast.Call) and isinstance(source.func, ast.Attribute) and
-                source.func.attr == "items" and not source.args and
-                isinstance(source.func.value, ast.Name) and source.func.value.id in environ_names
-            )
-            if not reads_environment_items:
-                continue
-            for condition in generator.ifs:
-                if (isinstance(condition, ast.Compare) and len(condition.ops) == 1 and
-                        isinstance(condition.ops[0], ast.In) and
-                        isinstance(condition.left, ast.Name) and condition.left.id == key_name and
-                        len(condition.comparators) == 1 and
-                        isinstance(condition.comparators[0], ast.Name)):
-                    reads.update(constant_collections.get(condition.comparators[0].id, ()))
-    return reads
-
-
 def test_all_statically_named_environment_reads_have_declared_owners():
     runtime_modules = sorted(
         path for path in MODAL_ROOT.rglob("*.py")
@@ -229,7 +89,7 @@ def test_all_statically_named_environment_reads_have_declared_owners():
     )
     observed = {setting: [] for setting in SETTING_OWNERS}
     for path in runtime_modules:
-        for setting in _environment_reads(path):
+        for setting in environment_reads(path):
             observed[setting].append(path.relative_to(MODAL_ROOT).as_posix())
     for readers in observed.values():
         readers.sort()
@@ -238,6 +98,33 @@ def test_all_statically_named_environment_reads_have_declared_owners():
         for setting, readers in SETTING_OWNERS.items()
     }
     assert observed == expected
+
+
+def test_process_environment_is_handed_only_to_declared_domain_parsers():
+    observed = {name: set() for name in PROCESS_ENVIRONMENT_HANDOFF_OWNERS}
+    unexpected = []
+    for path in MODAL_ROOT.rglob("*.py"):
+        if path.name.startswith("test_"):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        relative = path.relative_to(MODAL_ROOT).as_posix()
+        for function in process_environment_handoffs(tree):
+            if function not in observed:
+                unexpected.append((relative, function))
+            else:
+                observed[function].add(relative)
+    assert observed == PROCESS_ENVIRONMENT_HANDOFF_OWNERS
+    assert unexpected == []
+
+
+def test_environment_handoff_guard_tracks_process_environment_aliases():
+    samples = (
+        "import os\nenv = os.environ\nconsume(env)",
+        "import os as operating_system\nenv = operating_system.environ\nconsume(env)",
+        "from os import environ as env\nconsume(env)",
+    )
+    for source in samples:
+        assert process_environment_handoffs(ast.parse(source)) == ["consume"]
 
 
 def test_adapter_environment_projection_uses_domain_profile_owners():
@@ -300,9 +187,22 @@ def test_environment_read_scanner_covers_direct_and_aliased_access_forms(tmp_pat
         encoding="utf-8",
     )
 
-    assert _environment_reads(source) == {
+    assert environment_reads(source) == {
         "UNREGISTERED_RUNTIME_SETTING", "UNREGISTERED_MEMBERSHIP_SETTING", "MAP_IMAGE_SOURCE_SHA",
         "TMPDIR", "PATH",
         "KAGGLE_API_TOKEN", "HF_READ_TOKEN", "HF_SPACE_READ_TOKEN", "RUNPOD_API_KEY",
         "PROVIDER_ADAPTER_KEY_ID",
     }
+
+
+def test_environment_access_scan_shares_alias_resolution_for_reads_and_handoffs():
+    tree = ast.parse(
+        "import os as operating_system\n"
+        "environment = operating_system.environ\n"
+        "environment_alias = environment\n"
+        "setting = environment_alias.get('OWNER_TRAINING_ADMISSION_ENABLED')\n"
+        "project(environment_alias)\n"
+    )
+    accesses = scan_environment_accesses(tree)
+    assert accesses.reads == {"OWNER_TRAINING_ADMISSION_ENABLED"}
+    assert accesses.handoffs == ("project",)

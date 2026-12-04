@@ -8,7 +8,7 @@ from sqlalchemy import select, update
 from gpu_gateway.backends import Observation
 from gpu_gateway.contracts import plan_fingerprint
 from gpu_gateway.service import Prepare
-from gpu_gateway.store import control, runs
+from gpu_gateway.run_schema import control, runs
 from gpu_gateway.worker import Worker
 
 from test_local_admission import plan

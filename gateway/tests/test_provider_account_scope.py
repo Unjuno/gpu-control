@@ -1,5 +1,6 @@
 import pytest
 
+from gpu_gateway.config import Settings
 from gpu_gateway.provider_account_scope import derive_provider_account_scope
 
 
@@ -33,7 +34,6 @@ def test_scope_rejects_invalid_inputs(provider, account_id, key):
 
 def test_provider_scope_hmac_key_loads_from_base64_environment(monkeypatch):
     import base64
-    from gpu_gateway.config import Settings
 
     raw = b"stable-provider-scope-key-material-32bytes"
     monkeypatch.setenv("GATEWAY_PROVIDER_ACCOUNT_SCOPE_HMAC_KEY_B64", base64.b64encode(raw).decode("ascii"))
@@ -48,7 +48,6 @@ def test_provider_scope_hmac_key_loads_from_base64_environment(monkeypatch):
 
 @pytest.mark.parametrize("encoded", ["not base64!", "c2hvcnQ="])
 def test_provider_scope_hmac_key_rejects_invalid_or_short_environment_value(monkeypatch, encoded):
-    from gpu_gateway.config import Settings
 
     monkeypatch.setenv("GATEWAY_PROVIDER_ACCOUNT_SCOPE_HMAC_KEY_B64", encoded)
     with pytest.raises(ValueError, match="provider account scope HMAC key"):

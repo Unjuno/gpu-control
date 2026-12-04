@@ -7,11 +7,20 @@ from sqlalchemy import insert, select, update
 
 from gpu_gateway.artifacts import ArtifactStore
 from gpu_gateway.experiment_api import invoke
-from gpu_gateway.local_oauth import oauth_sessions, oauth_tokens
+from gpu_gateway.local_oauth import oauth_tokens
+from gpu_gateway.oauth_schema import oauth_sessions
 import gpu_gateway.owner_migration as owner_migration_module
 from gpu_gateway.owner_migration import migrate, owner_for
+from gpu_gateway.owner_identity import owner_identity_digest
 from gpu_gateway.service import GatewayError, Principal
-from gpu_gateway.store import Store, control, runs
+from gpu_gateway.run_schema import control, runs
+from gpu_gateway.store import Store
+
+
+def test_owner_identity_digest_preserves_persisted_hash_format():
+    expected = "7358ffb15e63c0bca31c0899621eb5c672f6fe1ed4cec46850c0b35cd9067b90"
+    assert owner_identity_digest("https://issuer.example", "sub-123") == expected
+    assert owner_for("https://issuer.example/", "sub-123") == expected
 
 
 def _run(store, owner, run_id, *, key="request-key", state="succeeded", cleanup="complete",

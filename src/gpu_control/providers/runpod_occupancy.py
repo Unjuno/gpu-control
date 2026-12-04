@@ -2,13 +2,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-import hashlib
-import json
 from typing import Any, Iterable, Mapping
 
+from ..canonical_json import sha256_digest
 from ..execution import ApprovedExecutionPlan
 from .runpod_time import format_utc, parse_utc, require_utc
 from .runpod_errors import RunPodError
+from .runpod_inventory_evidence import (
+    MAX_RUNPOD_INVENTORY_EVIDENCE_TTL_SECONDS,
+    validate_inventory_evidence_ttl_seconds,
+)
 
 
 _TERMINATED = "TERMINATED"
@@ -55,7 +58,7 @@ class RunPodAccountOccupancyEvidence:
         now = require_utc(now_utc, "now_utc")
         if valid_until <= checked:
             raise RunPodError("RunPod occupancy validity window is invalid")
-        if (valid_until - checked).total_seconds() > 60:
+        if (valid_until - checked).total_seconds() > MAX_RUNPOD_INVENTORY_EVIDENCE_TTL_SECONDS:
             raise RunPodError("RunPod occupancy evidence may be valid for at most 60 seconds")
         if now < checked:
             raise RunPodError("RunPod occupancy evidence is newer than submission time")
@@ -94,8 +97,9 @@ def build_account_occupancy_evidence(
 
     plan.validate_shape()
     checked = require_utc(checked_at_utc, "checked_at_utc")
-    if isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, int) or not 1 <= ttl_seconds <= 60:
-        raise RunPodError("RunPod occupancy ttl_seconds must be between 1 and 60")
+    ttl_seconds = validate_inventory_evidence_ttl_seconds(
+        ttl_seconds, evidence_kind="occupancy"
+    )
 
     active: list[str] = []
     normalized: list[dict[str, str]] = []
@@ -115,9 +119,7 @@ def build_account_occupancy_evidence(
             active.append(pod_id)
 
     normalized.sort(key=lambda item: (item["id"], item["status"]))
-    digest = hashlib.sha256(
-        json.dumps(normalized, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    digest = sha256_digest(normalized)
     until = datetime.fromtimestamp(checked.timestamp() + ttl_seconds, tz=timezone.utc)
     return RunPodAccountOccupancyEvidence(
         plan_fingerprint=plan.fingerprint(),

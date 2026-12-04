@@ -1,43 +1,20 @@
 from datetime import datetime, timezone
-from decimal import Decimal
-
 import pytest
 
-from gpu_control.execution import ApprovedExecutionPlan
 from gpu_control.lifecycle import CleanupState, JobObservation, JobState, build_submission_receipt
 from gpu_control.providers.base import ProviderResultSnapshot
 from gpu_control.providers.finalization import ProviderResultCapture, capture_provider_results_before_cleanup
 from gpu_control.results import ArtifactDisposition, OutputArtifact, ResultContractError, load_result_policy
+from runpod_result_plan_test_support import provider_result_plan
 
 
 T0 = datetime(2026, 8, 28, 0, 0, tzinfo=timezone.utc)
 CAPTURED_AT = datetime(2026, 8, 28, 0, 1, 2, tzinfo=timezone.utc)
 
 
-def plan() -> ApprovedExecutionPlan:
-    return ApprovedExecutionPlan(
-        provider="runpod",
-        provider_resource_id="synthetic-offer-3090",
-        target_repo="example/model",
-        target_sha="d" * 40,
-        dockerfile_path="Dockerfile",
-        image_digest="sha256:" + "a" * 64,
-        container_verification_reference="container:1",
-        gpu_profile="cheap-24gb",
-        gpu_count=1,
-        max_runtime_minutes=10,
-        max_cost_usd=Decimal("0.10"),
-        verified_hourly_price_usd=Decimal("0.30"),
-        pricing_verification_reference="pricing:1",
-        pricing_verified_at_utc="2026-08-27T23:59:00Z",
-        pricing_valid_until_utc="2026-08-28T00:04:00Z",
-        worst_case_cost_usd=Decimal("0.05"),
-        authorization_reference="human:1",
-    )
-
-
 def receipt_and_terminal():  # type: ignore[no-untyped-def]
-    receipt = build_submission_receipt(plan(), provider_job_id="pod-1", submitted_at_utc=T0)
+    receipt = build_submission_receipt(
+        provider_result_plan(), provider_job_id="pod-1", submitted_at_utc=T0)
     terminal = JobObservation(
         provider="runpod",
         provider_job_id="pod-1",

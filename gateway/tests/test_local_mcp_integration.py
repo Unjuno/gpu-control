@@ -6,16 +6,15 @@ import shutil
 import subprocess
 import time
 from dataclasses import replace
-from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from gpu_gateway.app import create_app
 from gpu_gateway.backend_factory import build_backends
-from gpu_gateway.config import Workload
+from gpu_gateway.workload_config import Workload
 from gpu_gateway.worker import Worker
+from dedicated_filesystem_test_support import fake_dedicated_artifact_filesystem
 
 SOURCE_REPOSITORY = os.environ.get("GPU_CONTROL_CPU_SMOKE_SOURCE_REPOSITORY", "Unjuno/gpu-control")
 SOURCE_SHA = os.environ.get("GPU_CONTROL_CPU_SMOKE_SOURCE_SHA", "a" * 40)
@@ -27,18 +26,6 @@ def _docker_ready():
                  stderr=subprocess.DEVNULL, timeout=5).returncode == 0)
 
 
-def fake_dedicated_filesystem(monkeypatch, root):
-    original_stat = Path.stat
-
-    def stat_with_separate_device(path, *args, **kwargs):
-        result = original_stat(path, *args, **kwargs)
-        if path in {root, root / ".gpu-control-probes"}:
-            return SimpleNamespace(st_dev=2, st_mode=result.st_mode)
-        return result
-
-    monkeypatch.setattr(Path, "stat", stat_with_separate_device)
-
-
 @pytest.mark.skipif(not _docker_ready(), reason="Docker/OrbStack daemon is unavailable")
 @pytest.mark.skipif(not os.environ.get("GPU_CONTROL_CPU_SMOKE_IMAGE_DIGEST"),
                     reason="prebuilt digest-pinned CPU smoke image is not configured")
@@ -48,7 +35,7 @@ def test_authenticated_mcp_cpu_run_and_cross_client_artifact_retrieval(web, tmp_
     # A deployed API has this worker-owned sticky probe directory installed.
     # Keep the integration fixture faithful to the readiness contract.
     (artifact_root / ".gpu-control-probes").mkdir(mode=0o700)
-    fake_dedicated_filesystem(monkeypatch, artifact_root)
+    fake_dedicated_artifact_filesystem(monkeypatch, artifact_root)
     settings = replace(web.settings, artifact_dir=str(artifact_root), artifact_min_free_bytes=0)
     web.service.settings = settings
     workload = Workload(

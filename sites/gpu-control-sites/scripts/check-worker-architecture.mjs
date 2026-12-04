@@ -3,6 +3,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertWorkerRuntimeReachable, discoverWorkerModules } from "./worker-module-graph.mjs";
+import { hasDuplicateProviderTerminalStateSet, hasDuplicatePublicTerminalStateSet }
+  from "./lifecycle-terminal-literal-guard.mjs";
 import { MODAL_ACCOUNT_EVIDENCE_KEYS } from "../worker/modal_account_evidence.js";
 
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -11,18 +13,201 @@ const { graph, runtimeFiles: workerFiles, reachableFiles, entrypoint } = discove
 assertWorkerRuntimeReachable({ entrypoint, runtimeFiles: workerFiles, reachableFiles });
 
 const mcpDispatcher = readFileSync(join(workerRoot, "mcp_tool_dispatch.js"), "utf8");
-assert.match(mcpDispatcher, /dispatchExperimentTool\s*,\s*isExperimentTool\s*,\s*modalGpuProviderEvidence/,
+assert.match(mcpDispatcher, /import\s*\{\s*dispatchExperimentTool\s*,\s*isExperimentTool\s*\}\s*from\s*["']\.\/experiment_tool_dispatch\.js["']/,
   "MCP transport dispatcher must delegate experiment tool routing to its feature boundary");
 assert.doesNotMatch(mcpDispatcher, /if\s*\(name\s*===\s*["']experiment_/,
   "MCP transport dispatcher must not own individual experiment routing branches");
 const experimentDispatcher = readFileSync(join(workerRoot, "experiment_tool_dispatch.js"), "utf8");
+assert.doesNotMatch(experimentDispatcher, /export\s*\{[^}]*readModalGpuProviderEvidence/,
+  "Experiment dispatch must not re-export provider evidence from its domain owner");
+const workerEntrypoint = readFileSync(join(workerRoot, "index.js"), "utf8");
+assert.match(workerEntrypoint,
+  /import\s*\{\s*readModalGpuProviderEvidence\s*\}\s*from\s*["']\.\/modal_gpu_policy\.js["']/,
+  "Worker composition root must bind Modal GPU evidence directly from its policy owner");
+assert.match(workerEntrypoint, /readModalGpuProviderEvidence\s*,\s*randomHex:/,
+  "Worker composition root must inject the canonical Modal GPU evidence service");
+assert.doesNotMatch(workerEntrypoint, /export\s*\{[^}]*readModalGpuProviderEvidence/,
+  "Worker entrypoint must not expose an internal policy helper as a module API");
 assert.match(experimentDispatcher, /const EXPERIMENT_TOOLS\s*=\s*new Set\(/,
   "Experiment tool membership must have one feature-level owner");
-assert.match(experimentDispatcher, /submitRunpodExperiment[\s\S]*submitGoogleColabExperiment[\s\S]*submitDelegatedExperiment[\s\S]*submitModalCpuRun/,
-  "Experiment provider selection must stay inside the experiment feature boundary");
+assert.match(experimentDispatcher, /submitRunpodExperiment[\s\S]*submitDelegatedExperiment[\s\S]*submitModalCpuRun/,
+  "Active experiment provider selection must stay inside the experiment feature boundary");
+assert.doesNotMatch(experimentDispatcher, /submitGoogleColabExperiment|googleColabRunTool/,
+  "Retired Colab must not remain in active experiment provider selection");
+const retiredColabSettingReaders = workerFiles.filter((file) =>
+  /\bGOOGLE_COLAB_(?:OAUTH_[A-Z0-9_]+|TOKEN_ENCRYPTION_KEY|WORKLOAD_ADMISSION_ENABLED)\b/
+    .test(readFileSync(file, "utf8")));
+assert.deepEqual(retiredColabSettingReaders, [],
+  "Retired Colab deployment settings must not return to active Worker modules");
+const retiredProviderPolicy = join(workerRoot, "retired_provider_policy.js");
+const retiredProviderLiterals = /["'](?:google_colab|owner-selected-colab-training-v1|colab_connection_(?:start|status|disconnect)|colab_capabilities)["']/;
+const duplicateRetiredProviderPolicy = workerFiles.filter((file) => file !== retiredProviderPolicy &&
+  retiredProviderLiterals.test(readFileSync(file, "utf8")));
+assert.deepEqual(duplicateRetiredProviderPolicy, [],
+  "Retired Colab provider/workload/tool identifiers must be owned by retired_provider_policy.js");
+const runOutputPolicy = join(workerRoot, "run_output_policy.js");
+assert.match(readFileSync(join(workerRoot, "experiment_status.js"), "utf8"),
+  /runCleanupConfirmedAfterTerminal\(row\)[\s\S]*successfulRunOutputAvailable\(row\)/,
+  "Run status must gate saved provider results and successful artifacts on one lifecycle policy");
+assert.match(readFileSync(join(workerRoot, "experiment_list.js"), "utf8"), /successfulRunOutputAvailable\(row\)/,
+  "Run list result availability must use the run-output policy");
+const providerCleanupProjectionConsumers = ["delegated_experiment_operations.js", "experiment_list.js",
+  "provider_adapter_run_store.js"].map((name) => join(workerRoot, name));
+for (const file of providerCleanupProjectionConsumers) {
+  const source = readFileSync(file, "utf8");
+  assert.match(source, /providerResponseCleanupState\(/,
+    `${file}: provider cleanup envelope projection must use run_output_policy.js`);
+  assert.doesNotMatch(source, /machine_state(?:\?\.|\.)(?:cleanup_state|result(?:\?\.|\.)cleanup_state)|\bcleanup_confirmed\s*===\s*true/,
+    `${file}: provider cleanup envelope fields must not be parsed outside run_output_policy.js`);
+}
+assert.ok(workerFiles.includes(runOutputPolicy), "Run-output policy must be a reachable Worker runtime module");
+const trainingPlanState = join(workerRoot, "training_plan_state.js");
+const trainingProviderObservations = join(workerRoot, "training_provider_observations.js");
+const trainingToolReconciliation = join(workerRoot, "training_tool_reconciliation.js");
+const trainingPlanStateSource = readFileSync(trainingPlanState, "utf8");
+const trainingObservationSource = readFileSync(trainingProviderObservations, "utf8");
+const trainingToolSource = readFileSync(join(workerRoot, "training_tools.js"), "utf8");
+const trainingReconciliationSource = readFileSync(trainingToolReconciliation, "utf8");
+assert.doesNotMatch(trainingPlanStateSource, /persistTraining(?:TerminalResult|Observation)/,
+  "Training state projection must not own provider observation persistence");
+assert.match(trainingObservationSource,
+  /export async function persistTrainingTerminalResult[\s\S]*export async function persistTrainingObservation/,
+  "Provider observation validation and persistence must have one module owner");
+assert.match(trainingReconciliationSource,
+  /import\s*\{[^}]*persistTrainingObservation[^}]*persistTrainingTerminalResult[^}]*\}\s*from\s*["']\.\/training_provider_observations\.js["']/,
+  "Training status reconciliation must consume the provider observation owner directly");
+assert.match(trainingToolSource,
+  /import\s*\{\s*handleTrainingReconciliation\s*\}\s*from\s*["']\.\/training_tool_reconciliation\.js["']/,
+  "Training tool routing must delegate status and cancellation to their lifecycle owner");
+assert.doesNotMatch(trainingToolSource,
+  /TRAINING_(?:CLEANUP_ORDER|OBSERVATION_STATES|RECONCILIATION_ORDER)|projectTerminalTrainingObservation|persistTraining(?:TerminalResult|Observation)/,
+  "Training tool routing must not contain provider status-reconciliation policy");
+assert.ok(!graph.get(trainingToolReconciliation).includes(join(workerRoot, "training_tools.js")),
+  "Training status reconciliation must not depend on the tool router");
+assert.ok(!graph.get(trainingPlanState).includes(trainingProviderObservations),
+  "Training read projection must not depend on the provider observation writer");
+assert.ok(!graph.get(trainingProviderObservations).includes(trainingPlanState),
+  "Provider observation persistence must not depend on the training read projection");
+assert.ok(!graph.get(trainingProviderObservations).includes(join(workerRoot, "training_run_projection.js")),
+  "Provider observation persistence must consume generated lifecycle policy, not the read projection");
+const lifecycleContract = join(workerRoot, "provider_lifecycle_contract.js");
+const duplicatedLifecycleTerminalStates = workerFiles.filter((file) =>
+  file !== runOutputPolicy && file !== lifecycleContract &&
+  (hasDuplicateProviderTerminalStateSet(readFileSync(file, "utf8")) ||
+    hasDuplicatePublicTerminalStateSet(readFileSync(file, "utf8"))));
+assert.deepEqual(duplicatedLifecycleTerminalStates, [],
+  "Provider and public terminal states must use the generated lifecycle contract through their policy owners");
 const oauthTokenProtocol = readFileSync(join(workerRoot, "mcp_oauth.js"), "utf8");
 assert.doesNotMatch(oauthTokenProtocol, /(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+mcp_oauth_(?:clients|registration_limits)\b/i,
   "MCP OAuth public client registration persistence must stay in mcp_oauth_client_registry.js");
+const userInstallationAccessBoundary = join(workerRoot, "github_user_installation_access.js");
+const duplicateUserInstallationListings = workerFiles.filter((file) => file !== userInstallationAccessBoundary &&
+  readFileSync(file, "utf8").includes("/user/installations/"));
+assert.deepEqual(duplicateUserInstallationListings, [],
+  "GitHub user installation repository pagination and validation must stay in github_user_installation_access.js");
+const githubConnection = readFileSync(join(workerRoot, "github_app_connection.js"), "utf8");
+const githubRepositoryAccess = readFileSync(join(workerRoot, "github_app_repository_access.js"), "utf8");
+const githubAppConfiguration = readFileSync(join(workerRoot, "github_app_configuration.js"), "utf8");
+const githubInstallationStore = readFileSync(join(workerRoot, "github_app_installation_store.js"), "utf8");
+assert.doesNotMatch(githubConnection, /\bexport\s*\{[^}]+\}\s*from\s*["']\.\//,
+  "GitHub App connection orchestration must not re-export lower-level GitHub capabilities");
+assert.doesNotMatch(githubConnection, /\bexport\s*\{\s*(?:githubAppTokenStorageConfigured|readGithubOAuthIdentity|createGithubAppJwt|createGithubInstallationToken|listGithubInstallationRepositories|verifyGithubInstallation)\s*\}/,
+  "GitHub App connection orchestration must not expose lower-level capability aliases");
+assert.doesNotMatch(githubConnection,
+  /(?:export\s+)?(?:async\s+)?function\s+(?:createOwnedRepositoryReadToken|listOwnedGithubRepositories|listOwnedGithubRepositoryAccess|getVerifiedOwnedGithubUserToken|currentGithubUserToken|readAuthorizedRepositorySnapshot)\b/,
+  "GitHub repository authorization and scoped source-token minting must stay in github_app_repository_access.js");
+assert.doesNotMatch(githubConnection,
+  /(?:export\s+)?function\s+(?:githubAppConfigured|githubAppOAuthConfigured|githubAppOAuthClientSettings|githubAppSlug|githubAppOwnerConnectionConfigured|exchangeGithubOAuthCode|getOwnedGithubInstallations)\b/,
+  "GitHub App configuration and installation-record reads must stay in their domain owners");
+assert.doesNotMatch(githubConnection, /SELECT\s+COUNT\(\*\)\s+AS\s+count\s+FROM\s+github_app_installations/i,
+  "GitHub App installation capacity reads must stay in github_app_installation_store.js");
+assert.match(githubRepositoryAccess,
+  /export\s+async\s+function\s+createOwnedRepositoryReadToken[\s\S]*?createGithubInstallationToken/,
+  "GitHub repository source access must own exact-repository token minting");
+assert.match(githubConnection, /from ["']\.\/github_app_configuration\.js["']/,
+  "GitHub App connection lifecycle must consume the configuration owner");
+assert.match(githubConnection, /from ["']\.\/github_app_installation_store\.js["']/,
+  "GitHub App connection lifecycle must consume the installation-record owner");
+assert.match(githubRepositoryAccess, /from ["']\.\/github_app_configuration\.js["']/,
+  "GitHub repository authorization must consume the shared configuration owner");
+assert.match(githubRepositoryAccess, /from ["']\.\/github_app_installation_store\.js["']/,
+  "GitHub repository authorization must consume the installation-record owner");
+assert.doesNotMatch(githubConnection, /from ["']\.\/github_app_repository_access\.js["']/,
+  "GitHub App connection lifecycle must not depend upward on repository source access");
+assert.match(githubAppConfiguration, /githubAppJwtConfigured[\s\S]*githubUserOAuthConfigured[\s\S]*githubTokenStorageConfigured/,
+  "GitHub App readiness must compose the App, OAuth, and credential-storage owners in one configuration module");
+assert.match(githubInstallationStore,
+  /MAX_GITHUB_INSTALLATIONS_PER_OWNER\s*=\s*20[\s\S]*assertGithubInstallationCapacity[\s\S]*getOwnedGithubInstallations/,
+  "GitHub installation capacity policy and persistence reads must share one module");
+for (const [name, symbol] of [
+  ["mcp_tool_dispatch.js", "createOwnedRepositoryReadToken"],
+  ["github_tools.js", "listOwnedGithubRepositories"],
+]) {
+  const source = readFileSync(join(workerRoot, name), "utf8");
+  assert.match(source, new RegExp(`import\\s*\\{[^}]*\\b${symbol}\\b[^}]*\\}\\s*from [\"']\\./github_app_repository_access\\.js[\"']`),
+    `${name} must import ${symbol} from the GitHub repository access owner`);
+}
+for (const [name, symbol, owner] of [
+  ["github_tools.js", "githubAppConfigured", "github_app_configuration.js"],
+  ["owner_training_capabilities.js", "githubAppOwnerConnectionConfigured", "github_app_configuration.js"],
+  ["mcp_oauth.js", "githubAppOAuthClientSettings", "github_app_configuration.js"],
+  ["github_oauth_routes.js", "exchangeGithubOAuthCode", "github_app_configuration.js"],
+  ["github_app_connection.js", "githubAppOAuthClientSettings", "github_app_configuration.js"],
+  ["github_tools.js", "getOwnedGithubInstallations", "github_app_installation_store.js"],
+  ["owner_training_capabilities.js", "getOwnedGithubInstallations", "github_app_installation_store.js"],
+  ["github_app_connection.js", "getOwnedGithubInstallations", "github_app_installation_store.js"],
+  ["github_app_connection.js", "assertGithubInstallationCapacity", "github_app_installation_store.js"],
+  ["github_app_repository_access.js", "getOwnedGithubInstallations", "github_app_installation_store.js"],
+]) {
+  const source = readFileSync(join(workerRoot, name), "utf8");
+  assert.match(source, new RegExp(`import\\s*\\{[^}]*\\b${symbol}\\b[^}]*\\}\\s*from ["']\\./${owner.replaceAll(".", "\\.")}['"]`),
+    `${name} must import ${symbol} from its owning module ${owner}`);
+}
+const githubOAuthRoutes = readFileSync(join(workerRoot, "github_oauth_routes.js"), "utf8");
+assert.match(githubOAuthRoutes, /verifyGithubInstallation[\s\S]*from ["']\.\/github_app_installation_api\.js["']/,
+  "GitHub OAuth routes must use the installation API owner directly");
+assert.match(githubOAuthRoutes, /githubTokenStorageConfigured[\s\S]*from ["']\.\/github_user_token_vault\.js["']/,
+  "GitHub OAuth routes must use the token-vault configuration owner directly");
+const mcpOAuth = readFileSync(join(workerRoot, "mcp_oauth.js"), "utf8");
+assert.match(mcpOAuth, /readGithubOAuthIdentity[\s\S]*from ["']\.\/github_user_oauth\.js["']/,
+  "MCP OAuth must use the GitHub user OAuth identity owner directly");
+for (const name of ["experiment_input_contract.js", "mcp_result_envelope.js", "mcp_tool_result.js"]) {
+  assert.doesNotMatch(readFileSync(join(workerRoot, name), "utf8"),
+    /^\s*export\s+(?:\*|\{)[^;]*\bfrom\s*["']\.\//m,
+    `${name} must not re-export a helper whose owner is another Worker module`);
+}
+for (const [name, symbol, owner] of [
+  ["index.js", "normalizeTrainingArguments", "training_input_contract.js"],
+  ["modal_cpu_submission.js", "normalizeTrainingArguments", "training_input_contract.js"],
+  ["mcp_tool_contract.test.js", "MCP_RESULT_STATUSES", "mcp_result_contract.js"],
+  ["mcp_tool_result.test.js", "normalizeMcpToolResult", "mcp_result_envelope.js"],
+]) {
+  const source = readFileSync(join(workerRoot, name), "utf8");
+  assert.match(source, new RegExp(`import\\s*\\{[^}]*\\b${symbol}\\b[^}]*\\}\\s*from ["']\\./${owner}["']`),
+    `${name} must import ${symbol} from its owning module ${owner}`);
+}
+const githubRepositoryIdentity = join(workerRoot, "github_repository_identity.js");
+const githubRepositoryIdentityConsumers = new Map([
+  ["training_source.js", /parseGithubRepositoryIdentity/],
+  ["github_user_installation_access.js", /isValidGithubOwnerLogin[\s\S]*isValidGithubRepositoryName[\s\S]*isValidGithubRepositoryFullName/],
+  ["github_user_oauth.js", /parseGithubRepositoryApiPath/],
+  ["github_app_installation_api.js", /isValidGithubOwnerLogin[\s\S]*isValidGithubRepositoryFullName[\s\S]*parseGithubRepositoryIdentity/],
+  ["github_app_repository_access.js", /isValidGithubRepositoryFullName/],
+]);
+assert.ok(workerFiles.includes(githubRepositoryIdentity),
+  "GitHub repository identity syntax must remain reachable through its dedicated owner");
+for (const [name, helper] of githubRepositoryIdentityConsumers) {
+  const source = readFileSync(join(workerRoot, name), "utf8");
+  assert.match(source, /from ["']\.\/github_repository_identity\.js["']/,
+    `${name} must depend on github_repository_identity.js`);
+  assert.match(source, helper, `${name} must use its shared GitHub repository identity helper`);
+}
+const duplicateGithubRepositoryIdentityRules = workerFiles.filter((file) => file !== githubRepositoryIdentity &&
+  ["A-Za-z0-9-]{0,38}[A-Za-z0-9]", "A-Za-z0-9-]{0,37}[A-Za-z0-9]",
+    "A-Za-z0-9_.-]{1,100}", "A-Za-z0-9-]+\\/[A-Za-z0-9_.-]+"].some((fragment) =>
+    readFileSync(file, "utf8").includes(fragment)));
+assert.deepEqual(duplicateGithubRepositoryIdentityRules, [],
+  "GitHub owner, repository-name, and full-name syntax must not be reimplemented outside github_repository_identity.js");
 
 // Hash/signature fixtures must exercise the production serializer so their
 // evidence cannot drift from the runtime's canonical JSON contract.
@@ -83,6 +268,20 @@ const platformIdentitySources = workerFiles.filter((file) =>
 assert.deepEqual(platformIdentitySources, [],
   "ChatGPT platform identity and owner allowlist may only be interpreted by mcp_request_auth.js");
 
+// Monetary ceilings/reservations and the Modal GPU workload kill switch have
+// different owners. Budget projection must not read or project admission state.
+const providerBudgetPolicy = readFileSync(join(workerRoot, "provider_budget_policy.js"), "utf8");
+const modalGpuPolicy = readFileSync(join(workerRoot, "modal_gpu_policy.js"), "utf8");
+const providerBudgetProjection = providerBudgetPolicy.slice(
+  providerBudgetPolicy.indexOf("export async function readProviderBudgetPolicy"),
+  providerBudgetPolicy.indexOf("export function assessModalTrainingBudget"));
+assert.doesNotMatch(providerBudgetProjection, /modal_gpu_admission_policy|modal_gpu_admission_enabled/,
+  "Provider budget projection must not read or expose Modal GPU workload admission");
+assert.doesNotMatch(providerBudgetPolicy, /modal_gpu_admission_enabled|requireGpuAdmission/,
+  "Modal GPU admission fields must use the distinct workload-admission contract");
+assert.match(modalGpuPolicy, /FROM modal_gpu_admission_policy/,
+  "Modal GPU workload admission state must be read by its policy owner");
+
 // The browser's exact-plan confirmation is one HTTP/security boundary. Keep
 // challenge issuance and consumption out of the transport composition root.
 const trainingAuthorizationBoundary = join(workerRoot, "training_authorization_routes.js");
@@ -107,10 +306,6 @@ const workerConfigurationOwners = new Map([
   ["GITHUB_APP_TOKEN_ENCRYPTION_KEY", "github_user_token_vault.js"],
   ...["GITHUB_APP_CLIENT_ID", "GITHUB_APP_CLIENT_SECRET", "GITHUB_APP_OAUTH_CALLBACK_URL"]
     .map((name) => [name, "github_user_oauth.js"]),
-  ...["GOOGLE_COLAB_OAUTH_CLIENT_ID", "GOOGLE_COLAB_OAUTH_CLIENT_SECRET",
-    "GOOGLE_COLAB_OAUTH_CALLBACK_URL", "GOOGLE_COLAB_TOKEN_ENCRYPTION_KEY"]
-    .map((name) => [name, "google_colab_connection.js"]),
-  ["GOOGLE_COLAB_WORKLOAD_ADMISSION_ENABLED", "google_colab_policy.js"],
   ["CPU_WORKLOAD_ADMISSION_ENABLED", "modal_cpu_policy.js"],
   ...["CPU_WORKLOAD_REPOSITORY", "CPU_WORKLOAD_SOURCE_SHA", "CPU_WORKLOAD_IMAGE_DIGEST",
     "MODAL_WORKLOAD_IMAGE_FINGERPRINT"].map((name) => [name, "modal_cpu_configuration.js"]),
@@ -130,7 +325,7 @@ const workerConfigurationOwners = new Map([
   ...["PROVIDER_ADAPTER_URL", "PROVIDER_ADAPTER_HMAC_KEY_B64", "PROVIDER_ADAPTER_KEY_ID",
     "PROVIDER_ADAPTER_PROXY_TOKEN_ID", "PROVIDER_ADAPTER_PROXY_TOKEN_SECRET"]
     .map((name) => [name, "provider_adapter_client.js"]),
-  ...["RUNPOD_API_KEY", "RUNPOD_WORKLOAD_IMAGE", "RUNPOD_SERVERLESS_ENDPOINT_ID", "RUNPOD_GPU_ID",
+  ...["RUNPOD_API_KEY", "RUNPOD_WORKLOAD_IMAGE", "RUNPOD_GPU_ID",
     "RUNPOD_SERVERLESS_HOURLY_PRICE_USD", "RUNPOD_SERVERLESS_GPU_POOL_ID", "RUNPOD_WORKLOAD_SOURCE_SHA",
     "RUNPOD_USE_PROVIDER_ADAPTER"].map((name) => [name, "runpod_configuration.js"]),
   ...["RUNPOD_LIVE_COMPLETION_TRANSPORT_VERIFIED", "RUNPOD_WORKLOAD_ADMISSION_ENABLED"]
@@ -181,6 +376,19 @@ assert.deepEqual(orphanedWorkerSettings, [],
   "Remove Worker settings from the owner map when their runtime reads are removed");
 const dynamicWorkerConfigurationOwners = new Map(
   MODAL_ACCOUNT_EVIDENCE_KEYS.map((name) => [name, "modal_account_evidence.js"]));
+const configurationOwnershipDocument = readFileSync(
+  join(projectRoot, "../../docs/architecture/configuration-ownership.md"), "utf8");
+const workerSettingsSection = configurationOwnershipDocument
+  .split("## Sites Worker settings\n")[1]?.split("\n## ", 1)[0];
+assert.ok(workerSettingsSection, "Sites Worker settings inventory must have a named section");
+const workerSettingsTable = workerSettingsSection.split("\nAll rows above", 1)[0];
+const documentedWorkerSettings = new Set(
+  [...workerSettingsTable.matchAll(/`([A-Z][A-Z0-9_]+)`/g)].map((match) => match[1]));
+const ownedWorkerSettings = new Set([
+  ...workerConfigurationOwners.keys(), ...dynamicWorkerConfigurationOwners.keys(),
+]);
+assert.deepEqual([...documentedWorkerSettings].sort(), [...ownedWorkerSettings].sort(),
+  "Sites Worker configuration docs must list exactly the statically and dynamically owned settings");
 const computedEnvironmentRead = /\benv(?:\?\.)?\s*\[\s*[A-Za-z_$][A-Za-z0-9_$]*\s*\]/;
 const computedEnvironmentReadSources = workerFiles.filter((file) =>
   computedEnvironmentRead.test(readFileSync(file, "utf8")));
@@ -212,7 +420,6 @@ assert.deepEqual(rawArtifactBucketAccess, [],
 const providerJournalOwners = new Map([
   ["provider_account_leases", "provider_account_lease.js"],
   ["modal_gpu_active_lease", "modal_gpu_active_lease.js"],
-  ["google_colab_run_operations", "google_colab_operation_store.js"],
 ]);
 for (const [table, owner] of providerJournalOwners) {
   const ownerFile = join(workerRoot, owner);
@@ -221,25 +428,6 @@ for (const [table, owner] of providerJournalOwners) {
   assert.deepEqual(otherWriters, [],
     `${table} mutations must use its lifecycle owner ${owner}`);
 }
-
-// Colab runtime and artifact bounds cross the plan, generated-code, retrieval,
-// and receipt-validation boundaries. Keep the numeric source in one module so
-// the remote runner and the control plane cannot silently drift apart.
-const googleColabExecutionLimitsBoundary = join(workerRoot, "google_colab_execution_limits.js");
-const colabExecutionLimitLiterals = /(?:360|50\s*\*\s*1024\s*\*\s*1024|100\s*\*\s*1024\s*\*\s*1024)/;
-const colabExecutionLimitConsumers = ["google_colab_plan.js", "google_colab_execution_code.js",
-  "google_colab_result.js", "google_colab_runtime_files.js"].map((name) => join(workerRoot, name));
-const duplicateGoogleColabExecutionLimits = colabExecutionLimitConsumers.filter((file) =>
-  file !== googleColabExecutionLimitsBoundary && colabExecutionLimitLiterals.test(readFileSync(file, "utf8")));
-assert.deepEqual(duplicateGoogleColabExecutionLimits, [],
-  "Colab execution and artifact limits must be imported from google_colab_execution_limits.js");
-
-const googleColabResourceIdentityBoundary = join(workerRoot, "google_colab_mcp_contract.js");
-const googleColabResourceIdentitySources = ["google_colab_lifecycle.js"].map((name) => join(workerRoot, name));
-const duplicateGoogleColabResourceIdentityRules = googleColabResourceIdentitySources.filter((file) =>
-  /gpu-control-\$\{runId\.slice\(0, 24\)\}/.test(readFileSync(file, "utf8")));
-assert.deepEqual(duplicateGoogleColabResourceIdentityRules, [],
-  `Colab runtime and session identities must use ${googleColabResourceIdentityBoundary}`);
 
 const artifactTransferPolicy = join(workerRoot, "artifact_transfer_policy.js");
 const artifactChunkLiterals = /(?:24\s*\*\s*1024|24576)/;
@@ -280,6 +468,21 @@ const duplicateHttpJsonDecoders = [
   /JSON\.parse\s*\(|new TextDecoder\(["']utf-8["']/.test(readFileSync(file, "utf8")));
 assert.deepEqual(duplicateHttpJsonDecoders, [],
   "HTTP request and response JSON decoding must use json_codec.js");
+
+const strictJsonByteConsumers = new Map([
+  [join(workerRoot, "training_contract.js"), ["decodeUtf8Bytes", "parseJsonBytes"]],
+  [join(workerRoot, "runpod_completion.js"), ["decodeUtf8Bytes", "parseJsonText"]],
+]);
+for (const [file, helpers] of strictJsonByteConsumers) {
+  const source = readFileSync(file, "utf8");
+  const name = file.slice(file.lastIndexOf("/") + 1);
+  assert.doesNotMatch(source, /JSON\.parse\s*\(|new TextDecoder\(["']utf-8["']/,
+    `${name} must use the shared JSON codec for strict byte decoding`);
+  for (const helper of helpers) {
+    assert.match(source, new RegExp(`\\b${helper}\\b`),
+      `${name} must use ${helper} from json_codec.js`);
+  }
+}
 
 const trainingUseCases = new Set(["training_preview.js", "training_prepare.js", "training_submit.js"]);
 const forbiddenTrainingDependencies = new Map([

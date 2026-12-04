@@ -1,4 +1,5 @@
-import { MAP_TRAINING_MAX_COST_MICROUSD, MAP_TRAINING_MAX_RUNTIME_SECONDS } from "./training_policy.js";
+import { MAP_TRAINING_MAX_COST_MICROUSD, MAP_TRAINING_MAX_RUNTIME_SECONDS,
+  OWNER_TRAINING_MAX_COST_MICROUSD } from "./training_policy.js";
 import { MAP_TRAINING_REPOSITORY } from "./training_source.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.js";
@@ -62,7 +63,7 @@ export function validTrainingToolArguments(name, args, env) {
       Number.isSafeInteger(args.runtime_seconds) &&
       args.runtime_seconds >= 120 && args.runtime_seconds <= 3000 &&
       Number.isSafeInteger(args.max_cost_microusd) && args.max_cost_microusd >= 1 &&
-      args.max_cost_microusd <= 1_000_000;
+      args.max_cost_microusd <= OWNER_TRAINING_MAX_COST_MICROUSD;
   }
   if (name === "training_list") return Object.keys(args).length === 0;
   if (name === "training_inspect") return Object.keys(args).join(",") === "registration_id" &&

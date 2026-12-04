@@ -1,6 +1,6 @@
 """Shared persisted-run builder for provider-account lease contracts."""
 
-from gpu_gateway.store import runs
+from gpu_gateway.run_schema import runs
 
 
 def _queued_for_worker(store, *, run_id, owner, plan_fingerprint, run_lease_token):
