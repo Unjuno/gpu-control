@@ -11,6 +11,10 @@ from provider_runtime import (
 from provider_runtime.provider_lifecycle_contract import (
     PROVIDER_OBSERVATION_STATES,
     PUBLIC_CLEANUP_STATES,
+    TRAINING_CANCELLABLE_STATES,
+    TRAINING_RECONCILIATION_ORDER,
+    TRAINING_RECONCILIATION_STATES,
+    TRAINING_TERMINAL_STATES,
 )
 from provider_runtime.huggingface_artifacts import HuggingFaceArtifactStore
 from provider_runtime.git_commit import is_git_commit_sha
@@ -73,6 +77,20 @@ def test_contracts_are_bounded_and_reject_unknown_states() -> None:
         Observation("succeeded", {"cleanup_state": None})
     with pytest.raises(ValueError, match="invalid observation result"):
         Observation("succeeded", [])
+
+
+def test_training_reconciliation_order_matches_the_canonical_contract() -> None:
+    contract_path = Path(__file__).resolve().parents[1] / "contracts" / "provider-lifecycle-states.json"
+    contract = json.loads(contract_path.read_text(encoding="utf-8"))
+    assert list(TRAINING_RECONCILIATION_STATES) == contract["training_reconciliation_states"]
+    assert TRAINING_RECONCILIATION_ORDER == contract["training_reconciliation_order"]
+    assert list(TRAINING_CANCELLABLE_STATES) == contract["training_cancellable_states"]
+    assert set(TRAINING_CANCELLABLE_STATES) <= set(contract["training_observation_states"])
+    assert "uncertain" not in TRAINING_RECONCILIATION_STATES
+    ranks = [TRAINING_RECONCILIATION_ORDER[state] for state in TRAINING_RECONCILIATION_STATES]
+    assert ranks == sorted(ranks)
+    terminal_rank = TRAINING_RECONCILIATION_ORDER[TRAINING_RECONCILIATION_STATES[-1]]
+    assert {TRAINING_RECONCILIATION_ORDER[state] for state in TRAINING_TERMINAL_STATES} == {terminal_rank}
 
 
 def test_git_commit_syntax_matches_shared_cross_runtime_hex_vectors() -> None:

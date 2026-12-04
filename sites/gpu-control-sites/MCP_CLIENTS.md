@@ -80,9 +80,8 @@ quota上の制約を確認してください。実験は開始しないでくだ
 
 These prompts describe the intended client-neutral workflow, not proof that
 every route is deployed. The release status above and live capability response
-take precedence. Google Colab plans can expose quota usage that the provider API
-does not report; the agent must show that limitation and obtain the required
-owner attestation instead of treating a subscription tier as free compute.
+take precedence. Colab is retired from GPU Control and must not be offered as a
+route or fallback.
 
 ChatGPT's existing GPU Control Sites connection uses ChatGPT's authenticated
 Sites identity. It does not need the separate OAuth registration described
@@ -130,23 +129,15 @@ credential store. Disconnect/revoke the client from its MCP account settings;
 the OAuth revocation endpoint revokes that token family, and refresh-token
 reuse also revokes the family.
 
-## What remains a separate integration
+## Retired provider
 
-Google's official `google-colab-cli` can run an ephemeral Colab job with
-`colab run`, including from automation, and tears down the runtime when the job
-finishes. CI still needs a Colab identity already available to that runner;
-the CLI's OAuth setup is separate from this GPU Control OAuth grant. A direct
-CLI or standalone Colab MCP run does not create a GPU Control plan, owner-bound
-run record, budget reservation, artifact entry, or cleanup receipt.
-
-For a conversation in ChatGPT or another compatible remote MCP client, use the
-GPU Control MCP. Its Colab provider adapter maps the run into the shared plan
-and ledger. Do not add a second direct-CLI run path to the conversation: that
-would split ownership, recovery, budget checks, and history. If CI-hosted CLI
-execution is later needed *inside* GPU Control, the CI runner must implement
-the same owner-bound job/lease and exact-plan protocol before it is exposed as
-a provider executor. Routine repository CI remains offline and must never
-allocate Colab compute.
+Google Colab is retired from GPU Control's execution and routing surface. The
+four supported services are Modal, Kaggle, Hugging Face Hub/ZeroGPU, and
+RunPod. Do not suggest direct Colab CLI/MCP as a GPU Control fallback: those
+external sessions do not enter this owner-bound run ledger or its budget,
+artifact, and cleanup records. Historical run and artifact reads remain
+available through the compatibility layer; new Colab work is rejected with
+`PROVIDER_RETIRED`. See [the retirement record](../../docs/GOOGLE_COLAB_CLI.md).
 
 Likewise, this OAuth flow authenticates an MCP client but does not enable a
 provider, create an experiment, or deploy the Site.

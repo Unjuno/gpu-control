@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { PROVIDERS } from "../worker/provider_catalog.js";
 import worker from "../worker/index.js";
 export { worker };
 import { callMcpTool } from "./mcp_tools_call.js";
+
+const modalBudgetCeiling = PROVIDERS.modal.sites_budget_ceiling;
+const runpodBudgetCeiling = PROVIDERS.runpod_gpu.sites_budget_ceiling;
 
 export const imageDigest = `sha256:${"a".repeat(64)}`;
 export const sourceSha = "b".repeat(40);
@@ -45,7 +49,7 @@ export function environment({ heartbeatAt, admission = "false", heartbeatDigest 
     DB: {
       prepare(sql) {
         const policyRows = sql.includes("FROM provider_budget_policies") ? [
-          { provider: "runpod_gpu", monthly_limit_microusd: null, per_run_limit_microusd: 1_000_000 },
+          { provider: "runpod_gpu", ...runpodBudgetCeiling },
         ] : sql.includes("FROM provider_free_policies") ? [
           { provider: "kaggle", max_cost_microusd: 0, paid_fallback_allowed: 0 },
           { provider: "huggingface_space", max_cost_microusd: 0, paid_fallback_allowed: 0 },
@@ -53,7 +57,7 @@ export function environment({ heartbeatAt, admission = "false", heartbeatDigest 
         const row = sql.includes("sqlite_master") ? { name: "human_authorizations" }
           : sql.includes("FROM provider_budget_policies") ? policyRows[0]
           : sql.includes("FROM modal_compute_budget_policy") ? {
-            monthly_limit_microusd: 30_000_000, per_run_limit_microusd: 1_000_000,
+            ...modalBudgetCeiling,
           } : sql.includes("FROM modal_gpu_admission_policy") ? { admission_enabled: 0 }
           : sql.includes("FROM modal_compute_budget_reservations") ? {
             monthly_reserved_microusd: [...modalReservations.values()]
@@ -76,7 +80,8 @@ export function environment({ heartbeatAt, admission = "false", heartbeatDigest 
                   if (existing) return { meta: { changes: 0 } };
                   const used = [...modalReservations.values()].filter((item) => item.period_key === periodKey)
                     .reduce((sum, item) => sum + item.reserved_microusd, 0);
-                  if (reservedMicrousd > 1_000_000 || used + reservedMicrousd > 30_000_000) {
+                  if (reservedMicrousd > modalBudgetCeiling.per_run_limit_microusd ||
+                      used + reservedMicrousd > modalBudgetCeiling.monthly_limit_microusd) {
                     return { meta: { changes: 0 } };
                   }
                   modalReservations.set(runId, { source, plan_fingerprint: fingerprint,

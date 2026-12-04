@@ -1,7 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createTrainingPlanFixture } from "../test-support/training_plan_fixture.js";
-import { loadApprovedTrainingPlan, persistTrainingTerminalResult } from "./training_plan_state.js";
+import { loadApprovedTrainingPlan, persistTrainingObservation, persistTrainingTerminalResult, trainingPlanState }
+  from "./training_plan_state.js";
+
+test("training status advertises cancellation only in canonical cancellable states", async () => {
+  for (const [index, state] of ["staging", "running", "cancel_requested"].entries()) {
+    const runId = String(index + 1).repeat(32);
+    const fingerprint = "b".repeat(64);
+    const { sqlite: db, DB } = createTrainingPlanFixture({ runId, fingerprint,
+      plan: { execution_kind: "owner_selected_python" }, expiresAt: 1000 });
+    try {
+      assert.equal(await persistTrainingObservation(DB, "owner", runId, fingerprint,
+        { state, cleanup_state: "pending" }, 10), true);
+      const status = await trainingPlanState({ DB }, "owner", runId);
+      assert.deepEqual(status.next_allowed_actions,
+        state === "cancel_requested" ? ["training_status"] : ["training_status", "training_cancel"]);
+    } finally { db.close(); }
+  }
+});
 
 test("terminal provider result is owner/fingerprint bound, write-once, and size bounded", async () => {
   const runId = "a".repeat(32);
@@ -14,7 +31,14 @@ test("terminal provider result is owner/fingerprint bound, write-once, and size 
       metrics: { filename: "metrics.json", size_bytes: 2, sha256: "e".repeat(64), values: { loss: 0.5 } },
       artifacts: [] };
     assert.equal(await persistTrainingTerminalResult(DB, "owner", runId, fingerprint,
-      { ...result, cleanup: "pending" }, 10), false);
+      { ...result, cleanup: "pending" }, 10), true);
+    const pending = db.prepare("SELECT provider_observation_json,provider_result_json,cleanup_confirmed_at FROM training_plans WHERE id=?")
+      .get(runId);
+    const expectedObservation = { ...result, cleanup_state: "pending" };
+    delete expectedObservation.cleanup;
+    assert.deepEqual(JSON.parse(pending.provider_observation_json), expectedObservation);
+    assert.equal(pending.provider_result_json, null);
+    assert.equal(pending.cleanup_confirmed_at, null);
     assert.equal(await persistTrainingTerminalResult(DB, "other-owner", runId, fingerprint, result, 10), false);
     assert.equal(await persistTrainingTerminalResult(DB, "owner", runId, "e".repeat(64), result, 10), false);
     assert.equal(await persistTrainingTerminalResult(DB, "owner", runId, fingerprint,
@@ -24,6 +48,9 @@ test("terminal provider result is owner/fingerprint bound, write-once, and size 
       .get(runId);
     assert.deepEqual(JSON.parse(stored.provider_result_json), result);
     assert.equal(stored.cleanup_confirmed_at, 10);
+    const state = await trainingPlanState({ DB }, "owner", runId);
+    assert.equal(state.machine_state.state, "succeeded");
+    assert.equal(state.machine_state.cleanup_state, "confirmed");
     assert.equal(await persistTrainingTerminalResult(DB, "owner", runId, fingerprint,
       { ...result, state: "failed" }, 11), false, "conflicting terminal observations cannot overwrite the first");
     assert.equal((await loadApprovedTrainingPlan(DB, "owner", runId, fingerprint)).run_id, runId);

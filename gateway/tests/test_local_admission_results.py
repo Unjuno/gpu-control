@@ -10,13 +10,14 @@ import pytest
 from sqlalchemy import select, update
 
 from gpu_gateway.admission import evaluate_admission, load_local_cpu_policy, plan_for_workload
-from gpu_gateway.config import Workload
+from gpu_gateway.workload_config import Workload
 from gpu_gateway.contracts import (CandidateBinding, CostEvidence, PlanV2, plan_fingerprint, plan_payload)
 from gpu_gateway.service import GatewayError, digest
 from gpu_gateway.store import control, runs
 from gpu_gateway.registry import ProviderRegistration
 from gpu_gateway.worker import Worker
 from local_admission_test_support import plan, policy
+from dedicated_filesystem_test_support import stat_with_distinct_artifact_device
 
 
 def test_worker_rechecks_artifact_headroom_before_start(tmp_path, monkeypatch, system):
@@ -49,14 +50,10 @@ def test_worker_rechecks_artifact_headroom_before_start(tmp_path, monkeypatch, s
     system.settings = replace(system.settings, artifact_dir=str(artifact_root),
                               artifact_min_free_bytes=10 * 1024 * 1024)
     system.service.settings = system.settings
-    original_stat = Path.stat
-
-    def different_devices(path, *args, **kwargs):
-        result = original_stat(path, *args, **kwargs)
-        return SimpleNamespace(st_dev=2 if path == artifact_root else result.st_dev,
-                               st_mode=result.st_mode)
-
-    monkeypatch.setattr("gpu_gateway.artifacts.Path.stat", different_devices)
+    monkeypatch.setattr(
+        "gpu_gateway.artifacts.Path.stat",
+        stat_with_distinct_artifact_device((artifact_root,), Path.stat),
+    )
     monkeypatch.setattr("gpu_gateway.artifacts.os.statvfs", lambda _: SimpleNamespace(
         f_bavail=8, f_frsize=1024 * 1024))
     registration = ProviderRegistration("local_cpu", "local_cpu", lambda _: True, lambda _: None)

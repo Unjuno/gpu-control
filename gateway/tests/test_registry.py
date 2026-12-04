@@ -7,7 +7,8 @@ from gpu_gateway.registry import (
     default_artifact_registry,
 )
 from gpu_gateway.config import Settings
-from gpu_gateway.kaggle_backend import KaggleBackend
+from gpu_gateway import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
+from gpu_gateway._provider_runtime.kaggle_backend import KaggleBackend
 
 
 def test_candidate_execution_requires_reviewed_registration_and_full_lifecycle():

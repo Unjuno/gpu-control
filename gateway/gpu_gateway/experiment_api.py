@@ -4,34 +4,28 @@ from __future__ import annotations
 import base64
 import binascii
 import json
-from datetime import datetime, timezone
 from decimal import Decimal
 import re
-from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import ValidationError
 from sqlalchemy import and_, or_, select
 
 from .errors import GatewayError
+from .scopes import EXPERIMENTS_READ, EXPERIMENTS_RUN
+from .experiment_api_contracts import (
+    ArtifactInput, EmptyInput, ListInput, PrepareInput, RunInput, SubmitInput, envelope as _envelope,
+)
+from .experiment_capabilities import build_capabilities
 from .service import ExperimentService, Principal, digest
-from .store import control, runs
+from .store import runs
 from .admission import evaluate_admission, load_local_cpu_policy, plan_for_workload
 from .artifacts import ArtifactStore, inspect_artifact_storage
-from .health import heartbeat_age, heartbeat_is_fresh
-from .provider_selection import (
-    gpu_requirements as _gpu_requirements,
-    plan_for_selected_gpu,
-    select_registered_candidate,
-)
-from gpu_control.hex import (
-    LOWERCASE_HEX_32_PATTERN,
-    LOWERCASE_HEX_40_PATTERN,
-    LOWERCASE_HEX_64_PATTERN,
-    LOWERCASE_SHA256_FRAGMENT,
-)
+from .provider_selection import plan_for_selected_gpu, select_registered_candidate
+from .run_state import TERMINAL_RUN_STATES
+from gpu_control.hex import LOWERCASE_SHA256_FRAGMENT
 
 
-TERMINAL = {"succeeded", "failed", "cancelled", "expired"}
+TERMINAL = frozenset(TERMINAL_RUN_STATES)
 STATUS_LOG_LIMIT = 4096
 STATE_SUMMARY = {
     "awaiting_approval": "実行計画は準備できました。承認が必要です。",
@@ -46,60 +40,6 @@ STATE_SUMMARY = {
     "cancelled": "実験を停止しました。",
     "expired": "実行前に承認または価格情報の期限が切れました。",
 }
-
-
-class StrictInput(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-
-
-class EmptyInput(StrictInput):
-    pass
-
-
-class PrepareInput(StrictInput):
-    repository: str = Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
-    commit: str = Field(pattern=LOWERCASE_HEX_40_PATTERN)
-    workload: str = Field(min_length=1, max_length=100)
-    parameters: dict = Field(default_factory=dict)
-    runtime_seconds: int = Field(default=300, ge=1, le=3600)
-    max_cost_usd: str = Field(default="0.00", pattern=r"^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,6})?$")
-    resource_policy: Literal["free_first"] = "free_first"
-    requires_gpu: bool | None = None
-    idempotency_key: str = Field(min_length=8, max_length=128, pattern=r"^[a-zA-Z0-9_.:-]+$")
-
-
-class RunInput(StrictInput):
-    run_id: str = Field(pattern=LOWERCASE_HEX_32_PATTERN)
-
-
-class ArtifactInput(RunInput):
-    artifact_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
-    offset: int = Field(default=0, ge=0)
-    length: int = Field(default=18 * 1024, ge=1, le=24 * 1024)
-
-
-class SubmitInput(RunInput):
-    plan_fingerprint: str = Field(pattern=LOWERCASE_HEX_64_PATTERN)
-
-
-class ListInput(StrictInput):
-    limit: int = Field(default=20, ge=1, le=50)
-    cursor: str | None = Field(default=None, max_length=512)
-    workload: str | None = Field(default=None, min_length=1, max_length=100)
-    repository: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
-    state: Literal[
-        "awaiting_approval", "approved", "authorized", "queued", "submitting", "submit_unknown",
-        "running", "succeeded", "failed", "cancelled", "expired",
-    ] | None = None
-    created_after: int | None = Field(default=None, ge=0)
-    created_before: int | None = Field(default=None, ge=0)
-
-
-def _envelope(*, status: str, summary: str, machine_state: dict,
-              next_actions: list[str], blocker: str | None = None, **extra) -> dict:
-    return {"schema_version": 2, "status": status, "human_summary": summary,
-            "machine_state": machine_state, "next_allowed_actions": next_actions,
-            "blocking_reason": blocker, **extra}
 
 
 def _cursor_encode(owner: str, created_at: int, run_id: str) -> str:
@@ -124,7 +64,7 @@ def _cursor_decode(value: str, owner: str) -> tuple[int, str]:
 
 
 def _list(service: ExperimentService, principal: Principal, request: ListInput) -> dict:
-    principal.require("experiments:read")
+    principal.require(EXPERIMENTS_READ)
     if request.created_after is not None and request.created_before is not None and request.created_after > request.created_before:
         raise GatewayError("invalid_arguments", "created_after must not be later than created_before")
     predicates = [runs.c.owner == principal.owner]
@@ -164,236 +104,16 @@ def _list(service: ExperimentService, principal: Principal, request: ListInput) 
                      worker_last_seen_at=service.list(principal)["worker_last_seen_at"])
 
 
-def _capabilities(service: ExperimentService, principal: Principal) -> dict:
-    """Describe workload-level readiness without treating configuration as capacity."""
-    data = service.integrations(principal)
-    now = int(service.clock())
-    control_store_available = True
-    try:
-        with service.store.engine.connect() as connection:
-            row = connection.execute(select(
-                control.c.worker_seen_at, control.c.supervisor_seen_at,
-                control.c.active_count,
-            ).where(control.c.id == 1)).mappings().first()
-    except Exception:
-        # Keep capabilities read-only and fail closed, while distinguishing a
-        # control-store outage from an online store with stopped workers.
-        control_store_available = False
-        row = None
-    if row is None:
-        # A reachable database without the singleton control row is not a
-        # healthy admission store either.
-        control_store_available = False
-
-    worker_seen_at = row["worker_seen_at"] if row else 0
-    supervisor_seen_at = row["supervisor_seen_at"] if row else 0
-    worker_age = heartbeat_age(now, worker_seen_at)
-    supervisor_age = heartbeat_age(now, supervisor_seen_at)
-    worker_ready = heartbeat_is_fresh(now, worker_seen_at)
-    supervisor_ready = heartbeat_is_fresh(now, supervisor_seen_at)
-    active_count = row["active_count"] if row else None
-    capacity_available = (
-        control_store_available
-        and type(active_count) is int
-        and active_count >= 0
-        and active_count < service.settings.max_inflight
-    )
-
-    local_policy = None
-    local_policy_error = None
-    try:
-        local_policy = load_local_cpu_policy()
-    except (OSError, ValueError, TypeError):
-        local_policy_error = "LOCAL_CPU_POLICY_INVALID"
-
-    enabled_providers = {provider["id"] for provider in data["providers"]
-                         if provider["enabled"]}
-    artifact_storage = inspect_artifact_storage(
-        service.settings.artifact_dir, service.settings.artifact_min_free_bytes)
-    resources = []
-    for workload_info in data["workloads"]:
-        name = workload_info["id"]
-        workload = service.workloads[name]
-        provider = workload.provider
-        registration = service.registry.get(provider)
-        provider_enabled = provider in enabled_providers
-        blockers: list[str] = []
-        if provider == "demo":
-            availability = "simulation_only"
-            provider_availability = "UNKNOWN"
-            cost_classification = "LOCAL"
-            additional_cost = "0"
-            approval_mode = "none"
-        elif provider == "local_cpu":
-            cost_classification = "LOCAL"
-            additional_cost = "0"
-            approval_mode = "operator_local_policy"
-            if not control_store_available:
-                blockers.append("CONTROL_STORE_UNAVAILABLE")
-            if not workload.source_repository or not workload.source_sha:
-                blockers.append("SOURCE_IDENTITY_UNCONFIGURED")
-            if local_policy_error:
-                blockers.append(local_policy_error)
-            elif local_policy is not None:
-                try:
-                    probe = plan_for_workload(
-                        workload_name=name,
-                        workload_manifest=workload.model_dump(mode="json"),
-                        repository=workload.source_repository,
-                        source_sha=workload.source_sha,
-                        parameters={}, runtime_seconds=1,
-                        max_cost_usd="0", now=now, policy=local_policy,
-                    )
-                    decision = evaluate_admission(probe, local_policy, now)
-                    if not decision.allowed:
-                        blockers.append(decision.blocking_reason or "LOCAL_CPU_POLICY_INVALID")
-                except (KeyError, ValueError, TypeError):
-                    blockers.append("LOCAL_CPU_POLICY_INVALID")
-            if not provider_enabled:
-                blockers.append("LOCAL_CPU_BACKEND_DISABLED")
-            if not artifact_storage["available"]:
-                blockers.append("ARTIFACT_STORAGE_UNAVAILABLE")
-            if not worker_ready:
-                blockers.append("WORKER_OFFLINE")
-            if not supervisor_ready:
-                blockers.append("RECOVERY_SUPERVISOR_OFFLINE")
-            if not capacity_available:
-                blockers.append("CONCURRENCY_UNAVAILABLE")
-            availability = "queue_ready" if not blockers else "blocked"
-            provider_availability = "AVAILABLE" if availability == "queue_ready" else "UNAVAILABLE"
-        else:
-            approval_mode = "browser"
-            provider_availability = "UNAVAILABLE" if not provider_enabled else "UNKNOWN"
-            additional_cost = None
-            cost_classification = "UNKNOWN"
-            quote_current = (workload.quoted_usd_per_hour is not None and
-                             bool(workload.quote_reference) and
-                             workload.quote_expires_at > now)
-            if quote_current:
-                cost_classification = "PAID"
-                additional_cost = str(
-                    workload.quoted_usd_per_hour * Decimal(workload.max_runtime_seconds) /
-                    Decimal(3600)
-                )
-            if not provider_enabled:
-                blockers.append("PROVIDER_DISABLED")
-                availability = "blocked"
-            else:
-                blockers.append("PROVIDER_LIVE_ACCEPTANCE_REQUIRED")
-                availability = "configured_unverified"
-
-        candidate_selection = None
-        if workload.requires_gpu:
-            requirements, decision, missing_requirements, evidence_status, inventory_complete = select_registered_candidate(
-                service.store, service.settings, name=name, workload=workload,
-                now=now, max_cost_usd=workload.max_cost_usd,
-            )
-            cpu_alternatives = sorted(
-                candidate_name for candidate_name, candidate_workload
-                in service.workloads.items()
-                if not candidate_workload.requires_gpu and
-                candidate_workload.provider == "local_cpu"
-            )
-            alternatives = ([{"kind": "local_cpu_workload", "workload": item}
-                             for item in cpu_alternatives] +
-                            [{"kind": "paid_gpu_path",
-                              "status": "unavailable_until_live_acceptance"}])
-            if requirements is None:
-                candidate_selection = {
-                    "status": "not_evaluated",
-                    "blocking_reason": "WORKLOAD_REQUIREMENTS_INCOMPLETE",
-                    "missing_workload_requirements": missing_requirements,
-                    "provider_evidence": "NOT_AVAILABLE",
-                    "alternatives": alternatives,
-                }
-            else:
-                decision_status = (
-                    "candidate_selected" if decision is not None and decision.selected is not None else
-                    "not_evaluated" if not inventory_complete else "blocked"
-                )
-                candidate_selection = {
-                    "status": decision_status,
-                    "blocking_reason": (None if decision is None or decision.blocking_reason is None else
-                                        decision.blocking_reason.value),
-                    "missing_workload_requirements": [],
-                    "provider_evidence": evidence_status,
-                    "workload_fingerprint": requirements.fingerprint(),
-                    "selector_result": None if decision is None else decision.to_dict(),
-                    "alternatives": alternatives,
-                }
-
-        resources.append({
-            "workload": name,
-            "provider": provider,
-            "execution": registration.execution if registration else "unsupported",
-            "availability": availability,
-            # `availability` above is the Gateway submission state. Keep live
-            # provider/resource evidence separate so configured-but-unverified
-            # providers are never presented as available inventory.
-            "provider_availability": provider_availability,
-            "submission_available": availability == "queue_ready",
-            "simulation": provider == "demo",
-            "execution_capacity": "UNVERIFIED",
-            "blocking_reasons": blockers,
-            "source_repository": workload.source_repository or None,
-            "source_sha": workload.source_sha or None,
-            "requires_gpu": workload.requires_gpu,
-            "gpu_model": workload.gpu if workload.requires_gpu else None,
-            "gpu_vram_mib": None,
-            "cpu_cores": workload.cpu,
-            "memory_mib": workload.memory_mib,
-            "max_runtime_seconds": workload.max_runtime_seconds,
-            "max_cost_usd": "0" if provider in {"local_cpu", "demo"} else str(workload.max_cost_usd),
-            "cost_classification": cost_classification,
-            "additional_provider_cost_usd_at_max_runtime": additional_cost,
-            "quote_reference": workload.quote_reference or None,
-            "quote_expires_at": workload.quote_expires_at or None,
-            "cost_scope": "Provider charge only; host, electricity and Gateway costs are excluded.",
-            "quota_status": ("NOT_APPLICABLE_SIMULATION" if provider == "demo" else
-                             "LOCAL_CAPACITY_UNVERIFIED" if provider == "local_cpu" else "UNKNOWN"),
-            "configured_run_concurrency": service.settings.max_inflight,
-            "approval_mode": approval_mode,
-            "human_approval_required": approval_mode == "browser",
-            "parameter_schema": workload.parameter_schema,
-            **({"candidate_selection": candidate_selection}
-               if candidate_selection is not None else {}),
-        })
-
-    submission_available = any(resource["submission_available"] for resource in resources)
-    return _envelope(
-        status="ok" if submission_available else "blocked",
-        summary=("現在受付可能な登録workloadを確認しました。" if submission_available else
-                 "現在受付可能な実験環境はありません。blockerを確認してください。"),
-        machine_state={
-            "providers": data["providers"],
-            "artifact_services": data["artifact_services"],
-            "resources": resources,
-            "control_store": {"available": control_store_available},
-            "artifact_storage": artifact_storage,
-            "worker": {"last_seen_at": worker_seen_at, "age_seconds": worker_age,
-                       "ready": worker_ready},
-            "recovery_supervisor": {"last_seen_at": supervisor_seen_at,
-                                    "age_seconds": supervisor_age,
-                                    "ready": supervisor_ready},
-            "capacity": {"active_runs": active_count,
-                         "max_concurrent_runs": service.settings.max_inflight,
-                         "available": capacity_available},
-        },
-        next_actions=["experiment_prepare"] if submission_available else ["retry_later"],
-        blocker=None if submission_available else "NO_QUEUEABLE_RESOURCE",
-    )
-
-
 def invoke(service: ExperimentService, principal: Principal, name: str, arguments: dict) -> dict:
     """Invoke canonical ChatGPT-facing tools without bypassing existing service gates."""
     try:
         if name == "experiment_capabilities":
             EmptyInput.model_validate(arguments)
-            return _capabilities(service, principal)
+            return build_capabilities(service, principal)
 
         if name == "experiment_prepare":
             request = PrepareInput.model_validate(arguments)
-            principal.require("experiments:run")
+            principal.require(EXPERIMENTS_RUN)
             request_payload = request.model_dump(mode="json")
             request_hash = digest(request_payload)
             existing = service.existing_prepare(principal, request_payload)
@@ -555,7 +275,7 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
 
         if name == "experiment_submit":
             request = SubmitInput.model_validate(arguments)
-            principal.require("experiments:run")
+            principal.require(EXPERIMENTS_RUN)
             stored = service.get(principal, request.run_id)
             if stored["fingerprint"] != request.plan_fingerprint:
                 raise GatewayError("plan_changed", "The supplied fingerprint does not match the stored plan", 409)
@@ -569,7 +289,7 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
 
         if name == "experiment_artifact":
             request = ArtifactInput.model_validate(arguments)
-            principal.require("experiments:read")
+            principal.require(EXPERIMENTS_READ)
             run = service.get(principal, request.run_id)
             if run["state"] not in TERMINAL:
                 return _envelope(status="pending", summary="成果物は実験とcleanupが完了してから取得できます。",

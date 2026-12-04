@@ -193,20 +193,20 @@ def test_worker_cleanup_releases_provider_lease_with_terminal_commit(
             last_observed_at=None,
         ))
         connection.execute(control.update().where(control.c.id == 1).values(active_count=1))
-    lease = system.store.reserve_provider_account_lease_with_submission_intent(
+    lease = system.store.provider_account_leases.reserve_provider_account_lease_with_submission_intent(
         provider="runpod", account_scope=scope, run_id=run_id, owner=owner,
         plan_fingerprint=fingerprint, core_plan_fingerprint="c" * 64,
         authorization_id="paid-auth-test", run_lease_token=worker_token,
         attempt=1, request_challenge=challenge, now=now,
     )
     assert lease is not None
-    assert system.store.transition_provider_account_lease_for_run(
+    assert system.store.provider_account_leases.transition_provider_account_lease_for_run(
         account_scope=scope, run_id=run_id, owner=owner, plan_fingerprint=fingerprint,
         lease_token=lease.lease_token, run_lease_token=worker_token,
         core_plan_fingerprint="c" * 64, authorization_id="paid-auth-test",
         expected_state="reserved", new_state="submitting", now=now,
     )
-    assert system.store.transition_provider_account_lease_for_run(
+    assert system.store.provider_account_leases.transition_provider_account_lease_for_run(
         account_scope=scope, run_id=run_id, owner=owner, plan_fingerprint=fingerprint,
         lease_token=lease.lease_token, run_lease_token=worker_token,
         core_plan_fingerprint="c" * 64, authorization_id="paid-auth-test",
@@ -306,7 +306,7 @@ def test_worker_recovery_releases_reserved_runpod_lease_before_provider_submissi
             last_observed_at=None,
         ))
         connection.execute(control.update().where(control.c.id == 1).values(active_count=1))
-    lease = system.store.reserve_provider_account_lease_with_submission_intent(
+    lease = system.store.provider_account_leases.reserve_provider_account_lease_with_submission_intent(
         provider="runpod", account_scope=scope, run_id=run_id, owner=owner,
         plan_fingerprint=fingerprint, core_plan_fingerprint="c" * 64,
         authorization_id="allocation-decision-1", run_lease_token=worker_token,

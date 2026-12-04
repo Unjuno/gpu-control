@@ -17,6 +17,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
 from .contracts import PlanV2, plan_fingerprint
+from .provider_identity import GATEWAY_PROVIDER_ID_PATTERN
 from gpu_control.hex import (
     LOWERCASE_HEX_64_FRAGMENT,
 )
@@ -30,6 +31,10 @@ _PAYLOAD_FIELDS = {
     "provider_execution_id", "device_id", "device_model", "gpu_used", "exit_code",
     "result_sha256", "evidence_source", "provider_object_sha256",
 }
+_KEY_ID = re.compile(
+    rf"^(?:provider|adapter):(?:{GATEWAY_PROVIDER_ID_PATTERN}):"
+    r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+)
 
 
 class CandidateReceiptError(ValueError):
@@ -167,8 +172,7 @@ def verify_candidate_receipt(receipt: Mapping, trusted_keys: Mapping[str, bytes]
     if not isinstance(signer, str) or signer not in {"provider", "gateway_adapter"}:
         raise CandidateReceiptError("receipt signer type is invalid")
     key_prefix = "provider" if signer == "provider" else "adapter"
-    if (not isinstance(key_id, str) or
-            not re.fullmatch(r"(?:provider|adapter):[a-z][a-z0-9_-]{0,31}:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", key_id) or
+    if (not isinstance(key_id, str) or not _KEY_ID.fullmatch(key_id) or
             not key_id.startswith(key_prefix + ":" + str(receipt["provider"]) + ":")):
         raise CandidateReceiptError("receipt key ID is invalid")
     if not isinstance(signature_text, str) or not re.fullmatch(r"[A-Za-z0-9_-]{86}", signature_text):

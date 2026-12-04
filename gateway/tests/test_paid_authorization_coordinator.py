@@ -39,7 +39,7 @@ def _context(envelope, args, *, approval_id=None):
 def _coordinator(store, envelope, args, clock, *, revoked=lambda *_: False,
                  context=None):
     return PaidAuthorizationCoordinator(
-        store=store,
+        authorization_store=store.paid_authorization_store,
         resolve_context=lambda _run_id, _owner: context or _context(envelope, args),
         trusted_keys=args["trusted_keys"], expected_issuer=args["expected_issuer"],
         expected_policy_version=args["expected_policy_version"],

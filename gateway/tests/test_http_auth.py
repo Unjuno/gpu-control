@@ -1,5 +1,6 @@
 
 import pytest
+from sqlalchemy.exc import SQLAlchemyError
 
 from gpu_gateway.service import GatewayError
 
@@ -87,6 +88,25 @@ def test_scope_is_enforced_at_tool_call(web):
     assert 'scope="experiments:run"' in challenge
 
 
+def test_http_scope_challenge_uses_structured_scope_not_error_message(web, monkeypatch):
+    from gpu_gateway.errors import GatewayError
+
+    def deny(*_args, **_kwargs):
+        raise GatewayError(
+            "insufficient_scope", "Permission is required", 403,
+            required_scope="experiments:run",
+        )
+
+    monkeypatch.setattr(web.service, "invoke", deny)
+    response = web.client.post(
+        "/api/tools/experiments_prepare", headers=web.headers,
+        json={"workload": "demo", "idempotency_key": "scope-test-0001"},
+    )
+    assert response.status_code == 403
+    assert response.json()["message"] == "Permission is required"
+    assert 'scope="experiments:run"' in response.headers["www-authenticate"]
+
+
 def test_origin_and_transport_headers(web):
     invalid = dict(web.headers, Origin="https://attacker.example")
     assert web.client.post("/mcp", headers=invalid, json={}).status_code == 403
@@ -127,7 +147,22 @@ def test_body_size_and_ui_security_headers(web):
 def test_browser_cookie_tamper_rejected(web):
     web.client.cookies.clear()
     web.client.cookies.set("gpu_gateway_session", "forged")
-    assert web.client.get("/api/session").status_code == 401
+    response = web.client.get("/api/session")
+    assert response.status_code == 401
+    assert web.settings.public_url + "/.well-known/oauth-protected-resource/mcp" in response.headers["www-authenticate"]
+
+
+def test_sqlalchemy_route_failure_uses_shared_database_error_response(web, monkeypatch):
+    def fail(*_args, **_kwargs):
+        raise SQLAlchemyError("database details must not leak")
+
+    monkeypatch.setattr(web.service, "invoke", fail)
+    response = web.client.post("/api/tools/integrations_list", headers=web.headers, json={})
+    assert response.status_code == 503
+    assert response.json() == {
+        "code": "database_unavailable",
+        "message": "Initialize/configure the durable gateway database",
+    }
 
 
 def modern_rpc(web, method, parameters=None, header_changes=None):

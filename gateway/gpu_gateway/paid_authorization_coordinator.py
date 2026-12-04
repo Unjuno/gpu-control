@@ -51,7 +51,7 @@ class PaidAuthorizationCoordinator:
     def __init__(
         self,
         *,
-        store,
+        authorization_store,
         resolve_context: Callable[[str, str], PaidAuthorizationContext | None],
         trusted_keys: Mapping[str, bytes],
         expected_issuer: str,
@@ -64,10 +64,10 @@ class PaidAuthorizationCoordinator:
                 not expected_issuer or not isinstance(expected_policy_version, str) or
                 not expected_policy_version or type(trusted_keys) is not dict):
             raise ValueError("paid authorization coordinator configuration is invalid")
-        if not callable(getattr(store, "persist_verified_paid_authorization", None)) or not callable(
-                getattr(store, "read_paid_authorization", None)):
-            raise ValueError("paid authorization coordinator Store contract is invalid")
-        self.store = store
+        if not callable(getattr(authorization_store, "persist_verified", None)) or not callable(
+                getattr(authorization_store, "read_current", None)):
+            raise ValueError("paid authorization coordinator storage contract is invalid")
+        self.authorization_store = authorization_store
         self.resolve_context = resolve_context
         self.trusted_keys = dict(trusted_keys)
         self.expected_issuer = expected_issuer
@@ -121,7 +121,7 @@ class PaidAuthorizationCoordinator:
         verified = self._verify(envelope=envelope, run_id=run_id, owner=owner,
                                 context=context)
         try:
-            saved = self.store.persist_verified_paid_authorization(
+            saved = self.authorization_store.persist_verified(
                 run_id=run_id, owner=owner,
                 plan_fingerprint=plan_fingerprint(context.gateway_plan),
                 approval_id=context.approval_id, envelope=envelope,
@@ -150,7 +150,7 @@ class PaidAuthorizationCoordinator:
         """Reload and reverify current approval, issuer signature, and revocation."""
         context = self._context(run_id, owner)
         try:
-            stored = self.store.read_paid_authorization(
+            stored = self.authorization_store.read_current(
                 run_id=run_id, owner=owner,
                 plan_fingerprint=plan_fingerprint(context.gateway_plan),
                 approval_id=context.approval_id, now=self.clock,

@@ -134,7 +134,7 @@ def test_adapter_packages_sites_owned_provider_runtime() -> None:
     assert (runtime / "workloads" / "orbitune-kaggle-100" / "train.py").is_file()
     assert (runtime / "workloads" / "orbitune-zero-gpu-eval" / "app.py").is_file()
     map_app = ADAPTER.with_name("map_training_app.py").read_text(encoding="utf-8")
-    assert '"map_training_configuration", "provider_runtime.git_commit"' in map_app
+    assert '"map_training_configuration", "map_training_identity", "provider_runtime.git_commit"' in map_app
 
 
 def test_packaged_modules_do_not_import_gateway_services_or_databases() -> None:
@@ -265,7 +265,7 @@ def test_slow_submission_uses_durable_idempotent_modal_spawn() -> None:
     source = ADAPTER.read_text(encoding="utf-8")
     submission = ADAPTER.with_name("provider_adapter_submission.py").read_text(encoding="utf-8")
     core = ADAPTER.with_name("provider_adapter_core.py").read_text(encoding="utf-8")
-    assert 'modal.Dict.from_name("gpu-control-provider-adapter-submissions"' in source
+    assert 'modal.Dict.from_name(PROVIDER_ADAPTER_SUBMISSION_STORE_NAME' in source
     assert "ProviderSubmissionLifecycle(" in source
     assert "submission_lifecycle.submit(owner, arguments)" in source
     assert "submission_lifecycle.observe(owner, verified_tool, arguments)" in source
@@ -294,6 +294,13 @@ def test_runpod_relay_uses_signed_tool_path_and_one_use_claim() -> None:
     assert 'record.get("job_id") != job_id' in source
     assert '"owner_binding_sha256": _submission_binding(owner)' in source
     assert 'operation == "receipt"' in source
+
+
+def test_runpod_adapter_uses_the_generated_provider_catalog_endpoint() -> None:
+    source = ADAPTER.read_text(encoding="utf-8")
+    assert "from provider_catalog import PROVIDER_ROUTES" in source
+    assert 'RUNPOD_ENDPOINT_ID = PROVIDER_ROUTES["runpod_gpu"]["endpoint_id"]' in source
+    assert 'RUNPOD_ENDPOINT_ID = "wwlos460xbfw5q"' not in source
 
 
 def test_custom_training_adapter_forwards_bounded_artifact_chunk_arguments() -> None:

@@ -62,17 +62,10 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
                     (terminal_state, result, failure_code,
                      record_version) = worker._terminal_record(
                         job, terminal_state, result, failure_code)
-                    finished = worker.store.finish_run_after_pre_submission_abort(
-                        account_scope=lease.account_scope,
-                        run_id=job["id"], owner=job["owner"],
-                        plan_fingerprint=job["fingerprint"],
-                        lease_token=lease.lease_token,
-                        run_lease_token=job["lease_token"],
-                        core_plan_fingerprint=lease.core_plan_fingerprint,
-                        authorization_id=lease.authorization_id,
-                        state=terminal_state, result=result, error=failure_code,
-                        record_version=record_version, now=observed_at,
-                        provider="runpod",
+                    finished = worker.runpod_account_leases.finish_pre_submission_abort(
+                        job, lease, state=terminal_state, result=result,
+                        error=failure_code, record_version=record_version,
+                        now=observed_at,
                     )
                     if finished:
                         return True

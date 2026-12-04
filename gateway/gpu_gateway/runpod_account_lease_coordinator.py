@@ -3,18 +3,19 @@ from __future__ import annotations
 from dataclasses import replace
 import re
 
+from .authorization_id import is_authorization_id
 from .backend_contracts import ProviderAccountLeaseRequest
 from .config import Settings
 from .provider_account_scope import derive_provider_account_scope
-from .store import ProviderAccountLease, Store
+from .provider_account_lease_store import ProviderAccountLease, ProviderAccountLeaseStore
 from gpu_control.hex import LOWERCASE_HEX_64_FRAGMENT
 
 
 class RunPodAccountLeaseCoordinator:
     """Own the RunPod account lease lifecycle around worker run claims."""
 
-    def __init__(self, store: Store, settings: Settings):
-        self.store = store
+    def __init__(self, lease_store: ProviderAccountLeaseStore, settings: Settings):
+        self.lease_store = lease_store
         self.settings = settings
 
     def reserve_submission(self, job: dict, backend, *, attempt: int, now: int):
@@ -34,15 +35,14 @@ class RunPodAccountLeaseCoordinator:
                 not isinstance(request, ProviderAccountLeaseRequest) or
                 not isinstance(request.core_plan_fingerprint, str) or
                 re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, request.core_plan_fingerprint) is None or
-                not isinstance(request.authorization_id, str) or
-                re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", request.authorization_id) is None or
+                not is_authorization_id(request.authorization_id) or
                 not isinstance(request.request_challenge, dict)):
             return None
         try:
             scope = derive_provider_account_scope("runpod", account_scope_id, hmac_key)
         except (TypeError, ValueError):
             return None
-        return self.store.reserve_provider_account_lease_with_submission_intent(
+        return self.lease_store.reserve_provider_account_lease_with_submission_intent(
             provider="runpod", account_scope=scope, run_id=job["id"], owner=job["owner"],
             plan_fingerprint=job["fingerprint"],
             core_plan_fingerprint=request.core_plan_fingerprint,
@@ -57,7 +57,7 @@ class RunPodAccountLeaseCoordinator:
             return None
         if not callable(getattr(backend, "reconcile_candidate_bound_with_account_lease", None)):
             return None
-        return self.store.read_provider_account_lease_for_run(
+        return self.lease_store.read_provider_account_lease_for_run(
             run_id=job["id"], owner=job["owner"], plan_fingerprint=job["fingerprint"],
             run_lease_token=job["lease_token"], now=now, provider="runpod",
         )
@@ -65,7 +65,7 @@ class RunPodAccountLeaseCoordinator:
     def transition(self, job: dict, lease: ProviderAccountLease, *,
                    expected_state: str, new_state: str, now: int,
                    provider_job_id: str | None = None) -> bool:
-        return self.store.transition_provider_account_lease_for_run(
+        return self.lease_store.transition_provider_account_lease_for_run(
             account_scope=lease.account_scope, run_id=job["id"], owner=job["owner"],
             plan_fingerprint=job["fingerprint"], lease_token=lease.lease_token,
             run_lease_token=job["lease_token"],
@@ -73,6 +73,37 @@ class RunPodAccountLeaseCoordinator:
             authorization_id=lease.authorization_id, expected_state=expected_state,
             new_state=new_state, now=now, provider="runpod",
             provider_job_id=provider_job_id,
+        )
+
+    def finish_after_provider_cleanup(
+            self, job: dict, lease_context, *, state: str, result: dict,
+            error: str, record_version: int, now: int) -> bool:
+        """Atomically finalize a RunPod run and release its account lease."""
+        if lease_context is None:
+            return False
+        lease, resource_id = lease_context
+        return self.lease_store.finish_run_after_provider_cleanup(
+            account_scope=lease.account_scope, run_id=job["id"], owner=job["owner"],
+            plan_fingerprint=job["fingerprint"], lease_token=lease.lease_token,
+            run_lease_token=job["lease_token"],
+            core_plan_fingerprint=lease.core_plan_fingerprint,
+            authorization_id=lease.authorization_id, provider_job_id=resource_id,
+            cleanup_confirmed=True, state=state, result=result, error=error,
+            record_version=record_version, now=now, provider="runpod",
+        )
+
+    def finish_pre_submission_abort(
+            self, job: dict, lease: ProviderAccountLease, *, state: str,
+            result: dict, error: str, record_version: int, now: int) -> bool:
+        """Close a reserved lease only after proving provider create never began."""
+        return self.lease_store.finish_run_after_pre_submission_abort(
+            account_scope=lease.account_scope, run_id=job["id"], owner=job["owner"],
+            plan_fingerprint=job["fingerprint"], lease_token=lease.lease_token,
+            run_lease_token=job["lease_token"],
+            core_plan_fingerprint=lease.core_plan_fingerprint,
+            authorization_id=lease.authorization_id,
+            state=state, result=result, error=error,
+            record_version=record_version, now=now, provider="runpod",
         )
 
     def activate_for_handle(self, job: dict, backend, handle: dict, *, now: int) -> bool:
@@ -109,7 +140,7 @@ class RunPodAccountLeaseCoordinator:
         resource_id = provider_job_id(handle)
         if not isinstance(resource_id, str) or not resource_id or len(resource_id) > 512:
             raise RuntimeError("provider adapter returned an invalid resource identity")
-        lease = self.store.read_provider_account_lease_for_run(
+        lease = self.lease_store.read_provider_account_lease_for_run(
             run_id=job["id"], owner=job["owner"], plan_fingerprint=job["fingerprint"],
             run_lease_token=job["lease_token"], now=now, provider="runpod",
         )

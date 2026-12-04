@@ -6,6 +6,7 @@ import { secureRandomHex } from "./secure_random.js";
 import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
 import { isLowercaseHex } from "./hex.js";
 import { providerArtifactPath } from "./provider_artifact_contract.js";
+import { isNamespaceName } from "./namespace_name.js";
 
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
@@ -60,7 +61,7 @@ export async function resolveZeroGpuPrepare(env, owner, input) {
         item?.repo_type === "model" && item?.run_id === source.source_run_id &&
         item?.source_sha === source.source_sha &&
         item?.path_in_repo === providerArtifactPath(source.source_run_id) &&
-        typeof item?.repo_id === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(item.repo_id) &&
+        isNamespaceName(item?.repo_id) &&
         typeof item?.revision === "string" && isLowercaseHex(item.revision, 20) &&
         typeof item?.sha256 === "string" && isLowercaseHex(item.sha256, 32));
     if (reference) { selected = { source_run_id: source.source_run_id, reference }; break; }

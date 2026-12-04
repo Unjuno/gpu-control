@@ -10,6 +10,7 @@ Group=gpu-control-migrate
 SupplementaryGroups=gpu-control-config
 WorkingDirectory=/opt/gpu-control/gateway
 EnvironmentFile=/etc/gpu-control/gateway.env
+EnvironmentFile=/etc/gpu-control/capacity.env
 EnvironmentFile=/etc/gpu-control/migrate-db.env
 ExecStart=/opt/gpu-control/venv/bin/python -m gpu_gateway.worker --check-db
 UMask=0077

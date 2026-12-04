@@ -1,6 +1,8 @@
 # ADR 0006: Conversation-first experiments on external compute
 
 - **Status:** accepted product direction; provider rollout is incomplete.
+  Colab-specific provider claims are superseded by
+  [ADR 0142](0142-authoritative-colab-retirement.md).
 - **Date:** 2026-11-28
 - **Scope:** experiments initiated in ordinary ChatGPT/Work or another
   authenticated compatible MCP client.
@@ -38,13 +40,13 @@ itself.
    remain behind the common Sites contract. Provider differences belong in
    adapters and capability data, not in agent instructions or separate user
    workflows.
-5. **Provider rollout is evidence-based and staged.** Modal was the first
-   owner-selected GPU implementation; Colab has a source-level adapter using
-   the same owner-scoped MCP lifecycle. Live acceptance and release gates
-   remain open. RunPod owner-selected source execution is the
-   next required route. Kaggle and Hugging Face can be selected only for
-   workload types their adapters actually support. Each route is advertised
-   only after live acceptance for its claimed capability.
+5. **Provider rollout is evidence-based and staged.** Modal is the only
+   owner-selected source implementation in the current candidate; its admission
+   and release gates remain closed. Colab was previously integrated at source
+   level and has been retired by ADR 0142. RunPod, Kaggle and Hugging Face are
+   available only for workload types their adapters actually support; fixed
+   workloads do not imply owner-selected repository execution. Each route is
+   advertised only after live acceptance for its claimed capability.
 6. **Authorization is durable but bounded.** Repository selection grants
    source-read scope; separate owner/provider authorization and budget bound
    compute. Internal prepare/submit protocol steps must not make the agent ask
@@ -57,10 +59,9 @@ itself.
   capability statements.
 - A single conversational journey can choose among providers without exposing
   provider payloads or requiring provider-specific plans from the user.
-- Owner-selected source lanes exist for Modal and hosted Colab, but neither is
-  a released capability. RunPod, Kaggle and Hugging Face still
-  support only their current fixed workloads; that does not imply arbitrary-
-  source execution.
+- The Modal owner-selected source lane is not a released capability. Colab is
+  retired. RunPod, Kaggle and Hugging Face still support only their current
+  fixed workloads; that does not imply arbitrary-source execution.
 - Acceptance evidence must identify the exact source commit, selected provider,
   observed GPU, result provenance and cleanup. Unit tests, preview, CPU runs and
   old provider canaries do not prove this outcome.

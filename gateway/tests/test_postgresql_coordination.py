@@ -11,7 +11,8 @@ import pytest
 from sqlalchemy import insert, select, text, update
 
 from gpu_gateway.backends import DemoBackend
-from gpu_gateway.config import Settings, Workload
+from gpu_gateway.config import Settings
+from gpu_gateway.workload_config import Workload
 from gpu_gateway.paid_authorization_bridge import VerifiedPaidAuthorization
 from gpu_gateway.service import ExperimentService, Prepare, Principal
 from gpu_gateway.store import Store, control, runs
@@ -47,7 +48,7 @@ def test_postgres_paid_authorization_rechecks_approval_clock_after_lock_wait():
             handle=None, result=None, error='', lease_until=0, lease_token='',
             cancel_requested=False, slot_reserved=False,
         ))
-    assert store.persist_verified_paid_authorization(
+    assert store.paid_authorization_store.persist_verified(
         run_id=run_id, owner=owner, plan_fingerprint=plan, approval_id=approval,
         envelope=envelope, verified=verified, now=170,
     ) is True
@@ -59,7 +60,7 @@ def test_postgres_paid_authorization_rechecks_approval_clock_after_lock_wait():
 
     def read_authorization():
         started.set()
-        result.append(reader.read_paid_authorization(
+        result.append(reader.paid_authorization_store.read_current(
             run_id=run_id, owner=owner, plan_fingerprint=plan,
             approval_id=approval, now=lambda: clock['now'],
         ))
@@ -99,7 +100,7 @@ def _reserve_provider_account_intent_process(url, barrier, result_queue, *, inde
     store = Store(url)
     try:
         barrier.wait(timeout=20)
-        lease = store.reserve_provider_account_lease_with_submission_intent(
+        lease = store.provider_account_leases.reserve_provider_account_lease_with_submission_intent(
             provider="runpod", account_scope=account_scope, run_id=run_id,
             owner=owner, plan_fingerprint=plan_fingerprint,
             core_plan_fingerprint=core_plan_fingerprint,
@@ -109,7 +110,7 @@ def _reserve_provider_account_intent_process(url, barrier, result_queue, *, inde
                                "template_id": "template-test"},
             now=2_000_000_000 + index,
         )
-        reloaded = store.read_provider_account_lease_for_run(
+        reloaded = store.provider_account_leases.read_provider_account_lease_for_run(
             run_id=run_id, owner=owner, plan_fingerprint=plan_fingerprint,
             run_lease_token=run_lease_token, now=2_000_000_000 + index,
         )

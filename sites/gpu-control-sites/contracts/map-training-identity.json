@@ -1,0 +1,7 @@
+{
+  "app_name": "gpu-control-map-training",
+  "training_function_name": "train_map",
+  "checkpoint_reader_function_name": "read_map_checkpoint",
+  "corpus_volume_name": "gpu-control-map-corpus",
+  "checkpoint_volume_name": "gpu-control-map-checkpoints"
+}

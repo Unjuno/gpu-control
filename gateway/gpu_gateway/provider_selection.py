@@ -8,7 +8,8 @@ import json
 import re
 from typing import TYPE_CHECKING
 
-from .config import Settings, Workload
+from .config import Settings
+from .workload_config import Workload
 from .contracts import CandidateBinding, CostEvidence, PlanV2
 from .provider_evidence import ProviderEvidenceError
 if TYPE_CHECKING:
@@ -80,7 +81,7 @@ def verified_provider_candidates(store: Store, settings: Settings, provider: str
         keys = settings.provider_evidence_trusted_keys
         if not keys:
             return [], False, "NOT_CONFIGURED"
-        envelope = store.read_verified_provider_observation(provider, keys, now=now)
+        envelope = store.provider_observations.read_verified(provider, keys, now=now)
     except (ProviderEvidenceError, ValueError, TypeError, KeyError, OverflowError):
         return [], False, "INVALID_OR_STALE"
     if envelope is None:
@@ -195,7 +196,7 @@ def current_bound_candidate(store: Store, settings: Settings, workloads: dict[st
         keys = settings.provider_evidence_trusted_keys
         if not keys:
             raise ProviderEvidenceError("no trusted provider keys")
-        envelope = store.read_verified_provider_observation(
+        envelope = store.provider_observations.read_verified(
             binding.provider, keys, now=now, connection=connection,
             lock=lock_observation,
         )

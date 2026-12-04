@@ -13,7 +13,8 @@ from sqlalchemy import or_, select, update
 
 from .backend_contracts import Backend
 from .backend_factory import build_backends
-from .config import Settings, load_workloads, workload_registry_source
+from .config import Settings
+from .workload_config import load_workloads, workload_registry_source
 from .registry import default_registry
 from .service import TERMINAL
 from .store import Store, control, runs
@@ -25,6 +26,7 @@ from .worker_submission import submit_queued_job
 from .worker_provider_evidence import ProviderEvidenceCollector
 from .runpod_account_lease_coordinator import RunPodAccountLeaseCoordinator
 from .worker_artifact_lifecycle import WorkerArtifactLifecycle
+from .run_state import PROVIDER_ACTIVE_RUN_STATES
 from . import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
 
 
@@ -49,7 +51,7 @@ class Worker:
         self.provider_evidence = ProviderEvidenceCollector(
             store, settings, clock, role=role,
         )
-        self.runpod_account_leases = RunPodAccountLeaseCoordinator(store, settings)
+        self.runpod_account_leases = RunPodAccountLeaseCoordinator(store.provider_account_leases, settings)
 
     @staticmethod
     def _current_local_registry_status(plan: PlanV2) -> tuple[bool, str | None]:
@@ -102,7 +104,7 @@ class Worker:
             control_row = self.store.lock_control(c)
             heartbeat_column = control.c.supervisor_seen_at if self.role == "supervisor" else control.c.worker_seen_at
             c.execute(update(control).where(control.c.id == 1).values({heartbeat_column.key: now}))
-            states = ["submitting", "submit_unknown", "running"]
+            states = list(PROVIDER_ACTIVE_RUN_STATES)
             if self.role == "worker":
                 states.insert(0, "queued")
             eligible = runs.c.lease_until <= now
@@ -199,17 +201,11 @@ class Worker:
         if lease_context is None:
             self.finish(job, state, result, error)
             return True
-        lease, resource_id = lease_context
         state, result, error, record_version = self._terminal_record(
             job, state, result, error)
-        return self.store.finish_run_after_provider_cleanup(
-            account_scope=lease.account_scope, run_id=job["id"], owner=job["owner"],
-            plan_fingerprint=job["fingerprint"], lease_token=lease.lease_token,
-            run_lease_token=job["lease_token"],
-            core_plan_fingerprint=lease.core_plan_fingerprint,
-            authorization_id=lease.authorization_id, provider_job_id=resource_id,
-            cleanup_confirmed=True, state=state, result=result, error=error,
-            record_version=record_version, now=int(self.clock()), provider="runpod",
+        return self.runpod_account_leases.finish_after_provider_cleanup(
+            job, lease_context, state=state, result=result, error=error,
+            record_version=record_version, now=int(self.clock()),
         )
 
     def tick(self) -> bool:
@@ -266,12 +262,12 @@ def main():
         if not 60 <= args.bootstrap_auth_ttl <= 86400:
             parser.error("bootstrap-auth-ttl must be between 60 and 86400 seconds")
         store.initialize()
-        from .local_oauth import LocalOAuth
-        oauth = LocalOAuth(settings, store)
-        if oauth.configured():
+        from .local_owner_auth import LocalOwnerAuth
+        owner_auth = LocalOwnerAuth(store)
+        if owner_auth.configured():
             parser.error("owner authentication is already configured")
         token = secrets.token_urlsafe(32)
-        oauth.seed_bootstrap(token, ttl_seconds=args.bootstrap_auth_ttl)
+        owner_auth.seed_bootstrap(token, ttl_seconds=args.bootstrap_auth_ttl)
         print(settings.public_url.rstrip("/") + "/auth/setup?token=" + quote(token, safe=""))
         return
     if args.poll_seconds < 0.5:

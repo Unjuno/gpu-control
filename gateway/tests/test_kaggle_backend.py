@@ -8,11 +8,12 @@ import sys
 import pytest
 
 from gpu_gateway.config import Settings
-from gpu_gateway import kaggle_backend
-from gpu_gateway.kaggle_backend import (
+from gpu_gateway import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
+from gpu_gateway._provider_runtime import kaggle_backend, orbitune_workload
+from gpu_gateway._provider_runtime.kaggle_backend import (
     KaggleBackend, KaggleCommandResult, KaggleQuotaError, _remaining_gpu_seconds,
 )
-from gpu_gateway.orbitune_workload import staged_bundle_digest
+from gpu_gateway._provider_runtime.orbitune_workload import staged_bundle_digest
 
 
 SOURCE_SHA = "a" * 40

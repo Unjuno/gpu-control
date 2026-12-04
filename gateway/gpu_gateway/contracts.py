@@ -14,6 +14,10 @@ from gpu_control.hex import (
     LOWERCASE_HEX_64_PATTERN,
     LOWERCASE_SHA256_PATTERN,
 )
+from gpu_control.namespace_name import NAMESPACE_NAME_FIELD_PATTERN
+from .provider_identity import GATEWAY_PROVIDER_ID_FIELD_PATTERN
+from .artifact_identity import ARTIFACT_ID_FIELD_PATTERN
+from .experiment_input_fields import WORKLOAD_ID_MAX_LENGTH, WORKLOAD_ID_MIN_LENGTH
 
 
 SHA40 = re.compile(LOWERCASE_HEX_40_PATTERN)
@@ -47,7 +51,7 @@ class CandidateBinding(StrictContract):
     """Exact read-only capability selection approved as part of a plan."""
 
     workload_fingerprint: str = Field(pattern=LOWERCASE_SHA256_PATTERN)
-    provider: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+    provider: str = Field(pattern=GATEWAY_PROVIDER_ID_FIELD_PATTERN)
     resource_id: str = Field(min_length=1, max_length=256)
     evidence_fingerprint: str = Field(pattern=LOWERCASE_SHA256_PATTERN)
 
@@ -62,13 +66,14 @@ class CandidateBinding(StrictContract):
 
 class PlanV2(StrictContract):
     schema_version: Literal[2]
-    repository: str = Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+    repository: str = Field(pattern=NAMESPACE_NAME_FIELD_PATTERN)
     source_sha: str = Field(pattern=LOWERCASE_HEX_40_PATTERN)
-    workload: str = Field(min_length=1, max_length=100)
+    workload: str = Field(min_length=WORKLOAD_ID_MIN_LENGTH,
+                          max_length=WORKLOAD_ID_MAX_LENGTH)
     workload_manifest_digest: str = Field(pattern=LOWERCASE_HEX_64_PATTERN)
     image_digest: str = Field(pattern=LOWERCASE_SHA256_PATTERN)
     parameters: dict
-    provider: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+    provider: str = Field(pattern=GATEWAY_PROVIDER_ID_FIELD_PATTERN)
     device_requirement: dict
     runtime_seconds: int = Field(ge=1, le=86400)
     max_cost_usd: Decimal = Field(ge=0, le=Decimal("100000"))
@@ -106,7 +111,7 @@ class PlanV2(StrictContract):
 
 class ArtifactMetadata(StrictContract):
     artifact_id: str = Field(min_length=1, max_length=128,
-                             pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+                             pattern=ARTIFACT_ID_FIELD_PATTERN)
     sha256: str = Field(pattern=LOWERCASE_HEX_64_PATTERN)
     size_bytes: int = Field(ge=0, le=1048576)
     media_type: str = Field(min_length=1, max_length=128,
@@ -116,7 +121,7 @@ class ArtifactMetadata(StrictContract):
 
 class ExternalArtifactReference(StrictContract):
     service: Literal["huggingface_hub"]
-    repo_id: str = Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+    repo_id: str = Field(pattern=NAMESPACE_NAME_FIELD_PATTERN)
     repo_type: Literal["model"]
     path_in_repo: str = Field(min_length=1, max_length=512)
     revision: str = Field(pattern=LOWERCASE_HEX_40_PATTERN)
@@ -132,7 +137,7 @@ class ResultV2(StrictContract):
     run_id: str = Field(pattern=LOWERCASE_HEX_32_PATTERN)
     source_sha: str = Field(pattern=LOWERCASE_HEX_40_PATTERN)
     plan_fingerprint: str = Field(pattern=LOWERCASE_HEX_64_PATTERN)
-    provider: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+    provider: str = Field(pattern=GATEWAY_PROVIDER_ID_FIELD_PATTERN)
     # Optional for already-persisted schema-v2 records; new local CPU results
     # must bind this value to the immutable image in the plan.
     image_digest: str | None = Field(default=None, pattern=LOWERCASE_SHA256_PATTERN)

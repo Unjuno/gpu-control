@@ -3,10 +3,11 @@
 Live state in the table below was last refreshed 2026-11-23. It is historical
 and does not describe current deployment state. The current source candidate
 and its release boundary are recorded separately in
-[Project status](STATUS.md). The last verified production source had four
-compute providers: Modal, RunPod, Kaggle and Hugging
-Face. PR #70 source adds Google Colab as a fifth candidate compute provider;
-it is not yet a production route. Railway, Vercel, Neon, an
+[Project status](STATUS.md). The intended product has four compute services:
+Modal, Kaggle, Hugging Face (Hub storage and ZeroGPU evaluation), and RunPod.
+Google Colab is retired from the GPU Control execution path in the current
+local candidate; historical records and already-applied D1 migrations remain
+preserved. The candidate is not deployed. Railway, Vercel, Neon, an
 external PostgreSQL database and a separately hosted Gateway are not runtime
 dependencies.
 

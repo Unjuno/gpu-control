@@ -1,32 +1,100 @@
 # Repository architecture map
 
-**Snapshot:** 2026-12-01 (Asia/Tokyo)
+**Snapshot:** 2026-12-04 (Asia/Tokyo)
 **Source and release checkpoint:** changing head, CI, review, deployment, and
 provider acceptance are maintained in [Project status](../STATUS.md), which
 is authoritative for release state. This map describes module ownership and
 architecture, not release readiness.
 
+**Colab retirement candidate:** the active product route set is Modal, Kaggle,
+Hugging Face Hub/ZeroGPU, and RunPod. The Colab implementation notes and ADRs
+below are historical design records; the current candidate removes Colab from
+provider selection and keeps only retired-call/history compatibility. Its D1
+migrations and stored records are preserved. See [the current status](../STATUS.md).
+
 The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-**Runtime graph snapshot (2026-12-01):** at PR #72 A225 source
-`3090049db12572c325472b78889b324a962a42ae`, the reusable Python core graph
-contains 53 implementation modules and 203 explicit runtime import edges; the
-Gateway graph contains 46 modules and 128 edges; and the Sites Worker graph
-contains 109 modules and 406 edges. All three graphs are acyclic under their
-respective static guards, and all 109 Worker modules are reachable from
-`worker/index.js`. The Gateway graph separates `Worker.tick()` lifecycle stages,
-provider-evidence collection, RunPod account lease orchestration, and artifact
-lifecycle; see [ADR 0102](decisions/0102-gateway-worker-lifecycle-stages.md),
-[ADR 0103](decisions/0103-gateway-provider-evidence-collector.md), [ADR 0104](decisions/0104-gateway-runpod-account-lease-coordinator.md),
-and [ADR 0105](decisions/0105-gateway-worker-artifact-lifecycle.md). The Sites
-Worker separates experiment tool dispatch from transport composition and
-delegated prepare/submit from status/cancel/artifact routing, and owns Modal GPU
+The stable product-code source `888c1ab4` is identified in project status; the
+graph snapshot below measures the separate PR #84 candidate.
+**Runtime graph snapshot:** measured on PR #84 product source
+`fb3e62f3ee9416c41c7f0675f88014bd43e2b89b` (2026-12-04). The reusable Python
+core has 55 modules/216 explicit import edges; Gateway has 77/229; and the
+Sites Worker has 109 reachable runtime modules/415 static import edges. All
+three graphs are acyclic under their repository-owned guards. A429 removes one
+unnecessary Worker dependency edge by having training capability import shared
+GitHub configuration directly instead of depending on connection lifecycle.
+A444 adds two imports to the shared GitHub App permission owner; A447/A448/A450
+add one import from local cancellation to its budget-release policy, so the
+no-allocation cancellation and reservation release share one owner. A440
+state-contract and A441 status-document changes do not alter graph size or
+dependency direction. A458's setup `update` callback fix adds no Worker module
+or dependency edge; the current Worker graph guard passes with 109 runtime
+modules.
+Historical graph deltas belong in
+[`refactoring-progress.md`](refactoring-progress.md); this map records only
+the current measured snapshot.
+
+The Gateway separates strict experiment input contracts and response
+construction from its owner-scoped experiment API read model (ADR 0110),
+dedicated MCP HTTP transport (ADR 0118), readiness policy (ADR 0117),
+provider-observation persistence (ADR 0111), paid-authorization envelope
+persistence (ADR 0114), provider-account lease persistence (ADR 0115), whose
+worker-facing lifecycle is composed only through
+`RunPodAccountLeaseCoordinator` (ADR 0215), and workload manifest/registry
+loading in `workload_config.py` (ADR 0116). Current named hotspot counts are
+below.
+Request-body parsing has one
+`RequestBodyReader` owner (ADR 0119), and browser authentication and local
+OAuth HTTP routing have one owner (ADR 0120). Local owner login/session, local
+OAuth grants, and external OIDC/JWKS/browser PKCE trust are separate service
+owners, sharing one opaque-token digest contract; browser cookie names have
+one authority (ADR 0130, ADR 0132). Provider behavior suites exercise the
+canonical Sites runtime, with legacy module paths isolated to compatibility
+coverage (ADR 0133). `key_config.py` owns bounded Ed25519 public-key map
+parsing for the provider-evidence and candidate-receipt runtime trust maps
+(ADR 0134), purpose-labelled private-key parsing (ADR 0135), and bounded
+Base64 decoding for Gateway HMAC settings (ADR 0136). PAID/CREDIT verifier
+utilities now receive trust maps through injection; their dormant runtime
+environment settings fail startup (ADR 0140). Worker cryptographic settings
+are isolated to the normal Worker service (ADR 0137, ADR 0139), and process
+environment reads are restricted to four explicit Gateway owners (ADR 0138).
+The Gateway also contains
+`Worker.tick()` lifecycle stages, provider-evidence collection, RunPod account
+lease orchestration, and artifact lifecycle. The signed Sites HTTP adapter has
+its own router (ADR 0121), separate from delegation signature and authorization
+policy. The local browser tool and approval endpoints have one HTTP adapter
+(ADR 0122), while the protocol registry and MCP transport remain separate. See
+[ADR 0102](decisions/0102-gateway-worker-lifecycle-stages.md),
+[ADR 0103](decisions/0103-gateway-provider-evidence-collector.md),
+[ADR 0104](decisions/0104-gateway-runpod-account-lease-coordinator.md),
+[ADR 0105](decisions/0105-gateway-worker-artifact-lifecycle.md),
+[ADR 0114](decisions/0114-gateway-paid-authorization-storage-owner.md),
+[ADR 0115](decisions/0115-gateway-provider-account-lease-storage-owner.md),
+[ADR 0116](decisions/0116-gateway-workload-configuration-owner.md),
+[ADR 0117](decisions/0117-gateway-readiness-policy-owner.md),
+[ADR 0118](decisions/0118-gateway-mcp-http-transport-owner.md),
+[ADR 0119](decisions/0119-gateway-request-body-reader.md),
+[ADR 0120](decisions/0120-gateway-auth-http-router.md), and
+[ADR 0121](decisions/0121-gateway-sites-delegation-http-route.md),
+[ADR 0122](decisions/0122-gateway-browser-tool-http-router.md),
+[ADR 0123](decisions/0123-gateway-http-policy-owner.md),
+[ADR 0124](decisions/0124-structured-gateway-required-scope.md), and
+[ADR 0125](decisions/0125-gateway-scope-catalog.md), and
+[ADR 0130](../decisions/0130-separate-gateway-owner-auth-from-oauth.md), and
+[ADR 0132](../decisions/0132-gateway-external-oidc-owner.md), and
+[ADR 0133](../decisions/0133-gateway-provider-runtime-test-imports.md), and
+[ADR 0134](../decisions/0134-gateway-public-key-config-owner.md).
+The Sites Worker
+separates experiment tool dispatch from transport composition and delegated
+prepare/submit from status/cancel/artifact routing, and owns Modal GPU
 active-lease transitions in one module; and separates public OAuth client
 registration from authorization and token operations. See [ADR 0106](decisions/0106-sites-delegated-operation-routing.md),
-[ADR 0107](decisions/0107-sites-experiment-tool-dispatch.md), and [ADR 0108](decisions/0108-sites-mcp-oauth-client-registry.md). The
-preceding A218 graph snapshot at source
+[ADR 0107](decisions/0107-sites-experiment-tool-dispatch.md), [ADR 0108](decisions/0108-sites-mcp-oauth-client-registry.md),
+and [ADR 0109](decisions/0109-github-user-installation-access.md). The prior
+A226 graph snapshot is recorded in A226 progress. A218's historical graph
+snapshot at source
 `134150b4ed2a5e7c69a13dfad183ea07e2c6430b` had the same core and Worker counts,
 while Gateway contained 41 modules and 103 edges. The Python measurements use
 `tests/test_package_boundaries.py`'s AST graph builder; the Worker measurement
@@ -38,7 +106,7 @@ and the A147 measurement in [`refactoring-progress.md`](refactoring-progress.md)
 The A44 architecture guard and package builder share one check requiring every
 runtime module to be reachable from `worker/index.js`; the current inventory
 contains no orphaned modules. A synthetic graph fixture protects this
-packaging contract. The guard also owns all 57 statically named Sites Worker
+packaging contract. The guard also owns all statically named Sites Worker
 settings and rejects unowned or duplicate reads across dot, optional-chain,
 bracket and direct-destructuring syntax. The two computed account-evidence
 bindings have one allowlisted reader; D1/R2 resource bindings are classified
@@ -70,10 +138,6 @@ flowchart LR
   M --> P[Preview and exact persisted plan]
   P --> G[Owner identity, policy, provider budget, admission]
   G --> D[(Sites D1 lifecycle and budget records)]
-  M --> C[Google hosted Colab API MCP]
-  C --> CR[Run-owned Colab runtime]
-  CR --> D
-  CR --> O[Owner-scoped R2 artifacts]
   G -->|fixed RunPod lane| R[RunPod REST]
   G -->|fixed Modal or owner-selected source| MA[Modal adapter]
   MA --> K[Kaggle]
@@ -88,18 +152,15 @@ flowchart LR
   O --> A
 ```
 
-This diagram combines the previously accepted fixed-workload routes and the
-owner-selected Modal and Colab source implementations merged via PR #70. Do
-not infer these source paths are deployed. The intended agent workflow
-discovers authorized sources and compatible external routes from current
-capabilities, keeps
-provider IDs internal, and returns verified results and cleanup. Colab now
-uses the shared MCP dispatcher and D1/R2 lifecycle in source. Direct external
-Colab MCP or CLI calls still bypass the Sites owner, run-history and cleanup
-ledger, and are outside GPU Control acceptance.
+This diagram combines the fixed-workload routes and the owner-selected Modal
+source implementation. Do not infer these source paths are deployed. The
+intended agent workflow discovers authorized sources and compatible external
+routes from current capabilities, keeps provider IDs internal, and returns
+verified results and cleanup. Historical Colab OAuth and execution design is
+not an active provider path. Direct external Colab MCP or CLI calls remain
+outside GPU Control acceptance.
 
-The Colab owner-connection setup/callback handlers are composed through
-`worker/google_colab_oauth_routes.js`. The independent OAuth surface for other
+The independent OAuth surface for other
 MCP clients—discovery, dynamic client registration, consent, token exchange,
 and revocation—is composed through `worker/mcp_oauth_routes.js`. GitHub setup
 and the shared callback that proves GitHub identity for both GitHub App and
@@ -139,15 +200,18 @@ unresolved imports, and cycles. Both the architecture check and build use this
 discovery; each also enforces that every production module is reachable from
 `worker/index.js`, rejecting orphan runtime modules. The architecture check
 reports the current module count. `experiment_input_contract.js` owns exact
-MCP argument validation and environment-bound plan normalization separately
-from public schemas in `mcp_tool_contract.js`; `provider_capabilities.js`
+fixed-experiment MCP argument validation; `training_input_contract.js` owns
+training argument validation and normalization. Public schemas remain in
+`mcp_tool_contract.js`. `provider_capabilities.js`
 owns the read-only provider/workload capability projection and derives common
 workload metadata from the generated workload registry and provider route
-catalog; `provider_budget_policy.js` owns the D1-backed budget projection and atomic provider reservation checks;
-and `github_tools.js` owns owner-scoped GitHub MCP operations.
-The GitHub App, external MCP OAuth and Google Colab connection share
-`worker/base64url.js` for byte encoding and decoding; protocol modules retain
-their own input bounds and domain error mapping.
+catalog; `provider_budget_policy.js` owns monetary budget projection and
+reservation checks, while `modal_gpu_policy.js` owns the environment and
+workspace GPU workload-admission gates; and `github_tools.js` owns owner-scoped
+GitHub MCP operations.
+The GitHub App and external MCP OAuth share `worker/base64url.js` for byte
+encoding and decoding; protocol modules retain their own input bounds and
+domain error mapping. Retired Google Colab OAuth is not an active consumer.
 Worker cryptographic random bytes and their hex/base64url encodings have one
 implementation in `worker/secure_random.js`. OAuth state, authorization
 challenges, provider nonces, idempotency keys, and AES-GCM IV generation use
@@ -168,6 +232,12 @@ wrapper translates its provider contract. Gateway timestamp producers use this
 formatter, and Docker epoch conversion uses its generic ISO parser. An AST
 guard makes this the only Python core/Gateway owner of direct ISO parsing, UTC
 offset validation, and UTC `Z` serialization.
+
+`src/gpu_control/validation.py` owns the canonical provider identifier grammar
+used by execution plans, human authorization, adapters, and result capture.
+`src/gpu_control/providers/base.py` binds adapter identity to a plan/receipt
+and validates provider job IDs; submit, status, cleanup, result collection,
+and pre-cleanup capture use the shared contracts (ADRs 0189 and 0190).
 
 Python core plan, workload, capability, lifecycle, and result fingerprints use
 `src/gpu_control/canonical_json.py` as their single serialization/digest
@@ -201,29 +271,33 @@ Sites Worker.
 
 | Area | Canonical responsibility | Main source | Boundary / status |
 | --- | --- | --- | --- |
-| Chat product surface | MCP tool names, schemas, user-facing descriptions, owner identity | `worker/mcp_tool_contract.js`, `worker/experiment_input_contract.js`, `worker/provider_capabilities.js`, `worker/owner_training_capabilities.js`, `worker/github_tools.js`, `worker/mcp_request_auth.js`, `worker/index.js`, `docs/CHATGPT_SETUP.md` | `mcp_tool_contract.js` owns public schemas, descriptions, output schema and annotations; `experiment_input_contract.js` owns exact runtime input validation; `provider_capabilities.js` projects fixed-route/workload readiness; `owner_training_capabilities.js` combines owner GitHub connection, Modal profile/budget and delegated-adapter readiness for custom repositories; `github_tools.js` owns owner-scoped GitHub connection tools; `mcp_request_auth.js` resolves ChatGPT identity and OAuth principals and fails closed unless exactly one distinct deployment owner is configured. Per-owner D1 records do not isolate shared provider credentials. See [ADR 0015](decisions/0015-single-owner-provider-boundary.md). Sites is the intended ChatGPT surface; `index.js` owns transport composition and tool dispatch. |
+| Chat product surface | MCP tool names, schemas, user-facing descriptions, owner identity | `worker/mcp_tool_contract.js`, `worker/experiment_input_contract.js`, `worker/provider_capabilities.js`, `worker/owner_training_capabilities.js`, `worker/modal_gpu_policy.js`, `worker/github_tools.js`, `worker/mcp_request_auth.js`, `worker/index.js`, `docs/CHATGPT_SETUP.md` | `mcp_tool_contract.js` owns public schemas, descriptions, output schema and annotations; `experiment_input_contract.js` owns exact runtime input validation; `provider_capabilities.js` projects fixed-route/workload readiness and separates route readiness from individual gates; `owner_training_capabilities.js` combines owner GitHub connection, Modal profile/budget, the separate GPU workload-admission projection, and delegated-adapter readiness for custom repositories; `modal_gpu_policy.js` owns the environment and D1 workspace GPU workload-admission gates; `github_tools.js` owns owner-scoped GitHub connection tools; `mcp_request_auth.js` resolves ChatGPT identity and OAuth principals and fails closed unless exactly one distinct deployment owner is configured. Per-owner D1 records do not isolate shared provider credentials. `index.js` owns transport composition and binds `readModalGpuProviderEvidence` directly from `modal_gpu_policy.js`; experiment and MCP dispatchers only forward that injected service. See [ADR 0015](decisions/0015-single-owner-provider-boundary.md), [ADR 0225](decisions/0225-bind-modal-gpu-evidence-at-composition-root.md), and ADR 0229. Sites is the intended ChatGPT surface. |
 | Fixed workload definitions | IDs, provider route, declared fixed resource/workload metadata, and immutable source identity | `sites/gpu-control-sites/workloads/registry.json` | `sources` owns shared repository/commit identities; workloads reference them by ID. The generator validates references and expands them into the established Worker JS and Modal Python shapes. `provider_runtime.git_commit.py` owns generic Modal commit-SHA syntax; `provider_runtime/orbitune_workload.py` owns registered-source equality and staging integrity. Generated artifact schemas and standalone provider payloads retain their distinct generated/self-contained validators. Runtime and persisted interfaces remain unchanged. See [ADR 0089](decisions/0089-normalize-shared-workload-source-identity.md), [ADR 0090](decisions/0090-registered-source-sha-validation-owner.md), and [ADR 0091](decisions/0091-modal-git-commit-sha-owner.md). |
-| Provider and route identity | Provider billing class, credit eligibility, canonical route IDs, GPU/adapter-host flags and fixed route metadata | `sites/gpu-control-sites/workloads/provider-catalog.json` | Generated into `worker/provider_catalog.js`; MCP filters, capability projection, budget route mapping and adapter-route selection consume this copy. D1/provider evidence still owns current readiness, limits and execution state. |
+| Provider and route identity | Provider billing class, credit eligibility, canonical route IDs, GPU/adapter-host flags, fixed route metadata, and Sites monetary ceilings for paid and included-quota providers | `sites/gpu-control-sites/workloads/provider-catalog.json` | Generated into `worker/provider_catalog.js`; MCP filters, capability projection, budget route mapping, paid budget-ceiling and included-quota zero-cost validation, and adapter-route selection consume this copy. D1 owns current configured policy, reservations and execution state; migration values are guarded against the catalog. Provider/account evidence owns live readiness and compute quota. See ADRs 0171–0172. |
 | Private ZeroGPU artifact reference | Parameter names, private repository ID, immutable Hub revision, run-scoped ZIP path, and digest shapes | `sites/gpu-control-sites/contracts/provider-artifact-reference.json`, `scripts/generate_provider_artifact_contract.mjs` | Generates Worker and Modal Python bindings plus the legacy Gateway workload schemas. Modal tests bind the separately pinned Space source to the same patterns; that self-contained remote boundary is verified, not silently rewritten. Generic Hugging Face `publish()` keeps its safe arbitrary-path contract. |
-| Sites owner identity syntax | Accepted syntax for the authenticated MCP subject used as the durable Sites owner key | `worker/owner_identity.js` | GitHub, Colab, RunPod adapter and training authorization flows consume `isValidOwnerId`; the architecture guard prevents local copies of the rule. This validates syntax only and does not authenticate the caller. |
-| Google Colab connection configuration | OAuth client/callback validity and 256-bit token-encryption readiness | `worker/google_colab_connection.js` | This module owns the raw OAuth and encryption bindings and exports `googleColabConnectionConfigured`; setup and callback routes consume that checked predicate. The architecture guard forbids direct key reads elsewhere. See [ADR 0022](decisions/0022-colab-token-encryption-configuration-owner.md). |
-| Google Colab provider resource contract | Accepted provider call shapes and deterministic run-owned runtime/session identities | `worker/google_colab_mcp_contract.js` | Owns validation and construction of runtime/session IDs and complete resource names. `google_colab_lifecycle.js` uses these builders for creation, recovery, persisted-identity checks, and cleanup; tests retain literal expected identities. See [ADR 0092](decisions/0092-colab-run-owned-resource-identities.md). |
-| Owner-selected source identity | GitHub App installation proof, immutable GitHub user subject linked to one Sites owner, selected-repository-scoped installation tokens | `worker/github_app_connection.js`, `worker/github_app_installation_api.js`, `worker/github_user_oauth.js`, `worker/github_user_token_vault.js`, `worker/github_app_jwt.js`, `worker/github_tools.js`, `worker/training_source.js`, `drizzle/0035_github_owner_identity.sql` | `github_app_connection.js` owns installation/owner lifecycle orchestration; `github_app_installation_api.js` owns GitHub App installation verification, scoped token minting and bounded repository pagination; `github_user_oauth.js` owns user OAuth client settings, authorization-code/refresh exchanges and authenticated identity reads; `github_user_token_vault.js` owns encryption-key access and owner/subject-bound ciphertext; `github_app_jwt.js` owns App identity settings, PEM parsing and RS256 signing. The connection module exposes only checked client-ID/callback and public slug projections. It stores only the numeric GitHub subject in `github_owner_identities` and rejects cross-owner reuse or silent identity switches. `github_tools.js` owns Sites tool orchestration; `training_source.js` owns source registration and immutable commit resolution. User OAuth tokens are discarded after use; installation tokens are exact-repository read-only and trusted control-plane/stager input, never workload input. The immutable subject is also the external MCP login link. |
-| External MCP client authentication | DCR, consent, GitHub owner proof, PKCE, short-lived access/rotating refresh tokens, audience and scope checks | `worker/mcp_oauth.js`, `worker/mcp_oauth_routes.js`, `worker/github_oauth_routes.js`, `worker/mcp_request_auth.js`, `worker/index.js`, `worker/github_app_connection.js`, `drizzle/0036_mcp_oauth_clients.sql` | `mcp_oauth.js` owns OAuth state/token protocol; `mcp_oauth_routes.js` owns discovery, registration, consent, token and revocation HTTP contracts; `github_oauth_routes.js` owns GitHub setup/callback and selects the corresponding owner-proof flow from persisted state; `mcp_request_auth.js` resolves ChatGPT/OAuth request identity and produces bearer challenges; `index.js` composes route dispatch and passes a resolved owner principal to existing tools. Clients share the same D1 plans, provider policies, run ledger and artifacts; OAuth execute scope does not bypass plan authorization or provider admission. Source is not deployed until migration and external-client handshake are verified. |
+| Sites owner identity syntax | Accepted syntax for the authenticated MCP subject used as the durable Sites owner key | `worker/owner_identity.js` | GitHub, RunPod adapter and training authorization flows consume `isValidOwnerId`; the architecture guard prevents local copies of the rule. This validates syntax only and does not authenticate the caller. |
+| Retired Colab policy and history compatibility | Recognition/rejection of retired Colab provider calls plus owner-scoped reads of historical run metadata and R2 artifacts | `worker/retired_provider_policy.js`, `worker/retired_colab_history.js`, `worker/retired_colab_artifacts.js`, `worker/run_artifacts.js`, historical D1 migrations | `retired_provider_policy.js` owns the provider/workload IDs, exact old tool names, and shared rejection predicates; architecture CI rejects duplicate runtime literals. Historical migration tables and artifact keys remain readable. `run_artifacts.js` exposes only the explicitly named `readVerifiedColabHistoryArtifactChunk` for the old R2 namespace; no Colab-only writer or generic-looking retired reader remains. See ADR 0154. |
+| Owner-selected source identity | Multiple all-or-selected read-only GitHub App installations per Sites owner, one immutable GitHub user subject/token vault per owner, live user/install repository union, exact-repository-scoped installation tokens | `worker/github_app_connection.js`, `worker/github_app_configuration.js`, `worker/github_app_installation_store.js`, `worker/github_app_repository_access.js`, `worker/github_repository_access_policy.js`, `worker/github_app_installation_api.js`, `worker/github_user_installation_access.js`, `worker/github_user_oauth.js`, `worker/github_user_token_vault.js`, `worker/github_app_jwt.js`, `worker/github_tools.js`, `worker/training_source.js`, `drizzle/0035_github_owner_identity.sql`, `drizzle/0049_github_all_repository_installation.sql`, `drizzle/0050_github_multiple_installations.sql` | `github_app_connection.js` owns App setup, OAuth callback, and connect/disconnect/status lifecycle; `github_app_configuration.js` composes readiness from JWT, user OAuth, and token-vault settings; `github_app_installation_store.js` owns the installation count bound and owner-scoped D1 reads; `github_app_repository_access.js` owns stored user-token refresh, identity revalidation, the live installation/user access intersection, and exact-repository source tokens. `github_repository_access_policy.js` owns page size and per-installation/per-owner repository ceilings; `github_app_installation_api.js` owns installation verification and scoped token minting; `github_user_installation_access.js` owns bounded GitHub user-access pagination. `github_user_oauth.js` owns user OAuth exchanges and identity reads; `github_user_token_vault.js` owns owner/subject-bound ciphertext; `github_app_jwt.js` owns App identity validation and signing. Callers import capabilities from their direct owners (ADRs 0223, 0230–0232). OAuth credentials belong to the single immutable numeric GitHub subject in `github_owner_identities`; installation records reject cross-owner reuse. `github_tools.js` owns Sites tool orchestration; `training_source.js` owns source registration and immutable commit resolution. Every listing rechecks current GitHub user access; each source token is read-only and restricted to one repository. Workload code never receives a GitHub token. The immutable subject is also the external MCP login link. See ADRs 0216–0217 and 0221–0232. |
+| GitHub repository identifier grammar | GitHub owner login, repository name, `owner/repository` identity, and exact repository metadata API path syntax | `worker/github_repository_identity.js` | GitHub-specific syntax and safe parsing have one leaf owner. Source registration, user access verification, OAuth API path fencing, App token minting, and installation response validation consume it; unrelated artifact IDs and Git-ref grammars remain separate. The architecture guard rejects duplicated syntax in Worker runtime modules. |
+| External MCP client authentication | DCR, consent, GitHub owner proof, PKCE, short-lived access/rotating refresh tokens, audience and scope checks | `worker/mcp_oauth.js`, `worker/mcp_oauth_routes.js`, `worker/github_oauth_routes.js`, `worker/mcp_request_auth.js`, `worker/index.js`, `worker/github_app_connection.js`, `worker/github_app_configuration.js`, `drizzle/0036_mcp_oauth_clients.sql` | `mcp_oauth.js` owns OAuth state/token protocol; `mcp_oauth_routes.js` owns discovery, registration, consent, token and revocation HTTP contracts; `github_oauth_routes.js` owns GitHub setup/callback and selects the corresponding owner-proof flow from persisted state; `mcp_request_auth.js` resolves ChatGPT/OAuth request identity and produces bearer challenges; `github_app_configuration.js` composes GitHub App/OAuth readiness. `index.js` composes route dispatch and passes a resolved owner principal to existing tools. Clients share the same D1 plans, provider policies, run ledger and artifacts; OAuth execute scope does not bypass plan authorization or provider admission. Source is not deployed until migration and external-client handshake are verified. |
 | Custom workload contract and inspection use case | Allowed task, entrypoint, Python version, GPU profiles, output paths, pinned lock and safe user-facing inspection response | `worker/training_contract.js`, `worker/training_inspection.js` | `readTrainingSourceContract` owns provider-neutral immutable manifest/lock verification; `readPublicTrainingContract` composes Modal readiness for compatibility. `.gpu-control/experiment.json` is required at the immutable commit; no repository Dockerfile or arbitrary shell command. |
 | Training policy, runtime profile, and authorization identity | Authoritative lane ceilings/defaults, normalized owner-selected runtime environment, and shared training control-plane identity | `worker/training_policy.js`, `worker/training_runtime_profile.js`, `worker/map_training_configuration.js`, `worker/training_security_configuration.js` | Input/MCP contracts consume policy constants; MAP runtime bindings are normalized by `map_training_configuration.js`; owner runtime bindings are normalized by `training_runtime_profile.js`; the shared control-plane SHA is read only by `training_security_configuration.js`. The architecture check enforces these raw-binding boundaries. These leaf modules do not depend on plan orchestration. |
+| Owner-training terminal state projection | Public distinction between execution terminality and verified provider cleanup for live and persisted owner-run views | `worker/training_run_projection.js`, `worker/training_tools.js`, `worker/training_source.js` | `projectTerminalTrainingObservation` owns terminal execution-to-public-state projection; live status and persisted list/status reads use the same rule. D1 cleanup confirmation and bounded terminal result remain separate evidence owners; provider text alone cannot unlock results. See ADR 0185. |
 | Modal CPU workload policy | Fixed CPU resource limits, cost estimate, pricing provenance, and pinned source/image identity | `worker/modal_cpu_policy.js`, `worker/modal_cpu_configuration.js` | Resource and cost policy has one owner; `modal_cpu_configuration.js` validates and normalizes repository, source SHA, image digest, and image fingerprint for planning, health, capability, submit, and result verification. The profile does not configure provider account limits or enable GPU execution. |
 | RunPod execution and cost-estimate policy | Fixed canary runtime, request timeout, job TTL, endpoint idle validation and estimate basis | `worker/runpod_execution_policy.js`, `worker/runpod_plan.js`, `worker/runpod_provider.js` | One immutable policy feeds plan validation/pricing and the provider request. The estimate includes documented default initialization, request TTL and verified idle timeout but explicitly is not a RunPod billing cap; retries and endpoint overrides can increase actual charges. The `$1.00` ceiling is a Sites reservation only. |
-| MCP result envelope | Version, status, summary, machine state and optional local defaults for the shared result value | `worker/mcp_result_envelope.js` | One predicate and normalizer serve local MCP results and delegated experiment responses. The output JSON Schema derives its status enum from this owner. Local values may omit action/blocker defaults, but authenticated remote `experiment_*` success responses must provide the complete envelope before reaching normalization. Provider-specific state stays opaque in `machine_state`; RunPod relay and training responses use their own contracts. See [ADR 0071](decisions/0071-mcp-result-envelope-owner.md) and [ADR 0072](decisions/0072-mcp-result-status-enum-owner.md). |
+| MCP result envelope and response | Version/status values, envelope validation and normalization, plus protocol-version-specific MCP response formatting | `worker/mcp_result_contract.js`, `worker/mcp_result_envelope.js`, `worker/mcp_tool_result.js` | `mcp_result_contract.js` owns generated schema constants; `mcp_result_envelope.js` validates and normalizes the shared result value; `mcp_tool_result.js` owns the versioned MCP transport projection. Local values may omit action/blocker defaults, but authenticated remote `experiment_*` success responses must provide the complete envelope before normalization. Provider-specific state stays opaque in `machine_state`; RunPod relay and training responses use their own contracts. Callers use each direct owner; no forwarding exports remain (ADR 0224). See [ADR 0071](decisions/0071-mcp-result-envelope-owner.md) and [ADR 0072](decisions/0072-mcp-result-status-enum-owner.md). |
+| Public, adapter-run, and provider-observation lifecycle states | Public projections, durable adapter responses (`queued`/`uncertain` plus provider states), and raw provider observations have distinct allowed vocabularies | `contracts/provider-lifecycle-states.json`, `worker/provider_lifecycle_contract.js`, `worker/provider_adapter_run_store.js`, `worker/run_output_policy.js`, `worker/experiment_status.js`, `worker/experiment_list.js`, `worker/run_artifacts.js`, `worker/delegated_experiment_operations.js`, `worker/runpod_lifecycle.js`, `worker/local_run_cancellation.js`, `worker/provider_account_lease.js`, `worker/run_reconciliation.js`, `modal/provider_runtime/provider_lifecycle_contract.py` | The lifecycle JSON generates Worker/Modal copies. `persistProviderAdapterRunResponse` accepts adapter lifecycle responses but excludes plan-only `prepared` and projection-only `expired`; raw Modal provider observations still use the narrower provider-observation contract. Public `expired` remains terminal for persisted-response projection. The shared cleanup predicate governs outputs and cleanup-dependent RunPod transitions. Training states remain distinct. See ADRs 0155–0158 and 0244. |
 | Provider adapter transport and credentials | Validated endpoint, HMAC signing, proxy authentication, configuration status and bounded response parsing | `worker/provider_adapter_client.js` | This module is the sole interpreter of `PROVIDER_ADAPTER_*` bindings. It exposes a safe `not_configured` / `configured` / `invalid` projection; RunPod maps that status to its existing public error contract. It calls the MCP envelope owner for delegated `experiment_*` response validation while leaving RunPod relay and training response contracts to their domain owners. See [ADR 0070](decisions/0070-authenticated-adapter-result-envelope.md) and [ADR 0071](decisions/0071-mcp-result-envelope-owner.md). |
 | RunPod selected transport and provider profile | Explicit direct-versus-relay selection plus immutable endpoint, GPU, price, pool and source identity | `worker/runpod_configuration.js`, `worker/runpod_provider.js` | `inspectRunpodConfiguration` is the sole interpreter of `RUNPOD_USE_PROVIDER_ADAPTER` and the RunPod profile. Capability readiness and `RunpodV2Client` consume the same parsed outcome; an explicitly selected but unavailable relay fails closed even if a direct API key is also present. `readRunpodConfiguration` provides the full profile, while `readRunpodWorkloadSourceSha` lets registered preparation use the pinned source without requiring transport credentials. `fetchProviderJson()` in `runpod_provider.js` owns bounded timeout/error/response handling for both direct RunPod REST origins; the authenticated relay remains a separate transport. See [ADR 0023](decisions/0023-runpod-transport-configuration-authority.md) and [ADR 0035](decisions/0035-runpod-rest-transport-owner.md). |
-| Plan, admission and accounting | Source preview, prepared-plan persistence, exact submit, budget reservation, authorization, lifecycle | `worker/training_preview.js`, `worker/training_prepare.js`, `worker/training_submit.js`, `worker/google_colab_plan.js`, `worker/google_colab_lifecycle.js`, `worker/training_plan_state.js`, `worker/training_authorization.js`, `worker/modal_cpu_submission.js`, `worker/provider_budget_policy.js`, `worker/modal_account_evidence.js`, `drizzle/*.sql` | `training_preview.js` and `training_prepare.js` own the Modal MAP/custom-training plans; `google_colab_plan.js` prepares a separate owner-selected public-source Colab plan for the shared `experiment_*` interface. `training_submit.js` and `google_colab_lifecycle.js` enforce their provider-specific submit/recovery contracts. `provider_budget_policy.js` owns D1-backed provider budget projection and atomic reservations. D1 owns Sites-side authorization/reservations; `modal_account_evidence.js` validates short-lived operator-observed Modal account evidence separately from that ledger. Colab stores an exact-submit positive-CU attestation in the shared authorization row; the new column defaults false for historical records. `gateway_delegated_plans` is a historical table name for Sites adapter runs. Admission remains off under parked policy. |
-| Sites transport and MCP dispatch | Validate request, authenticate, route to domain/provider modules | `worker/index.js`, `worker/http_request_body.js`, `worker/http_response_body.js`, `worker/training_authorization_routes.js`, `worker/mcp_protocol.js`, `worker/mcp_tool_dispatch.js`, `worker/mcp_tool_errors.js`, `worker/mcp_tool_result.js`, `worker/experiment_list.js`, `worker/experiment_status.js`, `worker/execution_origin.js`, `worker/provider_adapter_run_store.js`, `worker/local_run_cancellation.js`, `worker/run_reconciliation.js`, `worker/modal_cpu_submission.js`, `worker/modal_cpu_lifecycle.js`, `worker/delegated_experiment_lifecycle.js`, `worker/modal_http_client.js`, `worker/provider_adapter_client.js`, provider lifecycle modules | `index.js` owns HTTP route composition and wires protocol, identity, result, authentication, and provider-specific route modules; `http_request_body.js` owns bounded request-body reading and format-neutral form/JSON decoding; `http_response_body.js` owns bounded external response byte collection, cancellation, and strict UTF-8/JSON-object decoding for Modal, RunPod, and authenticated adapter clients while callers retain provider-specific status and public error semantics (ADR 0032); `training_authorization_routes.js` owns the legacy MAP/fixed-CPU Sites browser confirmation and exact one-use challenge lifecycle; owner-selected plans use MCP submit authorization; `mcp_protocol.js` owns supported versions, request metadata/name checks, and read/execute scope selection; `mcp_tool_dispatch.js` owns authenticated tool-to-domain/provider routing; `mcp_tool_errors.js` owns the bounded stable public MCP error-code mapping; `mcp_tool_result.js` owns the canonical result envelope and versioned text/structured response projection; `experiment_list.js` owns the owner-scoped merged local/delegated run-list read model; `experiment_status.js` owns the local ledger status/result projection; `modal_cpu_submission.js` owns the owner-bound Modal CPU submit use case; `modal_cpu_lifecycle.js` owns Modal CPU status synchronization, recovery, cancellation finalization, result verification and artifact persistence; `delegated_experiment_lifecycle.js` owns adapter-backed plan preparation, exact authorization, provider budget/lease claims, submit recovery, and existing-run status/cancel/artifact routing; `execution_origin.js` owns shared run-bound execution provenance validation; `provider_adapter_run_store.js` owns bounded provider-observation persistence and private-handle redaction; `local_run_cancellation.js` owns local queued/running cancellation transitions and RunPod adapter dispatch; `run_reconciliation.js` owns recovery selection/aggregation across existing delegated and RunPod runs. `modal_http_client.js` owns the fixed-origin bounded HTTP contract for Modal CPU lifecycle operations; `provider_adapter_client.js` owns signed Sites-to-Modal-adapter delegation. Persisted D1 table names and `GATEWAY_DELEGATION_*` diagnostics are retained compatibility identifiers. `index.js` remains the HTTP/auth composition root, not an experiment/provider dispatcher.
+| Plan, admission and accounting | Source preview, prepared-plan persistence, exact submit, budget reservation, authorization, lifecycle | `worker/training_preview.js`, `worker/training_prepare.js`, `worker/training_submit.js`, `worker/training_plan_state.js`, `worker/training_authorization.js`, `worker/modal_cpu_submission.js`, `worker/provider_budget_policy.js`, `worker/modal_gpu_policy.js`, `worker/modal_account_evidence.js`, `drizzle/*.sql` | Modal training and fixed-provider planning use their current lane owners. `provider_budget_policy.js` owns monetary ceilings, reservations and the budget read model. `modal_gpu_policy.js` owns the deployment kill switch and D1 workspace workload-admission gate; route callers combine its result with budget/profile/adapter readiness. The reservation SQL retains the D1 gate in the same atomic write to close the claim race. D1 owns Sites-side authorization/reservations; `modal_account_evidence.js` validates short-lived operator-observed Modal account evidence separately from that ledger. Historical Colab attestation columns and tables remain in the forward-only schema but do not activate a provider. Admission remains governed by parked repository policy. See ADR 0229. |
+| Sites transport and MCP dispatch | Validate request, authenticate, route to domain/provider modules | `worker/index.js`, `worker/http_request_body.js`, `worker/http_response_body.js`, `worker/training_authorization_routes.js`, `worker/mcp_protocol.js`, `worker/mcp_tool_dispatch.js`, `worker/mcp_tool_errors.js`, `worker/mcp_tool_result.js`, `worker/experiment_list.js`, `worker/experiment_status.js`, `worker/execution_origin.js`, `worker/provider_adapter_run_store.js`, `worker/local_run_cancellation.js`, `worker/run_reconciliation.js`, `worker/modal_cpu_submission.js`, `worker/modal_cpu_lifecycle.js`, `worker/delegated_experiment_lifecycle.js`, `worker/modal_http_client.js`, `worker/provider_adapter_client.js`, provider lifecycle modules | `index.js` owns HTTP route composition and wires protocol, identity, result, authentication, and provider-specific route modules; `http_request_body.js` owns bounded request-body reading and format-neutral form/JSON decoding; `http_response_body.js` owns bounded external response byte collection, cancellation and response shape enforcement while callers retain provider-specific status and public error semantics (ADR 0032); `training_authorization_routes.js` owns the legacy MAP/fixed-CPU Sites browser confirmation and exact one-use challenge lifecycle; owner-selected plans use MCP submit authorization; `mcp_protocol.js` owns supported versions, request metadata/name checks, and read/execute scope selection; `mcp_tool_dispatch.js` owns authenticated tool-to-domain/provider routing; `mcp_tool_errors.js` owns the bounded stable public MCP error-code mapping; `mcp_tool_result.js` owns the canonical result envelope and versioned text/structured response projection; `experiment_list.js` owns the owner-scoped merged local/delegated run-list read model; `experiment_status.js` owns the local ledger status/result projection; `modal_cpu_submission.js` owns the owner-bound Modal CPU submit use case; `modal_cpu_lifecycle.js` owns Modal CPU status synchronization, recovery, cancellation finalization, result verification and artifact persistence; `delegated_experiment_lifecycle.js` owns adapter-backed plan preparation, exact authorization, provider budget/lease claims, submit recovery, and existing-run status/cancel/artifact routing; `execution_origin.js` owns shared run-bound execution provenance validation; `provider_adapter_run_store.js` owns bounded provider-observation persistence and private-handle redaction; `local_run_cancellation.js` owns local queued/running cancellation transitions and RunPod adapter dispatch; `run_reconciliation.js` owns recovery selection/aggregation across existing delegated and RunPod runs. `modal_http_client.js` owns the fixed-origin bounded HTTP contract for Modal CPU lifecycle operations; `provider_adapter_client.js` owns signed Sites-to-Modal-adapter delegation. Persisted D1 table names and `GATEWAY_DELEGATION_*` diagnostics are retained compatibility identifiers. `index.js` remains the HTTP/auth composition root, not an experiment/provider dispatcher.
+| Sites strict JSON bytes and GitHub source reads | Strict UTF-8/JSON syntax for covered byte inputs, plus credential-confined read-only GitHub API transport | `worker/json_codec.js`, `worker/http_response_body.js`, `worker/github_json.js`, `worker/github_api_read.js`, `worker/training_contract.js`, `worker/runpod_completion.js` | `json_codec.js` owns fatal UTF-8 and JSON syntax parsing (ADR 0033); `http_response_body.js` owns bounded HTTP byte collection and response framing. `github_json.js` applies the shared codec with caller-owned bounds/errors to OAuth and App responses; `training_contract.js` uses it for pinned manifest/lock bytes, and `runpod_completion.js` uses it for provider marker bytes while retaining canonical-byte comparison. `github_api_read.js` owns API-origin confinement, GET-only token attachment, redirect denial, timeout and source-read status mapping (ADR 0184). Each consumer retains domain shape, canonicality, identity, and error policy. |
+| Provider adapter HTTP errors | Stable adapter code/status pairs and public MCP error categories | `sites/gpu-control-sites/contracts/provider-adapter-http-errors.json`, `scripts/generate_provider_adapter_http_errors.mjs`, `worker/provider_adapter_http_errors.js`, `worker/mcp_tool_errors.js`, `modal/provider_adapter_http_errors.py`, `modal/provider_adapter_core.py` | The JSON contract generates identical Worker/Modal HTTP allowlists. The Modal adapter maps signed-request failures only before verification, bounds authenticated operation failures, and emits a public artifact-retrieval category without exception text; the Worker maps only registered codes to MCP errors. See ADR 0153. |
 | Modal provider adapter | Verify signed Sites envelope; dispatch bounded provider/runtime operations | `modal/provider_adapter.py`, `modal/provider_adapter_auth.py`, `modal/provider_adapter_submission.py`, `modal/provider_adapter_core.py`, `modal/map_training_configuration.py`, `modal/custom_training_plan.py`, `modal/custom_training_handles.py` | `provider_adapter.py` is the Modal/FastAPI composition root; `provider_adapter_auth.py` owns adapter-key parsing, canonical envelope validation, HMAC verification and replay claims; `provider_adapter_submission.py` owns idempotent async submission, ambiguous-outcome recovery, and observation transitions behind injected Modal resources, projecting its internal `claimed` record to public `queued`; `custom_training_handles.py` owns deterministic owner-selected Sandbox handle syntax. Adapter core composes provider routes and owner-training orchestration; MAP runtime profile, admission, control-plane SHA, and baked image source SHA have one configuration owner, while owner-selected profile settings have their own normalized owner. The Modal AST contract also fixes selected provider credential-reader paths; the Kaggle availability/projection pair is an explicit exception. |
 | Custom GPU staging/execution | Fetch pinned source, resolve hash-locked wheels for manifest Python, execute manifest entrypoint under CPU/memory hard limits, collect bounded outputs and cleanup | `modal/custom_training_*.py`, `modal/custom_sandbox_entrypoint.py` | Implemented in PR #70 source; admission and release acceptance are separate. Source fetch and job execution are separate sandboxes. |
-| Provider runtime shared with Gateway tests | Shared Kaggle/HF contracts, backends, artifacts, settings and canonical Orbitune payloads | `sites/gpu-control-sites/modal/provider_runtime/` | Packaged into the adapter and Gateway worker image. Lifecycle observation states are generated here from the shared contract; the adapter core imports this same module, with no second Modal root copy. Gateway production registry, inventory, and worker modules import the canonical `gpu_gateway._provider_runtime` namespace; five historical Gateway module paths remain identity-preserving compatibility shims. Gateway has no second Orbitune payload copy. |
-| Generic Python control library | Offline policy, source/container verification, execution plans, provider lifecycle, RunPod clients, shared object/result/pricing validation, and repository-owned CPU container hardening flags | `src/gpu_control/` | Root package; Gateway depends on it, and the directly invoked Project runner adds `src/` to its import path. Sites Worker does not import it. AST contracts keep `gpu_control` independent of `gpu_gateway` and the Sites provider runtime, give Python core/Gateway UTC syntax one owner in `utc_timestamp.py`, persisted plus authenticated byte-result JSON object decoding one owner in `json_object.py`, mapping-shape and exact object-key validation one owner in `object_contracts.py`, bounded result text in `results.py`, strict and provider-value finite positive decimal parsing one owner in `pricing.py`, both repository-owned CPU lanes one Docker isolation baseline in `container_runtime.py`, provider-boundary UTC error mapping one owner in `providers/base.py`, RunPod REST v1/v2 Pod ID validation/encoding one owner in `providers/runpod_pod_id.py`, and default RunPod wall-clock access one owner in `providers/runpod_clock.py`; pricing, occupancy, and reconciliation call the shared RunPod timestamp codec directly, retaining only provider-specific error adapters. Callers retain injectable clock parameters. This package is not automatically the live Sites policy engine. See [ADR 0084](decisions/0084-runpod-pod-id-owner.md), [ADR 0085](decisions/0085-runpod-clock-owner.md), and [ADR 0086](decisions/0086-runpod-time-callers.md). |
-| Legacy Gateway service | OAuth, FastAPI, PostgreSQL store, queue worker, recovery supervisor and API | `gateway/gpu_gateway/`, `gateway/deploy/` | Not the current production path; `gateway/app.py` identifies local compatibility use. `errors.py` owns app errors, `oauth_schema.py` owns OAuth tables, and `store.py` owns SQL persistence predicates. `Worker.tick()` composes queued-submission and claimed-run recovery; `worker_provider_evidence.py` owns provider observation polling/signing; `runpod_account_lease_coordinator.py` owns RunPod lease orchestration while `store.py` remains durable state authority; `worker_artifact_lifecycle.py` owns artifact validation, persistence, TTL, and pruning. `tests/test_package_boundaries.py` guards delegation and the acyclic implementation graph. Do not deploy its templates for Sites. See ADR 0102–0105. |
+| Provider runtime shared with Gateway tests | Shared Kaggle/HF contracts, backends, artifacts, settings and canonical Orbitune payloads | `sites/gpu-control-sites/modal/provider_runtime/` | Packaged into the adapter and both Gateway images with the generated sibling `modal/workload_registry.py` module required by Orbitune source identity. Lifecycle observation states are generated here from the shared contract; the adapter core imports this same module, with no second Modal root copy. Gateway production registry, inventory, and worker modules import the canonical `gpu_gateway._provider_runtime` namespace; five historical Gateway module paths remain identity-preserving compatibility shims. Gateway has no second Orbitune payload copy. |
+| Generic Python control library | Offline policy, source/container verification, execution plans, provider lifecycle, RunPod clients, shared object/result/pricing/text validation, and repository-owned CPU container hardening flags | `src/gpu_control/` | Root package; Gateway depends on it, and the directly invoked Project runner adds `src/` to its import path. Sites Worker does not import it. AST contracts keep `gpu_control` independent of `gpu_gateway` and the Sites provider runtime, give Python core/Gateway UTC syntax one owner in `utc_timestamp.py`, persisted plus authenticated byte-result JSON object decoding one owner in `json_object.py`, mapping-shape and exact object-key validation one owner in `object_contracts.py`, bounded trimmed text validation one owner in `text_contract.py` while callers retain domain errors, strict and provider-value finite positive decimal parsing one owner in `pricing.py`, both repository-owned CPU lanes one Docker isolation baseline in `container_runtime.py`, provider-boundary UTC error mapping one owner in `providers/base.py`, RunPod REST v1/v2 Pod ID validation/encoding one owner in `providers/runpod_pod_id.py`, and default RunPod wall-clock access one owner in `providers/runpod_clock.py`; pricing, occupancy, and reconciliation call the shared RunPod timestamp codec directly, retaining only provider-specific error adapters. Callers retain injectable clock parameters. This package is not automatically the live Sites policy engine. See [ADR 0084](decisions/0084-runpod-pod-id-owner.md), [ADR 0085](decisions/0085-runpod-clock-owner.md), [ADR 0086](decisions/0086-runpod-time-callers.md), and [ADR 0186](decisions/0186-bounded-text-contract-owner.md). |
+| Legacy Gateway service | OAuth, FastAPI, PostgreSQL store, queue worker, recovery supervisor and API | `gateway/gpu_gateway/`, `gateway/deploy/` | Not the current production path; `gateway/app.py` identifies local compatibility use. `errors.py` owns app errors, `oauth_schema.py` owns OAuth tables, and `store.py` owns generic run-state SQL persistence and composes dedicated persistence owners. `paid_authorization_store.py` owns verified paid-authorization envelopes under the shared run-row lock; `provider_account_lease_store.py` owns provider allocation leases and their atomic run-intent/cleanup lifecycle; `provider_account_lease_binding.py` owns consistency checks between persisted run intent and provider lease; `provider_challenge.py` owns canonicalization, secret-key rejection, size/depth bounds and digesting of adapter-supplied allocation challenges. Their orchestrators depend on these narrow contracts. `Worker.tick()` composes queued-submission and claimed-run recovery; `worker_provider_evidence.py` owns provider observation polling/signing; `runpod_account_lease_coordinator.py` owns RunPod lease orchestration; `worker_artifact_lifecycle.py` owns artifact validation, persistence, TTL, and pruning. `tests/test_package_boundaries.py` guards delegation and the acyclic implementation graph. Do not deploy its templates for Sites. See ADR 0102–0105, ADR 0114–0115, ADR 0127 and ADR 0128. |
 | RunPod REST lifecycle | Version-specific v1/v2 clients and payloads over one authorized provider lifecycle | `src/gpu_control/providers/runpod_adapter.py`, `runpod_client.py`, `runpod_contracts.py`, `runpod_status.py`, `runpod_pricing.py`, `runpod_current_pricing.py`, `runpod_catalog_offer.py`, `runpod_v2_pricing.py`, `runpod_inventory_probe.py`, `runpod_v1_adapter.py`, `runpod_v2_current_adapter.py`, `runpod_reconciliation.py`, `runpod_errors.py` | `RunPodAdapter` owns shared plan/permit, occupancy, ambiguous-submit recovery, status, cleanup, and authenticated-result behavior; its Pod validation hook delegates version-specific normalized volume checks; `runpod_inventory_probe.py` owns the normalized occupancy and reconciliation probes; `RunPodClient` is the normalized create/get/terminate boundary; `runpod_contracts.py` owns shared image/completion evidence; `runpod_status.py` owns normalized status translation; `runpod_errors.py` owns the shared provider exception; `object_contracts.require_mapping` owns structural mapping checks across the REST adapters, inventory probe and reconciliation, each retaining `RunPodError`; `runpod_catalog_offer.py` owns shared normalized catalog offer parsing; catalog and current pricing modules keep their different availability evidence policies; `runpod_v2_pricing.py` composes catalog evidence with REST v2 payload/response contracts. Existing pricing-module function imports remain compatible. See [ADR 0093](decisions/0093-runpod-version-neutral-adapter-base.md), [ADR 0094](decisions/0094-runpod-provider-error-owner.md), [ADR 0095](decisions/0095-runpod-normalized-client-contract.md), [ADR 0096](decisions/0096-runpod-shared-evidence-and-status.md), [ADR 0097](decisions/0097-runpod-price-and-v2-payload-boundary.md), [ADR 0098](decisions/0098-runpod-normalized-pod-validation-hook.md), [ADR 0099](decisions/0099-runpod-inventory-probe-owner.md), [ADR 0100](decisions/0100-runpod-catalog-offer-owner.md), and [ADR 0101](decisions/0101-runpod-mapping-shape-owner.md). |
 | GitHub Project Checks | Owner-selected, immutable-source CPU checks in a trusted container; separate from GPU experiment routing | `project_control/`, `.github/workflows/project-checks-ci.yml` | Active Project Checks workflow; no imports from the retired Gateway comment bridge. Results are public repository comments and do not change GPU provider admission. |
 | Workload examples | Fixed and research workloads, Dockerfiles, data contracts | `workloads/`, `sites/gpu-control-sites/modal/provider_runtime/workloads/` | Source payloads and workload instructions are untrusted data, not control-plane policy. `tests/test_package_boundaries.py` rejects Python payload imports from `gpu_control`, `gpu_gateway`, and `gpu_control_sites`. |
@@ -235,18 +309,24 @@ Sites Worker.
   authenticated compatible MCP client. Tool descriptions and the operator
   Skill should let the agent discover the lifecycle without requiring users to supply internal
   identifiers. `experiment_capabilities.owner_selected_training` describes the
-  custom GitHub source flow separately from fixed workload inventory; its
-  per-owner connection state is read-only, and preview remains authoritative
-  for each source's current runtime, manifest, quote and budget.
+  custom GitHub source flow separately from fixed workload inventory; the
+  capability names generic GitHub App installation coverage, while connection
+  state reports the actual all-or-selected mode. Per-owner connection state is
+  read-only, and preview remains authoritative for each source's current
+  runtime, manifest, quote and budget.
 - **External-compute acceptance:** a configured GPU provider is not necessarily
-  able to run an owner-selected repository. Source contains Modal and hosted
-  Colab owner-selected lanes; existing RunPod, Kaggle and Hugging Face
+  able to run an owner-selected repository. Source contains the Modal
+  owner-selected lane; existing RunPod, Kaggle and Hugging Face
   fixed workloads do not imply arbitrary-source support. See
   [ADR 0006](decisions/0006-chat-first-external-compute.md).
 - **Sites web surface:** public status/connection pages and the legacy MAP
   exact-plan confirmation page. Public visibility is separate from owner-bound
   tool authorization. The owner-selected path uses the native destructive MCP
-  write confirmation in the candidate.
+  write confirmation in the candidate. There is no component-based Sites UI
+  or design-system package in source; `worker/index.js` owns the shared
+  escaped, CSP-protected server-rendered page shell passed to OAuth, GitHub,
+  and training authorization routes. Its small inline stylesheet is the current
+  browser presentation layer, not a separate frontend application.
 - **Gateway static UI:** `gateway/gpu_gateway/static/` belongs to the separate
   FastAPI Gateway surface. It is not the ChatGPT Sites interface and should not
   become a dependency of the Sites user journey without an explicit decision.
@@ -256,16 +336,20 @@ Sites Worker.
 | State or fact | Intended authority | Copies/observations | Risk to manage |
 | --- | --- | --- | --- |
 | Current activation mode and allowed exceptions | `policies/repository-state.yaml` | Human-readable policy documents and tool behavior | Must stay fail-closed; no runtime config can override policy without reviewed change. |
+| Cross-runtime namespace/name grammar | `sites/gpu-control-sites/contracts/namespace-name.json` | Generated Python core, Sites Worker and Modal runtime matchers; Gateway Pydantic/runtime repository fields | Generator checks runtime and schema copies; Gateway uses a Pydantic-compatible anchored pattern derived from the same body grammar. Stricter GitHub authorization and path-component grammars remain separate. See ADR 0201 and ADR 0208. |
 | Python control-plane lowercase-hex lexical forms | `src/gpu_control/hex.py` | Python core and Gateway runtime validators, Pydantic schema patterns, compound identifiers | Static package test rejects duplicate `[0-9a-f]` syntax in either runtime package. Public source SHA normalization remains case-insensitive by contract; separately packaged workload code owns its local boundary. |
+| Python Gateway experiment run states | `gateway/gpu_gateway/run_state.py` | `ExperimentService`, experiment MCP facade/input schema, run-slot release, artifact pruning, delegated approval, provider-active query subset, provider-account lease completion, backup quiescence | One typed vocabulary and terminal-state membership for Gateway-owned run rows. Backup SQL renders from the owner; the static database function is contract-checked. Provider observations and Sites/Modal provider lifecycle contracts remain separate. See ADR 0209, ADR 0211 and ADR 0213. |
+| Gateway experiment input field constraints | `gateway/gpu_gateway/experiment_input_fields.py` | Service-level `Prepare`, ChatGPT-facing `PrepareInput`/`ListInput`, `Workload`, and persisted `PlanV2` schemas | Shared max-cost syntax, idempotency-key bounds, workload-key length limits, and short-run input/configuration bounds. Defaults and distinct model responsibilities remain caller-owned; `PlanV2.runtime_seconds` keeps its separate 24-hour limit. See ADR 0210, ADR 0212 and ADR 0214. |
+| Python control-plane trimmed text | `src/gpu_control/text_contract.py` | Domain exception types, caller-owned field limits and collection constraints | `require_control_text` owns nonempty, trimmed, ASCII-control-free validation; optional length limits stay with fields that already define one. Differing accepted languages remain local. |
 | Sites fixed workload identity/defaults and capability order | `sites/gpu-control-sites/workloads/registry.json` | Generated `worker/workload_registry.js`, `modal/workload_registry.py` | CI checks generated copies; update source JSON and regenerate, never hand-edit generated copies. Unique `capability_order` values are generator-validated. The legacy Gateway deploy fixture repeats selected immutable Kaggle/HF pins and has a focused contract test; its resource limits, transport, cleanup, and cost policy remain Gateway-owned. |
-| MCP artifact response chunk bound | `sites/gpu-control-sites/worker/artifact_transfer_policy.js` | MCP schema, experiment/training argument validators, artifact storage | One 24 KiB maximum is enforced across advertised schema, both validators and Colab artifact reads by a static architecture check. |
-| Selected GitHub installation/repositories | Sites D1 GitHub App tables plus server-side GitHub App configuration | GitHub installation is external authority for repository access | Connector login alone is not the Worker credential. Installation token is short-lived and repo-scoped. |
+| MCP artifact response chunk bound | `sites/gpu-control-sites/worker/artifact_transfer_policy.js` | MCP schema, experiment/training argument validators, artifact storage | One bounded maximum is enforced across advertised schema, both validators and historical Colab artifact reads by a static architecture check. |
+| GitHub App installation scope and live readable repositories | Sites D1 GitHub App tables plus server-side GitHub App configuration | GitHub installation and the linked user's current access are external authorities; the Worker computes their intersection | All-repository and selected-repository installations are supported. Connector login alone is not the Worker credential. Each source read uses a short-lived, exact-repository-scoped installation token. Read access does not itself register a source or authorize compute. |
 | Registration, exact source SHA and execution spec | Sites D1 | `training_register`/`training_list` tool responses | Registration is not by itself proof of executable runtime/admission. |
 | Plan, idempotency, authorization, budget reservation, owner-visible run identity and cleanup evidence | Sites D1 | MCP response and provider observations | D1 is the product ledger. For owner-selected training it records the immutable plan, one-time dispatch reservation, rejection and verified cleanup; it does not mirror every transient provider state. |
-| Provider operation and recovery identity | Provider-specific coordination record bound to one D1 run/plan | RunPod `provider_account_leases` and lease events; Colab `google_colab_run_operations`; D1 `modal_gpu_active_lease`; Modal custom-training `modal.Dict` journal | These records fence provider-specific work and are not alternate product ledgers. Their identities/state machines intentionally differ; response loss or missing records remain uncertain until the same operation is reconciled. |
-| Provider/Sandbox execution and resource cleanup | Provider resource inspected by its lifecycle adapter | RunPod API job; Colab runtime/session; Modal GPU function or custom Sandbox; Sites D1 stores owner-visible cleanup evidence | Provider observations can be newer than the ledger or coordination record. A timeout or missing handle is `uncertain`, never proof of failure or permission to create a replacement. |
+| Provider operation and recovery identity | Provider-specific coordination record bound to one D1 run/plan | RunPod `provider_account_leases` and lease events; D1 `modal_gpu_active_lease`; Modal custom-training `modal.Dict` journal | Historical Colab operation journals remain in D1 but are not written by the active Worker. Provider records fence provider-specific work and are not alternate product ledgers; missing handles remain uncertain until the same operation is reconciled. |
+| Provider/Sandbox execution and resource cleanup | Provider resource inspected by its lifecycle adapter | RunPod API job; Modal GPU function or custom Sandbox; Sites D1 stores owner-visible cleanup evidence | Provider observations can be newer than the ledger or coordination record. A timeout or missing handle is `uncertain`, never proof of failure or permission to create a replacement. |
 | Custom adapter dispatch claim and run journal | Modal `modal.Dict` store in the PR #70 custom-training adapter | D1 reservation; Modal Volumes hold staged source/checkpoints/artifacts | Atomic claim prevents duplicate Sandbox creation. On response loss, query the same run and recover the deterministic handle; do not submit again. This journal is specific to custom training, not a universal provider journal. |
-| Artifact bytes and R2 binding operations | `worker/run_artifacts.js` owns raw Sites R2 access, required read/write capability checks, verified object IO, and D1 artifact references | Colab readiness declares read+write; Modal CPU readiness declares write | The architecture guard rejects raw `BUCKET` references elsewhere in the runtime. Metadata match does not prove bytes; independently retrieve and hash when acceptance requires it. |
+| Artifact bytes and R2 binding operations | `worker/run_artifacts.js` owns raw Sites R2 access, required read/write capability checks, verified object IO, and D1 artifact references | Modal CPU readiness declares write; legacy Colab objects are read only through the namespace-specific history function (ADR 0149) | The architecture guard rejects raw `BUCKET` references elsewhere in the runtime. Metadata match does not prove bytes; independently retrieve and hash when acceptance requires it. |
 | Provider credentials | Provider-specific Sites secret or Modal secret | Configuration names only in source/docs; never values | Must remain outside tool schemas, D1, artifacts, logs, and workload processes. |
 | Provider pricing and quota | Provider account evidence plus provider-specific policy/quote | Saved plan snapshot | Historical prices/credits expire; internal budget is not account billing control. |
 | Actual publication state | Sites deployment platform and GitHub deployment/version records | `docs/STATUS.md`, release records | Documentation is not the authority for current publication. Refresh live before claiming deployed. |
@@ -279,8 +363,7 @@ Sites Worker.
 | Kaggle GPU | Sites -> authenticated Modal adapter -> fixed registered Kaggle workload | Fixed workload route has historical live acceptance; free quota and exact current account state must be refreshed. |
 | Hugging Face ZeroGPU/artifacts | Sites -> Modal adapter -> fixed Space/private artifact path | Fixed workload and immutable artifact round trip have historical evidence; not general arbitrary-code execution. |
 | Owner-selected repository on Modal | Sites GitHub App selection -> immutable SHA -> strict manifest/lock -> trusted Modal stager -> isolated Modal GPU Sandbox | Source has a separate `training_*` capability; owner admission is separate and repository policy remains parked. See [Project status](../STATUS.md) for release evidence. |
-| Google Colab owner-selected repository | Sites owner-scoped Google OAuth -> hosted Colab API MCP -> D1 operation journal -> contract-derived run-owned runtime/session -> private R2 verified artifacts -> runtime deletion | Implemented in source behind the shared `experiment_*` lifecycle. Provider identities are generated and validated by `google_colab_mcp_contract.js` (ADR 0092); the execution lease starts immediately before `execute_code` and uses fresh lifecycle time at dispatch and response persistence (ADR 0087). Admission and deployment availability are separate from source presence; current release evidence is maintained in [Project status](../STATUS.md) and the dated progress log. |
-| Google Colab CLI/local MCP | Direct terminal CLI or browser-session local MCP | Optional for authenticated terminal clients and CI. These sessions are outside the GPU Control owner/run ledger and are not a second Sites provider route. |
+| Google Colab | No active provider route; compatibility rejects new operations and historical owner-bound reads remain | Retired in the current candidate. Preserve existing schema, migrations, and history; do not revoke OAuth or delete external resources as part of source retirement. |
 
 ## Technology and contract inventory
 
@@ -289,7 +372,7 @@ Sites Worker.
 | Sites control plane | JavaScript ES modules, Cloudflare Worker | D1/Drizzle forward-only SQL, R2; npm; Node test runner; registry generator |
 | Modal adapter and workloads | Python, Modal | Modal Dict/Volumes and provider APIs; pinned requirements; pytest; custom packaging checks |
 | Generic control library | Python 3.11+ | `pyproject.toml`, `uv.lock`, pytest; package exposes `gpu-control` CLI |
-| Gateway compatibility/service area | Python 3.11+, FastAPI/SQLAlchemy modules retained in source | `gateway/pyproject.toml`; Gateway CI tests selected provider-runtime compatibility imports, capacity-event and provider-account lease lifecycle contracts, local OAuth lifecycle/PKCE/limits and local-admission policy/plan/worker/result contracts and worker recovery/fencing/cleanup, in-process experiment API contracts, PostgreSQL runtime-role ACL/Store/read-only contracts, and PostgreSQL-backed migration/concurrency/OAuth suites. It does not deploy the legacy FastAPI service. |
+| Gateway compatibility/service area | Python 3.11+, FastAPI/SQLAlchemy modules retained in source | `gateway/pyproject.toml`; `Settings.from_environment(mapping)` in `config.py` owns general service/provider parsing and validation, `Settings.from_env()` is its process-environment adapter, `_comma_separated_values()` owns shared list-value normalization, and `Settings.validate()` composes domain-specific checks in a stable order; `artifact_capacity_config.py` owns artifact root/headroom parsing, and `artifact_filesystem.py` owns shared read-only mount/free-space probes; `workload_config.py` owns the operator workload model and registry source/loader. Test-only `dedicated_filesystem_test_support.py` owns the path-scoped artifact-device simulation and probe-directory fixture used by in-process contracts and isolated worker subprocess tests (ADRs 0226–0227); `configuration_environment_test_support.py` owns the shared AST scanner and Settings environment-name inventory helper used by environment-ownership contracts. `test_configuration_ownership.py` covers Settings parsing and validation; `test_deployment_environment_ownership.py` owns deployment template inventory and secret-placeholder contracts (ADR 0238); `test_workload_registry_ownership.py` owns workload model/registry-source, registry-environment and OAuth-scope ownership contracts (ADR 0236); `test_process_environment_ownership.py` owns direct/imported environment access scans and the process-environment wrapper boundary (ADR 0237); `test_http_route_ownership.py` owns HTTP route composition boundaries (ADR 0234). `gateway/tests/ci/*.txt` owns routine CI suite membership; `opt-in.txt` records infrastructure-dependent modules and their prerequisites (ADR 0235), and `test_test_module_contracts.py` enforces full, disjoint test-module assignment. Gateway CI tests provider-runtime compatibility imports, capacity-event and provider-account lease lifecycle contracts, local owner-auth bootstrap/login/session abuse limits, OAuth lifecycle/PKCE/registration/grant rotation, local-admission policy/plan/worker/result contracts and worker recovery/fencing/cleanup, artifact-storage and in-process experiment API contracts, PostgreSQL runtime-role ACL/Store/read-only contracts, and PostgreSQL-backed migration/concurrency/OAuth suites. It does not deploy the legacy FastAPI service. |
 | Project bridge | Python/GitHub Actions | Separate workflow and Docker-based check |
 | External contracts | MCP JSON schemas, D1 schema, GitHub App API, Modal adapter HMAC envelope, provider APIs | MCP schemas/descriptions/annotations are canonical in `worker/mcp_tool_contract.js`; plan/lifecycle and cross-runtime provider semantics remain distributed across JavaScript, Python and docs. |
 
@@ -319,33 +402,58 @@ These are investigation targets, not automatic deletion instructions.
    such as Kaggle/HF backends that delegate to `modal/provider_runtime`; tests
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
-5. **Large files (measured at candidate `5f75f0e`, 2026-11-30):**
-   `worker/index.js` is 143 lines and `worker/mcp_tool_dispatch.js` is 91 lines;
-   both are composition/routing modules. The extracted prepare route is
-   `worker/experiment_prepare_dispatch.js` (50 lines). Contract-heavy runtime
-   modules include `worker/mcp_tool_contract.js` (260 lines),
-   `worker/delegated_experiment_lifecycle.js` (401 lines), and
-   `worker/google_colab_lifecycle.js` (390 lines). Split only when a cohesive
-   operation or policy can move behind an interface, not to satisfy a size
-   threshold. Worker integration coverage has dedicated owner-selected source
-   (244 lines), plan-authorization (366 lines), prepare (233 lines),
-   execution/authorization (130 lines), owner-connections (85 lines), and
-   capability/public-status (205 lines) suites; the registration entry file
-   is 39 lines. Other substantial modules are
-   `gateway/gpu_gateway/store.py` (1,161 lines), Gateway `worker.py` (1,097),
-   `src/gpu_control/execution.py` (500), and
-   `modal/provider_adapter.py` (443).
-   These are investigation targets, not automatic extraction instructions.
-   The formerly 1,625-line `gateway/tests/test_experiment_api.py` is now five
-   contract suites (443/344/287/351/184 lines) plus one 119-line shared test
-   helper module. A94 preserved the original 42 test functions; A146 moved the
-   RunPod candidate lease/authorization tests byte-for-byte into a dedicated
-   fifth suite. This reduces per-scenario navigation without changing Gateway
-   runtime code. The former 744-line
-   `gateway/tests/test_postgresql.py` is now coordination, migration, and OAuth
-   rotation suites (280/200/293 lines); its 12 test functions and process
-   helper are preserved byte-for-byte and run against an ephemeral PostgreSQL
-   16 service in Gateway CI.
+5. **Sites size and cohesion hotspots (line counts measured at PR #84 source
+   `fb3e62f3`, 2026-12-04):** Sites `worker/index.js` (161) is the HTTP
+   composition root; `mcp_tool_dispatch.js` (29) routes tools, and the extracted
+   `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
+   Contract-heavy Worker modules include `mcp_tool_contract.js` (255),
+   `delegated_experiment_lifecycle.js` (265), and `runpod_lifecycle.js` (374).
+   GitHub App lifecycle orchestration is concentrated in
+   `github_app_connection.js` (128), `github_app_repository_access.js` (161),
+   `github_app_configuration.js` (46), and
+   `github_app_installation_store.js` (139) own connection, source
+   authorization, readiness composition, and installation reads as separate
+   contracts. The store owns OAuth completion persistence, conflict
+   classification, and disconnect cleanup; the configuration module owns the
+   shared setup-guide URL and repository permission policy; the connection
+   module owns remote verification and token sealing. The
+   connection lifecycle is separate from linked-user source authorization;
+   continue evaluating their interfaces without moving token policy into MCP
+   orchestration. `github_repository_identity.js` (33) owns GitHub
+   owner/name syntax and remains a small leaf module.
+   The Modal GPU admission and budget owners are `modal_gpu_policy.js` (41)
+   and `provider_budget_policy.js` (191); owner-training prepare/status/submit
+   remain distinct modules at 82/272/221 lines. These sizes identify where to
+   inspect responsibilities, not a mandate to split files.
+   `google_colab_lifecycle.js` is absent after Colab retirement; retired history
+   readers remain separate. Worker integration suites stay organized by use
+   case: owner-selected source (254), plan authorization (373), experiment
+   prepare (234), training tools (432), execution tools (130), owner
+   connections (85), capabilities/public status (230), and registration (39).
+   These sizes are navigation evidence, not extraction thresholds.
+
+   **Python line counts measured at PR #84 source `fb3e62f3`,
+   2026-12-04:** substantial modules include Gateway `service.py` (546),
+   `provider_account_lease_store.py` (681), `experiment_api.py` (393),
+   `config.py` (422), `worker.py` (285), and `store.py` (233); artifact
+   capacity parsing and read-only filesystem measurements now have focused
+   owners in `artifact_capacity_config.py` (29) and `artifact_filesystem.py`
+   (25). Reusable core
+   `execution.py` (493) and `results.py` (462); and Modal
+   `provider_adapter_core.py` (540), `custom_training_backend.py` (389), and
+   `provider_adapter.py` (459). Investigate cohesive responsibilities and
+   caller-facing interface cost before splitting these modules.
+
+   Gateway configuration ownership tests are grouped by contract: Settings
+   parsing/validation (288 lines), deployment environment templates (169),
+   workload registry/OAuth scopes (87), process environment ownership (100),
+   and shared environment AST/inventory support (180). Gateway experiment API
+   tests currently comprise eight focused files (344/41/118/287/201/92/351/184
+   lines) plus the 100-line shared helper. PostgreSQL contracts are grouped in
+   coordination (281 lines), migrations (200), OAuth rotation (294), runtime
+   roles (388), runtime Store paths (240), and read-only schema (48) suites.
+   The test modules are grouped by contracts; these counts should not be read
+   as a reason to move tests or split production modules.
 6. **Documentation state drift:** `chatgpt-selected-repository-experiments.md`
    and `sites/README.md` have previously described source inspection as the end
    of the owner-selected lane. The candidate implements a larger owner-selected
@@ -376,7 +484,8 @@ These are investigation targets, not automatic deletion instructions.
   compatibility; neither check substitutes for reviewing schema semantics.
 - Gateway test modules must define each top-level `test_*` function once;
   `gateway/tests/test_test_module_contracts.py` catches silent Python name
-  shadowing before it hides a test from collection.
+  shadowing before it hides a test from collection and prevents dedicated
+  artifact-filesystem fixture logic from being copied across test modules.
 - Sites artifact metadata comes from `.openai/hosting.json`; artifact checks
   compare the packaged manifest byte-for-byte instead of repeating its values.
 

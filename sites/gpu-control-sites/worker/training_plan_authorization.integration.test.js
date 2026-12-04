@@ -238,7 +238,7 @@ test("MAP training plans preserve owner, budget, authorization, and cleanup inva
       second.plan_fingerprint, now, 200000, secondAuthorization));
     db.prepare("UPDATE training_plans SET cleanup_confirmed_at=? WHERE id=?").run(now, second.run_id);
     assert.equal((await call("test-owner", "training_cancel",
-      { run_id: fresh.run_id })).error, "GATEWAY_DELEGATION_FAILED");
+      { run_id: fresh.run_id })).error, "PROVIDER_ADAPTER_UNAVAILABLE");
     assert.equal(db.prepare("SELECT cancelled_at FROM training_plans WHERE id=?")
       .get(fresh.run_id).cancelled_at, null);
     const candidate = await call("test-owner", "training_prepare",
@@ -348,10 +348,17 @@ test("MAP training plans preserve owner, budget, authorization, and cleanup inva
     const rejected = await submitTrainingPlan(env, "test-owner", rejectedArgs,
       async () => ({ state: "blocked", reason: "TRAINING_ADMISSION_DISABLED" }), () => true);
     assert.equal(rejected.blocking_reason, "TRAINING_ADMISSION_DISABLED");
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM modal_compute_budget_reservations WHERE run_id=?")
+      .get(rejectedArgs.run_id).count, 0,
+    "a definite pre-allocation rejection releases only its unused reservation");
     const rejectedStatus = await call("test-owner", "training_status", { run_id: rejectedArgs.run_id });
     assert.equal(rejectedStatus.machine_state.state, "blocked");
     assert.equal(rejectedStatus.machine_state.reason, "TRAINING_ADMISSION_DISABLED");
+    assert.equal(rejectedStatus.machine_state.cleanup_state, "not_required");
     assert.deepEqual(rejectedStatus.next_allowed_actions, []);
+    const rejectedList = await call("test-owner", "training_list", {});
+    assert.equal(rejectedList.machine_state.runs.find((run) => run.run_id === rejectedArgs.run_id).cleanup_state,
+      "not_required");
     assert.equal((await call("other-owner", "training_status",
       { run_id: submission.run_id })).error, "SITE_USER_NOT_AUTHORIZED");
     assert.equal((await call("other-owner", "training_checkpoint",

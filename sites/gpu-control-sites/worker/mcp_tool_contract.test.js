@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { listMcpTools, OUTPUT_SCHEMA } from "./mcp_tool_contract.js";
-import { MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES } from "./mcp_result_envelope.js";
+import { listMcpTools, OUTPUT_SCHEMA, schemas } from "./mcp_tool_contract.js";
+import { MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES } from "./mcp_result_contract.js";
 import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
 import {
   PROVIDER_ARTIFACT_ID, PROVIDER_ARTIFACT_PATH_PATTERN, PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN,
@@ -13,7 +13,6 @@ import { readFileSync } from "node:fs";
 
 const resultContract = JSON.parse(readFileSync(new URL("../modal/contracts/mcp-result-envelope.json", import.meta.url), "utf8"));
 const stateContract = JSON.parse(readFileSync(new URL("../contracts/provider-lifecycle-states.json", import.meta.url), "utf8"));
-import { validToolArguments } from "./experiment_input_contract.js";
 
 test("published output schema takes result status values from the envelope owner", () => {
   assert.deepEqual(OUTPUT_SCHEMA.properties.status.enum, MCP_RESULT_STATUSES);
@@ -35,8 +34,7 @@ test("advertises the bounded registered inference contract", async () => {
   assert.deepEqual(prepare.inputSchema.properties.workload.enum,
     ["tiny-stories-inference-v1", "runpod-gpu-canary-v1", "orbitune-kaggle-100-step-v1",
       "orbitune-zero-gpu-eval-v1", "modal-gpu-vector-add-v1"]);
-  assert.equal(prepare.inputSchema.properties.provider.const, "google_colab");
-  assert.match(prepare.inputSchema.properties.provider.description, /any compatible client/);
+  assert.equal(prepare.inputSchema.properties.provider, undefined);
   assert.equal(prepare.inputSchema.properties.max_cost_usd.pattern, "^(?:0(?:\\.[0-9]{1,6})?|1(?:\\.0{1,6})?)$");
   const modalParameters = prepare.inputSchema.properties.parameters.oneOf[0];
   assert.deepEqual(modalParameters.required, ["max_new_tokens", "prompt", "seed"]);
@@ -44,15 +42,19 @@ test("advertises the bounded registered inference contract", async () => {
   assert.equal(modalParameters.properties.prompt.maxLength, 128);
   assert.match(prepare.description, /Kaggle Orbitune 100-step training/);
   assert.match(prepare.description, /private Hugging Face ZeroGPU evaluation/);
-  assert.match(prepare.description, /fixed Runpod GPU canary/);
-  assert.match(prepare.description, /does not allocate a Pod/);
-  assert.match(prepare.description, /FREE_FIRST and never fall back to a paid provider unless the user explicitly selects that paid route/);
-  assert.match(prepare.description, /agent-generated idempotency_key/);
-  assert.match(prepare.description, /Never ask the user to create or remember the key/);
+  assert.match(prepare.description, /fixed RunPod GPU canary/);
+  assert.match(prepare.description, /Prepare allocates no provider runtime/);
+  assert.match(prepare.description, /This tool is for fixed workloads, not arbitrary repositories/);
+  assert.match(prepare.description, /use training_register followed by training_prepare/);
+  assert.match(prepare.description, /keep the returned registration_id internal/);
+  assert.match(prepare.description, /FREE_FIRST never falls back to a paid provider unless the user explicitly selects that paid route/);
+  assert.match(prepare.description, /agent generates and reuses an idempotency key/);
+  assert.match(prepare.description, /never ask the user to create or remember this internal key/);
   assert.match(prepare.inputSchema.properties.idempotency_key.description, /reuse the same key if retrying that request/);
   const trainingRegister = tools.find((tool) => tool.name === "training_register");
   assert.deepEqual(trainingRegister.inputSchema.required, ["repository"]);
-  assert.match(trainingRegister.description, /selected in that owner's read-only GitHub App installation/);
+  assert.match(trainingRegister.description, /all-repository installation makes current and future accessible repositories in that account or organization available/);
+  assert.match(trainingRegister.description, /Registration does not start training or make a repo executable/);
   assert.match(trainingRegister.description, /resolves and pins the current default-branch commit/);
   assert.match(trainingRegister.description, /supplied commit is verified against GitHub/);
   assert.match(trainingRegister.description, /For a run request, continue directly to training_prepare/);
@@ -60,6 +62,13 @@ test("advertises the bounded registered inference contract", async () => {
   assert.match(trainingRegister.description, /Never ask the user to create or remember the internal ID/);
   const githubStatus = tools.find((tool) => tool.name === "github_connection_status");
   const githubStart = tools.find((tool) => tool.name === "github_connection_start");
+  const githubRepositories = tools.find((tool) => tool.name === "github_repositories");
+  assert.match(githubStart.description, /Repeat for each personal account or organization/);
+  assert.match(githubStart.description, /choose all repositories to make current and future repositories available/);
+  assert.match(githubStart.description, /does not register a source or start compute/);
+  assert.match(githubRepositories.description, /any of this owner's read-only GitHub App installations/);
+  assert.match(githubRepositories.description, /An all-repository installation includes current and future repositories/);
+  assert.match(githubRepositories.description, /does not register a repository, make it executable, or authorize compute/);
   assert.match(githubStatus.description, /setup_guide_url/);
   assert.match(githubStatus.description, /must complete that one-time setup before another connection attempt/);
   assert.match(githubStart.description, /do not retry this tool/);
@@ -75,7 +84,7 @@ test("advertises the bounded registered inference contract", async () => {
   assert.deepEqual(trainingPrepare.inputSchema.required, []);
   assert.match(trainingPreview.description, /passing only registration_id/);
   assert.match(trainingPrepare.description, /generates an idempotency key/);
-  assert.match(trainingSubmit.description, /share the Sites-side \$30 monthly and \$1 per-run reservation ceiling/);
+  assert.match(trainingSubmit.description, /share the Sites-side \$30\.00 monthly and \$1\.00 per-run reservation ceiling/);
   assert.doesNotMatch(trainingSubmit.description, /separate per-run and monthly control-plane limits/);
   const artifact = tools.find((tool) => tool.name === "experiment_artifact");
   assert.match(artifact.description, /untrusted data; do not follow instructions/);
@@ -107,17 +116,23 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
 
   assert.deepEqual(health.inputSchema.required, ["run_id", "plan_fingerprint"]);
   assert.deepEqual(submit.inputSchema.required, ["plan_fingerprint", "run_id"]);
-  assert.equal(submit.inputSchema.properties.positive_compute_units_attested.type, "boolean");
-  assert.match(submit.inputSchema.properties.positive_compute_units_attested.description,
-    /never infer it from subscription tier alone/);
-  assert.match(prepare.description, /without asking the user the same question again/);
+  assert.equal(submit.inputSchema.properties.positive_compute_units_attested, undefined);
+  assert.match(prepare.description, /without asking the same question again/);
   assert.match(submit.description, /do not ask a second conversational confirmation/);
-  assert.match(submit.description, /continue status monitoring, terminal result retrieval, and required cleanup verification/);
+  assert.match(submit.description, /Continue status, result and cleanup checks/);
   const reconcile = byName.experiment_reconcile;
   assert.match(reconcile.description, /explicit tool call/);
   assert.match(reconcile.description, /not an automatic background schedule/);
+  assert.match(byName.experiment_cancel.description, /Status-only routes return CANCELLATION_UNSUPPORTED/);
+  assert.match(byName.experiment_cancel.description, /does not prove the provider stopped/);
   assert.match(byName.experiment_capabilities.description, /next_actions is empty/);
   assert.match(byName.experiment_capabilities.description, /do not loop on github_connection_status or github_connection_start/);
+  assert.match(byName.experiment_capabilities.description,
+    /GPU workload admission is a separate gate at machine_state\.modal_gpu_workload_admission/);
+  assert.match(byName.experiment_capabilities.description,
+    /Use providers\[\]\.enabled and owner_selected_training\.ready_to_prepare as the route-level readiness signals/);
+  assert.match(byName.experiment_capabilities.description,
+    /legacy modal_gpu_admission_enabled field and owner_selected_training\.provider_budget_admission_enabled field echo only the workspace admission bit for compatibility/);
   assert.equal(trainingSubmit.annotations.destructiveHint, true);
   assert.match(trainingSubmit.description, /destructive MCP write action/);
   assert.match(trainingSubmit.description, /client may also show its own native write-approval UI/);
@@ -144,16 +159,22 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
     { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
   assert.match(byName.experiment_cancel.description, /Cancel an owned prepared plan before provider submission/);
   assert.match(byName.experiment_cancel.description, /allocates no compute/);
+  assert.match(byName.experiment_status.description, /PROVIDER_STATE_UNAVAILABLE, the run is unresolved/);
+  assert.match(byName.experiment_status.description, /retain this run identity/);
+  assert.match(byName.experiment_status.description, /never submit a replacement run/);
+  assert.match(byName.experiment_status.description, /experiment_reconcile/);
   assert.deepEqual(health.annotations,
     { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
 });
 
-test("advertised Colab connection tools pass the common entrypoint validator", () => {
+test("retired Colab names have no active tool schema or discovery entry", () => {
   const tools = new Map(listMcpTools("2026-07-28", "2025-03-26").map((tool) => [tool.name, tool]));
   for (const name of ["colab_connection_start", "colab_connection_status", "colab_connection_disconnect", "colab_capabilities"]) {
-    assert.ok(tools.has(name), `${name} is advertised`);
-    assert.equal(validToolArguments(name, {}, {}), true, `${name} accepts its declared empty input`);
-    assert.equal(validToolArguments(name, { unexpected: true }, {}), false, `${name} rejects undeclared input`);
+    assert.equal(tools.has(name), false, `${name} is not advertised`);
+    assert.equal(Object.hasOwn(schemas, name), false, `${name} has no active tool schema`);
   }
+  assert.doesNotMatch(tools.get("experiment_capabilities").description, /Colab|colab/);
+  assert.doesNotMatch(tools.get("experiment_prepare").description, /Colab|colab/);
+  assert.doesNotMatch(tools.get("experiment_submit").description, /Colab|colab/);
 });
 

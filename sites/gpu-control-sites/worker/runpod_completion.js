@@ -1,6 +1,7 @@
 import { canonicalJson } from "./canonical_json.js";
 import { encodeHex, lowercaseHexFragment, lowercaseHexPattern } from "./hex.js";
 import { sha256Hex } from "./sha256.js";
+import { decodeUtf8Bytes, parseJsonText } from "./json_codec.js";
 
 const RESULT_MARKER = "GPU_CONTROL_RESULT_JSON_V1:";
 const COMPLETION_MARKER = "GPU_CONTROL_COMPLETION_JSON_V3:";
@@ -28,10 +29,14 @@ function decodeMarker(lines, marker) {
   let bytes;
   try { bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0)); }
   catch { throw new RunpodCompletionError("RUNPOD_COMPLETION_MARKER_INVALID"); }
+  let text;
   let value;
-  try { value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
+  try {
+    text = decodeUtf8Bytes(bytes);
+    value = parseJsonText(text);
+  }
   catch { throw new RunpodCompletionError("RUNPOD_COMPLETION_JSON_INVALID"); }
-  if (!value || typeof value !== "object" || Array.isArray(value) || canonical(value) !== new TextDecoder().decode(bytes)) {
+  if (!value || typeof value !== "object" || Array.isArray(value) || canonical(value) !== text) {
     throw new RunpodCompletionError("RUNPOD_COMPLETION_JSON_INVALID");
   }
   return { value, bytes };
