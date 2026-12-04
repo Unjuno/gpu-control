@@ -208,7 +208,10 @@ def test_smoke_result_binds_source_and_plan_and_rejects_fake_gpu_claims():
 
 def test_bounded_invalid_and_missing_output_is_failure():
     expected = {"run_id": "d" * 32, "source_sha": "b" * 40, "plan_fingerprint": "c" * 64}
-    for raw in (b"{broken", b"", b'{"metrics":{"bad":NaN}}', b'{"schema_version":1}'):
+    for raw in (
+        b"{broken", b"", b'{"metrics":{"bad":NaN}}', b'{"metrics":{"bad":1e999}}',
+        b'{"schema_version":1,"schema_version":1}', b'{"schema_version":1}',
+    ):
         with pytest.raises(ValueError):
             parse_smoke_result(raw, expected, exit_code=0)
     with pytest.raises(ValueError, match="output limit"):

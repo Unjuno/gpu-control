@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import html
 from pathlib import Path
 import secrets
@@ -13,6 +12,8 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
+
+from gpu_control.json_object import JsonObjectError, load_json_value
 
 from .auth import Auth, SCOPES, SESSION
 from .admission import load_local_cpu_policy, local_cpu_workload_blocker
@@ -101,16 +102,8 @@ def create_app(settings: Settings | None = None, *, service=None, auth=None) -> 
 
     def parse_json_body(data):
         try:
-            def reject_constant(_):
-                raise ValueError()
-            def pairs(values):
-                result = {}
-                for key, value in values:
-                    if key in result: raise ValueError()
-                    result[key] = value
-                return result
-            return json.loads(data, parse_constant=reject_constant, object_pairs_hook=pairs)
-        except (ValueError, UnicodeDecodeError, RecursionError):
+            return load_json_value(data, "request body")
+        except JsonObjectError:
             raise GatewayError("invalid_json", "Valid JSON with unique keys is required", 400)
 
     async def body(request):

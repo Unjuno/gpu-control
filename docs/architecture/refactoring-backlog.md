@@ -58,6 +58,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A307 — Give control-plane JSON decoding one strict owner (implemented in this candidate):** migrate Gateway request, OIDC, session, local-worker, and Docker metadata decoding to `gpu_control.json_object`; reject duplicate keys and non-finite/overflow floats centrally while preserving boundary limits and error mappings. Extend the architecture guard through Gateway. See ADR 0183 and the progress log.
+
 - **A306 — Give optional persisted USD values one finite/nonnegative invariant owner (implemented in this candidate):** `CostEvidence` and `ResultV2` repeated the same Decimal check. Share that predicate, retain `PlanV2`'s existing bounded field constraint as its authority, and remove its unreachable redundant validator. Preserve optionality, error text, and persisted bytes. See ADR 0182 and the progress log.
 
 - **A305 — Give signed authorizations one canonical money parser (implemented in this candidate):** the paid- and provider-credit authorization bridges independently enforced the same canonical decimal string grammar, conversion, and finite-value check. Share only that lexical parse, retaining each domain's zero/positive policy and exact error mapping; add a behavior/ownership contract to Gateway CI. See ADR 0181 and the progress log.

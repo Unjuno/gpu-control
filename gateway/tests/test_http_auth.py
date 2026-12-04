@@ -97,7 +97,7 @@ def test_origin_and_transport_headers(web):
     assert web.client.post("/mcp", headers={"Authorization":web.headers["Authorization"]}, json={}).status_code == 406
 
 
-@pytest.mark.parametrize("body", ['{', '{"x":1,"x":2}', '{"x":NaN}'])
+@pytest.mark.parametrize("body", ['{', '{"x":1,"x":2}', '{"x":NaN}', '{"x":1e999}'])
 def test_invalid_json_is_rejected(web, body):
     headers = dict(web.headers, **{"Content-Type":"application/json"})
     response = web.client.post("/mcp", headers=headers, content=body)

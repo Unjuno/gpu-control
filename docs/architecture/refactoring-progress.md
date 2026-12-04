@@ -10026,3 +10026,22 @@ remains Draft and GitHub reports no checks for exact head
 CI-listed suites are the available validation evidence for this revision.
 After the review note was committed, the ADR-link and repository-map graph
 tests also passed locally. The current pushed head is `3f534f739ac5700ecc686f2b0aa938a95cf46053`; GitHub still reports no checks for it.
+
+# 2026-12-04 — A307: route Gateway JSON through the strict decoder owner
+
+Gateway request parsing, OIDC response parsing, encrypted-session restoration,
+and local-worker/Docker metadata decoding now use `gpu_control.json_object`.
+The core decoder rejects duplicate keys, non-standard NaN/Infinity, and
+floating-point overflow such as `1e999`, and reports the offending value path.
+Gateway preserves its request error, OAuth error classification and byte cap,
+and local smoke-result size/schema rules. RunPod's prior field-specific
+non-finite error is preserved through the decoder's path metadata. Extended
+the architecture ownership guard to these Gateway modules.
+
+Validation: core JSON and architecture ownership tests pass; Gateway HTTP auth,
+OIDC, and local-backend contract suites pass; the full root Python suite and
+the full Gateway suite pass. `git diff --check` passes. The initial full-root
+run exposed the RunPod diagnostic regression; the path-aware decoder restored
+the field-specific message and the complete suite then passed. No provider,
+credential, budget, admission, deployment, or experiment was used. Independent
+Security Review and exact-head GitHub Actions status remain pending.

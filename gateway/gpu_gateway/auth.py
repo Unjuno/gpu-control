@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 import html
 import json
-import math
 import secrets
 from urllib.parse import urlencode
 
@@ -13,6 +12,8 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi import Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from jwt.exceptions import PyJWKClientConnectionError
+
+from gpu_control.json_object import JsonObjectError, load_json_object
 
 from .config import Settings
 from .errors import GatewayError
@@ -47,33 +48,25 @@ def _read_bounded_oauth_json(response) -> dict:
             raise ValueError("OAuth response exceeds the byte limit")
         body.extend(chunk)
 
-    def unique_object(pairs):
-        value = {}
-        for key, item in pairs:
-            if key in value:
-                raise ValueError("duplicate OAuth JSON key")
-            value[key] = item
-        return value
-
-    def reject_constant(_value):
-        raise ValueError("non-finite OAuth JSON number")
-
-    def finite_float(value):
-        parsed = float(value)
-        if not math.isfinite(parsed):
-            raise ValueError("non-finite OAuth JSON number")
-        return parsed
-
     try:
-        result = json.loads(bytes(body).decode("utf-8"),
-                            object_pairs_hook=unique_object,
-                            parse_constant=reject_constant,
-                            parse_float=finite_float)
-    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+        return load_json_object(
+            bytes(body),
+            "OAuth response",
+            max_bytes=MAX_OIDC_TOKEN_RESPONSE_BYTES,
+            too_large_message="OAuth response exceeds the byte limit",
+            invalid_json_message="invalid OAuth JSON response",
+            invalid_utf8_message="invalid OAuth JSON response",
+        )
+    except JsonObjectError as exc:
+        if exc.reason == "duplicate_field":
+            raise ValueError("duplicate OAuth JSON key") from exc
+        if exc.reason == "non_finite_number":
+            raise ValueError("non-finite OAuth JSON number") from exc
+        if exc.reason == "not_object":
+            raise ValueError("OAuth response must be a JSON object") from exc
+        if exc.reason == "too_large":
+            raise ValueError("OAuth response exceeds the byte limit") from exc
         raise ValueError("invalid OAuth JSON response") from exc
-    if not isinstance(result, dict):
-        raise ValueError("OAuth response must be a JSON object")
-    return result
 
 
 class BoundedJWKClient(jwt.PyJWKClient):
@@ -166,7 +159,7 @@ class Auth:
         try:
             if not self.external or self.fernet is None:
                 raise ValueError()
-            return json.loads(self.fernet.decrypt(value.encode(), ttl=ttl))
+            return load_json_object(self.fernet.decrypt(value.encode(), ttl=ttl), "session")
         except (InvalidToken, ValueError, TypeError, KeyError):
             raise GatewayError("invalid_session", "Sign in again", 401)
 
