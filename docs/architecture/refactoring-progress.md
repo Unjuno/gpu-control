@@ -12965,3 +12965,17 @@ remains unreleased; an unreviewed stack merge or direct Site deployment would
 bypass the repository's stated release gates. The next activation step depends
 on completing the review/release sequence, then repeating owner OAuth and the
 repository list from ordinary ChatGPT.
+
+## 2026-12-04 — A462: isolate unavailable GitHub installations in repository reads
+
+When an owner has multiple GitHub App installations, skip an installation only
+when its listing-token request returns HTTP 404 or 410. Continue checking the
+remaining installations against the linked GitHub user's current repository
+access, and keep transient and other API failures closed. The behavior now
+lives in `github_app_repository_access.js`, matching the repository-access
+module boundary rather than restoring the former monolithic connection layer.
+The repeated A387 number on the PR #81 base is kept as a dated historical
+entry; this new task uses A462 to keep the task identity unique.
+
+Validation is pending on the updated PR #84 head. No provider, credential,
+budget, admission, permission, deployment, or experiment was changed.

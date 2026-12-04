@@ -168,6 +168,34 @@ def test_start_checks_free_quota_and_returns_bounded_durable_request_handle():
     assert "hf_read_token" not in repr(request)
 
 
+def test_gateway_start_does_not_require_sites_completion_callback():
+    client = FakeClient([{"request_id": "run-1-" + "f" * 12, "state": "running"}])
+    backend = HuggingFaceSpaceBackend(
+        settings(), api=FakeApi(Quota()), client_factory=lambda _space, _token: client,
+    )
+    gateway_run = run()
+    gateway_run.pop("zero_gpu_completion")
+
+    handle = backend.start(gateway_run)
+
+    assert handle["request_id"] == "run-1-" + "f" * 12
+    assert client.calls[0][1] == "/evaluate"
+
+
+def test_sites_backend_requires_completion_capability():
+    client = FakeClient([])
+    backend = HuggingFaceSpaceBackend(
+        settings(), api=FakeApi(Quota()), client_factory=lambda _space, _token: client,
+        require_zero_gpu_completion=True,
+    )
+    sites_run = run()
+    sites_run.pop("zero_gpu_completion")
+
+    with pytest.raises(ValueError, match="completion capability is invalid"):
+        backend.start(sites_run)
+    assert client.calls == []
+
+
 def test_terminal_status_poll_publishes_completion_receipt(monkeypatch):
     request_id = "run-1-" + "f" * 12
     client = FakeClient([{
