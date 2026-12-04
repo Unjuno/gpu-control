@@ -6,6 +6,8 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0330](decisions/0330-one-exact-schema-version-validator.md): validate
+  Python schema versions through one exact-integer contract.
 - [ADR 0329](decisions/0329-shared-bounded-yaml-policy-parser.md): load GPU,
   result, and paid-execution policy files through one bounded strict parser.
 - [ADR 0328](decisions/0328-strict-effective-gpu-policy-consumers.md): validate
