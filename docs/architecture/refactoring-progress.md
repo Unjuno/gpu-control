@@ -10045,3 +10045,10 @@ run exposed the RunPod diagnostic regression; the path-aware decoder restored
 the field-specific message and the complete suite then passed. No provider,
 credential, budget, admission, deployment, or experiment was used. Independent
 Security Review and exact-head GitHub Actions status remain pending.
+
+A307 follow-up: Security Review found no actionable issues. All nine checks
+passed on exact code head `26af3af4a2931d6cda3c4c4de69515dfaa17c43b`:
+CI `47243456204`, Gateway/provider contracts `47243455899`, and Project bridge
+`47243456053`. PR #82 remains a Draft stacked on the refactor base; this does
+not make the source live or unblock the separate GitHub App all-repository
+connection release path.
