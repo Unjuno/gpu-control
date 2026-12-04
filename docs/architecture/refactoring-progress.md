@@ -2214,9 +2214,11 @@ boundary.
 tests); an independent security review found no actionable issue (73 focused
 tests reported). The complete Gateway suite passed (639 passed, 26 skipped, 1
 warning). The root suite passed (787 passed, 1 skipped, 5 subtests). Gateway
-graph guards passed (11 tests), and `git diff --check` passed. Exact-head CI is
-pending. No provider, credential, budget, admission, deployment, or experiment
-was used.
+graph guards passed (11 tests), and `git diff --check` passed. Exact-head CI
+passed at source commit `36143f1da5991695fc868af0781f2b8d322f0317`: CI run
+`47238728801`, provider-runtime run `47238728948`, and Project bridge run
+`47238728821` (nine checks total). No provider, credential, budget, admission,
+deployment, or experiment was used.
 
 **2026-11-30 — A147: refresh the measured architecture map.** Recomputed the
 current static graphs instead of carrying forward the A90 snapshot: Python
