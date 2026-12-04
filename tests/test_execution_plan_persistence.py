@@ -1,10 +1,18 @@
 from dataclasses import replace
 from decimal import Decimal
 import json
+from typing import get_type_hints
 
 import pytest
 
-from gpu_control.execution import ApprovedExecutionPlan, ExecutionGateError
+from gpu_control.execution import (
+    ApprovedExecutionPlan,
+    ExecutionGateError,
+    _PLAN_BOOLEAN_FIELDS,
+    _PLAN_DECIMAL_FIELDS,
+    _PLAN_INTEGER_FIELDS,
+    _PLAN_KEYS,
+)
 
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
@@ -30,6 +38,31 @@ def make_plan() -> ApprovedExecutionPlan:
         pricing_valid_until_utc="2026-08-22T16:05:00Z",
         worst_case_cost_usd=Decimal("0.09"),
         authorization_reference="workflow_dispatch:100",
+    )
+
+
+def test_approved_plan_wire_keys_and_typed_fields_match_the_dataclass() -> None:
+    annotations = get_type_hints(ApprovedExecutionPlan)
+    integer_fields = set(_PLAN_INTEGER_FIELDS)
+    decimal_fields = set(_PLAN_DECIMAL_FIELDS)
+    boolean_fields = set(_PLAN_BOOLEAN_FIELDS)
+    typed_fields = integer_fields | decimal_fields | boolean_fields
+
+    assert _PLAN_KEYS == set(annotations)
+    assert integer_fields == {
+        name for name, annotation in annotations.items()
+        if annotation is int and name != "schema_version"
+    }
+    assert decimal_fields == {
+        name for name, annotation in annotations.items() if annotation is Decimal
+    }
+    assert boolean_fields == {
+        name for name, annotation in annotations.items() if annotation is bool
+    }
+    assert len(typed_fields) == (
+        len(_PLAN_INTEGER_FIELDS)
+        + len(_PLAN_DECIMAL_FIELDS)
+        + len(_PLAN_BOOLEAN_FIELDS)
     )
 
 

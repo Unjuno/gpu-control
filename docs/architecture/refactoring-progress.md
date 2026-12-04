@@ -13506,3 +13506,16 @@ Gateway API-contract plus provider-runtime suites pass; the full root Python
 suite passes. The Gateway import graph is 77 modules/229 edges and remains
 acyclic; `git diff --check` passes. No credential, trust setting, provider,
 admission policy, deployment, or experiment state changed.
+
+## 2026-12-04 — A487: give approved-plan typed fields one declaration
+
+`ApprovedExecutionPlan.validate_shape` and `from_dict` each carried their own
+integer, Decimal, and boolean field lists. Centralized those classifications
+beside the wire-key contract and made both validation paths consume them.
+Added an executable invariant that their groups are unique, disjoint, and
+match the dataclass annotations and serialized keys. Schema-version handling
+remains on its dedicated exact-version validator.
+
+Validation: focused execution-plan, persistence, pricing, and provider
+architecture tests pass; the full root Python suite passes; `git diff --check`
+passes. No provider execution, credential, budget, or deployment state changed.

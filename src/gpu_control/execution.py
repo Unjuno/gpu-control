@@ -67,6 +67,20 @@ _PLAN_KEYS = {
     "explicit_human_authorization",
     "schema_version",
 }
+_PLAN_INTEGER_FIELDS = ("gpu_count", "max_runtime_minutes")
+_PLAN_DECIMAL_FIELDS = (
+    "max_cost_usd",
+    "verified_hourly_price_usd",
+    "worst_case_cost_usd",
+)
+_PLAN_BOOLEAN_FIELDS = (
+    "source_verified",
+    "container_verified",
+    "pricing_verified",
+    "dry_run_succeeded",
+    "cleanup_guaranteed",
+    "explicit_human_authorization",
+)
 
 
 class ExecutionGateError(ValueError):
@@ -162,12 +176,8 @@ class ApprovedExecutionPlan:
         ):
             raise ExecutionGateError("max_runtime_minutes must be a positive integer")
 
-        decimal_fields = {
-            "max_cost_usd": self.max_cost_usd,
-            "verified_hourly_price_usd": self.verified_hourly_price_usd,
-            "worst_case_cost_usd": self.worst_case_cost_usd,
-        }
-        for field, value in decimal_fields.items():
+        for field in _PLAN_DECIMAL_FIELDS:
+            value = getattr(self, field)
             if not isinstance(value, Decimal) or not value.is_finite() or value <= 0:
                 raise ExecutionGateError(f"{field} must be a finite positive Decimal")
 
@@ -190,15 +200,8 @@ class ApprovedExecutionPlan:
         if valid_until <= verified_at:
             raise ExecutionGateError("pricing_valid_until_utc must be after pricing_verified_at_utc")
 
-        gate_fields = {
-            "source_verified": self.source_verified,
-            "container_verified": self.container_verified,
-            "pricing_verified": self.pricing_verified,
-            "dry_run_succeeded": self.dry_run_succeeded,
-            "cleanup_guaranteed": self.cleanup_guaranteed,
-            "explicit_human_authorization": self.explicit_human_authorization,
-        }
-        for field, value in gate_fields.items():
+        for field in _PLAN_BOOLEAN_FIELDS:
+            value = getattr(self, field)
             if value is not True:
                 raise ExecutionGateError(f"{field} must be true in an approved execution plan")
 
@@ -247,25 +250,24 @@ class ApprovedExecutionPlan:
         require_schema_version(schema_version, 1, "approved execution plan", error_type=ExecutionGateError)
 
         int_fields: dict[str, int] = {}
-        for field in ("gpu_count", "max_runtime_minutes"):
+        for field in _PLAN_INTEGER_FIELDS:
             value = payload[field]
             if isinstance(value, bool) or not isinstance(value, int):
                 raise ExecutionGateError(f"{field} must be an integer")
             int_fields[field] = value
 
         bool_fields: dict[str, bool] = {}
-        for field in (
-            "source_verified",
-            "container_verified",
-            "pricing_verified",
-            "dry_run_succeeded",
-            "cleanup_guaranteed",
-            "explicit_human_authorization",
-        ):
+        for field in _PLAN_BOOLEAN_FIELDS:
             value = payload[field]
             if not isinstance(value, bool):
                 raise ExecutionGateError(f"{field} must be a boolean")
             bool_fields[field] = value
+
+        decimal_fields: dict[str, Decimal] = {}
+        for field in _PLAN_DECIMAL_FIELDS:
+            decimal_fields[field] = parse_positive_decimal_string(
+                payload[field], field, error_type=ExecutionGateError
+            )
 
         plan = cls(
             provider=payload["provider"],  # type: ignore[arg-type]
@@ -278,22 +280,12 @@ class ApprovedExecutionPlan:
             gpu_profile=payload["gpu_profile"],  # type: ignore[arg-type]
             gpu_count=int_fields["gpu_count"],
             max_runtime_minutes=int_fields["max_runtime_minutes"],
-            max_cost_usd=parse_positive_decimal_string(
-                payload["max_cost_usd"], "max_cost_usd", error_type=ExecutionGateError
-            ),
-            verified_hourly_price_usd=parse_positive_decimal_string(
-                payload["verified_hourly_price_usd"],
-                "verified_hourly_price_usd",
-                error_type=ExecutionGateError,
-            ),
+            max_cost_usd=decimal_fields["max_cost_usd"],
+            verified_hourly_price_usd=decimal_fields["verified_hourly_price_usd"],
             pricing_verification_reference=payload["pricing_verification_reference"],  # type: ignore[arg-type]
             pricing_verified_at_utc=payload["pricing_verified_at_utc"],  # type: ignore[arg-type]
             pricing_valid_until_utc=payload["pricing_valid_until_utc"],  # type: ignore[arg-type]
-            worst_case_cost_usd=parse_positive_decimal_string(
-                payload["worst_case_cost_usd"],
-                "worst_case_cost_usd",
-                error_type=ExecutionGateError,
-            ),
+            worst_case_cost_usd=decimal_fields["worst_case_cost_usd"],
             authorization_reference=payload["authorization_reference"],  # type: ignore[arg-type]
             source_verified=bool_fields["source_verified"],
             container_verified=bool_fields["container_verified"],

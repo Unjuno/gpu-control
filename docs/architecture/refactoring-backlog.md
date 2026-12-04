@@ -6,6 +6,8 @@
 owner-selected experiment on a compatible external compute provider, then
 return verified results, while reducing architectural ambiguity.
 
+- **A487 — Give approved execution-plan typed fields one declaration (complete, source):** share the integer, Decimal, and boolean field groups between in-memory validation and JSON restoration; enforce disjoint/exhaustive agreement with the dataclass and wire keys. See ADR 0335 and the 2026-12-04 progress entry.
+
 - **A485 — Share JSON-RPC ID semantics across runtimes (complete, source):** define string and safe integral-number request IDs in a shared contract fixture; normalize them consistently in Sites and Gateway, reject invalid IDs before tool dispatch, and guard both runtimes with the same cases. See ADR 0333 and the 2026-12-04 progress entry.
 
 - **A486 — Remove the unused duplicate Ed25519 key-ring owner (complete, source):** keep `key_config.py` as Gateway's sole key-ring owner, route its syntax through `gpu_control.json_object`, enforce a total input bound and duplicate-key rejection, merge unique Settings contract tests into the current owner suite, and delete the unreferenced legacy parser. Supersede ADR 0278. See ADR 0334 and the 2026-12-04 progress entry.
