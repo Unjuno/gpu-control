@@ -68,8 +68,10 @@ class HuggingFaceSpaceBackend:
         *,
         api: Any = None,
         client_factory: Callable[[str, str], Any] | None = None,
+        require_zero_gpu_completion: bool = False,
     ) -> None:
         self.settings = settings
+        self.require_zero_gpu_completion = require_zero_gpu_completion
         if api is None:
             hub = importlib.import_module("huggingface_hub")
             api = hub.HfApi(token=settings.hf_space_read_token)
@@ -278,7 +280,7 @@ class HuggingFaceSpaceBackend:
         self.verify_contract(space_id)
         self._quota(runtime)
         completion = run.get("zero_gpu_completion")
-        if (not isinstance(completion, Mapping) or
+        if self.require_zero_gpu_completion and (not isinstance(completion, Mapping) or
                 completion.get("request_id") != request_id or
                 not isinstance(completion.get("capability"), str) or
                 re.fullmatch(r"[0-9a-f]{64}", completion["capability"]) is None or

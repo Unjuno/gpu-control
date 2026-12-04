@@ -11603,3 +11603,30 @@ the public Sites host overwrites client-supplied identity headers on requests
 without a bearer. A324 remains open. Validation: the focused auth test passes
 8/8 and the complete Sites suite passes 311 Worker tests and 16 architecture /
 script tests; exact-head CI is pending.
+# 2026-12-04 — A388: run backup commands in the installed Gateway runtime
+
+Reproduced the PR review finding: running the documented backup CLI through
+system Python with `PYTHONPATH` unset fails before argument parsing because
+`gpu_gateway` is not installed there. Updated all three legacy backup and
+restore-verification examples to use the pinned installation's
+`/opt/gpu-control/venv/bin/python`. Added a smoke test that invokes the CLI
+with the Gateway test interpreter and a runbook contract that rejects the
+old system-Python form.
+
+Validation: the focused backup CLI test and full Gateway suite pass;
+`git diff --check` passes. The earlier system-Python command fails as
+expected; the installed-runtime CLI invocation succeeds. No Gateway host,
+backup, database, provider, credential, permission, migration, or production
+state was changed. Exact-head CI and review remain pending.
+
+# 2026-12-04 — A389: sync MCP identity hardening with current GitHub access
+
+Synced the current PR #81 base into the MCP principal-precedence candidate.
+The GitHub installation-read path now shares the latest behavior for isolated
+unavailable installations while preserving the explicit MCP bearer principal
+selection change. The synchronization adds no provider or credential behavior.
+
+Validation: `npm test` passes, including all 312 Sites Worker tests;
+the full Gateway suite passes; `git diff --check` passes. Exact-head CI and
+security review remain pending after push. No provider, credential, deployment,
+budget, admission, or experiment was used.

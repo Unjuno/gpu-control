@@ -52,6 +52,13 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A389 — Preserve the authenticated MCP principal:** keep caller identity
+  selection explicit and owner-bound while synchronizing with live GitHub
+  installation authorization. Validate bearer precedence and unavailable
+  installation isolation in the same source candidate.
+
+- **A388 — Run Gateway backup commands in the installed runtime (complete, source/docs):** make every legacy backup and restore-verification example invoke `/opt/gpu-control/venv/bin/python`, matching the pinned Gateway installation, and add a CLI smoke/doc-contract test so system-Python import drift is caught. The current status is source-only; exact-head CI/review and release remain separate.
+
 - **A387 — Prefer an explicit MCP OAuth principal over Sites identity headers (complete, source):** when a request supplies `Authorization`, authenticate that bearer and never fall back to the Sites identity header; preserve the Sites adapter only when no bearer is present. Add conflicting-owner and invalid-token regressions. This does not close A324's host-header provenance question. See ADR 0220 and the 2026-12-03 progress entry.
 
 - **A386 — Refresh live owner-source and provider capability evidence (complete, evidence):** read the deployed owner-scoped capability and GitHub connection status without preparing or submitting an experiment. Record current owner authorization separately from GitHub App readiness, and distinguish Modal GPU admission from the four fixed workload routes. See the 2026-12-03 progress entry.

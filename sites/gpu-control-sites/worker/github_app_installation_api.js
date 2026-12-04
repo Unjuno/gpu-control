@@ -24,7 +24,8 @@ export function isValidGithubInstallation(value, expectedId) {
     hasGithubAppReadOnlyPermissions(value.permissions);
 }
 
-async function appRequest(env, path, { method = "GET", body, fetchImpl = fetch, now } = {}) {
+async function appRequest(env, path, { method = "GET", body, fetchImpl = fetch, now,
+  missingInstallationAsUnavailable = false } = {}) {
   if (!path.startsWith("/app/") || path.includes("..")) throw new Error("GITHUB_APP_API_FAILED");
   const jwt = await createGithubAppJwt(env, now);
   let response;
@@ -35,6 +36,9 @@ async function appRequest(env, path, { method = "GET", body, fetchImpl = fetch, 
       ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(5_000) });
   } catch {
     throw new Error("GITHUB_APP_API_FAILED");
+  }
+  if (missingInstallationAsUnavailable && [404, 410].includes(response.status)) {
+    throw new Error("GITHUB_INSTALLATION_UNAVAILABLE");
   }
   return githubJson(response);
 }
@@ -71,7 +75,8 @@ export async function createGithubInstallationToken(env, installationId, reposit
 export async function listGithubInstallationRepositories(env, installationId, options = {}) {
   if (!isValidGithubInstallationId(installationId)) throw new Error("GITHUB_CONNECTION_INVALID");
   const minted = await appRequest(env, `/app/installations/${installationId}/access_tokens`, {
-    ...options, method: "POST", body: { permissions: { contents: "read", metadata: "read" } },
+    ...options, method: "POST", missingInstallationAsUnavailable: true,
+    body: { permissions: { contents: "read", metadata: "read" } },
   });
   const tokenExpires = Date.parse(minted?.expires_at);
   if (typeof minted?.token !== "string" || minted.token.length > 512 ||
