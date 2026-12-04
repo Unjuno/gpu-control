@@ -55,6 +55,9 @@ test("owner-selected training uses the selected GitHub repository and immutable 
       const parsed = new URL(String(url));
       requests.push({ url: parsed, options });
       if (parsed.pathname === "/user") return new Response(JSON.stringify({ id: 567890, login: "sample-owner" }), { status: 200 });
+      if (parsed.pathname === "/app/installations/98765") return new Response(JSON.stringify({ id: 98765,
+        account: { login: "sample-owner" }, repository_selection: "all", suspended_at: null,
+        permissions: { contents: "read", metadata: "read" } }), { status: 200 });
       if (parsed.pathname === "/user/installations/98765/repositories") return new Response(JSON.stringify({
         total_count: 1, repositories: [{ id: 123, full_name: "sample-owner/sample-model" }],
       }), { status: 200 });

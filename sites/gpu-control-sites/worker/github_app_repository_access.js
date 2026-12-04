@@ -1,6 +1,6 @@
 import { githubAppConfigured, githubAppOwnerConnectionConfigured } from "./github_app_configuration.js";
 import { getOwnedGithubInstallations } from "./github_app_installation_store.js";
-import { createGithubInstallationToken, listGithubInstallationRepositories } from "./github_app_installation_api.js";
+import { createGithubInstallationToken, listGithubInstallationRepositories, verifyGithubInstallation } from "./github_app_installation_api.js";
 import { readGithubOAuthIdentity, refreshGithubOAuthToken } from "./github_user_oauth.js";
 import {
   getUserAccessibleRepository,
@@ -115,8 +115,15 @@ export async function createOwnedRepositoryReadToken(env, db, owner, repository,
   if (installations.length === 0) throw new Error("GITHUB_CONNECTION_REQUIRED");
   const userToken = await getVerifiedOwnedGithubUserToken(env, db, owner, options);
   const [accountLogin, repositoryName] = repository.split("/");
-  const matchingInstallations = installations.filter((item) =>
-    item.account_login.toLowerCase() === accountLogin.toLowerCase());
+  // account_login is display metadata captured at connection time and can become stale
+  // after a GitHub account rename. Resolve each owner-bound installation by its stable ID.
+  const matchingInstallations = [];
+  for (const item of installations) {
+    const liveInstallation = await verifyGithubInstallation(env, item.installation_id, options);
+    if (liveInstallation.account.login.toLowerCase() === accountLogin.toLowerCase()) {
+      matchingInstallations.push({ ...item, repository_selection: liveInstallation.repository_selection });
+    }
+  }
   if (matchingInstallations.length === 0) throw new Error("GITHUB_REPOSITORY_NOT_SELECTED");
 
   const fetchImpl = options.fetchImpl || fetch;
