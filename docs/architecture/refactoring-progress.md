@@ -7941,3 +7941,25 @@ request, credential, admission, deployment, or compute was used. Source commit
 checks pass at `cfd25bcb`: CI `46413158530`, provider/Gateway contracts
 `46413158523`, and Project bridge `46413158815`. PR #72 remains open with review
 required; independent review is not claimed.
+
+## 2026-12-04 — PR #78 review follow-up: normalize adapter observations
+
+**Finding:** the Gateway worker consumes the shared Sites provider runtime, but
+the two `Observation` types had drifted: the Gateway contract includes inline
+artifact payloads while the provider runtime does not. A successful Kaggle or
+Hugging Face result could therefore fail during Gateway artifact persistence.
+The provider submission journal's internal `claimed` state also crossed the
+MCP persistence boundary, where it was rejected instead of appearing as a
+pending run.
+
+**Change:** normalize provider observations once at the Gateway worker boundary
+into the Gateway-owned contract, defaulting the Gateway-only artifact payload
+field to an empty tuple. Map the adapter's internal submission claim to the
+public `queued` state before persistence and response, without mutating the
+adapter response or exposing provider handles.
+
+**Validation:** Gateway artifact-storage and provider-runtime compatibility
+tests pass 17/17; the provider-adapter run-store tests pass 6/6; `git diff
+--check` passes. Source commit `324696e7b5f1e995cbe42de7cba6c51767d38177`.
+Exact-head CI and review are pending. No provider request, credential,
+deployment, admission, budget or experiment was used.
