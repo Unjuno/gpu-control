@@ -12876,3 +12876,23 @@ The ordinary ChatGPT read-only retest still returns `connected=false` and
 connection cannot be completed until PR #84 and its base stack are reviewed
 and released. After release, repeat the OAuth callback and verify the repository
 list in ChatGPT. This does not authorize GPU execution or spending.
+
+### 2026-12-04 — A459: resolve GitHub installation owners by stable installation ID
+
+The PR #84 code review found that repository-token creation matched the saved
+`account_login`, while repository listing uses live GitHub names. A GitHub
+account rename therefore made an advertised repository fail with
+`GITHUB_REPOSITORY_NOT_SELECTED`. Token creation now resolves each already
+owner-bound installation by its stable installation ID, checks the live owner
+and repository-selection scope, then retains the exact user-access check and
+single-repository token bound to the immutable repository ID. A regression
+test renames the installation owner and verifies that exact source access still
+works without enumerating the full account.
+
+Validation: focused GitHub App installation/access tests pass (23 tests).
+The ordinary ChatGPT test remains blocked at the deployed service boundary:
+the production MCP reports the owner disconnected, and the PR #84 candidate is
+not deployed. No credential, provider, experiment, or production setting was
+changed. Push this fix to PR #84, pass exact-head CI and review, then release
+the existing stack before repeating owner OAuth and repository listing from
+ordinary ChatGPT.
