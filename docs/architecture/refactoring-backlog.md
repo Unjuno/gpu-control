@@ -16,6 +16,7 @@ return verified results, while reducing architectural ambiguity.
 - **A451 — Keep the source/release snapshot tied to the current exact PR head (complete, evidence/docs):** record PR #84 head `ce79e8eb` and its nine passing checks, without implying the candidate or GitHub App is live. Preserve the last independently observed production configuration timestamp. See `docs/STATUS.md` and the 2026-12-03 progress entry.
 
 - **A457 — Reconcile the live All-repositories installation with ChatGPT MCP (complete, evidence/docs):** record the signed-in installation scope, deployed `configured=true`/`connected=false` state, selected-only start response, blocked repository listing, and ordinary ChatGPT read-only call. Keep PR #84 source support separate from deployed capability. See `docs/STATUS.md` and the 2026-12-04 progress entry.
+- **A463 — Reconcile current ChatGPT evidence and architecture measurements (complete, evidence/docs):** replace stale `GITHUB_APP_NOT_CONFIGURED` and old PR-head claims with the current ordinary-chat result (`configured=true`, `connected=false`, `GITHUB_CONNECTION_REQUIRED`) and the latest observed PR #84 review state; bind the architecture map's graph and hotspot counts to the exact measured source. Keep the source-only/release boundary explicit. See `docs/STATUS.md`, `repository-map.md`, and the 2026-12-04 progress entry.
 
 This backlog is a task pool, not authorization to enable paid compute, change
 provider accounts, deploy production, or remove externally used interfaces.

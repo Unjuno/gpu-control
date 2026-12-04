@@ -12983,3 +12983,45 @@ pytest -q` passes with one skipped. `git diff --check` passes. The change is
 committed on the PR #84 candidate branch; exact-head GitHub checks and review
 remain pending. No provider, credential, budget, admission, permission,
 deployment, or experiment was changed.
+
+## 2026-12-04 — A463: reconcile ChatGPT connection evidence and architecture snapshot
+
+Repeated the GitHub connection test from the user's ordinary signed-in
+ChatGPT conversation using only `github_connection_status` and
+`github_repositories`. The Site's GitHub App and setup are configured, but the
+owner-bound connection is still false and repository listing returns
+`GITHUB_CONNECTION_REQUIRED`; `Unjuno/model-as-a-paper` therefore remains
+unverified through GPU Control. The installed GitHub App is All repositories
+with Contents/Metadata read-only. Production's existing-installation callback
+still does not match PR #84 source, which is not deployed. No connection link
+was generated in the chat test and no provider or spending tool was called.
+
+Reconciled `docs/STATUS.md` so the older `GITHUB_APP_NOT_CONFIGURED` and stale
+PR-head observations remain historical rather than contradicting the latest
+configured-but-disconnected state. The latest observed PR #84 head is
+`fb3e62f3ee9416c41c7f0675f88014bd43e2b89b`: its three Actions workflows pass
+and Code Review reports no major issues, while the Security Review receipt names
+`9430fb9063ac0ed87447846afaf7dd0aa7a99a4d`. The dedicated local Codex
+Security diff scan did not start: the workbench returned
+`Review changes requires a non-bare Git worktree with a resolvable HEAD`, even
+though Git confirms this checkout is a non-bare worktree with HEAD resolved to
+the reviewed PR revision. No scan or security pass was created. Production
+deployment remains behind the repository review gates.
+
+Rechecked the main-based stack gate: PR #74 is open, non-draft and mergeable
+against current `main` at head `c4d534abbbe02211c1d08780d80262ef87dc3a02`,
+with no submitted formal reviews. Its four observed workflow runs all passed.
+This remains a human/repository review gate; green checks do not replace it.
+
+Refreshed the architecture graph and hotspot measurements at exact PR #84
+source `fb3e62f3ee9416c41c7f0675f88014bd43e2b89b`: reusable Python core is
+55 modules/216 edges, Gateway 77/229, and Sites Worker 109 reachable modules/
+415 static edges; all three graphs are acyclic. GitHub App connection and
+repository-access modules are 128 and 161 lines, respectively. Updated the
+repository map, status snapshot, and task pool; this records source structure,
+not a live release.
+
+Validation: Python/Gateway graph measurement, Sites Worker graph measurement,
+ordinary ChatGPT read-only MCP acceptance, status-contract test, and
+`git diff --check`. No runtime code, migration, GitHub permission, Site
+setting, provider resource, or deployment changed.

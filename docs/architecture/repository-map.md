@@ -19,7 +19,7 @@ behavior from them.
 The stable product-code source `888c1ab4` is identified in project status; the
 graph snapshot below measures the separate PR #84 candidate.
 **Runtime graph snapshot:** measured on PR #84 product source
-`26491d40d4b74fb7e468c3abc85f95eb994e47a0` (2026-12-04). The reusable Python
+`fb3e62f3ee9416c41c7f0675f88014bd43e2b89b` (2026-12-04). The reusable Python
 core has 55 modules/216 explicit import edges; Gateway has 77/229; and the
 Sites Worker has 109 reachable runtime modules/415 static import edges. All
 three graphs are acyclic under their repository-owned guards. A429 removes one
@@ -403,13 +403,13 @@ These are investigation targets, not automatic deletion instructions.
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
 5. **Sites size and cohesion hotspots (line counts measured at PR #84 source
-   `8c22cda8`, 2026-12-03):** Sites `worker/index.js` (161) is the HTTP
+   `fb3e62f3`, 2026-12-04):** Sites `worker/index.js` (161) is the HTTP
    composition root; `mcp_tool_dispatch.js` (29) routes tools, and the extracted
    `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
    Contract-heavy Worker modules include `mcp_tool_contract.js` (255),
    `delegated_experiment_lifecycle.js` (265), and `runpod_lifecycle.js` (374).
    GitHub App lifecycle orchestration is concentrated in
-   `github_app_connection.js` (126), `github_app_repository_access.js` (140),
+   `github_app_connection.js` (128), `github_app_repository_access.js` (161),
    `github_app_configuration.js` (46), and
    `github_app_installation_store.js` (139) own connection, source
    authorization, readiness composition, and installation reads as separate
@@ -432,8 +432,8 @@ These are investigation targets, not automatic deletion instructions.
    connections (85), capabilities/public status (230), and registration (39).
    These sizes are navigation evidence, not extraction thresholds.
 
-   **Python line counts measured at PR #84 source `8c22cda8`,
-   2026-12-03:** substantial modules include Gateway `service.py` (546),
+   **Python line counts measured at PR #84 source `fb3e62f3`,
+   2026-12-04:** substantial modules include Gateway `service.py` (546),
    `provider_account_lease_store.py` (681), `experiment_api.py` (393),
    `config.py` (422), `worker.py` (285), and `store.py` (233); artifact
    capacity parsing and read-only filesystem measurements now have focused
