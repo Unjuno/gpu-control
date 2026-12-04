@@ -170,7 +170,7 @@ class RunPodV1Adapter(RunPodAdapter):
             validated_id = self._validate_pod_with_pricing(
                 plan, pod, expected_network_volume=self.network_volume
             )
-        except RunPodError as validation_error:
+        except RunPodAdapterError as validation_error:
             if isinstance(pod_id, str) and pod_id.strip():
                 self._terminate_invalid_created_pod(pod_id.strip(), validation_error)
             raise RunPodV1AdapterError(
