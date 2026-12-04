@@ -6,6 +6,9 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0327](decisions/0327-strict-packaged-gpu-policy-input.md): reject
+  duplicate keys, permissive Python booleans, and unbounded input when loading
+  the packaged Python GPU execution policy.
 - [ADR 0163](decisions/0163-preserve-uncertain-zerogpu-receipts.md): missing
   Hugging Face ZeroGPU receipts remain unresolved, and unsupported cancellation
   cannot be reported as completed.

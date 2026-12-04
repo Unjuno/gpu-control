@@ -112,6 +112,12 @@ identity/authorization respectively. `scripts/sync_policy_resources.py` is the s
 `tests/test_policy_resource_sync.py` verifies exact byte freshness and sync
 behavior; domain tests continue to compare parsed policy semantics.
 
+`src/gpu_control/policy.py` is the single parser for the canonical and packaged
+GPU policy. Both paths use a 256 KiB bounded read, reject duplicate or
+non-string mapping keys, require exact integer version `1`, and validate
+resource integers without accepting booleans. `tests/test_policy.py` owns those
+input and effective-limit contracts (ADR 0327).
+
 ## Modal provider credential boundaries
 
 The credential inventory below records distinct consumers without recording

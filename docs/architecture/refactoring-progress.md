@@ -13311,3 +13311,28 @@ workflow runs on `8d7cf9a2` passed (CI, Project bridge tests, provider/Gateway
 contracts, and RunPod canary image publish). This is source validation only:
 no main merge, Site deployment, owner OAuth completion, or provider execution
 occurred. The documentation follow-up requires exact-head checks after push.
+
+## 2026-12-04 — A478: reject ambiguous packaged GPU policy inputs
+
+The Python control library's canonical GPU policy parser used `yaml.safe_load`,
+which accepts duplicate keys by retaining the last value, and resource fields
+were converted with `int()`, which treats booleans as integers. A single GPU
+policy owner now rejects duplicate and non-string mapping keys, requires exact
+integer schema version `1`, reads at most 256 KiB, and validates resource
+counts, runtime, and VRAM as positive integers without boolean coercion. Cost
+fields accept only finite positive numeric scalars. Canonical and packaged
+policy files now pass through the same read/parse path; the policy schema and
+valid policy values are unchanged.
+
+Regression coverage in `tests/test_policy.py` exercises duplicate and
+non-string keys, invalid versions, oversized files, boolean/float resource
+values, boolean cost values, and existing valid/limit behavior. Focused local
+validation passed for policy parsing, generated policy-resource sync, plan
+validation, container policy, and RunPod v1/v2 policy contracts. No policy
+value, provider setting, credential, admission flag, or external service was
+changed. See ADR 0327 and `configuration-ownership.md`.
+
+After review, the bounded read was tightened to cap raw bytes before UTF-8
+decoding; invalid UTF-8 and non-mapping validator input now have explicit
+regressions. The complete Python suite passed again (`PYTHONPATH=src pytest
+-q`; one skipped), followed by `git diff --check`.
