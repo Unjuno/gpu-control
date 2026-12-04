@@ -15,6 +15,7 @@ from gpu_gateway.key_config import (
     load_ed25519_private_key,
     load_ed25519_public_key_map,
 )
+from gpu_gateway.provider_identity import GATEWAY_PROVIDER_ID_PATTERN
 
 
 @pytest.fixture
@@ -57,7 +58,7 @@ def test_public_key_map_rejects_wrong_id_encoding_and_key_algorithm(ed25519_pem)
         load_ed25519_public_key_map(
             json.dumps({"paid:org:policy-v1": ed25519_pem}),
             purpose="candidate receipt",
-            key_id_pattern=r"(?:provider|adapter):[a-z][a-z0-9_-]{0,31}:.+",
+            key_id_pattern=rf"(?:provider|adapter):(?:{GATEWAY_PROVIDER_ID_PATTERN}):.+",
         )
     with pytest.raises(ValueError, match="paid authorization public key is invalid PEM"):
         load_ed25519_public_key_map(
@@ -114,16 +115,21 @@ def test_settings_uses_shared_private_key_loader_for_signing_keys():
     methods = {
         node.name: node for node in settings.body
         if isinstance(node, ast.FunctionDef)
-        and node.name in {"candidate_receipt_signing_private_key", "validate"}
+        and node.name in {
+            "candidate_receipt_signing_private_key",
+            "_validate_signing_key_configuration",
+        }
     }
-    assert set(methods) == {"candidate_receipt_signing_private_key", "validate"}
+    assert set(methods) == {
+        "candidate_receipt_signing_private_key", "_validate_signing_key_configuration",
+    }
     assert sum(
         isinstance(call.func, ast.Name) and call.func.id == "load_ed25519_private_key"
         for call in ast.walk(methods["candidate_receipt_signing_private_key"])
         if isinstance(call, ast.Call)
     ) == 1
     evidence_key_block = next(
-        node for node in ast.walk(methods["validate"])
+        node for node in ast.walk(methods["_validate_signing_key_configuration"])
         if isinstance(node, ast.Assign)
         and any(isinstance(target, ast.Name) and target.id == "private_key"
                 for target in node.targets)

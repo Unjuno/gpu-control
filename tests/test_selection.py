@@ -87,6 +87,20 @@ def evidence(provider="modal", resource_id="resource-1", **overrides):  # type: 
     return CapabilityEvidence(**values)
 
 
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"operating_system": " linux"},
+        {"architecture": "x86_64\x7f"},
+        {"runtime_requirements": ("python:3.12\x00",)},
+        {"runtime_requirements": ("python:3.12", "python:3.12")},
+    ],
+)
+def test_workload_text_contracts_preserve_rejection(overrides):  # type: ignore[no-untyped-def]
+    with pytest.raises(ValueError):
+        requirements(**overrides)
+
+
 def test_selects_only_compatible_candidate_without_changing_requirements() -> None:
     wanted = requirements()
     too_small = evidence("provider-a", "small-gpu", max_vram_mib=16384)

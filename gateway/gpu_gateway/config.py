@@ -13,11 +13,13 @@ from urllib.parse import urlsplit
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from .artifact_capacity_config import ArtifactCapacitySettings
 from .key_config import (
     load_base64_hmac_key,
     load_ed25519_private_key,
     load_ed25519_public_key_map,
 )
+from .provider_identity import GATEWAY_PROVIDER_ID_PATTERN
 
 _UNINTEGRATED_AUTHORIZATION_ENV = (
     "GATEWAY_PAID_AUTHORIZATION_ISSUER",
@@ -42,6 +44,11 @@ def _read_bool_environment(
     if normalized == "false":
         return False
     raise ValueError(f"{name} must be 'true' or 'false'")
+
+
+def _comma_separated_values(value: str) -> tuple[str, ...]:
+    """Trim comma-separated values and omit empty entries, preserving order."""
+    return tuple(item.strip() for item in value.split(",") if item.strip())
 
 
 @dataclass(frozen=True)
@@ -139,7 +146,7 @@ class Settings:
             self.candidate_receipt_public_keys_json,
             purpose="candidate receipt",
             key_id_pattern=(
-                r"(?:provider|adapter):[a-z][a-z0-9_-]{0,31}:"
+                rf"(?:provider|adapter):(?:{GATEWAY_PROVIDER_ID_PATTERN}):"
                 r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}"
             ),
         )
@@ -151,17 +158,29 @@ class Settings:
         return load_ed25519_private_key(
             self.candidate_receipt_signing_key_pem, purpose="candidate receipt signing key")
 
+    @property
+    def _configured_candidate_receipt_signing_key_ids(self) -> tuple[str, ...]:
+        legacy = ((self.candidate_receipt_signing_key_id,)
+                  if self.candidate_receipt_signing_key_id else ())
+        return tuple(dict.fromkeys(legacy + self.candidate_receipt_signing_key_ids))
+
     def candidate_receipt_signer(self, provider: str) -> tuple[str, Ed25519PrivateKey]:
-        configured = tuple(dict.fromkeys(
-            ((self.candidate_receipt_signing_key_id,) if self.candidate_receipt_signing_key_id else ()) +
-            self.candidate_receipt_signing_key_ids
-        ))
+        configured = self._configured_candidate_receipt_signing_key_ids
         matches = [key_id for key_id in configured if key_id.startswith(f"adapter:{provider}:")]
         if len(matches) != 1:
             raise ValueError("candidate receipt signing key is not scoped to this provider")
         return matches[0], self.candidate_receipt_signing_private_key
 
     def validate(self) -> None:
+        """Validate settings through the owner for each configuration domain."""
+        self._validate_client_ip_configuration()
+        self._validate_endpoint_and_storage_configuration()
+        self._validate_resource_limits()
+        self._validate_signing_key_configuration()
+        self._validate_provider_evidence_configuration()
+        self._validate_provider_execution_configuration()
+
+    def _validate_client_ip_configuration(self) -> None:
         if self.client_ip_mode not in {"direct", "trusted_proxy"}:
             raise ValueError("GATEWAY_CLIENT_IP_MODE must be direct or trusted_proxy")
         try:
@@ -175,6 +194,8 @@ class Settings:
             raise ValueError("trusted_proxy mode requires explicit trusted proxy CIDRs")
         if self.client_ip_mode != "trusted_proxy" and trusted_networks:
             raise ValueError("trusted proxy CIDRs are only valid in trusted_proxy mode")
+
+    def _validate_endpoint_and_storage_configuration(self) -> None:
         parsed = urlsplit(self.public_url)
         if parsed.path not in ("", "/") or parsed.query or parsed.fragment or parsed.username:
             raise ValueError("public URL must be an origin without credentials, path, query or fragment")
@@ -194,6 +215,8 @@ class Settings:
                 p = urlsplit(value)
                 if p.scheme != "https" or not p.hostname or p.username or p.fragment:
                     raise ValueError("OIDC URLs must use trusted HTTPS endpoints")
+
+    def _validate_resource_limits(self) -> None:
         if not self.max_job_cost_usd.is_finite() or not Decimal("0") < self.max_job_cost_usd <= Decimal("100"):
             raise ValueError("max_job_cost_usd must be finite, positive and at most 100")
         if not 1 <= self.max_inflight <= 10:
@@ -202,13 +225,12 @@ class Settings:
             raise ValueError("approval TTL must be between 1 and 900 seconds")
         if type(self.artifact_min_free_bytes) is not int or self.artifact_min_free_bytes < 0:
             raise ValueError("artifact_min_free_bytes must be a nonnegative integer")
+
+    def _validate_signing_key_configuration(self) -> None:
         trusted_keys = self.provider_evidence_trusted_keys
         receipt_keys = self.candidate_receipt_trusted_keys
         if self.candidate_receipt_signing_key_pem is not None:
-            signing_ids = tuple(dict.fromkeys(
-                ((self.candidate_receipt_signing_key_id,) if self.candidate_receipt_signing_key_id else ()) +
-                self.candidate_receipt_signing_key_ids
-            ))
+            signing_ids = self._configured_candidate_receipt_signing_key_ids
             if (not signing_ids or any(not key_id.startswith("adapter:") or key_id not in receipt_keys
                                        for key_id in signing_ids)):
                 raise ValueError("candidate receipt signing key ID must be a trusted adapter key")
@@ -244,6 +266,8 @@ class Settings:
                 raise ValueError("worker private key does not match configured trusted public key")
         elif self.provider_evidence_signing_key_id:
             raise ValueError("provider evidence signing key ID is set without a private key")
+
+    def _validate_provider_evidence_configuration(self) -> None:
         if self.enable_runpod_evidence:
             if not self.runpod_api_key or any(character.isspace() for character in self.runpod_api_key):
                 raise ValueError("RunPod evidence collection requires a worker-only API key")
@@ -264,6 +288,8 @@ class Settings:
                 raise ValueError("Hugging Face evidence collection requires a Space read token")
             if self.provider_evidence_signing_key_pem is None:
                 raise ValueError("Hugging Face evidence collection requires a worker signing key")
+
+    def _validate_provider_execution_configuration(self) -> None:
         if self.enable_kaggle:
             if (not self.kaggle_api_token or
                     any(character.isspace() for character in self.kaggle_api_token)):
@@ -305,7 +331,13 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
-        e = os.environ
+        """Load settings from this process environment."""
+        return cls.from_environment(os.environ)
+
+    @classmethod
+    def from_environment(cls, environment: Mapping[str, str]) -> "Settings":
+        """Parse and validate settings from an explicit environment snapshot."""
+        e = environment
         if any(e.get(name, "") for name in _UNINTEGRATED_AUTHORIZATION_ENV):
             raise ValueError(
                 "Paid and provider-credit authorization configuration is not integrated into the Gateway runtime")
@@ -322,6 +354,7 @@ class Settings:
 
         evidence_private = e.get("GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64", "")
         receipt_private = e.get("GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64", "")
+        artifact_capacity = ArtifactCapacitySettings.from_environment(e)
         try:
             evidence_private_pem = (base64.b64decode(evidence_private, validate=True)
                                     if evidence_private else None)
@@ -340,7 +373,7 @@ class Settings:
             client_id=e.get("GATEWAY_OIDC_CLIENT_ID", ""),
             client_secret=e.get("GATEWAY_OIDC_CLIENT_SECRET", ""),
             cookie_key=e.get("GATEWAY_COOKIE_KEY", ""),
-            allowed_subjects=tuple(s.strip() for s in e.get("GATEWAY_ALLOWED_SUBJECTS", "").split(",") if s.strip()),
+            allowed_subjects=_comma_separated_values(e.get("GATEWAY_ALLOWED_SUBJECTS", "")),
             enable_modal=_read_bool_environment(e, "GATEWAY_ENABLE_MODAL"),
             enable_runpod_bridge=_read_bool_environment(e, "GATEWAY_ENABLE_RUNPOD_BRIDGE"),
             enable_runpod_evidence=_read_bool_environment(e, "GATEWAY_ENABLE_RUNPOD_EVIDENCE"),
@@ -358,30 +391,26 @@ class Settings:
             kaggle_source_cache_root=e.get("GATEWAY_KAGGLE_SOURCE_CACHE_ROOT", ""),
             hf_artifact_write_token=e.get("HF_ARTIFACT_WRITE_TOKEN", ""),
             hf_space_read_token=e.get("HF_SPACE_READ_TOKEN", ""),
-            hf_artifact_repositories=tuple(
-                item.strip() for item in e.get("GATEWAY_HF_ARTIFACT_REPOSITORIES", "").split(",")
-                if item.strip()),
-            hf_space_allowlist=tuple(
-                item.strip() for item in e.get("GATEWAY_HF_SPACE_ALLOWLIST", "").split(",")
-                if item.strip()),
+            hf_artifact_repositories=_comma_separated_values(
+                e.get("GATEWAY_HF_ARTIFACT_REPOSITORIES", "")),
+            hf_space_allowlist=_comma_separated_values(
+                e.get("GATEWAY_HF_SPACE_ALLOWLIST", "")),
             modal_app=e.get("GATEWAY_MODAL_APP", "gpu-control"),
             max_inflight=int(e.get("GATEWAY_MAX_INFLIGHT", "1")),
             max_job_cost_usd=Decimal(e.get("GATEWAY_MAX_JOB_COST_USD", "1")),
-            artifact_dir=e.get("GATEWAY_ARTIFACT_DIR", ""),
-            artifact_min_free_bytes=int(e.get("GATEWAY_ARTIFACT_MIN_FREE_BYTES", "0")),
+            artifact_dir=artifact_capacity.artifact_dir,
+            artifact_min_free_bytes=artifact_capacity.minimum_free_bytes,
             hosted=_read_bool_environment(e, "GATEWAY_HOSTED"),
             client_ip_mode=e.get("GATEWAY_CLIENT_IP_MODE") or "direct",
-            trusted_proxy_cidrs=tuple(
-                item.strip() for item in e.get("GATEWAY_TRUSTED_PROXY_CIDRS", "").split(",")
-                if item.strip()),
+            trusted_proxy_cidrs=_comma_separated_values(
+                e.get("GATEWAY_TRUSTED_PROXY_CIDRS", "")),
             client_ip_hash_key=e.get(
                 "GATEWAY_CLIENT_IP_HASH_KEY", "local-development-only-do-not-use"),
             provider_evidence_public_keys_json=e.get("GATEWAY_PROVIDER_EVIDENCE_PUBLIC_KEYS_JSON", "{}"),
             candidate_receipt_public_keys_json=e.get("GATEWAY_CANDIDATE_RECEIPT_PUBLIC_KEYS_JSON", "{}"),
             candidate_receipt_signing_key_id=e.get("GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_ID", ""),
-            candidate_receipt_signing_key_ids=tuple(
-                item.strip() for item in e.get("GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_IDS", "").split(",")
-                if item.strip()),
+            candidate_receipt_signing_key_ids=_comma_separated_values(
+                e.get("GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_IDS", "")),
             candidate_receipt_signing_key_pem=receipt_private_pem,
             provider_account_scope_hmac_key_b64=e.get("GATEWAY_PROVIDER_ACCOUNT_SCOPE_HMAC_KEY_B64", ""),
             sites_delegation_key_id=e.get("GATEWAY_SITES_DELEGATION_KEY_ID", ""),

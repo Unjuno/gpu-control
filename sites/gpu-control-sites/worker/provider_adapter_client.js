@@ -66,6 +66,16 @@ async function boundedJson(response) {
   });
 }
 
+/** Derive a run-scoped ZeroGPU callback bearer using domain-separated adapter HMAC. */
+export async function deriveZeroGpuCompletionCapability(env, runId, fingerprint, requestId, expiresAt) {
+  if (!/^[a-f0-9]{32}$/.test(runId || "") || !/^[a-f0-9]{64}$/.test(fingerprint || "") ||
+      !/^[a-f0-9]{32}-[a-f0-9]{12}$/.test(requestId || "") ||
+      !Number.isSafeInteger(expiresAt)) throw new Error("GATEWAY_DELEGATION_INVALID_ARGUMENTS");
+  return signature({ domain: "gpu-control/zero-gpu-completion-capability/v1",
+    run_id: runId, plan_fingerprint: fingerprint, request_id: requestId, expires_at: expiresAt },
+  env.PROVIDER_ADAPTER_HMAC_KEY_B64);
+}
+
 export function providerAdapterConfigured(env) {
   try {
     // This is the authenticated Modal provider adapter, not the legacy
@@ -134,8 +144,21 @@ export async function callProviderAdapterTool(env, owner, tool, argumentsValue, 
       throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
     return value;
   } catch (error) {
-    if (error?.name === "AbortError") throw new Error("GATEWAY_DELEGATION_TIMEOUT");
-    if (typeof error?.message === "string" && error.message.startsWith("GATEWAY_DELEGATION_")) throw error;
+    if (error?.name === "AbortError") {
+      console.warn(JSON.stringify({ event: "provider_adapter_call_failed", tool, code: "GATEWAY_DELEGATION_TIMEOUT",
+        ...(typeof argumentsValue.run_id === "string" && /^[a-f0-9]{32}$/.test(argumentsValue.run_id)
+          ? { run_id: argumentsValue.run_id } : {}) }));
+      throw new Error("GATEWAY_DELEGATION_TIMEOUT");
+    }
+    if (typeof error?.message === "string" && error.message.startsWith("GATEWAY_DELEGATION_")) {
+      console.warn(JSON.stringify({ event: "provider_adapter_call_failed", tool,
+        code: error.message, ...(typeof argumentsValue.run_id === "string" && /^[a-f0-9]{32}$/.test(argumentsValue.run_id)
+          ? { run_id: argumentsValue.run_id } : {}) }));
+      throw error;
+    }
+    console.warn(JSON.stringify({ event: "provider_adapter_call_failed", tool, code: "GATEWAY_DELEGATION_FAILED",
+      ...(typeof argumentsValue.run_id === "string" && /^[a-f0-9]{32}$/.test(argumentsValue.run_id)
+        ? { run_id: argumentsValue.run_id } : {}) }));
     throw new Error("GATEWAY_DELEGATION_FAILED");
   } finally { clearTimeout(timeout); }
 }

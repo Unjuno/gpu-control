@@ -9,6 +9,7 @@ from typing import Any, Mapping
 from ..completion import CompletionChallenge, CompletionEvidenceError
 from ..execution import ApprovedExecutionPlan
 from ..object_contracts import require_mapping
+from ..text_contract import require_control_text
 from .runpod_time import format_utc, parse_utc, require_utc
 from .runpod_errors import RunPodError
 
@@ -28,18 +29,6 @@ def _parse_utc(value: object, field: str) -> datetime:
     )
 
 
-def _require_text(value: object, field: str, *, max_length: int) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise RunPodError(f"{field} is required")
-    if value != value.strip():
-        raise RunPodError(f"{field} must not contain surrounding whitespace")
-    if len(value) > max_length:
-        raise RunPodError(f"{field} exceeds maximum length {max_length}")
-    if any(ord(character) < 32 or ord(character) == 127 for character in value):
-        raise RunPodError(f"{field} must not contain control characters")
-    return value
-
-
 @dataclass(frozen=True)
 class RunPodPodInventoryEntry:
     """Minimal Pod identity needed for create/cleanup reconciliation."""
@@ -49,9 +38,11 @@ class RunPodPodInventoryEntry:
     status: str
 
     def validate_shape(self) -> None:
-        _require_text(self.provider_job_id, "RunPod inventory provider_job_id", max_length=512)
-        _require_text(self.name, "RunPod inventory name", max_length=256)
-        status = _require_text(self.status, "RunPod inventory status", max_length=64)
+        require_control_text(self.provider_job_id, "RunPod inventory provider_job_id", max_length=512,
+                             error_type=RunPodError)
+        require_control_text(self.name, "RunPod inventory name", max_length=256, error_type=RunPodError)
+        status = require_control_text(self.status, "RunPod inventory status", max_length=64,
+                                      error_type=RunPodError)
         if status != status.upper():
             raise RunPodError("RunPod inventory status must be canonical uppercase")
 
@@ -146,12 +137,15 @@ def build_pod_inventory_evidence(
     seen_ids: set[str] = set()
     for raw in raw_pods:
         raw = require_mapping(raw, "RunPod List Pods entry", error_type=RunPodError)
-        pod_id = _require_text(raw.get("id"), "RunPod List Pods id", max_length=512)
+        pod_id = require_control_text(raw.get("id"), "RunPod List Pods id", max_length=512,
+                                      error_type=RunPodError)
         if pod_id in seen_ids:
             raise RunPodError("RunPod List Pods response contains duplicate Pod ids")
         seen_ids.add(pod_id)
-        name = _require_text(raw.get("name"), "RunPod List Pods name", max_length=256)
-        status = _require_text(raw.get("status"), "RunPod List Pods status", max_length=64).upper()
+        name = require_control_text(raw.get("name"), "RunPod List Pods name", max_length=256,
+                                    error_type=RunPodError)
+        status = require_control_text(raw.get("status"), "RunPod List Pods status", max_length=64,
+                                      error_type=RunPodError).upper()
         entry = RunPodPodInventoryEntry(provider_job_id=pod_id, name=name, status=status)
         entry.validate_shape()
         entries.append(entry)
@@ -212,7 +206,8 @@ def cleanup_reconciled(
     """Return true only when an ambiguously terminated Pod is absent or TERMINATED."""
 
     evidence.validate_against_plan(plan, now_utc=now_utc)
-    pod_id = _require_text(provider_job_id, "provider_job_id", max_length=512)
+    pod_id = require_control_text(provider_job_id, "provider_job_id", max_length=512,
+                                  error_type=RunPodError)
     matches = [entry for entry in evidence.pods if entry.provider_job_id == pod_id]
     if not matches:
         return True

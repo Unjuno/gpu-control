@@ -5,8 +5,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 import re
 
+from .namespace_name import is_namespace_name
 
-_RESOURCE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _KAGGLE_USERNAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,49}$")
 
 
@@ -51,7 +51,7 @@ class ProviderSettings:
         for label, resources in (("artifact repository", self.hf_artifact_repositories),
                                  ("Space", self.hf_space_allowlist)):
             if len(resources) > 32 or len(set(resources)) != len(resources) or any(
-                    _RESOURCE.fullmatch(resource) is None for resource in resources):
+                    not is_namespace_name(resource) for resource in resources):
                 raise ValueError(f"{label} allowlist is invalid")
         if self.hf_artifact_write_token and not self.hf_artifact_repositories:
             raise ValueError("artifact write token requires an allowlisted repository")

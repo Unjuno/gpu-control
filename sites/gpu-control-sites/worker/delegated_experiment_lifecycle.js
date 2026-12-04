@@ -10,6 +10,7 @@ import { modalGpuWorkloadAdmissionEnabled } from "./modal_gpu_policy.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 import { activateModalGpuLease, releaseSubmittingModalGpuLease, reserveModalGpuLease }
   from "./modal_gpu_active_lease.js";
+import { prepareZeroGpuCompletionCapability } from "./zero_gpu_completion_receipt.js";
 
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
 const ZERO_GPU_WORKLOAD = WORKLOADS.huggingface_evaluation.id;
@@ -242,15 +243,22 @@ export async function submitDelegatedExperiment(env, owner, args, services) {
       machine_state: { run_id: args.run_id, provider_policy_authorized: false, gpu_started: false },
       next_allowed_actions: ["experiment_status"], blocking_reason: "MODAL_GPU_BUDGET_RESERVATION_MISSING" };
   }
+  const authorizationEnvelope = { authorization_id: authorization.authorization_id,
+    source: authorization.authorization_source, authorized_at: authorization.authorized_at,
+    expires_at: authorization.expires_at };
+  const zeroGpuCompletion = provider === "huggingface_space"
+    ? await prepareZeroGpuCompletionCapability(env, owner, { runId: args.run_id,
+      fingerprint: args.plan_fingerprint, expiresAt: plan.expires_at + 86400 })
+    : null;
   const response = await callProviderAdapterTool(env, owner, "experiment_submit", {
     run_id: args.run_id, plan_fingerprint: args.plan_fingerprint, approved_plan: args.provider_approved_plan,
-    authorization: { authorization_id: authorization.authorization_id, source: authorization.authorization_source,
-      authorized_at: authorization.authorized_at, expires_at: authorization.expires_at },
+    authorization: authorizationEnvelope,
+    ...(zeroGpuCompletion ? { zero_gpu_completion: zeroGpuCompletion } : {}),
   });
   if (provider === "modal_gpu") {
     await activateModalGpuLease(env, { runId: args.run_id, fingerprint: args.plan_fingerprint, now });
   }
-  await persistProviderAdapterObservation(env, owner, args.run_id, response);
-  return publicProviderAdapterResponse(response);
+  const persisted = await persistProviderAdapterObservation(env, owner, args.run_id, response);
+  return publicProviderAdapterResponse(persisted);
 }
 

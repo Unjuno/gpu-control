@@ -10,7 +10,7 @@ test("artifact chunks require the authenticated owner and verify stored content"
   const runId = "9".repeat(32);
   const bytes = Buffer.from('{"status":"passed","output":"hello"}', "utf8");
   const digest = createHash("sha256").update(bytes).digest("hex");
-  const row = { id: runId, state: "succeeded", result_artifact_id: "result.json",
+  const row = { id: runId, state: "succeeded", cleanup_state: "confirmed", result_artifact_id: "result.json",
     result_artifact_sha256: digest, result_artifact_size: bytes.length,
     fingerprint: "a".repeat(64), source_sha: sourceSha };
   let bucketReads = 0;

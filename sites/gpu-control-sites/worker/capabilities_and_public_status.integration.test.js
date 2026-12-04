@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { imageDigest, modalApiUrl, environment, capabilities, worker } from "../test-support/worker_integration_fixtures.js";
 import { callMcpTool } from "../test-support/mcp_tools_call.js";
+import { getOwnerTrainingCapability } from "./owner_training_capabilities.js";
 import { readFileSync } from "node:fs";
 import {
   trainingControlPlaneConfigured,
@@ -98,12 +99,12 @@ test("read-only capabilities do not call Modal", async () => {
       adapter_profile_matches: false,
       ready_to_prepare: false,
       paid_fallback_allowed: false,
-      github_setup_guide_url: "https://github.com/Unjuno/gpu-control/blob/main/docs/CHATGPT_SETUP.md#connecting-an-owner-selected-github-repository",
+      github_setup_guide_url: "https://github.com/Unjuno/gpu-control/blob/main/docs/CHATGPT_SETUP.md#connecting-owner-repositories-on-github",
       next_actions: [],
       blocker: "GITHUB_APP_NOT_CONFIGURED",
     });
     assert.deepEqual(result.providers.map((provider) => provider.id),
-      ["modal_cpu", "modal_gpu", "runpod_gpu", "kaggle", "huggingface_space", "google_colab"]);
+      ["modal_cpu", "modal_gpu", "runpod_gpu", "kaggle", "huggingface_space"]);
     assert.equal(result.providers[1].enabled, false);
     assert.equal(result.providers[1].configured, false);
     assert.equal(result.provider_budgets[0].provider, "modal");
@@ -125,6 +126,16 @@ test("read-only capabilities do not call Modal", async () => {
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("owner training budget readiness requires the Modal budget row, not only a ready envelope", async () => {
+  const { capability } = await getOwnerTrainingCapability({}, "test-owner", {
+    schema_version: 1,
+    state: "ready",
+    provider_budgets: [{ provider: "runpod_gpu", policy_available: true }],
+  });
+  assert.equal(capability.provider_budget_policy_ready, false);
+  assert.equal(capability.budget_policy.state, "unavailable");
 });
 
 test("owner runtime profile validation and fingerprint match the shared cross-runtime contract", async () => {
@@ -168,7 +179,7 @@ test("capabilities exposes all provider routes and enables only configured route
     }), { status: 200, headers: { "content-type": "application/json" } });
     const result = await capabilities(env);
     assert.deepEqual(result.providers.map((provider) => provider.id),
-      ["modal_cpu", "modal_gpu", "runpod_gpu", "kaggle", "huggingface_space", "google_colab"]);
+      ["modal_cpu", "modal_gpu", "runpod_gpu", "kaggle", "huggingface_space"]);
     assert.equal(result.providers[1].configured, true);
     assert.equal(result.providers[1].enabled, false);
     assert.equal(result.providers[1].blocker, "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED");
@@ -199,6 +210,10 @@ test("capabilities exposes all provider routes and enables only configured route
     assert.equal(JSON.stringify(result).includes("9".repeat(64)), false);
     assert.equal(result.workloads.find((item) => item.id === "orbitune-kaggle-100-step-v1").enabled, true);
     assert.equal(result.workloads.find((item) => item.id === "orbitune-zero-gpu-eval-v1").enabled, false);
+    assert.equal(result.workloads.find((item) => item.id === "orbitune-kaggle-100-step-v1").cancellation,
+      "provider_api_unavailable_status_only");
+    assert.equal(result.workloads.find((item) => item.id === "orbitune-zero-gpu-eval-v1").cancellation,
+      "provider_api_unavailable_status_only");
   } finally {
     globalThis.fetch = originalFetch;
   }

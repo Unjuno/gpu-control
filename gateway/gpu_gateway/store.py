@@ -8,6 +8,8 @@ from sqlalchemy import (JSON, Boolean, Column, Integer, MetaData, String, Table,
 from sqlalchemy import cast, or_, text
 from sqlalchemy.pool import NullPool
 from .migrations import migrate
+from .provider_identity import is_gateway_provider_id
+from .run_state import TERMINAL_RUN_STATES
 from gpu_control.hex import (
     LOWERCASE_HEX_32_FRAGMENT,
     LOWERCASE_HEX_64_FRAGMENT,
@@ -118,8 +120,7 @@ class Store:
             ), {"run_id": run_id, "lease_token": lease_token}).scalar_one())
         changed = connection.execute(update(runs).where(
             runs.c.id == run_id, runs.c.lease_token == lease_token,
-            runs.c.slot_reserved.is_(True), runs.c.state.in_(
-                ["succeeded", "failed", "cancelled", "expired"]),
+            runs.c.slot_reserved.is_(True), runs.c.state.in_(TERMINAL_RUN_STATES),
         ).values(slot_reserved=False)).rowcount
         if changed != 1:
             return False
@@ -202,8 +203,7 @@ class Store:
                 intent.get("run_id") != run_id or
                 intent.get("owner") != owner or intent.get("plan_fingerprint") != plan_fingerprint or
                 type(intent.get("attempt")) is not int or intent["attempt"] != attempt or
-                not isinstance(intent.get("provider"), str) or
-                re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", intent["provider"]) is None or
+                not is_gateway_provider_id(intent.get("provider")) or
                 intent.get("phase") != "dispatching" or
                 type(intent.get("created_at")) is not int or intent["created_at"] < 0 or
                 not isinstance(run_lease_token, str) or

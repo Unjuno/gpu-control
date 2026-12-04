@@ -269,7 +269,8 @@ access that installation. Its short-lived token is discarded after verification.
 The forward migration invalidates prior unverified GitHub installation
 bindings and pending setup states. Check [current migration and deployment
 status](../../docs/STATUS.md) before expecting the flow to be available.
-`github_repositories` lists the selected repositories; `training_register`
+`github_repositories` lists repositories available through the owner's
+read-only GitHub App installation and current GitHub access; `training_register`
 accepts the repository name and pins its current default-branch commit. The
 server creates the registration ID. For a run request, `training_prepare`
 validates the manifest and lockfile at that immutable commit while also
@@ -284,7 +285,8 @@ per-run reservation, authenticated Modal adapter dispatch, trusted source
 staging, isolated GPU execution, bounded result retrieval and cleanup evidence.
 The source manifest contract is `.gpu-control/experiment.json`; the workload
 does not provide a Dockerfile or arbitrary shell command. Owner-selected
-repository execution is implemented in source for Modal GPU and Google Colab.
+repository execution is implemented in source for Modal GPU. Google Colab is
+retired from the active provider catalog and new-run operations are rejected.
 RunPod arbitrary-source execution is not implemented; fixed RunPod, Kaggle and
 Hugging Face workloads do not imply support for arbitrary repositories on
 those providers.

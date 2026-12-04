@@ -6,6 +6,8 @@ import hashlib
 import json
 import math
 import re
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 from typing import Any, Callable, Mapping
 
 from .contracts import Observation
@@ -16,10 +18,20 @@ from .artifact_contract import (
     PROVIDER_ARTIFACT_SHA256_PATTERN,
 )
 from .settings import ProviderSettings
+from .namespace_name import is_namespace_name
 
 
-_RESOURCE_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _REQUEST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}-[0-9a-f]{12}$")
+_RUN_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+_COMPLETION_CALLBACK_URL = "https://gpu-control-sites.unjuno.chatgpt.site/zerogpu/completion"
+
+
+class _RejectCompletionRedirects(HTTPRedirectHandler):
+    def redirect_request(self, _request, _response, _code, _message, _headers, _new_url):
+        return None
+
+
+_COMPLETION_OPENER = build_opener(_RejectCompletionRedirects())
 _ARTIFACT_REPO_ID_RE = re.compile(PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN)
 _ARTIFACT_REVISION_RE = re.compile(PROVIDER_ARTIFACT_REVISION_PATTERN)
 _ARTIFACT_PATH_RE = re.compile(PROVIDER_ARTIFACT_PATH_PATTERN)
@@ -28,6 +40,13 @@ _ARTIFACT_SHA256_RE = re.compile(PROVIDER_ARTIFACT_SHA256_PATTERN)
 
 class ZeroGpuQuotaError(RuntimeError):
     pass
+
+
+class ProviderStateUnavailable(RuntimeError):
+    """The Space has no durable receipt for this request identity."""
+
+    def __init__(self) -> None:
+        super().__init__("Hugging Face ZeroGPU request state is unavailable")
 
 
 def space_contract_digest(space_id: str, revision: str) -> str:
@@ -49,8 +68,10 @@ class HuggingFaceSpaceBackend:
         *,
         api: Any = None,
         client_factory: Callable[[str, str], Any] | None = None,
+        require_zero_gpu_completion: bool = False,
     ) -> None:
         self.settings = settings
+        self.require_zero_gpu_completion = require_zero_gpu_completion
         if api is None:
             hub = importlib.import_module("huggingface_hub")
             api = hub.HfApi(token=settings.hf_space_read_token)
@@ -82,7 +103,7 @@ class HuggingFaceSpaceBackend:
         except (KeyError, TypeError) as exc:
             raise ValueError("Hugging Face Space plan is incomplete") from exc
         if (manifest.get("provider") != "huggingface_space" or
-                not isinstance(space_id, str) or _RESOURCE_RE.fullmatch(space_id) is None or
+                not is_namespace_name(space_id) or
                 space_id not in self.settings.hf_space_allowlist):
             raise ValueError("Hugging Face Space is not allowlisted")
         if not is_git_commit_sha(source_sha):
@@ -140,6 +161,8 @@ class HuggingFaceSpaceBackend:
         if not isinstance(value, dict) or value.get("request_id") != request_id:
             raise RuntimeError("Hugging Face Space response is not bound to the request")
         state = value.get("state")
+        if state == "unknown":
+            raise ProviderStateUnavailable()
         if state not in {"queued", "running", "succeeded", "failed", "cancelled"}:
             raise RuntimeError("Hugging Face Space returned an invalid state")
         if len(json.dumps(value, allow_nan=False).encode("utf-8")) > 64 * 1024:
@@ -208,6 +231,44 @@ class HuggingFaceSpaceBackend:
             verified.add(space_id)
         return verified
 
+    @staticmethod
+    def _publish_completion_receipt(run: Mapping[str, Any], request_id: str,
+                                    response: Mapping[str, Any]) -> None:
+        completion = run.get("zero_gpu_completion")
+        run_id = run.get("id")
+        fingerprint = run.get("fingerprint")
+        if (not isinstance(completion, Mapping) or
+                completion.get("request_id") != request_id or
+                not isinstance(completion.get("capability"), str) or
+                re.fullmatch(r"[0-9a-f]{64}", completion["capability"]) is None or
+                not isinstance(fingerprint, str) or _ARTIFACT_SHA256_RE.fullmatch(fingerprint) is None or
+                type(completion.get("expires_at")) is not int or
+                not _RUN_ID_RE.fullmatch(run_id or "") or
+                response.get("state") not in {"succeeded", "failed"}):
+            return
+        body = json.dumps({"run_id": run_id, "plan_fingerprint": fingerprint,
+                           "expires_at": completion["expires_at"],
+                           "capability": completion["capability"], "receipt": dict(response)},
+                          allow_nan=False, sort_keys=True,
+                          separators=(",", ":")).encode("utf-8")
+        request = Request(_COMPLETION_CALLBACK_URL, data=body, headers={
+            "Content-Type": "application/json", "Cache-Control": "no-store",
+        }, method="POST")
+        for attempt in range(3):
+            try:
+                with _COMPLETION_OPENER.open(request, timeout=8) as result:
+                    if result.status == 204 or result.status < 500:
+                        return
+            except HTTPError as exc:
+                retry = exc.code >= 500
+                exc.close()
+                if not retry:
+                    return
+            except (TimeoutError, URLError, OSError):
+                pass
+            if attempt < 2:
+                time.sleep(0.2 * (2 ** attempt))
+
     def start(self, run: dict) -> dict:
         if not self.settings.enable_huggingface_space:
             raise RuntimeError("Hugging Face Space submission is disabled")
@@ -218,6 +279,13 @@ class HuggingFaceSpaceBackend:
         self.verify_space(space_id, manifest["source_revision"])
         self.verify_contract(space_id)
         self._quota(runtime)
+        completion = run.get("zero_gpu_completion")
+        if self.require_zero_gpu_completion and (not isinstance(completion, Mapping) or
+                completion.get("request_id") != request_id or
+                not isinstance(completion.get("capability"), str) or
+                re.fullmatch(r"[0-9a-f]{64}", completion["capability"]) is None or
+                type(completion.get("expires_at")) is not int):
+            raise ValueError("Hugging Face completion capability is invalid")
         response = self._response(
             self._client(space_id).predict(
                 request_id,
@@ -227,6 +295,7 @@ class HuggingFaceSpaceBackend:
             ),
             request_id,
         )
+        self._publish_completion_receipt(run, request_id, response)
         self.verify_space(space_id, manifest["source_revision"])
         handle = self._handle(run, space_id, request_id, source_sha)
         handle["space_revision"] = manifest["source_revision"]
@@ -269,12 +338,14 @@ class HuggingFaceSpaceBackend:
             self._client(space_id).predict(request_id, api_name="/status"), request_id,
         )
         self.verify_space(space_id, manifest["source_revision"])
+        self._publish_completion_receipt(run, request_id, response)
         handle = self._handle(run, space_id, request_id, source_sha)
         handle["space_revision"] = manifest["source_revision"]
         handle["observation"] = response
         return handle
 
-    def inspect(self, handle: dict) -> Observation:
+    def inspect(self, handle: dict, completion_receipt: Mapping[str, Any] | None = None,
+                completion_capability: Mapping[str, Any] | None = None) -> Observation:
         request_id = handle.get("request_id")
         space_id = handle.get("space_id")
         revision = handle.get("space_revision")
@@ -282,15 +353,24 @@ class HuggingFaceSpaceBackend:
                 not isinstance(space_id, str) or space_id not in self.settings.hf_space_allowlist or
                 not is_git_commit_sha(revision)):
             raise ValueError("Hugging Face Space handle is invalid")
-        self.verify_space(space_id, revision)
-        self.verify_contract(space_id)
-        response = handle.get("observation")
+        if completion_receipt is not None:
+            response = self._response(dict(completion_receipt), request_id)
+        else:
+            self.verify_space(space_id, revision)
+            self.verify_contract(space_id)
+            response = handle.get("observation")
         if response is None:
             response = self._response(
                 self._client(space_id).predict(request_id, api_name="/status"),
                 request_id,
             )
             self.verify_space(space_id, revision)
+            if completion_capability is not None:
+                self._publish_completion_receipt({
+                    "id": handle.get("run_id"),
+                    "fingerprint": handle.get("plan_fingerprint"),
+                    "zero_gpu_completion": completion_capability,
+                }, request_id, response)
         state = response["state"]
         if state in {"queued", "running"}:
             return Observation("running")
@@ -328,8 +408,9 @@ class HuggingFaceSpaceBackend:
                       "failure_code": f"space_{state}", "cleanup_state": "pending"}
         return Observation(state, result)
 
-    def capture(self, handle: dict) -> Observation:
-        return self.inspect(handle)
+    def capture(self, handle: dict, completion_receipt: Mapping[str, Any] | None = None,
+                completion_capability: Mapping[str, Any] | None = None) -> Observation:
+        return self.inspect(handle, completion_receipt, completion_capability)
 
     def validate_candidate_observation(self, run: dict, observation: Observation) -> bool:
         if observation.state == "running" or not isinstance(observation.result, Mapping):
@@ -366,15 +447,4 @@ class HuggingFaceSpaceBackend:
         return self.inspect(handle).state != "running"
 
     def cancel(self, handle: dict) -> None:
-        request_id = handle.get("request_id")
-        space_id = handle.get("space_id")
-        revision = handle.get("space_revision")
-        if (not isinstance(request_id, str) or _REQUEST_RE.fullmatch(request_id) is None or
-                not isinstance(space_id, str) or space_id not in self.settings.hf_space_allowlist or
-                not is_git_commit_sha(revision)):
-            raise ValueError("Hugging Face Space handle is invalid")
-        self.verify_space(space_id, revision)
-        self.verify_contract(space_id)
-        response = self._client(space_id).predict(request_id, api_name="/cancel")
-        self._response(response, request_id)
-        self.verify_space(space_id, revision)
+        raise NotImplementedError("Hugging Face ZeroGPU cancellation is unsupported")

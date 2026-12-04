@@ -19,9 +19,13 @@ Supporting tools:
 - `experiment_provider_health`: optional Modal diagnostic only when the returned
   plan and server allow it; normal submit performs its own readiness check.
 - `experiment_reconcile`: an explicit owner-authenticated MCP call that
-  advances one eligible Colab run, one delegated-provider run, and one RunPod
-  run. It does not grant execution authority and is not an automatic
-  background schedule. Use `experiment_status` for a specific run.
+  advances at most one delegated-provider run and one RunPod run using their
+  existing run identities. It does not grant execution authority and is not an
+  automatic background schedule. Use `experiment_status` for a specific run.
+
+Google Colab is retired from execution. Do not call a Colab-specific tool or
+prepare a new Colab run. Historical Colab state and artifacts remain readable
+through standard owner-scoped history tools without contacting Google.
 
 Always use the tool's current schema. Never copy an old plan, run ID, source
 SHA, artifact revision, price, authorization, or provider state from examples.

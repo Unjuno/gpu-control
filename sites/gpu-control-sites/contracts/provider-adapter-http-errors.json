@@ -2,6 +2,7 @@
   "schema_version": 1,
   "errors": [
     { "code": "artifact_reference_mismatch", "statuses": [409] },
+    { "code": "artifact_retrieval_failed", "statuses": [503] },
     { "code": "cleanup_not_confirmed", "statuses": [503] },
     { "code": "delegation_replayed", "statuses": [409] },
     { "code": "invalid_arguments", "statuses": [400] },
@@ -24,6 +25,7 @@
     { "code": "provider_operation_failed", "statuses": [503] },
     { "code": "provider_reconciliation_handle_invalid", "statuses": [502] },
     { "code": "provider_result_run_id_invalid", "statuses": [502] },
+    { "code": "provider_state_unavailable", "statuses": [503] },
     { "code": "request_too_large", "statuses": [413] },
     { "code": "response_too_large", "statuses": [502] },
     { "code": "submission_identity_conflict", "statuses": [409] },

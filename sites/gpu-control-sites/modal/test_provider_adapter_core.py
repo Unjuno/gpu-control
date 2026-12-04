@@ -13,7 +13,8 @@ import pytest
 from provider_adapter_core import (
     AdapterError, GPU_CONTROL_REPOSITORY, HF_WORKLOAD, KAGGLE_WORKLOAD, canonical,
     MODAL_GPU_IMAGE_DIGEST, MODAL_GPU_SOURCE_SHA, MODAL_GPU_WORKLOAD, ProviderAdapter, REPOSITORY,
-    SOURCE_SHA, prepare, provider_submission_failure_state,
+    SOURCE_SHA, adapter_exception_response, prepare, provider_operation_failure_code,
+    provider_submission_failure_state,
 )
 
 
@@ -127,7 +128,10 @@ def test_modal_provider_artifact_contract_binding_matches_the_authoritative_fixt
     assert provider_artifact_path("a" * (contract["run_id_hex_bytes"] * 2)) == (
         f"{contract['path_prefix']}/{'a' * (contract['run_id_hex_bytes'] * 2)}/{contract['artifact_id']}"
     )
-    assert PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN == contract["repository_id_pattern"]
+    namespace_name = json.loads((Path(__file__).parents[1] / "contracts" /
+        "namespace-name.json").read_text(encoding="utf-8"))
+    assert PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN == (
+        rf"^(?:{namespace_name['body_pattern']})(?![\s\S])")
     exact_end = r"(?![\s\S])"
     artifact_pattern_id = re.escape(contract["artifact_id"]).replace(r"\-", "-")
     assert PROVIDER_ARTIFACT_REVISION_PATTERN == (
@@ -199,10 +203,21 @@ def test_gateway_manifests_and_pinned_space_bundle_bind_the_shared_artifact_cont
 def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity():
     from mcp_result_contract import MCP_RESULT_STATUSES
     from provider_adapter_core import AdapterError
-    from provider_runtime.provider_lifecycle_contract import PUBLIC_CLEANUP_STATES, PROVIDER_OBSERVATION_STATES
+    from provider_runtime.provider_lifecycle_contract import (
+        PUBLIC_CLEANUP_STATES, PUBLIC_NONTERMINAL_STATES, PUBLIC_RUN_STATES, PUBLIC_TERMINAL_STATES,
+        PROVIDER_NONTERMINAL_STATES, PROVIDER_OBSERVATION_STATES,
+        PROVIDER_TERMINAL_STATES,
+    )
 
     contract = json.loads((Path(__file__).parents[1] / "contracts" / "provider-lifecycle-states.json").read_text(encoding="utf-8"))
+    assert list(PUBLIC_RUN_STATES) == contract["public_run_states"]
+    assert list(PUBLIC_TERMINAL_STATES) == contract["public_terminal_states"]
+    assert list(PUBLIC_NONTERMINAL_STATES) == contract["public_nonterminal_states"]
+    assert set(PUBLIC_TERMINAL_STATES).isdisjoint(PUBLIC_NONTERMINAL_STATES)
+    assert set(PUBLIC_TERMINAL_STATES) | set(PUBLIC_NONTERMINAL_STATES) == set(PUBLIC_RUN_STATES)
     assert list(PROVIDER_OBSERVATION_STATES) == contract["provider_observation_states"]
+    assert list(PROVIDER_TERMINAL_STATES) == contract["provider_terminal_states"]
+    assert list(PROVIDER_NONTERMINAL_STATES) == contract["provider_nonterminal_states"]
     assert set(PROVIDER_OBSERVATION_STATES).issubset(contract["public_run_states"])
     assert list(PUBLIC_CLEANUP_STATES) == contract["public_cleanup_states"]
     backend = FakeBackend("kaggle")
@@ -220,7 +235,9 @@ def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity(
         observed = adapter.observe("experiment_status", {
             "run_id": "a" * 32, "provider_handle": {"provider": "kaggle", "run_id": "a" * 32},
         })
-        assert observed["machine_state"]["result"]["cleanup_state"] == cleanup_state
+        assert observed["machine_state"]["cleanup_state"] == cleanup_state
+        assert "result" not in observed["machine_state"]
+        assert "result" not in observed
 
     backend.observation = SimpleNamespace(state="running", result={"cleanup_state": "provider_gone"})
     with pytest.raises(AdapterError, match="provider_cleanup_state_invalid"):
@@ -283,6 +300,7 @@ class FakeBackend:
     def __init__(self, provider):
         self.provider = provider
         self.started = 0
+        self.cancelled = 0
         self.reconciled = None
         self.observation = SimpleNamespace(state="succeeded", result={"provider": provider, "gpu_used": True})
 
@@ -294,7 +312,7 @@ class FakeBackend:
         return {"provider": self.provider, "run_id": run["id"],
                 "plan_fingerprint": run["fingerprint"], "opaque": "handle"}
 
-    def capture(self, handle):
+    def capture(self, handle, **_kwargs):
         return self.observation
 
     def cleanup(self, handle):
@@ -304,7 +322,7 @@ class FakeBackend:
         return True
 
     def cancel(self, handle):
-        return None
+        self.cancelled += 1
 
 
 def prepared(workload=KAGGLE_WORKLOAD, parameters=None, runtime=300):
@@ -317,12 +335,18 @@ def prepared(workload=KAGGLE_WORKLOAD, parameters=None, runtime=300):
 
 def submission(prepared_value):
     state = prepared_value["machine_state"]
-    return {
+    result = {
         "run_id": state["run_id"], "plan_fingerprint": state["plan_fingerprint"],
         "approved_plan": prepared_value["approved_plan"],
         "authorization": {"authorization_id": "a" * 32,
             "source": "chatgpt_mcp_write_confirmation", "authorized_at": 990, "expires_at": 1100},
     }
+    if prepared_value["approved_plan"]["provider"] == "huggingface_space":
+        result["zero_gpu_completion"] = {
+            "request_id": f"{state['run_id']}-{state['plan_fingerprint'][:12]}",
+            "capability": "b" * 64, "expires_at": 1100,
+        }
+    return result
 
 
 def test_prepare_is_owner_bound_deterministic_and_free_only():
@@ -375,6 +399,26 @@ def test_provider_submission_failures_stay_uncertain_unless_pre_submit_rejection
     assert provider_submission_failure_state("worker_spawn", "provider_submit_worker_spawn_unknown") == "uncertain"
     assert provider_submission_failure_state("provider_submission", "kaggle_quota_insufficient") == "failed"
     assert provider_submission_failure_state("submission_validation", "invalid_arguments") == "failed"
+    assert provider_submission_failure_state("provider_submission", "provider_state_unavailable") == "uncertain"
+
+
+def test_adapter_exception_mapping_limits_auth_errors_to_request_verification():
+    assert adapter_exception_response(RuntimeError("adapter auth is not configured"), None) == (
+        "provider_not_configured", 503)
+    assert adapter_exception_response(ValueError("invalid_delegation"), None) == ("invalid_delegation", 400)
+    assert adapter_exception_response(PermissionError("invalid_delegation"), None) == ("invalid_delegation", 401)
+    assert adapter_exception_response(FileExistsError("delegation_replayed"), None) == ("delegation_replayed", 409)
+    assert adapter_exception_response(ValueError("provider response invalid"), "experiment_status") == (
+        "provider_operation_failed", 503)
+    assert adapter_exception_response(PermissionError("provider auth expired"), "training_status") == (
+        "provider_operation_failed", 503)
+    assert adapter_exception_response(ValueError("artifact unavailable"), "training_artifact") == (
+        "artifact_retrieval_failed", 503)
+
+
+def test_adapter_typed_errors_retain_their_documented_status():
+    assert adapter_exception_response(AdapterError("cleanup_not_confirmed", 503), "experiment_status") == (
+        "cleanup_not_confirmed", 503)
 
 
 def test_submission_validation_has_no_provider_side_effect():
@@ -435,6 +479,126 @@ def test_terminal_observation_requires_cleanup_and_kaggle_cancel_is_blocked():
     assert observed["machine_state"]["result"]["cleanup_state"] == "confirmed"
     cancelled = adapter.observe("experiment_cancel", {"run_id": args["run_id"], "provider_handle": handle})
     assert cancelled["blocking_reason"] == "CANCELLATION_UNSUPPORTED"
+
+
+def test_huggingface_zerogpu_cancel_is_blocked_without_calling_the_provider():
+    backend = FakeBackend("huggingface_space")
+    adapter = ProviderAdapter(FakeBackend("kaggle"), backend, clock=lambda: 1000)
+    parameters = {
+        "artifact_repo_id": "Unjuno/gpu-control-orbitune-artifacts",
+        "artifact_revision": "b" * 40,
+        "artifact_path": f"runs/{'c' * 32}/orbitune-output.zip",
+        "artifact_sha256": "d" * 64,
+    }
+    value = prepared(HF_WORKLOAD, parameters, 30)
+    args = submission(value)
+    submitted = adapter.submit("owner-1", args)
+    handle = submitted["machine_state"]["provider_handle"]
+
+    cancelled = adapter.observe("experiment_cancel", {
+        "run_id": args["run_id"], "provider_handle": handle,
+    })
+
+    assert cancelled["blocking_reason"] == "CANCELLATION_UNSUPPORTED"
+    assert cancelled["machine_state"]["state"] == "running"
+    assert backend.cancelled == 0
+
+
+def test_huggingface_durable_completion_receipt_uses_existing_result_normalizer_without_space_poll():
+    from provider_runtime.huggingface_space_backend import HuggingFaceSpaceBackend
+
+    backend = object.__new__(HuggingFaceSpaceBackend)
+    backend.settings = SimpleNamespace(hf_space_allowlist={"Unjuno/orbitune-zero-gpu"})
+    request_id = f"{'a' * 32}-{'b' * 12}"
+    receipt = {"request_id": request_id, "state": "succeeded", "result": {
+        "score": 1.25, "device": "NVIDIA T4", "gpu_used": True, "exit_code": 0,
+        "checksum": "c" * 64, "runtime_seconds": 4.5,
+    }}
+    handle = {"request_id": request_id, "space_id": "Unjuno/orbitune-zero-gpu",
+        "space_revision": "d" * 40, "run_id": "a" * 32, "plan_fingerprint": "b" * 64,
+        "source_sha": "e" * 40, "image_digest": "contract", "started_at": 100}
+
+    observation = backend.inspect(handle, completion_receipt=receipt)
+
+    assert observation.state == "succeeded"
+    assert observation.result["gpu_used"] is True
+    assert observation.result["metrics"] == {"score": 1.25}
+    assert observation.result["cleanup_state"] == "pending"
+    assert handle["observation"] == receipt
+
+
+def test_huggingface_completion_receipt_must_match_the_deterministic_request_id():
+    from provider_runtime.huggingface_space_backend import HuggingFaceSpaceBackend
+
+    backend = object.__new__(HuggingFaceSpaceBackend)
+    backend.settings = SimpleNamespace(hf_space_allowlist={"Unjuno/orbitune-zero-gpu"})
+    handle = {"request_id": f"{'a' * 32}-{'b' * 12}",
+        "space_id": "Unjuno/orbitune-zero-gpu", "space_revision": "d" * 40,
+        "run_id": "a" * 32, "plan_fingerprint": "b" * 64, "source_sha": "e" * 40,
+        "image_digest": "contract", "started_at": 100}
+    with pytest.raises(RuntimeError, match="not bound to the request"):
+        backend.inspect(handle, completion_receipt={
+            "request_id": "f" * 32 + "-" + "b" * 12, "state": "failed",
+        })
+
+
+@pytest.mark.parametrize("redirect_status", [307, 308])
+def test_zero_gpu_completion_callback_rejects_redirects_without_forwarding_capability(
+        monkeypatch, redirect_status):
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from threading import Thread
+    from urllib.request import build_opener
+    import provider_runtime.huggingface_space_backend as space_backend
+
+    target_calls = []
+    target = HTTPServer(("127.0.0.1", 0), type("TargetHandler", (BaseHTTPRequestHandler,), {
+        "do_POST": lambda self: (target_calls.append(1), self.send_response(204), self.end_headers()),
+        "log_message": lambda *_args: None,
+    }))
+    target_thread = Thread(target=target.serve_forever, daemon=True)
+    target_thread.start()
+    redirect = HTTPServer(("127.0.0.1", 0), type("RedirectHandler", (BaseHTTPRequestHandler,), {
+        "do_POST": lambda self: (self.send_response(redirect_status),
+            self.send_header("Location", f"http://127.0.0.1:{target.server_port}/collect"),
+            self.end_headers()),
+        "log_message": lambda *_args: None,
+    }))
+    redirect_thread = Thread(target=redirect.serve_forever, daemon=True)
+    redirect_thread.start()
+    try:
+        monkeypatch.setattr(space_backend, "_COMPLETION_CALLBACK_URL",
+            f"http://127.0.0.1:{redirect.server_port}/zerogpu/completion")
+        monkeypatch.setattr(space_backend, "_COMPLETION_OPENER",
+            build_opener(space_backend._RejectCompletionRedirects()))
+        request_id = f"{'a' * 32}-{'b' * 12}"
+        space_backend.HuggingFaceSpaceBackend._publish_completion_receipt({
+            "id": "a" * 32, "fingerprint": "c" * 64,
+            "zero_gpu_completion": {"request_id": request_id, "capability": "d" * 64,
+                "expires_at": 1000},
+        }, request_id, {"request_id": request_id, "state": "failed"})
+        assert target_calls == []
+    finally:
+        redirect.shutdown()
+        redirect.server_close()
+        redirect_thread.join(timeout=2)
+        target.shutdown()
+        target.server_close()
+        target_thread.join(timeout=2)
+
+
+def test_huggingface_missing_space_receipt_is_not_a_terminal_failure():
+    from provider_runtime.huggingface_space_backend import (
+        HuggingFaceSpaceBackend, ProviderStateUnavailable,
+    )
+
+    request_id = f"{'a' * 32}-{'b' * 12}"
+    with pytest.raises(ProviderStateUnavailable):
+        HuggingFaceSpaceBackend._response(
+            {"request_id": request_id, "state": "unknown"}, request_id,
+        )
+    assert adapter_exception_response(ProviderStateUnavailable(), "experiment_status") == (
+        "provider_state_unavailable", 503,
+    )
 
 
 def test_external_artifact_is_read_only_through_exact_run_binding():
@@ -519,7 +683,32 @@ def test_stalled_kaggle_is_blocked_without_cleanup_or_replacement():
     assert observed["status"] == "blocked"
     assert observed["blocking_reason"] == "PROVIDER_DEADLINE_EXCEEDED_CLEANUP_UNCONFIRMED"
     assert observed["machine_state"]["state"] == "running"
-    assert observed["machine_state"]["result"]["replacement_submission_allowed"] is False
+    assert observed["machine_state"]["replacement_submission_allowed"] is False
+    assert "result" not in observed["machine_state"]
+    assert observed["next_allowed_actions"] == ["experiment_status"]
+
+
+def test_experiment_result_withholds_running_provider_payload_until_terminal_cleanup():
+    backend = FakeBackend("huggingface_space")
+    backend.observation = SimpleNamespace(state="running", result={
+        "provider": "huggingface_space", "metrics": {"score": 0.97},
+        "cleanup_state": "pending",
+    })
+    backend.cleanup = lambda _handle: pytest.fail("a running evaluation must not be cleaned")
+    adapter = ProviderAdapter(None, backend, clock=lambda: 1000)
+
+    observed = adapter.observe("experiment_result", {
+        "run_id": "a" * 32,
+        "provider_handle": {"provider": "huggingface_space", "run_id": "a" * 32},
+    })
+
+    assert observed["status"] == "blocked"
+    assert observed["blocking_reason"] == "RESULT_NOT_READY"
+    assert observed["machine_state"]["state"] == "running"
+    assert observed["machine_state"]["cleanup_state"] == "pending"
+    assert observed["machine_state"]["result_available"] is False
+    assert "result" not in observed
+    assert "result" not in observed["machine_state"]
     assert observed["next_allowed_actions"] == ["experiment_status"]
 
 

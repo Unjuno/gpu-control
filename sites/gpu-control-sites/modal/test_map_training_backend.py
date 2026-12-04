@@ -263,6 +263,17 @@ def test_map_checkpoint_volume_name_has_one_configuration_owner():
         assert '"gpu-control-map-checkpoints"' not in source
 
 
+def test_map_corpus_volume_name_has_one_configuration_owner():
+    from pathlib import Path
+    import map_training_configuration as configuration
+
+    module_dir = Path(__file__).parent
+    assert configuration.MAP_CORPUS_VOLUME_NAME == "gpu-control-map-corpus"
+    source = (module_dir / "map_training_app.py").read_text(encoding="utf-8")
+    assert "MAP_CORPUS_VOLUME_NAME" in source
+    assert '"gpu-control-map-corpus"' not in source
+
+
 def test_map_provider_identity_has_one_configuration_owner():
     import ast
     from pathlib import Path

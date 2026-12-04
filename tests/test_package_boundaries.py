@@ -11,6 +11,7 @@ GATEWAY_PACKAGE = REPOSITORY_ROOT / "gateway" / "gpu_gateway"
 HEX_SYNTAX_OWNER = CORE_PACKAGE / "hex.py"
 UTC_TIMESTAMP_OWNER = CORE_PACKAGE / "utc_timestamp.py"
 JSON_OBJECT_OWNER = CORE_PACKAGE / "json_object.py"
+TEXT_CONTRACT_OWNER = CORE_PACKAGE / "text_contract.py"
 CONTAINER_RUNTIME_OWNER = CORE_PACKAGE / "container_runtime.py"
 PRICING_OWNER = CORE_PACKAGE / "pricing.py"
 RUNPOD_PROVIDER_ROOT = CORE_PACKAGE / "providers"
@@ -29,6 +30,73 @@ WORKLOAD_PAYLOAD_ROOTS = (
     REPOSITORY_ROOT / "sites" / "gpu-control-sites" / "modal" / "provider_runtime" / "workloads",
 )
 CONTROL_PLANE_IMPORT_ROOTS = {"gpu_control", "gpu_gateway", "gpu_control_sites"}
+CONTROL_PATTERN_MARKERS = (
+    r"\0", r"\x00", r"\x01", r"\x1f", r"\x7f",
+    r"\u0000", r"\u0001", r"\u001f", r"\u007f",
+    "[:cntrl:]", r"\p{c}",
+)
+PROVIDER_IDENTIFIER_PATTERN = r"^[a-z0-9][a-z0-9_.-]{0,63}$"
+
+
+class _ControlPlaneTextVisitor(ast.NodeVisitor):
+    def __init__(self, relative: str) -> None:
+        self.relative = relative
+        self.scope: list[str] = []
+        self.trim_calls: dict[tuple[str, str], int] = {}
+        self.alternate_checks: list[str] = []
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        self.scope.append(node.name)
+        self.generic_visit(node)
+        self.scope.pop()
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        self.scope.append(node.name)
+        self.generic_visit(node)
+        self.scope.pop()
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        self.scope.append(node.name)
+        self.generic_visit(node)
+        self.scope.pop()
+
+    def visit_Call(self, node: ast.Call) -> None:
+        if isinstance(node.func, ast.Name) and node.func.id == "ord":
+            self.alternate_checks.append(f"{self.relative}:{node.lineno} calls ord()")
+        if isinstance(node.func, ast.Attribute):
+            if node.func.attr in {"isprintable", "isspace"}:
+                self.alternate_checks.append(
+                    f"{self.relative}:{node.lineno} calls str.{node.func.attr}()"
+                )
+            if node.func.attr == "strip":
+                key = (self.relative, ".".join(self.scope))
+                self.trim_calls[key] = self.trim_calls.get(key, 0) + 1
+            is_re_pattern_call = (
+                isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "re"
+                and node.func.attr in {"compile", "fullmatch", "match", "search"}
+            )
+            if is_re_pattern_call and node.args:
+                pattern = node.args[0]
+                if isinstance(pattern, ast.Constant) and isinstance(pattern.value, str):
+                    lowered = pattern.value.lower()
+                    has_control = any(
+                        ord(character) < 32 or ord(character) == 127
+                        for character in pattern.value
+                    )
+                    if has_control or any(marker in lowered for marker in CONTROL_PATTERN_MARKERS):
+                        self.alternate_checks.append(
+                            f"{self.relative}:{node.lineno} embeds an ASCII control range in a regex"
+                        )
+        self.generic_visit(node)
+
+
+def _provider_identifier_pattern_lines(tree: ast.AST) -> list[int]:
+    return [
+        node.lineno
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and node.value == PROVIDER_IDENTIFIER_PATTERN
+    ]
 
 
 def _imported_modules(path: Path) -> set[str]:
@@ -627,30 +695,54 @@ def test_gateway_worker_delegates_provider_observation_collection() -> None:
     ), "Worker must not own provider-specific observation adapters"
 
 
-def test_gateway_runpod_account_lease_transitions_have_one_owner() -> None:
-    worker_modules = (
-        GATEWAY_PACKAGE / "worker.py",
-        GATEWAY_PACKAGE / "worker_submission.py",
-        GATEWAY_PACKAGE / "worker_recovery.py",
-    )
-    direct_store_transitions = []
-    for path in worker_modules:
+def test_gateway_runpod_account_lease_store_access_has_one_coordinator() -> None:
+    lease_store_operations = {
+        "reserve_provider_account_lease",
+        "bind_provider_account_lease_challenge",
+        "reserve_provider_account_lease_with_submission_intent",
+        "read_provider_account_lease_for_run",
+        "transition_provider_account_lease",
+        "transition_provider_account_lease_for_run",
+        "finish_run_after_provider_cleanup",
+        "finish_run_after_pre_submission_abort",
+        "release_provider_account_lease",
+    }
+    direct_store_operations = []
+    coordinator_name = "runpod_account_lease_coordinator.py"
+    store_name = "provider_account_lease_store.py"
+    for path in sorted(GATEWAY_PACKAGE.glob("*.py")):
+        if path.name in {coordinator_name, store_name}:
+            continue
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
             if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and
-                    node.func.attr == "transition_provider_account_lease_for_run"):
-                direct_store_transitions.append(path.name)
-    assert direct_store_transitions == []
+                    node.func.attr in lease_store_operations):
+                direct_store_operations.append(f"{path.name}:{node.func.attr}")
+    assert direct_store_operations == []
     coordinator_path = GATEWAY_PACKAGE / "runpod_account_lease_coordinator.py"
     coordinator_tree = ast.parse(
         coordinator_path.read_text(encoding="utf-8"), filename=str(coordinator_path))
-    coordinator_methods = {
-        node.name for node in ast.walk(coordinator_tree)
-        if isinstance(node, ast.FunctionDef)
+    coordinator_store_operations = {
+        node.func.attr for node in ast.walk(coordinator_tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Attribute)
+        and node.func.value.attr == "lease_store"
     }
-    assert "transition" in coordinator_methods
-    assert "activate_for_handle" in coordinator_methods
-    assert "cleanup_context" in coordinator_methods
+    assert {
+        "reserve_provider_account_lease_with_submission_intent",
+        "read_provider_account_lease_for_run",
+        "transition_provider_account_lease_for_run",
+        "finish_run_after_provider_cleanup",
+        "finish_run_after_pre_submission_abort",
+    } <= coordinator_store_operations
+    coordinator_class = next(
+        node for node in coordinator_tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "RunPodAccountLeaseCoordinator"
+    )
+    coordinator_methods = {node.name for node in coordinator_class.body
+                           if isinstance(node, ast.FunctionDef)}
+    assert {"transition", "activate_for_handle", "cleanup_context",
+            "finish_after_provider_cleanup", "finish_pre_submission_abort"} <= coordinator_methods
 
 
 def test_gateway_worker_delegates_artifact_lifecycle() -> None:
@@ -765,6 +857,185 @@ def test_control_plane_json_decoder_has_one_owner() -> None:
         "use gpu_control.json_object; duplicate decoders found in:\n"
         + "\n".join(map(str, direct_loads))
     )
+
+
+def test_control_plane_text_has_one_owner() -> None:
+    consumers = (
+        CORE_PACKAGE / "execution.py",
+        CORE_PACKAGE / "results.py",
+        CORE_PACKAGE / "providers" / "controller.py",
+        CORE_PACKAGE / "providers" / "finalization.py",
+        CORE_PACKAGE / "providers" / "runpod_reconciliation.py",
+        CORE_PACKAGE / "human_authorization.py",
+        CORE_PACKAGE / "paid_authorization.py",
+        CORE_PACKAGE / "capabilities.py",
+        CORE_PACKAGE / "workloads.py",
+    )
+    definitions = []
+    local_trim_calls = {}
+    local_alternate_text_checks = []
+    allowed_local_trim_calls = {
+        "execution.py": {
+            "_validate_pricing_evidence": 1,
+            "build_approved_execution_plan": 8,
+        },
+        "capabilities.py": {"CapabilityEvidence.__post_init__": 1},
+        "providers/finalization.py": {"_parse_utc": 2},
+    }
+    for path in sorted(CORE_PACKAGE.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        definitions.extend(
+            path.relative_to(REPOSITORY_ROOT)
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == "require_control_text"
+        )
+
+        if path not in consumers:
+            continue
+        relative = path.relative_to(CORE_PACKAGE).as_posix()
+        visitor = _ControlPlaneTextVisitor(relative)
+        visitor.visit(tree)
+        local_trim_calls.update(visitor.trim_calls)
+        local_alternate_text_checks.extend(visitor.alternate_checks)
+
+    expected_trim_calls = {
+        (path, scope): count
+        for path, scopes in allowed_local_trim_calls.items()
+        for scope, count in scopes.items()
+    }
+    assert local_trim_calls == expected_trim_calls, (
+        "Trimmed control-plane text must delegate to gpu_control.text_contract; "
+        "only the listed normalizers and timestamp/OS-list contracts have distinct semantics. "
+        f"Found {local_trim_calls!r}"
+    )
+    assert not local_alternate_text_checks, (
+        "ASCII control-character checks must not be reimplemented in consumers: "
+        + "; ".join(local_alternate_text_checks)
+    )
+
+    assert definitions == [TEXT_CONTRACT_OWNER.relative_to(REPOSITORY_ROOT)], (
+        "Trimmed control-plane text must have one implementation in gpu_control.text_contract"
+    )
+    for path in consumers:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        if path == CORE_PACKAGE / "providers" / "finalization.py":
+            owner_module = "base"
+            owner_name = "require_provider_job_id"
+        else:
+            owner_module = "text_contract"
+            owner_name = "require_control_text"
+        imports_owner = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == owner_module
+            and any(alias.name == owner_name for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        calls_owner = any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == owner_name
+            for node in ast.walk(tree)
+        )
+        local_ord_checks = [
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "ord"
+        ]
+        assert imports_owner and calls_owner and not local_ord_checks, (
+            f"{path.relative_to(REPOSITORY_ROOT)} must delegate control text "
+            "to gpu_control.text_contract"
+        )
+
+
+def test_control_plane_text_guard_rejects_alternate_checks() -> None:
+    tree = ast.parse(
+        """
+import re
+def validate(value):
+    if not value.isprintable():
+        return False
+    return re.fullmatch(r\"[^\\x00-\\x1f]+\", value)
+"""
+    )
+    visitor = _ControlPlaneTextVisitor("synthetic_consumer.py")
+    visitor.visit(tree)
+
+    assert any("str.isprintable" in finding for finding in visitor.alternate_checks)
+    assert any("ASCII control range" in finding for finding in visitor.alternate_checks)
+
+
+def test_provider_adapter_identity_contract_has_one_shared_owner() -> None:
+    providers = CORE_PACKAGE / "providers"
+    owners = {
+        "require_adapter_provider": providers / "base.py",
+        "require_provider_job_id": providers / "base.py",
+        "is_canonical_provider_identifier": CORE_PACKAGE / "validation.py",
+    }
+    definitions: dict[str, list[Path]] = {name: [] for name in owners}
+    legacy_helpers = {"_adapter_provider", "_require_provider_match", "_require_job_id"}
+    duplicates = []
+    for path in sorted(CORE_PACKAGE.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if node.name in definitions:
+                    definitions[node.name].append(path)
+                if node.name in legacy_helpers:
+                    duplicates.append(f"{path.relative_to(REPOSITORY_ROOT)}:{node.name}")
+
+    assert definitions == {name: [path] for name, path in owners.items()}
+    assert not duplicates, "duplicate provider identity checks found: " + ", ".join(duplicates)
+
+    duplicate_grammars = []
+    for path in sorted(CORE_PACKAGE.rglob("*.py")):
+        if path == owners["is_canonical_provider_identifier"]:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        duplicate_grammars.extend(
+            f"{path.relative_to(REPOSITORY_ROOT)}:{line}"
+            for line in _provider_identifier_pattern_lines(tree)
+        )
+    assert not duplicate_grammars, (
+        "the canonical provider identifier regex must not be copied outside "
+        "gpu_control.validation: " + ", ".join(duplicate_grammars)
+    )
+
+    for name, path in (
+        ("require_adapter_provider", providers / "controller.py"),
+        ("require_adapter_provider", providers / "finalization.py"),
+        ("require_provider_job_id", providers / "controller.py"),
+        ("require_provider_job_id", providers / "finalization.py"),
+        ("is_canonical_provider_identifier", providers / "base.py"),
+        ("is_canonical_provider_identifier", providers / "finalization.py"),
+        ("is_canonical_provider_identifier", CORE_PACKAGE / "execution.py"),
+        ("is_canonical_provider_identifier", CORE_PACKAGE / "human_authorization.py"),
+    ):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        owner_module = "validation" if name == "is_canonical_provider_identifier" else "base"
+        imports_owner = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == owner_module
+            and any(alias.name == name for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        calls_owner = any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == name
+            for node in ast.walk(tree)
+        )
+        assert imports_owner and calls_owner, (
+            f"{path.relative_to(REPOSITORY_ROOT)} must consume shared {name}"
+        )
+
+
+def test_provider_identifier_guard_rejects_duplicate_regex_literals() -> None:
+    tree = ast.parse(
+        'import re\nOTHER_PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")\n'
+    )
+    assert _provider_identifier_pattern_lines(tree) == [2]
 
 
 def test_repository_owned_cpu_lanes_share_one_container_hardening_policy() -> None:

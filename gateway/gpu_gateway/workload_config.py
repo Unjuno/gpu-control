@@ -9,12 +9,18 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from gpu_control.hex import LOWERCASE_HEX_40_FRAGMENT, LOWERCASE_SHA256_FRAGMENT
+from gpu_control.namespace_name import is_namespace_name
+from .provider_identity import GATEWAY_PROVIDER_ID_FIELD_PATTERN
+from .experiment_input_fields import (
+    GATEWAY_RUNTIME_MAX_SECONDS,
+    GATEWAY_RUNTIME_MIN_SECONDS,
+)
 
 
 class Workload(BaseModel):
     """Operator-owned manifest, never supplied by an MCP client."""
     model_config = ConfigDict(extra="forbid", frozen=True)
-    provider: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+    provider: str = Field(pattern=GATEWAY_PROVIDER_ID_FIELD_PATTERN)
     image_id: str = ""
     image_digest: str = ""
     execution_profile: str = "general"
@@ -40,7 +46,8 @@ class Workload(BaseModel):
     max_queue_wait_seconds: int | None = Field(default=None, ge=0, le=604800)
     cpu: float = Field(default=1, ge=0.125, le=8)
     memory_mib: int = Field(default=4096, ge=128, le=65536)
-    max_runtime_seconds: int = Field(default=600, ge=1, le=3600)
+    max_runtime_seconds: int = Field(default=600, ge=GATEWAY_RUNTIME_MIN_SECONDS,
+                                     le=GATEWAY_RUNTIME_MAX_SECONDS)
     max_cost_usd: Decimal = Field(default=Decimal("1"), gt=0, le=100)
     # Conservative ALL-IN compute quote; not a GPU-only advertised price.
     quoted_usd_per_hour: Decimal | None = Field(default=None, gt=0)
@@ -102,7 +109,7 @@ class Workload(BaseModel):
                                       value != value.strip() or len(value) > 128 or
                                       any(ord(char) < 32 or ord(char) == 127 for char in value)):
                 raise ValueError(f"{field_name} must be bounded canonical text")
-        if self.source_repository and not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", self.source_repository):
+        if self.source_repository and not is_namespace_name(self.source_repository):
             raise ValueError("source_repository must be owner/name")
         if self.source_sha and not re.fullmatch(LOWERCASE_HEX_40_FRAGMENT, self.source_sha):
             raise ValueError("source_sha must be a canonical full commit SHA")

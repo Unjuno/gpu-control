@@ -1,6 +1,6 @@
 # ADR 0010: Integrate Colab CLI through an owner-controlled runner
 
-- Status: superseded by ADR 0011; do not implement
+- Status: superseded by ADR 0142; do not implement or revive
 - Date: 2026-11-28
 - Scope: Google Colab CLI integration with the existing GPU Control Sites MCP
 

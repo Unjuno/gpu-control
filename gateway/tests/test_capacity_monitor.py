@@ -106,6 +106,21 @@ def test_capacity_monitor_cli_emits_machine_readable_success(tmp_path, monkeypat
     }
 
 
+def test_capacity_monitor_preserves_invalid_minimum_alert(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("GATEWAY_ARTIFACT_DIR", str(tmp_path))
+    monkeypatch.setenv("GATEWAY_ARTIFACT_MIN_FREE_BYTES", "not-an-integer")
+
+    assert check_artifact_capacity.main() == 1
+    event = json.loads(capsys.readouterr().out)
+    capacity_event_validator.validate(event)
+    assert event == {
+        "check": "gpu-control-artifact-capacity",
+        "status": "alert",
+        "available": False,
+        "reason": "invalid_minimum_free_bytes",
+    }
+
+
 def test_capacity_event_schema_rejects_invalid_alert_and_recovery_states():
     invalid_alert = {"check": "gpu-control-artifact-capacity", "status": "alert",
                      "available": False, "reason": None}

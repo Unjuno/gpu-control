@@ -21,10 +21,11 @@ from .store import runs
 from .admission import evaluate_admission, load_local_cpu_policy, plan_for_workload
 from .artifacts import ArtifactStore, inspect_artifact_storage
 from .provider_selection import plan_for_selected_gpu, select_registered_candidate
+from .run_state import TERMINAL_RUN_STATES
 from gpu_control.hex import LOWERCASE_SHA256_FRAGMENT
 
 
-TERMINAL = {"succeeded", "failed", "cancelled", "expired"}
+TERMINAL = frozenset(TERMINAL_RUN_STATES)
 STATUS_LOG_LIMIT = 4096
 STATE_SUMMARY = {
     "awaiting_approval": "実行計画は準備できました。承認が必要です。",

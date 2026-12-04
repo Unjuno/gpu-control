@@ -5,6 +5,9 @@ import { prepareRunpodExperiment, RUNPOD_REPOSITORY, RUNPOD_WORKLOAD } from "./r
 import { cancelLocalRun } from "./local_run_cancellation.js";
 import { reserveProviderBudget } from "./provider_budget_policy.js";
 import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
+import { PROVIDER_ROUTES } from "./provider_catalog.js";
+
+const ENDPOINT_ID = PROVIDER_ROUTES.runpod_gpu.endpoint_id;
 
 const SOURCE = "1".repeat(40);
 const IMAGE = `ghcr.io/unjuno/gpu-control-runpod-canary@sha256:${"a".repeat(64)}`;
@@ -25,7 +28,7 @@ function environment() {
   const { sqlite: raw, DB } = createMigratedSitesDatabase();
   return { raw, env: { DB: lifecycleDatabase(DB), RUNPOD_API_KEY: "rpa_test_abcdefghijklmnopqrstuvwxyz",
     RUNPOD_WORKLOAD_IMAGE: IMAGE, RUNPOD_GPU_ID: "NVIDIA RTX 2000 Ada Generation",
-    RUNPOD_SERVERLESS_ENDPOINT_ID: "endpoint_test_123", RUNPOD_SERVERLESS_HOURLY_PRICE_USD: "0.240000",
+    RUNPOD_SERVERLESS_HOURLY_PRICE_USD: "0.240000",
     RUNPOD_SERVERLESS_GPU_POOL_ID: "ADA_24",
     RUNPOD_WORKLOAD_SOURCE_SHA: SOURCE, RUNPOD_WORKLOAD_ADMISSION_ENABLED: "true",
     RUNPOD_LIVE_COMPLETION_TRANSPORT_VERIFIED: "true",
@@ -189,7 +192,7 @@ test("status releases a reserved RunPod account lease after interruption followi
 class FakeRunpod {
   constructor() { this.creates = 0; this.terminated = 0; this.jobId = "job-test-123"; }
   async getVerifiedOffer() { return { gpuId: "NVIDIA RTX 2000 Ada Generation", cloud: "SERVERLESS", gpuCount: 1,
-    hourlyPriceUsd: 0.24, availability: "CONFIGURED", dataCenterId: "endpoint_test_123", checkedAt: 100,
+    hourlyPriceUsd: 0.24, availability: "CONFIGURED", dataCenterId: ENDPOINT_ID, checkedAt: 100,
     validForSeconds: 300, source: "runpod-serverless-endpoint-config" }; }
   async submitJob() { this.creates += 1; return { id: this.jobId, status: "IN_QUEUE" }; }
   async getJob() { return { id: this.jobId, status: "IN_PROGRESS" }; }

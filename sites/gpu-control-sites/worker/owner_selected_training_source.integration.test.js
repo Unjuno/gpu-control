@@ -21,7 +21,7 @@ test("owner-selected training uses the selected GitHub repository and immutable 
     const setup = await createGithubInstallationUrl(env.DB, "selected-owner", env.GITHUB_APP_SLUG, 2_000_000_000);
     const setupState = new URL(setup.authorization_url).searchParams.get("state");
     const auth = await beginGithubInstallationOAuth(env.DB, setupState, "98765", {
-      id: "98765", account: { login: "sample-owner" }, repository_selection: "selected", suspended_at: null,
+      id: "98765", account: { login: "sample-owner" }, repository_selection: "all", suspended_at: null,
       permissions: { contents: "read", metadata: "read" },
     }, env, 2_000_000_001);
     const authState = new URL(auth.authorization_url).searchParams.get("state");
@@ -30,9 +30,12 @@ test("owner-selected training uses the selected GitHub repository and immutable 
       access_expires_in: 28_800, refresh_expires_in: 15_897_600,
     }, async (url) => String(url).endsWith("/user")
       ? new Response(JSON.stringify({ id: 567890, login: "sample-owner" }), { status: 200 })
-      : new Response(JSON.stringify({ total_count: 1, repositories: [
-        { id: 123, full_name: "sample-owner/sample-model" },
-      ] }), { status: 200 }), 2_000_000_002);
+      : String(url).includes("/app/installations/")
+        ? new Response(JSON.stringify({ id: "98765", account: { login: "sample-owner" },
+          repository_selection: "all", permissions: { contents: "read", metadata: "read" } }), { status: 200 })
+        : new Response(JSON.stringify({ total_count: 1, repositories: [
+          { id: 123, full_name: "sample-owner/sample-model" },
+        ] }), { status: 200 }), 2_000_000_002);
     const ownerCapabilities = await call("selected-owner", "experiment_capabilities", {});
     assert.equal(ownerCapabilities.machine_state.owner_selected_training.github_app_configured, true);
     assert.equal(ownerCapabilities.machine_state.owner_selected_training.github_connected, true);

@@ -6,6 +6,7 @@ import { callMcpTool } from "../test-support/mcp_tools_call.js";
 import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
 import { providerAdapterTestPlan } from "./provider_adapter_plan.fixture.test.js";
 import { WORKLOADS } from "./workload_registry.js";
+import { GOOGLE_COLAB_WORKLOAD, validGoogleColabApprovedPlan } from "./retired_colab_history.js";
 
 const sourceSha = "b".repeat(40);
 const imageDigest = `sha256:${"a".repeat(64)}`;
@@ -20,6 +21,20 @@ function readModelEnvironment() {
     GPU_CONTROL_ALLOWED_USER_IDS: "test-owner",
     DB: { prepare() { throw new Error("each read-model case must declare its query result"); } },
   };
+}
+
+function retiredColabPlan() {
+  return { schema_version: 2, workload: GOOGLE_COLAB_WORKLOAD, provider: "google_colab",
+    repository: "unjuno/example-model", source_sha: "a".repeat(40),
+    manifest_path: ".gpu-control/experiment.json", manifest_sha256: "b".repeat(64),
+    dependencies_lock_sha256: "c".repeat(64),
+    manifest: { schema_version: 1, task: "train", entrypoint: "train.py", python_version: "3.11",
+      dependencies_lock: "requirements.lock", gpu_profiles: ["T4"], outputs: ["checkpoints", "metrics.json"] },
+    runtime_seconds: 60, runtime_spec: { variant: "VARIANT_GPU", accelerator: "T4", shape: "SHAPE_STANDARD" },
+    cost_classification: "QUOTA_UNKNOWN", known_cost_usd: null, max_cost_usd: null,
+    positive_compute_units_attestation_required: true, positive_compute_units_verified: false,
+    paid_fallback_allowed: false, automatic_top_up_allowed: false, network_egress: "unrestricted",
+    private_data_allowed: false, provider_credentials_allowed: false, runtime_deletion_authorized_by_submit: true };
 }
 
 test("a non-owner Site identity cannot read an owned run status or result", async () => {
@@ -89,7 +104,8 @@ test("experiment_list labels historical Runner records separately from Modal and
   env.DB.prepare = (sql) => ({ bind(...values) { return { async all() {
     assert.equal(values[sql.includes("FROM gateway_delegated_plans") ? 1 : 0], "test-owner");
     return { results: sql.includes("FROM runs r") ? results.map((row) => ({ ...row,
-      provider: row.run_id === modalRunId ? "modal_cpu" : "unknown", result_json: null,
+      provider: row.run_id === modalRunId ? "modal_cpu" : "unknown",
+      result_json: row.run_id === "3".repeat(32) ? JSON.stringify({ loss: 1 }) : null,
       result_artifact_id: null, cleanup_state: row.run_id === modalRunId ? "confirmed" : "unknown" })) : [] };
   } }; } });
 
@@ -101,6 +117,8 @@ test("experiment_list labels historical Runner records separately from Modal and
   ]);
   assert.equal(JSON.stringify(runs).includes("container_id"), false, "raw cleanup receipts stay private");
   assert.equal(runs.find((run) => run.run_id === modalRunId).cleanup_state, "confirmed");
+  assert.equal(runs.find((run) => run.run_id === "3".repeat(32)).result_available, false,
+    "stored result bytes do not become available until cleanup is confirmed");
 });
 
 test("experiment_list includes owner-bound delegated provider runs from D1", async () => {
@@ -114,19 +132,26 @@ test("experiment_list includes owner-bound delegated provider runs from D1", asy
   env.DB.prepare = (sql) => ({ bind(...values) { return { async all() {
     assert.equal(values[sql.includes("FROM gateway_delegated_plans") ? 1 : 0], "test-owner");
     if (sql.includes("FROM runs r")) return { results: [] };
-    if (sql.includes("FROM gateway_delegated_plans")) return { results: [{
-      run_id: "7".repeat(32), plan_state: "submitted", provider_state: "succeeded", projected_state: "succeeded",
-      created_at: 20, updated_at: 30, workload: "orbitune-kaggle-100-step-v1",
-      terminal_at: 25,
-      provider_response_json: JSON.stringify({ machine_state: { state: "succeeded", cleanup_state: "confirmed", result: { steps: 100 } } }),
-      approved_plan_json: JSON.stringify(plan),
-    }] };
+    if (sql.includes("FROM gateway_delegated_plans")) return { results: [
+      { run_id: "7".repeat(32), plan_state: "submitted", provider_state: "succeeded", projected_state: "succeeded",
+        created_at: 20, updated_at: 30, workload: "orbitune-kaggle-100-step-v1", terminal_at: 25,
+        provider_response_json: JSON.stringify({ machine_state: { state: "succeeded", cleanup_state: "confirmed", result: { steps: 100 } } }),
+        approved_plan_json: JSON.stringify(plan) },
+      { run_id: "6".repeat(32), plan_state: "submitted", provider_state: "succeeded", projected_state: "succeeded",
+        created_at: 19, updated_at: 30, workload: "orbitune-kaggle-100-step-v1", terminal_at: 24,
+        provider_response_json: JSON.stringify({ machine_state: { state: "succeeded", cleanup_state: "pending", result: { steps: 100 } } }),
+        approved_plan_json: JSON.stringify(plan) },
+      { run_id: "5".repeat(32), plan_state: "submitted", provider_state: "running", projected_state: "running",
+        created_at: 18, updated_at: 30, workload: "orbitune-kaggle-100-step-v1", terminal_at: null,
+        provider_response_json: JSON.stringify({ machine_state: { state: "running", cleanup_state: "confirmed", result: { steps: 100 } } }),
+        approved_plan_json: JSON.stringify(plan) },
+    ] };
     throw new Error(`unexpected list query: ${sql}`);
   } }; } });
 
   const response = await callMcpTool(worker, env, "test-owner", "experiment_list", {});
   const value = JSON.parse((await response.json()).result.content[0].text);
-  assert.equal(value.machine_state.experiments.length, 1);
+  assert.equal(value.machine_state.experiments.length, 3);
   assert.deepEqual(value.machine_state.experiments[0], {
     run_id: "7".repeat(32), state: "succeeded", created_at: 20, updated_at: 30,
     workload: WORKLOADS.kaggle_training.id, repository: WORKLOADS.kaggle_training.repository,
@@ -135,6 +160,38 @@ test("experiment_list includes owner-bound delegated provider runs from D1", asy
     provider: "kaggle", execution_origin: "kaggle", finished_at: 25,
     result_available: true, cleanup_state: "confirmed",
   });
+  assert.equal(value.machine_state.experiments[1].run_id, "6".repeat(32));
+  assert.equal(value.machine_state.experiments[1].result_available, false);
+  assert.equal(value.machine_state.experiments[1].cleanup_state, "pending");
+  assert.equal(value.machine_state.experiments[2].run_id, "5".repeat(32));
+  assert.equal(value.machine_state.experiments[2].result_available, false,
+    "cleanup evidence alone does not make a running result available");
+});
+
+test("experiment_list marks a legacy Colab result available only after cleanup confirmation", async () => {
+  const { sqlite, env } = sqliteListEnvironment();
+  const plan = retiredColabPlan();
+  assert.equal(validGoogleColabApprovedPlan(plan), true);
+  const insert = sqlite.prepare(`INSERT INTO gateway_delegated_plans
+    (id, owner_id, idempotency_key, fingerprint, workload, approved_plan_json, state,
+      created_at, expires_at, submit_attempted_at, provider_state, provider_response_json,
+      terminal_at, updated_at)
+    VALUES (?, 'test-owner', ?, ?, ?, ?, 'submitted', ?, ?, ?, 'succeeded', ?, ?, ?)`);
+  for (const [suffix, cleanup] of [["1", "confirmed"], ["2", "unknown"]]) {
+    const runId = suffix.padStart(32, "0");
+    const response = { schema_version: 2, status: "ok", machine_state: {
+      run_id: runId, provider: "google_colab", workload: GOOGLE_COLAB_WORKLOAD,
+      state: "succeeded", cleanup_state: cleanup, metrics: { steps: 100 }, artifacts: [],
+    } };
+    insert.run(runId, `colab-${suffix}`, "d".repeat(64), GOOGLE_COLAB_WORKLOAD,
+      JSON.stringify(plan), 10, 100, 11, JSON.stringify(response), 12, 12);
+  }
+  try {
+    const result = await listExperiments(env, "test-owner", { provider: "google_colab" });
+    assert.deepEqual(result.experiments.map((run) => [run.run_id.at(-1), run.result_available, run.cleanup_state]), [
+      ["2", false, "unknown"], ["1", true, "confirmed"],
+    ]);
+  } finally { sqlite.close(); }
 });
 
 test("experiment_list reports pre-submit cancellation cleanup and terminal time", async () => {
@@ -195,6 +252,71 @@ test("experiment_list filters before returning a bounded cursor page", async () 
   assert.equal(value.experiments[0].result_available, true);
   assert.equal(value.experiments[0].cleanup_state, "confirmed");
   assert.deepEqual(value.page, { limit: 1, has_more: true, next_cursor: `20:${"8".repeat(32)}` });
+});
+
+test("experiment_status withholds stored outputs when cleanup is confirmed but run state is active", async () => {
+  const env = readModelEnvironment();
+  const runId = "6".repeat(32);
+  const privateMarker = "result-from-active-run";
+  const row = { id: runId, state: "running", created_at: 1, updated_at: 2,
+    result_json: JSON.stringify({ output: privateMarker }), failure_code: null,
+    cleanup_state: "confirmed", cancel_requested: 0, result_artifact_id: "artifact-1",
+    result_artifact_sha256: "a".repeat(64), result_artifact_size: 12, lease_id: null,
+    workload: WORKLOADS.kaggle_training.id, repository: WORKLOADS.kaggle_training.repository,
+    source_sha: WORKLOADS.kaggle_training.source_sha, image_digest: imageDigest,
+    parameters_json: "{}", fingerprint: "b".repeat(64), runtime_seconds: 10,
+    idempotency_key: "active-with-cleanup", provider: "kaggle", cleanup_receipt_json: null };
+  env.DB.prepare = () => ({ bind() { return { async first() { return row; } }; } });
+
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
+  const result = JSON.parse((await response.json()).result.content[0].text);
+  assert.equal(result.machine_state.state, "running");
+  assert.equal(result.machine_state.result, null);
+  assert.equal(result.machine_state.result_artifact, null);
+  assert.equal(JSON.stringify(result).includes(privateMarker), false);
+
+  row.state = "succeeded";
+  const completedResponse = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
+  const completed = JSON.parse((await completedResponse.json()).result.content[0].text);
+  assert.equal(completed.machine_state.result.output, privateMarker);
+  assert.equal(completed.machine_state.result_artifact.artifact_id, "artifact-1");
+
+  row.state = "failed";
+  const failedResponse = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
+  const failed = JSON.parse((await failedResponse.json()).result.content[0].text);
+  assert.equal(failed.machine_state.result.output, privateMarker,
+    "terminal failure diagnostics remain available after cleanup confirmation");
+  assert.equal(failed.machine_state.result_artifact, null,
+    "checkpoint artifacts remain restricted to successful runs");
+});
+
+test("local result and artifact metadata stay hidden until cleanup is confirmed", async () => {
+  const env = readModelEnvironment();
+  const runId = "5".repeat(32);
+  const secretResult = "partial-provider-result";
+  const row = { id: runId, state: "succeeded", created_at: 1, updated_at: 2,
+    result_json: JSON.stringify({ output: secretResult }), failure_code: null,
+    cleanup_state: "pending", cancel_requested: 0, result_artifact_id: "artifact-1",
+    result_artifact_sha256: "a".repeat(64), result_artifact_size: 12, lease_id: null,
+    workload: WORKLOADS.kaggle_training.id, repository: WORKLOADS.kaggle_training.repository,
+    source_sha: WORKLOADS.kaggle_training.source_sha, image_digest: imageDigest,
+    parameters_json: "{}", fingerprint: "b".repeat(64), runtime_seconds: 10,
+    idempotency_key: "cleanup-pending", provider: "kaggle", cleanup_receipt_json: null };
+  env.DB.prepare = () => ({ bind() { return { async first() { return row; } }; } });
+
+  const statusResponse = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
+  const status = JSON.parse((await statusResponse.json()).result.content[0].text);
+  assert.equal(status.machine_state.state, "succeeded");
+  assert.equal(status.machine_state.cleanup_state, "pending");
+  assert.equal(status.machine_state.result, null);
+  assert.equal(status.machine_state.result_artifact, null);
+  assert.deepEqual(status.next_allowed_actions, ["experiment_status"]);
+
+  const resultResponse = await callMcpTool(worker, env, "test-owner", "experiment_result", { run_id: runId });
+  const result = JSON.parse((await resultResponse.json()).result.content[0].text);
+  assert.equal(result.status, "blocked");
+  assert.equal(result.blocking_reason, "CLEANUP_UNCONFIRMED");
+  assert.equal(JSON.stringify(result).includes(secretResult), false);
 });
 
 test("delegated run state is projected once before filtering and pagination", async () => {

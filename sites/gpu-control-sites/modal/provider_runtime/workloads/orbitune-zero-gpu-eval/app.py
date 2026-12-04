@@ -141,18 +141,13 @@ def status(request_id: str) -> dict:
     if REQUEST_RE.fullmatch(request_id or "") is None:
         raise gr.Error("INVALID_REQUEST_IDENTITY")
     with _LOCK:
-        return _RESULTS.get(request_id, {"request_id": request_id, "state": "failed"})
+        return _RESULTS.get(request_id, {"request_id": request_id, "state": "unknown"})
 
 
 def cancel(request_id: str) -> dict:
     if REQUEST_RE.fullmatch(request_id or "") is None:
         raise gr.Error("INVALID_REQUEST_IDENTITY")
-    with _LOCK:
-        current = _RESULTS.get(request_id)
-        if current is None:
-            current = {"request_id": request_id, "state": "cancelled"}
-            _RESULTS[request_id] = current
-        return current
+    return {"request_id": request_id, "state": "unsupported"}
 
 
 with gr.Blocks() as demo:

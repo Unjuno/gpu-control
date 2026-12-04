@@ -3,11 +3,11 @@ import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.
 import { PROVIDER_ROUTES, PROVIDER_ROUTE_IDS } from "./provider_catalog.js";
 import { RUNPOD_WORKLOAD, validRunpodApprovedPlan, validRunpodPrepare } from "./runpod_plan.js";
 import { canonicalJson } from "./canonical_json.js";
-import { validGoogleColabApprovedPlan, validGoogleColabPrepare } from "./google_colab_plan.js";
 import { validTrainingToolArguments } from "./training_input_contract.js";
 import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
+import { isNamespaceName } from "./namespace_name.js";
 import { PROVIDER_ADAPTER_PLAN_FIELDS, PROVIDER_ADAPTER_PLAN_SCHEMA_VERSION } from "./provider_adapter_plan_contract.js";
 import {
   PROVIDER_ARTIFACT_PARAMETER_FIELDS, PROVIDER_ARTIFACT_PATH_PATTERN,
@@ -39,7 +39,7 @@ export function validPlan(input, env) {
   return input && typeof input === "object" && !Array.isArray(input) &&
     Object.keys(input).sort().join(",") === "commit,idempotency_key,max_cost_usd,parameters,repository,runtime_seconds,workload" &&
     input.workload === WORKLOAD &&
-    typeof input.repository === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(input.repository) &&
+    isNamespaceName(input.repository) &&
     typeof input.commit === "string" && isLowercaseHex(input.commit, 20) &&
     modalCpu.image_digest !== null && input.repository === modalCpu.repository && input.commit === modalCpu.source_sha &&
     input.max_cost_usd === MODAL_SANDBOX_COST_CEILING_USD && Number.isInteger(input.runtime_seconds) && input.runtime_seconds >= 1 && input.runtime_seconds <= 30 &&
@@ -157,15 +157,14 @@ export function validGatewayApprovedPlan(value) {
 
 
 export function validProviderApprovedPlan(value) {
-  return validGatewayApprovedPlan(value) || validRunpodApprovedPlan(value) || validGoogleColabApprovedPlan(value);
+  return validGatewayApprovedPlan(value) || validRunpodApprovedPlan(value);
 }
 
 export function validToolArguments(name, args, env) {
   if (typeof name === "string" && name.startsWith("training_")) return validTrainingToolArguments(name, args, env);
   if (["github_connection_start", "github_connection_status", "github_connection_disconnect",
-    "github_repositories", "colab_connection_start", "colab_connection_status",
-    "colab_connection_disconnect", "colab_capabilities"].includes(name)) return Object.keys(args).length === 0;
-  if (name === "experiment_prepare") return validGoogleColabPrepare(args) || validPlan(args, env) || validRunpodPrepare(args, env) ||
+    "github_repositories"].includes(name)) return Object.keys(args).length === 0;
+  if (name === "experiment_prepare") return validPlan(args, env) || validRunpodPrepare(args, env) ||
     validGatewayPrepare(args) || validRegisteredPrepare(args) || validRegisteredZeroGpuPrepare(args);
   if (name === "experiment_submit" && args.provider_approved_plan !== undefined) return Object.keys(args).sort().join(",") === "plan_fingerprint,provider_approved_plan,run_id" &&
     typeof args.run_id === "string" && isLowercaseHex(args.run_id, 16) &&
@@ -177,7 +176,7 @@ export function validToolArguments(name, args, env) {
     !!args.approved_plan && Object.keys(args.approved_plan).sort().join(",") ===
       "commit,control_function_cost_included,cpu_limit_physical_cores,estimated_sandbox_cost_usd,gpu_allowed,max_cost_usd,max_new_tokens,memory_limit_mib,prompt,repository,runtime_seconds,seed,workload" &&
     args.approved_plan.workload === WORKLOAD &&
-    typeof args.approved_plan.repository === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(args.approved_plan.repository) &&
+    isNamespaceName(args.approved_plan.repository) &&
     typeof args.approved_plan.commit === "string" && isLowercaseHex(args.approved_plan.commit, 20) &&
     typeof args.approved_plan.prompt === "string" && args.approved_plan.prompt.length >= 1 && args.approved_plan.prompt.length <= 128 &&
     Number.isSafeInteger(args.approved_plan.max_new_tokens) && args.approved_plan.max_new_tokens >= 1 && args.approved_plan.max_new_tokens <= 32 &&

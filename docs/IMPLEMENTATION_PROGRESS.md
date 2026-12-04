@@ -4831,3 +4831,127 @@ acyclic Worker graph and D1/Worker contracts. Live owner `training_list`
 returns three registrations, all non-executable. No provider job or GPU was
 started. PR #70 remains open because `main` requires an approving review after
 the latest push; owner-selected training source changes are not yet deployed.
+
+## 2026-12-02 architecture batch A354 — single Gateway artifact-capacity configuration owner
+
+Removed the duplicate `GATEWAY_ARTIFACT_DIR` and
+`GATEWAY_ARTIFACT_MIN_FREE_BYTES` assignments from `gateway.env.example`.
+`capacity.env.example` is now their only checked-in deployment template owner.
+The API, worker, recovery supervisor, database preflight/migration units, and
+capacity monitor all load the same root-owned `/etc/gpu-control/capacity.env`.
+This aligns artifact admission and writes with the filesystem and headroom that
+the independent capacity monitor measures, without adding credentials to the
+shared file or changing service identities. ADR 0194 records the owner and the
+host rollout requirement; an installed host must provision the capacity file
+before restarting updated units. No host or provider was contacted.
+
+Validation: Gateway deployment-unit and configuration-ownership tests passed
+after updating one test that still expected the values in `gateway.env`; the
+complete `gateway/tests` suite passed. `git diff --check` passed. The static
+unit contracts verify every consumer names the shared file, but this local
+environment has no `systemd-analyze`, so target-host/systemd parser validation
+was not performed. Hosted files and actual mount/free-space behavior remain
+unverified.
+
+## 2026-12-02 architecture batch A355 — one artifact filesystem capacity probe
+
+Extracted the read-only artifact mount identity and available-byte checks into
+`gateway/gpu_gateway/artifact_filesystem.py`. Gateway admission/readiness and
+the systemd capacity monitor now share that filesystem measurement while
+retaining their separate result formats. Gateway still checks probe-directory
+permissions and performs its bounded write probe; the capacity monitor stays
+read-only. ADR 0195 records this boundary. An AST regression requires both
+consumers to use the shared functions and rejects a duplicate `statvfs` call.
+
+Validation: focused artifact-storage, capacity-monitor, and configuration
+ownership tests passed; the full Gateway suite passed again. `git diff --check`
+passed. No provider or hosted system was accessed.
+
+The A11 optimization task pool now records A354/A355 as completed source
+ownership slices and keeps hosted deployment and filesystem behavior explicitly
+open.
+
+## 2026-12-02 architecture batch A356 — one artifact-capacity environment parser
+
+Added `ArtifactCapacitySettings.from_environment()` as the single parser for
+`GATEWAY_ARTIFACT_DIR` and `GATEWAY_ARTIFACT_MIN_FREE_BYTES`. Both
+`Settings.from_env()` and the independent systemd capacity monitor consume it;
+the Gateway setting-reader ownership test now follows the explicit mapping
+argument and pins this parser as the only reader. Invalid monitor input still
+produces the established `invalid_minimum_free_bytes` alert event, while
+application validation and filesystem/write probes retain their existing
+responsibilities. ADR 0196 records the boundary.
+
+Validation: focused capacity-monitor, configuration-ownership, and Settings
+tests passed; the full Gateway suite passed. `git diff --check` passed. No host,
+provider, secret, or admission state was accessed.
+
+## 2026-12-03 A377 follow-up — align GitHub all-repository UX with the contract
+
+Corrected the MCP descriptions, GitHub connection completion page, repository
+list summary, setup guide, and architecture map so they explain that an
+all-repository installation makes current and future repositories available,
+while a selected installation retains its narrower scope. All repository
+discovery still intersects the installation with the linked GitHub user's
+current access, and each source read still receives a short-lived token for
+only that repository. The user-facing registration and execution boundary is
+now explicit: repository visibility/read access does not register a source,
+make it executable, or authorize compute. An unavailable repository diagnosis
+asks the user to check both installation scope and current account access.
+
+Validation: the complete Sites MCP suite passed (**309 Worker tests and 15
+architecture/script tests**); `git diff --check` passed. This is source-only;
+PR #81 remains unmerged and migration 0049 is unapplied, so the deployed Site
+does not yet provide the all-repository behavior.
+
+## 2026-12-03 A378 — connect all of the owner's GitHub accounts
+
+An all-repository GitHub App installation only covers the personal account or
+organization where it was installed. Supporting all the owner's private
+repositories therefore requires multiple installations, not a broader token.
+The source now keeps one linked GitHub identity and encrypted OAuth token pair
+per Sites owner, with separate personal/organization installation records. The
+owner can repeat `github_connection_start` for each account, choose **All
+repositories** in each installation, and see the combined currently accessible
+repository set. Selected installations preserve their narrower scope. Source
+reads still mint one-repository, read-only installation tokens; this grants no
+execution or compute permission. Disconnect removes every linked installation
+and clears the encrypted user-token fields.
+
+Migration 0050 preserves existing encrypted token bytes and installation scope
+while moving to the normalized model. The full Sites suite passes: 310 Worker
+tests and 15 architecture/script tests; D1 migration tests pass, including
+legacy token preservation and two installations for one owner; the append-only
+guard reports 50 unchanged migrations plus migration 0050; `git diff --check`
+passes. A Codex Security diff scan could not start because its launcher rejected
+the worktree despite setup validation; no replacement scan was started. The
+migration is not applied and the Site is not deployed, so this capability is
+not available in the live ChatGPT connection yet.
+
+## 2026-12-03 A379 — centralize GitHub repository listing bounds
+
+The GitHub App repository listing, linked-user access listing, and combined
+owner list had independent definitions for a 25-item page and 500-item
+ceilings. They now import one Sites Worker policy that owns page size,
+per-installation and per-owner caps, and the derived pagination bound. An
+architecture regression test requires those three consumers to use the shared
+owner and rejects local limit declarations. Per-installation and per-owner
+ceilings remain separate policy fields because they bound different sets.
+
+Validation: the full Sites suite passes (310 Worker tests and 16
+architecture/script tests), the Worker graph is acyclic across 105 runtime
+modules, D1 migration tests pass, and the append-only guard reports 50
+unchanged migrations plus the already-added migration 0050. `git diff --check`
+passes. This source change does not alter GitHub grants, production
+configuration, or provider execution.
+
+## 2026-12-03 A380 — refresh the release and architecture snapshot
+
+Refreshed `docs/STATUS.md` and `docs/architecture/repository-map.md` from the
+current PR #81 metadata, exact-head Actions/status queries, latest local Sites
+validation, and measured Worker graph. The snapshot records PR head
+`888c1ab4` as open/Draft/unmerged, with no attached exact-head CI run/status,
+310 Worker tests, 16 architecture/script tests, and 105 reachable Worker
+modules / 387 static imports. It keeps provider/run observations at their
+original evidence dates and labels them historical. Migration 0050 remains
+unapplied and the Sites deployment was not checked or changed.

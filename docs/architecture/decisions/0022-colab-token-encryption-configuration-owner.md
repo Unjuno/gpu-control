@@ -1,6 +1,8 @@
 # ADR 0022: Keep Colab token-encryption readiness in the connection owner
 
-- **Status:** accepted and implemented in source via PR #72.
+- **Status:** superseded by [ADR 0142](0142-authoritative-colab-retirement.md).
+  This record describes the former Colab OAuth implementation and is not a
+  current runtime configuration contract.
 - **Date:** 2026-11-29
 - **Scope:** Sites Worker Google Colab OAuth setup and callback configuration.
 

@@ -10,6 +10,19 @@ from gpu_control.hex import (
     LOWERCASE_HEX_40_PATTERN,
     LOWERCASE_HEX_64_PATTERN,
 )
+from gpu_control.namespace_name import NAMESPACE_NAME_FIELD_PATTERN
+from .artifact_identity import ARTIFACT_ID_FIELD_PATTERN
+from .run_state import GatewayRunState
+from .experiment_input_fields import (
+    IDEMPOTENCY_KEY_MAX_LENGTH,
+    IDEMPOTENCY_KEY_MIN_LENGTH,
+    IDEMPOTENCY_KEY_PATTERN,
+    GATEWAY_RUNTIME_MAX_SECONDS,
+    GATEWAY_RUNTIME_MIN_SECONDS,
+    MAX_COST_USD_PATTERN,
+    WORKLOAD_ID_MAX_LENGTH,
+    WORKLOAD_ID_MIN_LENGTH,
+)
 
 
 class StrictInput(BaseModel):
@@ -21,15 +34,19 @@ class EmptyInput(StrictInput):
 
 
 class PrepareInput(StrictInput):
-    repository: str = Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+    repository: str = Field(pattern=NAMESPACE_NAME_FIELD_PATTERN)
     commit: str = Field(pattern=LOWERCASE_HEX_40_PATTERN)
-    workload: str = Field(min_length=1, max_length=100)
+    workload: str = Field(min_length=WORKLOAD_ID_MIN_LENGTH,
+                          max_length=WORKLOAD_ID_MAX_LENGTH)
     parameters: dict = Field(default_factory=dict)
-    runtime_seconds: int = Field(default=300, ge=1, le=3600)
-    max_cost_usd: str = Field(default="0.00", pattern=r"^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,6})?$")
+    runtime_seconds: int = Field(default=300, ge=GATEWAY_RUNTIME_MIN_SECONDS,
+                                 le=GATEWAY_RUNTIME_MAX_SECONDS)
+    max_cost_usd: str = Field(default="0.00", pattern=MAX_COST_USD_PATTERN)
     resource_policy: Literal["free_first"] = "free_first"
     requires_gpu: bool | None = None
-    idempotency_key: str = Field(min_length=8, max_length=128, pattern=r"^[a-zA-Z0-9_.:-]+$")
+    idempotency_key: str = Field(min_length=IDEMPOTENCY_KEY_MIN_LENGTH,
+                                 max_length=IDEMPOTENCY_KEY_MAX_LENGTH,
+                                 pattern=IDEMPOTENCY_KEY_PATTERN)
 
 
 class RunInput(StrictInput):
@@ -37,7 +54,7 @@ class RunInput(StrictInput):
 
 
 class ArtifactInput(RunInput):
-    artifact_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+    artifact_id: str = Field(min_length=1, max_length=128, pattern=ARTIFACT_ID_FIELD_PATTERN)
     offset: int = Field(default=0, ge=0)
     length: int = Field(default=18 * 1024, ge=1, le=24 * 1024)
 
@@ -49,12 +66,10 @@ class SubmitInput(RunInput):
 class ListInput(StrictInput):
     limit: int = Field(default=20, ge=1, le=50)
     cursor: str | None = Field(default=None, max_length=512)
-    workload: str | None = Field(default=None, min_length=1, max_length=100)
-    repository: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
-    state: Literal[
-        "awaiting_approval", "approved", "authorized", "queued", "submitting", "submit_unknown",
-        "running", "succeeded", "failed", "cancelled", "expired",
-    ] | None = None
+    workload: str | None = Field(default=None, min_length=WORKLOAD_ID_MIN_LENGTH,
+                                 max_length=WORKLOAD_ID_MAX_LENGTH)
+    repository: str | None = Field(default=None, pattern=NAMESPACE_NAME_FIELD_PATTERN)
+    state: GatewayRunState | None = None
     created_after: int | None = Field(default=None, ge=0)
     created_before: int | None = Field(default=None, ge=0)
 

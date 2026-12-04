@@ -1,5 +1,5 @@
 import { GITHUB_APP_SETUP_GUIDE_URL, githubAppConfigured, githubAppOwnerConnectionConfigured,
-  getOwnedGithubInstallation } from "./github_app_connection.js";
+  getOwnedGithubInstallations } from "./github_app_connection.js";
 import { callProviderAdapterTool, providerAdapterConfigured } from "./provider_adapter_client.js";
 import { trainingControlPlaneConfigured, trainingRuntimeProfileConfigured,
   trainingRuntimeProfileFingerprint } from "./training_contract.js";
@@ -16,11 +16,11 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
     monthlyMaximumMicrousd: OWNER_TRAINING_MAX_MONTHLY_MICROUSD,
   });
   const modalProviderBudget = modalBudgetAssessment.providerBudget;
-  const providerBudgetPolicyReady = budgetPolicy.state === "ready";
+  const providerBudgetPolicyReady = modalBudgetAssessment.policyAvailable;
   const githubConfigured = githubAppConfigured(env) && githubAppOwnerConnectionConfigured(env);
   let githubConnected = false;
   if (githubConfigured) {
-    try { githubConnected = Boolean(await getOwnedGithubInstallation(env.DB, owner)); }
+    try { githubConnected = (await getOwnedGithubInstallations(env.DB, owner)).length > 0; }
     catch { githubConnected = false; }
   }
   const admissionEnabled = ownerTrainingAdmissionEnabled(env);

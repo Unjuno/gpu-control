@@ -10,9 +10,9 @@ function inspectionFailure(source, error) {
     : reason === "GITHUB_APP_NOT_CONFIGURED"
       ? "独自repositoryを確認するGitHub AppがGPU Controlに設定されていません。実験は開始していません。"
       : reason === "GITHUB_CONNECTION_REQUIRED"
-        ? "GitHub accountを接続し、対象repositoryを選択してください。実験は開始していません。"
+        ? "GitHub accountを接続し、対象repositoryがApp installationの範囲内で、接続ユーザーから現在アクセス可能か確認してください。実験は開始していません。"
         : reason === "GITHUB_REPOSITORY_NOT_SELECTED"
-          ? "対象repositoryがこのGitHub App installで選択されていません。GitHub側で対象repositoryを追加してください。実験は開始していません。"
+          ? "対象repositoryをGitHub App installationから読み取れません。GitHub側でAll repositoriesまたは対象repoを選び、接続ユーザーにも現在のアクセス権があることを確認してください。実験は開始していません。"
           : "固定commitの実験manifestを安全に確認できませんでした。実験は開始していません。";
   return { schema_version: 2, status: "blocked", human_summary: humanSummary,
     machine_state: { ...source, manifest_path: ".gpu-control/experiment.json", manifest_state: "unavailable" },

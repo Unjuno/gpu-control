@@ -26,6 +26,7 @@ from .worker_submission import submit_queued_job
 from .worker_provider_evidence import ProviderEvidenceCollector
 from .runpod_account_lease_coordinator import RunPodAccountLeaseCoordinator
 from .worker_artifact_lifecycle import WorkerArtifactLifecycle
+from .run_state import PROVIDER_ACTIVE_RUN_STATES
 from . import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
 
 
@@ -103,7 +104,7 @@ class Worker:
             control_row = self.store.lock_control(c)
             heartbeat_column = control.c.supervisor_seen_at if self.role == "supervisor" else control.c.worker_seen_at
             c.execute(update(control).where(control.c.id == 1).values({heartbeat_column.key: now}))
-            states = ["submitting", "submit_unknown", "running"]
+            states = list(PROVIDER_ACTIVE_RUN_STATES)
             if self.role == "worker":
                 states.insert(0, "queued")
             eligible = runs.c.lease_until <= now
@@ -200,17 +201,11 @@ class Worker:
         if lease_context is None:
             self.finish(job, state, result, error)
             return True
-        lease, resource_id = lease_context
         state, result, error, record_version = self._terminal_record(
             job, state, result, error)
-        return self.store.provider_account_leases.finish_run_after_provider_cleanup(
-            account_scope=lease.account_scope, run_id=job["id"], owner=job["owner"],
-            plan_fingerprint=job["fingerprint"], lease_token=lease.lease_token,
-            run_lease_token=job["lease_token"],
-            core_plan_fingerprint=lease.core_plan_fingerprint,
-            authorization_id=lease.authorization_id, provider_job_id=resource_id,
-            cleanup_confirmed=True, state=state, result=result, error=error,
-            record_version=record_version, now=int(self.clock()), provider="runpod",
+        return self.runpod_account_leases.finish_after_provider_cleanup(
+            job, lease_context, state=state, result=result, error=error,
+            record_version=record_version, now=int(self.clock()),
         )
 
     def tick(self) -> bool:

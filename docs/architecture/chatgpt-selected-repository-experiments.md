@@ -1,8 +1,9 @@
 # ChatGPT-Selected Repository Experiments
 
-Status: owner-selected Modal and Colab implementations were merged to `main`
-via PR #70. The current follow-up source candidate, deployment, and account
-observations are maintained in [Project status](../STATUS.md). The source is
+Historical status: PR #70 merged the owner-selected Modal and Colab source
+implementations to `main`; the Colab route was later retired by ADR 0142. The
+current Modal-only owner-selected source candidate, deployment and account
+observations are maintained in [Project status](../STATUS.md). That source is
 not the deployed Site: owner-selected admission remains disabled by repository
 policy. Do not describe source presence as an available ordinary-ChatGPT
 capability.
@@ -28,9 +29,13 @@ every run. A user-configured provider budget lease bounds repeated runs.
 
 ## Source-level implementation contract
 
-- GPU Control uses its own read-only GitHub App installation selection. The
-  ChatGPT GitHub connector's OAuth token is not passed to the Sites Worker.
-  A repository must be selected in the owner's GitHub App installation.
+- GPU Control uses its own read-only GitHub App installation. The owner may
+  install it on all repositories they want available, including private
+  repositories; the ChatGPT GitHub connector's OAuth token is never passed to
+  the Sites Worker. For each source operation, the linked GitHub user's current
+  access and the live installation repository set are intersected, and the
+  Worker mints a short-lived installation token scoped to exactly one named
+  repository. All-repository installation access does not authorize compute.
 - `training_register` resolves and pins the default-branch SHA when omitted;
   custom private-source reads use a short-lived installation token scoped to
   that selected repository. Registration alone does not authorize compute.
@@ -46,14 +51,11 @@ every run. A user-configured provider budget lease bounds repeated runs.
   isolated Modal GPU Sandbox. The workload receives no GitHub/provider token,
   uses the manifest-declared Python entrypoint, and returns bounded metrics,
   checkpoints/artifacts and cleanup evidence.
-- The source has two owner-selected implementations: the Modal `training_*`
-  route and a Google Colab hosted-MCP provider routed through the
-  shared `experiment_*` lifecycle. They keep provider-specific plans and
-  execution policies behind one authenticated owner/run ledger. Colab admission
-  defaults closed, requires an exact-submit positive-CU attestation, has
-  unknown account-level cost, and allows unrestricted network egress. The
-  fixed RunPod, Kaggle and Hugging Face paths remain workload-specific and do
-  not mean those providers can execute arbitrary owner-selected repositories.
+- The current candidate retains only the Modal `training_*` owner-selected
+  execution route. Google Colab is retired from provider selection; old
+  records remain readable and stale calls return `PROVIDER_RETIRED`. Fixed
+  RunPod, Kaggle and Hugging Face paths remain workload-specific and do not
+  mean those providers can execute arbitrary owner-selected repositories.
 - `policies/repository-state.yaml` keeps owner-selected admission disabled and
   repository mode parked. PR #70 is merged, but its source implementation is
   not evidence of a current deployment. Hosted tool schema, migrations,
@@ -73,11 +75,9 @@ every run. A user-configured provider budget lease bounds repeated runs.
   registration, inspection, preview, prepare, submit, status, cancel and
   bounded artifact/checkpoint tools. Ordinary-chat usability still needs a
   fresh published ChatGPT/Work end-to-end acceptance.
-- Colab uses the hosted Google API MCP from the Sites Worker; the owner-scoped
-  Google OAuth grant, prepared public source plan, stable operation journal,
-  result/artifact retrieval, and run-owned runtime cleanup feed the same
-  `experiment_list` and artifact ledger. Local/CI `google-colab-cli` runs are
-  deliberately separate and are not reported as GPU Control runs.
+- The historical Colab design is documented separately in
+  [google-colab-provider.md](google-colab-provider.md); its OAuth grant and
+  execution adapter are not part of this active candidate.
 - The implementation is more than source inspection but less than a released
   capability. Its policy and admission gates remain closed.
 
@@ -91,12 +91,13 @@ not a credential source for the Sites Worker. Pass only the selected canonical
 `owner/repository` and immutable commit to later plan steps. Never copy a
 GitHub bearer token into chat, tool arguments, logs or the runner.
 
-For private repositories, add a GitHub App installation flow scoped to
-explicitly selected repositories with read-only Contents and Metadata access.
-The Sites service stores the installation identity, not a reusable user PAT;
-short-lived installation tokens are minted server-side only for source
-checkout and are never exposed to the agent or workload. Public repositories
-can use unauthenticated, pinned GitHub archive fetches.
+For private repositories, install the GitHub App with read-only Contents and
+Metadata access on all of the owner's repositories. The Sites service stores the
+installation identity, not a reusable user PAT; current user access is
+revalidated and short-lived installation tokens are minted server-side only
+for the one selected source repository. Tokens are never exposed to the agent
+or workload. Public repositories can use unauthenticated, pinned GitHub archive
+fetches.
 
 ### 2. Repository-owned experiment contract
 
@@ -199,9 +200,10 @@ specific limit and the smallest action needed to change it.
   idempotent, observable, cancellable, and verifiably cleaned up.
 - The agent distinguishes queued, running, succeeded, failed, and cleanup
   states, and never reports a CPU result as a GPU result.
-- Modal and Colab appear only for task types their current adapters actually
-  support; RunPod, Kaggle, and Hugging Face remain limited to their fixed
-  workloads. No paid fallback occurs for a free-only request.
+- Modal is the only current owner-selected repository execution route. Colab
+  is retired and must never appear as an execution candidate. RunPod, Kaggle,
+  and Hugging Face remain limited to their fixed workloads. No paid fallback
+  occurs for a free-only request.
 - ChatGPT and Work can use the deployed tools without relying on local Codex
   filesystem access or a browser page for each ordinary run.
 

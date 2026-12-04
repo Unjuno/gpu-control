@@ -22,11 +22,11 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 from gpu_control.hex import (
     LOWERCASE_HEX_64_PATTERN,
 )
+from .provider_identity import is_gateway_provider_id
 
 
 MAX_OBSERVATION_TTL_SECONDS = 300
 MAX_ENVELOPE_BYTES = 1_048_576
-_PROVIDER = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$")
 _SHA256 = re.compile(LOWERCASE_HEX_64_PATTERN)
 _KEY_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
@@ -89,7 +89,7 @@ def build_signed_observation(
     private_key_pem: bytes,
 ) -> dict[str, Any]:
     """Create a canonical Ed25519-signed observation envelope in the worker."""
-    if not isinstance(provider, str) or not _PROVIDER.fullmatch(provider):
+    if not is_gateway_provider_id(provider):
         raise ProviderEvidenceError("provider identifier is invalid")
     if not isinstance(source, str) or not _IDENTIFIER.fullmatch(source):
         raise ProviderEvidenceError("source identifier is invalid")
@@ -153,7 +153,7 @@ def verify_signed_observation(
     revision = envelope["source_revision"]
     if not isinstance(key_id, str) or not _KEY_ID.fullmatch(key_id):
         raise ProviderEvidenceError("signing key ID is invalid")
-    if not isinstance(provider, str) or not _PROVIDER.fullmatch(provider):
+    if not is_gateway_provider_id(provider):
         raise ProviderEvidenceError("provider identifier is invalid")
     if not isinstance(source, str) or not _IDENTIFIER.fullmatch(source):
         raise ProviderEvidenceError("source identifier is invalid")

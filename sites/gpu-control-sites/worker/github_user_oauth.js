@@ -1,4 +1,3 @@
-import { readBoundedResponseBytes } from "./http_response_body.js";
 import { githubJson } from "./github_json.js";
 
 const API_ORIGIN = "https://api.github.com";
@@ -82,13 +81,11 @@ export async function refreshGithubOAuthToken(env, refreshToken, fetchImpl) {
         client_secret: env.GITHUB_APP_CLIENT_SECRET, grant_type: "refresh_token", refresh_token: refreshToken }),
       signal: AbortSignal.timeout(5_000) });
   } catch { throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED"); }
-  if (!response.ok) throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED");
-  let result;
-  try {
-    const bytes = await readBoundedResponseBytes(response, { maxBytes: 16_384,
-      tooLargeCode: "GITHUB_USER_AUTHORIZATION_REQUIRED", missingBodyCode: "GITHUB_USER_AUTHORIZATION_REQUIRED" });
-    result = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-  } catch { throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED"); }
+  const result = await githubJson(response, {
+    maxBytes: 16_384,
+    requestFailedCode: "GITHUB_USER_AUTHORIZATION_REQUIRED",
+    responseInvalidCode: "GITHUB_USER_AUTHORIZATION_REQUIRED",
+  });
   if (typeof result.access_token !== "string" || !/^ghu_[A-Za-z0-9_]{16,508}$/.test(result.access_token) ||
       typeof result.refresh_token !== "string" || !/^ghr_[A-Za-z0-9_]{16,508}$/.test(result.refresh_token) ||
       result.token_type !== "bearer" || !Number.isSafeInteger(result.expires_in) ||

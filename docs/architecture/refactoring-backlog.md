@@ -1,7 +1,7 @@
 # Architecture and product-fitness backlog
 
 **Owner:** repository maintainers  
-**Last refreshed:** 2026-12-01
+**Last refreshed:** 2026-12-04
 **Scope:** make an ordinary ChatGPT request reliably run an authorized
 owner-selected experiment on a compatible external compute provider, then
 return verified results, while reducing architectural ambiguity.
@@ -51,6 +51,354 @@ acceptance.
   that an ordinary chat has the integration enabled or deployed.
 
 ## Active architecture cleanup
+
+- **A388 — Run Gateway backup commands in the installed runtime (complete, source/docs):** make every legacy backup and restore-verification example invoke `/opt/gpu-control/venv/bin/python`, matching the pinned Gateway installation, and add a CLI smoke/doc-contract test so system-Python import drift is caught. The current status is source-only; exact-head CI/review and release remain separate.
+
+- **A387 — Isolate definitively unavailable GitHub installations (complete, source):** during owner repository discovery, skip a connected installation only when GitHub definitively reports it missing (404/410) while minting its read-only listing token. Continue to intersect remaining repositories with the linked user's current access and exact-repository token scope; fail closed on transient, authorization, and other API errors. Keep the stale connection record intact for owner-managed recovery. See ADR 0220 and the 2026-12-04 progress entry.
+
+- **A386 — Refresh live owner-source and provider capability evidence (complete, evidence):** read the deployed owner-scoped capability and GitHub connection status without preparing or submitting an experiment. Record current owner authorization separately from GitHub App readiness, and distinguish Modal GPU admission from the four fixed workload routes. See the 2026-12-03 progress entry.
+
+- **A385 — Explain all-repository access versus experiment registration (complete, documentation):** make clear that All repositories is the installation-wide private-source permission, while `training_register` pins a source commit for one experiment and does not create a permanent repository allowlist. Document natural-language selection/internal IDs and state that source access does not imply arbitrary-code execution or live GPU admission. See the 2026-12-03 progress entry.
+
+- **A384 — Reconcile live GitHub connection readiness (complete, evidence):** call the deployed, read-only `github_connection_status` tool and record its authoritative configuration state without exposing installation IDs or credentials. The current Site returns `GITHUB_APP_NOT_CONFIGURED`, so live private-source access is not ready regardless of PR #81's source support. See the 2026-12-03 progress entry; GitHub App setup remains an explicit external configuration step.
+
+- **A383 — Refresh live Sites release and anonymous-auth evidence (complete, evidence):** read the current published Site metadata and latest saved-version provenance, then send a read-only MCP request with a synthetic non-owner identity without credentials. Record the active/public release separately from PR #81 and treat the HTTP 401 at the Sites sign-in edge as anonymous-rejection evidence only. A324 stays open pending trusted identity-header integrity evidence or a separately authenticated non-owner spoof test. See the 2026-12-03 progress entry.
+
+- **A382 — Restore status and D1 contract checks after refactors (complete, source/docs):** make the status page follow ADR 0181 by linking to live PR state rather than copying mutable Draft/head/check snapshots; update the full migration replay test to assert that migration 0050 moves encrypted user tokens to `github_owner_identities` and leaves per-installation rows normalized. Focused tests and exact-head CI pass on `f6fc7022`; see the 2026-12-03 progress entry.
+
+- **A381 — Align GitHub source authority policy with all-repository installations (complete, policy):** define access as the live intersection of connected App installation coverage and the linked user's GitHub access. State that All repositories covers current and future repositories without per-repository installation selection, while selected mode remains narrower and read tokens remain exact-repository/read-only. Update normative agent and repository policies and assert the contract. See ADR 0219 and the 2026-12-03 progress entry. Runtime behavior is unchanged; migration 0050 and the Site release remain pending.
+
+- **A380 — Refresh current release and architecture evidence after GitHub ownership work (complete, evidence):** use the live PR API, exact-head Actions/status lookup, current local test output, and Worker graph to refresh `docs/STATUS.md` and `repository-map.md`. Keep historical provider evidence dated, distinguish the PR head from deployed source, and record missing hosted CI/security review rather than infer success. See the 2026-12-03 progress entry.
+
+- **A379 — Give GitHub repository listing bounds one policy owner (complete, source):** centralize page size and per-installation/per-owner repository ceilings used by GitHub App listing, linked-user access listing, and their union. Preserve bounded requests and fail-closed over-limit behavior while preventing the same numerical limit from drifting across modules. See ADR 0218 and the 2026-12-03 progress entry.
+
+- **A378 — Link multiple GitHub App installations to one owner identity (complete, source):** let one Sites owner connect their personal account and the organizations they administer, including **All repositories** for private, current, and future repositories in each installation. Store the linked GitHub OAuth identity/token once per owner and each App installation separately; discover the union of live installation/user-access intersections and mint only exact-repository read tokens. Retain selected-installation scope, cross-owner identity checks, bounded listings, and disconnect-all semantics. Add an append-only migration and integration coverage. See ADR 0217. The migration is not applied and the Site is not deployed.
+
+- **A377 — Support all-repository read-only GitHub App installations (complete, source):** distinguish installation-wide read availability from per-source authorization. Enumerate the live intersection of installation repositories and current linked-user access, but mint a one-repository read token for source operations; preserve selected-mode behavior and all existing D1 bindings with an append-only migration. Keep MCP descriptions, OAuth completion copy, and setup instructions explicit that all-repository read access does not register or authorize execution of a source. See ADR 0216 and the 2026-12-03 progress entries. The migration and Site deployment are not yet applied.
+
+- **A376 — Route Gateway RunPod lease finalization through its coordinator (complete, source):** make `RunPodAccountLeaseCoordinator` the only worker-facing caller of `ProviderAccountLeaseStore` operations, including pre-submission abort and cleanup-confirmed completion. Preserve the atomic cross-table transaction and resource/lease identity checks. Add a repository-wide architecture guard. See ADR 0215 and the 2026-12-02 progress entry.
+
+- **A375 — Share Gateway short-run runtime bounds (complete, source):** use one 1–3600 second constraint for service/API prepare inputs and registered workload configuration while preserving defaults and field roles. Keep persisted `PlanV2`'s 24-hour runtime separate. See ADR 0214 and the 2026-12-02 progress entry.
+
+- **A374 — Centralize Gateway provider-active run states (complete, source):** name and share the `submitting`/`submit_unknown`/`running` subset across worker claiming, provider-account lease queries, submit idempotency, and delegated submission validation. Keep queue and terminal states distinct. See ADR 0213 and the 2026-12-02 progress entry.
+
+- **A373 — Share Gateway workload field bounds (complete, source):** use the common workload-key minimum/maximum in prepare, list-filter, and persisted-plan schemas. Preserve requiredness, optionality, defaults, and model responsibilities. See ADR 0212 and the 2026-12-02 progress entry.
+
+- **A372 — Align backup quiescence with Gateway run states (complete, source):** build the backup's `NOT IN` list from the Gateway state owner and test the static PostgreSQL slot-release function against that owner. Keep SQL DDL deployable without an application-runtime import and do not apply or rewrite database functions in this batch. See ADR 0211 and the 2026-12-02 progress entry.
+
+- **A371 — Share Gateway prepare field constraints (complete, source):** centralize the duplicated max-cost string grammar and idempotency-key syntax/length limits consumed by the service and ChatGPT-facing prepare models. Preserve each model's defaults and distinct fields. See ADR 0210 and the 2026-12-02 progress entry.
+
+- **A370 — Give Gateway-owned experiment run states one authority (complete, source):** centralize Gateway run-state values and terminal membership across the typed list-input schema, service/MCP lifecycle checks, slot release, artifact pruning, delegated approval, and provider-account lease completion. Keep provider observations and cross-runtime lifecycle states distinct. See ADR 0209 and the 2026-12-02 progress entry.
+
+- **A369 — Migrate Gateway namespace/name checks to the generated contract (complete, source):** route Gateway plan/artifact/MCP/workload repository fields through the existing cross-runtime owner, with a generated Pydantic-compatible field pattern and exact end-of-input tests. Keep GitHub-specific and path-component grammars separate. See ADR 0208 and the 2026-12-02 progress entry.
+
+- **A368 — Share bounded text validation across authorization envelopes (complete, source):** centralize the identical length, control-character, and outer-whitespace predicate used by Paid and Credit verifiers while retaining field-specific errors. See ADR 0207 and the 2026-12-02 progress entry.
+
+- **A367 — Give authorization issuer IDs one lexical owner (complete, source):** share the issuer grammar across Paid/Credit signature verification and Paid authorization persistence, including both namespaced signing-key patterns. Keep authorization IDs and other identifier domains separate. See ADR 0206 and the 2026-12-02 progress entry.
+
+- **A366 — Share canonical USD amount parsing across authorization envelopes (complete, source):** centralize the exact nonnegative decimal-string grammar and conversion while retaining paid-positive and credit-zero business rules in their verifiers. See ADR 0205 and the 2026-12-02 progress entry.
+
+- **A365 — Give Gateway artifact IDs one lexical owner (complete, source):** use one artifact identity contract across private artifact storage, backup verification, Pydantic artifact metadata, and MCP artifact input. Preserve the existing accepted syntax, keep unrelated identifier domains separate, and guard every consumer. See ADR 0204 and the 2026-12-02 progress entries.
+
+- **A363 — Give Gateway authorization identifiers one lexical owner (complete, source):** centralize the exact bounded authorization-ID grammar used by paid-authorization persistence and RunPod account-lease admission, binding, finalization, and release. Make lease release apply the same validation as reservation, and guard the shared owner across consumers. Keep Sites one-use delegation IDs and other identifier domains separate. See ADR 0202 and the 2026-12-02 progress entry.
+
+- **A362 — Give cross-runtime namespace/name identifiers one grammar authority (complete, source):** define the shared broad identifier grammar once, generate Python core, Sites Worker, and Modal runtime matchers/schema pattern, and migrate same-semantics consumers. Keep stricter GitHub repository-name validation and path-component grammars separate. Generate the artifact-reference contract from the shared authority and add exact cross-runtime conformance. See ADR 0201 and the 2026-12-02 progress entry.
+
+- **A361 — Give Gateway settings validation explicit domain owners (complete, source):** keep `Settings.validate()` as the stable ordered entry point while grouping client-IP, endpoint/storage, limits, cryptographic keys, provider evidence, and provider execution checks into private methods. Preserve check and error order. Guard the composition and update existing ownership tests. See ADR 0200 and the 2026-12-02 progress entry.
+
+- **A360 — Give comma-separated Gateway settings one normalizer (complete, source):** route subject, Hugging Face repository/Space allowlists, trusted proxy CIDRs, and candidate-receipt signing key IDs through one pure trim/split/empty-filter function. Preserve order and duplicates; keep each field's domain validation separate. Add a source ownership regression. See ADR 0199 and the 2026-12-02 progress entry.
+
+- **A359 — Confine Gateway process-environment access to its entry point (complete, test):** strengthen the configuration ownership guard so it enumerates direct and imported `os.environ`/`getenv` access forms and requires every access in `config.py` to remain inside `Settings.from_env()`. Keep `Settings.from_environment(mapping)` independent of process-global state. See ADR 0198 and the 2026-12-02 progress entry.
+
+- **A358 — Separate Gateway settings parsing from process-global environment access (complete, source):** make `Settings.from_environment(mapping)` the parser owner and retain `Settings.from_env()` as the unchanged process entry point. Extend the configuration ownership guard to follow environment mapping aliases and require only the wrapper to read `os.environ`. Preserve parsing, validation, error, and secret-redaction behavior. See ADR 0197 and the 2026-12-02 progress entry.
+
+- **A357 — Refresh architecture evidence after Gateway artifact-capacity extraction (complete, evidence):** remeasure the Python core, Gateway, and Sites Worker dependency graphs and module/test line counts at PR #81 product source `03eb82a8`; correct the source revision, Gateway graph counts, and ownership inventory. Keep the A347 snapshot as historical progress evidence. See the 2026-12-02 progress entry.
+
+- **A356 — Give artifact-capacity environment parsing one owner (complete, source):** parse the shared artifact root and minimum-free-space settings once in `ArtifactCapacitySettings`, consumed by both Gateway Settings and the restricted capacity monitor. Preserve monitor alert output for malformed values and keep filesystem readiness/write validation separate. Guard the exact environment-reader owner. See ADR 0196 and the 2026-12-02 progress entry.
+
+- **A353 — Give candidate-receipt signing-key ID normalization one owner (complete, source):** combine the retained singular compatibility ID and configured ID tuple once, preserving order and duplicate-elimination semantics; use that projection for validation and signer selection, and guard against reimplemented normalization. See ADR 0193 and the 2026-12-02 progress entry.
+
+- **A352 — Remove the deprecated empty worker environment template (complete, source):** delete the unreferenced example that contains no settings and explicitly says not to install it. Require the exact deployment-template inventory to reject its return; keep historical upgrade notes and leave the separate Legacy Gateway retirement decision open. See ADR 0192 and the 2026-12-02 progress entry.
+
+- **A350 — Give canonical provider identifier syntax one owner (complete, source):** centralize the exact plan/authorization/adapter grammar in `gpu_control.validation`, migrate its callers, and guard against duplicate regexes. Keep capability evidence's stricter grammar local because its accepted language differs. See ADR 0190 and the 2026-12-02 progress entry.
+
+- **A349 — Give Python provider adapter identity checks one owner (complete, source):** unify adapter-name validation, plan/receipt binding, and provider job-ID validation in `gpu_control.providers.base`; migrate lifecycle and result-capture callers, remove duplicate helpers, and test the stricter shared acceptance contract. See ADR 0189 and the 2026-12-02 progress entry.
+
+- **A348 — Close the control-text architecture guard gap (complete, test):** an independent review showed alternate `str.isprintable()` and regex checks could bypass the existing `ord()` guard. Reject alternate control-character implementations and add a synthetic regression case. See the 2026-12-02 progress entry.
+
+- **A347 — Refresh architecture complexity evidence at the current source head (complete, evidence):** replace stale module/test line counts, remove references to the deleted Colab lifecycle module, and record that Sites uses shared server-rendered HTML rather than a component UI/design system. Verify each measurement from the current PR product source; no runtime code changes. See the 2026-12-02 progress entry.
+
+- **A346 — Reuse the shared text owner in capability/workload contracts (complete, source):** migrate capability evidence and workload requirements checks with exact shared lexical semantics; keep uniqueness, tuple shape, domain errors, and fields with different accepted text locally owned. Guard against local character checks. See ADR 0188 and the 2026-12-02 progress entry.
+
+- **A345 — Give shared authorization text checks the same lexical owner (complete, source):** extend `gpu_control.text_contract` with an optional length bound and migrate paid/human authorization wrappers without adding arbitrary limits; preserve domain exceptions and leave differing repository-security text semantics intact. Extend the AST ownership guard. See ADR 0187 and the 2026-12-02 progress entry.
+
+- **A344 — Give bounded control-plane text validation one owner (complete, source):** migrate exact-semantics execution, result, provider-controller, finalization, and RunPod reconciliation checks to `gpu_control.text_contract`; retain each caller's domain exception contract and remove local character/length implementations. Add an architecture guard against duplicate ownership. See ADR 0186 and the 2026-12-02 progress entry.
+
+- **A343 — Guard the terminal training projection owner (complete, architecture test):** assert the public terminal projection has exactly one Worker implementation and that live status plus persisted run reads consume it. Keep behavior in integration tests; this guard protects the ownership rule from duplicate reimplementation. See the 2026-12-02 progress entry.
+
+- **A342 — Give terminal training projection one owner (complete, source):** route live provider terminal responses and persisted owner-run reads through one pure rule for `cleanup_pending`, while keeping durable verification and result gating in their existing owners. Cover unverified provider `confirmed` claims and both list/status paths. See ADR 0185 and the 2026-12-02 progress entry.
+
+- **A341 — Lock failed-run cleanup-pending projection (complete, source test):** reproduce a failed terminal Modal observation with unknown cleanup; require exact status and owner run list to agree on `cleanup_pending` and keep failure/checkpoint details hidden until cleanup is confirmed. See the 2026-12-02 progress entry.
+
+- **A339 — Share the canonical RunPod result-test plan (complete, test-only):** replace identical plan constructors in result-capture and result-finalization tests with one typed fixture builder. Keep scenario-specific lifecycle and artifact assertions local to each test module; no runtime contract changes. See the 2026-12-02 progress entry.
+
+- **A338 — Re-run full candidate verification after the release-evidence refresh (complete, local):** run the complete Sites and Python suites, generated-contract/artifact validation, Worker/Modal artifact build, and append-only D1 migration checks at the current PR head. Keep hosted security proof, Modal resource cleanup, independent review, and deployment acceptance as separate open gates. See the 2026-12-02 progress entry.
+
+- **A337 — Refresh Colab retirement and PR release evidence (complete, read-only):** confirm the deployed pre-PR tool catalog still exposes the old Colab surface; query the capability and owner-scoped run list without executing or changing provider state. Record that OAuth is unconfigured, no Google API was called, the GPU Control run list is empty, and Google-side runtimes remain unknown. Refresh the single release snapshot and exact-head CI links. Keep the source retirement separate from deployment. See the 2026-12-02 progress entry.
+
+- **A336 — Use the Azure Ubuntu mirror for the RunPod canary image (complete):** HTTPS access to Canonical archive endpoints still failed on GitHub Actions. Switch only the Ubuntu archive host in the pinned canary image, preserving the CUDA base digest, package set, workload, and main-only image-publish boundary. Local linux/amd64 image build, container import check, Dockerfile check, diff check, and exact-head CI pass; the PR `publish-image` job remains skipped. No image was published and no provider was contacted. See the 2026-12-01 progress entry.
+
+- **A334 — Record the public Sites identity contract boundary (evidence captured):** keep A324 open after checking the current OpenAI Sites docs: they document forwarding email/full name, not the integrity of `oai-authenticated-user-id`; SIWC bypass requests carry no visitor identity. Preserve the requirement for either an authoritative integrity guarantee or a separately authenticated non-owner spoof test. See the 2026-12-01 progress entry.
+
+- **A333 — Synchronize the single release snapshot with the tested product source (source implemented):** update the stable product-code SHA and Worker graph counts after A332; remove mutable PR/review state duplicated in setup/README/status prose; keep GitHub as authority for current PR relationship and CI. Preserve dated hosted evidence and unresolved A324/A326 gates. See the 2026-12-01 progress entry.
+
+- **A332 — Reuse strict JSON byte parsing for training and RunPod evidence (source implemented):** route the pinned training manifest and dependency-lock UTF-8 decoding, plus RunPod completion marker JSON syntax, through `json_codec.js`. Keep manifest/lock validation, canonical marker byte equality, bounds, identity checks, and stable domain errors in their current owners. Extend the Worker architecture guard and malformed-byte regressions. See ADR 0033 and the 2026-12-01 progress entry.
+
+- **A331 — Reuse the canonical Sites JSON codec for GitHub responses (source implemented):** route GitHub OAuth/App response parsing and authenticated source-read parsing through `json_codec.js`, while keeping each caller's body limit and domain error mapping. Keep response-byte acquisition in `http_response_body.js`; do not merge distinct OAuth/source-request semantics. Extend focused regression coverage and update the architecture map. See ADRs 0033 and 0184 and the 2026-12-01 progress entry.
+
+- **A330 — Align configuration inventory status with existing guards (source implemented):** record the exact MAP/owner profile projection tests, Kaggle child-process key-set and ownership checks, and completed workflow-variable inventory under A313. Keep dynamic arbitrary-key dataflow, deployment ownership, and hosted resource state explicitly out of scope. This prevents completed source checks from being repeated while preserving the remaining A11 work. See the 2026-12-01 progress entry and ADR 0060.
+
+- **A298 — Publish ZeroGPU receipts first observed by status polling (source implemented):** re-derive the existing run-bound callback capability for eligible submitted HF runs until the write-once D1 receipt exists; pass it only through the authenticated adapter and publish terminal results returned by normal status/result polling. The provider handle and MCP response never contain the capability. This closes the adapter-response-loss window when a later poll first sees terminal state; it cannot recover a result lost by the Space before any poll observes it. Independent read-only security review found no issues. Exact-head CI passes on `c9170fd9e22107792900a93468a8d5dc7bcedf60` (CI 46612785910, provider/Gateway contracts 46612785909, Project bridge 46612785943). Migration deployment and live acceptance remain outstanding. See ADR 0167.
+
+- **A299 — Refresh the candidate Worker graph snapshot (complete):** remeasure the exact PR #81 runtime graph after A298 and update the repository map and progress ledger. The candidate now has 101 reachable runtime modules and 370 static import edges, with no cycles. This source measurement does not establish the deployed graph. See the 2026-12-01 progress entry.
+
+- **A300 — Remove the unused mixed Gateway environment template (complete):** delete `gateway/.env.example`, which had no current consumer and duplicated API, worker, and provider settings now split across `gateway/deploy/` templates. Add a regression preventing its return; retain the real process-specific examples. This is a bounded cleanup and does not complete A11's broader inventory. See the 2026-12-01 progress entry.
+
+- **A301 — Centralize the MAP corpus volume identity (superseded by A302):** make `map_training_configuration.py` the sole source owner for the MAP corpus volume name, alongside its existing app/function/checkpoint resource identities. ADR 0169 extends that owner across Worker and Modal from one generated contract. This does not inspect hosted Modal resources. See ADR 0168 and the 2026-12-01 progress entry.
+
+- **A302 — Canonicalize MAP identity across Worker and Modal (source implemented):** define app/function/volume names once in `contracts/map-training-identity.json`, generate both runtimes, derive the same provider resource ID, and package the generated Python module into Modal function images. Sites freshness and cross-runtime tests plus Modal packaging tests cover the boundary. Source checks do not verify hosted resource state. See ADR 0169 and the 2026-12-01 progress entry.
+
+- **A303 — Make the fixed RunPod endpoint catalog-owned (source implemented):** move the fixed endpoint ID into the existing cross-runtime provider catalog, have Worker and Modal consume its generated value, and remove the duplicate Sites environment setting. Preserve repository-state policy as a separate approval fact and test that it matches the runtime catalog. No provider account or endpoint was accessed. See ADR 0170 and the 2026-12-01 progress entry.
+
+- **A304 — Keep Project Status synchronized with the candidate (complete for 2026-12-01):** refresh the single release-status record from live PR/ref/CI evidence, distinguish the product-code commit from a docs-only head, and keep deployed MCP observations explicitly pre-PR. Avoid repeating changing head and deployment claims in architecture records. See the 2026-12-01 progress entry.
+
+- **A305 — Give paid Sites budget ceilings one catalog authority (source implemented):** move provider-specific monthly and per-run ceilings into the existing generated Provider Catalog; make D1-row validation, owner-training maxima, and MCP cost descriptions consume those values. Keep D1 as the runtime reservation/configuration authority, preserve narrower MAP lane bounds and applied migrations, and test that migration seeds/constraints match the catalog. See ADR 0171 and the 2026-12-01 progress entry.
+
+- **A306 — Put included-quota zero-cost policy in the Provider Catalog (source implemented):** add Kaggle and Hugging Face ZeroGPU's zero monetary ceilings to that same catalog; validate D1 free-policy rows and capability amounts against it, while keeping provider compute quota separate and never enabling paid fallback. Preserve and test the append-only D1 migration. See ADR 0172 and the 2026-12-01 progress entry.
+
+- **A307 — Route custom GitHub experiments through the training tools (source implemented):** make `experiment_prepare` state that it accepts registered fixed workloads only, and direct user-selected GitHub models through `training_register` → `training_prepare`. Keep `registration_id` agent-internal. Lock the routing guidance with an MCP tool-contract test so a repository argument on the fixed-workload schema is not mistaken for arbitrary-code admission. See ADR 0173 and the 2026-12-01 progress entry.
+
+- **A308 — Inventory and guard Modal resource declaration owners (source implemented):** record the Sites, Provider Adapter, MAP, and isolated canary app/resource identities, including the intentional cross-boundary canary equality check. Add an AST ownership contract for Modal Apps, persistent Volumes, Dicts, and Secrets, while keeping runtime lookups and hosted account state distinct. See ADR 0174 and the 2026-12-01 progress entry.
+
+- **A309 — Centralize Modal Provider Adapter resource identities (source implemented):** give the existing owner-training resource ID, derived App name, Volumes, Dicts, and Secrets one runtime owner; migrate declarations and in-package consumers; guard against duplicate resource-name literals. Preserve every hosted resource name and lookup/create option. See ADR 0175 and the 2026-12-01 progress entry.
+
+- **A310 — Bind Modal declarations to their canonical names (source implemented):** verify that each Provider Adapter App, Volume, Dict, and Secret declaration uses its corresponding identity constant, in addition to prohibiting duplicate literals. See ADR 0175 and the 2026-12-01 progress entry.
+
+- **A311 — Keep resource ownership documentation aligned with implementation (complete):** update the deployment/resource inventory and historical backlog summaries to name the current Modal Provider Adapter identity module and generated MAP identity contract as authorities. Preserve earlier ADRs as dated decisions. See the 2026-12-01 progress entry.
+
+- **A312 — Restrict full Modal environment handoffs to domain parsers (source implemented):** inventory the five current callers that pass the whole process environment, resolve imported and assigned aliases in the AST guard, and reject undeclared receivers. Keep per-setting ownership and exact output projection contracts. This closes only the Modal adapter handoff slice of A11; deployment and CI variable inventory remains open. See ADR 0176 and the 2026-12-01 progress entry.
+
+- **A313 — Inventory GitHub Actions environment values and scopes (source implemented):** make the workflow files the authority for CI-only values and require a complete test inventory of workflow/job/service/step scopes. Lock GitHub token consumers to source verification, sanitized issue reporting, and package publication; classify local test sentinels and database values as fixtures. The source test does not establish hosted GitHub policy or runtime token grants. This closes only the workflow-environment slice of A11; see ADR 0177 and the 2026-12-01 progress entry. Remaining deployment inventory covers hosted Sites bindings/environment revisions, GitHub effective grants, and Modal resources/secrets.
+- **A316 — Validate the ChatGPT Sites deployment manifest contract (source implemented):** treat `sites/gpu-control-sites/.openai/hosting.json` as the authority for its Sites project ID, D1/R2 binding aliases, and MCP capability. Validate the exact supported shape and aliases as part of artifact validation, while keeping hosted resource IDs and runtime values explicitly external. Do not introduce Wrangler configuration to describe this product path. See ADR 0179 and the 2026-12-01 progress entry.
+- **A317 — Guard Modal Secret attachment scope (source implemented):** inventory every non-test `app.function(secrets=...)` attachment and permit only the two Provider Adapter functions to receive the existing provider and adapter-auth Secrets. Keep resource names source-owned and hosted deployment state external. See ADR 0180 and the 2026-12-01 progress entry.
+
+- **A318 — Refresh hosted GitHub policy evidence (complete, read-only):** record the current Actions token defaults, SHA-pinning setting, and `main` protection from the GitHub API without changing settings. Keep this platform evidence separate from source workflow contracts. See the 2026-12-01 progress entry.
+
+- **A319 — Keep the current release snapshot synchronized (complete):** refresh the top-level status from the exact PR #81 and #72 heads, exact-head checks, and current GitHub policy evidence. Keep architecture-batch detail in the progress log and dated deployed behavior explicitly pre-PR. See the 2026-12-01 progress entry.
+
+- **A320 — Refresh the Worker dependency graph snapshot (complete at source):** rerun the repository-owned graph analyzer at the latest product-code revision and synchronize the architecture map/status when reachable module or edge counts have drifted. Preserve the analyzer's static-import scope and do not infer hosted graph state. See the 2026-12-01 progress entry.
+
+- **A321 — Remove self-staling PR state from Project Status (source implemented):** use the live GitHub PR for changing head/review/check state, and label repository-held observations as dated snapshots. Keep the product-code SHA and source/release boundary in `docs/STATUS.md`. See ADR 0181 and the 2026-12-01 progress entry.
+
+- **A322 — Keep Project Status concise and preserve its evidence (complete):** move the repeated dated status history verbatim to a dated archive and make `docs/STATUS.md` a compact source/release snapshot with explicit live-state authority and verification boundaries. Keep batch detail in the append-only progress log. See ADR 0182 and the 2026-12-01 progress entry.
+
+- **A323 — Classify source and hosted capability evidence separately (complete):** use the required state vocabulary for each provider and release component, retain observation dates, and show where current runtime state remains unknown. Historical live acceptance must not be presented as current availability. See the 2026-12-01 progress entry.
+
+- **A324 — Establish Sites identity-header provenance (open, security follow-up):** obtain authoritative evidence that the deployed Sites boundary strips or overwrites client-supplied `oai-authenticated-user-id` before forwarding the trusted principal, or reproduce the boundary with a separately authenticated non-owner OAuth client and a forged owner header. The public OpenAI docs checked in A334 do not establish this property. Do not mark owner isolation proven from anonymous rejection alone. Keep the review read-only and do not expose bearer tokens. See the 2026-12-01 progress entry.
+
+- **A325 — Keep README current-state claims subordinate to the release snapshot (complete):** replace stale PR #68/#72 and pre-retirement deployment claims with the current PR #81 source/deployment boundary, and label dated provider runs and limits as historical acceptance evidence. Point the setup guide at the current stacked candidate. Preserve historical run records. See the 2026-12-01 progress entry.
+
+- **A326 — Reconcile the four existing Modal training projections (open, external cleanup evidence required):** source candidate projects persisted status consistently in `training_list` and same-run status. On 2026-12-02, production same-run status polling returned two succeeded and two failed runs, all with `cleanup_state=unknown`; a list fetched after polling still showed all four as `dispatching`. The candidate is not deployed, so its source tests do not close this live discrepancy. Do not cancel, delete, or recreate provider resources until their current Modal identities and owner authorization for the exact operation are established. Do not report cleanup complete from result state alone. See the 2026-12-02 progress entry.
+
+- **A327 — Keep mutable PR evidence out of Project Status (complete):** remove copied PR heads, check counts/results, and review state from the current snapshot; link to GitHub for mutable state and retain only the stable product-code revision and release boundary. Add a regression test so future docs-only commits cannot make the status page stale by construction. See ADR 0183 and the 2026-12-01 progress entry.
+
+- **A328 — Centralize the authenticated GitHub source-read boundary (source implemented):** route owner-selected repository metadata/commit reads and immutable manifest/lockfile reads through one GET-only helper for origin validation, token attachment, redirect denial, timeout, bounded bodies and JSON decoding. Keep source and manifest errors owned by their respective domains. Test credential confinement, request bounds, error mapping and the single transport owner. See ADR 0184 and the 2026-12-01 progress entry.
+
+- **A329 — Refresh source and dependency-graph snapshots after the GitHub reader extraction (complete):** measure the exact product-code source, update the stable source identity and Worker module/edge counts, and account for the new module in the comparison with PR #72 base. Keep mutable PR head/check state on GitHub. See the 2026-12-01 progress entry.
+
+- **A314 — Prevent RunPod canary checkout credential persistence (source implemented):** disable `actions/checkout` credential persistence in both PR build and manual main-only publish jobs, keeping the generated package-write token confined to the explicit GHCR login step. Test both scopes. No image was published and hosted token grants were not inspected. See ADR 0178 and the 2026-12-01 progress entry.
+
+- **A296 — Persist ZeroGPU completion on the existing run ledger (source implemented):** ADR 0166 adds bounded receipt fields to the existing `gateway_delegated_plans` row, accepts a run-scoped HMAC-derived capability at the fixed Sites callback, and feeds the stored receipt through the existing Python normalizer. The Modal adapter sends it after the pinned Space evaluation call returns; no Space endpoint or second ledger is introduced. Invalid capabilities are HMAC-checked before D1 and redirect forwarding is disabled. Offline tests pass. Follow-up independent review confirmed the redirect and D1 amplification fixes and found no new issues. Exact-head CI passes on A297 (CI 46610543892, provider/Gateway contracts 46610544052, Project bridge 46610543914). Migration deployment and live post-deploy acceptance remain outstanding. Any lost receipt remains unresolved and must never resubmit; callback data does not prove cleanup.
+
+- **A294 — Guide agents through unresolved run status (complete at source):** when `experiment_status` returns `PROVIDER_STATE_UNAVAILABLE`, retain the existing run identity, retry status or reconcile, and never submit a replacement. A tool-contract test locks this recovery guidance. The underlying ZeroGPU receipt can still be unrecoverable after Space restart. See ADR 0165 and the progress ledger.
+
+- **A293 — Preserve typed ZeroGPU state errors in the submit journal (complete at source):** when a Space has lost an in-memory receipt during asynchronous submission, retain `provider_state_unavailable` in the durable Modal submit record while keeping the run uncertain. Status retry uses the same run and cannot trigger a second allocation. See ADR 0164 and the progress ledger.
+
+- **A292 — Preserve uncertain Hugging Face ZeroGPU state (complete at source):** a missing in-memory Space receipt returns `unknown`, maps to the bounded `PROVIDER_STATE_UNAVAILABLE` MCP error, and cannot become terminal failure or trigger a replacement submission. ZeroGPU cancellation is explicitly unsupported in adapter behavior and the registered workload; its compatibility endpoint does not fabricate a cancelled result. Results remain process-memory-only, so a Space restart can leave a run unresolved. Durable receipt persistence is a separate design item and must not be inferred from this correction. See ADR 0163 and the progress ledger.
+
+- **A284 — Gate local run outputs on terminal cleanup (complete at source):** `experiment_status` now withholds persisted results from active states even when cleanup is marked confirmed, and shares the successful-output predicate with the owner run list. The canonical lifecycle contract explicitly partitions provider observations into terminal and nonterminal states; generation fails if a future state is unclassified. Confirmed terminal failure diagnostics remain readable; artifact metadata remains success-only. See ADR 0155 and the progress ledger.
+
+- **A285 — Gate direct artifact reads on successful cleanup (complete at source):** R2 chunk reads now consume the same successful-run readiness predicate as status and list, so a stale artifact reference cannot bypass pending cleanup. Preserve owner checks, immutable metadata and checksum verification. See ADR 0156 and the progress ledger.
+
+- **A286 — Remove duplicate provider terminal-state decisions (complete at source):** delegated result/artifact reads, delegated list availability, RunPod lease recovery/cancellation, lease-release SQL, and reconciliation selection now use the generated provider terminal set. A Worker graph guard rejects duplicate JS arrays and SQL `IN` lists, including alternate order, comments, and trailing commas; training lifecycle states remain separate. See ADR 0157 and the progress ledger.
+
+- **A287 — Give public run terminal states one authority (complete at source):** add a disjoint, exhaustive public terminal/nonterminal partition distinct from provider observation states, generate it for Worker and Modal, and use it for persisted delegated-response fallback. The architecture guard blocks duplicate public terminal arrays and SQL lists. `expired` stays a local public terminal state, not a provider observation. See ADR 0158 and the progress ledger.
+
+- **A288 — Preserve legacy terminal training evidence (complete at source):** when an older training row contains a terminal result without the independent cleanup marker, project it as `cleanup_pending` with its execution state in both list and exact status. Continue withholding the result payload until cleanup is confirmed. No migration or provider call is required. See ADR 0159 and the progress ledger.
+
+- **A289 — Keep owner-training budget readiness on one assessment (complete at source):** derive `provider_budget_policy_ready` from the validated Modal budget assessment rather than only the shared envelope state, so an incomplete Modal row cannot be reported ready for that lane. See ADR 0160 and the progress ledger.
+
+- **A290 — Give concurrent owner-training reconciliation one ordering authority (complete at source):** move the stale-response comparison order out of `training_tools.js` into the generated lifecycle contract. Keep `uncertain` unordered, define terminal tie semantics, and verify Worker/Modal generated bindings. See ADR 0161 and the progress ledger.
+
+- **A291 — Give training cancellation eligibility one authority (complete at source):** use the lifecycle contract for cancellable/pollable states across training status projection and provider delegation. A `cancel_requested` state remains pollable without offering a duplicate cancel action. See ADR 0162 and the progress ledger.
+
+- **A283 — Give retired-provider compatibility one policy owner (complete at source):** centralize the retired Colab provider/workload identifiers, exact legacy tool names, and rejection predicates; route the MCP edge and internal guards through those predicates; make historical readers consume the same IDs; and add an architecture guard against duplicate runtime literals. Existing history remains read-only. See ADR 0154 and the progress ledger.
+
+- **A282 — Gate retired-provider results on terminal state (complete at source):**
+  historical Colab result payloads no longer become available from cleanup
+  evidence alone. Require the persisted run to be terminal, cleanup to be
+  confirmed, and a result payload to exist for both status availability and
+  result reads. Keep the compatibility path owner-bound and provider-free. See
+  ADR 0151 and the progress record.
+
+- **A281 — Gate result and artifact visibility on terminal cleanup (complete at source):**
+  withhold provider payloads from active status/result reads, require terminal
+  cleanup for local and delegated results and artifacts, and derive list
+  availability from the same cleanup evidence. Preserve status polling and
+  same-run recovery. See ADR 0150 and the progress record.
+
+- **A280 — Isolate retired Colab artifact reads (complete at source):** keep
+  legacy object access in the common raw-R2 owner but name the reader for the
+  historical Colab namespace, reject active artifact keys on that path, and
+  remove its unreferenced writer. Preserve owner-scoped, checksum-verified
+  history reads and existing D1 migrations. See ADR 0149 and the progress
+  record.
+
+- **A279 — Preserve cleanup evidence across conflicting terminal observations (complete):**
+  retain the persisted cleanup value when a later provider response has weaker
+  or equal-rank conflicting cleanup evidence, including across an execution
+  state advance. Keep compatible result enrichment and fail closed on response
+  overflow. The lifecycle generator also verifies that training cleanup states
+  remain a subset of the public cleanup contract. See ADR 0148.
+
+- **A278 — Keep lifecycle ordering in the shared contract (complete):** move
+  provider and owner-training state sets/ranks into the canonical generated
+  lifecycle contract, while keeping their distinct transition semantics.
+  Worker and Modal generated contracts now share the same values; persistence
+  modules consume them instead of maintaining local copies. See ADR 0147.
+
+- **A277 — Keep delegated provider observations monotonic (complete):**
+  compare-and-set owner-bound D1 observations so stale concurrent submit/status
+  responses cannot regress provider state, terminal outcome, cleanup evidence,
+  or saved results. Return the persisted view and preserve provider-handle
+  upgrades. This closes the delegated D1 response-write boundary; A3 remains
+  open for provider-side journal retention and background recovery. See ADR
+  0146.
+
+- **A276 — Atomically release unused training reservations after definite rejection (complete):**
+  when Modal rejects the one-time submit before allocation because admission is
+  disabled or authorization expired, atomically persist the rejection and
+  release only the matching run's unused reservation. Status/list mark cleanup
+  as not required, while a stale rejection cannot overwrite persisted provider
+  observations/results or release their budget. Uncertain dispatch keeps its
+  reservation. See ADR 0145.
+
+- **A275 — Align ZeroGPU cancellation metadata with its adapter contract (complete):**
+  mark the approved Hugging Face Space route as cancellable through its
+  revision-pinned `/cancel` endpoint followed by terminal `/status` polling.
+  Keep Kaggle's status-only limitation explicit and tell agents that pending is
+  not proof of provider termination.
+
+- **A274 — Distinguish malformed adapter responses from connection failure (complete):**
+  expose a stable bounded
+  `PROVIDER_ADAPTER_RESPONSE_INVALID` code for malformed, mismatched, or
+  oversized adapter replies. Keep network/configuration failures mapped to
+  `PROVIDER_ADAPTER_UNAVAILABLE`, authentication failures to
+  `PROVIDER_ADAPTER_AUTH_FAILED`, and timeouts distinct. This improves future
+  diagnosis; it does not establish the cause of historical live failures.
+
+- **A273 — Keep owner-training reconciliation monotonic and result-safe (complete):**
+  prevent concurrent provider polls from moving execution or cleanup evidence
+  backward, preserve stronger cleanup evidence when a terminal result arrives,
+  return the latest owner-bound D1 state after a stale poll loses the write, and
+  withhold checkpoint, artifact, metrics, and logs until terminal cleanup is
+  durably confirmed. This closes a bounded owner-training poll path; A3 remains
+  open for cross-provider journal loss, response loss, and durable recovery.
+
+- **A272 — Correct the candidate Worker graph measurement (complete):**
+  rerun the graph guard against exact base and candidate commits, correct the
+  candidate from 97 to 98 modules, and account for Colab modules removed and
+  the two new runtime owners. Keep historical Python/Gateway graph measurements
+  distinct from current candidate source.
+
+- **A271 — Describe explicit multi-provider reconciliation accurately (complete):**
+  remove the summary's claim that user-invoked reconciliation is scheduled, and
+  lock the wording with a two-provider regression test. The tool remains an
+  explicit owner-authenticated action, not a background job.
+
+- **A270 — Mark superseded Colab claims in foundational architecture records (complete):**
+  update the baseline lifecycle, run-state, conversation-first and
+  selected-repository documents so historical Colab source work cannot be read
+  as a current provider, rollout target, or active implementation. Preserve
+  the historical implementation evidence and link the retirement decision.
+
+- **A269 — Keep the current release snapshot aligned with the exact PR head (complete):**
+  update the source/release status and A268 progress ledger after the latest
+  documentation commit and exact-head CI, while keeping earlier source and
+  production observations explicitly historical. This prevents the top-level
+  status from saying CI is pending after it has passed. No release boundary or
+  live provider state changed.
+
+- **A262 — Give owner-training status and list one persisted-state projection (complete):**
+  route both reads through one pure projection of provider results, observations,
+  and cleanup evidence. Keep status-specific readiness and list-specific
+  dispatching behavior at their callers. Cover dispatching, running,
+  cleanup-pending, and confirmed terminal results with a migrated-D1 parity
+  test. See ADR 0143.
+- **A263 — Keep terminal training states in the projection owner (complete):**
+  keep the canonical terminal-state set private and share its predicate between
+  persisted-result validation, observation transitions, and owner-visible
+  projection. Avoid a mutable exported set or second vocabulary in
+  `training_plan_state`. See ADR 0143.
+- **A264 — Project persisted dispatch rejection into the owner run list (complete):**
+  make the shared projection include cancellation, rejection, dispatch, and
+  expiry fallbacks, then supply the persisted rejection to the list query. This
+  fixes the concrete case where `training_status` said `blocked` while
+  `training_list` showed `dispatching`. Cover the state and reason in the
+  migrated-D1 parity test. See ADR 0143.
+- **A265 — Preserve the rejection reason at the status response boundary (complete):**
+  surface a persisted training rejection as top-level `blocking_reason` and a
+  user-readable summary, matching the result originally returned by submit.
+  See ADR 0143.
+- **A266 — Decode the retired Colab result envelope for historical reads (complete):**
+  old successful Colab runs stored result fields directly in `machine_state`.
+  Project only the historical result fields after verifying the owner-bound run,
+  provider/workload identity, terminal state, and confirmed cleanup. Do not
+  restore Colab execution or contact Google. See ADR 0144.
+- **A267 — Share legacy Colab result availability across list and result reads (complete):**
+  use the same historical-envelope decoder for `experiment_list` and
+  `experiment_result`; do not advertise a result until cleanup is confirmed.
+  This keeps the owner-facing list and retrieval contract consistent. See ADR
+  0144.
+- **A268 — Keep the architecture index and repository map aligned with Colab retirement (complete):**
+  remove stale claims that Colab OAuth is an active consumer of shared Worker
+  modules, remove obsolete setup/implementation instructions from the retired
+  provider specification, mark the historical Colab ADRs superseded or
+  archival, and make the four supported providers the only current architecture
+  paths. Preserve the retirement rationale, decision links, and standalone-
+  client boundary.
+
+- **A261 — Remove retired Colab instructions from the operator Skill (completed):**
+  update the discoverable Skill and reference so agents do not offer retired
+  Colab tools or execution plans; replace tests that previously enforced those
+  obsolete instructions with a regression check for the retired-provider rule.
+- **A260 — Align owner-selected architecture criteria with Colab retirement (completed):**
+  remove retired Colab from the current owner-selected acceptance criteria and
+  keep historic implementation references explicitly historical. Remove the
+  stale fixed Worker-setting count from the architecture map.
+- **A259 — Make retired Colab configuration ownership explicit (completed):**
+  remove obsolete Google Colab settings from the active ownership inventory,
+  mark the historical token-encryption ADR superseded, and guard active Worker
+  modules against reintroducing retired Colab setting reads. Preserve append-only
+  migrations and historical run data.
+- **A243 — Make Colab retirement the only current architecture plan (completed):** the
+  implementation branch removed Colab execution but retained its internal
+  schemas for hidden tools, while this branch's backlog still described Colab
+  integration as future work. Remove inactive schema/annotation entries,
+  retain old-name rejection and owner-scoped historical reads, and supersede
+  active Colab plans. The full Sites suite and all nine exact-head checks pass
+  at `8868a961`. No provider credential or runtime state changed.
+  See ADR 0142 and the progress ledger.
 
 - **A258 — Parse Gateway boolean settings strictly:** route all eight boolean
   environment settings through one `true`/`false` parser. Unset values keep
@@ -831,25 +1179,14 @@ acceptance.
   HMAC verification and nonce claims; the Modal API composition root delegates
   to it. Unit contracts now cover success, malformed configuration, replay,
   invalid fields, and integer/bool version distinction.
-- **A141 — Derive the owner-training adapter App from its resource ID:**
-  implemented. `custom_training_plan.py` owns the fixed provider resource ID;
-  `provider_adapter.py` derives its Modal App name from that ID, aligning plan
-  validation, app registration, and Sandbox lookup.
+- **A141 — Derive the owner-training adapter App from its resource ID (superseded by A309):** implemented. `modal_resource_identity.py` now owns the provider resource ID and derived App name; `custom_training_plan.py` re-exports the ID for in-package callers, and the adapter consumes the canonical App name. See ADR 0175.
 - **A140 — Derive the Modal canary route from workload registration:**
   implemented. The adapter backend now derives its App and function lookup from
   the registry's `provider_resource_id`. A regression contract verifies that
   this route still matches the function declaration in the isolated Modal
   deployment source.
-- **A139 — Give MAP Modal provider identity one source:** implemented.
-  `map_training_configuration.py` owns the app name, training and checkpoint
-  reader function names, and the derived training provider resource ID. The
-  Modal backend and fixed training validator consume those identifiers; a
-  source contract ties them to the public function definitions.
-- **A138 — Give the MAP checkpoint Volume identity one source:** implemented.
-  `map_training_configuration.py` now owns the Volume name used by both the
-  Modal app attachment and checkpoint-download backend. A focused source
-  contract prevents either consumer from reintroducing the literal. Other
-  Modal named resources and hosted resource state remain separate inventory.
+- **A139 — Give MAP Modal provider identity one source (superseded by A302):** implemented. `contracts/map-training-identity.json` is now the cross-runtime authority; generated Worker/Modal bindings feed `map_training_configuration.py` and its app/backend consumers. Generator and contract tests enforce freshness and declared function identity.
+- **A138 — Give the MAP checkpoint Volume identity one source (superseded by A302):** implemented. The checkpoint Volume name now comes from the generated `map_training_identity.py` binding backed by `contracts/map-training-identity.json`; app attachment and backend reads use that identity through the configuration module. Other Modal named resources and hosted resource state remain separate inventory.
 
 - **A97 — Give Sites Worker settings one owner:** implemented for the Worker
   runtime. One owner map covers all 57 statically named bindings; the two
@@ -1541,7 +1878,7 @@ acceptance.
 
 ### A0. Reconcile branch, review, deployment and provider acceptance
 
-- **Evidence:** owner-selected Modal and hosted Colab source paths are present
+- **Evidence:** owner-selected Modal source paths are present
   in the repository. Source, merge, review, CI, migration, deployment,
   configuration and end-to-end acceptance are separate facts. Their changing
   current values belong only in [Project status](../STATUS.md); the activation
@@ -1554,11 +1891,12 @@ acceptance.
   compatible MCP client; the agent resolves authorized source and compatible
   external GPU, carries IDs/provider details internally, and returns verified
   result and cleanup. ChatGPT chat/Work is an important client, not a product
-  boundary. Modal and Google Colab have owner-selected source paths; Colab
-  connects prepare/submit/status/cancel/artifact/reconcile through the shared
-  MCP ledger. Neither source status nor local tests prove deployed readiness
-  or a live run. RunPod arbitrary-source follows after Colab; Kaggle/Hugging
-  Face remain fixed-workload routes.
+  boundary. The selected external providers are Modal, Kaggle, Hugging Face
+  Hub/ZeroGPU, and RunPod. Colab is retired and must not be offered or receive
+  new execution requests; owner-scoped reads of historical runs/artifacts
+  remain available. Neither source status nor local tests prove deployed
+  readiness or a live run. Fixed-workload support does not imply arbitrary
+  repository execution.
 - **Done when:** no current-state document promotes PR source or old canaries
   into present-day deployed capability; the first-run ChatGPT prompt names
   actual available actions and blockers.
@@ -1617,20 +1955,12 @@ acceptance.
   and stop for missing owner decisions. It explicitly defers to the current
   MCP release rather than presenting PR source as deployed capability.
 - **Provider sequence:** Modal GPU is the first owner-selected implementation.
-  Google Colab source is now integrated through Google's hosted Colab MCP,
-  using the owner-bound Google connection and the same Sites plan/run ledger.
-  Colab's unknown account-level compute-unit balance, unrestricted runtime
-  egress, long-call recovery, and destructive runtime cleanup are represented
-  in its plan and lifecycle. Independent security review, production
-  configuration/migration and one live acceptance run remain release gates.
-  Current CI status is in [Project status](../STATUS.md).
-  The official `google-colab-cli` remains a local/CI client for
-  compatible authenticated agents; direct CLI jobs do not form a second Sites
-  provider route or run ledger. Ordinary PR CI stays offline and does not
-  allocate a Colab runtime. After Colab, the same repository contract should
-  be proven on RunPod. Kaggle and Hugging Face remain eligible only for
-  workloads their current platform adapters can execute; their fixed-workload
-  routes do not count as arbitrary-repository support.
+  Colab is retired from the GPU Control product route. Do not restore its
+  hosted MCP adapter, CLI adapter, OAuth connection, or provider sequence.
+  Preserve historical run/artifact reads without contacting Google. The
+  selected four-provider scope and live release facts are tracked separately
+  in [Project status](../STATUS.md). Kaggle and Hugging Face fixed-workload
+  routes do not imply arbitrary-repository support.
 - **RunPod implementation constraint (2026-11-28):** its fixed Serverless
   endpoint executes a deployed custom worker image; queue endpoints document
   retry-on-failure behavior. The per-job policy exposes execution timeout and
@@ -1675,8 +2005,9 @@ acceptance.
 - **Current ownership:** ADR 0002 defines D1 as product authority for owner,
   immutable plan, one-time reservation, authorization, budget and verified
   cleanup; provider-specific records as bounded operation/recovery state; and
-  provider inspection as execution evidence. RunPod, Colab and Modal use
-  different recovery identities and transitions. Missing or conflicting
+  provider inspection as execution evidence. RunPod and Modal use different
+  recovery identities and transitions; legacy Colab records are read-only and
+  never contact Google. Missing or conflicting
   observations stay uncertain and never authorize a replacement allocation.
 - **Work:** verify this rule across fixed Modal, RunPod, Kaggle, Hugging Face and
   owner-selected routes; define journal retention and recovery after adapter
@@ -1690,7 +2021,7 @@ acceptance.
   cover response loss, duplicate delivery, provider terminal mismatch and
   cleanup pending without duplicate allocation, and journal retention cannot
   strand a run or erase the only recovery evidence.
-- **Current source inventory (2026-11-28):** `provider_account_leases` and its
+- **Historical source inventory (2026-11-28):** `provider_account_leases` and its
   event table fence RunPod account-scoped dispatch; `google_colab_run_operations`
   binds the Sites run to Colab runtime/session/execution recovery; the D1
   `modal_gpu_active_lease` coordinates the fixed Modal GPU lane; and Modal Dict
@@ -1755,6 +2086,14 @@ acceptance.
   and ambiguous-submit TTL terminalization, then prove recovery releases the
   same lease without repeating provider cancellation or creating another job.
   Missing lease records and live provider behavior remain separate open cases.
+- **Adapter operation error boundary (2026-12-01):** authenticated provider
+  operations no longer map downstream `ValueError`, `PermissionError`, or
+  `FileExistsError` to invalid delegation/replay responses. Those codes apply
+  only while validating the signed request. Artifact and checkpoint failures
+  use a bounded retrieval error, while logs retain the verified tool, a
+  contract-allowlisted error code, and exception type. Provider-specific
+  credential-expiry classification and live adapter behavior remain
+  unverified. See ADR 0153 and the progress record.
 - **A191:** a SQLite-backed lifecycle test now deletes the RunPod account lease
   while preserving the active D1 run and job ID. It verifies that status
   returns `RUNPOD_ACCOUNT_LEASE_MISSING`, makes no provider read or cleanup call,
@@ -1777,6 +2116,19 @@ acceptance.
   CLI, FastAPI routes, policy and tests have now been removed. These source
   facts do not prove that nobody outside this repository uses the legacy
   package or deployment files.
+- **Caller inventory refreshed (2026-12-01):** in-repository consumers are
+  concrete, even though no production Gateway dependency is intended:
+  `gateway-ci.yml` installs and runs provider-runtime compatibility, in-process
+  Gateway API, packaging, deployment-unit, and PostgreSQL contract suites;
+  `gateway/Dockerfile` and `gateway/Dockerfile.worker` build API/worker images;
+  `gateway/docker-compose.yml` and `gateway/deploy/*.service` expose local or
+  host-level launch contracts; `gateway/modal_worker.py` defines an optional
+  scheduled Modal worker; and Python package-boundary/provider tests import
+  `gpu_gateway` and enforce its namespace. These are source-level callers and
+  contracts, not proof of currently deployed resources. Modal workspace state,
+  external clones, and operators outside this repository were not inspected.
+  Therefore removing the Gateway package, deployment files, or Modal worker
+  would be a breaking product/operations decision, not a dead-code cleanup.
 - **Decision:** do not treat Gateway as a production deployment. Keep its two
   remaining concerns separate: provider-runtime compatibility imports and
   legacy Gateway service code. The Sites transport is named
@@ -1829,9 +2181,20 @@ acceptance.
   suite passes 269/269, its Worker graph is acyclic across 92 modules, and the
   generated registry is current (`npm test` in `sites/gpu-control-sites`).
 
-### A6. Integrate the hosted Colab API MCP behind Sites
+### A6. Retire the hosted Colab route (supersedes the earlier integration goal)
 
-- **Evidence (2026-11-28):** Google's official hosted Colab MCP exposes
+**Superseding product decision (2026-12-01):** Colab is not one of the
+supported compute providers. Do not create new Colab jobs or surface Colab as
+an execution candidate. PR #81 removes Colab provider selection, MCP discovery,
+capabilities, prepare/submit/recovery, and OAuth routes while preserving
+owner-scoped reads of historical run/artifact records and already-applied
+migrations. PR #81 remains open and Draft; no production code, Google OAuth
+credential, runtime, or session was changed by that source candidate. External
+Google runtime/session state was not independently inventoried. Keep the
+historical rationale and prior implementation record below for provenance;
+this retired integration plan must not be resumed.
+
+- **Historical evidence (2026-11-28):** Google's official hosted Colab MCP exposes
   runtime discovery/allocation, code execution, session/runtime deletion, and
   subscription lookup. It supports Google OAuth/ADC but no dynamic client
   registration. The current official CLI supports headless Linux/macOS
@@ -1850,8 +2213,8 @@ acceptance.
   attestation of positive CU in the same native submit confirmation; there is
   no API-backed balance proof or USD ceiling. Free-tier execution without
   positive CU is disallowed. Sites must never purchase a Pay-As-You-Go top-up.
-- **Decision:** GPU Control's owner-bound API/MCP is the one product control
-  plane; ChatGPT chat/Work is the primary client, not the only client. ChatGPT,
+- **Superseded decision:** GPU Control's owner-bound API/MCP is the one product
+  control plane; ChatGPT chat/Work is the primary client, not the only client. ChatGPT,
   Codex, and future local/CI clients should use the same plan authorization,
   provider adapters, run ledger, results, and cleanup contract. Implement the
   hosted Colab MCP as a provider adapter with a one-time, owner-scoped Google
@@ -1863,7 +2226,7 @@ acceptance.
   create a second control plane or silently fork the ledger. Add another
   client only when it can call the shared control-plane contract under the
   same owner identity and authorization.
-- **Implemented in source (2026-11-28):** owner-bound Google OAuth and
+- **Historical implementation (2026-11-28):** owner-bound Google OAuth and
   encrypted refresh credentials; fixed hosted-MCP client; public immutable
   source prepare; shared exact-plan submit; stable runtime/session/execution
   journal; status-driven recovery; owner-scoped cancellation; bounded checksum
@@ -1872,8 +2235,9 @@ acceptance.
   Work and any authenticated compatible MCP client. Exact submit requires a
   positive-CU attestation; migration `0039` persists the exact-call value in
   the plan authorization row and treats prior records as false.
-- **Remaining:** independent security review, production configuration and
-  migrations `0034`–`0039`, and one
+- **Historical release gates (no longer an active provider plan):**
+  independent security review, production configuration and migrations
+  `0034`–`0039`, and one
   owner-authorized bounded GPU run that independently verifies GPU, output
   digests, terminal state, and cleanup.
   No live provider runtime was used by this local validation. The plan
@@ -1881,8 +2245,8 @@ acceptance.
   automatic top-up or paid fallback, and deletion of only the run-owned
   runtime after artifact collection. No live provider runtime was used in
   source validation. Keep live admission closed until release gates pass.
-- **CLI boundary:** `google-colab-cli` can be used directly by an authenticated
-  local/CI agent, and its documented `colab run` command is designed for
+- **Historical CLI boundary:** `google-colab-cli` can be used directly by an
+  authenticated local/CI agent, and its documented `colab run` command is designed for
   ephemeral automation. Such jobs are outside the GPU Control run ledger. A
   client that needs shared history should call the same GPU Control MCP
   lifecycle; do not add a parallel CLI adapter or second run ledger. A Colab
@@ -1891,11 +2255,13 @@ acceptance.
   reconsidering it, establish a supported non-interactive identity, ensure the
   exact job is represented in the shared owner/run/budget/cleanup ledger, and
   add an explicit policy exception. Ordinary PR CI must remain offline.
-- **Done when:** a compatible MCP client can discover Colab for an owner,
-  prepare an owner-selected public repository without manual IDs, submit an
-  exact bounded plan, recover the same run, retrieve verified artifacts, and
-  confirm cleanup. A separate documented client acceptance and a live bounded
-  GPU run are required before advertising this capability as released.
+- **Retirement acceptance:** Colab does not appear in provider catalog,
+  capabilities, MCP tools, or new-run routing; stale execution calls fail with
+  `PROVIDER_RETIRED`; historical run and artifact reads remain owner-scoped;
+  existing migrations are preserved; other four-provider contracts pass.
+  PR #81's exact-head source checks pass, but merge, deployment, external Google
+  runtime/session inventory, and live release verification remain separate
+  facts in [Project status](../STATUS.md).
 
 ### A13. Release and verify owner-bound OAuth for non-ChatGPT MCP clients
 
@@ -2005,6 +2371,10 @@ acceptance.
   these provider adapters. It has no reverse imports from Gateway or the Sites
   provider runtime; Gateway consumes its capability, selection, pricing, and
   execution contracts.
+- **A364:** Gateway's provider identifier grammar now has one owner in
+  `gpu_gateway.provider_identity`; persisted-state checks, Pydantic contracts,
+  workload configuration, and provider-scoped key IDs consume that rule. The
+  reusable Python core's distinct grammar remains separate. See ADR 0203.
 - **A250:** migrated provider behavior tests to the canonical Sites runtime
   namespace and confined the five old paths to a dedicated exact-module
   compatibility suite, including Gateway image imports. See ADR 0133.
@@ -2072,8 +2442,28 @@ acceptance.
   dormant paid/credit runtime settings and rejects their stale environment
   variables while retaining the pure verifier utilities. A258 gives all eight
   Gateway boolean settings one strict parser and a coverage contract. Broader
-  setting inventory, per-setting metadata, and deployment-template coverage
-  remain open.
+  setting inventory and per-setting metadata remain open. Workflow-source
+  values and scopes are inventoried under A313;
+  this does not establish effective hosted grants. Modal's declared dynamic
+  profile projections and Kaggle subprocess allowlist are source-owned and
+  guarded (A330 / ADR 0060), while arbitrary computed-key dataflow remains
+  outside the AST check. A259 removes retired Colab credentials from the active
+  setting inventory and guards against their reintroduction in Worker modules.
+  Gateway deployment templates now have an exact file/key-set regression
+  contract (A351); this verifies checked-in examples and source owners only,
+  not hosted settings, grants, or deployed revisions. A354 removes the
+  duplicated artifact root/headroom assignments and makes `capacity.env` the
+  only template owner loaded by all Gateway Settings units and the monitor.
+  A355 centralizes read-only artifact mount identity/free-byte probes while
+  preserving the Gateway write probe and monitor's read-only boundary. These
+  batches add source contracts; installed host files and mount behavior remain
+  external verification. A356 gives the shared artifact-capacity environment
+  pair one parser consumed by both Gateway Settings and the capacity monitor;
+  malformed-value alert compatibility is tested. A358 makes the general
+  `Settings` parser accept an explicit environment snapshot, and A359 pins the
+  process-environment read to its wrapper while covering direct, imported,
+  aliased, function-local, and wildcard import forms. Reflection/dynamic import
+  behavior remains outside that static guard.
 
 ### A12. Add architecture checks only after rules have an owner
 
@@ -2095,14 +2485,14 @@ acceptance.
    retired without breaking an external operator? Repository CI and current
    Sites flow do not use that service, but external consumers are not observable
    from this checkout.
-2. Is Colab integrated through the shared Sites lifecycle, and what Google
-   session/quota/cancel mechanism is acceptable?
-3. What strict execution profile, cancellation guarantee and cost evidence are
+2. What strict execution profile, cancellation guarantee and cost evidence are
    required before RunPod can execute arbitrary owner-selected repository
    code? The implemented owner-selected route currently covers Modal; fixed
    Kaggle/HF/RunPod workloads do not imply this capability.
 
-**Resolved:** Modal CPU, fixed GPU, and training reservations share the Sites
+**Resolved:** Colab is retired from product execution; preserve only owner-bound
+historical reads and already-applied migrations. See A6 and PR #81. Modal CPU,
+fixed GPU, and training reservations share the Sites
 compute budget in ADR 0005; the implementation merged via PR #70. Deployment
 availability is recorded in [Project status](../STATUS.md). While the
 remaining decisions are open, continue

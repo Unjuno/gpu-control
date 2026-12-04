@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const contract = JSON.parse(readFileSync(`${root}/contracts/provider-artifact-reference.json`, "utf8"));
+const namespaceName = JSON.parse(readFileSync(`${root}/contracts/namespace-name.json`, "utf8"));
 const hexBytes = (value) => Number.isSafeInteger(value) && value > 0 && value <= 4096;
 const exactPattern = (body) => `^(?:${body})(?![\\s\\S])`;
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -13,8 +14,11 @@ if (contract.schema_version !== 1 || !Array.isArray(contract.parameter_fields) |
     contract.path_prefix !== "runs") {
   throw new Error("Provider artifact reference contract is malformed");
 }
+if (namespaceName.schema_version !== 1 || typeof namespaceName.body_pattern !== "string") {
+  throw new Error("Namespace/name contract is malformed");
+}
 const patterns = {
-  repository_id: contract.repository_id_pattern,
+  repository_id: `^(?:${namespaceName.body_pattern})(?![\\s\\S])`,
   revision: exactPattern(`[0-9a-f]{${contract.revision_hex_bytes * 2}}`),
   path: exactPattern(`${escapeRegex(contract.path_prefix)}/[0-9a-f]{${contract.run_id_hex_bytes * 2}}/${escapeRegex(contract.artifact_id)}`),
   sha256: exactPattern(`[0-9a-f]{${contract.sha256_hex_bytes * 2}}`),

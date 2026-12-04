@@ -1,8 +1,11 @@
+import { TRAINING_CANCELLABLE_STATES, TRAINING_CLEANUP_ORDER, TRAINING_OBSERVATION_ORDER, TRAINING_OBSERVATION_STATES }
+  from "./provider_lifecycle_contract.js";
 import { getTrainingAuthorization, supportsMcpTrainingSubmit, trainingAuthorizationUrl } from "./training_authorization.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
 import { ownerTrainingAdmissionEnabled } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { encodeHex } from "./hex.js";
+import { isTerminalTrainingState, projectTrainingRun } from "./training_run_projection.js";
 
 export async function trainingPlanState(env, owner, runId, cancel = false, isConfigured = () => true) {
   const db = env.DB;
@@ -14,15 +17,14 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       .bind(now, owner, runId, now).run();
   }
   const row = await db.prepare(`SELECT fingerprint, plan_json, expires_at, cancelled_at, dispatch_claimed_at, dispatch_rejection,
-      cleanup_confirmed_at, provider_result_json
+      cleanup_confirmed_at, provider_result_json, provider_observation_json
     FROM training_plans WHERE owner_id=? AND id=?`).bind(owner, runId).first();
   if (!row) throw new Error("RUN_NOT_FOUND");
-  const providerResult = readProviderResult(row.provider_result_json);
+  const outcome = projectTrainingRun(row, now);
+  const providerResult = outcome.provider_result;
+  const observation = outcome.observation;
   const authorization = await getTrainingAuthorization(db, owner, runId, row.fingerprint);
-  const state = providerResult && row.cleanup_confirmed_at !== null ? providerResult.state
-    : row.cancelled_at !== null ? "cancelled"
-    : row.dispatch_rejection ? "blocked"
-    : row.dispatch_claimed_at !== null ? "dispatching" : row.expires_at <= now ? "expired" : "prepared";
+  const state = outcome.state;
   const authorized = state === "prepared" && authorization?.authorized_at !== null &&
     authorization?.authorized_at !== undefined && authorization?.expires_at > now &&
     authorization?.consumed_at === null;
@@ -52,6 +54,9 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     ? [...(providerResult.state === "succeeded" ? ["training_checkpoint",
       ...(Array.isArray(providerResult.artifacts) && providerResult.artifacts.length ? ["training_artifact"] : [])]
       : providerResult.failure_code === "TRAINING_RUNTIME_LIMIT" ? ["training_checkpoint"] : [])]
+    : state === "cleanup_pending" ? ["training_status"]
+    : state === "cancel_requested" ? ["training_status"]
+    : TRAINING_CANCELLABLE_STATES.includes(state) ? ["training_status", "training_cancel"]
     : state === "prepared" ? [...(submitAdmissionReady && providerConfigured && (authorized || mcpSubmitAuthorization) ? ["training_submit"] : []), "training_cancel"] : [];
   return { schema_version: 2, status: "ok",
     human_summary: readinessBlocker === "OWNER_TRAINING_ADMISSION_DISABLED"
@@ -62,30 +67,23 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       ? "Modal計算ルート共通の予算ポリシーを確認できません。"
       : readinessBlocker === "TRAINING_PROVIDER_ADAPTER_NOT_CONFIGURED"
       ? "保存済み計画は確認できましたが、実行アダプターが設定されていません。"
+      : row.dispatch_rejection === "TRAINING_ADMISSION_DISABLED"
+      ? "学習プロバイダーの受付が停止されたため、実行されませんでした。"
+      : row.dispatch_rejection === "TRAINING_AUTHORIZATION_EXPIRED"
+      ? "実行確認の有効期限が切れたため、実行されませんでした。"
       : "保存済みの学習計画の状態です。",
     machine_state: { run_id: runId, state, execution_kind: plan.execution_kind || "map_training",
       plan_fingerprint: row.fingerprint,
       expires_at: row.expires_at, cancelled_at: row.cancelled_at,
-      cleanup_state: row.dispatch_claimed_at === null ? "not_required"
-        : row.cleanup_confirmed_at !== null ? "confirmed" : "unknown",
+      cleanup_state: outcome.cleanup_state,
+      ...(outcome.execution_state ? { execution_state: outcome.execution_state } : {}),
       ...(providerResult && row.cleanup_confirmed_at !== null ? providerResult : {}),
       authorization_state: state !== "prepared" ? "none" : !submitAdmissionReady ? "unavailable" : authorized ? "authorized" : "required",
       ...(!mcpSubmitAuthorization && submitAdmissionReady && providerConfigured && !authorized && state === "prepared"
         ? { authorization_url: trainingAuthorizationUrl(runId, row.fingerprint) } : {}),
       ...(row.dispatch_rejection ? { reason: row.dispatch_rejection } : {}) },
     next_allowed_actions: nextAllowedActions,
-    blocking_reason: readinessBlocker };
-}
-
-function readProviderResult(value) {
-  if (typeof value !== "string" || value.length > 65536) return null;
-  try {
-    const result = JSON.parse(value);
-    return result && ["succeeded", "failed", "cancelled"].includes(result.state) &&
-      (result.cleanup === "confirmed" || result.cleanup_state === "confirmed") ? {
-        ...result, cleanup: "confirmed",
-      } : null;
-  } catch { return null; }
+    blocking_reason: readinessBlocker || row.dispatch_rejection || null };
 }
 
 export async function loadApprovedTrainingPlan(db, owner, runId, fingerprint) {
@@ -100,11 +98,9 @@ export async function loadApprovedTrainingPlan(db, owner, runId, fingerprint) {
   return { ...plan, run_id: runId };
 }
 
-const TERMINAL_TRAINING_STATES = new Set(["succeeded", "failed", "cancelled"]);
 const PERSISTED_PROVIDER_RESULT_FIELDS = ["state", "execution_kind", "exit_code", "gpu_used", "gpu", "checkpoint", "metrics",
   "artifacts", "cleanup", "failure_code", "output", "output_truncated", "steps", "dataset", "run_name",
-  "source_sha", "image_digest"];
-
+  "source_sha", "image_digest", "cleanup_state"];
 function validDigest(value) {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 }
@@ -148,7 +144,9 @@ async function validArtifacts(value) {
 }
 
 export async function persistTrainingTerminalResult(db, owner, runId, fingerprint, result, now) {
-  if (!result || !TERMINAL_TRAINING_STATES.has(result.state) || result.cleanup !== "confirmed") return false;
+  const requestedCleanup = result?.cleanup_state || result?.cleanup || "unknown";
+  if (!result || !isTerminalTrainingState(result.state) ||
+      !Object.hasOwn(TRAINING_CLEANUP_ORDER, requestedCleanup)) return false;
   const mapTraining = result.execution_kind === "map_training";
   if (result.exit_code !== undefined && result.exit_code !== null &&
       (!Number.isInteger(result.exit_code) || result.exit_code < 0 || result.exit_code > 255)) return false;
@@ -167,6 +165,13 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
           !await validArtifacts(result.artifacts))))) return false;
   const bounded = Object.fromEntries(PERSISTED_PROVIDER_RESULT_FIELDS
     .filter((key) => Object.hasOwn(result, key)).map((key) => [key, result[key]]));
+  if (requestedCleanup === "confirmed") {
+    delete bounded.cleanup_state;
+    bounded.cleanup = "confirmed";
+  } else {
+    delete bounded.cleanup;
+    bounded.cleanup_state = requestedCleanup;
+  }
   if (typeof bounded.output === "string" && new TextEncoder().encode(bounded.output).byteLength > 8192) return false;
   if (Object.hasOwn(bounded, "gpu") && bounded.gpu !== null) {
     const gpu = bounded.gpu;
@@ -180,11 +185,82 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
   let json;
   try { json = JSON.stringify(bounded); } catch { return false; }
   if (typeof json !== "string" || new TextEncoder().encode(json).byteLength > 65536) return false;
-  const saved = await db.prepare(`UPDATE training_plans SET
-      provider_result_json=COALESCE(provider_result_json, ?),
-      cleanup_confirmed_at=COALESCE(cleanup_confirmed_at, ?)
-    WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL
-      AND (provider_result_json IS NULL OR provider_result_json=?)`)
-    .bind(json, now, owner, runId, fingerprint, json).run();
+  const current = await db.prepare(`SELECT provider_observation_json, provider_result_json, cleanup_confirmed_at
+    FROM training_plans WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL`)
+    .bind(owner, runId, fingerprint).first();
+  if (!current) return false;
+  let previous = null;
+  try { previous = JSON.parse(current.provider_observation_json); } catch {}
+  if (current.provider_observation_json !== null && !isKnownTrainingObservation(previous)) return false;
+  if (previous && isTerminalTrainingState(previous.state) && previous.state !== result.state) return false;
+  const previousCleanup = previous?.cleanup_state || previous?.cleanup || "unknown";
+  const cleanup = TRAINING_CLEANUP_ORDER[previousCleanup] > TRAINING_CLEANUP_ORDER[requestedCleanup]
+    ? previousCleanup : requestedCleanup;
+  if (current.cleanup_confirmed_at !== null && cleanup !== "confirmed") return false;
+  if (cleanup !== requestedCleanup) {
+    delete bounded.cleanup;
+    delete bounded.cleanup_state;
+    if (cleanup === "confirmed") bounded.cleanup = "confirmed";
+    else bounded.cleanup_state = cleanup;
+    try { json = JSON.stringify(bounded); } catch { return false; }
+    if (typeof json !== "string" || new TextEncoder().encode(json).byteLength > 65536) return false;
+  }
+  const saved = cleanup === "confirmed"
+    ? await db.prepare(`UPDATE training_plans SET
+        provider_observation_json=?,
+        provider_result_json=COALESCE(provider_result_json, ?),
+        cleanup_confirmed_at=COALESCE(cleanup_confirmed_at, ?)
+      WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL
+        AND provider_observation_json IS ? AND (provider_result_json IS NULL OR provider_result_json=?)`)
+      .bind(json, json, now, owner, runId, fingerprint, current.provider_observation_json ?? null, json).run()
+    : await db.prepare(`UPDATE training_plans SET provider_observation_json=?
+      WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL
+        AND provider_result_json IS NULL
+        AND provider_observation_json IS ?`)
+      .bind(json, owner, runId, fingerprint, current.provider_observation_json ?? null).run();
   return (saved?.meta?.changes ?? saved?.changes ?? 0) > 0;
+}
+
+export async function persistTrainingObservation(db, owner, runId, fingerprint, observation, now) {
+  if (!observation || !TRAINING_OBSERVATION_STATES.includes(observation.state)) return false;
+  const cleanup = observation.cleanup_state || observation.cleanup || "unknown";
+  if (!Object.hasOwn(TRAINING_CLEANUP_ORDER, cleanup) || cleanup === "confirmed") return false;
+  const bounded = { state: observation.state, cleanup_state: cleanup };
+  if (observation.failure_code !== undefined && observation.failure_code !== null) {
+    if (typeof observation.failure_code !== "string" || observation.failure_code.length > 128) return false;
+    bounded.failure_code = observation.failure_code;
+  }
+  let json;
+  try { json = JSON.stringify(bounded); } catch { return false; }
+  const current = await db.prepare(`SELECT provider_observation_json FROM training_plans
+    WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL`)
+    .bind(owner, runId, fingerprint).first();
+  if (!current) return false;
+  if (current.provider_observation_json === json) return true;
+  let previous = null;
+  try { previous = JSON.parse(current.provider_observation_json); } catch {}
+  if (current.provider_observation_json !== null && !isKnownTrainingObservation(previous)) return false;
+  if (previous && !canAdvanceTrainingObservation(previous, bounded)) return false;
+  const saved = await db.prepare(`UPDATE training_plans SET provider_observation_json=?
+    WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL
+      AND provider_observation_json IS ?`)
+    .bind(json, owner, runId, fingerprint, current.provider_observation_json ?? null).run();
+  return (saved?.meta?.changes ?? saved?.changes ?? 0) > 0;
+}
+
+function isKnownTrainingObservation(value) {
+  const state = value?.state;
+  const cleanup = value?.cleanup_state || value?.cleanup || "unknown";
+  return (isTerminalTrainingState(state) || Object.hasOwn(TRAINING_OBSERVATION_ORDER, state)) &&
+    Object.hasOwn(TRAINING_CLEANUP_ORDER, cleanup);
+}
+
+function canAdvanceTrainingObservation(previous, next) {
+  const previousStateOrder = TRAINING_OBSERVATION_ORDER[previous?.state];
+  const nextStateOrder = TRAINING_OBSERVATION_ORDER[next?.state];
+  const previousCleanupOrder = TRAINING_CLEANUP_ORDER[previous?.cleanup_state || previous?.cleanup || "unknown"];
+  const nextCleanupOrder = TRAINING_CLEANUP_ORDER[next?.cleanup_state || next?.cleanup || "unknown"];
+  return Number.isInteger(previousStateOrder) && Number.isInteger(nextStateOrder) &&
+    Number.isInteger(previousCleanupOrder) && Number.isInteger(nextCleanupOrder) &&
+    nextStateOrder >= previousStateOrder && nextCleanupOrder >= previousCleanupOrder;
 }

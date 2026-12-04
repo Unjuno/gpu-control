@@ -25,12 +25,23 @@ from .candidate_receipts import verify_candidate_receipt
 from .admission import (evaluate_admission, load_local_cpu_policy,
                         matches_registered_local_workload)
 from .provider_selection import current_bound_candidate
+from .run_state import PROVIDER_ACTIVE_RUN_STATES, TERMINAL_RUN_STATES
+from .experiment_input_fields import (
+    IDEMPOTENCY_KEY_MAX_LENGTH,
+    IDEMPOTENCY_KEY_MIN_LENGTH,
+    IDEMPOTENCY_KEY_PATTERN,
+    GATEWAY_RUNTIME_MAX_SECONDS,
+    GATEWAY_RUNTIME_MIN_SECONDS,
+    MAX_COST_USD_PATTERN,
+    WORKLOAD_ID_MAX_LENGTH,
+    WORKLOAD_ID_MIN_LENGTH,
+)
 from gpu_control.hex import (
     LOWERCASE_HEX_32_PATTERN,
 )
 
 
-TERMINAL = {"succeeded", "failed", "cancelled", "expired"}
+TERMINAL = frozenset(TERMINAL_RUN_STATES)
 
 
 @dataclass(frozen=True)
@@ -49,11 +60,15 @@ class Principal:
 
 class Prepare(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    workload: str = Field(min_length=1, max_length=100)
+    workload: str = Field(min_length=WORKLOAD_ID_MIN_LENGTH,
+                          max_length=WORKLOAD_ID_MAX_LENGTH)
     parameters: dict[str, Any] = Field(default_factory=dict)
-    runtime_seconds: int = Field(default=60, ge=1, le=3600)
-    max_cost_usd: str = Field(default="0.10", pattern=r"^(0|[1-9][0-9]{0,2})(\.[0-9]{1,6})?$")
-    idempotency_key: str = Field(min_length=8, max_length=128, pattern=r"^[a-zA-Z0-9_.:-]+$")
+    runtime_seconds: int = Field(default=60, ge=GATEWAY_RUNTIME_MIN_SECONDS,
+                                 le=GATEWAY_RUNTIME_MAX_SECONDS)
+    max_cost_usd: str = Field(default="0.10", pattern=MAX_COST_USD_PATTERN)
+    idempotency_key: str = Field(min_length=IDEMPOTENCY_KEY_MIN_LENGTH,
+                                 max_length=IDEMPOTENCY_KEY_MAX_LENGTH,
+                                 pattern=IDEMPOTENCY_KEY_PATTERN)
 
 
 class RunID(BaseModel):
@@ -386,7 +401,7 @@ class ExperimentService:
             row = connection.execute(select(runs).where(runs.c.id == run_id, runs.c.owner == principal.owner)).mappings().first()
             if row is None:
                 raise GatewayError("not_found", "Experiment not found", 404)
-            if row["state"] in {"queued", "submitting", "submit_unknown", "running"} | TERMINAL:
+            if row["state"] in {"queued", *PROVIDER_ACTIVE_RUN_STATES} | TERMINAL:
                 return self._public_run(dict(row))
             if isinstance(row["plan"], dict) and row["plan"].get("selection_binding") is not None:
                 try:
