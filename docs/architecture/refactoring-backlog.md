@@ -2528,34 +2528,33 @@ this retired integration plan must not be resumed.
 
 ### A9. Consolidate Python/Gateway provider runtime duplication by consumer
 
+- **Status:** canonical provider implementation and import boundary are
+  complete in the PR #82 source candidate; exact-head CI passes and independent
+  Security Review found no actionable issues.
 - **Evidence:** Kaggle and Hugging Face provider implementation has one
   canonical owner under `sites/gpu-control-sites/modal/provider_runtime/`.
-  Five Gateway import paths (`kaggle_backend`, `huggingface_space_backend`,
-  `huggingface_artifacts`, `kaggle_bridge`, and `orbitune_workload`) alias those
-  exact module objects through `_sites_provider_runtime.py`. The Gateway
-  registry, worker, and free-provider inventory now import the canonical
-  namespace; repository tests still exercise the compatibility paths, which
-  remain for external callers not observable from this checkout. Docker images
-  package the shared runtime. Root `src/gpu_control` remains a
-  separate reusable control library rather than a second implementation of
-  these provider adapters. It has no reverse imports from Gateway or the Sites
-  provider runtime; Gateway consumes its capability, selection, pricing, and
+  Gateway registry, worker, and free-provider inventory import the private
+  `gpu_gateway._provider_runtime` namespace, and Docker images package the
+  shared implementation. The five unreferenced top-level Gateway aliases were
+  removed after source, workflow, packaging, and documentation searches found
+  no repository caller or published import contract (ADR 0313). An architecture
+  test rejects their return. Root `src/gpu_control` remains a separate reusable
+  control library; it has no reverse imports from Gateway or the Sites provider
+  runtime, while Gateway consumes its capability, selection, pricing, and
   execution contracts.
 - **A364:** Gateway's provider identifier grammar now has one owner in
   `gpu_gateway.provider_identity`; persisted-state checks, Pydantic contracts,
   workload configuration, and provider-scoped key IDs consume that rule. The
   reusable Python core's distinct grammar remains separate. See ADR 0203.
 - **A250:** migrated provider behavior tests to the canonical Sites runtime
-  namespace and confined the five old paths to a dedicated exact-module
-  compatibility suite, including Gateway image imports. See ADR 0270.
-- **Work:** build an import/call graph. Keep one provider implementation for
-  Kaggle/HF semantics; retain only compatibility facades with real callers.
-  Retire a facade only alongside its Gateway caller or after those callers use
-  the canonical namespace and packaging still excludes unrelated Gateway
-  services.
+  namespace. The later caller inventory in ADR 0313 removed the obsolete
+  compatibility paths and identity-only tests.
+- **Work:** keep one provider implementation for Kaggle/HF semantics and use
+  the canonical private runtime namespace. Reintroduce an old path only for a
+  verified external caller or an explicit public import contract.
 - **Done when:** one implementation owns each provider protocol, with
-  intentional compatibility facades only where a real external caller needs
-  them. The service-level Gateway retirement decision remains open under A4.
+  compatibility facades only where a real external caller needs them. The
+  service-level Gateway retirement decision remains open under A4.
 
 ## P3 — standards that prevent regression
 
@@ -2689,14 +2688,14 @@ Detailed completed-batch evidence belongs in
 
 ### A469 — Reconcile parallel architecture work with current provider contracts
 
-- **Status:** integrated in the PR #82 candidate; exact-head CI and review pending.
+- **Status:** integrated in PR #82; current exact-head CI passes and independent Security Review found no actionable issues. Merge and deployment remain separate release actions.
 - **Change:** kept current provider behavior, repaired cleanup and RunPod lease integration defects, consolidated canonical encoders and prepared-run persistence, synchronized architecture inventories, and removed five unreferenced Gateway provider import aliases per ADR 0313.
 - **Evidence:** Sites 339 passed; Gateway suite passed with configured skips; root suite passed; `git diff --check` passed.
 - **Boundary:** no experiment, provider allocation, credential, production setting, or deployment changed. See [ADR 0322](decisions/0322-integrate-refactor-stack-with-current-provider-contracts.md).
 
 ### A470 — Complete canonical provider-artifact validation integration
 
-- **Status:** implemented in the PR #82 candidate; exact-head CI rerun pending.
+- **Status:** implemented in PR #82; exact-head CI and independent Security Review pass.
 - **Finding:** exact-head CI exposed stale packaging assertions after resource identity and RunPod endpoint ownership moved, and the Modal adapter plan plus ZeroGPU backend had not adopted the shared artifact-parameter validator recorded in ADR 0298.
 - **Change:** routed both boundaries through the single provider-runtime validator, shared the SHA-256 lexical predicate, aligned packaging guards and configuration inventory with canonical identity owners, and refreshed the guarded module graph count.
 - **Evidence:** exact Gateway provider-runtime CI command, full Gateway and root suites, focused adapter/runtime suite, and Sites `npm test` pass locally.

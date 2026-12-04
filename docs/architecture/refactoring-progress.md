@@ -13140,8 +13140,11 @@ resource creation flags. Refreshed the Modal import-graph edge count.
 
 Validation after correction: the exact Gateway provider-runtime CI command,
 full Gateway suite, full root Python suite, focused adapter/runtime suite, and
-Sites `npm test` pass locally; exact-head GitHub CI must be rerun after push.
-No provider, experiment, credential, deployment, production setting, or budget
-was changed. The initial CI failure was caused by stale assertions plus the
-missed shared-validator integration; both are now covered at their canonical
-owners.
+Sites `npm test` pass locally. All nine exact-head GitHub checks pass on
+`8de75e6fd2eb0fae6e25077b61f5af8f5c355933`; independent Security Review found
+no actionable findings. Reconciled the A9 backlog evidence with ADR 0313 so it
+no longer describes the retired aliases as active compatibility paths. The
+initial CI failure was caused by stale assertions plus the missed shared-
+validator integration; both are now covered at their canonical owners. No
+provider, experiment, credential, deployment, production setting, or budget
+was changed.
