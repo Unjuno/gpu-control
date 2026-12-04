@@ -22,6 +22,7 @@ from gpu_control.workloads import (
     WorkloadRequirements,
 )
 from gpu_control.pricing import PricingVerificationError, parse_utc_timestamp
+from gpu_control.utc_timestamp import format_utc_timestamp
 from gpu_control.hex import (
     LOWERCASE_SHA256_FRAGMENT,
 )
@@ -89,8 +90,8 @@ def verified_provider_candidates(store: Store, settings: Settings, provider: str
             type(payload["inventory_complete"]) is not bool or
             not isinstance(payload["candidates"], list) or len(payload["candidates"]) > 256):
         return [], False, "INVALID_OR_STALE"
-    observed = datetime.fromtimestamp(envelope["observed_at"], timezone.utc).isoformat().replace("+00:00", "Z")
-    expires = datetime.fromtimestamp(envelope["expires_at"], timezone.utc).isoformat().replace("+00:00", "Z")
+    observed = format_utc_timestamp(datetime.fromtimestamp(envelope["observed_at"], timezone.utc))
+    expires = format_utc_timestamp(datetime.fromtimestamp(envelope["expires_at"], timezone.utc))
     candidates = []
     try:
         for value in payload["candidates"]:
@@ -111,7 +112,7 @@ def select_registered_candidate(store: Store, settings: Settings, *, name: str,
         return requirements, None, missing, "NOT_EVALUATED", False
     candidates, inventory_complete, status = verified_provider_candidates(
         store, settings, workload.provider, now)
-    now_utc = datetime.fromtimestamp(now, timezone.utc).isoformat().replace("+00:00", "Z")
+    now_utc = format_utc_timestamp(datetime.fromtimestamp(now, timezone.utc))
     decision = select_candidate(
         requirements, candidates, now_utc=now_utc, max_cost_usd=max_cost_usd,
         free_first=True, inventory_complete=inventory_complete,
@@ -207,8 +208,8 @@ def current_bound_candidate(store: Store, settings: Settings, workloads: dict[st
                 not isinstance(payload["candidates"], list) or
                 len(payload["candidates"]) > 256):
             raise ProviderEvidenceError("provider observation payload is invalid")
-        observed = datetime.fromtimestamp(envelope["observed_at"], timezone.utc).isoformat().replace("+00:00", "Z")
-        expires = datetime.fromtimestamp(envelope["expires_at"], timezone.utc).isoformat().replace("+00:00", "Z")
+        observed = format_utc_timestamp(datetime.fromtimestamp(envelope["observed_at"], timezone.utc))
+        expires = format_utc_timestamp(datetime.fromtimestamp(envelope["expires_at"], timezone.utc))
         candidates = []
         for item in payload["candidates"]:
             current = CapabilityEvidence.from_dict(item)
@@ -228,7 +229,7 @@ def current_bound_candidate(store: Store, settings: Settings, workloads: dict[st
             approved_resource_id=binding.resource_id,
             approved_evidence_fingerprint=binding.evidence_fingerprint,
             current_evidence=None,
-            now_utc=datetime.fromtimestamp(now, timezone.utc).isoformat().replace("+00:00", "Z"),
+            now_utc=format_utc_timestamp(datetime.fromtimestamp(now, timezone.utc)),
             max_cost_usd=plan.max_cost_usd,
         )
     decision = revalidate_approved_candidate(
@@ -238,7 +239,7 @@ def current_bound_candidate(store: Store, settings: Settings, workloads: dict[st
         approved_resource_id=binding.resource_id,
         approved_evidence_fingerprint=binding.evidence_fingerprint,
         current_evidence=exact[0],
-        now_utc=datetime.fromtimestamp(now, timezone.utc).isoformat().replace("+00:00", "Z"),
+        now_utc=format_utc_timestamp(datetime.fromtimestamp(now, timezone.utc)),
         max_cost_usd=plan.max_cost_usd,
     )
     evidence = exact[0]

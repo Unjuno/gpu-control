@@ -1,9 +1,11 @@
 import { safeJson, validRegisteredPrepare, validRegisteredZeroGpuPrepare } from "./experiment_input_contract.js";
 import { RUNPOD_WORKLOAD, RUNPOD_REPOSITORY, RUNPOD_RUNTIME_SECONDS } from "./runpod_plan.js";
+import { readRunpodWorkloadSourceSha } from "./runpod_configuration.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { secureRandomHex } from "./secure_random.js";
 import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
 import { isLowercaseHex } from "./hex.js";
+import { providerArtifactPath } from "./provider_artifact_contract.js";
 
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
@@ -57,7 +59,7 @@ export async function resolveZeroGpuPrepare(env, owner, input) {
       .find((item) => item?.service === "huggingface_hub" && item?.private === true &&
         item?.repo_type === "model" && item?.run_id === source.source_run_id &&
         item?.source_sha === source.source_sha &&
-        item?.path_in_repo === `runs/${source.source_run_id}/orbitune-output.zip` &&
+        item?.path_in_repo === providerArtifactPath(source.source_run_id) &&
         typeof item?.repo_id === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(item.repo_id) &&
         typeof item?.revision === "string" && isLowercaseHex(item.revision, 20) &&
         typeof item?.sha256 === "string" && isLowercaseHex(item.sha256, 32));
@@ -96,8 +98,8 @@ export function registeredPrepareArguments(input, env) {
       idempotency_key: idempotencyKey };
   }
   if (input.workload_id === RUNPOD_WORKLOAD) {
-    const sourceSha = env[WORKLOADS.runpod_canary.source_sha_env];
-    if (typeof sourceSha !== "string" || !isLowercaseHex(sourceSha, 20)) return null;
+    const sourceSha = readRunpodWorkloadSourceSha(env);
+    if (!sourceSha) return null;
     return { repository: RUNPOD_REPOSITORY, commit: sourceSha,
       workload: RUNPOD_WORKLOAD, parameters: {}, runtime_seconds: RUNPOD_RUNTIME_SECONDS,
       max_cost_usd: RUNPOD_PER_RUN_BUDGET_USD, idempotency_key: idempotencyKey };

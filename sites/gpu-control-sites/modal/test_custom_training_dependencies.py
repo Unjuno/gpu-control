@@ -6,7 +6,9 @@ import pytest
 from custom_training_dependencies import download_locked_wheels
 
 
-def test_download_uses_the_manifest_python_abi_and_hash_pinned_wheels(tmp_path):
+def test_download_uses_the_manifest_python_abi_and_hash_pinned_wheels(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", "/ambient/path-that-must-not-be-inherited")
+    monkeypatch.setenv("GITHUB_TOKEN", "ambient-test-value")
     wheel = b"wheel-bytes"
     wheel_hash = hashlib.sha256(wheel).hexdigest()
     lock = tmp_path / "requirements.lock"
@@ -28,6 +30,16 @@ def test_download_uses_the_manifest_python_abi_and_hash_pinned_wheels(tmp_path):
     assert abis == ["cp311", "abi3", "none"]
     assert "--only-binary=:all:" in command and "--require-hashes" in command
     assert observed["kwargs"]["timeout"] == 90
+    assert observed["kwargs"]["env"] == {
+        "PATH": "/usr/local/bin:/usr/bin:/bin",
+        "HOME": "/dev/null",
+        "PIP_CONFIG_FILE": "/dev/null",
+        "PIP_NO_INPUT": "1",
+        "PIP_DISABLE_PIP_VERSION_CHECK": "1",
+        "PIP_NO_CACHE_DIR": "1",
+        "PYTHONNOUSERSITE": "1",
+        "LC_ALL": "C",
+    }
     assert result["packages"] == 1
     assert result["bytes"] == len(wheel)
 

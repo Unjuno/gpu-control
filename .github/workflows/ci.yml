@@ -77,7 +77,12 @@ jobs:
         working-directory: sites/gpu-control-sites/modal
         run: >-
           uv run --no-project --python 3.12 --with modal==1.6.4 --with pytest==9.0.2
-          python -m pytest -q test_map_training_backend.py
+          python -m pytest -q test_provider_adapter_auth.py test_provider_adapter_submission.py
+          test_map_training_backend.py test_custom_training_plan.py
+          test_custom_training_dependencies.py
+          test_custom_training_handles.py
+          test_configuration_ownership.py test_custom_training_sandbox.py
+          test_modal_sandbox_environment.py
 
   sites-worker:
     name: Sites Worker and D1 contract

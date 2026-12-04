@@ -36,7 +36,6 @@ MAX_STDOUT_BYTES = 4096
 MAX_STDERR_BYTES = 2048
 RUN_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 SHA64_RE = re.compile(r"^[0-9a-f]{64}$")
-SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
 # Modal ignores Dockerfile USER and starts Sandbox commands as root.
 # Drop privileges in this fixed bootstrap before executing the pinned workload.
 SANDBOX_ENTRYPOINT = sandbox_entrypoint()
@@ -290,7 +289,6 @@ async def submit(run_id: str, request: Request):
                 "GPU_CONTROL_PLAN_FINGERPRINT": payload["plan_fingerprint"],
                 "GPU_CONTROL_PARAMETERS_JSON": json.dumps(payload["parameters"], sort_keys=True, separators=(",", ":")),
                 "GPU_CONTROL_RUNTIME_SECONDS": str(payload["runtime_seconds"]),
-                "GPU_CONTROL_MODAL_IMAGE_FINGERPRINT": WORKLOAD_IMAGE_FINGERPRINT,
             },
         )
     except modal.exception.AlreadyExistsError:

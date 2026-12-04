@@ -9,13 +9,14 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from provider_runtime.git_commit import is_git_commit_sha
 
 
 def fetch_public_commit(repository, commit, destination, *, timeout=120, source_token=None, _run=subprocess.run):
     if (not isinstance(repository, str) or
             re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}", repository) is None or
             repository.split("/")[1] in (".", "..") or
-            not isinstance(commit, str) or re.fullmatch(r"[0-9a-f]{40}", commit) is None or
+            not is_git_commit_sha(commit) or
             type(timeout) is not int or not 1 <= timeout <= 300):
         raise ValueError("invalid_source")
     git = shutil.which("git")

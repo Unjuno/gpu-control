@@ -11,7 +11,7 @@ from gpu_gateway.free_provider_inventory import (
 )
 from gpu_gateway.store import Store
 from gpu_gateway.worker import Worker
-import gpu_gateway.worker as worker_module
+import gpu_gateway.worker_provider_evidence as evidence_module
 
 
 def _workload(provider, resource, *, runtime=100, cancellation=False, gpu=None):
@@ -127,7 +127,7 @@ def test_worker_signs_both_free_provider_snapshots_without_submitting(tmp_path, 
     settings.validate()
     store = Store(f"sqlite:///{tmp_path / 'collector.db'}")
     store.initialize()
-    monkeypatch.setattr(worker_module, "load_workloads", lambda: {
+    monkeypatch.setattr(evidence_module, "load_workloads", lambda _source=None: {
         "train": _workload("kaggle", "owner/orbitune"),
         "eval": _workload("huggingface_space", "owner/eval", runtime=30,
                           cancellation=False),
@@ -142,10 +142,10 @@ def test_worker_signs_both_free_provider_snapshots_without_submitting(tmp_path, 
         def quota_snapshot(self): return SimpleNamespace(remaining=60, overquota_used=0)
         def verified_space_ids(self, _workloads): return {"owner/eval"}
 
-    monkeypatch.setattr(worker_module, "KaggleBackend", FakeKaggle)
-    monkeypatch.setattr(worker_module, "HuggingFaceSpaceBackend", FakeSpace)
+    monkeypatch.setattr(evidence_module, "KaggleBackend", FakeKaggle)
+    monkeypatch.setattr(evidence_module, "HuggingFaceSpaceBackend", FakeSpace)
     worker = Worker(store, settings, {}, clock=lambda: 1001, registry={})
-    worker._maybe_collect_free_provider_evidence(1000)
+    worker.provider_evidence.collect_due_free_providers(1000)
 
     for provider in ("kaggle", "huggingface_space"):
         envelope = store.read_verified_provider_observation(

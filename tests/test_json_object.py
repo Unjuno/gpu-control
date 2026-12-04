@@ -1,7 +1,7 @@
 import pytest
 
 from gpu_control.execution import ExecutionGateError, _load_json_object as load_plan_json
-from gpu_control.json_object import JsonObjectError, load_json_object
+from gpu_control.json_object import JsonObjectError, load_json_object, load_json_value
 
 
 def test_json_object_rejects_duplicate_keys_and_non_objects() -> None:
@@ -10,6 +10,32 @@ def test_json_object_rejects_duplicate_keys_and_non_objects() -> None:
 
     with pytest.raises(JsonObjectError, match="must be a JSON object"):
         load_json_object('["not", "an object"]', "run")
+
+
+def test_json_object_decodes_bounded_bytes_and_exposes_error_reason() -> None:
+    assert load_json_object(b'{"run_id":"a"}', "run") == {"run_id": "a"}
+
+    with pytest.raises(JsonObjectError) as duplicate:
+        load_json_object(b'{"run_id":"a","run_id":"b"}', "run")
+    assert duplicate.value.reason == "duplicate_field"
+    assert duplicate.value.field == "run_id"
+
+    with pytest.raises(JsonObjectError) as invalid_utf8:
+        load_json_object(b"\xff", "run")
+    assert invalid_utf8.value.reason == "invalid_utf8"
+
+    with pytest.raises(JsonObjectError, match="maximum size") as too_large:
+        load_json_object(b'{"x":1}', "run", max_bytes=2)
+    assert too_large.value.reason == "too_large"
+
+
+def test_json_value_preserves_domain_shape_and_rejects_nested_duplicate_keys() -> None:
+    assert load_json_value(b'[{"id":"pod-1"}]', "RunPod response") == [{"id": "pod-1"}]
+
+    with pytest.raises(JsonObjectError) as duplicate:
+        load_json_value(b'[{"id":"first","id":"second"}]', "RunPod response")
+    assert duplicate.value.reason == "duplicate_field"
+    assert duplicate.value.field == "id"
 
 
 def test_json_object_enforces_encoded_byte_limit_before_decoding() -> None:

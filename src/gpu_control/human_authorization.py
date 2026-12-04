@@ -14,6 +14,11 @@ from .hex import (
     LOWERCASE_HEX_40_PATTERN,
     LOWERCASE_SHA256_PATTERN,
 )
+from .utc_timestamp import (
+    UtcTimestampError,
+    parse_utc_timestamp,
+    require_utc_datetime,
+)
 
 
 _SHA40_RE = re.compile(LOWERCASE_HEX_40_PATTERN)
@@ -84,20 +89,19 @@ def _text(value: object, field: str) -> str:
 
 def _utc(value: object, field: str) -> datetime:
     text = _text(value, field)
-    normalized = text[:-1] + "+00:00" if text.endswith("Z") else text
     try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError as exc:
+        return parse_utc_timestamp(text)
+    except UtcTimestampError as exc:
+        if exc.reason in {"not_aware", "not_utc"}:
+            raise HumanAuthorizationError(f"{field} must be timezone-aware UTC") from exc
         raise HumanAuthorizationError(f"{field} must be an ISO 8601 timestamp") from exc
-    if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
-        raise HumanAuthorizationError(f"{field} must be timezone-aware UTC")
-    return parsed
 
 
 def _require_now_utc(value: datetime) -> datetime:
-    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() != timezone.utc.utcoffset(value):
-        raise HumanAuthorizationError("now_utc must be timezone-aware UTC")
-    return value
+    try:
+        return require_utc_datetime(value)
+    except UtcTimestampError as exc:
+        raise HumanAuthorizationError("now_utc must be timezone-aware UTC") from exc
 
 
 def _cost(value: object) -> Decimal:

@@ -1,6 +1,6 @@
 import { callProviderAdapterTool } from "./provider_adapter_client.js";
 import { inspectRunpodConfiguration, readRunpodApiKey } from "./runpod_configuration.js";
-import { readBoundedResponseBytes } from "./http_response_body.js";
+import { readBoundedJsonObject } from "./http_response_body.js";
 import { isValidOwnerId } from "./owner_identity.js";
 import { isLowercaseHex } from "./hex.js";
 
@@ -36,12 +36,12 @@ function boundedRetryAfter(response) {
   return Number.isSafeInteger(value) && value >= 1 && value <= 300 ? value : null;
 }
 async function readBoundedJson(response, signal = null) {
-  let bytes;
   try {
-    bytes = await readBoundedResponseBytes(response, {
+    return await readBoundedJsonObject(response, {
       maxBytes: MAX_JSON_BYTES,
       tooLargeCode: "RUNPOD_RESPONSE_TOO_LARGE",
       missingBodyCode: "RUNPOD_INVALID_RESPONSE",
+      invalidJsonCode: "RUNPOD_INVALID_RESPONSE",
       signal,
     });
   } catch (error) {
@@ -51,9 +51,33 @@ async function readBoundedJson(response, signal = null) {
     }
     throw error;
   }
-  try { const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("shape"); return value;
-  } catch { throw new RunpodProviderError("RUNPOD_INVALID_RESPONSE", response.status); }
+}
+async function fetchProviderJson(fetchImpl, timeoutMs, url, init, expectedStatus) {
+  // Queue and management REST calls share this direct HTTP boundary. Relay
+  // calls use the signed adapter contract above and never enter this helper.
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetchImpl(url, {
+      ...init, redirect: "manual", signal: controller.signal,
+    });
+    if (response.status >= 300 && response.status <= 399) {
+      await response.body?.cancel();
+      throw new RunpodProviderError("RUNPOD_REDIRECT_REJECTED", response.status);
+    }
+    if (response.status !== expectedStatus) {
+      await response.body?.cancel();
+      if (response.ok) throw new RunpodProviderError("RUNPOD_UNEXPECTED_SUCCESS_STATUS", response.status);
+      throw new RunpodProviderError(mapHttpError(response.status), response.status, boundedRetryAfter(response));
+    }
+    return await readBoundedJson(response, controller.signal);
+  } catch (error) {
+    if (error?.name === "AbortError") throw new RunpodProviderError("RUNPOD_PROVIDER_TIMEOUT");
+    if (error instanceof RunpodProviderError) throw error;
+    throw new RunpodProviderError("RUNPOD_NETWORK_ERROR");
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 function mapHttpError(status) {
   if (status === 400 || status === 422) return "RUNPOD_REQUEST_REJECTED";
@@ -114,33 +138,19 @@ export class RunpodV2Client {
       return this.relayRequest({ operation, run_id: binding.runId, plan_fingerprint: binding.planFingerprint,
         ...(operation === "run" ? { body } : { job_id: jobId }) }, expectedStatus);
     }
-    const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), this.timeoutMs); let response;
-    try { response = await this.fetchImpl(`${this.jobOrigin}${path}`, {
-      method, redirect: "manual", headers: { authorization: `Bearer ${this.apiKey}`, accept: "application/json", ...this.jobHeaders,
+    return fetchProviderJson(this.fetchImpl, this.timeoutMs, `${this.jobOrigin}${path}`, {
+      method, headers: { authorization: `Bearer ${this.apiKey}`, accept: "application/json", ...this.jobHeaders,
         ...(body === null ? {} : { "content-type": "application/json" }) },
-      ...(body === null ? {} : { body: JSON.stringify(body) }), signal: controller.signal });
-      if (response.status >= 300 && response.status <= 399) { await response.body?.cancel(); throw new RunpodProviderError("RUNPOD_REDIRECT_REJECTED", response.status); }
-      if (response.status !== expectedStatus) { await response.body?.cancel();
-        if (response.ok) throw new RunpodProviderError("RUNPOD_UNEXPECTED_SUCCESS_STATUS", response.status);
-        throw new RunpodProviderError(mapHttpError(response.status), response.status, boundedRetryAfter(response)); }
-      return await readBoundedJson(response, controller.signal);
-    } catch (error) { if (error?.name === "AbortError") throw new RunpodProviderError("RUNPOD_PROVIDER_TIMEOUT");
-      if (error instanceof RunpodProviderError) throw error; throw new RunpodProviderError("RUNPOD_NETWORK_ERROR"); }
-    finally { clearTimeout(timeout); }
+      ...(body === null ? {} : { body: JSON.stringify(body) }),
+    }, expectedStatus);
   }
   async managementRequest(path) {
     if (typeof path !== "string" || !path.startsWith("/v2/") || path.includes("..") || path.includes("//"))
       throw new RunpodProviderError("RUNPOD_INVALID_PATH");
     if (this.jobRelay) return this.relayRequest({ operation: path === "/v2/catalog/gpus" ? "catalog" : "endpoint" });
-    const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), this.timeoutMs); let response;
-    try { response = await this.fetchImpl(`${RUNPOD_MANAGEMENT_ORIGIN}${path}`, { method: "GET", redirect: "manual",
-      headers: { authorization: `Bearer ${this.apiKey}`, accept: "application/json" }, signal: controller.signal });
-      if (response.status >= 300 && response.status <= 399) { await response.body?.cancel(); throw new RunpodProviderError("RUNPOD_REDIRECT_REJECTED", response.status); }
-      if (response.status !== 200) { await response.body?.cancel(); throw new RunpodProviderError(mapHttpError(response.status), response.status, boundedRetryAfter(response)); }
-      return await readBoundedJson(response, controller.signal);
-    } catch (error) { if (error?.name === "AbortError") throw new RunpodProviderError("RUNPOD_PROVIDER_TIMEOUT");
-      if (error instanceof RunpodProviderError) throw error; throw new RunpodProviderError("RUNPOD_NETWORK_ERROR"); }
-    finally { clearTimeout(timeout); }
+    return fetchProviderJson(this.fetchImpl, this.timeoutMs, `${RUNPOD_MANAGEMENT_ORIGIN}${path}`, {
+      method: "GET", headers: { authorization: `Bearer ${this.apiKey}`, accept: "application/json" },
+    }, 200);
   }
   getEndpoint() { return this.managementRequest(`/v2/serverless/${this.endpointId}`); }
   getGpuCatalog() { return this.managementRequest("/v2/catalog/gpus"); }

@@ -1,4 +1,4 @@
-name: Sites provider runtime offline tests
+name: GPU Control provider and Gateway contracts
 
 on:
   pull_request:
@@ -34,6 +34,10 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}/gateway:${{ github.workspace }}/sites/gpu-control-sites/modal:${{ github.workspace }}/src
         run: >-
           python -m pytest --noconftest -q
+          sites/gpu-control-sites/modal/test_provider_adapter_auth.py
+          sites/gpu-control-sites/modal/test_provider_adapter_submission.py
+          sites/gpu-control-sites/modal/test_custom_training_dependencies.py
+          sites/gpu-control-sites/modal/test_custom_training_handles.py
           sites/gpu-control-sites/modal/test_provider_runtime.py
           sites/gpu-control-sites/modal/test_provider_adapter_packaging.py
           sites/gpu-control-sites/modal/test_provider_adapter_core.py
@@ -46,6 +50,7 @@ jobs:
           gateway/tests/test_orbitune_zero_gpu_space.py
           gateway/tests/test_provider_runtime_compat.py
           gateway/tests/test_deploy_units.py
+          gateway/tests/test_capacity_monitor.py
           gateway/tests/test_paid_authorization_bridge.py
           gateway/tests/test_credit_authorization_bridge.py
           gateway/tests/test_contracts_v2.py
@@ -56,3 +61,100 @@ jobs:
         run: bash deploy/verify_systemd_units_ci.sh
       - name: Provider runtime compilation
         run: python -m compileall -q sites/gpu-control-sites/modal/provider_runtime
+
+  gateway-api-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+      - name: Install isolated Gateway contract test dependencies
+        working-directory: gateway
+        run: python -m pip install -r requirements-test.txt
+      - name: Run in-process Gateway experiment API contracts
+        env:
+          PYTHONPATH: ${{ github.workspace }}/gateway:${{ github.workspace }}/sites/gpu-control-sites/modal:${{ github.workspace }}/src
+        run: >-
+          python -m pytest -q
+          gateway/tests/test_experiment_api_capabilities.py
+          gateway/tests/test_experiment_api_admission.py
+          gateway/tests/test_experiment_api_lifecycle.py
+          gateway/tests/test_experiment_api_provider_cleanup.py
+          gateway/tests/test_experiment_api_runpod_authorization.py
+          gateway/tests/test_signed_authorization.py
+          gateway/tests/test_candidate_receipts.py
+          gateway/tests/test_candidate_result_read.py
+          gateway/tests/test_provider_evidence.py
+          gateway/tests/test_free_provider_inventory.py
+          gateway/tests/test_tool_surface.py
+          gateway/tests/test_local_backend.py
+          gateway/tests/test_http_auth.py
+          gateway/tests/test_readiness.py
+          gateway/tests/test_health.py
+          gateway/tests/test_client_ip.py
+          gateway/tests/test_registry.py
+          gateway/tests/test_extensions.py
+          gateway/tests/test_test_module_contracts.py
+          gateway/tests/test_configuration_ownership.py
+          gateway/tests/test_capacity_event_state.py
+          gateway/tests/test_capacity_event_journal.py
+          gateway/tests/test_capacity_event_delivery.py
+          gateway/tests/test_capacity_event_cli.py
+          gateway/tests/test_provider_account_leases.py
+          gateway/tests/test_provider_account_intents.py
+          gateway/tests/test_provider_lease_recovery.py
+          gateway/tests/test_provider_lease_cleanup.py
+          gateway/tests/test_local_oauth.py
+          gateway/tests/test_local_oauth_refresh.py
+          gateway/tests/test_local_oauth_registration.py
+          gateway/tests/test_local_oauth_limits.py
+          gateway/tests/test_local_admission.py
+          gateway/tests/test_local_admission_plans.py
+          gateway/tests/test_local_admission_worker.py
+          gateway/tests/test_local_admission_results.py
+          gateway/tests/test_worker_recovery.py
+          gateway/tests/test_worker_recovery_fencing.py
+          gateway/tests/test_worker_recovery_cancellation.py
+
+  gateway-postgres-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres@sha256:9e2cf6287f25c3151f4c9421ccce2b17f3e60061c111a29165e0d2cdd9ff0a97
+        env:
+          POSTGRES_USER: gateway
+          POSTGRES_PASSWORD: gateway-test
+          POSTGRES_DB: gpu_control_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gateway -d gpu_control_test"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      GATEWAY_TEST_DATABASE_URL: postgresql+psycopg://gateway:gateway-test@127.0.0.1:5432/gpu_control_test
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+      - name: Install isolated Gateway PostgreSQL test dependencies
+        working-directory: gateway
+        run: python -m pip install -r requirements-test.txt
+      - name: Run PostgreSQL-backed concurrency, migration, and OAuth contracts
+        env:
+          PYTHONPATH: ${{ github.workspace }}/gateway:${{ github.workspace }}/sites/gpu-control-sites/modal:${{ github.workspace }}/src
+        run: >-
+          python -m pytest -q
+          gateway/tests/test_postgresql_coordination.py
+          gateway/tests/test_postgresql_migrations.py
+          gateway/tests/test_postgresql_oauth_rotation.py
+          gateway/tests/test_database_runtime_roles.py
+          gateway/tests/test_database_runtime_store_paths.py
+          gateway/tests/test_database_runtime_readonly.py

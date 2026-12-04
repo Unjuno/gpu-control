@@ -1,6 +1,7 @@
 # ADR 0029: Give RunPod evidence timestamps one implementation
 
-- **Status:** accepted and implemented in source via PR #72.
+- **Status:** implemented in source via PR #72; low-level codec ownership was
+  generalized by [ADR 0031](0031-python-utc-timestamp-codec.md).
 - **Date:** 2026-11-29
 - **Scope:** Python RunPod pricing, occupancy, and reconciliation evidence.
 
@@ -13,25 +14,24 @@ copy, making it possible for the evidence contracts to drift.
 
 ## Decision
 
-- `providers/runpod_time.py` owns UTC datetime validation, parsing, and `Z`
-  formatting for RunPod evidence.
+- `providers/runpod_time.py` owns RunPod-specific timestamp error and
+  whitespace policy translation; the shared codec is
+  `gpu_control.utc_timestamp`.
 - Pricing, occupancy, and reconciliation modules provide their existing
   field-specific error messages and whitespace policy to that implementation.
-- An AST architecture test requires direct ISO parsing and UTC `Z` formatting
-  to remain in the owner module.
+- The original RunPod-only AST guard was broadened by ADR 0031 to protect the
+  shared Python core/Gateway timestamp codec.
 
 ## Consequences
 
-- RunPod evidence uses one UTC conversion implementation while preserving the
-  callers' existing validation messages and input behavior.
-- The shared owner depends on `RunPodV2Error`; provider modules may retain
+- RunPod evidence uses the shared UTC codec while preserving provider-specific
+  validation messages and caller input behavior.
+- The RunPod adapter depends on `RunPodV2Error`; provider modules may retain
   small named wrappers for their field-specific contract.
-- The guard covers explicit `datetime.fromisoformat` and
-  `isoformat().replace(..., "Z")` calls in `runpod_*.py` sources. It does not
-  prove behavior for dynamic code or other provider families.
+- The expanded guard's scope and limits are recorded in ADR 0031.
 
 ## Revisit when
 
 - RunPod evidence adopts a new timestamp wire representation; or
-- another provider family needs an independent contract rather than sharing
-  these RunPod-specific validation semantics.
+- RunPod adopts a timestamp contract that cannot use the shared low-level
+  codec while preserving its own boundary semantics.

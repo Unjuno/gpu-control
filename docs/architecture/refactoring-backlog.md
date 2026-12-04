@@ -1,7 +1,7 @@
 # Architecture and product-fitness backlog
 
 **Owner:** repository maintainers  
-**Last refreshed:** 2026-11-29
+**Last refreshed:** 2026-12-01
 **Scope:** make an ordinary ChatGPT request reliably run an authorized
 owner-selected experiment on a compatible external compute provider, then
 return verified results, while reducing architectural ambiguity.
@@ -52,6 +52,818 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A227 — Reconcile stack 6/7 contracts:** sync the latest provider/Gateway
+  lifecycle fixes into the final scope-catalog branch, preserve the deeper
+  module owners, and align inherited regression tests with the public state
+  contract. Local validation is complete; hosted exact-head checks and review
+  remain pending after push.
+
+- **A225 — Separate Sites MCP OAuth client registration:** give public client
+  metadata validation, redirect/client identity rules, registration quotas,
+  persistence, and discovery metadata one owner apart from authorization and
+  token operations. Completed at `3090049d`; 296 Sites tests and all nine
+  exact-head checks pass. See ADR 0108.
+
+- **A224 — Give Sites experiment routing a feature boundary:** move experiment
+  tool membership and provider lifecycle selection out of MCP transport
+  composition while keeping authenticated source-token creation at one owner.
+  Completed at `92847ac4`; 296 Sites tests and all nine exact-head checks pass.
+  See ADR 0107.
+
+- **A223 — Separate Sites delegated operation routing and Modal lease writes:**
+  move delegated status/cancel/artifact handling out of prepare/submit and
+  give the Modal active-lease table one guarded mutation owner. Completed at
+  `f32dbbf5`; 296 Sites tests and all nine exact-head checks pass. See ADR 0106.
+
+- **A222 — Give Gateway Worker artifacts one lifecycle owner:** centralize
+  result payload validation, private persistence, TTL, and periodic prune
+  behind `WorkerArtifactLifecycle`, with `ArtifactStore` remaining the storage
+  authority. Full Python suite passed (730 passed, 1 skipped); focused artifact,
+  recovery, and boundary suite passed (47 passed, 1 skipped); graph is acyclic
+  at 46 modules and 128 edges. Source `fa43faba` is pushed to PR #72; CI
+  `46472618723`, Gateway `46472618823`, and Project bridge `46472618839` all
+  pass. See ADR 0105.
+- **A221 — Give Gateway RunPod account leases one coordinator:** reservation,
+  claim-bound load, lease transitions, provider-resource activation, and
+  cleanup-context validation now have one provider-specific orchestration
+  owner. Store remains the durable state authority. Full Python suite passed
+  (729 passed, 1 skipped); the focused lease/recovery/package suite passed (62
+  passed); graph is acyclic at 45 modules and 124 edges. Source `bab6278b` is
+  pushed to PR #72; CI `46471352183`, Gateway `46471352164`, and Project bridge
+  `46471352178` all pass. See ADR 0104.
+- **A220 — Give Gateway provider observations a collector owner:** move idle
+  RunPod, Kaggle, and Hugging Face evidence polling, signing, and persistence
+  behind `ProviderEvidenceCollector`; keep adapters out of `worker.py` and
+  supervisor publishing denied. Full Python suite passed (728 passed, 1
+  skipped); graph is acyclic at 44 modules and 120 edges. Source `9e13003e` is
+  pushed to PR #72; CI `46469775759`, Gateway `46469775622`, and Project bridge
+  `46469775567` all pass. See ADR 0103.
+- **A219 — Give Gateway worker lifecycle stages named owners:** `Worker.tick()`
+  now composes distinct queued submission and claimed-run recovery modules;
+  persistence-specific SQL NULL/JSON-null matching lives in `store.py`.
+  Full Python suite passed (727 tests, 1 skipped); focused Gateway suite passed
+  (76 passed, 1 skipped); graph is acyclic at 43 modules and 117 edges. Source
+  `9c306bc3` is pushed to PR #72; CI `46468362656`, Gateway `46468362708`, and
+  Project bridge `46468362706` all pass. See ADR 0102.
+- **A218 — Share RunPod object-shape validation:** REST v1/v2, account
+  inventory, and reconciliation use `object_contracts.require_mapping` rather
+  than local mapping checks; each boundary retains its `RunPodError` and
+  message contract. Full Python suite 726 passed, 1 skipped, 5 subtests passed;
+  core graph is acyclic at 53 modules and 203 edges. Source `9a4d191d` and
+  follow-up `134150b4` are pushed to PR #72. The initial source and follow-up
+  exact-head CI, Provider/Gateway, and Project bridge checks pass. See ADR 0101.
+- **A217 — Give RunPod catalog offer normalization one owner:** catalog and
+  current-price lanes share profile, offer, VRAM, price, capacity and catalog
+  shape validation, while retaining different global versus exact-datacenter
+  availability policies. Full Python suite 725 passed, 1 skipped; graph is
+  acyclic at 53 modules and 199 edges. Source `65cc8c44` passes CI
+  `46462120917`, provider/Gateway `46462120845`, and Project bridge
+  `46462120855`. See ADR 0100.
+- **A216 — Keep MCP client setup and Sites README release facts current:**
+  PR #70 is merged, but client/setup docs still described it as an unmerged
+  source-only candidate and named an outdated migration boundary. They now
+  distinguish merged source from deployed readiness and link to `docs/STATUS.md`
+  as the single authority for changing hosted facts. Source `522eaa6a` passes
+  exact-head CI `46460776947`, provider/Gateway `46460776864`, and Project
+  bridge `46460776834`. Local link/text review and `git diff --check` pass. No
+  hosted Site or provider state was read or changed.
+- **A215 — Give normalized RunPod inventory probes one owner:** consolidate
+  duplicated v1/v2 occupancy and reconciliation probe implementations behind
+  the shared normalized `{"pods": [...]}` client contract. Preserve all four
+  versioned import names as identity aliases and reject malformed inventory
+  consistently. Full Python suite 724 passed, 1 skipped; core graph acyclic at
+  52 modules and 195 explicit edges. Source `88702050` passes CI
+  `46458861873`, provider/Gateway `46458861416`, and Project bridge
+  `46458861756`; documentation `598bbf3b` passes CI `46458880336`,
+  provider/Gateway `46458880499`, and Project bridge `46458880321`. See ADR
+  0099.
+- **A214 — Validate RunPod Pods at the versioned adapter boundary:** use one
+  shared lifecycle hook so REST v1 validates its normalized network-volume
+  identity while v2 retains its `mounts.network` wire contract. Submit,
+  ambiguous-create recovery, and status observation all pass through the
+  active adapter's validator. Full Python suite 722 passed, 1 skipped; exact
+  source plus compatibility follow-up `087cce4c` is pushed; the initial A214
+  source `c56cfdd3` checks pass (CI `46457281083`, provider/Gateway
+  `46457280554`, Project bridge `46457280535`); documentation `deeecf77`
+  checks pass (CI `46457298351`, provider/Gateway `46457298488`, Project
+  bridge `46457298475`). See ADR 0098.
+- **A213 — Separate RunPod price evidence from REST v2 operations:** keep
+  normalized catalog evidence in `runpod_pricing.py`; compose its validated
+  cloud with v2 create/response contracts in `runpod_v2_pricing.py`. Preserve
+  the current compatibility imports and add a boundary check. The full Python
+  suite passes (720 passed, 1 skipped); the core graph is acyclic at 51 modules
+  and 193 explicit import edges. Source `2df9edb5` passes exact-head CI
+  `46456169776`, provider/Gateway `46456169747`, Project bridge `46456169708`;
+  documentation `40bbc6b6` passes CI `46456309258`, provider/Gateway
+  `46456309025`, and Project bridge `46456309348`. See ADR 0097.
+- **A212 — Move shared RunPod evidence and status out of REST v2:** make
+  `runpod_contracts.py` own image-publication and completion-launch evidence,
+  and `runpod_status.py` own translation of normalized Pod status. Preserve
+  v2 import names as identity aliases and test the dependency boundary. The
+  full Python suite passes (718 passed, 1 skipped); all exact-head checks pass
+  for source `1e41e0f7bb5a1235e2af406e7f4143ca7c97de46` (CI `46453253479`,
+  provider/Gateway `46453253492`, Project bridge `46453253440`). Documentation
+  `871e6f85ca56c3b5d05fe593db7279168fe88d32` also passes all three exact-head
+  checks. Follow-up `285d6777a4235cdf293312ab910bebe8728650c3` preserves the
+  prior validation error text, adds a regression, and passes the full suite
+  (719 passed, 1 skipped); exact-head CI `46454228181`, provider/Gateway
+  `46454228290`, and Project bridge `46454228315` pass. See ADR 0096.
+- **A211 — Type the shared RunPod lifecycle against a normalized client:**
+  define the minimal create/get/terminate `RunPodClient` protocol and make the
+  shared base depend on it. Keep concrete REST client types on each versioned
+  adapter. The full Python suite passes (716 passed, 1 skipped); source
+  `be69342be778fae6aebc385cb0a9cde1d193a860` passes CI `46452251615`,
+  provider/Gateway `46452251549`, Project bridge `46452251489`; documentation
+  `1a64f4113b8044c119a5e28a32bc33432a9560da` passes CI `46452617792`,
+  provider/Gateway `46452619142`, Project bridge `46452617648`. See ADR 0095.
+- **A210 — Give shared RunPod errors a provider-neutral owner:** move the
+  canonical exception type into `runpod_errors.py`, switch shared modules to
+  `RunPodError`, and retain `RunPodV2Error` as an identity-preserving alias.
+  Add a boundary guard against importing the versioned exception symbol.
+  The full Python suite passes (714 passed, 1 skipped); all exact-head checks
+  pass for source `5b9541e12113edda1bfb21ee9149ae33416c7c63` (CI
+  `46450906694`, provider/Gateway `46450905865`, Project bridge `46450905916`).
+  Documentation commit `381738a528e66b8a1eee859eeeb0ba8f00108c37` also passes
+  CI `46451587710`, provider/Gateway `46451587702`, and Project bridge
+  `46451587653`. See ADR 0094.
+- **A209 — Give the shared RunPod lifecycle a version-neutral owner:** name
+  the common adapter base and error `RunPodAdapter`/`RunPodAdapterError`, make
+  V1 and V2-current classes inherit it, and preserve the existing exported V2
+  names and type identity. Keep REST clients, payloads, and current-price
+  evidence version-specific. The full repository Python suite passes
+  (712 passed, 1 skipped); targeted RunPod and package-boundary tests pass.
+  Source `975b44c462dfdac5e551567738e3ee8185f7e6a6` is pushed to PR #72; its
+  source and documentation exact-head checks pass. See ADR 0093.
+- **A208 — Give Colab run-owned resource naming one authority:** put the
+  deterministic runtime/session IDs and complete names beside the provider
+  resource contract validators, use those builders in create/recovery/cleanup,
+  and guard lifecycle against restoring local formatting. Keep the exact
+  externally persisted names unchanged. Focused Colab lifecycle and contract
+  tests pass (11/11); all Sites tests pass (296/296), the Worker graph remains
+  acyclic across 105 modules, build and artifact validation pass. Source
+  `e2621304` is pushed to PR #72; all three exact-head checks pass (CI
+  `46445184082`, provider/Gateway `46445184132`, Project bridge `46445184401`).
+  See ADR 0092.
+- **A207 — Check Modal commit syntax against shared vectors:** extend the
+  existing `lowercase-hex-vectors.json` conformance set to the Modal commit
+  validator, including invalid lengths, uppercase, non-hex characters, and
+  trailing newlines. Focused Modal tests and all 295 Sites tests pass locally;
+  all exact-head checks pass at `77a728ce` (CI `46443938828`, provider/Gateway
+  `46443938865`, Project bridge `46443938833`). No runtime behavior changes.
+- **A206 — Give Modal Git commit syntax one owner:** moved repeated lowercase
+  40-hex commit checks into `provider_runtime.git_commit.is_git_commit_sha`;
+  retained provider-specific errors, generated cross-runtime artifact syntax,
+  and the standalone ZeroGPU validator. The MAP function image explicitly
+  packages the helper. Local Modal-targeted tests, all 295 Sites tests, Worker
+  build and artifact validation pass. The repository-defined Modal and
+  provider/Gateway test selections pass; all exact-head checks pass at
+  `2a32f348` (CI `46441489773`, provider/Gateway `46441489705`, Project bridge
+  `46441489647`). No independent review is claimed. See ADR 0091.
+- **A205 — Give registered source SHA validation one owner:** Kaggle staging,
+  ZeroGPU staging, and source marker rendering now call the same
+  `orbitune_workload` validator for the registered commit. Checkout integrity
+  checks remain in their staging workflow. Focused Modal and Gateway tests pass;
+  all three exact-head checks pass at `caf67468`, and exact-head Codex review
+  found no major issues. See ADR 0090.
+- **A204 — Normalize shared workload source identity:** one source record now
+  owns the shared Orbitune repository and immutable commit used by Kaggle and
+  Hugging Face workloads. The generator expands that record into the existing
+  Worker/Modal runtime shape; the adapter and staged provider payloads consume
+  the generated authority, while exact registered-SHA and checkout checks
+  remain fail-closed. Provider-specific manifests and runtime policies remain
+  distinct. Local Sites, Modal and Gateway tests pass; all three exact-head CI
+  checks pass at `09e400d0`; exact-head Codex review found no major issues.
+  See ADR 0089.
+- **A203 — Remove the duplicate Modal lifecycle-state module:** the generator
+  emitted identical Python copies at the Modal root and in `provider_runtime`.
+  The adapter core already packages and imports the `provider_runtime` package;
+  it now uses that single generated module, and a packaging contract prevents
+  the unused root copy from returning. Focused Modal tests and the full Sites
+  suite pass locally. Exact-head CI passes and Codex review found no issues for
+  source `d40207d5f9fd80f3613d4fa69f60d35ab5fecf78`. See ADR 0088.
+- **A202 — Remove identical Colab operation reread branches:** a lifecycle
+  compare-and-set result selected between identical reads. The redundant
+  branch is removed while the journal reread remains unconditional, preserving
+  race recovery. Full Sites tests, migration replay, Worker build, and artifact
+  validation pass locally; all three exact-head checks pass and exact-source
+  Codex review found no issues.
+- **A201 — Start the Colab execution lease at dispatch:** a review found that
+  the lease could expire during a legitimate run because it was anchored before
+  runtime/session provisioning. The lifecycle now samples its injected or live
+  clock at each transition, starts the lease immediately before `execute_code`,
+  and checks it again against a fresh time after the provider response. A
+  500-second startup plus 131-second execution regression passes locally. The
+  source is pushed to PR #72; the exact-source Codex review found no further
+  issues, and all three exact-head CI checks pass. See ADR 0087.
+- **A200 — Remove RunPod timestamp forwarding facades:** pricing, occupancy,
+  and reconciliation kept fixed-argument wrappers/aliases around the shared
+  timestamp codec. Their call sites now use `format_utc`, `parse_utc`, and
+  `require_utc` directly; provider-specific parse errors remain local. The
+  full Python suite passes locally. Its exact-head review found the Colab lease
+  defect, fixed and re-reviewed in A201. Exact-head checks pass (CI
+  `46428047580`, provider/Gateway `46428047594`, Project bridge `46428047559`).
+  See ADR 0086.
+- **A199 — Give RunPod's default clock one owner:** five RunPod boundaries
+  duplicated `datetime.now(timezone.utc)`. They now use the dependency-free
+  `providers.runpod_clock.utc_now`; injected clocks remain supported. Focused
+  RunPod and package-boundary tests pass, the independent review found no major
+  issues, and all nine exact-head checks pass at source `1cf71d6d`. See ADR 0085.
+- **A198 — Give RunPod Pod ID validation one owner:** REST v1/v2 duplicated
+  blank/whitespace rejection and URL-path encoding. Both clients now use
+  `providers.runpod_pod_id.encode_runpod_pod_id`, while retaining their existing
+  `RunPodV2Error` contract. A focused AST test guards against restoring local
+  validators; local RunPod and package-boundary tests pass. Source
+  `0f99ca9c` passes all nine exact-head CI checks, and independent Codex review
+  found no major issues. See ADR 0084.
+- **A197 — Keep Modal dispatch claims inside the public lifecycle contract:**
+  an independent review found that an in-flight private `claimed` record was
+  leaked as a public run state and rejected by Sites. Modal now projects that
+  internal state to public `queued` for status and cancel, while retaining
+  `claimed` in its durable journal. Focused producer and consumer tests pass;
+  all nine exact-head checks pass at `e457987e`, and the follow-up Codex review
+  reports no findings.
+- **A196 — Give owner-selected Sandbox handles one parser:** centralize the
+  fixed custom-training handle syntax in `custom_training_handles.py`, migrate
+  backend and lifecycle callers, and guard against local copies. The focused
+  Modal boundary and packaging set passes 50/50; all nine exact-head checks
+  pass at `9815931b`. The initial review found the A197 public-state issue,
+  which was fixed in the follow-up batch. See ADR 0083.
+- **A195 — Give Gateway signed authorization mechanics one owner:** extract
+  bounded flat-envelope canonicalization and Ed25519 PEM/signature verification
+  from the Paid and Credit authorization bridges into
+  `gpu_gateway.signed_authorization`. Keep their distinct claims, cost/quota
+  evidence, revocation rules, and public error types local. Existing auth and
+  new shared-boundary tests pass locally (69/69); all nine exact-head PR checks
+  pass at `fe8ec819`. The Gateway implementation graph remains acyclic at 41
+  modules and 103 edges. See ADR 0082.
+- **A194 — Verify signed execution evidence in Gateway CI:** select the
+  candidate-receipt signature verifier, persisted-result integrity check,
+  provider-evidence signer, and free-provider inventory tests in the Gateway
+  API contract job. These establish whether agent-visible run results and free
+  provider choices are cryptographically and economically trustworthy. The
+  focused set passes locally at 36/36; all nine exact-head checks pass at
+  `791268da`.
+- **A193 — Cover core Gateway boundary contracts in CI:** add the dedicated
+  heartbeat, trusted-client-IP, provider-registry, and extension-composition
+  test modules to the Gateway API contract job. These safety and extension
+  points were present in the repository but outside its explicit CI test list.
+  The focused set passes locally at 26/26; all nine exact-head PR checks pass
+  at `b962a115`. No runtime behavior changed.
+- **A192 — Give Gateway readiness its own test owner:** separate health/readiness
+  and local CPU admission checks from MCP HTTP/OAuth request authentication.
+  Include both modules in provider/Gateway CI so those contracts cannot silently
+  fall out of automated coverage. The split passes locally at 34/34; all nine
+  exact-head PR checks pass at `c2a8207e`. Runtime behavior and routes do not
+  change.
+- **A191 — Prove RunPod lease-loss behavior is fail-closed:** when an
+  unfinished run still exists but its account lease journal row is gone,
+  status returns the stable `RUNPOD_ACCOUNT_LEASE_MISSING` error without
+  querying, cancelling, or reallocating provider work. The D1 run remains
+  unchanged because missing lease evidence cannot safely be reconstructed.
+  SQLite-backed regression coverage and all nine exact-head PR checks pass at
+  `2c73ee8`.
+- **A190 — Isolate Gateway artifact-capacity test contracts:** split filesystem
+  capacity probing, CLI event, and schema tests out of the systemd deployment
+  unit module. CI invokes the new domain-focused module explicitly; the existing
+  duplicate-test-name guard covers it. The focused suite passes 18/18 and all
+  nine exact-head PR checks pass. No runtime behavior changed.
+- **A189 — Journal Colab execution claims and terminal receipts:** close a
+  duplicate-execution hazard at the provider boundary. A D1 lease serializes
+  concurrent `execute_code` calls and fences stale responses. If Google returns
+  an untrusted receipt or a response is lost past the lease, preserve an
+  uncertain outcome, clean up the exact run-owned runtime, and never replay
+  user code. Focused tests, all 293 Sites tests, migration replay, build, and
+  packaged artifact validation pass locally. All nine exact-head CI checks
+  pass at PR #72 head `cfd25bc`; see ADR 0081. No live Colab request or compute
+  was used. The PR remains open and requires review.
+- **A188 — Preserve Colab cancel intent while fencing a foreign runtime:**
+  implemented in the same migrated-SQLite lifecycle fixture. When a corrupted
+  runtime identity is cancelled, the test verifies that cancel intent is saved,
+  the operation remains `cleanup_pending`, and no foreign runtime deletion is
+  attempted. Focused tests pass 4/4 and the full Sites suite passes 290/290.
+  Source commit `0c04dc75`; all nine exact-head CI checks pass on PR head
+  `4341dfa8`. Independent review is not claimed.
+- **A187 — Verify Colab rejects cross-run runtime and session identities:**
+  implemented in `worker/google_colab_lifecycle.integration.test.js`. The
+  migrated-SQLite lifecycle test corrupts each persisted identity in turn and
+  verifies status stays uncertain, provider calls remain zero, and the
+  operation journal does not advance. Sites suite passes 290/290 and the
+  105-module Worker graph remains acyclic. Existing fail-closed behavior is
+  unchanged; this is deterministic source evidence, not live Google behavior.
+  Source commit `fe45d2d1`; all nine checks pass on exact PR head
+  `666faa6f`. Independent review is not claimed.
+- **A186 — Cover RunPod terminal evidence and cross-run job mismatch:**
+  implemented in `worker/runpod_lifecycle.test.js`. SQLite-backed lifecycle
+  tests prove that a matching provider `FAILED` status stores its cleanup
+  receipt before lease release, while a mismatched job ID leaves the run
+  unfinished and lease fenced without allocating another job. All nine PR #72
+  checks pass at candidate `0aacfb71`; independent review is not claimed.
+  Deterministic source evidence only; live RunPod behavior remains outside
+  this batch.
+- **A185 — Enforce one writer per provider D1 journal:** implemented in the
+  Worker architecture guard. RunPod account leases, Modal GPU active leases,
+  and Colab operation journals can be mutated only through their existing
+  lifecycle owners; tests/build verify all 105 modules remain reachable and
+  the graph acyclic. The guard preserves route-specific state machines and
+  does not claim cross-provider behavior equivalence. All nine PR #72 checks
+  pass at candidate `d0179e7e`; no independent review is claimed.
+- **A184 — Enforce one Colab operation-journal writer:** implemented in
+  `scripts/check-worker-architecture.mjs`. Mutating SQL for
+  `google_colab_run_operations` may appear only in
+  `worker/google_colab_operation_store.js`, whose APIs validate owner/run/
+  fingerprint identity and compare-and-set transitions. Full Sites tests,
+  migrations, build and artifact verification pass locally; all nine PR #72
+  checks pass at documentation candidate `7acfa202`. This source guard does not
+  prove hosted Colab behavior or restore a deleted operation record. No
+  independent review is claimed.
+- **A183 — Give RunPod terminal lease cleanup one owner:** implemented in
+  `worker/runpod_terminal_lease.js`. All provider-observed terminal cleanup
+  paths persist the receipt before moving the account lease through
+  `cleanup_pending` to `released`; interrupted terminal transitions resume from
+  the same receipt. Early failures with evidence that provider creation never
+  began retain their direct-release path. Existing lifecycle fault-injection
+  tests verify recovery without repeating provider calls. Broader A3 route and
+  durable-record-loss coverage remains open. Source commit
+  `0323731f313e5d2d55642c2d0cbf12ebb8be23e5` is acyclic with 105 reachable
+  Worker modules and 392 static import edges. All nine PR #72 checks pass at
+  candidate `86210dbe`; independent review remains outstanding.
+- **A161 — Make the private artifact reference one contract:** implemented
+  for Sites Worker, Modal adapter, and the reusable provider runtime. One
+  versioned fixture generates runtime bindings for the MCP schema and
+  validation, Kaggle publication, immutable Hub artifact reads, and
+  ZeroGPU request routing. Exact-head CI passes at source `c74616fb`. The
+  Gateway manifests now receive their schema from the same generator, and the
+  separately pinned Space is guarded by conformance tests; see A162.
+- **A162 — Bind separately deployed artifact-contract copies:** implemented.
+  The generator updates only the ZeroGPU `parameter_schema` in both Gateway
+  workload manifests, preserving unrelated settings. A freshness check and
+  conformance test cover those schemas and the pinned Hugging Face Space source.
+  The Space remains a self-contained deployment boundary at its immutable
+  revision; builds verify it without silently modifying or redeploying it.
+- **A158 — Bind cleanup evidence and provider results to lifecycle contracts:**
+  implemented at the adapter boundary. One generated public cleanup vocabulary
+  is checked by Modal and Sites; nested result run IDs must match the requested
+  owner run. D1's persisted `pending`/`confirmed` constraint remains a distinct
+  storage contract. All nine exact-head CI jobs pass; no independent review is
+  claimed for this batch.
+- **A156 — Make JSON Schema the only result-envelope definition:** implemented.
+  The MCP result fixture is the JSON Schema itself. The generator derives
+  Worker/Python version and status bindings plus the published output schema
+  from this single document, with tests reading those same fields.
+- **A157 — Normalize provider lifecycle state vocabularies:** implemented as a
+  partial A10 contract. One versioned fixture defines public run states and the
+  narrower provider observation states; Worker/Modal bindings are generated,
+  and observation persistence rejects unknown states or mismatched run IDs.
+  Cleanup, artifact, capability, typed-error and provider-plan contracts remain
+  open.
+- **A155 — Share provider-prepare conformance cases:** implemented a single
+  JSON test-vector set for Worker and Modal Python's duplicate Kaggle/Hugging
+  Face prepare validators. Both runtime checks remain independent; the vectors
+  guard their shared adapter-boundary acceptance behavior without collapsing
+  distinct provider evidence policies.
+- **A168 — Remove the unused Modal provider artifact payload abstraction:**
+  implemented after confirming the exported type and observation field had no
+  producers or consumers in that package. The separate Gateway byte-payload
+  type remains because its storage lifecycle uses it.
+- **A169 — Co-locate Kaggle child-environment tests with their implementation:**
+  implemented by moving the existing environment projection and token rejection
+  cases from the Gateway compatibility suite to the canonical Modal provider
+  runtime suite already selected by the same CI job.
+- **A170 — Give RunPod cleanup receipt construction one owner:** implemented
+  for the RunPod-specific no-job, known-job termination, and terminal-status
+  variants. Other provider cleanup receipts remain semantically distinct.
+- **A171 — Give MCP tool-surface tests a protocol owner:** implemented by
+  moving canonical tool listing, scope visibility, legacy-name compatibility,
+  and protocol-version output negotiation out of the provider capability
+  behavior suite. The same CI job selects the new protocol-focused module;
+  runtime behavior and assertions are unchanged.
+- **A172 — Keep Gateway consumers on the canonical Sites provider runtime:**
+  implemented for the Gateway registry, worker, and quota inventory. Those
+  internal modules now import `gpu_gateway._provider_runtime` directly. The
+  five historical module paths remain identity-preserving compatibility shims;
+  tests enforce both shim identity and the absence of production imports through
+  those paths.
+- **A173 — Enforce the control-plane/workload import boundary:** implemented
+  in the Python package-boundary suite. Both registered workload payload trees
+  reject imports rooted at `gpu_control`, `gpu_gateway`, or
+  `gpu_control_sites`; a synthetic regression case proves absolute and relative
+  import violations are detected.
+- **A174 — Use the lifecycle contract in provider-runtime validation:**
+  implemented. The generated observation-state vocabulary is now emitted inside
+  the packaged provider runtime and `Observation` consumes it, removing its
+  separate hard-coded state set. Contract freshness and every accepted state
+  are covered in CI.
+- **A175 — Validate cleanup claims at the provider observation boundary:**
+  implemented. `Observation` now checks optional `cleanup_state` values against
+  the same generated lifecycle contract and rejects malformed result containers
+  and unknown or null cleanup claims. Provider-specific evidence construction
+  remains with each adapter.
+- **A176 — Keep the architecture map tied to measured source:** implemented.
+  Re-measured the reusable Python core, Gateway and Sites Worker graphs at the
+  current PR head and updated the map's source attribution. The counts remain
+  44/166, 40/101 and 99/374 modules/edges; all graphs are acyclic and all Worker
+  modules are reachable.
+- **A177 — Close literal dynamic-import gaps in workload boundary checks:**
+  implemented. The AST guard now detects constant-name imports through
+  `importlib.import_module`, aliased imports, and `__import__`, including the
+  `name=` form. This is a source-architecture regression check, not a sandbox
+  or a claim that arbitrary dynamic code can be statically understood.
+- **A178 — Follow one level of local aliases in workload import checks:**
+  implemented. The same guard now recognizes a simple assignment from an
+  imported loader or module alias before its call. It deliberately does not
+  attempt interprocedural or general Python data-flow analysis.
+- **A179 — Give GitHub user-token encryption one owner:** implemented. AES-GCM
+  key handling, owner/subject/type associated data, envelope validation and
+  token storage configuration now live in `github_user_token_vault.js`.
+  GitHub connection lifecycle code consumes its narrow seal/open interface;
+  the architecture guard assigns the encryption-key binding to the vault.
+  Ciphertext format and D1 columns are unchanged.
+- **A180 — Give GitHub App JWT signing one owner:** implemented. RSA PEM parsing,
+  PKCS#1 key wrapping and bounded RS256 signing now live in `github_app_jwt.js`.
+  The connection module preserves `createGithubAppJwt` as its app-configuration
+  boundary and passes the app ID and private key explicitly; the signing module
+  does not read environment settings.
+- **A181 — Give GitHub user OAuth protocol one owner:** implemented. OAuth client
+  settings, authorization-code exchange, token refresh and authenticated user
+  identity reads now live in `github_user_oauth.js`. Bounded GitHub JSON response
+  decoding is shared through `github_json.js`. The connection module retains
+  owner/installation lifecycle orchestration and its existing exports; the
+  architecture guard assigns client ID, secret and callback settings to the
+  OAuth module.
+- **A182 — Give GitHub App installation API one owner:** implemented. Installation
+  verification, contents-read token minting and bounded repository pagination
+  now live in `github_app_installation_api.js`. App identity/JWT configuration
+  belongs to `github_app_jwt.js`; the connection module retains installation
+  state, owner binding and repository-selection orchestration.
+- **A154 — Publish the generated result envelope schema:** implemented. The
+  shared fixture now defines the full MCP output JSON Schema; the generator
+  validates its version, status set, required fields and extension policy.
+  Tool publication consumes the generated schema directly instead of a second
+  hand-written definition.
+- **A153 — Generate MCP result contract bindings from one fixture:** implemented
+  `generate_mcp_result_contract.mjs` from the Modal-packaged JSON contract. It
+  generates Worker constants and the public output JSON Schema plus Modal
+  Python constants; runtime consumers use generated values, and CI checks
+  generated-file freshness. This removes Worker runtime duplication while
+  preserving distinct provider lifecycle payloads.
+- **A151 — Keep one compact current release snapshot:** refreshed
+  `docs/STATUS.md` from the current PR head, exact-head CI and review state.
+  Historical batch evidence stays in the architecture progress ledger; live
+  Site/provider facts remain explicitly dated and were not inferred from GitHub
+  source access.
+- **A152 — Share the MCP result envelope contract across runtimes:** implemented
+  a shared conformance fixture for envelope version, status set, required
+  fields and extension-field policy. Worker schema tests and Modal Python
+  envelope emission validate against it; Python rejects unknown statuses. The
+  fixture is included in the Modal image packaging boundary.
+  Focused and full Sites tests pass. Broader lifecycle/plan/artifact schemas
+  remain open under A10.
+- **A150 — Derive public result statuses from the envelope owner:** implemented
+  at source. The immutable status list in `mcp_result_envelope.js` now feeds
+  both runtime validation and the advertised MCP output JSON Schema; a contract
+  test guards that relationship. Modal now consumes the shared envelope
+  version/status contract; broader plan and lifecycle parity remains open under
+  A10.
+- **A149 — Give the Worker result envelope one owner:** implemented in
+  `worker/mcp_result_envelope.js`. Local result normalization and delegated
+  `experiment_*` response validation now share one status/type contract.
+  Partial local defaults remain supported; remote success responses remain
+  strict. Cross-runtime parity with the Python adapter is still open under A10.
+- **A148 — Validate delegated experiment response envelopes:** implemented
+  at `0238b76`. The authenticated adapter client now fails closed on malformed
+  `experiment_*` success envelopes before MCP normalization. RunPod relay and
+  training responses retain their distinct domain contracts. Sites tests,
+  architecture checks, exact-head CI, and read-only Security Review pass; this
+  is partial A10 work, while cross-runtime schema conformance remains open.
+- **A147 — Refresh the measured architecture map:** documented from current
+  source at `5f75f0e`. Python core, Gateway and Sites Worker graph counts are
+  refreshed; the map now includes A146's fifth Gateway contract suite and
+  current high-complexity file sizes. Runtime source is unchanged.
+- **A146 — Separate RunPod candidate authorization tests:** implemented.
+  The candidate lease and persisted-authorization tests now have a dedicated
+  module and Gateway CI selection; both original test ASTs are unchanged.
+  ADR 0069 records the test ownership boundary.
+- **A145 — Clarify provider capability authorities:** documentation decision
+  recorded in ADR 0068. The catalog, mutable D1 budget, runtime readiness and
+  Python price/quota evidence have separate owners and feed distinct contracts.
+  Focused read-model boundary tests remain open under A5; no cross-runtime
+  schema consolidation is assumed.
+- **A144 — Fix the owner-selected wheel-download environment:** implemented.
+  `download_locked_wheels()` now passes a fixed `PATH` and exact PIP/runtime
+  environment instead of inheriting the Modal process PATH. The test asserts
+  the full child environment while hostile ambient PATH and a dummy credential
+  are set; the focused contract runs in both Python provider CI workflows.
+  This closes one dynamic environment projection; the broader Modal/Gateway/
+  deployment-resource A11 inventory remains open.
+- **A143 — Give asynchronous provider submission one lifecycle owner:**
+  implemented in source. `provider_adapter_submission.py` owns the durable
+  claim, Modal worker outcome, ambiguous-submit recovery and provider
+  observation transitions. The Modal/FastAPI module supplies the store,
+  service factory, worker and mounted volume. Its offline contracts run in both
+  provider CI workflows.
+- **A142 — Isolate delegated adapter authentication:** implemented in source.
+  `provider_adapter_auth.py` owns key parsing, canonical envelope checks,
+  HMAC verification and nonce claims; the Modal API composition root delegates
+  to it. Unit contracts now cover success, malformed configuration, replay,
+  invalid fields, and integer/bool version distinction.
+- **A141 — Derive the owner-training adapter App from its resource ID:**
+  implemented. `custom_training_plan.py` owns the fixed provider resource ID;
+  `provider_adapter.py` derives its Modal App name from that ID, aligning plan
+  validation, app registration, and Sandbox lookup.
+- **A140 — Derive the Modal canary route from workload registration:**
+  implemented. The adapter backend now derives its App and function lookup from
+  the registry's `provider_resource_id`. A regression contract verifies that
+  this route still matches the function declaration in the isolated Modal
+  deployment source.
+- **A139 — Give MAP Modal provider identity one source:** implemented.
+  `map_training_configuration.py` owns the app name, training and checkpoint
+  reader function names, and the derived training provider resource ID. The
+  Modal backend and fixed training validator consume those identifiers; a
+  source contract ties them to the public function definitions.
+- **A138 — Give the MAP checkpoint Volume identity one source:** implemented.
+  `map_training_configuration.py` now owns the Volume name used by both the
+  Modal app attachment and checkpoint-download backend. A focused source
+  contract prevents either consumer from reintroducing the literal. Other
+  Modal named resources and hosted resource state remain separate inventory.
+
+- **A97 — Give Sites Worker settings one owner:** implemented for the Worker
+  runtime. One owner map covers all 57 statically named bindings; the two
+  computed account-evidence names share one allowlisted reader. Architecture
+  checks reject unowned names, duplicate readers and other computed reads.
+  Modal Python, legacy Gateway, local CLI, and run-scoped environment data
+  remain A11 work; A11 is not complete.
+- **A98 — Normalize MAP Modal security-setting ownership:** implemented for
+  the admission gate and control-plane SHA. `map_training_configuration.py`
+  owns both reads, consumers receive parsed values, and a Python AST contract
+  prevents duplicate direct reads. Other MAP profile fields and the wider
+  Modal Python/Gateway/CLI inventory remain open under A11.
+- **A99 — Remove duplicate owner-training image configuration reads:**
+  implemented. The backend factory consumes `owner_training_profile_settings`
+  instead of rereading the image ID, and the AST ownership test now enforces
+  its single parser. The remaining owner-training profile settings still need
+  their full A11 inventory and normalization.
+- **A100 — Guard the full Modal owner-training profile setting set:**
+  implemented. The AST contract assigns each owner-training profile field and
+  its admission gate to `custom_training_plan.py`, including numeric fields
+  parsed through its shared integer helper. It keeps the MAP fixed-workload
+  admission rule distinct from the owner-selected route.
+- **A101 — Record Modal provider credential stages:** implemented as a
+  source-based inventory. It distinguishes adapter-envelope authentication,
+  provider credentials, RunPod relay use, and run-scoped sandbox inputs. The
+  repeated Kaggle-token read is documented as separate readiness and
+  subprocess-projection responsibilities; account Secret state is not inferred.
+- **A102 — Give the Legacy Gateway workload source one owner:** implemented.
+  `WorkloadRegistrySource` captures operator JSON/file configuration once, and
+  worker readiness passes that same snapshot to registry loading. The public
+  no-argument `load_workloads()` call remains compatible. An AST contract
+  prevents direct reads of these settings in other Gateway modules.
+- **A103 — Give Modal Python configuration ownership one registry:**
+  implemented. MAP fixed-profile/security fields and owner-selected profile
+  fields now appear in one declared owner map consumed by both Modal
+  configuration completeness and adapter read-boundary checks. The image-baked
+  MAP source revision remains an explicitly separate build-time input.
+- **A104 — Verify owner-training sandbox environment boundaries:**
+  implemented. The stage and user-code GPU sandbox projections each have an
+  explicit allowlist, their entrypoint reads must exactly match the projected
+  keys, and the repository token is asserted absent from the network-isolated
+  GPU sandbox. The contract is included in Python 3.12 CI. Other Modal
+  workloads remain separate inventory work.
+- **A105 — Remove an unused fixed-CPU Sandbox environment value:**
+  implemented. The child workload receives exactly the environment keys it
+  reads; the Modal image fingerprint remains checked at the authenticated
+  adapter boundary and is no longer projected into the process. CI enforces
+  producer/consumer key equality.
+- **A106 — Separate provider-workload environment ownership:** implemented as
+  a source-only inventory. Kaggle's subprocess token/output path and the
+  Hugging Face ZeroGPU Space's repository/read token have distinct owners and
+  audiences; the record does not claim that hosted settings are configured.
+- **A107 — Make Legacy Gateway deployment-setting ownership executable:**
+  implemented. The AST guard derives the names parsed by `Settings.from_env()`
+  and rejects direct reads of those settings elsewhere in Gateway production
+  modules. It also covers `os.getenv`, `os.environ.get`, aliases, and literal
+  subscripts while retaining the independent workload-registry source guard.
+  Local CPU policy-file and child-process environment controls remain separate
+  runtime inputs with different owners.
+- **A108 — Keep the local CPU policy path behind admission:** implemented. The
+  same environment-read scanner requires `GATEWAY_LOCAL_CPU_POLICY_FILE` to be
+  read only by `admission.py`, preserving a single owner for policy path
+  resolution and the default policy file.
+- **A109 — Inventory platform resource references without claiming account
+  state:** implemented as a source-only map of Modal Secret/Volume/Dict
+  references, GitHub Actions image-publish token scope, and Sites `DB`/`BUCKET`
+  bindings. The checkout has no Wrangler deployment manifest; hosted resource
+  existence, values, and environment revisions remain unverified.
+- **A110 — Give RunPod direct REST calls one bounded transport owner:**
+  implemented in `runpod_provider.js`. Queue and management REST calls now use
+  one timeout, redirect, response-status, `Retry-After`, body parsing and error
+  normalization boundary. Call sites retain their path, method, body and
+  expected status; the signed relay remains separate. A direct-origin parity
+  test guards both routes.
+- **A111 — Make Worker dependency discovery enforce graph integrity:**
+  implemented in the shared graph scanner. The architecture check and package
+  builder now receive the same cycle-checked static ESM graph; dynamic imports,
+  CommonJS/classic loaders, external imports, unresolved imports and cycles are
+  rejected with focused regression coverage.
+- **A112 — Give the baked MAP image source identity one parser:** implemented.
+  `map_training_configuration.py` now owns canonical validation of
+  `MAP_IMAGE_SOURCE_SHA`, including the build-baked value. The app compares that
+  checked identity with its source-bound plan, and the Modal AST contract guards
+  against a duplicate direct reader.
+- **A113 — Guard Modal provider credential reader locations:** implemented for
+  the declared adapter credentials. The shared AST owner registry now covers
+  adapter signing, Kaggle, Hugging Face, and RunPod secrets with exact module
+  paths; the Kaggle token's route-readiness and subprocess-projection readers
+  remain an explicit two-reader contract. Single-reader keys retain the
+  registry's compatible string form; A114 covers its existing consumers.
+- **A114 — Preserve owner-map consumers when declaring multiple readers:**
+  implemented. The adapter-package owner guard accepts one string reader or a
+  declared reader tuple, and a focused regression checks that only the two
+  documented Kaggle token paths are permitted.
+- **A115 — Cover common Modal environment access syntax:** implemented. The
+  configuration-owner scanner now captures direct/imported/aliased `getenv`,
+  aliases of `os.environ`, environment `.get()` calls and literal subscripts so
+  credential owner checks cannot be bypassed by changing access syntax.
+- **A116 — Give the optional local CLI GitHub token one reader:** implemented.
+  The CLI inventory records `source.py` as the sole reader, documents that the
+  token only improves public GitHub API rate limits, and adds an AST guard for
+  literal environment access forms. CI's narrow token injection remains
+  covered by the workflow-security contract.
+- **A117 — Lock the RunPod completion-key environment boundary:** implemented.
+  Tests now require the serverless wrapper's exact signer environment and the
+  unprivileged GPU process's exact minimal environment, including the absence
+  of inherited GitHub/AWS credentials. The ownership inventory records the two
+  handoff stages and distinguishes argv-bound fingerprint/nonce values.
+- **A118 — Give the legacy local CPU container one explicit environment contract:**
+  implemented. The container-creation arguments and its deadline supervisor
+  are tested against the same exact five-key run environment; unrelated
+  inherited GitHub/database credentials are excluded from the smoke process.
+  The configuration inventory links both stages to the separate local policy
+  path owner.
+- **A119 — Generate installable policy resources from normative policy files:**
+  implemented. The repository policies are the edit authority; one deterministic
+  copier updates the three package resources, and a test fails on stale bytes
+  while confirming synchronization behavior. GPU limits, result handling, and
+  paid authorization remain distinct policies.
+- **A120 — Use current SPDX project license metadata:** implemented. The package
+  declares the `MIT` SPDX expression and includes `LICENSE` through the current
+  project metadata field, removing the setuptools deprecation path.
+- **A121 — Give host Docker commands one environment builder:** implemented.
+  `_bounded_output()` now requires its caller's explicit environment instead of
+  duplicating a fallback allowlist, and `_docker_env()` is tested for exact
+  host-variable projection and exclusion of ambient credentials.
+- **A122 — Remove the unreferenced legacy Tiny-LM workload copy:** implemented.
+  The active source tree contains the canonical `workloads/tiny-lm/`; the old
+  three-file `gateway/workloads/tiny-lm/` copy had no active callers and only an
+  archived workflow reference.
+- **A123 — Give repository-owned CPU containers one hardening policy:**
+  implemented. Gateway and Project CI now import the immutable Docker isolation
+  flags from `gpu_control.container_runtime`; duplicate host-package copies
+  were removed. An architecture test guards the single owner and both callers.
+- **A124 — Give result payload shape/text validation one owner:** implemented.
+  Provider result captures and result manifests share bounded-text validation
+  in `gpu_control.results`; provider finalization's parallel implementation
+  was removed. Exact-key validation was later generalized in A126.
+- **A125 — Give RunPod positive-decimal parsing one owner:** implemented.
+  REST v1/v2 costs and catalog/current pricing now use
+  `gpu_control.pricing.parse_positive_decimal`, preserving RunPod-specific error
+  types and messages while removing four duplicate parsers.
+- **A126 — Give versioned objects one exact-key validator:** implemented.
+  Execution plans, lifecycle receipts/observations, and result payloads now use
+  `gpu_control.object_contracts.require_exact_keys`, while each caller retains
+  its own error type and schema label.
+- **A127 — Give plan and receipt decimal-string parsing one owner:**
+  implemented. Serialized execution plans and lifecycle receipts now use the
+  strict positive-decimal string parser in `gpu_control.pricing`, preserving
+  their domain errors and rejecting non-string inputs.
+- **A128 — Give provider timestamp formatting one error mapper:** implemented.
+  Controller and result finalization now use the shared formatter in
+  `gpu_control.providers.base`, preserving the provider contract error mapping.
+- **A129 — Partition capacity-event tests by contract:** implemented. The former
+  mixed state test module now separates persistence, journal polling, delivery,
+  and CLI contracts; shared event/fake builders live in one helper, and all
+  four suites are added to Gateway CI.
+- **A130 — Partition provider-account lease tests by lifecycle contract:**
+  implemented. Lease/migration, submission intent, recovery fencing, and cleanup
+  cases now have separate modules; a shared persisted-run builder has one owner,
+  and every suite is added to Gateway CI.
+- **A131 — Partition PostgreSQL runtime-role tests by contract:** implemented.
+  Database ACL/ownership, effective Store paths, and read-only schema checks now
+  have separate suites with one shared role helper; all three run in PostgreSQL
+  CI.
+- **A132 — Partition local OAuth tests by lifecycle contract:** implemented.
+  Authorization/PKCE, refresh/revocation, DCR lifecycle, and abuse limits now
+  have separate suites with one challenge builder; all four run in Gateway CI.
+- **A133 — Partition local-admission tests by execution contract:** implemented.
+  Policy, plan identity, worker revalidation, and result binding now have
+  separate suites with shared plan/policy builders; all four run in Gateway CI.
+- **A134 — Partition worker recovery tests by lifecycle contract:** implemented.
+  Result/cleanup, worker fencing, and timeout/cancellation now have separate
+  suites; the shared plan builder is imported directly, and all suites run in CI.
+- **A135 — Give every literal Modal runtime environment read an owner:**
+  implemented in the Modal configuration test contract. The owner map covers
+  deployment profile, credential, run-scoped, and provider-workload reads; the
+  scanner reports previously unregistered literal keys across `get`, `getenv`,
+  `pop`, `setdefault`, subscripts, membership checks, and imported/assigned OS
+  aliases. Dynamic projections remain separately documented rather than folded
+  into the literal-reader contract.
+- **A136 — Make profile owners supply their adapter environment projections:**
+  implemented. MAP and owner-selected settings now define separate projection
+  functions in their existing domain owners; `provider_adapter.py` composes
+  those outputs and no longer repeats both key lists. The ownership test checks
+  the exact projection sets against its reader inventory and verifies adapter
+  composition.
+- **A137 — Treat the Kaggle child environment as a complete contract:**
+  implemented. The explicit process-variable allowlist has one named runtime
+  constant, the Modal AST ownership guard includes its statically enumerated
+  keys, and Gateway's subprocess test asserts the full inherited-key set plus
+  the dedicated Kaggle token and temporary HOME.
+- **A96 — Keep the architecture map aligned with CI coverage:** implemented.
+  The Gateway CI ownership row now includes provider-runtime, in-process API,
+  and PostgreSQL integration jobs; the documented runtime graph snapshot
+  remains at A90 because A94/A95 did not change runtime modules.
+- **A94 — Partition the legacy Gateway experiment API contract suite:**
+  implemented in this test-only batch. The former 1,625-line mixed module now
+  has focused capability, admission, lifecycle, and provider-cleanup suites;
+  shared evidence builders have one test-support owner. A dedicated offline
+  Gateway API contract CI job runs these suites with the test-module guard.
+- **A95 — Separate PostgreSQL contracts and run them against a disposable DB:**
+  implemented in this test-only batch. Concurrency/admission, forward
+  migrations, and OAuth rotation now have separate suites. Gateway CI runs the
+  suites against a digest-pinned PostgreSQL 16 service rather than skipping
+  them when no database URL is set.
+- **A93 — Prevent duplicate Gateway test definitions from silently shadowing
+  coverage:** implemented. Three byte-identical duplicate definitions in
+  `test_postgresql.py` were removed, and the Gateway CI suite now runs an AST
+  guard that rejects duplicate top-level test names.
+- **A92 — Separate owner-connection contracts from capability/read-only status
+  tests:** implemented in this test-only batch. Two connection cases and five
+  public/read-only projection cases now have focused suite owners; all seven
+  original test bodies remain unchanged.
+- **A91 — Give prepare and execution MCP integration scenarios separate test
+  owners:** implemented in this test-only batch. The 12 scenarios formerly in
+  `experiment_tools.integration.test.js` now live in a prepare suite (8) and
+  an execution/authorization suite (4); all assertion blocks were preserved.
+- **A90 — Refresh the structural map from the current candidate:** implemented
+  in this documentation batch. The map now distinguishes current graph
+  measurements from dated historical evidence, lists the live source/test
+  hotspots, and provides commands that reproduce the acyclic/reachable checks.
+  The full source/review/deployment distinction remains in `docs/STATUS.md`.
+- **A89 — Refresh the release snapshot after source/test batches:** implemented
+  in the current documentation batch. `docs/STATUS.md` now identifies A87 as
+  the latest runtime source, A88 as test-only, and records PR review/check
+  state from GitHub separately from the last observed live Sites state.
+- **A88 — Give owner-selected training integration tests contract owners:**
+  implemented in the current test batch. Registration, GitHub source selection,
+  and MAP plan authorization now live in separate integration files; their
+  shared D1 fixture and assertions are preserved.
+- **A87 — Give experiment preparation routing a domain owner:** implemented
+  in the current source batch. `experiment_prepare_dispatch.js` owns source
+  resolution, registered defaults and provider-specific prepare routing behind
+  an owner-bound interface. The MCP transport dispatcher now composes this
+  operation; validation and exact-head evidence are in `refactoring-progress.md`.
+- **A86 — Complete the backlog/history separation:** completed in the current
+  documentation follow-up. All 67 historical progress notes from the source
+  backlog are preserved verbatim in the progress log, and no inline progress
+  notes remain in the task pool.
+- **A85 — Keep the task pool separate from completed-batch evidence:**
+  initial migration moved the 37 standalone progress paragraphs; a subsequent
+  audit found 30 list-form progress notes still in the task pool. A86 completes
+  the migration and records the corrected inventory.
+- **A84 — Keep current release status separate from architecture history:**
+  implemented in the current documentation batch. The opening `STATUS.md`
+  section now contains only the current PR/source, validated architecture
+  evidence, review gates, last checked live-state date, and release work. Per-
+  batch architecture evidence remains in `refactoring-progress.md`; dated
+  product snapshots remain explicitly historical.
+- **A83 — Give HTTP JSON syntax and UTF-8 decoding one owner:** implementation
+  is in the current source batch. Request and response body readers share
+  `json_codec.js` for strict UTF-8 decoding and JSON syntax parsing. Their
+  byte limits, cancellation behavior, object-shape checks, and public errors
+  remain at their transport/domain boundaries. A source guard protects this
+  ownership.
+- **A82 — Give bounded Sites provider JSON responses one decoder:** implemented
+  in the current source batch. Modal, RunPod, and authenticated provider-adapter
+  clients share strict UTF-8 decoding and top-level object checks after the
+  common byte-limited response reader. Each caller retains its size, timeout,
+  cancellation and stable error-code contract; a source guard prevents the
+  three call sites from reintroducing local decoders.
+- **A81 — Share bounded JSON decoding across RunPod API versions:** implemented
+  in the current source batch. The v1 array-response and v2 object-response
+  contracts use the common byte decoder for UTF-8, JSON syntax, and duplicate
+  keys; version-specific response shapes, error detail handling, and secret
+  redaction remain local.
+- **A80 — Share bounded JSON object decoding for authenticated result bytes:**
+  implemented in the current source batch. RunPod log results and Orbitune
+  acceptance now use `gpu_control.json_object` for UTF-8 decoding, duplicate
+  key rejection, and object-shape validation. Existing marker bounds,
+  signatures, schemas and domain errors remain unchanged; the architecture
+  guard now covers these byte-oriented contracts too.
+- **A79 — Give Python UTC timestamp syntax one owner:** implemented in the
+  current source batch. `gpu_control.utc_timestamp` now owns ISO parsing, UTC
+  validation/normalization, and canonical `Z` formatting for core and RunPod
+  callers. Gateway uses the same formatter and generic ISO parser for Docker
+  epoch conversion. Domain error messages and whitespace rules remain at their
+  existing boundaries; an AST guard prevents duplicate codec implementations.
 - **A78 — Bound approved execution-plan JSON input:** completed in the current
   source follow-up. The shared JSON object decoder now enforces a 64 KiB ceiling
   for approved plans; exact keys and field-length limits keep valid plans well
@@ -678,6 +1490,11 @@ acceptance.
   and ambiguous-submit TTL terminalization, then prove recovery releases the
   same lease without repeating provider cancellation or creating another job.
   Missing lease records and live provider behavior remain separate open cases.
+- **A191:** a SQLite-backed lifecycle test now deletes the RunPod account lease
+  while preserving the active D1 run and job ID. It verifies that status
+  returns `RUNPOD_ACCOUNT_LEASE_MISSING`, makes no provider read or cleanup call,
+  allocates no replacement job, and does not rewrite the run. Manual
+  reconciliation after actual journal loss remains necessary.
 
 ### A4. Retire or isolate the legacy Gateway service without losing its real callers
 
@@ -685,8 +1502,11 @@ acceptance.
   labels its FastAPI app a local compatibility entrypoint. The repository still
   contains the FastAPI/OAuth/SQLAlchemy/PostgreSQL API, worker, Compose and
   systemd deployment templates, plus their historical service tests. Current
-  `gateway-ci.yml` runs only the Sites-owned provider-runtime contract tests and
-  compatibility imports; it does not build or test the Gateway service.
+  `gateway-ci.yml` selects separate Sites-owned provider-runtime, in-process
+  Gateway API, and PostgreSQL contract groups; it does not run all Gateway
+  integration, deployment, local-provider, or packaging modules. At this
+  snapshot 57 of 82 `test_*.py` modules are explicitly selected by that
+  workflow; selection is intentional and should be reviewed by contract.
   `.github/workflows/project-checks-ci.yml` uses only `project_control/`.
   The retired comment-to-Gateway bridge had no active workflow and its disabled
   CLI, FastAPI routes, policy and tests have now been removed. These source
@@ -699,81 +1519,50 @@ acceptance.
   adapter. Historical D1 table names and `GATEWAY_DELEGATION_*` error codes are
   retained for compatibility; they do not imply a runtime dependency on the
   legacy Gateway service.
-- **Progress:** the separate Project Checks workflow remains owned by
-  `project_control/runner.py`; the retired legacy bridge has been deleted from
-  active source while its decision/history note remains in `gateway/COMMENT_BRIDGE.md`.
-  The Python control library, Sites-owned provider runtime, and Project Checks
-  no longer import the bridge package.
-- **Work:** continue inventorying exact service/deployment callers. Remove or
-  archive the legacy API/OAuth/store/queue/deploy stack only after its required
-  contracts and historical evidence are preserved and the now-unused tests
-  and build dependencies are migrated or retired.
-- **Done when:** no current doc suggests deploying Gateway for ChatGPT GPU
-  Control; CI names the behavior it truly checks; each retained module has a
+ each retained module has a
   caller or an explicit archival reason.
 
-### A5. Make provider capability and cost policy queryable from one contract
+### A5. Keep provider metadata, runtime capability and budget separate in one read model — implemented at source
 
-- **Evidence:** provider policy and capability semantics appear in Sites
-  JavaScript, Python control library, Gateway, registry JSON and prose. Modal
-  can be both compute provider and adapter host; these roles differ.
-- **Progress (2026-11-28):** the Sites projection now groups Modal CPU and GPU
-  compute under one D1 reservation ceiling of $30 per UTC month and $1 per run.
-  Migration `0032_modal_compute_budget.sql` carries forward prior CPU, fixed
-  GPU and claimed training reservations, then removes the superseded Modal
-  route-specific ledgers. Owner-selected and MAP training reserve their exact
-  plan ceilings in the same D1 batch as dispatch claim and authorization
-  consumption; a failed claim removes the reservation. Existing lane-specific
-  limits remain additional ceilings. RunPod remains separate at $1 per run
-  with no product monthly cap; Kaggle and Hugging Face remain zero-cost with
-  paid fallback disabled. The total is a conservative Sites reservation sum,
-  not Modal billing usage or a provider-side charge stop. Modal control-function
-  fees, adapter hosting for Kaggle/Hugging Face, external provider costs, and
-  usage outside this Sites D1 are excluded. Unit and migration tests pass
-  locally; live migration, deployment, and provider acceptance are not done.
-  See ADR 0005. Broader provider capability generation, quote freshness and
-  workload compatibility remain open.
-- **Capability inventory (2026-11-28):** Sites workload capability rows now
-  derive common identity, resource, cost, and cleanup fields from the generated
-  workload registry. Only the five existing workload IDs are eligible for
-  route-specific enablement; additional entries remain visible but disabled
-  until explicitly supported. Response order is preserved. This removes a
-  duplicate inventory without treating provider configuration as execution
-  support. The generated provider catalog now owns route/provider IDs, billing
-  class, credit eligibility, adapter hosting and fixed route metadata;
-  capability readiness remains dynamic and does not imply execution support.
-  **Colab artifact boundary (2026-11-29):** download, D1 index persistence,
-  and owner-scoped chunk retrieval now live in
-  `worker/google_colab_artifacts.js`. Raw R2 reads/writes stay in the existing
-  artifact storage owner. One `artifact_transfer_policy.js` value now owns the
-  24 KiB MCP response chunk limit across schemas, validation, and storage, with
-  an architecture guard against reintroducing copies. Run-state and provider
-  recovery remain in the Colab lifecycle owner.
-  **Capability ordering (2026-11-29):** the public capability response order
-  is now owned by `workloads/registry.json` as unique `capability_order`
-  metadata. Sites no longer repeats the five workload IDs in a presentation
-  array; new registry entries are automatically included in their declared
-  order. The generator validates that every entry has a unique non-negative
-  order. The existing response order is preserved.
-- **RunPod admission contract (2026-11-28):** transport verification and
-  workload admission now share one `runpodAdmissionBlocker` decision across
-  capability projection, plan creation, and submission. The dispatcher no
-  longer owns provider admission rules, and the plan boundary blocks before
-  D1/provider access when called directly. This does not change current
-  admission values or enable the provider.
-- **MAP account gate:** ADR 0013 adds a separate L4 Workspace evidence contract
-  to prevent the Sites reservation from being mistaken for the actual Modal
-  account cap. The candidate rejects a MAP monthly configuration above $1 and
-  binds/rechecks the exact account evidence at submit. This evidence remains
-  operator-supplied and does not replace verification of the provider-side
-  usage limit.
-- **Work:** extend the canonical contract only for concrete cross-runtime
-  needs: quote/quota freshness, task compatibility, cancellation and cleanup
-  evidence. Avoid static catalog fields that no consumer enforces. Generate
-  client/server constants where runtime parity is required.
-- **Done when:** adding/removing a provider or workload requires one canonical
-  definition plus its adapter implementation and acceptance evidence; no
-  provider can be advertised just because an adapter host is configured.
+- **Status:** architecture boundary and existing enforcement audited at A145;
+  runtime code was already in place before this documentation batch.
+
+- **Evidence:** `workloads/provider-catalog.json` is the authority for the
+  Sites product's stable provider/route metadata and generates
+  `worker/provider_catalog.js`. `scripts/generate_workload_registry.mjs`
+  validates provider references, billing classifications, and workload-to-route
+  consistency. Mutable budget policies and reservations are owned by Sites D1
+  and projected by `worker/provider_budget_policy.js`; current configuration,
+  admission and provider readiness are combined by
+  `worker/provider_capabilities.js`. These values have different lifetimes and
+  cannot be collapsed into a static catalog. The Python
+  `src/gpu_control/capabilities.py` models time-bounded hardware, pricing and
+  quota evidence for the Python control library; it is not the Sites execution
+  capability contract. Modal's compute provider, per-route execution support,
+  and adapter-host role are also distinct facts. ADR 0004 is superseded by
+  ADR 0005 for Modal reservation authority.
+- **Decision:** expose one agent-facing capability read model assembled from
+  these separate authoritative inputs. Keep stable provider/route identity and
+  billing classification in the generated catalog; keep mutable budgets in
+  their owning D1 policy and reservation ledgers; keep readiness derived from
+  current configuration, admission and provider evidence. Never infer an
+  executable route from a configured adapter host, and never treat a Sites
+  reservation as a provider billing cap. Preserve Python's evidence model as a
+  separate contract unless a real cross-runtime consumer demonstrates shared
+  semantics.
+- **Work:** audited the generated provider catalog, D1 budget projection,
+  capability read model and existing contract tests. No duplicate test or
+  runtime refactor was needed for these boundaries. Keep the Python evidence
+  model separate; revisit only when a real cross-runtime consumer requires
+  shared semantics.
+- **Completion evidence:** the generator validates provider IDs, route
+  references, billing classifications and workload-to-route consistency;
+  `provider_budget_policy.test.js` checks D1 budget authority, scope and
+  fail-closed behavior; `capabilities_and_public_status.integration.test.js`
+  checks the composed route projection, admission blocker, adapter-configured
+  but disabled Modal GPU, and unconfigured free route. The complete Sites
+  suite passes 269/269, its Worker graph is acyclic across 92 modules, and the
+  generated registry is current (`npm test` in `sites/gpu-control-sites`).
 
 ### A6. Integrate the hosted Colab API MCP behind Sites
 
@@ -865,20 +1654,10 @@ acceptance.
   wrong-audience, expired, revoked, replayed-refresh, and insufficient-scope
   requests fail at the HTTP boundary; and existing ChatGPT auth/schema remains
   compatible. No provider execution is enabled by OAuth itself.
-- **Progress (2026-11-28):** added a Worker HTTP integration test for protected
-  resource and authorization-server discovery, DCR, consent-page creation,
-  and rejection of a bearer header at the token endpoint. OAuth module tests
-  cover the full local PKCE/owner-binding/token lifecycle. A current-schema
-  HTTP integration case now mints real OAuth access tokens for two independent
-  clients through the linked GitHub-owner flow, calls the same MCP Worker as
-  the ChatGPT identity, and verifies identical tools and owner-filtered run
-  history. Revoking one client grant leaves the other usable. This is local
-  end-to-end protocol evidence, not a deployed external-client handshake. The
-  independent client connection and release check remain gates.
 
 ## P2 — reduce module entropy without moving complexity to callers
 
-### A7. Decompose the Sites Worker by domain and narrow tool dispatch
+### A7. Decompose the Sites Worker by domain and narrow tool dispatch — implemented at candidate `1e58f48`
 
 - **Evidence:** `worker/index.js` is the HTTP/MCP composition root and
   `worker/mcp_tool_dispatch.js` routes normalized calls to domain operations.
@@ -886,293 +1665,63 @@ acceptance.
   artifact access, and capability projection have dedicated owners. Current
   module-size measurements are dated in the progress log; CI checks the Worker
   import graph for cycles.
-- **Work:** inspect the remaining dispatcher branches for policy decisions
-  that belong inside provider/domain interfaces. Keep HTTP, MCP transport,
-  OAuth, and domain operations separate. Extract a branch only when the new
-  interface owns meaningful behavior and reduces change coupling; do not split
-  files to meet a line-count target. Inject D1, fetch, clock, and provider ports
-  where this enables deterministic isolation without spreading infrastructure
-  through callers.
+- **Work completed:** A87 moved prepare-specific provider and source resolution
+  behind `experiment_prepare_dispatch.js`. The remaining 91-line dispatcher
+  validates the authenticated owner and routes normalized, exact-plan calls to
+  existing domain lifecycle interfaces. Its provider branches select from the
+  persisted approved plan; they do not construct resource policy, budgets,
+  transitions, or provider requests. Extracting those branches again would
+  relocate routing without creating a deeper owner. The HTTP/MCP entrypoint,
+  OAuth and domain operations remain separate.
 - **Done when:** each domain owns its validation and transitions; routes call a
   small public interface; no circular imports; tools and response contracts stay
   backward compatible; cross-domain regression suite remains green.
-
-**Progress:** owner-selected source inspection/error projection now lives in
-`worker/training_inspection.js`; registration, plan, submit, status/cancel and
-bounded result routing live in `worker/training_tools.js`. The MAP repository
-slug is centralized in `training_source.js`. Historical checkpoints measured
-2,333 and 2,175 lines before later lifecycle and transport extractions; the
-entrypoint was subsequently reduced to 397 lines and is 147 lines at source
-checkpoint `eaf3b678`. Provider-specific Colab OAuth,
-external-MCP OAuth, and the shared GitHub owner-proof callbacks now have
-dedicated route modules. Stable MCP tool error projection now has its own
-contract module. The 2026-11-28 RunPod policy review moved admission decisions
-from the MCP dispatcher to a shared provider policy consumed by capability,
-plan, and submit domains. Remaining A7 work is to review dispatcher/domain
-coupling and retain the current boundary unless a concrete contract can absorb
-complexity without duplicating transport behavior.
-`experiment_capabilities.owner_selected_training` now advertises the custom
-GitHub journey, current connection/adapter/admission gates, no paid fallback,
-and the fact that registration IDs are agent-carried internals. Prepare and
-status only advertise submit when both admission and the provider adapter are
-configured. Training inspection and preview share one owner-runtime config
-projection so an admitted profile is not mislabeled as disconnected. Sites and
-Modal adapter readiness use the same versioned JSON conformance cases and canonical
-profile fingerprint to catch drift in independently validated runtime/quote
-bounds before owner-selected runs consume authorization or monthly budget. See
-[ADR 0003](decisions/0003-owner-training-profile-readiness.md). The rest of the
-  worker/router decomposition remains open. In the latest batch, exact
-  environment-bound experiment validators and registered-input normalization
-  moved to `worker/experiment_input_contract.js`, reducing the entrypoint by
-  211 lines while keeping the existing MCP schemas and runtime behavior.
-  Owner-scoped repository token issuance also moved behind the GitHub
-  connection module. Runtime cryptographic random generation is now owned by
-  `worker/secure_random.js`; OAuth states, authorization challenges, provider
-  nonces, idempotency keys, and AES-GCM IVs use that shared bounded contract.
-  The Worker architecture check rejects direct `crypto.getRandomValues`
-  calls outside that owner module. Canonical byte-to-hex encoding is owned by
-  `worker/hex.js` and used for digests, HMACs, artifact IDs and random tokens;
-  the same architecture check rejects local byte-to-hex loops.
-
-**Progress (2026-11-28):** immutable training lane limits and MAP defaults now
-have one authority in `worker/training_policy.js`; owner-selected Modal runtime
-configuration is normalized by `worker/training_runtime_profile.js`. The MCP
-and input-contract modules no longer import the training plan orchestrator to
-read policy constants. The Worker architecture check now rejects direct
-contract-to-plan dependencies. This improves the provider boundary. Owner-
-selected Modal and Colab source lanes were merged via PR #70; current
-deployment and admission remain release-state questions in
-[Project status](../STATUS.md).
-
-**Progress (2026-11-28):** the ordinary custom-repository route is now
-The default source-run path is now `experiment_capabilities` →
-`training_register` → `training_prepare` → `training_submit`. A user-named,
-connected repository goes directly to registration; repository listing is
-reserved for ambiguous requests or an unselected repository. Prepare validates
-the same immutable manifest and dependency lock as inspection/preview while
-also checking the current provider, GPU, runtime, quote and budget. Inspection
-and preview remain optional for diagnostics or plan-only requests. This avoids
-duplicate source and provider reads in the ordinary run path.
-
-**Progress (2026-11-28):** authenticated MCP tool-to-domain/provider routing
-now lives in `worker/mcp_tool_dispatch.js`. `index.js` retains request parsing,
-MCP metadata/scope checks, HTTP routing and response envelopes, then passes the
-normalized call and bounded submission callbacks to the dispatch interface.
-Unused provider/workload imports and constants were removed from the entrypoint.
-The Worker graph remains acyclic and all 178 Sites contract tests pass;
-`index.js` is now 397 lines. Colab's provider-specific OAuth setup/callback
-handlers live in `worker/google_colab_oauth_routes.js`; external MCP discovery,
-registration, consent, token and revocation routes live in
-`worker/mcp_oauth_routes.js`; GitHub App and MCP client owner proof flows live
-in `worker/github_oauth_routes.js`. Stable errors exposed to MCP callers are
-mapped in `worker/mcp_tool_errors.js`, keeping provider-internal messages out
-of public results. `worker/mcp_protocol.js` owns protocol negotiation, request
-metadata/name validation and per-tool OAuth scope selection. These modules
-preserve shared HTTP composition contracts. `worker/mcp_tool_result.js` owns
-the schema-v2 tool envelope and protocol-version-specific result projection.
-
-**Progress (2026-11-28):** Colab OAuth setup and callback handlers now live in
-`worker/google_colab_oauth_routes.js`; `index.js` supplies the shared HTML
-renderer and `escapeHtml` helper. The PKCE cookie, callback origin/path check,
-state/code validation, response headers, and public messages are preserved.
-All 166 Sites tests pass and the runtime graph is acyclic across 59 modules.
-Independent security review found no actionable issues. No Google account,
-provider, run, credential, deployment, or admission state was touched.
-
-**Progress (2026-11-28):** external MCP OAuth discovery and HTTP flows now live
-in `worker/mcp_oauth_routes.js`; `index.js` retains only GitHub OAuth callback
-identity proof needed to bind both the GitHub App and MCP-client flows. OAuth
-business rules remain in `mcp_oauth.js`; request parsing is reused from the
-Worker. Invalid consent submissions now reliably clear their one-time CSRF
-cookie (the old four-argument `htmlPage` call silently ignored its cookie
-argument). The full 167-test suite passes and the 60-module graph is acyclic.
-Independent security review found no actionable issues. No live OAuth,
-provider, deployment, or admission action occurred.
-
-**Progress (2026-11-28):** GitHub App setup and the callback shared with
-external MCP owner proof now live in `worker/github_oauth_routes.js`. The route
-chooses the existing owner-proof flow from its persisted state, while GitHub
-installation verification, OAuth exchange, and MCP authorization state remain
-in their respective domain modules. The original PKCE cookie separation and
-callback/error behavior are preserved. All 169 Sites tests pass; the 61-module
-graph is acyclic. Independent security review found no actionable issues. No
-GitHub identity, credential, provider, run, deployment, or admission state was
-changed.
-
-**Progress (2026-11-28):** MCP version negotiation, header/metadata matching,
-resource-name matching and read-versus-execute scope selection now live in
-`worker/mcp_protocol.js`. `index.js` receives either a validated protocol
-request or a protocol response before tool routing. The existing supported
-versions and scope behavior remain unchanged. All 175 Sites tests pass; the
-Worker graph is acyclic across 63 modules. Independent security review found
-no actionable issues and confirmed validation runs before dispatch.
-
-**Progress (2026-11-28):** schema-v2 tool result normalization and the
-protocol-specific MCP success/error result projections now live in
-`worker/mcp_tool_result.js`. Domain tools return their values; the result
-module applies the canonical envelope, preserves the 2025-03-26 text-only
-compatibility behavior, adds structured content for later versions and the
-current protocol's completion metadata, and formats only sanitized error
-codes. All 178 Sites tests pass; the Worker graph is acyclic across 64 modules.
-Independent security review found no actionable issues. No external service,
-provider, or deployment was contacted.
-
-**Progress (2026-11-28):** stable MCP tool error projection now lives in
-`worker/mcp_tool_errors.js`. The dispatcher error envelope remains in the MCP
-transport, while the error-code authority has a single module-level allowlist
-for known domain errors, typed bounded RunPod failures, and the legacy adapter
-collapse. Unknown exceptions return only `INTERNAL_ERROR`. All 172 Sites tests
-pass; the Worker graph is acyclic across 62 modules. Independent security
-review found no actionable issues. Public error strings remain compatible.
-
-**Progress (2026-11-28):** bounded byte collection for external HTTP response
-bodies now has one implementation in `worker/http_response_body.js`. GitHub,
-Google OAuth/Colab MCP, the source-contract reader, Modal and RunPod clients
-retain their own status handling, parsing and public error codes. The shared
-reader owns declared/streamed size enforcement, body cancellation and optional
-abort handling. The Worker architecture check rejects raw response-stream
-readers outside this module. Sites passes 186 tests across 67 acyclic runtime
-modules; the exact pushed head and CI are recorded in the progress log.
+- **Evidence:** the current Worker graph is acyclic and fully reachable across
+  92 modules; all 267 Sites tests and exact-head CI checks passed at A89. The
+  A90 branch audit and current graph measurements are recorded in
+  [`refactoring-progress.md`](refactoring-progress.md). Further domain changes
+  return to remaining A8/A9 and P1/P3 tasks rather than adding a routing facade.
 
 ### A8. Split test fixtures by contract and reuse domain builders
 
-- **Evidence:** Sites `index.test.js` measured 3,444 lines at source candidate
-  `615e039`; at head `ae2f1fc` it is 2,435 lines after contract, source,
-  authentication, and read-model route tests were extracted. It still combines
-  route, capability, provider,
-  cancellation, artifact and run-list integration concerns. Gateway
-  store/worker tests are also large. The suite has valuable runtime contracts.
+- **Evidence:** the former monolithic Sites `index.test.js` has been retired;
+  A88 separated owner-selected source selection and training authorization,
+  A91 split registered-plan preparation from submit/authorization coverage,
+  and A92 split owner connections from read-only capability/status tests. The
+  Sites integration cases now have domain-oriented files and a shared fixture
+  owner. A93 removed a concrete test-shadowing defect in the Gateway database
+  suite and added a CI guard against recurrence. A94 separated Gateway
+  experiment capability, admission, lifecycle and provider-cleanup contracts;
+  A95 separated PostgreSQL lifecycle contracts and added a dedicated DB job.
+  A146 split RunPod candidate lease/authorization checks from the provider
+  cleanup integration module and kept the new module in Gateway CI. Other
+  Gateway store/worker test decomposition remains open; preserve runtime
+  contracts and split only along a useful test owner.
+- **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
+  `test_extensions.py` to the in-process Gateway contract invocation. Their
+  heartbeat freshness, proxy trust, provider admission, and provider-agnostic
+  lifecycle-extension assertions now run on every matching Gateway CI change.
+- **A194:** added `test_candidate_receipts.py`,
+  `test_candidate_result_read.py`, `test_provider_evidence.py`, and
+  `test_free_provider_inventory.py` to the same job. Signature verification,
+  tamper detection, evidence freshness, and fail-closed free-quota inventory
+  selection are now explicit CI contracts.
+- **A195:** `gpu_gateway.signed_authorization` now owns the identical
+  flat-envelope canonicalization, PEM loading, signature decoding, and
+  Ed25519 verification previously implemented in both authorization bridges.
+  Domain authorization policies and error classes remain distinct. ADR 0082
+  records the boundary.
+- **A192:** moved liveness/readiness, local CPU admission, and artifact-storage
+  readiness checks from `test_http_auth.py` into `test_readiness.py`. Both
+  focused modules are now explicit inputs to provider/Gateway CI.
+- **A190:** split `test_capacity_monitor.py` from `test_deploy_units.py` so
+  probe filesystem behavior, machine-readable CLI events, and the event schema
+  have an independently runnable test owner. The systemd timer remains in the
+  deployment module because it verifies installation and service wiring.
 - **Work:** partition tests by domain and lifecycle; extract only stable test
   builders. Preserve explicit failure cases and avoid generic fixture engines.
 - **Done when:** a contributor can run one domain's tests and understand its
   setup; full CI still covers public schemas, migrations, replay and cleanup.
-- **Progress (2026-11-28):** moved the 631-line owner-selected training
-  registration integration test out of `index.test.js` into
-  `training_registration.integration.test.js`. The test keeps the SQLite/D1
-  behavior and assertions; it now owns only the minimal worker environment it
-  needs. It is 680 lines at current head. The full suite has grown to 163 tests
-  and the Worker graph to 52 modules. Further lifecycle groups and repeated
-  fixture shapes still need inventory before introducing shared builders.
-- **Progress (2026-11-28):** moved the public anonymous-request challenge and
-  OAuth bearer audience/scope HTTP route tests into
-  `worker/mcp_request_auth.integration.test.js`. Its local D1 fixture is
-  purpose-built for token lookup and empty run listing, so it no longer depends
-  on the broad `index.test.js` environment builder. Focused tests pass (2/2),
-  the full suite remains 163/163, and `index.test.js` shrank by 48 lines.
-- **Progress (2026-11-28):** moved seven owner-scoped run-list and status/result
-  HTTP integration cases to `worker/experiment_read_models.integration.test.js`.
-  The new file uses a minimal per-case D1 fixture rather than the provider-heavy
-  general environment. All seven focused cases and the complete 163-test Sites
-  suite pass. `index.test.js` shrank by 201 lines to 2,435 lines; the extracted
-  file is 222 lines. Filtering, pagination, provider provenance, terminal
-  cleanup state, and cross-owner privacy assertions remain intact.
-- **Progress (2026-11-29):** the ChatGPT identity-allowlist denial test now
-  lives in `worker/mcp_request_auth.integration.test.js`, beside anonymous,
-  OAuth scope/audience, and shared-owner transport cases. It proves rejection
-  happens before D1 access. Assertions and request contract are unchanged; the
-  general `index.test.js` no longer owns this authentication concern.
-- **Progress (2026-11-29):** five Worker integration suites now use the shared
-  `test-support/mcp_tools_call.js` helper for the same authenticated JSON-RPC
-  `tools/call` envelope. The helper centralizes only request construction;
-  each suite retains its own owner identity, tool arguments and assertions.
-  It is outside the Worker runtime inventory and does not affect packaging.
-- **Progress (2026-11-29):** extracted the embedded SQLite/D1 and authenticated
-  MCP setup from the 707-line training registration integration test into
-  `test-support/training_registration_fixture.js`. Split the scenario into
-  three tests for basic owner-scoped registration, owner-selected GitHub
-  source inspection, and MAP plan authorization/budget/cleanup. Every test
-  receives a fresh database. The focused file passes 3/3, all 249 Sites tests
-  pass, the 86-module Worker graph is acyclic, D1 migration replay/build/artifact
-  validation pass, and the fixture stays outside Worker packaging.
-- **Progress (2026-11-29):** refreshed `repository-map.md` after A47 so its
-  source reference and measured test file sizes match the measured source
-  snapshot. The map continues to distinguish source structure from release
-  and hosted behavior.
-- **Progress (2026-11-29):** the helper now also owns the exact Site-owner
-  `tools/call` construction for capabilities, malformed-input and artifact
-  integration cases. Six Worker test files share the contract. OAuth bearer
-  and protocol-negotiation requests remain locally explicit because their
-  transport/authentication contracts differ.
-- **Progress (2026-11-29):** `google_colab_operation_store.test.js` no longer
-  recreates abbreviated `gateway_delegated_plans` and Colab journal schemas.
-  It applies the repository's ordered D1 migrations before inserting its plan,
-  so schema constraints and forward changes are part of the test contract. The
-  focused tests pass 2/2 and the complete Sites suite passes 253/253; no generic
-  SQLite adapter was introduced because adjacent fixtures have different D1
-  operations and transaction needs.
-- **Progress (2026-11-29):** Colab recovery/cleanup integration cases now also
-  use the migrated D1 schema instead of hand-written plan/account tables. The
-  lifecycle suite uses `test-support/migrated_sites_database.js`; the focused
-  operation-store suite keeps `apply_sites_migrations.js` because its own
-  fixture exposes a narrower D1 surface. Focused tests pass 3/3 and the
-  complete Sites suite passes 253/253.
-- **Progress (2026-11-29):** delegated run-state projection and provider
-  adapter store tests also use the same migration-backed SQLite setup. Their
-  shortened `gateway_delegated_plans` schemas were removed. Focused read-model
-  and adapter-store tests pass 11/11; the full Sites suite remains 253/253.
-- **Progress (2026-11-29):** terminal training-state and training-tool tests
-  now share `test-support/training_plan_fixture.js` for a migrated
-  `training_registrations`/`training_plans` schema, seeded owner plan, and D1
-  binding. The two test modules no longer duplicate the terminal-result schema
-  or binding adapter. Focused training-state tests pass 7/7; full Sites suite
-  passes 253/253.
-- **Progress (2026-11-29):** prepared-plan cancellation integration cases now
-  use the ordered migration fixture instead of partial handwritten `plans` and
-  `runs` tables. Owner cancellation/idempotence and cross-owner denial remain
-  covered. Focused cancellation tests pass 7/7 and the full Sites suite passes
-  253/253.
-- **Progress (2026-11-29):** `test-support/migrated_sites_database.js` now
-  owns ordered migration loading and the transactional SQLite D1 test adapter.
-  Training-plan and cancellation fixtures share it. Provider-budget reservation
-  cases were moved from partial handwritten tables to current migrations,
-  exercising production foreign keys and monthly/per-run policy constraints.
-  Full Sites tests pass 253/253, migration replay, Worker build, and artifact
-  validation pass; the helper remains outside Worker packaging.
-- **Progress (2026-11-29):** the training-registration integration fixture now
-  uses the complete ordered migration set and shared D1 adapter, removing its
-  copied migration list, hand-built provider-budget tables, and duplicate
-  adapter. The three registration/source/plan cases pass against current schema
-  constraints; the complete Sites suite remains 253/253.
-- **Progress (2026-11-29):** Colab operation-store and provider-adapter store
-  tests now share the migrated Sites D1 adapter, keeping only their domain
-  seeding and assertions local. Five focused tests and the full 253-test Sites
-  suite pass; migration replay, build, and artifact validation pass.
-- **Progress (2026-11-29):** RunPod lifecycle integration tests now use the
-  shared migration-backed D1 adapter. Only their lease-transition fault
-  injection remains local. All 13 lifecycle cases and the complete 253-test
-  Sites suite pass; migration replay, build, and artifact validation pass.
-- **Progress (2026-11-29):** RunPod account-lease tests now use the same
-  migrated D1 adapter rather than a duplicated migration loader and binding.
-  The three lease tests and all Sites tests pass.
-- **Progress (2026-11-29):** Colab lifecycle recovery tests now use the shared
-  migration-backed D1 adapter as well. The focused lifecycle case passes; all
-  253 Sites tests, D1 forward migration replay, Worker build, artifact
-  validation and the 88-module acyclic/reachable architecture check pass.
-  Exact-head CI and Project bridge both pass for the source commit. The test
-  helper remains outside Worker packaging.
-- **Progress (2026-11-29):** GitHub App connection and external MCP OAuth tests
-  no longer keep their own selected migration lists or transactional D1
-  adapters. The 23 focused OAuth tests and full 253-test Sites suite pass;
-  exact-head CI 1174/Project bridge 970 and CI 1175/Project bridge 971 pass.
-- **Progress (2026-11-29):** Colab account connection and training submit
-  authorization tests now use the same complete migrated DB adapter. Their six
-  focused tests and the full Sites suite pass; exact-head CI 1176 and Project
-  bridge 972 pass.
-- **Progress (2026-11-29):** the Colab hosted-MCP client tests now share that
-  D1 fixture, removing the final duplicate one-migration adapter in this
-  group. Focused tests pass 5/5; the full Sites suite passes 253/253, migration
-  replay, Worker build and artifact validation pass. Exact-head CI 1176 and
-  Project bridge 972 pass.
-- **Progress (2026-11-29):** migrated the remaining SQLite-backed read-model
-  and Worker route tests onto the shared current-schema adapter. All 253 Sites
-  tests, migration replay, Worker build, artifact validation, and the 88-module
-  reachability/cycle check pass. Source head `c4d534a` passes exact-head CI
-  1178 and Project bridge 974.
-- **Progress (2026-11-29):** the Worker architecture check now enforces one
-  owner for SQLite-backed Sites test databases. No Worker test or other
-  test-support module may import `node:sqlite` directly; the current fixture
-  remains outside the runtime package. Architecture script tests pass 3/3;
-  exact-head CI 1179 and Project bridge 975 pass.
 
 ### A9. Consolidate Python/Gateway provider runtime duplication by consumer
 
@@ -1180,9 +1729,11 @@ modules; the exact pushed head and CI are recorded in the progress log.
   canonical owner under `sites/gpu-control-sites/modal/provider_runtime/`.
   Five Gateway import paths (`kaggle_backend`, `huggingface_space_backend`,
   `huggingface_artifacts`, `kaggle_bridge`, and `orbitune_workload`) alias those
-  exact module objects through `_sites_provider_runtime.py`. Gateway registry,
-  worker, inventory code and existing tests still call those import paths;
-  Docker images package the shared runtime. Root `src/gpu_control` remains a
+  exact module objects through `_sites_provider_runtime.py`. The Gateway
+  registry, worker, and free-provider inventory now import the canonical
+  namespace; repository tests still exercise the compatibility paths, which
+  remain for external callers not observable from this checkout. Docker images
+  package the shared runtime. Root `src/gpu_control` remains a
   separate reusable control library rather than a second implementation of
   these provider adapters. It has no reverse imports from Gateway or the Sites
   provider runtime; Gateway consumes its capability, selection, pricing, and
@@ -1194,17 +1745,7 @@ modules; the exact pushed head and CI are recorded in the progress log.
   services.
 - **Done when:** one implementation owns each provider protocol, with
   intentional compatibility facades only where a real external caller needs
-  them.
-- **Progress (2026-11-28):** the loader resolves either the repository
-  checkout's Sites-owned runtime or the copy packaged in the Gateway image;
-  both Gateway Dockerfiles copy that canonical directory. The five Gateway
-  facades replace their `sys.modules` entry with the canonical implementation.
-  Added an identity contract test for all five paths to the provider-runtime
-  CI workflow, and the full workflow test selection passes locally. This
-  confirms no second implementation is being maintained; Gateway callers still
-  justify the import facades, so removing them now would spread migration work
-  or break callers. The service-level Gateway retirement decision remains
-  open under A4.
+  them. The service-level Gateway retirement decision remains open under A4.
 
 ## P3 — standards that prevent regression
 
@@ -1216,32 +1757,34 @@ modules; the exact pushed head and CI are recorded in the progress log.
   rules.
 - **Done when:** Worker, adapter and any retained Gateway pass identical
   contract fixtures and fail closed on unknown versions/fields.
-- **Progress (2026-11-28):** Python core plan, workload, capability,
-  lifecycle, and result fingerprints now delegate canonical JSON bytes and
-  SHA-256 formatting to `src/gpu_control/canonical_json.py`. A focused
-  architecture test prevents those model modules from reintroducing direct
-  `json.dumps`/`hashlib.sha256` implementations. The Worker keeps its own
-  runtime-local serializer; matching persisted contracts still need
-  cross-runtime fixtures before claiming end-to-end normalization.
-  Worker signing/fingerprint test fixtures now import the runtime-owned
-  `worker/canonical_json.js`; four local serializer copies were removed. The
-  Worker architecture check prevents those fixture-local copies from
-  returning. A shared byte-vector corpus now exercises the actual Worker and
-  Modal adapter encoders for their signed HTTP request contract; the Modal
-  runtime's duplicate canonical encoders were consolidated behind
-  `modal/canonical_json.py`. Other persisted cross-runtime contracts still
-  require their own conformance fixtures. Completion v2/v3 HMAC payloads now
-  use the Python core canonical JSON authority; fixed MAC vectors preserve both
-  existing wire contracts, and the source guard covers the signing functions.
-  RunPod pricing, occupancy, and reconciliation timestamps now share
-  `providers/runpod_time.py`; a package-boundary AST test keeps direct parsing
-  and duplicate UTC `Z` formatting in that owner. Provider-specific input
-  messages remain at their existing call boundaries. Other provider families
-  and cross-runtime lifecycle schemas remain open. Persisted execution,
-  lifecycle, result, and provider-capture objects now share `json_object.py`
-  for duplicate-key rejection and JSON object decoding; their distinct size
-  limits and error classes remain owned by each domain module, with a guard
-  against reintroducing direct decoders.
+- **Current partial:** the Sites authenticated adapter boundary validates the
+  delegated experiment versioned outer success envelope and preserves
+  provider-specific state. RunPod relay and training routes retain distinct
+  result contracts. Public run and cleanup state vocabularies are generated
+  across Worker and Modal; provider observation states, cleanup claims, and
+  nested result run IDs fail closed at their adapter boundaries. D1's stored
+  cleanup values remain separately owned by SQL constraints. Cross-runtime
+    stable provider-adapter HTTP error code/status pairs are now also generated
+    across Worker and Modal; unknown remote codes and disallowed status pairs
+    fail closed. The provider/workload catalog now generates bindings for both
+    Worker and Modal, and Modal capabilities derive provider/workload entries
+    from that authority. A161-A162 generate and conformance-test the private
+    ZeroGPU artifact reference across Sites, Modal, Gateway config and the
+  pinned Space boundary. A164 now owns the version-2 provider-adapter plan's
+  top-level field set in one generated Worker/Modal contract and rejects
+  unknown or missing fields on both sides. A165 runs shared exact-shape,
+  missing-field, unknown-field and version conformance cases through both
+  adapters. A166 extends the same cases to registered provider/workload,
+  source, manifest, image, owner-digest shape, budget classification, fallback,
+  runtime and parameter invariants; Worker reuses its prepare validator for
+  fixed provider parameters. A167 adds shared provider observation acceptance
+  cases across Modal translation and Worker persistence boundaries while
+  preserving each layer's validation responsibility. A170 centralizes RunPod
+  receipt variants without merging provider-specific cleanup evidence; live
+  Modal account evidence remains adapter-owned. A174 binds provider-runtime
+  observation validation to the generated state authority. Full observation schemas,
+  cross-provider cleanup-receipt, and richer capability conformance remain
+  open.
 
 ### A11. Inventory and normalize configuration
 
@@ -1249,105 +1792,22 @@ modules; the exact pushed head and CI are recorded in the progress log.
   default, validation, and current consumers. Centralize parse/validation by
   domain; reject contradictory or orphaned settings. Never print secret values.
 - **Done when:** every runtime setting has one owner and test; no undocumented
-  magic fallback or stale configuration can advertise an unavailable route.
-- **Progress (2026-11-28):** owner-selected runtime image, hourly/staging
-  rates, quote expiry, runtime, and cost/monthly ceilings are parsed only by
-  `worker/training_runtime_profile.js`. The training plan consumes that
-  normalized object, and the architecture check forbids raw reads elsewhere.
-  Focused validation covers configured and missing values. MAP-specific
-  source, image, quote, runtime, and monthly settings now have the same
-  normalization boundary and guard. The MAP admission flag is parsed at that
-  boundary but remains a separate live gate from profile validity. RunPod
-  relay readiness now delegates to the provider adapter's full URL, HMAC-key,
-  and proxy-token validator, so configuration reporting cannot accept relay
-  strings that dispatch will reject. Modal provider-health cooldown policy is
-  now owned by `provider_health_policy.js`, and its lifecycle test derives the
-  elapsed time from that owner. In the Modal adapter, owner-selected
-  admission is also parsed through one literal-true configuration function
-  shared by capability status and dispatch. MAP's Modal function entrypoint
-  and submit backend now share one parser for the pinned source, image, runtime,
-  price, and quote-expiry profile. Other provider configuration still needs
-  the wider inventory. Modal packaging tests now enforce those two established
-  configuration ownership boundaries with an AST check over runtime modules.
-  The Worker Modal CPU Admission flag is also interpreted once by
-  `modal_cpu_policy.js`; capability, health, and submit paths consume the same
-  fail-closed predicate, and the Worker architecture check rejects direct
-  reads elsewhere. Google Colab OAuth callback validation and request matching
-  now share `google_colab_connection.js`; the architecture check rejects raw
-  callback-setting reads in route modules.
+  magic fallback or stale configuration can advertise an unavailable route;
+  architecture checks reject raw callback-setting reads in route modules.
 
 ### A12. Add architecture checks only after rules have an owner
 
 - **Work:** enforce generated registry freshness, forbidden dependency
   directions, no control imports from workload payloads, migration append-only
-  policy, schema parity, and source/deployment status labels in CI.
+  policy, schema parity, source/deployment status labels, and unique
+  top-level Gateway test names in CI where each rule has a concrete regression.
 - **Done when:** checks reject an actual known regression and give a local,
   actionable message; avoid broad lint rules with no established invariant.
-
-**Progress:** `npm test` runs `scripts/check-worker-architecture.mjs`, which
-uses the same static Worker import graph as packaging. It checks static in-tree
-imports and static re-exports, rejects dynamic imports and entrypoint backedges,
-and fails on cycles. Script-level fixtures now guard named/wildcard re-export
-edges and reject semicolonless re-export syntax.
-The check also enforces that only `runpod_admission.js` reads RunPod's live
-completion-transport and admission bindings; a direct read in another Worker
-module fails with a local actionable error.
-The build copies the modules reachable from `index.js` and fails if a runtime
-module is orphaned. This establishes Worker dependency and packaging rules.
-Modal runtime packaging tests also build a static import graph across adapter
-modules and its packaged provider runtime, reject cycles with a path, and
-exercise the cycle failure using a synthetic two-module fixture. Literal
-`importlib.import_module` references to in-tree modules are included;
-non-literal dynamic imports and the broader legacy Gateway Python service
-graph remain outside this check. Cross-runtime schema parity remains open. A D1 migration guard now
-compares the branch against its event base and rejects edits, removals, renames,
-or insertion before committed history; local regression fixtures cover these
-cases and appended migrations. Hosted verification is pending for this change.
-
-**Progress (2026-11-28):** `tests/test_package_boundaries.py` parses the reusable
-`src/gpu_control` package and rejects imports from Gateway or the Sites-owned
-provider runtime. The root Python suite passes 616 tests and five subtests (one
-skipped). The D1 replay test now treats the migration directory as its
-authoritative filename inventory and checks only that version prefixes remain
-ordered, unique, and gap-free.
-
-**Progress (2026-11-29):** the Python package-boundary suite now asserts that
-RunPod evidence timestamp parsing and UTC `Z` formatting have one implementation
-in `providers/runpod_time.py`. A regression fails with the offending source
-path if a RunPod module reintroduces direct `datetime.fromisoformat` parsing or
-UTC formatting.
-
-**Progress (2026-11-29):** execution, lifecycle, result-manifest, and provider
-capture decoders now share `gpu_control.json_object`; the AST guard rejects
-direct `json.loads` in those four domain modules. Their size limits remain
-different because the persisted contracts have different bounded payloads.
-
-**Progress (2026-11-28):** Gateway's legacy Kaggle/Hugging Face deployment
-fixture and the Sites registry repeat provider identity, immutable source,
-image, resource, and GPU pins. A focused Gateway contract test now checks those
-shared facts against the Sites registry. Gateway-specific resource limits,
-transport, cleanup, and cost policy remain independently owned because their
-meanings and lifecycle differ; the two JSON files are not interchangeable
-runtime registries. Retiring or generating the legacy deployment contract is
-still gated by A4 and the external-operator decision.
-
-**Progress (2026-11-28):** the legacy Gateway worker image no longer copies a
-second Kaggle/ZeroGPU payload tree. The adapter's `provider_runtime` directory
-is the actual source consumed by its staging code; Gateway's duplicate payloads
-were only read by a stale source test. Tests now inspect the canonical payload,
-and Gateway CI runs those payload contracts plus its previously uninvoked
-systemd-template tests and syntax verifier. CPU smoke and tiny-LM assets remain
-separate because they have independent consumers.
-
-**Progress (2026-11-28):** `validate-artifact.mjs` no longer maintains a
-hand-written list of historical migration filenames and SQL fragments. It
-verifies that every source migration is copied byte-for-byte into the built
-artifact. Schema behavior belongs to the SQLite migration replay tests, which
-exercise persisted rows, constraints, provider budget transitions, and
-forward compatibility. The complete source history remains protected by the
-append-only CI guard above.
-The validator also compares the packaged hosting manifest byte-for-byte with
-`.openai/hosting.json`, leaving project ID and binding names with one owner.
+- **Current coverage:** append-only migration history, generated contract and
+  registry freshness, Worker dependency/configuration ownership, Python core and
+  Gateway package boundaries, duplicate Gateway test names, and the workload
+  import boundary have focused checks in CI. This list records only source-level
+  invariants; it does not establish release or deployment readiness.
 
 ## Decision queue
 
@@ -1377,137 +1837,5 @@ public contracts touched; old callers migrated; deleted/retained compatibility
 and why; local validation and exact-head CI; review result; source SHA; merge,
 deployment and live acceptance as separate fields; remaining backlog IDs.
 
-
-**Progress (2026-11-28):** read-only provider/workload capability projection
-now lives in `worker/provider_capabilities.js`; fixed Modal CPU resource and
-cost policy lives in `worker/modal_cpu_policy.js`. The Worker entrypoint now
-composes the capability query instead of owning its provider matrix and
-owner-training readiness logic. This preserves the current behavior and does
-not enable GPU admission or add a provider. The composition root remains large;
-next A7 work should extract coherent domain operations with explicit ports,
-while the end-to-end external-GPU acceptance and provider security gates stay
-separate completion requirements.
-
-
-**Progress (2026-11-28):** D1/R2 result artifact persistence, cancellation-race cleanup, owner-bound lookup, metadata/checksum verification, and bounded base64 chunk reads now live in `worker/run_artifacts.js`. The entrypoint delegates both Modal result finalization and `experiment_artifact`; a static architecture check keeps direct R2 get/put/delete calls inside this module. Existing artifact identifiers remain readable for stored runs. Focused module tests cover writes, cancellation cleanup, integrity, chunking, and size bounds. `index.js` is now 2,119 lines; the import graph is acyclic across 35 Worker runtime modules.
-
-**Progress (2026-11-28):** fixed registered-workload ID validation and translation to immutable provider plan defaults now live in `worker/registered_prepare.js`. It owns the optional Kaggle-to-ZeroGPU artifact-reference resolution and uses the workload registry as the source for CPU/Kaggle/RunPod/Modal defaults. Existing `experiment_prepare` input and result contracts are unchanged. The entrypoint fell from 2,119 to 2,022 lines from parent `6cc311a`; direct module tests cover fixed defaults and fail-closed unknown IDs.
-
-
-**Progress (2026-11-28):** owner-authorized Modal health checking now has one
-authority in `worker/provider_health_diagnostic.js`. Both `experiment_provider_health`
-and `experiment_submit` use the same workspace rate limit, plan one-use gate,
-provider probe and persisted readiness result; submit can reuse a successful
-plan health check. The existing submit contract is adapted at the caller so its
-error codes remain compatible. `worker/index.js` fell from 2,022 to 1,875
-lines from parent `30c77fc`; the 37-module graph remains acyclic.
-
-
-**Progress (2026-11-28):** bounded Modal CPU plan validation, fingerprinting,
-owner/idempotency persistence and response projection now live in
-`worker/prepare_modal_cpu_plan.js`. The 10-minute single-use human
-authorization lifetime has one authority in `worker/human_authorization_policy.js`
-shared with the confirmation routes. Provider routing stays in the Worker
-dispatcher; CPU plan creation is now its own domain operation. `index.js` fell
-from 1,875 to 1,854 lines from parent `36935b3`.
-
-
-**Progress (2026-11-28):** all Worker production SHA-256 digest generation now
-uses `worker/sha256.js`, which defines the text-or-byte input contract and
-canonical lowercase hex encoding. PKCE callers use the same byte digest before
-base64url encoding. Removed parallel implementations from the entrypoint,
-OAuth, provider, artifact and training modules. Known-vector tests cover text,
-bytes, the empty digest and invalid input. The worker graph is acyclic across
-40 runtime modules; `index.js` is 1,850 lines.
-
-**Progress (2026-11-28):** `worker/experiment_list.js` now owns the shared
-read model that merges owner-scoped local and delegated-provider runs, projects
-their lifecycle/cleanup evidence, and applies filters and cursors. The MCP
-contract and persisted state are unchanged; this reduces dispatch composition
-without creating a second provider lifecycle. All 148 Worker tests pass and
-the Worker import graph remains acyclic across 41 runtime modules.
-
-**Progress (2026-11-28):** `worker/experiment_status.js` now owns local
-owner-scoped run status/result reads, bounded output projection, and provider
-sync callbacks for the common Sites ledger. Delegated plans retain their
-existing adapter lifecycle and take precedence before this local path. The
-Worker dispatcher shrank from 1,752 to 1,707 lines; all 148 Worker tests and
-the 42-module acyclic import-graph check pass.
-
-**Progress (2026-11-28):** execution-origin classification now has one
-authority in `worker/execution_origin.js`, shared by the run-list and
-status/result read models. It accepts only a run-bound cleanup receipt for the
-retired local Runner classification. All 148 Worker tests pass and packaging
-includes the 43-module acyclic Worker graph.
-
-**Progress (2026-11-28):** `worker/provider_adapter_run_store.js` now owns
-owner-scoped delegated-plan lookup, bounded adapter-state persistence and
-redaction of private provider handles from MCP responses. Provider submission
-policy remains in the orchestrator. Focused storage tests and the complete 151
-Worker tests pass; the 44-module import graph is acyclic.
-
-**Progress (2026-11-28):** `worker/local_run_cancellation.js` now owns local
-queued/running cancellation transitions and dispatches RunPod cancellation
-through its lifecycle adapter. Delegated cancellation remains adapter-owned;
-Modal CPU cancellation remains a persisted cooperative request. The shared
-151-test suite passes with an acyclic 45-module graph.
-
-**Progress (2026-11-28):** `worker/run_reconciliation.js` now owns recovery
-selection and result aggregation for existing delegated and RunPod runs. It
-invokes existing lifecycle adapters and never submits new work. The complete
-151-test suite, D1 migration check, Worker build and artifact verification
-pass; the import graph is acyclic across 46 runtime modules.
-
-**Progress (2026-11-28):** the owner-bound Modal CPU submit workflow now lives
-in `worker/modal_cpu_submission.js`. It centralizes exact plan and single-use
-authorization matching, health gating, budget reservation, idempotent run
-creation and lost-submit recovery behind explicit provider/helper ports. All
-151 Worker tests pass; the 47-module graph is acyclic and the packaged artifact
-validates.
-
-**Progress (2026-11-28):** Modal CPU status/submit/cancel synchronization,
-bounded missing-Sandbox recovery, result verification and artifact finalization
-now live in `worker/modal_cpu_lifecycle.js`. The dispatcher composes lifecycle
-operations through narrow imports, and provider result trust rules stay with
-their provider. All 151 Worker tests, D1 migration checks, build and artifact
-validation pass; the 48-module graph remains acyclic. Exact-head CI is pending.
-
-**Progress (2026-11-28):** adapter-backed prepare, authorization, provider
-budget/lease claims, submit recovery and existing-run lifecycle routing now live
-in `worker/delegated_experiment_lifecycle.js`. The dispatcher supplies the
-short-lived Modal account evidence and secure random source, and chooses the
-native or delegated lifecycle. This keeps the shared D1 run and authorization
-contracts intact for all compatible MCP clients. All 151 Worker tests pass;
-the 49-module graph is acyclic; D1 migration, build and artifact validation
-pass. Independent Security Review found no actionable findings.
-
-
-**Progress (2026-11-28):** provider-specific D1 reservation checks now share
-the authoritative `worker/provider_budget_policy.js` module with budget
-projection and shared Modal reservation construction. Added SQLite-backed
-checks for RunPod per-run ceilings, exact retry binding and fail-closed unknown
-providers. All 152 Worker tests, migration checks, build and artifact
-validation pass; the graph remains acyclic across 49 modules.
-
-**Progress (2026-11-28):** `worker/mcp_request_auth.js` now owns ChatGPT Sites
-identity-header interpretation, allowlist resolution, OAuth principal
-verification and bearer challenge construction. A static architecture guard
-restricts those identity sources to the dedicated request-auth boundary. All
-156 Worker tests, migration checks, build and artifact validation pass; the
-acyclic Worker graph contains 50 runtime modules. Independent Security Review
-found no actionable findings.
-
-**Progress (2026-11-28):** moved public MCP schema/description assertions to
-`worker/mcp_tool_contract.test.js`, GitHub source pinning cases to
-`worker/training_source.test.js`. `worker/index.test.js` shrank from 3,445 to
-3,326 lines at that checkpoint without dropping coverage. At head `ae2f1fc`,
-it is 2,435 lines; all 163 Worker tests pass locally and the graph is acyclic
-across 52 runtime modules. The 7-test read-model and 2-test request-auth route
-slices pass on their own.
-
-**Progress (2026-11-28):** the shared `MAP_TRAINING_CONTROL_PLANE_SHA`
-authorization identity now has one Worker binding reader in
-`worker/training_security_configuration.js`; capabilities, plan submission,
-and Site confirmation routes use that boundary. A static architecture check
-prevents direct reads elsewhere. All 163 Worker tests, migration checks,
-build, and artifact validation pass; the 52-module graph is acyclic.
+Detailed completed-batch evidence belongs in
+[`refactoring-progress.md`](refactoring-progress.md), not in this task pool.

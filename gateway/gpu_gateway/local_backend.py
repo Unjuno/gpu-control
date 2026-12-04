@@ -9,13 +9,12 @@ import selectors
 import shutil
 import subprocess
 import time
-from datetime import datetime
 from decimal import Decimal
 
 from .artifacts import MAX_ARTIFACT_BYTES
 from .backend_contracts import ArtifactPayload, Observation
 from .contracts import ResultV2, plan_fingerprint
-from .container_runtime import container_hardening_args
+from gpu_control.container_runtime import container_hardening_args
 from gpu_control.hex import (
     LOWERCASE_HEX_12_64_FRAGMENT,
     LOWERCASE_HEX_32_PATTERN,
@@ -23,6 +22,7 @@ from gpu_control.hex import (
     LOWERCASE_HEX_64_PATTERN,
     LOWERCASE_SHA256_FRAGMENT,
 )
+from gpu_control.utc_timestamp import parse_iso_datetime
 
 
 MAX_OUTPUT = 65536
@@ -137,10 +137,9 @@ def parse_smoke_result(raw: bytes, expected: dict, *, exit_code: int) -> dict:
 
 
 def _bounded_output(argv: list[str], timeout: int = 10, limit: int = MAX_OUTPUT,
-                    env: dict[str, str] | None = None) -> tuple[int, bytes, bool]:
+                    *, env: dict[str, str]) -> tuple[int, bytes, bool]:
     process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                               env=env or {"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-                                           "HOME": os.environ.get("HOME", "/tmp"), "LANG": "C"})
+                               env=env)
     selector = selectors.DefaultSelector()
     selector.register(process.stdout, selectors.EVENT_READ)
     selector.register(process.stderr, selectors.EVENT_READ)
@@ -173,7 +172,7 @@ def _bounded_output(argv: list[str], timeout: int = 10, limit: int = MAX_OUTPUT,
 def _timestamp(value: str | None) -> int | None:
     if not value or value.startswith("0001-"):
         return None
-    return int(datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp())
+    return int(parse_iso_datetime(value).timestamp())
 
 
 class LocalContainerBackend:

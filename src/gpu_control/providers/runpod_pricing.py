@@ -2,23 +2,21 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 import hashlib
 import json
-from typing import Any, Mapping
+from typing import Any, Mapping, TYPE_CHECKING
 
 from ..execution import ApprovedExecutionPlan
 from ..pricing import PricingVerificationResult
 from ..validation import WorkloadRequest
+from .runpod_catalog_offer import select_runpod_catalog_offer
 from .runpod_time import format_utc, parse_utc
-from .runpod_v2 import (
-    PublishedImageEvidence,
-    RunPodCompletionLaunch,
-    RunPodV2Error,
-    build_create_pod_payload,
-    validate_created_pod,
-)
-from .runpod_network_volume import RunPodNetworkVolumeEvidence
+from .runpod_errors import RunPodError
+
+if TYPE_CHECKING:
+    from .runpod_contracts import PublishedImageEvidence, RunPodCompletionLaunch
+    from .runpod_network_volume import RunPodNetworkVolumeEvidence
 
 
 _ALLOWED_CLOUDS = {"SECURE", "COMMUNITY"}
@@ -56,52 +54,52 @@ class RunPodCatalogPricingEvidence:
 
     def validate_shape(self) -> None:
         if self.schema_version != 1:
-            raise RunPodV2Error("unsupported RunPod catalog pricing evidence schema_version")
+            raise RunPodError("unsupported RunPod catalog pricing evidence schema_version")
         if not isinstance(self.gpu_profile, str) or not self.gpu_profile.strip():
-            raise RunPodV2Error("RunPod catalog gpu_profile is required")
+            raise RunPodError("RunPod catalog gpu_profile is required")
         if not isinstance(self.gpu_type_id, str) or not self.gpu_type_id.strip():
-            raise RunPodV2Error("RunPod catalog gpu_type_id is required")
+            raise RunPodError("RunPod catalog gpu_type_id is required")
         if self.cloud not in _ALLOWED_CLOUDS:
-            raise RunPodV2Error("RunPod catalog cloud must be SECURE or COMMUNITY")
+            raise RunPodError("RunPod catalog cloud must be SECURE or COMMUNITY")
         if isinstance(self.memory_gb, bool) or not isinstance(self.memory_gb, int) or self.memory_gb <= 0:
-            raise RunPodV2Error("RunPod catalog memory_gb must be a positive integer")
+            raise RunPodError("RunPod catalog memory_gb must be a positive integer")
         if not isinstance(self.hourly_price_usd, Decimal) or not self.hourly_price_usd.is_finite() or self.hourly_price_usd <= 0:
-            raise RunPodV2Error("RunPod catalog hourly_price_usd must be a finite positive Decimal")
+            raise RunPodError("RunPod catalog hourly_price_usd must be a finite positive Decimal")
         if self.availability != "HIGH":
-            raise RunPodV2Error("RunPod MVP requires HIGH catalog availability")
+            raise RunPodError("RunPod MVP requires HIGH catalog availability")
         if not isinstance(self.verification_reference, str) or not self.verification_reference.strip():
-            raise RunPodV2Error("RunPod catalog verification_reference is required")
+            raise RunPodError("RunPod catalog verification_reference is required")
         verified_at = _parse_utc(self.verified_at_utc, "verified_at_utc")
         valid_until = _parse_utc(self.valid_until_utc, "valid_until_utc")
         if valid_until <= verified_at:
-            raise RunPodV2Error("RunPod catalog valid_until_utc must be after verified_at_utc")
+            raise RunPodError("RunPod catalog valid_until_utc must be after verified_at_utc")
         if valid_until - verified_at > timedelta(seconds=_MAX_EVIDENCE_TTL_SECONDS):
-            raise RunPodV2Error("RunPod catalog pricing evidence TTL exceeds 300 seconds")
+            raise RunPodError("RunPod catalog pricing evidence TTL exceeds 300 seconds")
 
     def validate_against_plan(self, plan: ApprovedExecutionPlan) -> None:
         self.validate_shape()
         plan.validate_shape()
         if plan.provider != "runpod":
-            raise RunPodV2Error("RunPod catalog evidence requires a runpod approved plan")
+            raise RunPodError("RunPod catalog evidence requires a runpod approved plan")
         if self.gpu_profile != plan.gpu_profile:
-            raise RunPodV2Error("RunPod catalog gpu_profile does not match approved plan")
+            raise RunPodError("RunPod catalog gpu_profile does not match approved plan")
         if self.gpu_type_id != plan.provider_resource_id:
-            raise RunPodV2Error("RunPod catalog GPU type does not match approved plan")
+            raise RunPodError("RunPod catalog GPU type does not match approved plan")
         if self.hourly_price_usd != plan.verified_hourly_price_usd:
-            raise RunPodV2Error("RunPod catalog price does not match approved plan")
+            raise RunPodError("RunPod catalog price does not match approved plan")
         if self.verification_reference != plan.pricing_verification_reference:
-            raise RunPodV2Error("RunPod catalog verification reference does not match approved plan")
+            raise RunPodError("RunPod catalog verification reference does not match approved plan")
         if self.verified_at_utc != plan.pricing_verified_at_utc:
-            raise RunPodV2Error("RunPod catalog verified_at does not match approved plan")
+            raise RunPodError("RunPod catalog verified_at does not match approved plan")
         if self.valid_until_utc != plan.pricing_valid_until_utc:
-            raise RunPodV2Error("RunPod catalog validity window does not match approved plan")
+            raise RunPodError("RunPod catalog validity window does not match approved plan")
 
     def validate_fresh(self, *, now_utc: datetime) -> None:
         self.validate_shape()
-        now = _parse_utc(_format_utc(now_utc), "now_utc")
+        now = _parse_utc(format_utc(now_utc, "verified_at_utc"), "now_utc")
         valid_until = _parse_utc(self.valid_until_utc, "valid_until_utc")
         if now >= valid_until:
-            raise RunPodV2Error("RunPod catalog pricing evidence expired before provider submission")
+            raise RunPodError("RunPod catalog pricing evidence expired before provider submission")
 
 
 def _parse_utc(value: str, field: str) -> datetime:
@@ -112,26 +110,6 @@ def _parse_utc(value: str, field: str) -> datetime:
         whitespace_message=None,
         invalid_message="{field} must be an ISO 8601 timestamp",
     )
-
-
-def _format_utc(value: datetime) -> str:
-    return format_utc(value, "verified_at_utc")
-
-
-def _positive_decimal(value: object, field: str) -> Decimal:
-    try:
-        parsed = Decimal(str(value))
-    except (InvalidOperation, ValueError) as exc:
-        raise RunPodV2Error(f"{field} must be a decimal number") from exc
-    if not parsed.is_finite() or parsed <= 0:
-        raise RunPodV2Error(f"{field} must be finite and positive")
-    return parsed
-
-
-def _require_mapping(value: object, field: str) -> Mapping[str, Any]:
-    if not isinstance(value, Mapping):
-        raise RunPodV2Error(f"{field} must be an object")
-    return value
 
 
 def build_catalog_pricing_evidence(
@@ -146,56 +124,27 @@ def build_catalog_pricing_evidence(
 ) -> RunPodCatalogPricingEvidence:
     """Normalize one exact v2 catalog GPU row into short-lived pricing evidence."""
 
-    if cloud not in _ALLOWED_CLOUDS:
-        raise RunPodV2Error("cloud must be SECURE or COMMUNITY")
     if isinstance(validity_seconds, bool) or not isinstance(validity_seconds, int) or not 1 <= validity_seconds <= _MAX_EVIDENCE_TTL_SECONDS:
-        raise RunPodV2Error("validity_seconds must be between 1 and 300")
-    if effective_policy.get("profile") != request.gpu_profile:
-        raise RunPodV2Error("effective policy profile does not match workload request")
-    if effective_policy.get("gpu_count") != 1:
-        raise RunPodV2Error("RunPod MVP pricing requires exactly one GPU")
-    try:
-        min_vram_gb = int(effective_policy.get("min_vram_gb", 0))
-    except (TypeError, ValueError) as exc:
-        raise RunPodV2Error("effective policy min_vram_gb is invalid") from exc
-    if min_vram_gb <= 0:
-        raise RunPodV2Error("effective policy min_vram_gb must be positive")
+        raise RunPodError("validity_seconds must be between 1 and 300")
+    offer = select_runpod_catalog_offer(
+        catalog, request, effective_policy, gpu_type_id=gpu_type_id, cloud=cloud
+    )
+    if offer.availability != "HIGH":
+        raise RunPodError("RunPod MVP requires HIGH catalog availability")
+    if not any(item.get("availability") == "HIGH" for item in offer.data_centers):
+        raise RunPodError("RunPod GPU has no HIGH-availability data center")
 
-    gpus = catalog.get("gpus")
-    if not isinstance(gpus, list):
-        raise RunPodV2Error("RunPod GPU catalog response is missing gpus")
-    matches = [item for item in gpus if isinstance(item, Mapping) and item.get("id") == gpu_type_id]
-    if len(matches) != 1:
-        raise RunPodV2Error("RunPod GPU catalog must contain exactly one requested GPU type")
-    gpu = matches[0]
-
-    memory = gpu.get("memory")
-    if isinstance(memory, bool) or not isinstance(memory, int) or memory < min_vram_gb:
-        raise RunPodV2Error("RunPod GPU memory does not satisfy the selected profile")
-    cloud_key = cloud.lower()
-    if gpu.get(cloud_key) is not True:
-        raise RunPodV2Error(f"RunPod GPU is not offered in {cloud} cloud")
-
-    price = _positive_decimal(_require_mapping(gpu.get("price"), "RunPod GPU price").get(cloud_key), "RunPod GPU price")
-    max_count = _require_mapping(gpu.get("maxCount"), "RunPod GPU maxCount").get(cloud_key)
-    if isinstance(max_count, bool) or not isinstance(max_count, int) or max_count < 1:
-        raise RunPodV2Error("RunPod GPU has no one-GPU capacity in the selected cloud")
-    if gpu.get("availability") != "HIGH":
-        raise RunPodV2Error("RunPod MVP requires HIGH catalog availability")
-    data_centers = gpu.get("dataCenters")
-    if not isinstance(data_centers, list) or not any(
-        isinstance(item, Mapping) and item.get("availability") == "HIGH" for item in data_centers
-    ):
-        raise RunPodV2Error("RunPod GPU has no HIGH-availability data center")
-
-    verified_at = _format_utc(verified_at_utc)
-    valid_until = _format_utc(verified_at_utc + timedelta(seconds=validity_seconds))
+    verified_at = format_utc(verified_at_utc, "verified_at_utc")
+    valid_until = format_utc(
+        verified_at_utc + timedelta(seconds=validity_seconds),
+        "verified_at_utc",
+    )
     normalized = {
         "gpu_profile": request.gpu_profile,
         "gpu_type_id": gpu_type_id,
         "cloud": cloud,
-        "memory_gb": memory,
-        "hourly_price_usd": format(price, "f"),
+        "memory_gb": offer.memory_gb,
+        "hourly_price_usd": format(offer.hourly_price_usd, "f"),
         "availability": "HIGH",
         "verified_at_utc": verified_at,
         "valid_until_utc": valid_until,
@@ -206,9 +155,9 @@ def build_catalog_pricing_evidence(
     evidence = RunPodCatalogPricingEvidence(
         gpu_profile=request.gpu_profile,
         gpu_type_id=gpu_type_id,
-        cloud=cloud,
-        memory_gb=memory,
-        hourly_price_usd=price,
+        cloud=offer.cloud,
+        memory_gb=offer.memory_gb,
+        hourly_price_usd=offer.hourly_price_usd,
         availability="HIGH",
         verification_reference=f"runpod-v2-catalog:sha256:{digest}",
         verified_at_utc=verified_at,
@@ -226,16 +175,10 @@ def build_priced_create_pod_payload(
     disk_gb: int = 20,
     completion: RunPodCompletionLaunch | None = None,
 ) -> dict[str, object]:
-    """Build a create request whose cloud is bound to the approved catalog price."""
+    """Compatibility entry point for the REST v2 priced-payload operation."""
+    from .runpod_v2_pricing import build_priced_create_pod_payload as build
 
-    pricing.validate_against_plan(plan)
-    return build_create_pod_payload(
-        plan,
-        image,
-        disk_gb=disk_gb,
-        cloud=pricing.cloud,
-        completion=completion,
-    )
+    return build(plan, image, pricing, disk_gb=disk_gb, completion=completion)
 
 
 def validate_created_pod_with_pricing(
@@ -247,12 +190,13 @@ def validate_created_pod_with_pricing(
     completion: RunPodCompletionLaunch | None = None,
     expected_network_volume: RunPodNetworkVolumeEvidence | None = None,
 ) -> str:
-    pricing.validate_against_plan(plan)
-    if pod.get("cloud") != pricing.cloud:
-        raise RunPodV2Error("RunPod create response cloud does not match approved catalog evidence")
-    return validate_created_pod(
+    """Compatibility entry point for REST v2 priced-response validation."""
+    from .runpod_v2_pricing import validate_created_pod_with_pricing as validate
+
+    return validate(
         plan,
         image,
+        pricing,
         pod,
         completion=completion,
         expected_network_volume=expected_network_volume,

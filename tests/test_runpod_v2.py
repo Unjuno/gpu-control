@@ -165,6 +165,12 @@ def test_create_payload_rejects_untrusted_or_mutable_image_binding() -> None:
             make_image(plan, image_reference="ghcr.io/example/model:latest"),
         )
 
+
+def test_published_image_evidence_preserves_whitespace_error_contract() -> None:
+    plan = make_plan()
+    with pytest.raises(RunPodV2Error, match="verification_reference must not contain surrounding whitespace"):
+        build_create_pod_payload(plan, make_image(plan, verification_reference="registry-publish:100 "))
+
     with pytest.raises(RunPodV2Error, match="digest does not match"):
         build_create_pod_payload(
             plan,
@@ -249,6 +255,7 @@ def test_created_pod_must_confirm_exact_network_volume_mount() -> None:
         dict(pod, mounts={"network": [{"volumeId": "volume-123", "path": "/wrong"}]}),
         dict(pod, dataCenterId="US-IL-1"),
         dict(pod, cloud="COMMUNITY"),
+        dict(pod, mounts=[]),
         {key: value for key, value in pod.items() if key != "mounts"},
     ]
     for response in invalid:
@@ -282,6 +289,12 @@ class FakeResponse:
 
     def read(self, size: int = -1) -> bytes:
         return self._raw if size < 0 else self._raw[:size]
+
+
+class FakeRawResponse(FakeResponse):
+    def __init__(self, status: int, raw: bytes) -> None:
+        self.status = status
+        self._raw = raw
 
 
 def test_http_client_uses_fixed_origin_bearer_auth_and_v2_paths() -> None:
@@ -325,6 +338,24 @@ def test_http_client_uses_fixed_origin_bearer_auth_and_v2_paths() -> None:
     assert all(request.get_header("Authorization") == "Bearer secret-token" for request, _ in calls)
     stop_body = json.loads(calls[3][0].data.decode("utf-8"))
     assert stop_body == {"action": "stop"}
+
+
+def test_v2_http_client_rejects_duplicate_response_fields() -> None:
+    client = RunPodV2HttpClient(
+        "secret-token",
+        opener=lambda *args, **kwargs: FakeRawResponse(200, b'{"gpus":[],"gpus":[]}'),
+    )
+    with pytest.raises(RunPodV2Error, match="invalid JSON"):
+        client.list_gpu_types()
+
+
+def test_v2_http_client_preserves_non_object_response_error() -> None:
+    client = RunPodV2HttpClient(
+        "secret-token",
+        opener=lambda *args, **kwargs: FakeResponse(200, []),
+    )
+    with pytest.raises(RunPodV2Error, match="non-object JSON response"):
+        client.list_gpu_types()
 
 
 def test_parked_http_client_rejects_raw_create_without_network_call(monkeypatch: pytest.MonkeyPatch) -> None:

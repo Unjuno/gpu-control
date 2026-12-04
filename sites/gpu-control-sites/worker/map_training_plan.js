@@ -1,4 +1,4 @@
-import { readModalGpuAccountEvidence } from "./modal_account_evidence.js";
+import { MAP_TRAINING_ACCOUNT_EVIDENCE_KEY, readModalGpuAccountEvidence } from "./modal_account_evidence.js";
 import { MAP_TRAINING_REPOSITORY } from "./training_source.js";
 import { DEFAULT_MAP_EXECUTION, MAP_TRAINING_MAX_COST_MICROUSD, MAP_TRAINING_MAX_RUNTIME_SECONDS,
   MAP_TRAINING_WORKSPACE_USAGE_LIMIT_USD } from "./training_policy.js";
@@ -93,7 +93,7 @@ export async function previewMapTrainingPlan(env, owner, args, source) {
       next_allowed_actions: [], blocking_reason: "TRAINING_BUDGET_TOO_LOW" };
   }
   const accountEvidence = await readModalGpuAccountEvidence(env, {
-    key: "MAP_TRAINING_ACCOUNT_EVIDENCE_JSON", gpu: "L4",
+    key: MAP_TRAINING_ACCOUNT_EVIDENCE_KEY, gpu: "L4",
     usageLimitUsd: MAP_TRAINING_WORKSPACE_USAGE_LIMIT_USD,
     expectedHourlyMicrousd: hourlyRate,
     requiredHeadroomMicrousd: args.max_cost_microusd + 10_000,

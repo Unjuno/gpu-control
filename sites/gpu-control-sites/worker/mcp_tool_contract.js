@@ -4,6 +4,12 @@ import { WORKLOADS, WORKLOAD_IDS } from "./workload_registry.js";
 import { PROVIDER_ROUTE_IDS } from "./provider_catalog.js";
 import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.js";
 import { lowercaseHexFragment, lowercaseHexPattern } from "./hex.js";
+import { MCP_RESULT_OUTPUT_SCHEMA } from "./mcp_result_contract.js";
+import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
+import {
+  PROVIDER_ARTIFACT_PARAMETER_FIELDS, PROVIDER_ARTIFACT_PATH_PATTERN, PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN,
+  PROVIDER_ARTIFACT_REVISION_PATTERN, PROVIDER_ARTIFACT_SHA256_PATTERN,
+} from "./provider_artifact_contract.js";
 
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
@@ -67,11 +73,11 @@ export const schemas = {
           }, required: ["max_new_tokens", "prompt", "seed"] },
           { type: "object", additionalProperties: false, properties: {}, maxProperties: 0 },
           { type: "object", additionalProperties: false, properties: {
-            artifact_repo_id: { type: "string", pattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
-            artifact_revision: { type: "string", pattern: lowercaseHexPattern(20) },
-            artifact_path: { type: "string", pattern: `^runs/${lowercaseHexFragment(16)}/orbitune-output\\.zip$` },
-            artifact_sha256: { type: "string", pattern: lowercaseHexPattern(32) },
-          }, required: ["artifact_repo_id", "artifact_revision", "artifact_path", "artifact_sha256"] },
+            artifact_repo_id: { type: "string", pattern: PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN },
+            artifact_revision: { type: "string", pattern: PROVIDER_ARTIFACT_REVISION_PATTERN },
+            artifact_path: { type: "string", pattern: PROVIDER_ARTIFACT_PATH_PATTERN },
+            artifact_sha256: { type: "string", pattern: PROVIDER_ARTIFACT_SHA256_PATTERN },
+          }, required: [...PROVIDER_ARTIFACT_PARAMETER_FIELDS] },
         ],
       },
       runtime_seconds: { type: "integer", minimum: 1, maximum: 1800 },
@@ -142,21 +148,13 @@ export const schemas = {
   experiment_list: { type: "object", properties: {
     workload: { type: "string", enum: [WORKLOAD, RUNPOD_WORKLOAD, KAGGLE_WORKLOAD, ZERO_GPU_WORKLOAD, MODAL_GPU_WORKLOAD] },
     provider: { type: "string", enum: [...PROVIDER_ROUTE_IDS, "retired_local_runner", "unknown"] },
-    state: { type: "string", enum: ["prepared", "queued", "running", "succeeded", "failed", "cancelled", "expired", "uncertain"] },
+    state: { type: "string", enum: PUBLIC_RUN_STATES },
     limit: { type: "integer", minimum: 1, maximum: 50 },
     cursor: { type: "string", pattern: `^[0-9]{1,12}:${lowercaseHexFragment(16)}$` },
   }, additionalProperties: false },
 };
 
-export const OUTPUT_SCHEMA = {
-  type: "object", properties: {
-    schema_version: { type: "integer", const: 2 },
-    status: { type: "string", enum: ["blocked", "pending", "ok", "error"] },
-    human_summary: { type: "string" }, machine_state: { type: "object", additionalProperties: true },
-    next_allowed_actions: { type: "array", items: { type: "string" } },
-    blocking_reason: { type: ["string", "null"] },
-  }, required: ["schema_version", "status", "human_summary", "machine_state", "next_allowed_actions", "blocking_reason"], additionalProperties: true,
-};
+export const OUTPUT_SCHEMA = MCP_RESULT_OUTPUT_SCHEMA;
 
 schemas.training_prepare = {
   ...schemas.training_preview,

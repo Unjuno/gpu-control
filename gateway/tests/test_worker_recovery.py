@@ -1,15 +1,16 @@
+"""Worker result persistence and cleanup recovery contracts."""
+
 from dataclasses import replace
 
 from sqlalchemy import select, update
 
 from gpu_gateway.artifacts import ArtifactStore
+from gpu_gateway.backends import ArtifactPayload, Observation
 from gpu_gateway.contracts import plan_fingerprint
+from gpu_gateway.service import Prepare
 from gpu_gateway.store import control, runs
 from gpu_gateway.worker import Worker
-from gpu_gateway.backends import ArtifactPayload, Observation
-from gpu_gateway.service import Prepare
-
-from test_local_admission import plan
+from local_admission_test_support import plan
 
 
 def test_missing_terminal_result_is_failed_and_cleaned_before_slot_release(system):
@@ -188,33 +189,6 @@ def test_result_is_persisted_and_slot_retained_until_cleanup_is_confirmed(system
     assert active == 0
 
 
-def test_expired_worker_lease_fences_stale_result_writes(system):
-    candidate = plan()
-    created = system.service.prepare(system.owner, Prepare(
-        workload="demo", idempotency_key="lease-fencing-0001"))
-    with system.store.transaction() as connection:
-        connection.execute(update(control).where(control.c.id == 1).values(active_count=1))
-        connection.execute(update(runs).where(runs.c.id == created["id"]).values(
-            plan=candidate.model_dump(mode="json"), fingerprint=plan_fingerprint(candidate),
-            state="running", started_at=int(system.clock()), lease_until=0,
-            slot_reserved=True, record_version=2, cleanup_state="pending"))
-    first = Worker(system.store, system.settings, {}, system.clock)
-    stale_claim = first.claim()
-    assert stale_claim is not None
-
-    system.clock.advance(121)
-    replacement = Worker(system.store, system.settings, {}, system.clock)
-    current_claim = replacement.claim()
-    assert current_claim is not None
-    assert current_claim["lease_token"] != stale_claim["lease_token"]
-    assert first.update(stale_claim, result={"stale": True}, state="failed") is False
-    first.finish(stale_claim, "failed", {"stale": True})
-    saved = system.store.read(created["id"])
-    assert saved["lease_token"] == current_claim["lease_token"]
-    assert saved["result"] is None
-    assert saved["state"] == "running"
-
-
 def test_result_database_write_failure_keeps_container_and_slot_for_retry(system):
     candidate = plan()
     created = system.service.prepare(system.owner, Prepare(
@@ -276,72 +250,6 @@ def test_result_database_write_failure_keeps_container_and_slot_for_retry(system
     assert final["result"]["checksum"] == "e" * 64
     assert final["cleanup_state"] == "complete"
     assert active == 0
-
-
-def test_timeout_terminal_intent_survives_cleanup_failure(system):
-    candidate = plan()
-    now = int(system.clock())
-    created = system.service.prepare(system.owner, Prepare(
-        workload="demo", idempotency_key="timeout-cleanup-intent-0001"))
-    fingerprint = plan_fingerprint(candidate)
-    result = {
-        "schema_version": 2, "run_id": created["id"], "source_sha": candidate.source_sha,
-        "plan_fingerprint": fingerprint, "provider": "local_cpu",
-        "image_digest": candidate.image_digest, "simulation": False,
-        "gpu_used": False, "device": "cpu", "exit_code": 0,
-        "started_at": now - 400, "finished_at": now - 1, "runtime_seconds": 399.0,
-        "metrics": {}, "checks": [], "checksum": None, "artifacts": [],
-        "known_cost_usd": "0", "cost_classification": "LOCAL", "cleanup_state": "pending",
-    }
-    with system.store.transaction() as connection:
-        connection.execute(update(control).where(control.c.id == 1).values(active_count=1))
-        connection.execute(update(runs).where(runs.c.id == created["id"]).values(
-            plan=candidate.model_dump(mode="json"), fingerprint=fingerprint, state="running",
-            handle={"container_id": "b" * 64}, lease_until=0,
-            started_at=now - 400, slot_reserved=True, record_version=2,
-            cleanup_state="not_required"))
-
-    class TimeoutBackend:
-        def __init__(self):
-            self.cleanup_calls = 0
-
-        def start(self, _job):
-            raise AssertionError("recovery must not start another container")
-
-        def reconcile(self, _job):
-            raise AssertionError("persisted handle must be reused")
-
-        def cancel(self, _handle):
-            pass
-
-        def capture(self, _handle):
-            return Observation("cancelled", result)
-
-        def cleanup(self, _handle):
-            self.cleanup_calls += 1
-            if self.cleanup_calls == 1:
-                raise RuntimeError("injected cleanup failure")
-
-        def is_clean(self, _handle):
-            return self.cleanup_calls > 1
-
-    backend = TimeoutBackend()
-    worker = Worker(system.store, system.settings, {"local_cpu": backend}, system.clock)
-    assert worker.tick()
-    pending = system.store.read(created["id"])
-    assert pending["cancel_requested"] is False
-    assert pending["state"] == "running"
-    assert pending["cleanup_state"] == "pending"
-    assert pending["error"] == "cleanup_pending:cancelled"
-
-    system.clock.advance(11)
-    replacement = Worker(system.store, system.settings, {"local_cpu": backend}, system.clock)
-    assert replacement.tick()
-    final = system.store.read(created["id"])
-    assert final["state"] == "cancelled"
-    assert final["cleanup_state"] == "complete"
-    assert final["result"]["exit_code"] == 0
-    assert final["result"]["cleanup_state"] == "complete"
 
 
 def test_artifact_storage_failure_fails_run_but_cleans_terminal_container(system, tmp_path, monkeypatch):

@@ -19,10 +19,11 @@ the native confirmation policy for write-capable tools.
 
 ## Release status
 
-The repository source implements this flow in PR #70. It is not available on a
-deployed Site until migration `0036_mcp_oauth_clients.sql` is applied and the
-OAuth endpoints are deployed. Check the current Site release record before
-trying to connect. Source tests are not proof of a live handshake.
+The OAuth implementation was merged to `main` by PR #70. That merge alone does
+not prove that the current Site has the matching routes or database migration.
+Check [the current release record](../../docs/STATUS.md) for the latest hosted
+state and verify a fresh authenticated handshake before treating another
+client as connected. Source tests are not proof of a live handshake.
 
 ## Requirements
 
@@ -109,10 +110,10 @@ If the GitHub account has not been linked, first complete the existing
 `github_connection_start` flow in ChatGPT, then restart the external client's
 connection.
 
-This OAuth implementation is source-only in PR #70 at the current repository
-snapshot. It becomes usable from another client only after the migration and
-OAuth routes are deployed and a fresh no-compute handshake succeeds. The
-release status above takes precedence over this setup procedure.
+The OAuth implementation is part of `main`; whether it is usable from another
+client depends on the currently deployed Site and migration state. Use the
+current release record above and require a fresh no-compute handshake. This
+setup procedure does not prove that the routes are deployed.
 
 ## Scopes
 

@@ -5,10 +5,9 @@ account, authorization, result transport, and cleanup prerequisites are complete
 Runtime config and caller-supplied booleans must not activate paid allocation.
 """
 
-from datetime import datetime, timezone
-
 from ..execution import ApprovedExecutionPlan
 from ..human_authorization import HumanAuthorizationError, LiveExecutionPermit
+from .runpod_clock import utc_now
 
 
 class RunPodLiveDisabledError(RuntimeError):
@@ -36,6 +35,6 @@ def validate_runpod_create_authorization(
             raise ValueError("RunPod create requires a runpod approved plan")
         if not isinstance(live_permit, LiveExecutionPermit):
             raise ValueError("RunPod create requires a live execution permit")
-        live_permit.validate_for_plan(plan, now_utc=datetime.now(timezone.utc))
+        live_permit.validate_for_plan(plan, now_utc=utc_now())
     except (HumanAuthorizationError, ValueError) as exc:
         raise ValueError(f"RunPod create authorization is invalid: {exc}") from exc

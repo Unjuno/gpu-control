@@ -5,6 +5,11 @@ project_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 dist_root="$project_root/dist"
 
 node "$project_root/scripts/generate_workload_registry.mjs"
+node "$project_root/scripts/generate_mcp_result_contract.mjs"
+node "$project_root/scripts/generate_provider_lifecycle_contract.mjs"
+node "$project_root/scripts/generate_provider_adapter_plan_contract.mjs"
+node "$project_root/scripts/generate_provider_adapter_http_errors.mjs"
+node "$project_root/scripts/generate_provider_artifact_contract.mjs"
 rm -rf "$dist_root"
 mkdir -p "$dist_root/server" "$dist_root/.openai" "$dist_root/.openai/drizzle"
 node "$project_root/scripts/copy-worker-runtime.mjs" "$project_root/worker" "$dist_root/server"

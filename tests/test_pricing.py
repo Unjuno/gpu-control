@@ -2,7 +2,12 @@ from decimal import Decimal
 
 import pytest
 
-from gpu_control.pricing import PricingVerificationError, PricingVerificationResult
+from gpu_control.pricing import (
+    PricingVerificationError,
+    PricingVerificationResult,
+    parse_positive_decimal,
+    parse_positive_decimal_string,
+)
 
 
 def make_pricing(**overrides):  # type: ignore[no-untyped-def]
@@ -56,3 +61,18 @@ def test_rejects_non_decimal_price_even_if_numeric_text() -> None:
 
     with pytest.raises(PricingVerificationError, match="must be a Decimal"):
         pricing.validate_shape()
+
+
+def test_shared_positive_decimal_parser_rejects_invalid_values() -> None:
+    assert parse_positive_decimal("0.340", "hourly price") == Decimal("0.340")
+    for value, message in (("bad", "decimal number"), ("0", "finite and positive"),
+                           ("NaN", "finite and positive")):
+        with pytest.raises(PricingVerificationError, match=message):
+            parse_positive_decimal(value, "hourly price")
+
+
+def test_strict_positive_decimal_string_parser_preserves_text_only_contract() -> None:
+    assert parse_positive_decimal_string("0.340", "max cost") == Decimal("0.340")
+    for value in (1, "", "bad", "0", "NaN"):
+        with pytest.raises(PricingVerificationError):
+            parse_positive_decimal_string(value, "max cost")

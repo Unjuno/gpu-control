@@ -2,14 +2,18 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation, ROUND_CEILING
+from decimal import Decimal, ROUND_CEILING
 import re
 from typing import Any, Mapping
 
 from .canonical_json import canonical_json as encode_canonical_json
 from .canonical_json import sha256_fingerprint
 from .container import ContainerVerificationResult
-from .pricing import PricingVerificationError, PricingVerificationResult
+from .pricing import (
+    PricingVerificationError,
+    PricingVerificationResult,
+    parse_positive_decimal_string,
+)
 from .source import SourceVerificationResult
 from .validation import (
     ValidationError,
@@ -24,6 +28,12 @@ from .hex import (
     LOWERCASE_SHA256_PATTERN,
 )
 from .json_object import JsonObjectError, load_json_object
+from .object_contracts import require_exact_keys
+from .utc_timestamp import (
+    UtcTimestampError,
+    parse_utc_timestamp,
+    require_utc_datetime,
+)
 
 
 _FINGERPRINT_RE = re.compile(LOWERCASE_SHA256_PATTERN)
@@ -76,36 +86,14 @@ def _require_text(value: object, field: str, *, max_length: int = 512) -> str:
 
 def _parse_utc(value: object, field: str) -> datetime:
     text = _require_text(value, field, max_length=64)
-    normalized = text[:-1] + "+00:00" if text.endswith("Z") else text
     try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError as exc:
+        return parse_utc_timestamp(text)
+    except UtcTimestampError as exc:
+        if exc.reason == "invalid_iso8601":
+            raise ExecutionGateError(f"{field} must be an ISO 8601 timestamp") from exc
+        if exc.reason in {"not_aware", "not_utc"}:
+            raise ExecutionGateError(f"{field} must be timezone-aware UTC") from exc
         raise ExecutionGateError(f"{field} must be an ISO 8601 timestamp") from exc
-    if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
-        raise ExecutionGateError(f"{field} must be timezone-aware UTC")
-    return parsed
-
-
-def _parse_decimal_string(value: object, field: str) -> Decimal:
-    if not isinstance(value, str) or not value.strip():
-        raise ExecutionGateError(f"{field} must be a decimal string")
-    try:
-        parsed = Decimal(value)
-    except InvalidOperation as exc:
-        raise ExecutionGateError(f"{field} must be a decimal string") from exc
-    if not parsed.is_finite() or parsed <= 0:
-        raise ExecutionGateError(f"{field} must be finite and positive")
-    return parsed
-
-
-def _require_exact_keys(payload: Mapping[str, Any], expected: set[str], label: str) -> None:
-    actual = set(payload)
-    missing = expected - actual
-    unknown = actual - expected
-    if missing:
-        raise ExecutionGateError(f"{label} is missing fields: {', '.join(sorted(missing))}")
-    if unknown:
-        raise ExecutionGateError(f"{label} contains unknown fields: {', '.join(sorted(unknown))}")
 
 
 def _load_json_object(value: str, label: str) -> dict[str, Any]:
@@ -256,7 +244,12 @@ class ApprovedExecutionPlan:
     ) -> ApprovedExecutionPlan:
         if not isinstance(payload, Mapping):
             raise ExecutionGateError("approved execution plan must be an object")
-        _require_exact_keys(payload, _PLAN_KEYS, "approved execution plan")
+        require_exact_keys(
+            payload,
+            _PLAN_KEYS,
+            "approved execution plan",
+            error_type=ExecutionGateError,
+        )
 
         schema_version = payload["schema_version"]
         if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != 1:
@@ -294,14 +287,22 @@ class ApprovedExecutionPlan:
             gpu_profile=payload["gpu_profile"],  # type: ignore[arg-type]
             gpu_count=int_fields["gpu_count"],
             max_runtime_minutes=int_fields["max_runtime_minutes"],
-            max_cost_usd=_parse_decimal_string(payload["max_cost_usd"], "max_cost_usd"),
-            verified_hourly_price_usd=_parse_decimal_string(
-                payload["verified_hourly_price_usd"], "verified_hourly_price_usd"
+            max_cost_usd=parse_positive_decimal_string(
+                payload["max_cost_usd"], "max_cost_usd", error_type=ExecutionGateError
+            ),
+            verified_hourly_price_usd=parse_positive_decimal_string(
+                payload["verified_hourly_price_usd"],
+                "verified_hourly_price_usd",
+                error_type=ExecutionGateError,
             ),
             pricing_verification_reference=payload["pricing_verification_reference"],  # type: ignore[arg-type]
             pricing_verified_at_utc=payload["pricing_verified_at_utc"],  # type: ignore[arg-type]
             pricing_valid_until_utc=payload["pricing_valid_until_utc"],  # type: ignore[arg-type]
-            worst_case_cost_usd=_parse_decimal_string(payload["worst_case_cost_usd"], "worst_case_cost_usd"),
+            worst_case_cost_usd=parse_positive_decimal_string(
+                payload["worst_case_cost_usd"],
+                "worst_case_cost_usd",
+                error_type=ExecutionGateError,
+            ),
             authorization_reference=payload["authorization_reference"],  # type: ignore[arg-type]
             source_verified=bool_fields["source_verified"],
             container_verified=bool_fields["container_verified"],
@@ -373,9 +374,10 @@ def _validate_container_evidence(
 
 def _validate_decision_time(value: datetime | None) -> datetime:
     decision_time = value or datetime.now(timezone.utc)
-    if decision_time.tzinfo is None or decision_time.utcoffset() != timezone.utc.utcoffset(decision_time):
-        raise ExecutionGateError("decision_time_utc must be timezone-aware UTC")
-    return decision_time
+    try:
+        return require_utc_datetime(decision_time)
+    except UtcTimestampError as exc:
+        raise ExecutionGateError("decision_time_utc must be timezone-aware UTC") from exc
 
 
 def _validate_pricing_evidence(

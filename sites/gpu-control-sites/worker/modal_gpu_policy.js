@@ -1,4 +1,4 @@
-import { readModalGpuAccountEvidence } from "./modal_account_evidence.js";
+import { MODAL_GPU_ACCOUNT_EVIDENCE_KEY, readModalGpuAccountEvidence } from "./modal_account_evidence.js";
 
 const MODAL_GPU_ACCOUNT_EVIDENCE_GPU = "T4";
 const MODAL_GPU_ACCOUNT_USAGE_LIMIT_USD = "30.00";
@@ -11,6 +11,7 @@ export function modalGpuWorkloadAdmissionEnabled(env) {
 /** Read the exact account evidence required by the fixed Modal GPU workload. */
 export function readModalGpuProviderEvidence(env, now) {
   return readModalGpuAccountEvidence(env, {
+    key: MODAL_GPU_ACCOUNT_EVIDENCE_KEY,
     gpu: MODAL_GPU_ACCOUNT_EVIDENCE_GPU,
     usageLimitUsd: MODAL_GPU_ACCOUNT_USAGE_LIMIT_USD,
     now,

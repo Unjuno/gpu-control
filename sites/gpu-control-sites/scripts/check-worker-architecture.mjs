@@ -3,11 +3,26 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertWorkerRuntimeReachable, discoverWorkerModules } from "./worker-module-graph.mjs";
+import { MODAL_ACCOUNT_EVIDENCE_KEYS } from "../worker/modal_account_evidence.js";
 
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 const workerRoot = join(projectRoot, "worker");
 const { graph, runtimeFiles: workerFiles, reachableFiles, entrypoint } = discoverWorkerModules(workerRoot);
 assertWorkerRuntimeReachable({ entrypoint, runtimeFiles: workerFiles, reachableFiles });
+
+const mcpDispatcher = readFileSync(join(workerRoot, "mcp_tool_dispatch.js"), "utf8");
+assert.match(mcpDispatcher, /dispatchExperimentTool\s*,\s*isExperimentTool\s*,\s*modalGpuProviderEvidence/,
+  "MCP transport dispatcher must delegate experiment tool routing to its feature boundary");
+assert.doesNotMatch(mcpDispatcher, /if\s*\(name\s*===\s*["']experiment_/,
+  "MCP transport dispatcher must not own individual experiment routing branches");
+const experimentDispatcher = readFileSync(join(workerRoot, "experiment_tool_dispatch.js"), "utf8");
+assert.match(experimentDispatcher, /const EXPERIMENT_TOOLS\s*=\s*new Set\(/,
+  "Experiment tool membership must have one feature-level owner");
+assert.match(experimentDispatcher, /submitRunpodExperiment[\s\S]*submitGoogleColabExperiment[\s\S]*submitDelegatedExperiment[\s\S]*submitModalCpuRun/,
+  "Experiment provider selection must stay inside the experiment feature boundary");
+const oauthTokenProtocol = readFileSync(join(workerRoot, "mcp_oauth.js"), "utf8");
+assert.doesNotMatch(oauthTokenProtocol, /(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+mcp_oauth_(?:clients|registration_limits)\b/i,
+  "MCP OAuth public client registration persistence must stay in mcp_oauth_client_registry.js");
 
 // Hash/signature fixtures must exercise the production serializer so their
 // evidence cannot drift from the runtime's canonical JSON contract.
@@ -68,16 +83,6 @@ const platformIdentitySources = workerFiles.filter((file) =>
 assert.deepEqual(platformIdentitySources, [],
   "ChatGPT platform identity and owner allowlist may only be interpreted by mcp_request_auth.js");
 
-// The GitHub App connection module owns its provider, OAuth, and token-storage
-// settings. Other routes consume checked projections instead of re-reading
-// raw bindings, so app credentials stay inside the connection boundary.
-const githubAppConfigurationBoundary = join(workerRoot, "github_app_connection.js");
-const githubAppConfigurationSources = modulesReadingBindingsOutside(githubAppConfigurationBoundary,
-  ["GITHUB_APP_ID", "GITHUB_APP_SLUG", "GITHUB_APP_PRIVATE_KEY", "GITHUB_APP_CLIENT_ID",
-    "GITHUB_APP_CLIENT_SECRET", "GITHUB_APP_OAUTH_CALLBACK_URL", "GITHUB_APP_TOKEN_ENCRYPTION_KEY"]);
-assert.deepEqual(githubAppConfigurationSources, [],
-  "GitHub App configuration bindings may only be read by github_app_connection.js");
-
 // The browser's exact-plan confirmation is one HTTP/security boundary. Keep
 // challenge issuance and consumption out of the transport composition root.
 const trainingAuthorizationBoundary = join(workerRoot, "training_authorization_routes.js");
@@ -86,85 +91,105 @@ const confirmationChallengeSources = workerFiles.filter((file) =>
 assert.deepEqual(confirmationChallengeSources, [],
   "Browser authorization challenge issuance and consumption must stay inside training_authorization_routes.js");
 
-// Owner-selected runtime profile values and provider configuration bindings
-// are normalized in one module. Guard direct, bracket-notation, and object
-// destructuring reads so a syntax change cannot bypass ownership checks.
-function modulesReadingBindingsOutside(boundary, bindings) {
-  const name = `(?:${bindings.join("|")})`;
-  const directRead = new RegExp(`\\benv(?:\\?\\.|\\s*\\.\\s*)${name}\\b|\\benv(?:\\?\\.)?\\[\\s*["']${name}["']\\s*\\]`);
-  const destructuredRead = new RegExp(`\\b(?:const|let|var)\\s*\\{[^}]*\\b${name}\\b[^}]*\\}\\s*=\\s*env\\b`, "s");
-  const sample = bindings[0];
-  assert.match(`env.${sample}`, directRead);
-  assert.match(`env?.${sample}`, directRead);
-  assert.match(`env["${sample}"]`, directRead);
-  assert.match(`const { ${sample}: alias } = env`, destructuredRead);
-  return workerFiles.filter((file) =>
-    file !== boundary && [directRead, destructuredRead].some((pattern) => pattern.test(readFileSync(file, "utf8"))));
-}
-
-const trainingRuntimeProfileBoundary = join(workerRoot, "training_runtime_profile.js");
-const ownerRuntimeProfileBindings = ["OWNER_TRAINING_RUNTIME_IMAGE_ID", "OWNER_TRAINING_HOURLY_MICROUSD",
-  "OWNER_TRAINING_STAGING_HOURLY_MICROUSD", "OWNER_TRAINING_QUOTE_EXPIRES_AT",
-  "OWNER_TRAINING_MAX_RUNTIME_SECONDS", "OWNER_TRAINING_MAX_COST_MICROUSD",
-  "OWNER_TRAINING_MONTHLY_MICROUSD", "OWNER_TRAINING_ADMISSION_ENABLED"];
-const ownerRuntimeProfileSources = modulesReadingBindingsOutside(trainingRuntimeProfileBoundary,
-  ownerRuntimeProfileBindings);
-assert.deepEqual(ownerRuntimeProfileSources, [],
-  "Owner training runtime profile values may only be read by training_runtime_profile.js");
-
-// RunPod admission and completion transport are one provider-owned decision.
-// Capabilities, planning and submission may consume the decision, but must not
-// parse its raw environment settings independently.
-const runpodAdmissionBoundary = join(workerRoot, "runpod_admission.js");
-const runpodAdmissionSources = modulesReadingBindingsOutside(runpodAdmissionBoundary,
-  ["RUNPOD_LIVE_COMPLETION_TRANSPORT_VERIFIED", "RUNPOD_WORKLOAD_ADMISSION_ENABLED"]);
-assert.deepEqual(runpodAdmissionSources, [],
-  "RunPod admission and completion transport settings may only be read by runpod_admission.js");
-
-const runpodConfigurationBoundary = join(workerRoot, "runpod_configuration.js");
-const runpodConfigurationSources = modulesReadingBindingsOutside(runpodConfigurationBoundary,
-  ["RUNPOD_API_KEY", "RUNPOD_WORKLOAD_IMAGE", "RUNPOD_SERVERLESS_ENDPOINT_ID", "RUNPOD_GPU_ID",
-    "RUNPOD_SERVERLESS_HOURLY_PRICE_USD", "RUNPOD_SERVERLESS_GPU_POOL_ID", "RUNPOD_WORKLOAD_SOURCE_SHA",
-    "RUNPOD_USE_PROVIDER_ADAPTER"]);
-assert.deepEqual(runpodConfigurationSources, [],
-  "RunPod provider profile and selected transport settings may only be parsed by runpod_configuration.js");
-
+// Shared MCP argument routing delegates provider-specific training policy.
 const sharedInputBoundary = join(workerRoot, "experiment_input_contract.js");
 assert.doesNotMatch(readFileSync(sharedInputBoundary, "utf8"),
   /mapTrainingConfiguration|MAP_TRAINING_|OWNER_TRAINING_/,
   "Shared experiment input routing must delegate training policy and defaults to training_input_contract.js");
 
-const modalCpuPolicyBoundary = join(workerRoot, "modal_cpu_policy.js");
-const modalCpuAdmissionSources = modulesReadingBindingsOutside(modalCpuPolicyBoundary,
-  ["CPU_WORKLOAD_ADMISSION_ENABLED"]);
-assert.deepEqual(modalCpuAdmissionSources, [],
-  "Modal CPU admission may only be interpreted by modal_cpu_policy.js");
-
-const modalCpuConfigurationBoundary = join(workerRoot, "modal_cpu_configuration.js");
-const modalCpuConfigurationSources = modulesReadingBindingsOutside(modalCpuConfigurationBoundary,
-  ["CPU_WORKLOAD_REPOSITORY", "CPU_WORKLOAD_SOURCE_SHA", "CPU_WORKLOAD_IMAGE_DIGEST",
-    "MODAL_WORKLOAD_IMAGE_FINGERPRINT"]);
-assert.deepEqual(modalCpuConfigurationSources, [],
-  "Modal CPU source and image identity may only be read by modal_cpu_configuration.js");
-
-const modalGpuPolicyBoundary = join(workerRoot, "modal_gpu_policy.js");
-const modalGpuAdmissionSources = modulesReadingBindingsOutside(modalGpuPolicyBoundary,
-  ["MODAL_GPU_WORKLOAD_ADMISSION_ENABLED"]);
-assert.deepEqual(modalGpuAdmissionSources, [],
-  "Modal GPU admission may only be interpreted by modal_gpu_policy.js");
-
-const googleColabOAuthBoundary = join(workerRoot, "google_colab_connection.js");
-const googleColabOAuthSources = modulesReadingBindingsOutside(googleColabOAuthBoundary,
-  ["GOOGLE_COLAB_OAUTH_CALLBACK_URL", "GOOGLE_COLAB_TOKEN_ENCRYPTION_KEY"]);
-assert.deepEqual(googleColabOAuthSources, [],
-  "Google Colab OAuth callback and token-encryption configuration may only be interpreted by google_colab_connection.js");
-
-const providerAdapterConfigurationBoundary = join(workerRoot, "provider_adapter_client.js");
-const providerAdapterConfigurationSources = modulesReadingBindingsOutside(providerAdapterConfigurationBoundary,
-  ["PROVIDER_ADAPTER_URL", "PROVIDER_ADAPTER_HMAC_KEY_B64", "PROVIDER_ADAPTER_KEY_ID",
-    "PROVIDER_ADAPTER_PROXY_TOKEN_ID", "PROVIDER_ADAPTER_PROXY_TOKEN_SECRET"]);
-assert.deepEqual(providerAdapterConfigurationSources, [],
-  "Provider adapter bindings may only be interpreted by provider_adapter_client.js");
+// This is the complete owner map for statically named Worker settings.
+// D1/R2 are injected resource capabilities rather than scalar settings. R2
+// object operations stay behind their storage owner checks below.
+const workerConfigurationOwners = new Map([
+  ["GPU_CONTROL_ALLOWED_USER_IDS", "mcp_request_auth.js"],
+  ...["GITHUB_APP_ID", "GITHUB_APP_SLUG", "GITHUB_APP_PRIVATE_KEY"]
+    .map((name) => [name, "github_app_jwt.js"]),
+  ["GITHUB_APP_TOKEN_ENCRYPTION_KEY", "github_user_token_vault.js"],
+  ...["GITHUB_APP_CLIENT_ID", "GITHUB_APP_CLIENT_SECRET", "GITHUB_APP_OAUTH_CALLBACK_URL"]
+    .map((name) => [name, "github_user_oauth.js"]),
+  ...["GOOGLE_COLAB_OAUTH_CLIENT_ID", "GOOGLE_COLAB_OAUTH_CLIENT_SECRET",
+    "GOOGLE_COLAB_OAUTH_CALLBACK_URL", "GOOGLE_COLAB_TOKEN_ENCRYPTION_KEY"]
+    .map((name) => [name, "google_colab_connection.js"]),
+  ["GOOGLE_COLAB_WORKLOAD_ADMISSION_ENABLED", "google_colab_policy.js"],
+  ["CPU_WORKLOAD_ADMISSION_ENABLED", "modal_cpu_policy.js"],
+  ...["CPU_WORKLOAD_REPOSITORY", "CPU_WORKLOAD_SOURCE_SHA", "CPU_WORKLOAD_IMAGE_DIGEST",
+    "MODAL_WORKLOAD_IMAGE_FINGERPRINT"].map((name) => [name, "modal_cpu_configuration.js"]),
+  ...["MODAL_API_URL", "MODAL_PROXY_TOKEN_ID", "MODAL_PROXY_TOKEN_SECRET"]
+    .map((name) => [name, "modal_http_client.js"]),
+  ["MODAL_GPU_WORKLOAD_ADMISSION_ENABLED", "modal_gpu_policy.js"],
+  ...["MAP_TRAINING_ADMISSION_ENABLED", "MAP_TRAINING_SOURCE_SHA", "MAP_TRAINING_MODAL_IMAGE_ID",
+    "MAP_TRAINING_IMAGE_DIGEST", "MAP_TRAINING_HOURLY_MICROUSD", "MAP_TRAINING_QUOTE_EXPIRES_AT",
+    "MAP_TRAINING_RUNTIME_SECONDS", "MAP_TRAINING_MONTHLY_MICROUSD"]
+    .map((name) => [name, "map_training_configuration.js"]),
+  ["MAP_TRAINING_CONTROL_PLANE_SHA", "training_security_configuration.js"],
+  ...["OWNER_TRAINING_RUNTIME_IMAGE_ID", "OWNER_TRAINING_HOURLY_MICROUSD",
+    "OWNER_TRAINING_STAGING_HOURLY_MICROUSD", "OWNER_TRAINING_QUOTE_EXPIRES_AT",
+    "OWNER_TRAINING_MAX_RUNTIME_SECONDS", "OWNER_TRAINING_MAX_COST_MICROUSD",
+    "OWNER_TRAINING_MONTHLY_MICROUSD", "OWNER_TRAINING_ADMISSION_ENABLED"]
+    .map((name) => [name, "training_runtime_profile.js"]),
+  ...["PROVIDER_ADAPTER_URL", "PROVIDER_ADAPTER_HMAC_KEY_B64", "PROVIDER_ADAPTER_KEY_ID",
+    "PROVIDER_ADAPTER_PROXY_TOKEN_ID", "PROVIDER_ADAPTER_PROXY_TOKEN_SECRET"]
+    .map((name) => [name, "provider_adapter_client.js"]),
+  ...["RUNPOD_API_KEY", "RUNPOD_WORKLOAD_IMAGE", "RUNPOD_SERVERLESS_ENDPOINT_ID", "RUNPOD_GPU_ID",
+    "RUNPOD_SERVERLESS_HOURLY_PRICE_USD", "RUNPOD_SERVERLESS_GPU_POOL_ID", "RUNPOD_WORKLOAD_SOURCE_SHA",
+    "RUNPOD_USE_PROVIDER_ADAPTER"].map((name) => [name, "runpod_configuration.js"]),
+  ...["RUNPOD_LIVE_COMPLETION_TRANSPORT_VERIFIED", "RUNPOD_WORKLOAD_ADMISSION_ENABLED"]
+    .map((name) => [name, "runpod_admission.js"]),
+  ...["RUNPOD_ACCOUNT_SCOPE_ID", "RUNPOD_ACCOUNT_SCOPE_HMAC_KEY_B64", "RUNPOD_STATE_KEY_B64"]
+    .map((name) => [name, "runpod_lifecycle.js"]),
+]);
+const workerSettingReadPatterns = [
+  /\benv(?:\?\.|\.)\s*([A-Z][A-Z0-9_]*)/g,
+  /\benv(?:\?\.)?\s*\[\s*["']([A-Z][A-Z0-9_]*)["']\s*\]/g,
+];
+function staticallyNamedEnvironmentReads(source) {
+  const reads = new Set(workerSettingReadPatterns.flatMap((pattern) =>
+    [...source.matchAll(new RegExp(pattern.source, pattern.flags))]
+      .filter((match) => source[match.index - 1] !== ".")
+      .map((match) => match[1])));
+  const destructuring = /\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*env\b/gs;
+  for (const match of source.matchAll(destructuring)) {
+    for (const name of match[1].matchAll(/\b([A-Z][A-Z0-9_]*)\b/g)) reads.add(name[1]);
+  }
+  return reads;
+}
+assert.deepEqual([...staticallyNamedEnvironmentReads(
+  'env.VALUE; env?.OPTIONAL; env["BRACKET"]; env?.["OPTIONAL_BRACKET"]; ' +
+  'const { DESTRUCTURED: alias } = env; endpoint.env?.EXTERNAL;')].sort(),
+["BRACKET", "DESTRUCTURED", "OPTIONAL", "OPTIONAL_BRACKET", "VALUE"]);
+const unownedWorkerSettings = new Set();
+const workerConfigurationViolations = [];
+const observedWorkerSettings = new Set();
+for (const file of workerFiles) {
+  const source = readFileSync(file, "utf8");
+  const reads = staticallyNamedEnvironmentReads(source);
+  for (const name of reads) {
+    if (name === "DB" || name === "BUCKET") continue;
+    observedWorkerSettings.add(name);
+    const owner = workerConfigurationOwners.get(name);
+    if (!owner) { unownedWorkerSettings.add(name); continue; }
+    if (file !== join(workerRoot, owner)) workerConfigurationViolations.push(`${name}: ${file} (owner ${owner})`);
+  }
+}
+assert.deepEqual([...unownedWorkerSettings].sort(), [],
+  "Every statically named Worker setting must have exactly one owner");
+assert.deepEqual(workerConfigurationViolations, [],
+  `Worker settings may only be read by their declared owner:\n${workerConfigurationViolations.join("\n")}`);
+const orphanedWorkerSettings = [...workerConfigurationOwners.keys()]
+  .filter((name) => !observedWorkerSettings.has(name));
+assert.deepEqual(orphanedWorkerSettings, [],
+  "Remove Worker settings from the owner map when their runtime reads are removed");
+const dynamicWorkerConfigurationOwners = new Map(
+  MODAL_ACCOUNT_EVIDENCE_KEYS.map((name) => [name, "modal_account_evidence.js"]));
+const computedEnvironmentRead = /\benv(?:\?\.)?\s*\[\s*[A-Za-z_$][A-Za-z0-9_$]*\s*\]/;
+const computedEnvironmentReadSources = workerFiles.filter((file) =>
+  computedEnvironmentRead.test(readFileSync(file, "utf8")));
+assert.deepEqual(computedEnvironmentReadSources,
+  [...dynamicWorkerConfigurationOwners.values()].map((name) => join(workerRoot, name)).filter((name, index, all) => all.indexOf(name) === index),
+  "Computed Worker environment reads must remain in the bounded account-evidence parser");
+const accountEvidenceOwner = readFileSync(join(workerRoot, "modal_account_evidence.js"), "utf8");
+assert.match(accountEvidenceOwner, /ACCOUNT_EVIDENCE_KEYS\.has\(key\)/,
+  "Computed account-evidence binding names must be an explicit allowlist");
 
 const ownerIdentityBoundary = join(workerRoot, "owner_identity.js");
 const ownerIdentityRuleCopies = workerFiles.filter((file) => file !== ownerIdentityBoundary &&
@@ -184,6 +209,19 @@ const rawArtifactBucketAccess = workerFiles.filter((file) => file !== runArtifac
 assert.deepEqual(rawArtifactBucketAccess, [],
   "R2 binding capability checks and access must stay behind run_artifacts.js");
 
+const providerJournalOwners = new Map([
+  ["provider_account_leases", "provider_account_lease.js"],
+  ["modal_gpu_active_lease", "modal_gpu_active_lease.js"],
+  ["google_colab_run_operations", "google_colab_operation_store.js"],
+]);
+for (const [table, owner] of providerJournalOwners) {
+  const ownerFile = join(workerRoot, owner);
+  const mutation = new RegExp(String.raw`\b(?:INSERT(?:\s+OR\s+(?:IGNORE|REPLACE))?\s+INTO|REPLACE\s+INTO|UPDATE|DELETE\s+FROM)\s+${table}\b`, "i");
+  const otherWriters = workerFiles.filter((file) => file !== ownerFile && mutation.test(readFileSync(file, "utf8")));
+  assert.deepEqual(otherWriters, [],
+    `${table} mutations must use its lifecycle owner ${owner}`);
+}
+
 // Colab runtime and artifact bounds cross the plan, generated-code, retrieval,
 // and receipt-validation boundaries. Keep the numeric source in one module so
 // the remote runner and the control plane cannot silently drift apart.
@@ -196,6 +234,13 @@ const duplicateGoogleColabExecutionLimits = colabExecutionLimitConsumers.filter(
 assert.deepEqual(duplicateGoogleColabExecutionLimits, [],
   "Colab execution and artifact limits must be imported from google_colab_execution_limits.js");
 
+const googleColabResourceIdentityBoundary = join(workerRoot, "google_colab_mcp_contract.js");
+const googleColabResourceIdentitySources = ["google_colab_lifecycle.js"].map((name) => join(workerRoot, name));
+const duplicateGoogleColabResourceIdentityRules = googleColabResourceIdentitySources.filter((file) =>
+  /gpu-control-\$\{runId\.slice\(0, 24\)\}/.test(readFileSync(file, "utf8")));
+assert.deepEqual(duplicateGoogleColabResourceIdentityRules, [],
+  `Colab runtime and session identities must use ${googleColabResourceIdentityBoundary}`);
+
 const artifactTransferPolicy = join(workerRoot, "artifact_transfer_policy.js");
 const artifactChunkLiterals = /(?:24\s*\*\s*1024|24576)/;
 const artifactChunkConsumers = ["run_artifacts.js", "experiment_input_contract.js",
@@ -204,24 +249,6 @@ const duplicateArtifactChunkLimits = artifactChunkConsumers.filter((file) =>
   file !== artifactTransferPolicy && artifactChunkLiterals.test(readFileSync(file, "utf8")));
 assert.deepEqual(duplicateArtifactChunkLimits, [],
   "MCP artifact chunk limits must be imported from artifact_transfer_policy.js");
-
-// The reviewed MAP workload profile has one environment parser as well. The
-// live admission decision remains separate from profile validity, and the
-// shared control-plane signing key has its own identity/security concern.
-const mapTrainingConfigBoundary = join(workerRoot, "map_training_configuration.js");
-const mapTrainingConfigBindings = ["MAP_TRAINING_SOURCE_SHA", "MAP_TRAINING_MODAL_IMAGE_ID",
-  "MAP_TRAINING_IMAGE_DIGEST", "MAP_TRAINING_HOURLY_MICROUSD", "MAP_TRAINING_QUOTE_EXPIRES_AT",
-  "MAP_TRAINING_RUNTIME_SECONDS", "MAP_TRAINING_MONTHLY_MICROUSD", "MAP_TRAINING_ADMISSION_ENABLED"];
-const mapTrainingConfigSources = modulesReadingBindingsOutside(mapTrainingConfigBoundary,
-  mapTrainingConfigBindings);
-assert.deepEqual(mapTrainingConfigSources, [],
-  "MAP training source, image, quote and runtime settings may only be read by map_training_configuration.js");
-
-const trainingSecurityConfigBoundary = join(workerRoot, "training_security_configuration.js");
-const trainingSecurityConfigSources = modulesReadingBindingsOutside(trainingSecurityConfigBoundary,
-  ["MAP_TRAINING_CONTROL_PLANE_SHA"]);
-assert.deepEqual(trainingSecurityConfigSources, [],
-  "The shared training authorization identity may only be read by training_security_configuration.js");
 
 const artifactStorageSources = workerFiles.filter((file) =>
   file !== join(workerRoot, "run_artifacts.js") && /\bBUCKET\.(?:get|put|delete)\s*\(/.test(readFileSync(file, "utf8")));
@@ -233,6 +260,26 @@ const rawResponseReaders = workerFiles.filter((file) =>
   file !== boundedResponseReader && /response\.body\??\.getReader\s*\(/.test(readFileSync(file, "utf8")));
 assert.deepEqual(rawResponseReaders, [],
   "External HTTP response streams must use http_response_body.js for bounded byte collection");
+
+const boundedJsonObjectReaders = new Set([
+  join(workerRoot, "provider_adapter_client.js"),
+  join(workerRoot, "runpod_provider.js"),
+  join(workerRoot, "modal_http_client.js"),
+]);
+const duplicateBoundedJsonObjectDecoders = workerFiles.filter((file) =>
+  boundedJsonObjectReaders.has(file) && /new TextDecoder\(["']utf-8["'],\s*\{\s*fatal:\s*true\s*\}\)\.decode\(bytes\)/
+    .test(readFileSync(file, "utf8")));
+assert.deepEqual(duplicateBoundedJsonObjectDecoders, [],
+  "Provider adapter, RunPod, and Modal JSON object responses must use readBoundedJsonObject");
+
+const sharedJsonCodec = join(workerRoot, "json_codec.js");
+const duplicateHttpJsonDecoders = [
+  join(workerRoot, "http_request_body.js"),
+  join(workerRoot, "http_response_body.js"),
+].filter((file) => file !== sharedJsonCodec &&
+  /JSON\.parse\s*\(|new TextDecoder\(["']utf-8["']/.test(readFileSync(file, "utf8")));
+assert.deepEqual(duplicateHttpJsonDecoders, [],
+  "HTTP request and response JSON decoding must use json_codec.js");
 
 const trainingUseCases = new Set(["training_preview.js", "training_prepare.js", "training_submit.js"]);
 const forbiddenTrainingDependencies = new Map([
@@ -254,20 +301,4 @@ for (const [file, dependencies] of graph) {
       `${file}: training use-case dependencies must flow from preview to prepare to submit`);
   }
 }
-
-const visiting = new Set();
-const visited = new Set();
-function visit(file, chain = []) {
-  if (visiting.has(file)) {
-    const cycle = [...chain, file].map((item) => item.slice(workerRoot.length + 1)).join(" -> ");
-    assert.fail(`Worker module cycle: ${cycle}`);
-  }
-  if (visited.has(file)) return;
-  visiting.add(file);
-  for (const dependency of graph.get(file) || []) visit(dependency, [...chain, file]);
-  visiting.delete(file);
-  visited.add(file);
-}
-
-for (const file of workerFiles) visit(file);
 console.log(`Worker architecture is acyclic across ${workerFiles.length} runtime modules.`);

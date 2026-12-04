@@ -15,6 +15,7 @@ from gpu_control.workload_contracts.orbitune_canary import (
     MAX_CHECKPOINT_BYTES,
     SELECTED_SOURCE_SHA,
     WorkloadAcceptanceError,
+    _strict_result_object,
     validate_orbitune_canary_result,
 )
 
@@ -289,6 +290,19 @@ def test_reconstructed_result_bytes_remain_bounded() -> None:
     oversized = b"{" + (b" " * MAX_MARKER_BYTES) + b"}"
     with pytest.raises(WorkloadAcceptanceError, match="bounded marker contract"):
         accept(authenticated_result(result_bytes=oversized, evidence=completion_evidence(result_bytes=oversized)))
+
+
+@pytest.mark.parametrize(
+    ("raw", "message"),
+    [
+        (b'{"run_id":"a","run_id":"b"}', "duplicate field: run_id"),
+        (b"\xff", "not valid bounded UTF-8 JSON"),
+        (b"[]", "must contain a JSON object"),
+    ],
+)
+def test_shared_json_decoder_preserves_orbitune_boundary_errors(raw: bytes, message: str) -> None:
+    with pytest.raises(WorkloadAcceptanceError, match=message):
+        _strict_result_object(raw)
 
 
 def test_schema_version_must_be_actual_integer() -> None:
