@@ -6,6 +6,8 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0329](decisions/0329-shared-bounded-yaml-policy-parser.md): load GPU,
+  result, and paid-execution policy files through one bounded strict parser.
 - [ADR 0328](decisions/0328-strict-effective-gpu-policy-consumers.md): validate
   effective GPU limits at paid-plan and RunPod pricing boundaries without
   Python numeric coercion.

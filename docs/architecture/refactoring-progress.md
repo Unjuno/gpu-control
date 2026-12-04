@@ -13358,3 +13358,25 @@ Regression tests cover boolean, float, numeric-string and zero limits as well
 as non-mapping input. The complete Python suite passed (`PYTHONPATH=src pytest
 -q`; one skipped), and `git diff --check` passed. No provider, credential,
 budget, admission, deployment or experiment action occurred. See ADR 0328.
+
+## 2026-12-04 — A480: give packaged YAML policies one strict parser
+
+GPU resource policy, result-collection policy and paid-execution policy each
+had their own YAML parser. Result and paid-execution inputs accepted duplicate
+keys; `true` could satisfy an integer schema version of `1`; and the policy
+files had no byte limit. Added `yaml_policy.load_yaml_policy_mapping()` as the
+single 256 KiB bounded UTF-8/SafeLoader boundary, rejecting duplicate or
+non-string keys including duplicates after YAML merge expansion. The three
+domains keep their existing schema and semantic validators, with domain-owned
+errors. Result and paid-execution versions now require exact integer `1`, and
+paid concurrency requires exact integer `1`.
+
+`tests/test_policy_resource_sync.py` now prevents policy owners from importing
+PyYAML directly or bypassing the shared parser. The core graph changed from
+56/225 to 57 modules/228 edges; the repository map now reports checked-out
+source counts guarded by CI. Full Python tests pass (`PYTHONPATH=src pytest
+-q`; one skipped), `git diff --check` passes, and the Worker graph check exits
+successfully. Independent review found no material issue; the review's static
+guard recommendation was incorporated. No provider, credential, budget,
+admission, deployment or experiment action occurred. Exact-head GitHub checks
+are pending. See ADR 0329.

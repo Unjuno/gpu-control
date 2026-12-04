@@ -1,3 +1,4 @@
+import ast
 import importlib.util
 from pathlib import Path
 
@@ -27,3 +28,28 @@ def test_policy_sync_copies_from_the_declared_authority(tmp_path: Path) -> None:
     )
     POLICY_SYNC.sync_resources(tmp_path)
     assert POLICY_SYNC.stale_resources(tmp_path) == ()
+
+
+def test_packaged_policy_domains_use_one_bounded_yaml_parser() -> None:
+    owners = ("policy.py", "results.py", "paid_authorization.py")
+    for filename in owners:
+        path = ROOT / "src" / "gpu_control" / filename
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_shared_parser = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "yaml_policy"
+            and any(alias.name == "load_yaml_policy_mapping" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        local_yaml_parsers = [
+            node for node in ast.walk(tree)
+            if (
+                isinstance(node, ast.Import)
+                and any(alias.name == "yaml" for alias in node.names)
+            ) or (
+                isinstance(node, ast.ImportFrom)
+                and node.module == "yaml"
+            )
+        ]
+        assert imports_shared_parser, f"{filename} must use the shared bounded YAML policy parser"
+        assert not local_yaml_parsers, f"{filename} must not create a parallel YAML parser"

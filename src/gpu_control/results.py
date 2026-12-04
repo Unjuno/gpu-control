@@ -8,8 +8,6 @@ from pathlib import Path, PurePosixPath
 import re
 from typing import Any, Literal, Mapping, Sequence
 
-import yaml
-
 from .canonical_json import canonical_json as encode_canonical_json
 from .canonical_json import sha256_fingerprint
 from .lifecycle import (
@@ -30,6 +28,7 @@ from .utc_timestamp import (
     format_utc_timestamp,
     parse_utc_timestamp,
 )
+from .yaml_policy import load_yaml_policy_mapping
 
 
 _SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
@@ -80,7 +79,7 @@ class ResultPolicy:
     schema_version: int = 1
 
     def validate_shape(self) -> None:
-        if self.schema_version != 1:
+        if type(self.schema_version) is not int or self.schema_version != 1:
             raise ResultContractError("unsupported result policy schema_version")
         positive_fields = {
             "max_log_bytes": self.max_log_bytes,
@@ -112,14 +111,8 @@ def _positive_int(value: object, field: str) -> int:
     return value
 
 
-def _parse_result_policy(text: str) -> ResultPolicy:
-    try:
-        data = yaml.safe_load(text)
-    except yaml.YAMLError as exc:
-        raise ResultContractError("result policy must be valid YAML") from exc
-    if not isinstance(data, dict):
-        raise ResultContractError("result policy must contain a mapping")
-    if data.get("version") != 1:
+def _parse_result_policy(data: dict[str, Any]) -> ResultPolicy:
+    if type(data.get("version")) is not int or data["version"] != 1:
         raise ResultContractError("unsupported result policy version")
 
     logs = data.get("logs")
@@ -161,8 +154,12 @@ def load_result_policy(path: str | Path | None = None) -> ResultPolicy:
 
     if path is None:
         resource = files("gpu_control").joinpath("default_result_policy.yaml")
-        return _parse_result_policy(resource.read_text(encoding="utf-8"))
-    return _parse_result_policy(Path(path).read_text(encoding="utf-8"))
+        with resource.open("rb") as handle:
+            data = load_yaml_policy_mapping(handle, "result policy", error_type=ResultContractError)
+    else:
+        with Path(path).open("rb") as handle:
+            data = load_yaml_policy_mapping(handle, "result policy", error_type=ResultContractError)
+    return _parse_result_policy(data)
 
 
 def _parse_utc(value: str, field: str) -> datetime:

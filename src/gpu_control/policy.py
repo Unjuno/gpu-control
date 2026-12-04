@@ -5,64 +5,18 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from .validation import ValidationError, WorkloadRequest
+from .yaml_policy import load_yaml_policy_mapping
 
 
 class PolicyError(ValidationError):
     """Raised when a valid request exceeds configured policy."""
 
 
-MAX_POLICY_BYTES = 262_144
-
-
-class _PolicyLoader(yaml.SafeLoader):
-    """Reject ambiguous mappings at the sole GPU policy parsing boundary."""
-
-
-def _unique_string_mapping(loader: _PolicyLoader, node: yaml.MappingNode) -> dict[str, Any]:
-    loader.flatten_mapping(node)
-    result: dict[str, Any] = {}
-    for key_node, value_node in node.value:
-        key = loader.construct_object(key_node, deep=True)
-        if not isinstance(key, str) or key in result:
-            raise PolicyError("policy mapping keys must be unique strings")
-        result[key] = loader.construct_object(value_node, deep=True)
-    return result
-
-
-_PolicyLoader.add_constructor(
-    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG,
-    _unique_string_mapping,
-)
-
-
-def _parse_policy(text: str) -> dict[str, Any]:
-    if len(text.encode("utf-8")) > MAX_POLICY_BYTES:
-        raise PolicyError("policy file exceeds the 256 KiB limit")
-    try:
-        data = yaml.load(text, Loader=_PolicyLoader)
-    except PolicyError:
-        raise
-    except (yaml.YAMLError, RecursionError, OverflowError, ValueError) as exc:
-        raise PolicyError("policy file contains invalid YAML") from exc
-    if not isinstance(data, dict):
-        raise PolicyError("policy file must contain a mapping")
+def _parse_policy(data: dict[str, Any]) -> dict[str, Any]:
     if type(data.get("version")) is not int or data["version"] != 1:
         raise PolicyError("policy version must be integer 1")
     return data
-
-
-def _read_policy(source: Any) -> dict[str, Any]:
-    raw = source.read(MAX_POLICY_BYTES + 1)
-    if len(raw) > MAX_POLICY_BYTES:
-        raise PolicyError("policy file exceeds the 256 KiB limit")
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise PolicyError("policy file must be valid UTF-8") from exc
-    return _parse_policy(text)
 
 
 def load_policy(path: str | Path | None = None) -> dict[str, Any]:
@@ -70,11 +24,21 @@ def load_policy(path: str | Path | None = None) -> dict[str, Any]:
     if path is None:
         resource = files("gpu_control").joinpath("default_policy.yaml")
         with resource.open("rb") as handle:
-            return _read_policy(handle)
+            data = load_yaml_policy_mapping(
+                handle,
+                "policy file",
+                error_type=PolicyError,
+            )
+            return _parse_policy(data)
 
     policy_path = Path(path)
     with policy_path.open("rb") as handle:
-        return _read_policy(handle)
+        data = load_yaml_policy_mapping(
+            handle,
+            "policy file",
+            error_type=PolicyError,
+        )
+        return _parse_policy(data)
 
 
 def _positive_integer(value: Any, field: str) -> int:

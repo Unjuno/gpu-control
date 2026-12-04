@@ -98,6 +98,27 @@ def test_bundled_and_public_result_policies_match() -> None:
     assert raw["behavior"]["auto_fetch_references"] is False
 
 
+def test_result_policy_loader_rejects_duplicate_yaml_keys(tmp_path: Path) -> None:
+    path = tmp_path / "duplicate-result-policy.yaml"
+    path.write_text("version: 1\nversion: 1\n", encoding="utf-8")
+
+    with pytest.raises(ResultContractError, match="unique strings"):
+        load_result_policy(path)
+
+
+def test_result_policy_loader_requires_exact_integer_version(tmp_path: Path) -> None:
+    path = tmp_path / "boolean-version-result-policy.yaml"
+    path.write_text("version: true\n", encoding="utf-8")
+
+    with pytest.raises(ResultContractError, match="result policy version"):
+        load_result_policy(path)
+
+
+def test_result_policy_object_rejects_boolean_schema_version() -> None:
+    with pytest.raises(ResultContractError, match="schema_version"):
+        replace(load_result_policy(), schema_version=True).validate_shape()
+
+
 def test_builds_manifest_with_small_collection_and_large_reference_only_artifact() -> None:
     receipt = make_receipt()
     final = make_final_observation()
