@@ -13230,6 +13230,9 @@ to the former terminal-state helper; the writer now reads the generated
 lifecycle vocabulary directly, and the full rerun passes. Existing result
 schemas, D1 fields, monotonic rules, and compare-and-swap writes are unchanged.
 No migration, provider, credential, deployment, budget, admission, or
-experiment was used. Exact-head CI remains pending.
+experiment was used. Exact-head CI passed all six checks on
+`2f9240a6e56adb08d7859848b86e9927cf86eaca`. Independent Security Review found
+no issues in the module split or its callers. PR #89 remains a Draft; no merge
+or deployment occurred.
 
 See [ADR 0325](decisions/0325-training-provider-observation-owner.md).
