@@ -16,7 +16,7 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-The stable product-code source is identified in project status; the graph
+The stable product-code source `888c1ab4` is identified in project status; the graph
 snapshot below measures the latest architecture candidate source, not a hosted
 release.
 **Runtime graph snapshot:** measured on PR #89 source
