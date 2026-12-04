@@ -10001,3 +10001,21 @@ new test file's top-level spacing. No provider, credential, budget, admission,
 deployment, or experiment was used. Source commit
 `bb3c961f90f3e409138a9a0b49a7a70ef1f0fc94` passed CI `47215935026`, Project
 bridge `47215935065`, and GPU Control provider/Gateway contracts `47215935073`.
+
+# 2026-12-04 — A306: centralize optional persisted-cost validation
+
+`CostEvidence.additional_cost_usd` and `ResultV2.known_cost_usd` independently
+checked that an optional Decimal is finite and nonnegative when present. They
+now share one predicate in `contracts.py`. Removed `PlanV2.finite_max_cost`:
+the required plan ceiling already has Pydantic `ge`/`le` constraints, which
+reject NaN, infinity, and negatives before the custom validator could run.
+Optional `None`, field-specific error text, bounds, and JSON representation
+remain unchanged. ADR 0182 records the authority boundary.
+
+Validation: `gateway/tests/test_contracts_v2.py` passes (23 tests); the full
+Gateway test suite passes with the repository's configured import path; the
+exact CI-listed provider/Gateway contract suite passes; and `git diff --check`
+passes. A broad no-conftest collection attempt was invalid because it omitted
+shared fixtures; it was followed by the correctly configured full run. Exact
+head CI and the selected independent review are pending. No provider,
+credential, budget, admission, deployment, or experiment was used.
