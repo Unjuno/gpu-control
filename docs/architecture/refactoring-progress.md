@@ -1,3 +1,17 @@
+## 2026-12-05 — A506: refresh owner training projections without provider polling
+
+At 2026-12-04 22:40 UTC, the owner-scoped `training_list` returned four MAP
+runs persisted as `dispatching / cleanup_state=unknown`. It showed one
+registration with an execution profile and two functional-quotient-compression
+registrations without profiles. This is D1-backed list evidence only; it does
+not establish current Modal resource state or cleanup. I did not call
+`training_status`, reconcile, submit, cancel, or delete resources, avoiding a
+potentially billed provider control call and preventing an ambiguous action on
+the existing runs. A326 remains open for independent same-run cleanup evidence.
+
+No state mutation or experiment occurred. Run identifiers and provider handles
+are omitted from the repository record.
+
 ## 2026-12-05 — A505: enforce unique architecture backlog task IDs
 
 While recording A503, the detailed backlog already contained a different A472
