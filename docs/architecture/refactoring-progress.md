@@ -13258,3 +13258,10 @@ admission, migration, or experiment was used. No provider,
 credential, deployment, budget, admission, migration, or experiment was used.
 
 See [ADR 0326](decisions/0326-training-tool-reconciliation-owner.md).
+
+Independent read-only security review of the exact PR #90 range found no new
+security issues. The review covered the reconciliation owner, router handoff,
+architecture guard, cleanup/state projection tests, owner/fingerprint binding,
+provider polling, cancellation, and result exposure. The Codex Security scan
+launcher could not resolve the worktree HEAD, so the exact Git range was
+reviewed directly by an independent reviewer instead. No changes were needed.
