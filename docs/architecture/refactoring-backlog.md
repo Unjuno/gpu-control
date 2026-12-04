@@ -1216,10 +1216,10 @@ acceptance.
   runtime behavior and assertions are unchanged.
 - **A172 — Keep Gateway consumers on the canonical Sites provider runtime:**
   implemented for the Gateway registry, worker, and quota inventory. Those
-  internal modules now import `gpu_gateway._provider_runtime` directly. The
-  five historical module paths remain identity-preserving compatibility shims;
-  tests enforce both shim identity and the absence of production imports through
-  those paths.
+  internal modules now import `gpu_gateway._provider_runtime` directly. At the
+  time, five historical module paths remained identity-preserving shims. ADR
+  0313 later removed those unreferenced aliases after repository-wide caller
+  and contract inventory; current tests reject their reintroduction.
 - **A173 — Enforce the control-plane/workload import boundary:** implemented
   in the Python package-boundary suite. Both registered workload payload trees
   reject imports rooted at `gpu_control`, `gpu_gateway`, or
@@ -2700,3 +2700,10 @@ Detailed completed-batch evidence belongs in
 - **Change:** routed both boundaries through the single provider-runtime validator, shared the SHA-256 lexical predicate, aligned packaging guards and configuration inventory with canonical identity owners, and refreshed the guarded module graph count.
 - **Evidence:** exact Gateway provider-runtime CI command, full Gateway and root suites, focused adapter/runtime suite, and Sites `npm test` pass locally.
 - **Boundary:** no provider call, experiment, credential, deployment, production setting, or budget change. See A470 in [refactoring progress](refactoring-progress.md).
+
+### A471 — Reconcile historical provider-alias decisions
+
+- **Status:** complete in the PR #82 candidate.
+- **Change:** corrected the older A172/A250 backlog and progress descriptions and superseded ADR 0312 with ADR 0313, so current architecture records consistently show the unreferenced aliases as removed while preserving historical context.
+- **Evidence:** architecture decision-link tests pass (2/2); `git diff --check` passes.
+- **Boundary:** documentation only; no runtime or provider state changed.

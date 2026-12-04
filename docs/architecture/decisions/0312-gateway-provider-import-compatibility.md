@@ -2,7 +2,12 @@
 
 ## Status
 
-Superseded by ADR 0176
+Superseded by ADR 0313
+
+The decision below is historical. A later repository-wide source, workflow,
+packaging, and documentation inventory found no caller or published import
+contract for these paths; ADR 0313 removes the aliases and prevents their
+reintroduction.
 
 ## Context
 

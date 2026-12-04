@@ -11885,8 +11885,10 @@ suites from five legacy Gateway import aliases to the Sites-owned
 remains the only test caller of the old paths; it verifies each path resolves
 to the exact canonical module and now imports all five from the Gateway image
 layout. Added an architecture guard against domain tests regressing to the
-aliases. Runtime imports and packaging are unchanged; deletion of possible
-external compatibility paths remains tied to the A4 Gateway caller decision.
+aliases. Runtime imports and packaging were unchanged in that historical batch.
+ADR 0313 later superseded the compatibility decision and removed the aliases
+after confirming there was no repository caller or documented external import
+contract.
 
 Validation: focused provider/runtime/package-boundary suites pass (110
 passed); full Gateway and package-boundary suites pass (639 passed, 26
@@ -13148,3 +13150,16 @@ initial CI failure was caused by stale assertions plus the missed shared-
 validator integration; both are now covered at their canonical owners. No
 provider, experiment, credential, deployment, production setting, or budget
 was changed.
+
+# 2026-12-04 — A471: reconcile historical provider-alias decisions
+
+Cross-checked the provider-alias removal against the entire architecture
+backlog and ADR history. Updated the older A172/A250 records and ADR 0312 to
+state that their keep-alias choice was historical and was superseded by ADR
+0313; the A9 current-state inventory now consistently describes the aliases as
+removed. No source behavior changed.
+
+Validation: architecture decision-link tests pass (2/2) and `git diff --check`
+passes. Exact-head CI is rerun on push. This documentation correction was
+covered by the A470 independent source review; no provider, credential,
+deployment, production setting, budget, or experiment changed.
