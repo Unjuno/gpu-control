@@ -13038,3 +13038,20 @@ without turning Project Status into a second PR database.
 Validation: `PYTHONPATH=src uv run --locked pytest -q
 tests/test_project_status_contract.py` passes (4 tests), and `git diff
 --check` passes. No product code, runtime contract, or deployment changed.
+
+## 2026-12-04 — A465: enforce Sites Worker settings inventory parity
+
+The Sites architecture guard already owns the complete map from statically
+named environment settings to their sole reader, plus the allowlist for the
+two computed Modal account-evidence settings. The architecture document
+duplicated those names without a freshness check. The existing guard now reads
+only the `Sites Worker settings` inventory table and requires its documented
+setting-name set to match the combined owner maps exactly. A setting added,
+removed, or described without an owner now fails during the normal Worker
+architecture check. No runtime module, setting default, provider policy, or
+hosted value changed.
+
+Validation: full Sites `npm test` passes (19 script/architecture tests and
+336 Worker tests); `check-worker-architecture.mjs` confirms 109 reachable
+runtime modules and no cycles. No provider, credential, admission, budget,
+resource, or deployment was changed.

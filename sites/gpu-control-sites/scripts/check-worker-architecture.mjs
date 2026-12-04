@@ -338,6 +338,19 @@ assert.deepEqual(orphanedWorkerSettings, [],
   "Remove Worker settings from the owner map when their runtime reads are removed");
 const dynamicWorkerConfigurationOwners = new Map(
   MODAL_ACCOUNT_EVIDENCE_KEYS.map((name) => [name, "modal_account_evidence.js"]));
+const configurationOwnershipDocument = readFileSync(
+  join(projectRoot, "../../docs/architecture/configuration-ownership.md"), "utf8");
+const workerSettingsSection = configurationOwnershipDocument
+  .split("## Sites Worker settings\n")[1]?.split("\n## ", 1)[0];
+assert.ok(workerSettingsSection, "Sites Worker settings inventory must have a named section");
+const workerSettingsTable = workerSettingsSection.split("\nAll rows above", 1)[0];
+const documentedWorkerSettings = new Set(
+  [...workerSettingsTable.matchAll(/`([A-Z][A-Z0-9_]+)`/g)].map((match) => match[1]));
+const ownedWorkerSettings = new Set([
+  ...workerConfigurationOwners.keys(), ...dynamicWorkerConfigurationOwners.keys(),
+]);
+assert.deepEqual([...documentedWorkerSettings].sort(), [...ownedWorkerSettings].sort(),
+  "Sites Worker configuration docs must list exactly the statically and dynamically owned settings");
 const computedEnvironmentRead = /\benv(?:\?\.)?\s*\[\s*[A-Za-z_$][A-Za-z0-9_$]*\s*\]/;
 const computedEnvironmentReadSources = workerFiles.filter((file) =>
   computedEnvironmentRead.test(readFileSync(file, "utf8")));
