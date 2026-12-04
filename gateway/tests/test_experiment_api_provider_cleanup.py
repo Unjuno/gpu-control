@@ -22,7 +22,7 @@ from gpu_gateway.experiment_api import invoke
 from gpu_gateway.migrations import provider_account_leases
 from gpu_gateway.registry import ProviderRegistration
 from gpu_gateway.service import Principal
-from gpu_gateway.store import control, runs
+from gpu_gateway.run_schema import control, runs
 from gpu_gateway.worker import Worker
 
 
@@ -269,6 +269,13 @@ def test_worker_cleanup_releases_provider_lease_with_terminal_commit(
     assert lease_state == "released"
     assert active_count == 0
     assert backend.cleanup_calls == (2 if recover_after_unconfirmed_cleanup else 1)
+    replacement = system.store.provider_account_leases.reserve_provider_account_lease(
+        provider="runpod", account_scope=scope, run_id="f" * 32,
+        owner=owner + "-next", plan_fingerprint="d" * 64,
+        core_plan_fingerprint="c" * 64, authorization_id="next-auth",
+        now=int(system.clock()),
+    )
+    assert replacement is not None and replacement.run_id == "f" * 32
 
 
 @pytest.mark.parametrize(

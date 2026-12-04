@@ -34,7 +34,11 @@ from .runpod_live_gate import require_runpod_live_allocation_enabled
 from .runpod_clock import utc_now
 from .runpod_client import RunPodClient
 from .runpod_errors import RunPodError
-from .runpod_contracts import PublishedImageEvidence, RunPodCompletionLaunch
+from .runpod_contracts import (
+    PublishedImageEvidence,
+    RunPodCompletionLaunch,
+    require_positive_disk_gb,
+)
 from .runpod_status import translate_runpod_status
 
 
@@ -91,8 +95,11 @@ class RunPodAdapter:
             raise RunPodAdapterError("RunPod adapter requires an account occupancy probe")
         if self.inventory_probe is not None and not callable(self.inventory_probe):
             raise RunPodAdapterError("RunPod inventory_probe must be callable when configured")
-        if isinstance(self.disk_gb, bool) or not isinstance(self.disk_gb, int) or self.disk_gb < 1:
-            raise RunPodAdapterError("RunPod adapter disk_gb must be a positive integer")
+        require_positive_disk_gb(
+            self.disk_gb,
+            error_type=RunPodAdapterError,
+            error_message="RunPod adapter disk_gb must be a positive integer",
+        )
         if self.result_client is not None:
             if self.network_volume is None:
                 raise RunPodAdapterError("RunPod result client requires trusted network-volume evidence")

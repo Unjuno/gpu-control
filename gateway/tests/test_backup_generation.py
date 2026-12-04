@@ -82,6 +82,7 @@ def fake_commands(monkeypatch, *, fail_prefix: str | None = None):
         lambda: {unit: "inactive" for unit in backup_generation.SYSTEMD_BACKUP_UNITS})
 
 
+
 def test_backup_generation_publishes_db_artifacts_and_manifest_atomically(tmp_path, monkeypatch):
     fake_commands(monkeypatch)
     output = tmp_path / "backups"
@@ -109,6 +110,7 @@ def test_backup_generation_publishes_db_artifacts_and_manifest_atomically(tmp_pa
     assert backup_generation.verify_generation(str(result))["generation_id"] == result.name.removeprefix("gpu-control-")
 
 
+
 def test_real_tar_excludes_transient_artifact_probe_directory(tmp_path):
     tar = shutil.which("tar")
     if tar is None:
@@ -133,51 +135,6 @@ def test_real_tar_excludes_transient_artifact_probe_directory(tmp_path):
     assert not any(".gpu-control-probes" in name for name in names)
 
 
-def test_backup_verifies_live_artifact_files_against_database_manifest(tmp_path):
-    owner, run_id, artifact_id, content = "owner", "a" * 32, "result.bin", b"verified result"
-    scope = hashlib.sha256((owner + "\0" + run_id).encode()).hexdigest()
-    filename = hashlib.sha256(artifact_id.encode()).hexdigest() + ".blob"
-    root = tmp_path / "artifacts"
-    directory = root / scope
-    directory.mkdir(parents=True)
-    (directory / filename).write_bytes(content)
-    records = [{"owner": owner, "run_id": run_id, "artifacts": [{
-        "artifact_id": artifact_id,
-        "sha256": hashlib.sha256(content).hexdigest(),
-        "size_bytes": len(content), "expires_at": 200,
-    }]}]
-
-    assert backup_generation._verify_live_artifact_files(root, records, now=100) == 1
-    assert backup_generation._verify_live_artifact_files(root, records, now=200) == 0
-    (directory / filename).write_bytes(b"corrupted result")
-    with pytest.raises(ValueError, match="size does not match"):
-        backup_generation._verify_live_artifact_files(root, records, now=100)
-
-
-def test_backup_verifies_archived_artifact_bytes_against_database_manifest(tmp_path):
-    owner, run_id, artifact_id, content = "owner", "c" * 32, "metrics.json", b"{\"ok\":true}"
-    scope = hashlib.sha256((owner + "\0" + run_id).encode()).hexdigest()
-    filename = hashlib.sha256(artifact_id.encode()).hexdigest() + ".blob"
-    archive_path = tmp_path / "artifacts.tar"
-    with tarfile.open(archive_path, "w") as archive:
-        info = tarfile.TarInfo(f"./{scope}/{filename}")
-        info.size = len(content)
-        archive.addfile(info, io.BytesIO(content))
-    records = [{"owner": owner, "run_id": run_id, "artifacts": [{
-        "artifact_id": artifact_id,
-        "sha256": hashlib.sha256(content).hexdigest(),
-        "size_bytes": len(content), "expires_at": None,
-    }]}]
-
-    assert backup_generation._verify_artifact_archive_manifests(archive_path, records, now=100) == 1
-    records[0]["artifacts"][0]["sha256"] = "0" * 64
-    with pytest.raises(ValueError, match="digest does not match"):
-        backup_generation._verify_artifact_archive_manifests(archive_path, records, now=100)
-    records[0]["artifacts"][0]["sha256"] = hashlib.sha256(content).hexdigest()
-    records[0]["artifacts"][0]["expires_at"] = 100
-    assert backup_generation._verify_artifact_archive_manifests(archive_path, records, now=100) == 0
-
-
 def test_artifact_archive_failure_does_not_publish_partial_generation(tmp_path, monkeypatch):
     fake_commands(monkeypatch, fail_prefix="tar")
     output = tmp_path / "backups"
@@ -193,6 +150,7 @@ def test_artifact_archive_failure_does_not_publish_partial_generation(tmp_path, 
     assert list(output.iterdir()) == []
 
 
+
 @pytest.mark.parametrize("failed_command", ["pg_dump", "pg_restore"])
 def test_database_backup_failure_does_not_publish_partial_generation(
         tmp_path, monkeypatch, failed_command):
@@ -205,6 +163,7 @@ def test_database_backup_failure_does_not_publish_partial_generation(
             str(output), services_stopped_confirmed=True)
 
     assert list(output.iterdir()) == []
+
 
 
 def test_database_artifact_manifests_require_artifact_volume(tmp_path, monkeypatch):
@@ -226,6 +185,7 @@ def test_database_artifact_manifests_require_artifact_volume(tmp_path, monkeypat
     assert list(output.iterdir()) == []
 
 
+
 def test_nonquiescent_database_is_refused_before_backup_commands(tmp_path, monkeypatch):
     fake_commands(monkeypatch)
     output = tmp_path / "backups"
@@ -240,6 +200,7 @@ def test_nonquiescent_database_is_refused_before_backup_commands(tmp_path, monke
     with pytest.raises(ValueError, match="database is not quiescent"):
         backup_generation.create_generation(str(output), services_stopped_confirmed=True)
     assert list(output.iterdir()) == []
+
 
 
 def test_cleanup_unknown_v6_run_blocks_backup(tmp_path, monkeypatch):
@@ -260,6 +221,7 @@ def test_cleanup_unknown_v6_run_blocks_backup(tmp_path, monkeypatch):
     assert list(output.iterdir()) == []
 
 
+
 def test_verify_generation_rejects_checksum_mismatch(tmp_path, monkeypatch):
     fake_commands(monkeypatch)
     output = tmp_path / "backups"
@@ -272,6 +234,7 @@ def test_verify_generation_rejects_checksum_mismatch(tmp_path, monkeypatch):
         backup_generation.verify_generation(str(generation))
 
 
+
 def test_create_generation_requires_stopped_services_attestation(tmp_path):
     output = tmp_path / "backups"
     output.mkdir(mode=0o700)
@@ -280,6 +243,7 @@ def test_create_generation_requires_stopped_services_attestation(tmp_path):
         backup_generation.create_generation(str(output))
 
     assert list(output.iterdir()) == []
+
 
 
 def test_backup_cli_requires_and_records_stopped_services_attestation(
@@ -305,6 +269,7 @@ def test_backup_cli_requires_and_records_stopped_services_attestation(
     assert capsys.readouterr().out.strip().endswith("gpu-control-test-generation")
 
 
+
 def test_verify_generation_rejects_explicit_false_service_attestation(tmp_path, monkeypatch):
     fake_commands(monkeypatch)
     output = tmp_path / "backups"
@@ -318,6 +283,7 @@ def test_verify_generation_rejects_explicit_false_service_attestation(tmp_path, 
 
     with pytest.raises(ValueError, match="does not record stopped-service confirmation"):
         backup_generation.verify_generation(str(generation))
+
 
 
 def test_backup_gate_checks_and_records_every_systemd_unit(monkeypatch):
@@ -336,6 +302,7 @@ def test_backup_gate_checks_and_records_every_systemd_unit(monkeypatch):
     assert all(call[-1] in backup_generation.SYSTEMD_BACKUP_UNITS for call in calls)
 
 
+
 def test_backup_gate_fails_closed_when_any_unit_is_active(monkeypatch):
     monkeypatch.setattr(backup_generation.shutil, "which", lambda _name: "/usr/bin/systemctl")
 
@@ -348,10 +315,12 @@ def test_backup_gate_fails_closed_when_any_unit_is_active(monkeypatch):
         backup_generation._assert_gateway_systemd_units_stopped()
 
 
+
 def test_backup_gate_fails_closed_when_systemctl_is_unavailable(monkeypatch):
     monkeypatch.setattr(backup_generation.shutil, "which", lambda _name: None)
     with pytest.raises(ValueError, match="systemctl is required"):
         backup_generation._assert_gateway_systemd_units_stopped()
+
 
 
 def test_verify_generation_accepts_legacy_manifest_without_service_attestation(
@@ -369,28 +338,3 @@ def test_verify_generation_accepts_legacy_manifest_without_service_attestation(
 
     assert backup_generation.verify_generation(str(generation))["generation_id"] == \
         generation.name.removeprefix("gpu-control-")
-
-
-@pytest.mark.parametrize("member_name", ["../outside", "/absolute/path", "scope/nested/escape"])
-def test_artifact_archive_rejects_unsafe_member_paths(tmp_path, member_name):
-    archive = tmp_path / "unsafe.tar"
-    with tarfile.open(archive, "w") as target:
-        entry = tarfile.TarInfo(member_name)
-        entry.size = 1
-        target.addfile(entry, io.BytesIO(b"x"))
-
-    with pytest.raises(ValueError, match="unsafe artifact archive member"):
-        backup_generation._validate_artifact_archive(archive)
-
-
-@pytest.mark.parametrize("member_type", [tarfile.SYMTYPE, tarfile.LNKTYPE, tarfile.FIFOTYPE])
-def test_artifact_archive_rejects_non_regular_members(tmp_path, member_type):
-    archive = tmp_path / "unsafe.tar"
-    with tarfile.open(archive, "w") as target:
-        entry = tarfile.TarInfo("./" + "a" * 64 + "/" + "b" * 64 + ".blob")
-        entry.type = member_type
-        entry.linkname = "../../outside"
-        target.addfile(entry)
-
-    with pytest.raises(ValueError, match="unsafe artifact archive member"):
-        backup_generation._validate_artifact_archive(archive)

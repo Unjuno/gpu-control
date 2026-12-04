@@ -7,9 +7,14 @@ from typing import Any, Mapping
 from ..pricing import parse_positive_decimal
 from ..validation import WorkloadRequest
 from .runpod_errors import RunPodError
+from .runpod_contracts import require_runpod_cloud
 
 
-_ALLOWED_CLOUDS = {"SECURE", "COMMUNITY"}
+def require_memory_gb(value: object, *, minimum: int, error_message: str) -> int:
+    """Validate a catalog GPU memory value while retaining caller policy errors."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        raise RunPodError(error_message)
+    return value
 
 
 @dataclass(frozen=True)
@@ -35,8 +40,7 @@ def select_runpod_catalog_offer(
 ) -> RunPodCatalogOffer:
     """Validate shared profile, GPU, price, capacity and global availability facts."""
 
-    if cloud not in _ALLOWED_CLOUDS:
-        raise RunPodError("cloud must be SECURE or COMMUNITY")
+    cloud = require_runpod_cloud(cloud)
     if effective_policy.get("profile") != request.gpu_profile:
         raise RunPodError("effective policy profile does not match workload request")
     if effective_policy.get("gpu_count") != 1:
@@ -56,9 +60,11 @@ def select_runpod_catalog_offer(
         raise RunPodError("RunPod GPU catalog must contain exactly one requested GPU type")
     gpu = matches[0]
 
-    memory = gpu.get("memory")
-    if isinstance(memory, bool) or not isinstance(memory, int) or memory < min_vram_gb:
-        raise RunPodError("RunPod GPU memory does not satisfy the selected profile")
+    memory = require_memory_gb(
+        gpu.get("memory"),
+        minimum=min_vram_gb,
+        error_message="RunPod GPU memory does not satisfy the selected profile",
+    )
     cloud_key = cloud.lower()
     if gpu.get(cloud_key) is not True:
         raise RunPodError(f"RunPod GPU is not offered in {cloud} cloud")

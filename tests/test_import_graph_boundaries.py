@@ -1,0 +1,92 @@
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+from _architecture_support import (
+    CORE_PACKAGE, GATEWAY_PACKAGE, REPOSITORY_ROOT, WORKLOAD_PAYLOAD_ROOTS,
+    _control_plane_imports, _find_import_cycle, _imported_modules,
+    _python_module_graph,
+)
+
+
+def test_reusable_core_does_not_depend_on_gateway_or_site_hosts() -> None:
+    forbidden_prefixes = ("gpu_gateway", "provider_runtime")
+    violations = []
+    for path in sorted(CORE_PACKAGE.rglob("*.py")):
+        for module in sorted(_imported_modules(path)):
+            if any(module == prefix or module.startswith(prefix + ".")
+                   for prefix in forbidden_prefixes):
+                violations.append(f"{path.relative_to(REPOSITORY_ROOT)} imports {module}")
+
+    assert violations == [], "Reusable gpu_control package must not depend on host apps:\n" + "\n".join(violations)
+
+def test_reusable_core_implementation_imports_are_acyclic() -> None:
+    graph = _python_module_graph(CORE_PACKAGE, "gpu_control")
+    assert _find_import_cycle(graph) is None
+
+def test_workload_payloads_do_not_import_control_plane_packages() -> None:
+    violations = []
+    for root in WORKLOAD_PAYLOAD_ROOTS:
+        for path in sorted(root.rglob("*.py")):
+            for module in sorted(_control_plane_imports(path)):
+                violations.append(f"{path.relative_to(REPOSITORY_ROOT)} imports {module}")
+
+    assert violations == [], (
+        "Workload payloads must remain separate from trusted control-plane code:\n"
+        + "\n".join(violations)
+    )
+
+def test_workload_import_guard_detects_control_plane_imports(tmp_path: Path) -> None:
+    payload = tmp_path / "payload.py"
+    payload.write_text(
+        "import torch\nfrom orbitune.model import OrbituneGPT\n"
+        "from gpu_gateway.providers import run_experiment\n"
+        "from .gpu_control import policy\n",
+        encoding="utf-8",
+    )
+
+    assert _control_plane_imports(payload) == {"gpu_control", "gpu_gateway"}
+
+def test_workload_import_guard_detects_literal_dynamic_control_plane_imports(tmp_path: Path) -> None:
+    payload = tmp_path / "payload.py"
+    payload.write_text(
+        "import importlib as loader\n"
+        "from importlib import import_module as load_module\n"
+        "import builtins as runtime\n"
+        "from builtins import __import__ as builtin_import\n"
+        "loader_alias = loader\n"
+        "function_alias = load_module\n"
+        "builtin_alias = runtime.__import__\n"
+        "loader.import_module('torch')\n"
+        "loader.import_module('gpu_gateway.providers')\n"
+        "loader.import_module(name='gpu_control.dynamic')\n"
+        "loader_alias.import_module('gpu_control_sites.alias')\n"
+        "load_module('gpu_control.policy')\n"
+        "function_alias('gpu_gateway.function_alias')\n"
+        "runtime.__import__('gpu_control_sites.worker')\n"
+        "builtin_alias(name='gpu_gateway.builtin_alias')\n"
+        "__import__('gpu_gateway.registry')\n"
+        "__import__(name='gpu_gateway.backends')\n"
+        "builtin_import('gpu_control.source')\n",
+        encoding="utf-8",
+    )
+
+    assert _control_plane_imports(payload) == {
+        "gpu_control", "gpu_control_sites", "gpu_gateway",
+    }
+
+def test_gateway_backend_contracts_and_factory_keep_dependency_direction() -> None:
+    graph = _python_module_graph(GATEWAY_PACKAGE, "gpu_gateway")
+    assert graph["gpu_gateway.backend_contracts"] == set()
+    assert "gpu_gateway.backends" not in graph["gpu_gateway.local_backend"]
+    assert "gpu_gateway.registry" not in graph["gpu_gateway.backends"]
+    assert "gpu_gateway.backends" not in graph["gpu_gateway.backend_factory"]
+
+def test_gateway_implementation_imports_are_acyclic() -> None:
+    graph = _python_module_graph(GATEWAY_PACKAGE, "gpu_gateway")
+    assert _find_import_cycle(graph) is None
+
+def test_import_cycle_detector_reports_a_concrete_path() -> None:
+    graph = {"a": {"b"}, "b": {"c"}, "c": {"a"}}
+    assert _find_import_cycle(graph) == ["a", "b", "c", "a"]

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import json
 import re
 from typing import Any, Mapping
 
@@ -19,6 +18,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey,
     Ed25519PublicKey,
 )
+from gpu_control.canonical_json import canonical_json
 from gpu_control.hex import (
     LOWERCASE_HEX_64_PATTERN,
 )
@@ -43,10 +43,7 @@ class ProviderEvidenceError(ValueError):
 
 def _canonical(value: object) -> bytes:
     try:
-        encoded = json.dumps(
-            value, ensure_ascii=True, sort_keys=True, separators=(",", ":"),
-            allow_nan=False,
-        ).encode("ascii")
+        encoded = canonical_json(value).encode("ascii")
     except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
         raise ProviderEvidenceError("observation is not canonical finite JSON") from exc
     if len(encoded) > MAX_ENVELOPE_BYTES:

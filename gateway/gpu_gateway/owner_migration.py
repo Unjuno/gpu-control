@@ -7,7 +7,6 @@ complete source-row snapshot is locked and revalidated.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import shutil
@@ -19,8 +18,10 @@ from sqlalchemy import delete, select, update
 from .artifacts import ArtifactStore
 from .config import Settings
 from .oauth_schema import oauth_clients, oauth_codes, oauth_sessions, oauth_tokens
-from .service import TERMINAL
-from .store import Store, control, runs
+from .owner_identity import owner_identity_digest
+from .run_state import TERMINAL_RUN_STATES
+from .run_schema import control, runs
+from .store import Store
 
 
 def _fsync_tree(path: Path) -> None:
@@ -52,7 +53,7 @@ def owner_for(issuer: str, subject: str) -> str:
     issuer = issuer.rstrip("/")
     if not issuer or not subject or "\x00" in issuer or "\x00" in subject:
         raise ValueError("issuer and subject must be nonempty and NUL-free")
-    return hashlib.sha256((issuer + "\x00" + subject).encode()).hexdigest()
+    return owner_identity_digest(issuer, subject)
 
 
 def _verify_artifacts(store: ArtifactStore, owner: str, run: dict) -> None:
@@ -98,7 +99,7 @@ def migrate(database_url: str, artifact_dir: str, old_issuer: str, new_issuer: s
             raise ValueError("no runs belong to the source issuer and subject")
         if collisions:
             raise ValueError("destination owner has colliding idempotency keys")
-        unsettled = [row["id"] for row in source if row["state"] not in TERMINAL or
+        unsettled = [row["id"] for row in source if row["state"] not in TERMINAL_RUN_STATES or
                      row["cleanup_state"] not in {"complete", "not_required"} or row["slot_reserved"]]
         if unsettled:
             raise ValueError("all source runs must be terminal, cleaned, and have no reserved slot")
@@ -194,7 +195,7 @@ def migrate(database_url: str, artifact_dir: str, old_issuer: str, new_issuer: s
                 current_by_id = {row["id"]: row for row in current}
                 if current_by_id != source_by_id:
                     raise ValueError("source run records changed during migration")
-                if any(row["state"] not in TERMINAL or
+                if any(row["state"] not in TERMINAL_RUN_STATES or
                        row["cleanup_state"] not in {"complete", "not_required"} or
                        row["slot_reserved"] for row in current):
                     raise ValueError("source runs are no longer settled")

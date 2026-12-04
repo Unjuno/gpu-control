@@ -119,8 +119,13 @@ def test_repository_is_explicitly_parked_with_active_workload_recorded() -> None
     assert cpu["credentials"]["credentials_exposed_to_sandbox"] is False
     provisioning = state["runpod_credential_provisioning_exception"]
     assert provisioning["allowed_while_parked"] is True
+    registry = load(ROOT / "sites" / "gpu-control-sites" / "workloads" / "registry.json")
+    runpod_endpoint_id = registry["workloads"]["runpod_canary"]["provider_resource_id"]
     assert provisioning["fixed_resource"] == {
-        "type": "serverless_endpoint", "endpoint_id": "wwlos460xbfw5q"}
+        "type": "serverless_endpoint", "endpoint_id": runpod_endpoint_id}
+    canary = state["runpod_serverless_canary_exception"]
+    assert canary["fixed_resource"] == {
+        "type": "serverless_endpoint", "endpoint_id": runpod_endpoint_id}
     credential = provisioning["credential"]
     assert credential["storage_boundary"] == "modal_secret"
     assert credential["modal_workspace"] == "unjuno"

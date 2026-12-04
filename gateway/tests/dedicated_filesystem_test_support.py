@@ -3,6 +3,8 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+from artifact_test_support import create_artifact_probe_directory
+
 
 def stat_with_distinct_artifact_device(paths, original_stat):
     distinct_paths = {Path(path) for path in paths}
@@ -25,10 +27,3 @@ def fake_dedicated_artifact_filesystem(monkeypatch, root):
             Path.stat,
         ),
     )
-
-
-def create_artifact_probe_directory(root):
-    probe = Path(root) / ".gpu-control-probes"
-    probe.mkdir(mode=0o3770)
-    probe.chmod(0o3770)
-    return probe

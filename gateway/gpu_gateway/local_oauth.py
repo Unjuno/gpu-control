@@ -10,6 +10,8 @@ from urllib.parse import urlsplit
 
 from sqlalchemy import delete, func, insert, or_, select, update
 
+from gpu_control.canonical_json import sha256_digest
+
 from .errors import GatewayError
 from .oauth_schema import (
     oauth_clients, oauth_codes, oauth_tokens,
@@ -83,11 +85,9 @@ class LocalOAuth:
         if not isinstance(name, str) or not name.strip():
             name = "MCP client"
         name = name.strip()[:160]
-        canonical = json.dumps(
-            {"redirect_uris": sorted(redirect_uris), "client_name": name},
-            sort_keys=True, separators=(",", ":"),
-        )
-        client_id = "mcp_" + hashlib.sha256(canonical.encode()).hexdigest()[:48]
+        client_id = "mcp_" + sha256_digest({
+            "redirect_uris": sorted(redirect_uris), "client_name": name,
+        })[:48]
         now = int(time.time())
         expires_at = now + 3600
         with self.store.transaction() as c:

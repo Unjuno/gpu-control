@@ -38,6 +38,18 @@ def test_json_value_preserves_domain_shape_and_rejects_nested_duplicate_keys() -
     assert duplicate.value.field == "id"
 
 
+@pytest.mark.parametrize(
+    "payload",
+    [b'{"value":NaN}', b'{"value":Infinity}', b'{"value":-Infinity}', b'{"value":1e999}'],
+)
+def test_json_object_rejects_nonfinite_constants_and_float_overflow(payload: bytes) -> None:
+    with pytest.raises(JsonObjectError) as invalid:
+        load_json_object(payload, "result")
+
+    assert invalid.value.reason == "non_finite_number"
+    assert invalid.value.field == "value"
+
+
 def test_json_object_enforces_encoded_byte_limit_before_decoding() -> None:
     value = '{"é":1}'
     assert len(value) < len(value.encode("utf-8"))

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -131,7 +132,10 @@ def test_catalog_row_becomes_short_lived_structured_pricing_evidence() -> None:
     assert evidence.memory_gb == 24
     assert evidence.hourly_price_usd == Decimal("0.44")
     assert evidence.availability == "HIGH"
-    assert evidence.verification_reference.startswith("runpod-v2-catalog:sha256:")
+    assert evidence.verification_reference == (
+        "runpod-v2-catalog:sha256:"
+        "a57c0f5535a3128c9b005918559be298da37d3f87befcad81dc2570ff144bec9"
+    )
     assert evidence.verified_at_utc == "2026-08-22T16:00:00Z"
     assert evidence.valid_until_utc == "2026-08-22T16:02:00Z"
 
@@ -141,6 +145,25 @@ def test_catalog_row_becomes_short_lived_structured_pricing_evidence() -> None:
     assert result.hourly_price_usd == Decimal("0.44")
     assert result.price_verified is True
     assert result.availability_verified is True
+
+
+@pytest.mark.parametrize("memory_gb", [True, 0, 24.5])
+def test_catalog_evidence_rejects_invalid_memory_shape(memory_gb: object) -> None:
+    with pytest.raises(RunPodV2Error, match="RunPod catalog memory_gb must be a positive integer"):
+        replace(build_evidence(), memory_gb=memory_gb).validate_shape()  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("cloud", ["UNKNOWN", []])
+def test_catalog_pricing_rejects_invalid_cloud_type(cloud: object) -> None:
+    with pytest.raises(RunPodV2Error, match="cloud must be SECURE or COMMUNITY"):
+        request, policy = request_and_policy()
+        build_catalog_pricing_evidence(
+            catalog(), request, policy,
+            gpu_type_id="NVIDIA GeForce RTX 4090", cloud=cloud,  # type: ignore[arg-type]
+            verified_at_utc=VERIFIED_AT,
+        )
+    with pytest.raises(RunPodV2Error, match="RunPod catalog cloud must be SECURE or COMMUNITY"):
+        replace(build_evidence(), cloud=cloud).validate_shape()  # type: ignore[arg-type]
 
 
 def test_cloud_is_part_of_price_identity() -> None:

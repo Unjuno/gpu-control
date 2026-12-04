@@ -1,0 +1,223 @@
+from __future__ import annotations
+
+import ast
+
+from _architecture_support import CORE_PACKAGE, REPOSITORY_ROOT, RUNPOD_PROVIDER_ROOT
+
+
+def test_runpod_error_consumers_do_not_import_versioned_exception() -> None:
+    violations = []
+    for path in sorted(RUNPOD_PROVIDER_ROOT.glob("*.py")):
+        if path.name in {"__init__.py", "runpod_v2.py"}:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom) or node.module != "runpod_v2":
+                continue
+            if any(alias.name == "RunPodV2Error" for alias in node.names):
+                violations.append(f"{path.relative_to(REPOSITORY_ROOT)} imports RunPodV2Error from runpod_v2")
+
+    assert violations == [], (
+        "Shared RunPod error consumers must import the provider-neutral error owner:\n"
+        + "\n".join(violations)
+    )
+
+
+def test_runpod_v1_and_v2_use_one_mapping_shape_validator() -> None:
+    for name in (
+        "runpod_v1.py",
+        "runpod_v2.py",
+        "runpod_inventory_probe.py",
+        "runpod_reconciliation.py",
+    ):
+        path = CORE_PACKAGE / "providers" / name
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        local_validators = [
+            node.name for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == "_require_mapping"
+        ]
+        imports_shared_validator = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "object_contracts"
+            and any(alias.name == "require_mapping" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        calls_shared_validator = any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "require_mapping"
+            for node in ast.walk(tree)
+        )
+        assert not local_validators and imports_shared_validator and calls_shared_validator, (
+            f"{name} must use object_contracts.require_mapping and preserve its "
+            "RunPodError at the provider boundary"
+        )
+
+
+def test_shared_runpod_lifecycle_does_not_import_a_concrete_versioned_client() -> None:
+    shared_adapter = CORE_PACKAGE / "providers" / "runpod_adapter.py"
+    tree = ast.parse(shared_adapter.read_text(encoding="utf-8"), filename=str(shared_adapter))
+    imported_v2 = [node.module for node in ast.walk(tree)
+                   if isinstance(node, ast.ImportFrom) and node.module == "runpod_v2"]
+    assert imported_v2 == [], "Shared lifecycle must not depend on the REST v2 module"
+
+
+def test_shared_runpod_evidence_does_not_import_versioned_compatibility_names() -> None:
+    shared_modules = {
+        CORE_PACKAGE / "providers" / "runpod_adapter.py",
+        CORE_PACKAGE / "providers" / "runpod_pricing.py",
+        CORE_PACKAGE / "providers" / "runpod_v1.py",
+    }
+    versioned_names = {"PublishedImageEvidence", "RunPodCompletionLaunch", "translate_pod_status"}
+    violations = []
+    for path in sorted(shared_modules):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom) or node.module != "runpod_v2":
+                continue
+            if versioned_names.intersection(alias.name for alias in node.names):
+                violations.append(f"{path.relative_to(REPOSITORY_ROOT)} imports versioned shared contracts")
+    assert violations == [], "Shared RunPod contracts must use their neutral owner:\n" + "\n".join(violations)
+
+
+def test_runpod_disk_size_validation_has_one_contract_owner() -> None:
+    owner = CORE_PACKAGE / "providers" / "runpod_contracts.py"
+    owner_tree = ast.parse(owner.read_text(encoding="utf-8"), filename=str(owner))
+    definitions = [
+        node for node in ast.walk(owner_tree)
+        if isinstance(node, ast.FunctionDef) and node.name == "require_positive_disk_gb"
+    ]
+    assert len(definitions) == 1, "runpod_contracts.py must own disk size validation"
+
+    boundaries = {
+        "runpod_v1.py": "build_create_pod_payload_v1",
+        "runpod_v2.py": "build_create_pod_payload",
+        "runpod_adapter.py": "__post_init__",
+    }
+    for name, function_name in boundaries.items():
+        path = CORE_PACKAGE / "providers" / name
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_owner = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "runpod_contracts"
+            and any(alias.name == "require_positive_disk_gb" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        boundary = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == function_name
+        )
+        calls_owner = any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "require_positive_disk_gb"
+            for node in ast.walk(boundary)
+        )
+        assert imports_owner and calls_owner, f"{name} must use the shared disk-size validator"
+
+
+def test_runpod_cloud_choices_have_one_contract_owner() -> None:
+    owner = CORE_PACKAGE / "providers" / "runpod_contracts.py"
+    owner_tree = ast.parse(owner.read_text(encoding="utf-8"), filename=str(owner))
+    choices = [
+        node for node in ast.walk(owner_tree)
+        if isinstance(node, ast.Assign)
+        and any(
+            isinstance(target, ast.Name) and target.id == "RUNPOD_CLOUDS"
+            for target in node.targets
+        )
+    ]
+    validator = [
+        node for node in ast.walk(owner_tree)
+        if isinstance(node, ast.FunctionDef) and node.name == "require_runpod_cloud"
+    ]
+    assert len(choices) == len(validator) == 1, (
+        "runpod_contracts.py must own the cloud set and validator"
+    )
+
+    boundaries = {
+        "runpod_v1.py": {"build_create_pod_payload_v1"},
+        "runpod_v2.py": {"build_create_pod_payload", "list_gpu_types"},
+        "runpod_catalog_offer.py": {"select_runpod_catalog_offer"},
+        "runpod_pricing.py": {"validate_shape"},
+    }
+    for name, function_names in boundaries.items():
+        path = CORE_PACKAGE / "providers" / name
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_owner = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "runpod_contracts"
+            and any(alias.name == "require_runpod_cloud" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        local_copies = [
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.Assign)
+            and any(
+                isinstance(target, ast.Name) and target.id == "_ALLOWED_CLOUDS"
+                for target in node.targets
+            )
+        ]
+        consumers = [
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name in function_names
+        ]
+        calls_owner = all(
+            any(
+                isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Name)
+                and call.func.id == "require_runpod_cloud"
+                for call in ast.walk(consumer)
+            )
+            for consumer in consumers
+        )
+        assert imports_owner and not local_copies and consumers and calls_owner, (
+            f"{name} must consume runpod_contracts.require_runpod_cloud"
+        )
+
+
+def test_runpod_gpu_count_validation_has_one_contract_owner() -> None:
+    owner = CORE_PACKAGE / "providers" / "runpod_contracts.py"
+    owner_tree = ast.parse(owner.read_text(encoding="utf-8"), filename=str(owner))
+    validators = [
+        node for node in ast.walk(owner_tree)
+        if isinstance(node, ast.FunctionDef) and node.name == "require_positive_gpu_count"
+    ]
+    assert len(validators) == 1, "runpod_contracts.py must own positive GPU-count validation"
+
+    for name, function_name in (
+        ("runpod_v1.py", "normalize_v1_pod"),
+        ("runpod_v2.py", "list_gpu_types"),
+    ):
+        path = CORE_PACKAGE / "providers" / name
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_owner = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "runpod_contracts"
+            and any(alias.name == "require_positive_gpu_count" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        consumers = [
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == function_name
+        ]
+        calls_owner = any(
+            isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Name)
+            and call.func.id == "require_positive_gpu_count"
+            for consumer in consumers
+            for call in ast.walk(consumer)
+        )
+        assert imports_owner and consumers and calls_owner, (
+            f"{name}:{function_name} must use the shared GPU-count validator"
+        )
+
+
+def test_runpod_v1_and_v2_inventory_probe_names_share_one_implementation() -> None:
+    from gpu_control.providers.runpod_inventory_probe import RunPodInventoryProbe, RunPodOccupancyProbe
+    from gpu_control.providers.runpod_v1_adapter import RunPodV1InventoryProbe, RunPodV1OccupancyProbe
+    from gpu_control.providers.runpod_v2_current_adapter import RunPodV2InventoryProbe, RunPodV2OccupancyProbe
+
+    assert RunPodV1InventoryProbe is RunPodV2InventoryProbe is RunPodInventoryProbe
+    assert RunPodV1OccupancyProbe is RunPodV2OccupancyProbe is RunPodOccupancyProbe

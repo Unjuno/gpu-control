@@ -9,8 +9,8 @@ from gpu_gateway.run_state import (
     TERMINAL_RUN_STATES,
     TERMINAL_RUN_STATES_SQL,
 )
-from gpu_gateway.service import TERMINAL as SERVICE_TERMINAL
-from gpu_gateway.experiment_api import TERMINAL as API_TERMINAL
+from gpu_gateway.service import TERMINAL_RUN_STATES as SERVICE_TERMINAL
+from gpu_gateway.experiment_api import TERMINAL_RUN_STATES as API_TERMINAL
 
 
 def test_list_state_schema_uses_gateway_run_state_vocabulary() -> None:

@@ -9,16 +9,16 @@ import re
 from typing import Any, Callable
 
 from .artifact_contract import (
-    PROVIDER_ARTIFACT_ID, PROVIDER_ARTIFACT_PATH_PATTERN, provider_artifact_path,
-    PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN, PROVIDER_ARTIFACT_SHA256_PATTERN,
+    PROVIDER_ARTIFACT_ID, provider_artifact_path,
+)
+from .artifact_parameters import (
+    is_allowlisted_artifact_repository,
+    is_provider_artifact_parameters,
 )
 from .git_commit import is_git_commit_sha
 from .settings import ProviderSettings
 
 
-_REPO_RE = re.compile(PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN)
-_ARTIFACT_PATH_RE = re.compile(PROVIDER_ARTIFACT_PATH_PATTERN)
-_ARTIFACT_SHA256_RE = re.compile(PROVIDER_ARTIFACT_SHA256_PATTERN)
 _MAX_MCP_ARTIFACT_BYTES = 8 * 1024 * 1024
 
 
@@ -89,8 +89,8 @@ class HuggingFaceArtifactStore:
     ) -> dict[str, object]:
         if not self.settings.hf_artifact_write_token:
             raise RuntimeError("Hugging Face worker token is not configured")
-        if (_REPO_RE.fullmatch(repo_id or "") is None or
-                repo_id not in self.settings.hf_artifact_repositories):
+        if not is_allowlisted_artifact_repository(
+                repo_id, allowed_repositories=self.settings.hf_artifact_repositories):
             raise ValueError("Hugging Face repository is not allowlisted")
         if not isinstance(run_id, str) or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", run_id) is None:
             raise ValueError("artifact run id is invalid")
@@ -176,14 +176,19 @@ class HuggingFaceArtifactStore:
         size = reference["size_bytes"]
         run_id = reference["run_id"]
         source_sha = reference["source_sha"]
+        artifact_parameters = {
+            "artifact_repo_id": repo_id,
+            "artifact_revision": revision,
+            "artifact_path": remote_path,
+            "artifact_sha256": checksum,
+        }
         if (reference["service"] != "huggingface_hub" or reference["repo_type"] != "model" or
-                reference["private"] is not True or repo_id not in self.settings.hf_artifact_repositories or
-                _REPO_RE.fullmatch(repo_id or "") is None or not is_git_commit_sha(revision or "") or
-                not isinstance(checksum, str) or _ARTIFACT_SHA256_RE.fullmatch(checksum) is None or
+                reference["private"] is not True or not is_provider_artifact_parameters(
+                    artifact_parameters,
+                    allowed_repositories=self.settings.hf_artifact_repositories) or
                 not isinstance(run_id, str) or re.fullmatch(r"[0-9a-f]{32}", run_id) is None or
                 not is_git_commit_sha(source_sha) or
                 ("artifact_id" in reference and reference["artifact_id"] != PROVIDER_ARTIFACT_ID) or
-                _ARTIFACT_PATH_RE.fullmatch(remote_path) is None or
                 remote_path != provider_artifact_path(run_id) or
                 not isinstance(size, int) or isinstance(size, bool) or size < 1 or
                 size > min(self.max_bytes, _MAX_MCP_ARTIFACT_BYTES) or

@@ -22,6 +22,7 @@ from gpu_control.hex import (
     LOWERCASE_HEX_64_PATTERN,
     LOWERCASE_SHA256_FRAGMENT,
 )
+from gpu_control.json_object import JsonObjectError, load_json_object, load_json_value
 from gpu_control.utc_timestamp import parse_iso_datetime
 
 
@@ -102,15 +103,14 @@ def parse_smoke_result(raw: bytes, expected: dict, *, exit_code: int) -> dict:
         raise ValueError("result output limit exceeded")
     if exit_code != 0:
         raise ValueError("smoke workload exited unsuccessfully")
-    def pairs(items):
-        result = {}
-        for key, value in items:
-            if key in result:
-                raise ValueError("duplicate result key")
-            result[key] = value
-        return result
-    value = json.loads(raw, object_pairs_hook=pairs,
-                       parse_constant=lambda _: (_ for _ in ()).throw(ValueError("nonfinite JSON")))
+    try:
+        value = load_json_object(raw, "smoke result", max_bytes=MAX_OUTPUT)
+    except JsonObjectError as error:
+        if error.reason == "duplicate_field":
+            raise ValueError("duplicate result key") from error
+        if error.reason == "non_finite_number":
+            raise ValueError("nonfinite JSON") from error
+        raise ValueError("result JSON is invalid") from error
     required = {"schema_version", "run_id", "source_sha", "plan_fingerprint", "check",
                 "status", "gpu_used", "metrics", "checks", "checksum"}
     if not isinstance(value, dict) or set(value) != required:
@@ -201,12 +201,12 @@ class LocalContainerBackend:
         labels = _labels(run["id"], run["owner"], run["fingerprint"], plan["image_digest"], plan["source_sha"])
         try:
             image_raw = self._run(["image", "inspect", "--format", "{{json .}}", plan["image_digest"]], timeout=10)
-            image = json.loads(image_raw.stdout)
+            image = load_json_value(image_raw.stdout, "Docker image inspect")
         except Exception as error:
             raise ValueError("prebuilt image is missing or unavailable") from error
         try:
             host_raw = self._run(["info", "--format", "{{json .}}"], timeout=10)
-            host = json.loads(host_raw.stdout)
+            host = load_json_value(host_raw.stdout, "Docker host information")
         except Exception as error:
             raise ValueError("Docker host information is unavailable") from error
         validate_image_architecture(
@@ -241,7 +241,7 @@ class LocalContainerBackend:
         if not self._valid_handle(handle):
             raise ValueError("container handle binding failed")
         inspected = self._run(["inspect", handle["container_id"]], timeout=10)
-        value = json.loads(inspected.stdout)
+        value = load_json_value(inspected.stdout, "Docker container inspection")
         item = value[0]
         if not self._labels_match(item, handle):
             raise ValueError("container label binding failed")
@@ -263,7 +263,7 @@ class LocalContainerBackend:
             parsed = parse_smoke_result(raw, expected, exit_code=code)
             result_state = "succeeded"
             failure = None
-        except (ValueError, TypeError, json.JSONDecodeError):
+        except (ValueError, TypeError):
             parsed = {"simulation": False, "gpu_used": False, "checks": [], "checksum": "",
                       "metrics": {}, "failure_code": "output_truncated" if truncated else "invalid_or_missing_smoke_output"}
             result_state, failure = "failed", parsed["failure_code"]
@@ -310,7 +310,7 @@ class LocalContainerBackend:
                                    capture_output=True, timeout=10, env=self._docker_env())
         if inspected.returncode == 0:
             try:
-                return json.loads(inspected.stdout) == []
+                return load_json_value(inspected.stdout, "Docker container inspection") == []
             except (ValueError, TypeError):
                 return False
         if b"no such object" in inspected.stderr.lower():
@@ -339,7 +339,7 @@ class LocalContainerBackend:
         if not self._valid_handle(handle):
             raise ValueError("recovered container handle is invalid")
         inspected = self._run(["inspect", handle["container_id"]], timeout=10)
-        items = json.loads(inspected.stdout)
+        items = load_json_value(inspected.stdout, "Docker container inspection")
         if len(items) == 1 and self._labels_match(items[0], handle):
             return handle
         if len(items) != 1:

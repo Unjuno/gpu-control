@@ -28,6 +28,11 @@ CostClassification = Literal[
 ]
 
 
+def _is_nonnegative_finite_decimal(value: Decimal) -> bool:
+    """Own the shared numeric invariant for optional persisted USD amounts."""
+    return value.is_finite() and value >= 0
+
+
 class StrictContract(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
@@ -42,7 +47,7 @@ class CostEvidence(StrictContract):
     @field_validator("additional_cost_usd")
     @classmethod
     def finite_cost(cls, value):
-        if value is not None and (not value.is_finite() or value < 0):
+        if value is not None and not _is_nonnegative_finite_decimal(value):
             raise ValueError("cost must be finite and nonnegative")
         return value
 
@@ -100,14 +105,6 @@ class PlanV2(StrictContract):
         if not SHA256.fullmatch(value):
             raise ValueError("manifest digest must be lowercase canonical hex")
         return value
-
-    @field_validator("max_cost_usd")
-    @classmethod
-    def finite_max_cost(cls, value):
-        if not value.is_finite() or value < 0:
-            raise ValueError("maximum cost must be finite and nonnegative")
-        return value
-
 
 class ArtifactMetadata(StrictContract):
     artifact_id: str = Field(min_length=1, max_length=128,
@@ -176,7 +173,7 @@ class ResultV2(StrictContract):
     @field_validator("known_cost_usd")
     @classmethod
     def finite_known_cost(cls, value):
-        if value is not None and (not value.is_finite() or value < 0):
+        if value is not None and not _is_nonnegative_finite_decimal(value):
             raise ValueError("known cost must be finite and nonnegative")
         return value
 

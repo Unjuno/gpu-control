@@ -13,6 +13,7 @@ from ..lifecycle import (
     JobState,
     LifecycleError,
     SubmissionReceipt,
+    is_terminal_job_state,
     validate_observation,
     validate_observation_transition,
 )
@@ -27,6 +28,7 @@ from ..results import (
     load_result_policy,
     validate_result_text,
     validate_manifest_against_lifecycle,
+    validate_result_payload,
 )
 from .base import (
     ProviderAdapter,
@@ -60,12 +62,6 @@ _CAPTURE_KEYS = {
     "artifacts",
     "schema_version",
 }
-_TERMINAL_STATES = {
-    JobState.SUCCEEDED,
-    JobState.FAILED,
-    JobState.CANCELLED,
-    JobState.TIMED_OUT,
-}
 
 
 def _parse_utc(value: object, field: str) -> datetime:
@@ -91,44 +87,6 @@ def _load_json_object(value: str, label: str) -> dict[str, Any]:
         )
     except JsonObjectError as exc:
         raise ResultContractError(str(exc)) from exc
-
-
-def _validate_result_payload(
-    *,
-    artifacts: tuple[OutputArtifact, ...],
-    log_bytes_retained: int,
-    logs_truncated: bool,
-    policy: ResultPolicy,
-) -> None:
-    policy.validate_shape()
-    if (
-        isinstance(log_bytes_retained, bool)
-        or not isinstance(log_bytes_retained, int)
-        or log_bytes_retained < 0
-    ):
-        raise ResultContractError("captured log_bytes_retained must be a non-negative integer")
-    if log_bytes_retained > policy.max_log_bytes:
-        raise ResultContractError("captured retained logs exceed result policy")
-    if not isinstance(logs_truncated, bool):
-        raise ResultContractError("captured logs_truncated must be a boolean")
-    if not isinstance(artifacts, tuple):
-        raise ResultContractError("captured artifacts must be a tuple")
-    if len(artifacts) > policy.max_artifact_entries:
-        raise ResultContractError("captured artifact count exceeds result policy")
-
-    seen_names: set[str] = set()
-    collected_total = 0
-    for artifact in artifacts:
-        if not isinstance(artifact, OutputArtifact):
-            raise ResultContractError("captured artifacts must contain OutputArtifact values")
-        artifact.validate_shape(policy)
-        if artifact.name in seen_names:
-            raise ResultContractError(f"duplicate captured artifact name: {artifact.name}")
-        seen_names.add(artifact.name)
-        if artifact.disposition is ArtifactDisposition.COLLECTED:
-            collected_total += artifact.size_bytes
-    if collected_total > policy.max_total_collected_bytes:
-        raise ResultContractError("captured collected artifact total exceeds result policy")
 
 
 @dataclass(frozen=True)
@@ -163,13 +121,14 @@ class ProviderResultCapture:
         ):
             if not isinstance(value, str) or not _SHA256_RE.fullmatch(value):
                 raise ResultContractError(f"capture {field} must be a lowercase sha256 fingerprint")
-        if not isinstance(self.terminal_state, JobState) or self.terminal_state not in _TERMINAL_STATES:
+        if not is_terminal_job_state(self.terminal_state):
             raise ResultContractError("capture terminal_state must be a terminal JobState")
-        _validate_result_payload(
+        validate_result_payload(
             artifacts=self.artifacts,
             log_bytes_retained=self.log_bytes_retained,
             logs_truncated=self.logs_truncated,
             policy=effective_policy,
+            context="capture",
         )
         return _parse_utc(self.captured_at_utc, "captured_at_utc")
 

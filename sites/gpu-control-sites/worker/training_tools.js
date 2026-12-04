@@ -82,6 +82,10 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       }
       throw error;
     }
+    if (remote?.cleanup_state !== undefined && remote?.cleanup !== undefined &&
+        remote.cleanup_state !== remote.cleanup) {
+      throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
+    }
     const adapterOutcomeUnknown = remote?.state === "not_found" || remote?.state === "uncertain";
     const providerState = adapterOutcomeUnknown ? "uncertain" : remote?.state;
     const terminalProviderState = TRAINING_TERMINAL_STATES.includes(providerState);
@@ -106,7 +110,7 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     }
     const persistedResult = terminalProviderState ? { ...remote,
       execution_kind: local.machine_state.execution_kind || "map_training",
-      ...(cleanupConfirmed ? { cleanup: "confirmed" }
+      ...(cleanupConfirmed ? { cleanup_state: "confirmed" }
         : { cleanup_state: remote?.cleanup_state || remote?.cleanup || "unknown" }) } : remote;
     const persisted = terminalProviderState
       ? await persistTrainingTerminalResult(env.DB, owner, args.run_id,

@@ -87,7 +87,7 @@ acceptance.
 
 - **A466 — Run Gateway backup commands in the installed runtime (complete, source/docs):** align the archived backup and restore CLI examples with `/opt/gpu-control/venv/bin/python`, the pinned Gateway installation, and guard the CLI invocation/runbook contract with a regression test. This batch is now included in the PR #81 base update; exact-head CI/review remain separate.
 
-- **A462 — Isolate disconnected installations during all-repository discovery (complete, source):** skip only an installation whose listing-token request returns definitive HTTP 404/410, continue discovering repositories from remaining owner-bound installations, and fail closed on transient/API failures. Keep exact-repository access intersection and token scope unchanged. See ADR 0220 and the 2026-12-04 progress entry.
+- **A462 — Isolate disconnected installations during all-repository discovery (complete, source):** skip only an installation whose listing-token request returns definitive HTTP 404/410, continue discovering repositories from remaining owner-bound installations, and fail closed on transient/API failures. Keep exact-repository access intersection and token scope unchanged. See ADR 0321 and the 2026-12-04 progress entry.
 - **A449 — Refresh all-repository GitHub activation evidence against the live MCP (complete, evidence/docs):** re-read owner-scoped GitHub status, repository list, and experiment capabilities after the latest source push; separate all-repository candidate support from the still-unconfigured deployed GitHub App and stale selected-only tool contract. Record readiness projection inconsistencies without enabling providers or changing credentials. See the 2026-12-03 progress entry and `docs/STATUS.md`.
 - **A448 — Reconcile leaked budget reservations on repeated RunPod cancellation (complete, source):** when an owner repeats cancellation for a confirmed terminal RunPod run, repair any reservation leaked by an interrupted/older cancellation path. Fast-path only known pre-allocation cancellations; provider-backed terminal runs continue through the existing synchronization projection so job/allocation and cancellation evidence stays intact. See the 2026-12-03 progress entry.
 - **A447 — Release RunPod budget reservations atomically with cancellation (complete, source):** use the same D1 batch that records a confirmed pre-submit cancellation to delete only the matching owner/run's RunPod reservation, covering both prepared tombstones and queued runs; retain the existing guarded cleanup helper for lifecycle recovery. Add interruption-focused regression assertions. See the 2026-12-03 progress entry.
@@ -605,20 +605,20 @@ acceptance.
   decoding and the 32–4096-byte bound for provider-account-scope and Sites
   delegation keys while preserving purpose-specific errors and key-ID policy.
   Gateway suite: 620 passed, 26 skipped; package boundaries: 32 passed; graph:
-  67 modules / 193 edges, acyclic. See ADR 0136 and A253 progress.
+  67 modules / 193 edges, acyclic. See ADR 0273 and A253 progress.
 
 - **A252 — Give Gateway Ed25519 signing keys one loader:** use the same
   purpose-labelled parser for candidate-receipt and provider-evidence private
   keys. Keep key-ID scoping, trusted-key binding, and authorization policy at
   their distinct owners. The focused contract suite guards both settings
   paths. Gateway suite: 617 passed, 26 skipped; package boundaries: 32 passed;
-  graph: 67 modules / 193 edges, acyclic. See ADR 0135 and A252 progress.
+  graph: 67 modules / 193 edges, acyclic. See ADR 0272 and A252 progress.
 
 - **A251 — Give Gateway public-key maps one parser:** unify the repeated
   Ed25519 key-map JSON/PEM validation while retaining separate purpose-specific
   key-ID grammars and trust domains. A focused suite now guards validation
   cases and single ownership in Gateway CI. Gateway suite: 647 passed, 26
-  skipped; graph: 67 modules / 193 edges, acyclic. See ADR 0134 and A251
+  skipped; graph: 67 modules / 193 edges, acyclic. See ADR 0271 and A251
   progress.
 
 - **A250 — Keep provider behavior tests on the canonical runtime namespace:**
@@ -626,21 +626,21 @@ acceptance.
   only the isolated compatibility suite exercises the legacy aliases. It
   verifies all five import aliases in source and Gateway image layouts. Keep
   aliases until A4 resolves external Gateway callers. Gateway suite: 639
-  passed, 26 skipped. See ADR 0133 and A250 progress.
+  passed, 26 skipped. See ADR 0270 and A250 progress.
 
 - **A249 — Give external OIDC its own Gateway owner:** move remote JWT/JWKS
   verification, bounded OAuth responses, PKCE browser callback, and encrypted
   sessions behind `ExternalOIDC`; keep `Auth` as the mode/request composition
   facade and put Gateway cookie names in one owner. No external auth behavior
   or contract changes. Gateway suite: 638 passed, 26 skipped; package graph:
-  66 modules/192 edges, acyclic. See ADR 0132 and A249 progress.
+  66 modules/192 edges, acyclic. See ADR 0269 and A249 progress.
 
 - **A248 — Align Gateway login-limit tests with owner-auth responsibility:**
   move the source/global password-login abuse tests to
   `test_local_owner_auth.py`, patch the owner-auth clock directly, remove
   unrelated OAuth imports, and include the new owner suite in Gateway CI.
   OAuth registration/grant tests remain with the protocol owner. Focused
-  owner-auth/OAuth suites pass (11 tests); see ADR 0131 and A248 progress.
+  owner-auth/OAuth suites pass (11 tests); see ADR 0268 and A248 progress.
 
 - **A247 — Separate Gateway owner authentication from OAuth protocol:**
   `LocalOwnerAuth` now owns bootstrap, password login limits and browser
@@ -650,7 +650,7 @@ acceptance.
   Existing URLs, cookies, token behavior, persistence and external OIDC
   contracts are unchanged. The Gateway suite passes (607 passed, 26 skipped);
   package-boundary checks pass (30); the implementation graph is acyclic at
-  64 modules/184 edges. Source is `fa623e2c`. See ADR 0130 and A247 progress.
+  64 modules/184 edges. Source is `fa623e2c`. See ADR 0267 and A247 progress.
 
 - **A246 — Package the canonical workload registry in Gateway images:** the
   shared Sites/Modal Orbitune runtime imports generated `workload_registry.py`
@@ -658,7 +658,7 @@ acceptance.
   a container-layout import test protects the API and worker images. This
   fixes a reproduced import-time failure without duplicating registry data.
   Gateway suite passes 607 tests with 26 skips; package-boundary checks pass
-  (29). See ADR 0129 and A246 progress.
+  (29). See ADR 0266 and A246 progress.
 
 - **A245 — Give run-intent and provider-lease matching one owner:** repeated
   identity, attempt, phase, token, and challenge-digest checks in lease read,
@@ -666,7 +666,7 @@ acceptance.
   pure `provider_account_lease_binding.py` verifier. SQL locks and each
   lifecycle operation retain their distinct transaction semantics. Gateway
   suite passes 606 tests with 26 skips, and package-boundary checks pass (29).
-  See ADR 0128 and A245 progress.
+  See ADR 0265 and A245 progress.
 
 - **A244 — Give provider challenge binding one owner:** the bounded canonical
   JSON, secret-key rejection, and SHA-256 binding for adapter-supplied
@@ -1216,10 +1216,10 @@ acceptance.
   runtime behavior and assertions are unchanged.
 - **A172 — Keep Gateway consumers on the canonical Sites provider runtime:**
   implemented for the Gateway registry, worker, and quota inventory. Those
-  internal modules now import `gpu_gateway._provider_runtime` directly. The
-  five historical module paths remain identity-preserving compatibility shims;
-  tests enforce both shim identity and the absence of production imports through
-  those paths.
+  internal modules now import `gpu_gateway._provider_runtime` directly. At the
+  time, five historical module paths remained identity-preserving shims. ADR
+  0313 later removed those unreferenced aliases after repository-wide caller
+  and contract inventory; current tests reject their reintroduction.
 - **A173 — Enforce the control-plane/workload import boundary:** implemented
   in the Python package-boundary suite. Both registered workload payload trees
   reject imports rooted at `gpu_control`, `gpu_gateway`, or
@@ -2528,34 +2528,33 @@ this retired integration plan must not be resumed.
 
 ### A9. Consolidate Python/Gateway provider runtime duplication by consumer
 
+- **Status:** canonical provider implementation and import boundary are
+  complete in the PR #82 source candidate; exact-head CI passes and independent
+  Security Review found no actionable issues.
 - **Evidence:** Kaggle and Hugging Face provider implementation has one
   canonical owner under `sites/gpu-control-sites/modal/provider_runtime/`.
-  Five Gateway import paths (`kaggle_backend`, `huggingface_space_backend`,
-  `huggingface_artifacts`, `kaggle_bridge`, and `orbitune_workload`) alias those
-  exact module objects through `_sites_provider_runtime.py`. The Gateway
-  registry, worker, and free-provider inventory now import the canonical
-  namespace; repository tests still exercise the compatibility paths, which
-  remain for external callers not observable from this checkout. Docker images
-  package the shared runtime. Root `src/gpu_control` remains a
-  separate reusable control library rather than a second implementation of
-  these provider adapters. It has no reverse imports from Gateway or the Sites
-  provider runtime; Gateway consumes its capability, selection, pricing, and
+  Gateway registry, worker, and free-provider inventory import the private
+  `gpu_gateway._provider_runtime` namespace, and Docker images package the
+  shared implementation. The five unreferenced top-level Gateway aliases were
+  removed after source, workflow, packaging, and documentation searches found
+  no repository caller or published import contract (ADR 0313). An architecture
+  test rejects their return. Root `src/gpu_control` remains a separate reusable
+  control library; it has no reverse imports from Gateway or the Sites provider
+  runtime, while Gateway consumes its capability, selection, pricing, and
   execution contracts.
 - **A364:** Gateway's provider identifier grammar now has one owner in
   `gpu_gateway.provider_identity`; persisted-state checks, Pydantic contracts,
   workload configuration, and provider-scoped key IDs consume that rule. The
   reusable Python core's distinct grammar remains separate. See ADR 0203.
 - **A250:** migrated provider behavior tests to the canonical Sites runtime
-  namespace and confined the five old paths to a dedicated exact-module
-  compatibility suite, including Gateway image imports. See ADR 0133.
-- **Work:** build an import/call graph. Keep one provider implementation for
-  Kaggle/HF semantics; retain only compatibility facades with real callers.
-  Retire a facade only alongside its Gateway caller or after those callers use
-  the canonical namespace and packaging still excludes unrelated Gateway
-  services.
+  namespace. The later caller inventory in ADR 0313 removed the obsolete
+  compatibility paths and identity-only tests.
+- **Work:** keep one provider implementation for Kaggle/HF semantics and use
+  the canonical private runtime namespace. Reintroduce an old path only for a
+  verified external caller or an explicit public import contract.
 - **Done when:** one implementation owns each provider protocol, with
-  intentional compatibility facades only where a real external caller needs
-  them. The service-level Gateway retirement decision remains open under A4.
+  compatibility facades only where a real external caller needs them. The
+  service-level Gateway retirement decision remains open under A4.
 
 ## P3 — standards that prevent regression
 
@@ -2686,3 +2685,25 @@ Detailed completed-batch evidence belongs in
 - **Change:** the atomic pre-submit cancellation release statement now joins the run's plan and requires `plans.provider='runpod_gpu'`; a regression case preserves a mismatched reservation.
 - **Evidence:** `npm test` in `sites/gpu-control-sites` passed (19 script/architecture tests and 322 Worker tests).
 - **Scope:** no provider calls, experiment submissions, or billing state changes.
+
+### A469 — Reconcile parallel architecture work with current provider contracts
+
+- **Status:** integrated in PR #82; current exact-head CI passes and independent Security Review found no actionable issues. Merge and deployment remain separate release actions.
+- **Change:** kept current provider behavior, repaired cleanup and RunPod lease integration defects, consolidated canonical encoders and prepared-run persistence, synchronized architecture inventories, and removed five unreferenced Gateway provider import aliases per ADR 0313.
+- **Evidence:** Sites 339 passed; Gateway suite passed with configured skips; root suite passed; `git diff --check` passed.
+- **Boundary:** no experiment, provider allocation, credential, production setting, or deployment changed. See [ADR 0322](decisions/0322-integrate-refactor-stack-with-current-provider-contracts.md).
+
+### A470 — Complete canonical provider-artifact validation integration
+
+- **Status:** implemented in PR #82; exact-head CI and independent Security Review pass.
+- **Finding:** exact-head CI exposed stale packaging assertions after resource identity and RunPod endpoint ownership moved, and the Modal adapter plan plus ZeroGPU backend had not adopted the shared artifact-parameter validator recorded in ADR 0298.
+- **Change:** routed both boundaries through the single provider-runtime validator, shared the SHA-256 lexical predicate, aligned packaging guards and configuration inventory with canonical identity owners, and refreshed the guarded module graph count.
+- **Evidence:** exact Gateway provider-runtime CI command, full Gateway and root suites, focused adapter/runtime suite, and Sites `npm test` pass locally.
+- **Boundary:** no provider call, experiment, credential, deployment, production setting, or budget change. See A470 in [refactoring progress](refactoring-progress.md).
+
+### A471 — Reconcile historical provider-alias decisions
+
+- **Status:** complete in the PR #82 candidate.
+- **Change:** corrected the older A172/A250 backlog and progress descriptions and superseded ADR 0312 with ADR 0313, so current architecture records consistently show the unreferenced aliases as removed while preserving historical context.
+- **Evidence:** architecture decision-link tests pass (2/2); `git diff --check` passes.
+- **Boundary:** documentation only; no runtime or provider state changed.

@@ -117,12 +117,17 @@ def test_origin_and_transport_headers(web):
     assert web.client.post("/mcp", headers={"Authorization":web.headers["Authorization"]}, json={}).status_code == 406
 
 
-@pytest.mark.parametrize("body", ['{', '{"x":1,"x":2}', '{"x":NaN}'])
-def test_invalid_json_is_rejected(web, body):
+@pytest.mark.parametrize(("body", "error_code"), [
+    ('{', -32700), ('{"x":1,"x":2}', -32700), ('{"x":NaN}', -32700),
+    # The exponent is valid JSON syntax, but its decoded value is non-finite
+    # and therefore an invalid JSON-RPC request rather than a parse failure.
+    ('{"x":1e999}', -32600),
+])
+def test_invalid_json_is_rejected(web, body, error_code):
     headers = dict(web.headers, **{"Content-Type":"application/json"})
     response = web.client.post("/mcp", headers=headers, content=body)
     assert response.status_code == 400
-    assert response.json()["error"]["code"] == -32700
+    assert response.json()["error"]["code"] == error_code
 
 
 def test_mcp_invalid_requests_and_methods(web):

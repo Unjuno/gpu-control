@@ -10,3 +10,5 @@ gateway/tests/test_capacity_monitor.py
 gateway/tests/test_paid_authorization_bridge.py
 gateway/tests/test_credit_authorization_bridge.py
 gateway/tests/test_contracts_v2.py
+gateway/tests/test_kaggle_quota.py
+gateway/tests/test_provider_runtime_namespace.py

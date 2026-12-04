@@ -1,4 +1,4 @@
-# 0229: Separate GPU workload admission from monetary budget policy
+# 0229. Separate GPU workload admission from monetary budget policy
 
 **Status:** accepted in source
 **Date:** 2026-12-03

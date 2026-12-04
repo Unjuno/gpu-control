@@ -158,7 +158,7 @@ test("provider observations cannot regress execution or cleanup evidence", async
     assert.equal(cleaned.machine_state.cleanup_state, "confirmed");
     const saved = db.prepare("SELECT provider_observation_json FROM training_plans WHERE id=?").get(runId);
     assert.deepEqual(JSON.parse(saved.provider_observation_json), {
-      state: "failed", execution_kind: "owner_selected_python", failure_code: "TRAINING_FAILED", cleanup: "confirmed",
+      state: "failed", execution_kind: "owner_selected_python", failure_code: "TRAINING_FAILED", cleanup_state: "confirmed",
     });
   } finally { db.close(); }
 });
@@ -277,6 +277,8 @@ test("a durable terminal training result survives adapter journal loss", async (
   });
   assert.equal(response.machine_state.state, "succeeded");
   assert.equal(response.machine_state.gpu_used, true);
+  assert.equal(response.machine_state.cleanup_state, "confirmed");
+  assert.equal(Object.hasOwn(response.machine_state, "cleanup"), false);
   assert.equal(delegateCalls, 0);
 
 });
@@ -397,7 +399,7 @@ test("MAP terminal status persists the adapter cleanup_state and native checkpoi
       .get(runId);
     assert.equal(stored.cleanup_confirmed_at > 0, true);
     assert.deepEqual(JSON.parse(stored.provider_result_json), {
-      state: "succeeded", cleanup: "confirmed", execution_kind: "map_training", gpu_used: true,
+      state: "succeeded", cleanup_state: "confirmed", execution_kind: "map_training", gpu_used: true,
       steps: 100, dataset: "papers", run_name: "map44m", source_sha: "c".repeat(40),
       image_digest: "sha256:" + "d".repeat(64),
       checkpoint: { filename: "step-000000100-abcdef12.pt", size_bytes: 2048, sha256: "e".repeat(64) },
@@ -405,11 +407,43 @@ test("MAP terminal status persists the adapter cleanup_state and native checkpoi
   } finally { db.close(); }
 });
 
+test("legacy adapter cleanup alias is normalized; invalid cleanup assertions fail closed", async () => {
+  const runId = "2".repeat(32);
+  const fingerprint = "3".repeat(64);
+  const makeFixture = () => createTrainingPlanFixture({ runId, fingerprint,
+    plan: { execution_kind: "map_training" }, expiresAt: Math.floor(Date.now() / 1000) + 300 });
+  const legacy = makeFixture();
+  try {
+    const response = await handleTrainingTool("training_status", { run_id: runId }, {
+      env: { DB: legacy.DB }, owner: "owner", isConfigured: () => true,
+      delegate: async () => ({ state: "succeeded", cleanup: "confirmed", gpu_used: true,
+        steps: 100, checkpoint: { filename: "step-000000100-abcdef12.pt", size_bytes: 2048,
+          sha256: "e".repeat(64) } }),
+    });
+    assert.equal(response.machine_state.state, "succeeded");
+    assert.equal(response.machine_state.cleanup_state, "confirmed");
+    assert.equal(Object.hasOwn(response.machine_state, "cleanup"), false);
+  } finally { legacy.sqlite.close(); }
+
+  for (const cleanup of ["provider_gone", "pending"]) {
+    const fixture = makeFixture();
+    try {
+      await assert.rejects(() => handleTrainingTool("training_status", { run_id: runId }, {
+        env: { DB: fixture.DB }, owner: "owner", isConfigured: () => true,
+        delegate: async () => ({ state: "succeeded", cleanup_state: "confirmed", cleanup,
+          gpu_used: true, steps: 100,
+          checkpoint: { filename: "step-000000100-abcdef12.pt", size_bytes: 2048,
+            sha256: "e".repeat(64) } }),
+      }), { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" });
+    } finally { fixture.sqlite.close(); }
+  }
+});
+
 test("MAP runtime-limit failures keep one checkpoint-recovery action available", async () => {
   const runId = "f".repeat(32);
   const fingerprint = "e".repeat(64);
   const plan = { execution_kind: "map_training", run_id: runId };
-  const result = { state: "failed", cleanup: "confirmed", failure_code: "TRAINING_RUNTIME_LIMIT" };
+  const result = { state: "failed", cleanup_state: "confirmed", failure_code: "TRAINING_RUNTIME_LIMIT" };
   const { sqlite: db, DB } = createTrainingPlanFixture({ runId, fingerprint, plan,
     expiresAt: Math.floor(Date.now() / 1000) + 300, cleanupConfirmedAt: 2, providerResult: result });
   try {

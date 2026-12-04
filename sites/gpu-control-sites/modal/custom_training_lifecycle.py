@@ -8,6 +8,31 @@ import re
 import time
 
 from custom_training_handles import require_custom_training_handle
+from provider_runtime.provider_lifecycle_contract import PUBLIC_CLEANUP_STATES
+
+
+def _cleanup_state(result):
+    if not isinstance(result, dict):
+        return None
+    has_canonical = "cleanup_state" in result
+    has_legacy = "cleanup" in result
+    canonical = result.get("cleanup_state")
+    legacy = result.get("cleanup")
+    if ((has_canonical and canonical not in PUBLIC_CLEANUP_STATES) or
+            (has_legacy and legacy not in PUBLIC_CLEANUP_STATES) or
+            (has_canonical and has_legacy and canonical != legacy)):
+        return None
+    return canonical if has_canonical else legacy if has_legacy else "unknown"
+
+
+def _canonical_cleanup_result(result):
+    cleanup_state = _cleanup_state(result)
+    if cleanup_state is None:
+        return None
+    normalized = dict(result)
+    normalized.pop("cleanup", None)
+    normalized["cleanup_state"] = cleanup_state
+    return normalized
 
 
 def dispatch(store, backend, owner, action, args, *, validate, admission_enabled):
@@ -108,7 +133,8 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
                 reconcile = getattr(backend, "reconcile_cancelled_stage", None)
                 cancelled = reconcile(run_id) if callable(reconcile) else None
                 if (isinstance(cancelled, dict) and cancelled.get("state") == "cancelled" and
-                        cancelled.get("cleanup") == "confirmed"):
+                        _cleanup_state(cancelled) == "confirmed"):
+                    cancelled = _canonical_cleanup_result(cancelled)
                     store.put(key, {**record, "state": "cancelled", "terminal": cancelled})
                     return cancelled
                 return {"state": "cancel_requested"}
@@ -117,7 +143,9 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
                   "state": "cancel_requested" if record.get("state") == "cancel_requested" else "running"}
         store.put(key, record)
     if record.get("terminal") is not None:
-        result = record["terminal"]
+        result = _canonical_cleanup_result(record["terminal"])
+        if result is None or _cleanup_state(result) != "confirmed":
+            return {"state": "uncertain", "cleanup_state": "unknown"}
         if action == "checkpoint":
             checkpoint = result.get("checkpoint")
             if result.get("state") != "succeeded" or not isinstance(checkpoint, dict):
@@ -147,7 +175,8 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
         if isinstance(cancelled, dict) and cancelled.get("state") == "uncertain":
             return {"state": "cancel_requested"}
         if (isinstance(cancelled, dict) and cancelled.get("state") == "cancelled" and
-                cancelled.get("cleanup") == "confirmed"):
+                _cleanup_state(cancelled) == "confirmed"):
+            cancelled = _canonical_cleanup_result(cancelled)
             store.put(key, {**record, "state": "cancelled", "terminal": cancelled})
             return cancelled
     result = backend.inspect(record["handle"], record["plan"], record.get("state") == "cancel_requested")
@@ -165,8 +194,9 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
         # Provider exit is not cleanup evidence. Keep the run observable, but
         # do not turn execution completion into a terminal product state until
         # the backend proves the per-run Sandbox and source staging are cleaned.
-        if result.get("cleanup") != "confirmed":
+        if _cleanup_state(result) != "confirmed":
             return {"state": "cleanup_pending", "execution_state": result["state"]}
+        result = _canonical_cleanup_result(result)
         store.put(key, {**record, "state": result["state"], "terminal": result})
         record = {**record, "state": result["state"], "terminal": result}
     if action == "checkpoint":

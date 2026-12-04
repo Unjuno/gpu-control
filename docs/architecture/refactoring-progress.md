@@ -3523,7 +3523,10 @@ compatibility shims remain because external importers cannot be observed from
 this repository. Extended the provider-runtime compatibility contract to fail
 if production Gateway modules regress to those shims; existing tests continue
 to prove the compatibility paths resolve to the exact canonical module objects.
-ADR 0078 records this boundary. Source commit:
+This was the historical A172 boundary. ADR 0313 later superseded the shim
+retention decision after repository-wide callsite and contract inventory found
+no required caller; the aliases were removed in the current integration.
+Source commit:
 `b79e6fbc01ee5515663857d02a291de72ceb9ba7`.
 
 Local validation: provider-runtime compatibility, registry, quota inventory,
@@ -11759,7 +11762,7 @@ Validation: GitHub reports exact-head checks passing for #74 and #75; checks
 were still running for #76–#80 at publication. PR #72's existing nine checks
 pass for head `0fb74c57633866b856cf420bee4462a4b3c24b89`. All eight PRs are
 open; #74–#80 are Draft. No source/runtime behavior, provider, credential,
-budget, admission, deployment, or experiment changed. See ADR 0126.
+budget, admission, deployment, or experiment changed. See ADR 0263.
 
 # 2026-12-01 — A244: give provider challenge binding one owner
 
@@ -11779,7 +11782,7 @@ import graph checks pass (29). The new module is included in the Gateway
 package graph. The first full-suite attempt omitted the Gateway CI `PYTHONPATH`
 and failed collection for two provider-runtime imports; rerunning with the
 workflow's configured import paths passed. No provider calls, credentials,
-budgets, admission, deployment, or experiment state changed. See ADR 0127.
+budgets, admission, deployment, or experiment state changed. See ADR 0264.
 
 # 2026-12-01 — A245: give run-intent and provider-lease matching one owner
 
@@ -11796,7 +11799,7 @@ down from 741 before A244-A245; the two binding contracts are 74 and 70 lines.
 Validation: focused lease/intention tests pass (12); full Gateway suite passes
 (606 passed, 26 skipped); package-boundary/acyclic-import checks pass (29);
 compileall and `git diff --check` pass. No provider calls, credentials,
-budgets, admission, deployment, or experiment state changed. See ADR 0128.
+budgets, admission, deployment, or experiment state changed. See ADR 0265.
 
 # 2026-12-01 — A246: package the canonical workload registry in Gateway images
 
@@ -11815,7 +11818,7 @@ full Gateway suite passes (607 passed, 26 skipped); package-boundary/acyclic
 import checks pass (29); `git diff --check` passes. The initial failing import
 was observed before the fix and the new container-layout import passes after
 it. No provider calls, credentials, budgets, admission, deployment, or
-experiment state changed. See ADR 0129.
+experiment state changed. See ADR 0266.
 
 # 2026-12-01 — A247: separate Gateway owner authentication from OAuth protocol
 
@@ -11837,7 +11840,7 @@ Gateway graph is acyclic at 64 modules / 184 explicit edges. Source commit
 `fa623e2c` is pushed to PR #72. No URLs, cookies, token formats, database
 schema, migrations, or external OIDC behavior changed. No provider calls,
 credentials, budgets, admission, deployment, or experiment state changed. See
-ADR 0130.
+ADR 0267.
 
 # 2026-12-01 — A248: align Gateway login-limit tests with owner-auth responsibility
 
@@ -11853,7 +11856,7 @@ Validation: focused owner-auth and OAuth suites pass (11 tests); compileall and
 `git diff --check` pass. This batch changes only test organization and its CI
 selection; runtime code and behavior are unchanged. No provider calls,
 credentials, budgets, admission, deployment, or experiment state changed. See
-ADR 0131.
+ADR 0268.
 
 # 2026-12-01 — A249: give external OIDC its own Gateway owner
 
@@ -11872,7 +11875,7 @@ Validation: the full Gateway suite and package-boundary suite pass (638
 passed, 26 skipped); compileall and `git diff --check` pass. The Gateway graph
 is acyclic at 66 modules / 192 explicit edges. Hosted CI is recorded after the
 candidate push. No provider calls, credentials, budgets,
-admission, deployment, or experiment state changed. See ADR 0132.
+admission, deployment, or experiment state changed. See ADR 0269.
 
 # 2026-12-01 — A250: keep provider behavior tests on the canonical runtime
 
@@ -11882,15 +11885,17 @@ suites from five legacy Gateway import aliases to the Sites-owned
 remains the only test caller of the old paths; it verifies each path resolves
 to the exact canonical module and now imports all five from the Gateway image
 layout. Added an architecture guard against domain tests regressing to the
-aliases. Runtime imports and packaging are unchanged; deletion of possible
-external compatibility paths remains tied to the A4 Gateway caller decision.
+aliases. Runtime imports and packaging were unchanged in that historical batch.
+ADR 0313 later superseded the compatibility decision and removed the aliases
+after confirming there was no repository caller or documented external import
+contract.
 
 Validation: focused provider/runtime/package-boundary suites pass (110
 passed); full Gateway and package-boundary suites pass (639 passed, 26
 skipped); compileall and `git diff --check` pass. The existing Gateway CI
 already selects every migrated behavior suite and compatibility suite. No
 provider calls, credentials, budgets, admission, deployment, or experiment
-state changed. See ADR 0133.
+state changed. See ADR 0270.
 
 # 2026-12-01 — A251: give Gateway public-key maps one parser
 
@@ -11910,7 +11915,7 @@ Validation: focused configuration and authorization suites pass (108 tests
 before the final structural guard); full Gateway and package-boundary suites
 pass (647 passed, 26 skipped); Gateway graph is acyclic at 67 modules / 193
 edges; compileall and `git diff --check` pass. No provider calls, credentials,
-budgets, admission, deployment, or experiment state changed. See ADR 0134.
+budgets, admission, deployment, or experiment state changed. See ADR 0271.
 
 # 2026-12-01 — A252: give Gateway Ed25519 signing keys one loader
 
@@ -11928,7 +11933,7 @@ evidence suites pass (38 tests); full Gateway suite passes (617 passed, 26
 skipped); package-boundary tests pass (32); compileall and `git diff --check`
 pass. The Gateway graph remains acyclic at 67 modules / 193 edges. Exact-head
 CI is pending push. No provider calls, credentials, budgets, admission,
-deployment, or experiment state changed. See ADR 0135.
+deployment, or experiment state changed. See ADR 0272.
 
 # 2026-12-01 — A253: give Gateway HMAC key decoding one owner
 
@@ -11946,7 +11951,7 @@ Validation: focused key-config, account-scope, and Sites-delegation suites pass
 boundaries pass (32 tests); compileall and `git diff --check` pass. Gateway
 graph remains acyclic at 67 modules / 193 edges. Exact-head CI is pending push.
 No provider calls, credentials, budgets, admission, deployment, or experiment
-state changed. See ADR 0136.
+state changed. See ADR 0273.
 
 # 2026-12-01 — A254: isolate Gateway signing keys to the worker environment
 
@@ -13101,3 +13106,60 @@ Validation at the integration worktree: Sites suite 338 passed; Gateway suite
 Worker architecture remains acyclic across 109 runtime modules. No provider,
 credential, deployment, budget, admission, migration, or experiment was used.
 Exact-head CI and independent review remain pending after push.
+
+# 2026-12-04 — A469: integrate architecture refactor against current contracts
+
+Merged the architecture candidate with the latest provider stack in the isolated
+PR #82 worktree. Kept current product behavior and repaired integration drift:
+canonical training cleanup writes and projection, exact RunPod resource identity
+at lease finalization, a single prepared-run persistence owner, shared canonical
+JSON and digest functions, and one Gateway run-schema owner. Removed the
+unreferenced duplicate Gateway workload registry, money parser, and five Gateway
+provider import aliases after confirming no repository callers or documented
+external contract (ADR 0313). Added synchronized CI configuration inventories
+and refreshed the source graph counts. Renumbered parallel ADR histories without
+deleting either history.
+
+Validation: Sites 339/339 passed; Gateway suite passed with its configured
+skips; root suite passed; `git diff --check` passed. No provider, experiment,
+credential, deployment, production environment, or budget setting was touched.
+Exact-head CI and PR review remain pending.
+
+See [ADR 0322](decisions/0322-integrate-refactor-stack-with-current-provider-contracts.md).
+
+# 2026-12-04 — A470: finish adapter contract integration exposed by exact-head CI
+
+Exact-head CI for the first PR #82 integration commit exposed stale adapter
+packaging assertions and a real missed application of ADR 0298: the Gateway
+adapter plan and Hugging Face ZeroGPU boundary still repeated the immutable
+artifact field checks. Both now use the provider-runtime canonical validator;
+the Hub artifact reader continues to use the same contract. The canonical
+SHA-256 predicate is shared for those artifact checks and completion fingerprints.
+Updated the packaging guard to read Modal resource names from
+`modal_resource_identity.py`, removed a duplicate RunPod endpoint assertion in
+favor of the generated provider-catalog owner, and documented the existing
+resource creation flags. Refreshed the Modal import-graph edge count.
+
+Validation after correction: the exact Gateway provider-runtime CI command,
+full Gateway suite, full root Python suite, focused adapter/runtime suite, and
+Sites `npm test` pass locally. All nine exact-head GitHub checks pass on
+`8de75e6fd2eb0fae6e25077b61f5af8f5c355933`; independent Security Review found
+no actionable findings. Reconciled the A9 backlog evidence with ADR 0313 so it
+no longer describes the retired aliases as active compatibility paths. The
+initial CI failure was caused by stale assertions plus the missed shared-
+validator integration; both are now covered at their canonical owners. No
+provider, experiment, credential, deployment, production setting, or budget
+was changed.
+
+# 2026-12-04 — A471: reconcile historical provider-alias decisions
+
+Cross-checked the provider-alias removal against the entire architecture
+backlog and ADR history. Updated the older A172/A250 records and ADR 0312 to
+state that their keep-alias choice was historical and was superseded by ADR
+0313; the A9 current-state inventory now consistently describes the aliases as
+removed. No source behavior changed.
+
+Validation: architecture decision-link tests pass (2/2) and `git diff --check`
+passes. Exact-head CI is rerun on push. This documentation correction was
+covered by the A470 independent source review; no provider, credential,
+deployment, production setting, budget, or experiment changed.

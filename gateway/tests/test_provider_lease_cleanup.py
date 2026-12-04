@@ -5,7 +5,8 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from gpu_gateway.migrations import provider_account_leases
-from gpu_gateway.store import Store, control, runs
+from gpu_gateway.run_schema import control, runs
+from gpu_gateway.store import Store
 from provider_account_lease_test_support import _queued_for_worker
 
 

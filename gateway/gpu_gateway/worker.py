@@ -16,7 +16,7 @@ from .backend_factory import build_backends
 from .config import Settings
 from .workload_config import load_workloads, workload_registry_source
 from .registry import default_registry
-from .service import TERMINAL
+from .run_state import TERMINAL_RUN_STATES
 from .store import Store, control, runs
 from .admission import matches_registered_local_workload
 from .contracts import PlanV2, ResultV2, validate_candidate_gpu_success, validate_result_binding
@@ -135,7 +135,7 @@ class Worker:
             return c.execute(update(runs).where(runs.c.id == job["id"], runs.c.lease_token == job["lease_token"]).values(**values)).rowcount == 1
 
     def _terminal_record(self, job: dict, state: str, result=None, error=""):
-        if state not in TERMINAL:
+        if state not in TERMINAL_RUN_STATES:
             raise ValueError("Invalid terminal state")
         record_version = 1
         if isinstance(job.get("plan"), dict) and job["plan"].get("schema_version") == 2:
@@ -174,7 +174,7 @@ class Worker:
             row = c.execute(select(runs).where(
                 runs.c.id == job["id"]
             ).with_for_update()).mappings().one()
-            if row["lease_token"] != job["lease_token"] or row["state"] in TERMINAL:
+            if row["lease_token"] != job["lease_token"] or row["state"] in TERMINAL_RUN_STATES:
                 return
             cleanup_state = ((result or {}).get("cleanup_state", "unknown") if isinstance(result, dict)
                              else "unknown")
@@ -185,7 +185,7 @@ class Worker:
                           cleanup_state=cleanup_state, record_version=record_version)
             c.execute(update(runs).where(
                 runs.c.id == job["id"], runs.c.lease_token == job["lease_token"],
-                runs.c.state.not_in(TERMINAL),
+                runs.c.state.not_in(TERMINAL_RUN_STATES),
             ).values(**values))
             if row["slot_reserved"] and not self.store.release_finished_slot(
                     c, job["id"], job["lease_token"]):
@@ -203,9 +203,11 @@ class Worker:
             return True
         state, result, error, record_version = self._terminal_record(
             job, state, result, error)
+        lease, provider_job_id = lease_context
         return self.runpod_account_leases.finish_after_provider_cleanup(
-            job, lease_context, state=state, result=result, error=error,
-            record_version=record_version, now=int(self.clock()),
+            job, lease, provider_job_id=provider_job_id,
+            state=state, result=result, error=error, record_version=record_version,
+            now=int(self.clock()),
         )
 
     def tick(self) -> bool:

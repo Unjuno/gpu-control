@@ -43,6 +43,26 @@ def test_empty_account_is_valid_before_create_for_short_window() -> None:
     assert evidence.active_pod_ids == ()
 
 
+@pytest.mark.parametrize("ttl_seconds", [True, 0, 61, 1.0])
+def test_occupancy_builder_rejects_invalid_shared_inventory_ttl(ttl_seconds: object) -> None:
+    with pytest.raises(RunPodV2Error, match="RunPod occupancy ttl_seconds must be between 1 and 60"):
+        build_account_occupancy_evidence(
+            plan(), [], checked_at_utc=NOW, ttl_seconds=ttl_seconds  # type: ignore[arg-type]
+        )
+
+def test_account_occupancy_fingerprint_remains_byte_compatible() -> None:
+    evidence = build_account_occupancy_evidence(
+        plan(),
+        [{"id": "old-pod", "status": "TERMINATED"},
+         {"id": "running-pod", "status": "running"}],
+        checked_at_utc=NOW,
+    )
+    assert evidence.verification_reference == (
+        "runpod-account-pods:sha256:"
+        "292bbfa0950d5a1cb7e1d94cb6c4b36d65a34006b64ac35dd9d1e5d2614f3031"
+    )
+
+
 @pytest.mark.parametrize("status", ["PROVISIONING", "STARTING", "RUNNING", "ERROR", "EXITED", "STOPPING"])
 def test_any_non_terminated_pod_makes_account_busy(status: str) -> None:
     value = plan()

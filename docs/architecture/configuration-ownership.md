@@ -280,8 +280,8 @@ read.
 | Runtime owner | Declared external resource | Source-level attachment or use | State not established here |
 | --- | --- | --- | --- |
 | Modal provider adapter | Secrets `gpu-control-worker` and `gpu-control-provider-adapter-auth` | `modal_resource_identity.py` owns both names; `provider_adapter.py` attaches both only to `provider_submit_worker` and `provider_adapter_api`. The former supplies provider credentials; the latter supplies the adapter request-signing key and key ID. `test_configuration_ownership.py` locks the complete source attachment set. | Whether these named Secrets exist, which values they contain, or whether the deployed functions match source. |
-| Modal provider adapter | App `gpu-control-provider-adapter`; Volumes `gpu-control-provider-adapter-data`, `gpu-control-owner-training-source`, `gpu-control-owner-training-checkpoints` | `modal_resource_identity.py` owns the provider resource ID, derived App name, and Volume names; `provider_adapter.py` declares them and mounts shared provider/source/checkpoint state. `custom_training_plan.py` re-exports the provider resource ID. | Whether the named App or Volumes exist, their contents, lifecycle/retention settings, or account binding. |
-| Modal provider adapter | Dicts `gpu-control-provider-adapter-nonces`, `gpu-control-provider-adapter-submissions` | `modal_resource_identity.py` owns the names; `provider_adapter.py` declares the stores used for replay protection and submission claims. | Current records, availability, or retention configuration. |
+| Modal provider adapter | App `gpu-control-provider-adapter`; Volumes `gpu-control-provider-adapter-data`, `gpu-control-owner-training-source`, `gpu-control-owner-training-checkpoints` | `modal_resource_identity.py` owns the provider resource ID, derived App name, and Volume names; `provider_adapter.py` declares them with `create_if_missing=True` and mounts shared provider/source/checkpoint state. `custom_training_plan.py` re-exports the provider resource ID. | Whether the named App or Volumes exist, their contents, lifecycle/retention settings, or account binding. |
+| Modal provider adapter | Dicts `gpu-control-provider-adapter-nonces`, `gpu-control-provider-adapter-submissions` | `modal_resource_identity.py` owns the names; `provider_adapter.py` declares the stores with `create_if_missing=True` for replay protection and submission claims. | Current records, availability, or retention configuration. |
 | Modal GPU canary | `gpu-control-modal-gpu-canary/run_canary` | `workload_registry.py` owns the registered provider resource ID; `modal_gpu_backend.py` derives its function lookup from it. A source contract verifies the ID against the function declared in `gpu_canary.py`, whose isolated deployment image does not import the control-plane registry. | Whether the named app or function is currently deployed in Modal. |
 | Modal MAP app | App `gpu-control-map-training`; functions `train_map`, `read_map_checkpoint`; volumes `gpu-control-map-corpus`, `gpu-control-map-checkpoints` | `contracts/map-training-identity.json` is the canonical identity source; generated `map_training_identity.py` bindings provide the names, and `map_training_configuration.py` re-exports them to app/backend consumers. The corpus Volume remains app-local. | Whether the named app, functions or volumes exist in Modal, or whether the volumes contain data. |
 | GitHub Actions image publishing | Workflow-scoped `GITHUB_TOKEN` | `publish-map-training.yml` and `publish-runpod-canary.yml` use the generated token to authenticate to GHCR only in main-branch image-publish jobs; the pull-request RunPod job builds without publishing. RunPod canary checkout does not persist credentials into local Git configuration. | Repository/org policy and actual token grants at run time. |
@@ -326,6 +326,47 @@ configuration settings. D1 access remains distributed among domain modules;
 R2 reads, writes, and deletes are owned by `run_artifacts.js` and separately
 guarded. The current Worker scan does not claim to analyze aliased `env`
 objects or dynamic property names.
+
+## CI-only environment and token scope
+
+The names below are inventory only; this document records no values. The exact
+set is checked against workflow declarations by `tests/test_workflow_security.py`.
+
+| Runtime owner | Environment names | Purpose |
+| --- | --- | --- |
+| GitHub Actions workflows | `DOCKERFILE_PATH`, `EXPECTED_MAP_SHA`, `GATEWAY_TEST_DATABASE_URL`, `GITHUB_TOKEN`, `GPU_CONTROL_SECRET_SENTINEL`, `GPU_PROFILE`, `MAP_PYTHON_BASE`, `MAP_SOURCE_REVISION`, `MAX_COST_USD`, `MAX_RUNTIME_MINUTES`, `MIGRATION_BASE_SHA`, `POSTGRES_DB`, `POSTGRES_PASSWORD`, `POSTGRES_USER`, `PYTHONPATH`, `RUN_ID`, `SOURCE_REVISION`, `TARGET_REPO`, `TARGET_SHA` | CI-only test, build, and publish inputs. |
+
+## Project Checks runner environment
+
+The runner's event contract and the workflow's explicit token handoff are kept
+in sync by the same executable inventory test.
+
+| Runtime owner | Environment names | Purpose |
+| --- | --- | --- |
+| `project_control.runner.validate_event` | `GITHUB_ACTOR_ID`, `GITHUB_EVENT_NAME`, `GITHUB_EVENT_PATH`, `GITHUB_REF`, `GITHUB_REPOSITORY`, `GITHUB_RUN_ATTEMPT`, `GITHUB_RUN_ID`, `GITHUB_SHA`, `GITHUB_TOKEN`, `PATH`, `RUNNER_TEMP` | Sanitized event identity, isolated runner paths, and report-only GitHub API access. |
+
+## CI token permission scopes
+
+Workflow permission scopes are explicit and checked against this table. A
+permission absent from this list must not be added implicitly.
+
+| Workflow | Scope | Permission | Access | Purpose |
+| --- | --- | --- | --- | --- |
+| `ci.yml` | `workflow` | `contents` | `read` | Checkout and verification. |
+| `dry-run.yml` | `workflow` | `contents` | `read` | Checkout and verification. |
+| `gateway-ci.yml` | `workflow` | `contents` | `read` | Checkout and verification. |
+| `project-checks-ci.yml` | `workflow` | `contents` | `read` | Checkout and verification. |
+| `project-checks.yml` | `workflow` | `contents` | `read` | Checkout event source. |
+| `project-checks.yml` | `job:execute` | `contents` | `read` | Read source in isolated execution. |
+| `project-checks.yml` | `job:report` | `contents` | `read` | Checkout sanitized report context. |
+| `project-checks.yml` | `job:report` | `issues` | `write` | Publish sanitized result. |
+| `publish-map-training.yml` | `workflow` | `contents` | `read` | Checkout and verify pinned source. |
+| `publish-map-training.yml` | `job:publish` | `contents` | `read` | Build from repository source. |
+| `publish-map-training.yml` | `job:publish` | `packages` | `write` | Publish the pinned training image. |
+| `publish-runpod-canary.yml` | `workflow` | `contents` | `read` | Checkout and verify pinned source. |
+| `publish-runpod-canary.yml` | `job:publish` | `contents` | `read` | Build from repository source. |
+| `publish-runpod-canary.yml` | `job:publish-image` | `contents` | `read` | Build from repository source. |
+| `publish-runpod-canary.yml` | `job:publish-image` | `packages` | `write` | Publish the pinned canary image. |
 
 ## Sites Worker settings
 

@@ -76,6 +76,23 @@ conversations a reliable front end for external compute.
   [ADR 0076](decisions/0076-runpod-cleanup-receipt-owner.md): own the adapter
   plan shape, cross-runtime observation conformance cases, removal of an
   unused Modal provider payload, and RunPod cleanup receipt construction.
+- [ADR 0109](decisions/0246-split-python-architecture-guards.md): split
+  architecture tests by dependency, Gateway, provider, and core-contract
+  ownership while preserving every test AST.
+- [ADR 0121](decisions/0258-gateway-evidence-canonical-json-owner.md): candidate
+  receipts and provider observations use the core canonical JSON encoder while
+  retaining their own bounds and domain errors.
+- [ADR 0122](decisions/0259-gateway-admission-selection-digest-owner.md): CPU
+  admission and GPU selection share the core SHA-256 digest implementation.
+- [ADR 0123](decisions/0260-dynamic-oauth-client-id-digest-owner.md): dynamic
+  OAuth client IDs use the core digest while preserving their stable identifier.
+- [ADR 0124](decisions/0261-paid-authorization-storage-canonical-json.md):
+  paid-authorization persistence shares the core encoder with signature checks.
+- [ADR 0125](decisions/0262-provider-challenge-canonical-json.md): provider
+  challenge normalization and hashing share the core JSON encoder.
+- [ADR 0120](decisions/0257-reconcile-provider-target-and-source-map.md): keep
+  the selected four-provider product target distinct from legacy Colab source
+  and separately stacked GitHub all-repository changes.
 - [ADR 0001](decisions/0001-agent-centered-experiment-lifecycle.md): the
   proposed product and control-plane boundary for agent-operated experiments.
 - [ADR 0002](decisions/0002-run-state-authority.md): which system owns each
@@ -135,9 +152,9 @@ conversations a reliable front end for external compute.
 - [ADR 0077](decisions/0077-mcp-tool-surface-test-owner.md): MCP discovery,
   scope visibility, compatibility aliases, and protocol-version tests have a
   focused contract owner separate from provider capability behavior.
-- [ADR 0078](decisions/0078-gateway-canonical-provider-runtime-imports.md):
-  Gateway internals import the Sites-owned provider runtime directly while
-  preserving historical Gateway import shims for outside callers.
+- [ADR 0313](decisions/0313-retire-gateway-provider-import-aliases.md):
+  Gateway uses the Sites-owned provider runtime through one private namespace;
+  unreferenced top-level import aliases were removed. ADR 0078 is superseded.
 - [ADR 0079](decisions/0079-isolate-workload-payload-imports.md): workload
   payloads cannot import trusted control-plane packages; cross the boundary
   through bounded inputs and results.

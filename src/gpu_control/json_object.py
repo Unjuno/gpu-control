@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from typing import Any
 
 
@@ -52,7 +53,7 @@ def load_json_value(
     invalid_json_message: str | None = None,
     invalid_utf8_message: str | None = None,
 ) -> Any:
-    """Decode one bounded JSON value, rejecting duplicate object keys.
+    """Decode one bounded, finite JSON value, rejecting duplicate object keys.
 
     This is the syntax/encoding owner for JSON byte contracts whose top-level
     shape is defined by their domain. Use ``load_json_object`` when that shape
@@ -112,8 +113,15 @@ def load_json_value(
             result[key] = item
         return result
 
+    def decode_nonstandard_constant(value: str) -> float:
+        return float(value)
+
     try:
-        payload = json.loads(text, object_pairs_hook=reject_duplicate_keys)
+        payload = json.loads(
+            text,
+            object_pairs_hook=reject_duplicate_keys,
+            parse_constant=decode_nonstandard_constant,
+        )
     except JsonObjectError:
         raise
     except (TypeError, ValueError, RecursionError) as exc:
@@ -121,5 +129,29 @@ def load_json_value(
             invalid_json_message or f"{label} must be valid JSON",
             reason="invalid_json",
         ) from exc
+
+    invalid_number_path = None
+    pending = [(payload, "")]
+    while pending:
+        item, path = pending.pop()
+        if isinstance(item, float) and not math.isfinite(item):
+            invalid_number_path = path or "$"
+            break
+        if isinstance(item, dict):
+            pending.extend(
+                (child, f"{path}.{key}" if path else str(key))
+                for key, child in reversed(tuple(item.items()))
+            )
+        elif isinstance(item, list):
+            pending.extend(
+                (child, f"{path}[{index}]")
+                for index, child in reversed(tuple(enumerate(item)))
+            )
+    if invalid_number_path is not None:
+        raise JsonObjectError(
+            f"{label} contains a non-finite number at {invalid_number_path}",
+            reason="non_finite_number",
+            field=invalid_number_path,
+        )
 
     return payload

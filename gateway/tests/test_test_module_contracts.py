@@ -107,8 +107,7 @@ def test_gateway_ci_manifests_assign_every_test_module_once():
 def test_dedicated_artifact_filesystem_fixture_has_one_owner():
     test_directory = Path(__file__).parent
     support = test_directory / "dedicated_filesystem_test_support.py"
-    owned_helpers = {"stat_with_distinct_artifact_device", "fake_dedicated_artifact_filesystem",
-                     "create_artifact_probe_directory"}
+    owned_helpers = {"stat_with_distinct_artifact_device", "fake_dedicated_artifact_filesystem"}
     definitions = defaultdict(list)
 
     for path in sorted(test_directory.glob("*.py")):

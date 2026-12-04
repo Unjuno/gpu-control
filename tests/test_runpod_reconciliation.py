@@ -21,7 +21,9 @@ from gpu_control.providers.runpod_network_volume import (
 )
 from gpu_control.providers.runpod_pricing import RunPodCatalogPricingEvidence
 from gpu_control.providers.runpod_reconciliation import (
+    RunPodPodInventoryEntry,
     RunPodPodInventoryEvidence,
+    _inventory_digest,
     build_pod_inventory_evidence,
     cleanup_reconciled,
     reconcile_ambiguous_create,
@@ -33,6 +35,16 @@ from conftest import issue_live_permit_for_plan
 DIGEST = "sha256:" + "a" * 64
 SECRET = bytes(range(32))
 NOW = datetime(2026, 8, 28, 1, 0, tzinfo=timezone.utc)
+
+
+def test_inventory_fingerprint_remains_byte_compatible() -> None:
+    entries = (
+        RunPodPodInventoryEntry("pod-1", "run-a", "RUNNING"),
+        RunPodPodInventoryEntry("pod-2", "run-b", "TERMINATED"),
+    )
+    assert _inventory_digest(entries) == (
+        "b053b1ef282ab7aeb9e60822931de42d67f4c4c66f5a23b10f59b8b57eb17932"
+    )
 
 
 def pricing() -> RunPodCatalogPricingEvidence:
@@ -140,6 +152,14 @@ def inventory(value: ApprovedExecutionPlan, pods: list[dict[str, object]]):  # t
         checked_at_utc=NOW,
         ttl_seconds=60,
     )
+
+
+@pytest.mark.parametrize("ttl_seconds", [True, 0, 61, 1.0])
+def test_inventory_builder_rejects_invalid_shared_evidence_ttl(ttl_seconds: object) -> None:
+    with pytest.raises(RunPodV2Error, match="RunPod inventory ttl_seconds must be between 1 and 60"):
+        build_pod_inventory_evidence(
+            plan(), {"pods": []}, checked_at_utc=NOW, ttl_seconds=ttl_seconds  # type: ignore[arg-type]
+        )
 
 
 def test_inventory_reconciliation_uses_exact_per_execution_name() -> None:

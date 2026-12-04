@@ -41,7 +41,6 @@ from gpu_control.hex import (
 )
 
 
-TERMINAL = frozenset(TERMINAL_RUN_STATES)
 
 
 @dataclass(frozen=True)
@@ -148,6 +147,38 @@ class ExperimentService:
                           result={"failure_code": "result_integrity_failed"})
         return public
 
+    def _persist_prepared_run(self, *, principal: Principal, idempotency_key: str,
+                              request_hash: str, fingerprint: str, plan: dict,
+                              now: int, state: str = "awaiting_approval",
+                              approved_until: int = 0, approval_id: str = "",
+                              admission: dict | None = None) -> dict:
+        """Atomically own idempotency, capacity and persistence for every prepare route."""
+        with self.store.transaction() as connection:
+            self.store.lock_control(connection)
+            old = connection.execute(select(runs).where(
+                runs.c.owner == principal.owner,
+                runs.c.idempotency_key == idempotency_key,
+            )).mappings().first()
+            if old:
+                if old["request_hash"] != request_hash:
+                    raise GatewayError("idempotency_conflict", "Use a new idempotency key for different inputs", 409)
+                return self._public_run(dict(old))
+            count = connection.execute(select(func.count()).select_from(runs).where(
+                runs.c.owner == principal.owner,
+                runs.c.state.not_in(list(TERMINAL_RUN_STATES)),
+            )).scalar_one()
+            if count >= self.settings.max_open_requests:
+                raise GatewayError("request_limit", "Too many unfinished experiments", 429)
+            run_id = uuid.uuid4().hex
+            connection.execute(insert(runs).values(
+                id=run_id, owner=principal.owner,
+                idempotency_key=idempotency_key, request_hash=request_hash,
+                fingerprint=fingerprint, plan=plan, state=state, created_at=now,
+                approved_until=approved_until, approval_id=approval_id,
+                admission=admission,
+            ))
+        return self._public_run(self.owned(principal, run_id))
+
     def prepare(self, principal: Principal, request: Prepare) -> dict:
         principal.require(EXPERIMENTS_RUN)
         w = self.workloads.get(request.workload)
@@ -177,21 +208,10 @@ class ExperimentService:
                 "runtime_seconds": request.runtime_seconds, "max_cost_usd": request.max_cost_usd,
                 "estimated_compute_usd": str(estimate), "provider": w.provider}
         request_hash = digest(request.model_dump())
-        with self.store.transaction() as connection:
-            self.store.lock_control(connection)
-            old = connection.execute(select(runs).where(runs.c.owner == principal.owner, runs.c.idempotency_key == request.idempotency_key)).mappings().first()
-            if old:
-                if old["request_hash"] != request_hash:
-                    raise GatewayError("idempotency_conflict", "Use a new idempotency key for different inputs", 409)
-                return self._public_run(dict(old))
-            count = connection.execute(select(func.count()).select_from(runs).where(runs.c.owner == principal.owner, runs.c.state.not_in(list(TERMINAL)))).scalar_one()
-            if count >= self.settings.max_open_requests:
-                raise GatewayError("request_limit", "Too many unfinished experiments", 429)
-            run_id = uuid.uuid4().hex
-            connection.execute(insert(runs).values(id=run_id, owner=principal.owner,
-                idempotency_key=request.idempotency_key, request_hash=request_hash,
-                fingerprint=digest(plan), plan=plan, state="awaiting_approval", created_at=now))
-        return self._public_run(self.owned(principal, run_id))
+        return self._persist_prepared_run(
+            principal=principal, idempotency_key=request.idempotency_key,
+            request_hash=request_hash, fingerprint=digest(plan), plan=plan, now=now,
+        )
 
     def existing_prepare(self, principal: Principal, request_payload: dict) -> dict | None:
         """Return an owner-scoped idempotent prepare before volatile admission checks.
@@ -274,29 +294,11 @@ class ExperimentService:
         payload = plan_payload(plan)
         request_hash = request_hash or digest({"plan": payload, "idempotency_key": idempotency_key})
         fingerprint = plan_fingerprint(plan)
-        with self.store.transaction() as connection:
-            self.store.lock_control(connection)
-            old = connection.execute(select(runs).where(
-                runs.c.owner == principal.owner,
-                runs.c.idempotency_key == idempotency_key,
-            )).mappings().first()
-            if old:
-                if old["request_hash"] != request_hash:
-                    raise GatewayError("idempotency_conflict", "Use a new idempotency key for different inputs", 409)
-                return self._public_run(dict(old))
-            count = connection.execute(select(func.count()).select_from(runs).where(
-                runs.c.owner == principal.owner, runs.c.state.not_in(list(TERMINAL)),
-            )).scalar_one()
-            if count >= self.settings.max_open_requests:
-                raise GatewayError("request_limit", "Too many unfinished experiments", 429)
-            run_id = uuid.uuid4().hex
-            connection.execute(insert(runs).values(
-                id=run_id, owner=principal.owner,
-                idempotency_key=idempotency_key, request_hash=request_hash,
-                fingerprint=fingerprint, plan=payload,
-                state="awaiting_approval", created_at=now,
-            ))
-        return self._public_run(self.owned(principal, run_id))
+        return self._persist_prepared_run(
+            principal=principal, idempotency_key=idempotency_key,
+            request_hash=request_hash, fingerprint=fingerprint,
+            plan=payload, now=now,
+        )
 
     def _require_owned_external_artifact(self, principal: Principal, parameters: dict) -> None:
         """Bind ZeroGPU evaluation to one completed artifact owned by this principal."""
@@ -353,30 +355,13 @@ class ExperimentService:
         payload = plan_payload(plan)
         request_hash = request_hash or digest({"plan": payload, "idempotency_key": idempotency_key})
         now = int(self.clock())
-        with self.store.transaction() as connection:
-            self.store.lock_control(connection)
-            old = connection.execute(select(runs).where(
-                runs.c.owner == principal.owner, runs.c.idempotency_key == idempotency_key
-            )).mappings().first()
-            if old:
-                if old["request_hash"] != request_hash:
-                    raise GatewayError("idempotency_conflict", "Use a new idempotency key for different inputs", 409)
-                return self._public_run(dict(old))
-            count = connection.execute(select(func.count()).select_from(runs).where(
-                runs.c.owner == principal.owner, runs.c.state.not_in(list(TERMINAL))
-            )).scalar_one()
-            if count >= self.settings.max_open_requests:
-                raise GatewayError("request_limit", "Too many unfinished experiments", 429)
-            run_id = uuid.uuid4().hex
-            connection.execute(insert(runs).values(
-                id=run_id, owner=principal.owner, idempotency_key=idempotency_key,
-                request_hash=request_hash, fingerprint=fingerprint,
-                plan=payload, state="authorized", created_at=now,
-                approved_until=current.valid_until or 0,
-                admission={"mode": "local_policy", "policy_version": plan.authorization_policy_version,
-                           "policy_digest": current.policy_digest, "valid_until": current.valid_until},
-            ))
-        return self._public_run(self.owned(principal, run_id))
+        return self._persist_prepared_run(
+            principal=principal, idempotency_key=idempotency_key,
+            request_hash=request_hash, fingerprint=fingerprint, plan=payload,
+            now=now, state="authorized", approved_until=current.valid_until or 0,
+            admission={"mode": "local_policy", "policy_version": plan.authorization_policy_version,
+                       "policy_digest": current.policy_digest, "valid_until": current.valid_until},
+        )
 
     def approve(self, principal: Principal, run_id: str, fingerprint: str) -> dict:
         principal.require(EXPERIMENTS_RUN)
@@ -401,7 +386,7 @@ class ExperimentService:
             row = connection.execute(select(runs).where(runs.c.id == run_id, runs.c.owner == principal.owner)).mappings().first()
             if row is None:
                 raise GatewayError("not_found", "Experiment not found", 404)
-            if row["state"] in {"queued", *PROVIDER_ACTIVE_RUN_STATES} | TERMINAL:
+            if row["state"] in {"queued", *PROVIDER_ACTIVE_RUN_STATES} | TERMINAL_RUN_STATES:
                 return self._public_run(dict(row))
             if isinstance(row["plan"], dict) and row["plan"].get("selection_binding") is not None:
                 try:
@@ -479,7 +464,7 @@ class ExperimentService:
             row = connection.execute(select(runs).where(runs.c.id == run_id, runs.c.owner == principal.owner)).mappings().first()
             if row is None:
                 raise GatewayError("not_found", "Experiment not found", 404)
-            if row["state"] in TERMINAL:
+            if row["state"] in TERMINAL_RUN_STATES:
                 return self._public_run(dict(row))
             if row["state"] not in {"awaiting_approval", "approved", "authorized", "queued"}:
                 provider = row["plan"].get("provider") if isinstance(row["plan"], dict) else None
@@ -499,7 +484,7 @@ class ExperimentService:
         return self._public_run(self.owned(principal, run_id))
 
     def cancellation_supported(self, run: dict) -> bool:
-        if run.get("state") in TERMINAL:
+        if run.get("state") in TERMINAL_RUN_STATES:
             return False
         if run.get("state") in {"awaiting_approval", "approved", "authorized", "queued"}:
             return True

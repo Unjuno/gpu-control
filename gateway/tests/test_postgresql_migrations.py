@@ -9,7 +9,8 @@ from sqlalchemy.engine import make_url
 
 from gpu_gateway.local_oauth import oauth_clients, oauth_tokens
 from gpu_gateway.migrations import SCHEMA_VERSION, migrate, migration_status, schema_version
-from gpu_gateway.store import Store, control
+from gpu_gateway.run_schema import control
+from gpu_gateway.store import Store
 from test_migrations import _legacy_v1
 
 def test_postgres_v4_to_current_additive_recovery_oauth_and_provider_evidence():

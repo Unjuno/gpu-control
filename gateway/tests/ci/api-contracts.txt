@@ -76,3 +76,9 @@ gateway/tests/test_migrations.py
 gateway/tests/test_owner_migration.py
 gateway/tests/test_recovery_supervisor.py
 gateway/tests/test_backup_generation.py
+gateway/tests/test_authorization_lexical_contract.py
+gateway/tests/test_authorization_money.py
+gateway/tests/test_ed25519_private_key.py
+gateway/tests/test_settings.py
+gateway/tests/test_trusted_ed25519_keyring.py
+gateway/tests/test_backup_artifact_archive.py

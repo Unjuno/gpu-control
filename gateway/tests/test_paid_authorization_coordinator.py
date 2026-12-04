@@ -9,7 +9,8 @@ from gpu_gateway.paid_authorization_coordinator import (
     PaidAuthorizationCoordinator,
     PaidAuthorizationCoordinatorError,
 )
-from gpu_gateway.store import Store, runs
+from gpu_gateway.run_schema import runs
+from gpu_gateway.store import Store
 
 
 def _setup(store, envelope, args):

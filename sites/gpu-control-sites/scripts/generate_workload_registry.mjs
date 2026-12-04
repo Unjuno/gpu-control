@@ -83,6 +83,10 @@ for (const workload of Object.values(workloads)) {
   assert.equal(workload.requires_gpu, route.requires_gpu, `${workload.id}: GPU capability disagrees with ${workload.provider}`);
   assert.equal(Boolean(workload.adapter_manifest), route.adapter_hosted,
     `${workload.id}: adapter manifest requirement disagrees with ${workload.provider}`);
+  if (workload.provider_resource_id !== undefined) {
+    assert.match(workload.provider_resource_id, /^[A-Za-z0-9_-]{4,128}$/,
+      `${workload.id}: invalid provider_resource_id`);
+  }
 }
 assert.equal(Object.keys(workloads).length, 5);
 const ids = Object.values(workloads).map((item) => item.id);

@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from gpu_gateway.contracts import (
     CandidateBinding,
+    CostEvidence,
     PlanV2,
     ResultV2,
     plan_fingerprint,
@@ -90,6 +91,39 @@ def test_plan_v2_round_trips_through_json_storage():
     restored = PlanV2.model_validate_json(plan.model_dump_json())
     assert restored == plan
     assert plan_fingerprint(restored) == plan_fingerprint(plan)
+
+
+@pytest.mark.parametrize("amount", [Decimal("NaN"), Decimal("Infinity"), Decimal("-0.01")])
+def test_persisted_cost_fields_share_finite_nonnegative_invariant(amount):
+    cost_evidence = {
+        "classification": "PAID", "additional_cost_usd": amount,
+        "reference": "test-price", "observed_at": 100, "expires_at": 200,
+    }
+    with pytest.raises(ValidationError):
+        CostEvidence.model_validate(cost_evidence)
+
+    plan = _plan().model_dump()
+    plan["max_cost_usd"] = amount
+    with pytest.raises(ValidationError):
+        PlanV2.model_validate(plan)
+
+    result = _result(_plan(), plan_fingerprint(_plan())).model_dump()
+    result["known_cost_usd"] = amount
+    with pytest.raises(ValidationError):
+        ResultV2.model_validate(result)
+
+
+def test_optional_persisted_cost_fields_continue_to_allow_unknown_values():
+    evidence = CostEvidence.model_validate({
+        "classification": "UNKNOWN", "additional_cost_usd": None,
+        "reference": "unavailable", "observed_at": None, "expires_at": None,
+    })
+    result = _result(_plan(), plan_fingerprint(_plan())).model_dump()
+    result["known_cost_usd"] = None
+    restored_result = ResultV2.model_validate(result)
+
+    assert evidence.additional_cost_usd is None
+    assert restored_result.known_cost_usd is None
 
 
 def test_selection_binding_is_persisted_and_changes_the_approved_plan_fingerprint():

@@ -1,5 +1,8 @@
+import ast
 from pathlib import Path
 import re
+
+from _architecture_support import REPOSITORY_ROOT, _environment_reads
 
 import yaml
 
@@ -11,6 +14,141 @@ FULL_SHA_ACTION = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40}$")
 
 def workflow_files() -> list[Path]:
     return sorted([*WORKFLOWS.glob("*.yml"), *WORKFLOWS.glob("*.yaml")])
+
+
+def declared_ci_environment_names() -> set[str]:
+    names: set[str] = set()
+
+    def visit(value: object) -> None:
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key == "env" and isinstance(child, dict):
+                    names.update(str(name) for name in child)
+                visit(child)
+        elif isinstance(value, list):
+            for child in value:
+                visit(child)
+        elif isinstance(value, str):
+            names.update(re.findall(r"\$\{\{\s*secrets\.([A-Z][A-Z0-9_]*)\s*\}\}", value))
+            if "${{ github.token }}" in value:
+                names.add("GITHUB_TOKEN")
+            names.update(re.findall(r"(?:^|\s)-e\s+([A-Z][A-Z0-9_]*)=", value))
+
+    for workflow in workflow_files():
+        visit(yaml.load(workflow.read_text(encoding="utf-8"), Loader=yaml.BaseLoader))
+    return names
+
+
+def declared_ci_token_permissions() -> set[tuple[str, str, str, str]]:
+    permissions: set[tuple[str, str, str, str]] = set()
+
+    def visit(workflow_name: str, value: object, path: tuple[str, ...] = ()) -> None:
+        if isinstance(value, dict):
+            for key, child in value.items():
+                key = str(key)
+                child_path = (*path, key)
+                if key == "permissions":
+                    if child_path == ("permissions",):
+                        scope = "workflow"
+                    elif (len(child_path) == 3 and child_path[0] == "jobs"
+                          and child_path[2] == "permissions"):
+                        scope = f"job:{child_path[1]}"
+                    else:
+                        raise AssertionError(
+                            f"{workflow_name}: unsupported token permission scope: {child_path}"
+                        )
+                    assert isinstance(child, dict), (
+                        f"{workflow_name}: permissions must be an explicit mapping"
+                    )
+                    for permission, access in child.items():
+                        assert isinstance(access, str), (
+                            f"{workflow_name}: permission {permission} must have a literal access level"
+                        )
+                        permissions.add((workflow_name, scope, str(permission), access))
+                visit(workflow_name, child, child_path)
+        elif isinstance(value, list):
+            for index, child in enumerate(value):
+                visit(workflow_name, child, (*path, str(index)))
+
+    for workflow in workflow_files():
+        parsed = yaml.load(workflow.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+        visit(workflow.name, parsed)
+    return permissions
+
+
+def test_ci_environment_inventory_matches_workflow_declarations() -> None:
+    inventory = (ROOT / "docs" / "architecture" / "configuration-ownership.md").read_text(
+        encoding="utf-8"
+    )
+    section = inventory.split("## CI-only environment and token scope", 1)[1].split(
+        "## Project Checks runner environment", 1
+    )[0]
+    documented: set[str] = set()
+    for line in section.splitlines():
+        if not line.startswith("|") or line.lstrip().startswith("| ---"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if not cells or cells[0] == "Runtime owner":
+            continue
+        documented.update(re.findall(r"`([A-Z][A-Z0-9_]*)`", cells[1]))
+
+    assert documented == declared_ci_environment_names()
+
+
+def test_project_checks_runtime_environment_inventory_matches_runner_reads() -> None:
+    inventory = (ROOT / "docs" / "architecture" / "configuration-ownership.md").read_text(
+        encoding="utf-8"
+    )
+    section = inventory.split("## Project Checks runner environment", 1)[1].split(
+        "## CI token permission scopes", 1
+    )[0]
+    documented: set[str] = set()
+    for line in section.splitlines():
+        if not line.startswith("|") or line.lstrip().startswith("| ---"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if not cells or cells[0] == "Runtime owner":
+            continue
+        documented.update(re.findall(r"`([A-Z][A-Z0-9_]*)`", cells[1]))
+    runner_path = REPOSITORY_ROOT / "project_control" / "runner.py"
+    runner_tree = ast.parse(runner_path.read_text(encoding="utf-8"), filename=str(runner_path))
+    actual = _environment_reads(runner_tree, mapping_function="validate_event")
+    workflow = yaml.load((WORKFLOWS / "project-checks.yml").read_text(encoding="utf-8"),
+                         Loader=yaml.BaseLoader)
+    token_bindings = []
+    assert "GITHUB_TOKEN" not in workflow.get("env", {})
+    for job_name, job in workflow["jobs"].items():
+        assert "GITHUB_TOKEN" not in job.get("env", {})
+        for step in job.get("steps", []):
+            if "GITHUB_TOKEN" in step.get("env", {}):
+                token_bindings.append((job_name, step.get("name"), step["env"]["GITHUB_TOKEN"]))
+
+    assert actual == documented
+    assert token_bindings == [(
+        "report", "Publish sanitized result from a separate runner", "${{ github.token }}"
+    )]
+
+
+def test_ci_token_permission_inventory_matches_workflow_scopes() -> None:
+    inventory = (ROOT / "docs" / "architecture" / "configuration-ownership.md").read_text(
+        encoding="utf-8"
+    )
+    section = inventory.split("## CI token permission scopes", 1)[1].split(
+        "## Sites Worker settings", 1
+    )[0]
+    documented: set[tuple[str, str, str, str]] = set()
+    for line in section.splitlines():
+        if not line.startswith("|") or line.lstrip().startswith("| ---"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if cells[0] == "Workflow":
+            continue
+        assert len(cells) == 5, f"Expected five CI permission inventory cells: {line}"
+        values = [re.fullmatch(r"`([^`]+)`", cell) for cell in cells[:4]]
+        assert all(values), f"CI permission inventory values must be code-formatted: {line}"
+        documented.add(tuple(match.group(1) for match in values if match))
+
+    assert documented == declared_ci_token_permissions()
 
 
 def test_every_third_party_action_is_pinned_to_full_commit_sha() -> None:

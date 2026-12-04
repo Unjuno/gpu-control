@@ -46,7 +46,9 @@ test("terminal provider result is owner/fingerprint bound, write-once, and size 
     assert.equal(await persistTrainingTerminalResult(DB, "owner", runId, fingerprint, result, 10), true);
     const stored = db.prepare("SELECT provider_result_json,cleanup_confirmed_at FROM training_plans WHERE id=?")
       .get(runId);
-    assert.deepEqual(JSON.parse(stored.provider_result_json), result);
+    assert.deepEqual(JSON.parse(stored.provider_result_json), {
+      ...Object.fromEntries(Object.entries(result).filter(([key]) => key !== "cleanup")), cleanup_state: "confirmed",
+    });
     assert.equal(stored.cleanup_confirmed_at, 10);
     const state = await trainingPlanState({ DB }, "owner", runId);
     assert.equal(state.machine_state.state, "succeeded");
@@ -74,7 +76,9 @@ test("MAP terminal result keeps its native checkpoint contract and cleanup evide
     assert.equal(await persistTrainingTerminalResult(DB, "owner", runId, fingerprint, result, 10), true);
     const stored = db.prepare("SELECT provider_result_json,cleanup_confirmed_at FROM training_plans WHERE id=?")
       .get(runId);
-    assert.deepEqual(JSON.parse(stored.provider_result_json), result);
+    assert.deepEqual(JSON.parse(stored.provider_result_json), {
+      ...Object.fromEntries(Object.entries(result).filter(([key]) => key !== "cleanup")), cleanup_state: "confirmed",
+    });
     assert.equal(stored.cleanup_confirmed_at, 10);
     assert.equal(await persistTrainingTerminalResult(DB, "owner", runId, fingerprint,
       { ...result, checkpoint: { ...result.checkpoint, filename: "checkpoint.pt" } }, 11), false);

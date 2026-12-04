@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 import secrets
 from typing import Callable
 
 from sqlalchemy import insert, select, update
 
+from gpu_control.canonical_json import canonical_json
 from gpu_control.hex import (
     LOWERCASE_HEX_32_64_FRAGMENT,
     LOWERCASE_HEX_32_FRAGMENT,
@@ -86,8 +86,7 @@ class PaidAuthorizationStore:
                 envelope.get("expires_at") != verified.valid_until):
             raise ValueError("verified paid authorization does not match persistence binding")
         try:
-            encoded = json.dumps(envelope, ensure_ascii=True, sort_keys=True,
-                                 separators=(",", ":"), allow_nan=False).encode("ascii")
+            encoded = canonical_json(envelope).encode("ascii")
         except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
             raise ValueError("paid authorization envelope is not finite JSON") from exc
         if len(encoded) > 16_384:
@@ -171,8 +170,7 @@ class PaidAuthorizationStore:
                 type(envelope.get("expires_at")) is not int or envelope["expires_at"] <= checked_at):
             return None
         try:
-            encoded = json.dumps(envelope, ensure_ascii=True, sort_keys=True,
-                                 separators=(",", ":"), allow_nan=False).encode("ascii")
+            encoded = canonical_json(envelope).encode("ascii")
         except (TypeError, ValueError, UnicodeEncodeError, RecursionError):
             return None
         if (len(encoded) > 16_384 or

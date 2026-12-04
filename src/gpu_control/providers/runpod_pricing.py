@@ -3,14 +3,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
-import hashlib
-import json
 from typing import Any, Mapping, TYPE_CHECKING
 
+from ..canonical_json import sha256_digest
 from ..execution import ApprovedExecutionPlan
 from ..pricing import PricingVerificationResult
 from ..validation import WorkloadRequest
-from .runpod_catalog_offer import select_runpod_catalog_offer
+from .runpod_catalog_offer import require_memory_gb, select_runpod_catalog_offer
+from .runpod_contracts import require_runpod_cloud
 from .runpod_time import format_utc, parse_utc
 from .runpod_errors import RunPodError
 
@@ -19,7 +19,6 @@ if TYPE_CHECKING:
     from .runpod_network_volume import RunPodNetworkVolumeEvidence
 
 
-_ALLOWED_CLOUDS = {"SECURE", "COMMUNITY"}
 _MAX_EVIDENCE_TTL_SECONDS = 300
 
 
@@ -59,10 +58,14 @@ class RunPodCatalogPricingEvidence:
             raise RunPodError("RunPod catalog gpu_profile is required")
         if not isinstance(self.gpu_type_id, str) or not self.gpu_type_id.strip():
             raise RunPodError("RunPod catalog gpu_type_id is required")
-        if self.cloud not in _ALLOWED_CLOUDS:
-            raise RunPodError("RunPod catalog cloud must be SECURE or COMMUNITY")
-        if isinstance(self.memory_gb, bool) or not isinstance(self.memory_gb, int) or self.memory_gb <= 0:
-            raise RunPodError("RunPod catalog memory_gb must be a positive integer")
+        require_runpod_cloud(
+            self.cloud, error_message="RunPod catalog cloud must be SECURE or COMMUNITY"
+        )
+        require_memory_gb(
+            self.memory_gb,
+            minimum=1,
+            error_message="RunPod catalog memory_gb must be a positive integer",
+        )
         if not isinstance(self.hourly_price_usd, Decimal) or not self.hourly_price_usd.is_finite() or self.hourly_price_usd <= 0:
             raise RunPodError("RunPod catalog hourly_price_usd must be a finite positive Decimal")
         if self.availability != "HIGH":
@@ -149,9 +152,7 @@ def build_catalog_pricing_evidence(
         "verified_at_utc": verified_at,
         "valid_until_utc": valid_until,
     }
-    digest = hashlib.sha256(
-        json.dumps(normalized, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    digest = sha256_digest(normalized)
     evidence = RunPodCatalogPricingEvidence(
         gpu_profile=request.gpu_profile,
         gpu_type_id=gpu_type_id,

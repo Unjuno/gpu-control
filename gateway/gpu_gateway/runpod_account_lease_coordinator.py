@@ -75,23 +75,6 @@ class RunPodAccountLeaseCoordinator:
             provider_job_id=provider_job_id,
         )
 
-    def finish_after_provider_cleanup(
-            self, job: dict, lease_context, *, state: str, result: dict,
-            error: str, record_version: int, now: int) -> bool:
-        """Atomically finalize a RunPod run and release its account lease."""
-        if lease_context is None:
-            return False
-        lease, resource_id = lease_context
-        return self.lease_store.finish_run_after_provider_cleanup(
-            account_scope=lease.account_scope, run_id=job["id"], owner=job["owner"],
-            plan_fingerprint=job["fingerprint"], lease_token=lease.lease_token,
-            run_lease_token=job["lease_token"],
-            core_plan_fingerprint=lease.core_plan_fingerprint,
-            authorization_id=lease.authorization_id, provider_job_id=resource_id,
-            cleanup_confirmed=True, state=state, result=result, error=error,
-            record_version=record_version, now=now, provider="runpod",
-        )
-
     def finish_pre_submission_abort(
             self, job: dict, lease: ProviderAccountLease, *, state: str,
             result: dict, error: str, record_version: int, now: int) -> bool:
@@ -156,3 +139,30 @@ class RunPodAccountLeaseCoordinator:
         if lease.state != "cleanup_pending":
             raise RuntimeError("provider account lease is not ready for cleanup")
         return lease, resource_id
+
+    def finish_after_provider_cleanup(self, job: dict, lease: ProviderAccountLease, *,
+                                      provider_job_id: str, state: str, result: dict,
+                                      error: str, record_version: int, now: int) -> bool:
+        """Atomically close a RunPod lease with its terminal run record."""
+        return self.lease_store.finish_run_after_provider_cleanup(
+            account_scope=lease.account_scope, run_id=job["id"], owner=job["owner"],
+            plan_fingerprint=job["fingerprint"], lease_token=lease.lease_token,
+            run_lease_token=job["lease_token"],
+            core_plan_fingerprint=lease.core_plan_fingerprint,
+            authorization_id=lease.authorization_id, provider_job_id=provider_job_id,
+            cleanup_confirmed=True, state=state, result=result, error=error,
+            record_version=record_version, now=now, provider="runpod",
+        )
+
+    def finish_pre_submission_abort(self, job: dict, lease: ProviderAccountLease, *,
+                                    state: str, result: dict, error: str,
+                                    record_version: int, now: int) -> bool:
+        """Close a proven never-submitted RunPod lease and run atomically."""
+        return self.lease_store.finish_run_after_pre_submission_abort(
+            account_scope=lease.account_scope, run_id=job["id"], owner=job["owner"],
+            plan_fingerprint=job["fingerprint"], lease_token=lease.lease_token,
+            run_lease_token=job["lease_token"],
+            core_plan_fingerprint=lease.core_plan_fingerprint,
+            authorization_id=lease.authorization_id, state=state, result=result,
+            error=error, record_version=record_version, now=now, provider="runpod",
+        )

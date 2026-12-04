@@ -6,6 +6,7 @@ import json
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.asymmetric.rsa import generate_private_key
 
 from gpu_gateway.provider_evidence import (
     ProviderEvidenceError,
@@ -78,6 +79,34 @@ def test_signed_observation_rejects_unknown_key_and_overlong_ttl():
             provider="runpod", source="runpod-graphql", source_revision="rev",
             version=1, observed_at=10_000, expires_at=10_301,
             payload={}, key_id="worker-2026-01", private_key_pem=private_pem,
+        )
+
+
+@pytest.mark.parametrize(("private_pem", "message"), [
+    (b"not a PEM key", "worker signing key is invalid"),
+    (b"", "worker signing key is invalid"),
+])
+def test_signed_observation_preserves_private_key_parse_error(private_pem, message):
+    with pytest.raises(ProviderEvidenceError, match=message):
+        build_signed_observation(
+            provider="runpod", source="runpod-graphql", source_revision="rev",
+            version=1, observed_at=10_000, expires_at=10_120,
+            payload={}, key_id="worker-2026-01", private_key_pem=private_pem,
+        )
+
+
+def test_signed_observation_preserves_private_key_algorithm_error():
+    rsa_key = generate_private_key(public_exponent=65537, key_size=2048)
+    rsa_pem = rsa_key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    with pytest.raises(ProviderEvidenceError, match="worker signing key must be Ed25519"):
+        build_signed_observation(
+            provider="runpod", source="runpod-graphql", source_revision="rev",
+            version=1, observed_at=10_000, expires_at=10_120,
+            payload={}, key_id="worker-2026-01", private_key_pem=rsa_pem,
         )
 
 

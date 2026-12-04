@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import html
 import secrets
 
@@ -13,6 +12,7 @@ from .errors import GatewayError
 from .external_oidc import ExternalOIDC
 from .local_oauth import LocalOAuth
 from .local_owner_auth import LocalOwnerAuth
+from .owner_identity import owner_identity_digest
 from .service import Principal
 from .scopes import GATEWAY_SCOPES
 
@@ -53,7 +53,7 @@ class Auth:
         scope = claims.get("scope", "")
         if not isinstance(scope, str):
             raise GatewayError("invalid_token", "Invalid scope claim", 401)
-        owner = hashlib.sha256((claims["iss"] + "\x00" + claims["sub"]).encode()).hexdigest()
+        owner = owner_identity_digest(claims["iss"], claims["sub"])
         return Principal(owner, frozenset(scope.split()), browser)
 
     def session(self, request: Request) -> dict:
@@ -79,8 +79,7 @@ class Auth:
             if origin != self.settings.public_url or not csrf or not secrets.compare_digest(csrf, session.get("csrf", "")):
                 raise GatewayError("csrf_failed", "Browser request failed CSRF validation", 403)
         if not self.external:
-            claims = {"iss": self.settings.public_url, "sub": session["sub"]}
-            owner = hashlib.sha256((claims["iss"] + "\x00" + claims["sub"]).encode()).hexdigest()
+            owner = owner_identity_digest(self.settings.public_url, session["sub"])
             return Principal(owner, frozenset(GATEWAY_SCOPES), True)
         return self.verify(session["access_token"], browser=True)
 

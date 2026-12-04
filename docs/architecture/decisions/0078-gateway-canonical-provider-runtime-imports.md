@@ -2,6 +2,8 @@
 
 ## Status
 
+Superseded by ADR 0313. The canonical namespace decision remains; unreferenced top-level aliases were removed after a repository-wide caller and contract inventory.
+
 Accepted
 
 ## Context

@@ -1,4 +1,4 @@
-# ADR 0220: Isolate unavailable GitHub installations during owner reads
+# ADR 0321: Isolate unavailable GitHub installations during owner reads
 
 Status: accepted
 

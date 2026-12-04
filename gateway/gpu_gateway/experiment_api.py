@@ -23,9 +23,9 @@ from .artifacts import ArtifactStore, inspect_artifact_storage
 from .provider_selection import plan_for_selected_gpu, select_registered_candidate
 from .run_state import TERMINAL_RUN_STATES
 from gpu_control.hex import LOWERCASE_SHA256_FRAGMENT
+from gpu_control.canonical_json import canonical_json
 
 
-TERMINAL = frozenset(TERMINAL_RUN_STATES)
 STATUS_LOG_LIMIT = 4096
 STATE_SUMMARY = {
     "awaiting_approval": "実行計画は準備できました。承認が必要です。",
@@ -43,8 +43,7 @@ STATE_SUMMARY = {
 
 
 def _cursor_encode(owner: str, created_at: int, run_id: str) -> str:
-    raw = json.dumps({"owner": owner, "created_at": created_at, "id": run_id},
-                     separators=(",", ":"), sort_keys=True).encode()
+    raw = canonical_json({"owner": owner, "created_at": created_at, "id": run_id}).encode("utf-8")
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
 
@@ -291,7 +290,7 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
             request = ArtifactInput.model_validate(arguments)
             principal.require(EXPERIMENTS_READ)
             run = service.get(principal, request.run_id)
-            if run["state"] not in TERMINAL:
+            if run["state"] not in TERMINAL_RUN_STATES:
                 return _envelope(status="pending", summary="成果物は実験とcleanupが完了してから取得できます。",
                                  machine_state={"run_id": request.run_id},
                                  next_actions=["experiment_status"], blocker="ARTIFACT_NOT_READY")
@@ -333,7 +332,7 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
                 result = service.get(principal, request.run_id)
             state = result["state"]
             cleanup = (service.store.read(request.run_id) or {}).get("cleanup_state", "unknown")
-            if name == "experiment_result" and state not in TERMINAL:
+            if name == "experiment_result" and state not in TERMINAL_RUN_STATES:
                 return _envelope(status="pending", summary="実験はまだ終了していません。",
                                  machine_state={"run_id": result["id"], "state": state,
                                                 "cleanup_state": cleanup,
@@ -358,12 +357,12 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
                 if isinstance(raw_logs, str):
                     payload["logs"] = raw_logs[-STATUS_LOG_LIMIT:]
                     payload["logs_truncated"] = len(raw_logs) > STATUS_LOG_LIMIT
-                status = "ok" if state in TERMINAL else "pending"
-                actions = ([] if state in TERMINAL else
+                status = "ok" if state in TERMINAL_RUN_STATES else "pending"
+                actions = ([] if state in TERMINAL_RUN_STATES else
                            ["experiment_status", "experiment_cancel"]
                            if service.cancellation_supported(result) else ["experiment_status"])
             elif name == "experiment_cancel":
-                status, actions = "pending", ["experiment_status"] if state not in TERMINAL else []
+                status, actions = "pending", ["experiment_status"] if state not in TERMINAL_RUN_STATES else []
             else:
                 if result_omitted:
                     return _envelope(

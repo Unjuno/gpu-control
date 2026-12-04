@@ -56,8 +56,10 @@ function readTerminalProviderResultEvidence(value) {
   try {
     const result = JSON.parse(value);
     const cleanup = result?.cleanup_state || result?.cleanup || "unknown";
-    return result && isTerminalTrainingState(result.state) && Object.hasOwn(TRAINING_CLEANUP_ORDER, cleanup)
-      ? { ...result, cleanup_state: cleanup } : null;
+    if (!result || !isTerminalTrainingState(result.state) || !Object.hasOwn(TRAINING_CLEANUP_ORDER, cleanup)) return null;
+    const { cleanup: legacyCleanup, ...canonicalResult } = result;
+    void legacyCleanup;
+    return { ...canonicalResult, cleanup_state: cleanup };
   } catch { return null; }
 }
 

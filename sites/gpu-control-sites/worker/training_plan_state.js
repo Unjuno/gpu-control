@@ -105,7 +105,7 @@ export async function loadApprovedTrainingPlan(db, owner, runId, fingerprint) {
 }
 
 const PERSISTED_PROVIDER_RESULT_FIELDS = ["state", "execution_kind", "exit_code", "gpu_used", "gpu", "checkpoint", "metrics",
-  "artifacts", "cleanup", "failure_code", "output", "output_truncated", "steps", "dataset", "run_name",
+  "artifacts", "failure_code", "output", "output_truncated", "steps", "dataset", "run_name",
   "source_sha", "image_digest", "cleanup_state"];
 function validDigest(value) {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
@@ -171,13 +171,10 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
           !await validArtifacts(result.artifacts))))) return false;
   const bounded = Object.fromEntries(PERSISTED_PROVIDER_RESULT_FIELDS
     .filter((key) => Object.hasOwn(result, key)).map((key) => [key, result[key]]));
-  if (requestedCleanup === "confirmed") {
-    delete bounded.cleanup_state;
-    bounded.cleanup = "confirmed";
-  } else {
-    delete bounded.cleanup;
-    bounded.cleanup_state = requestedCleanup;
-  }
+  // cleanup_state is the persisted contract. Accept the adapter's historical
+  // `cleanup` alias only at this boundary, then store one canonical field.
+  delete bounded.cleanup;
+  bounded.cleanup_state = requestedCleanup;
   if (typeof bounded.output === "string" && new TextEncoder().encode(bounded.output).byteLength > 8192) return false;
   if (Object.hasOwn(bounded, "gpu") && bounded.gpu !== null) {
     const gpu = bounded.gpu;
@@ -204,10 +201,7 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
     ? previousCleanup : requestedCleanup;
   if (current.cleanup_confirmed_at !== null && cleanup !== "confirmed") return false;
   if (cleanup !== requestedCleanup) {
-    delete bounded.cleanup;
-    delete bounded.cleanup_state;
-    if (cleanup === "confirmed") bounded.cleanup = "confirmed";
-    else bounded.cleanup_state = cleanup;
+    bounded.cleanup_state = cleanup;
     try { json = JSON.stringify(bounded); } catch { return false; }
     if (typeof json !== "string" || new TextEncoder().encode(json).byteLength > 65536) return false;
   }
