@@ -19,8 +19,8 @@ behavior from them.
 The stable product-code source `888c1ab4` is identified in project status; the graph
 snapshot below measures the latest architecture candidate source, not a hosted
 release.
-**Runtime graph snapshot:** measured on PR #89 source
-`f793a9e08df999f9566be8e9591955f0d57d16e5` (2026-12-04). The reusable Python
+**Runtime graph snapshot:** measured on source commit
+`13c0b873288c95fd4c1e237852239d4854e3c992` (2026-12-04). The reusable Python
 core has 56 modules/225 explicit import edges; Gateway has 78/229; the Sites
 Worker has 111 reachable runtime modules/419 static import edges; and the Modal
 adapter plus Sites-owned provider-runtime graph has 51/86. All four graphs are

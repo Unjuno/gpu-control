@@ -13246,13 +13246,13 @@ operations to that lifecycle owner while retaining its existing prepare,
 preview, submit, registration, and source routes. The extraction preserves the
 existing public envelopes, provider lifecycle semantics, cleanup gates, and
 compare-and-swap persistence. Worker architecture CI now guards the direct
-owner dependency and rejects lifecycle policy in the tool router. The map
-records 111 Worker modules / 419 static edges.
-
-The first full local run caught one Python architecture assertion that still
-looked for the cleanup projection in `training_tools.js`; it now points to the
-new owner. Sites `npm test` passes all 341 tests and `npm run build` packages
-all 111 modules. Root test rerun and exact-head CI are pending. No provider,
+owner dependency and rejects lifecycle policy in the tool router. Source commit `13c0b873288c95fd4c1e237852239d4854e3c992`; the map records 111
+Worker modules / 419 static edges. The first full local run caught one Python
+architecture assertion that still looked for the cleanup projection in
+`training_tools.js`; it now points to the new owner. Sites `npm test` passes
+all 341 tests and `npm run build` packages all 111 modules. The full root suite
+passes, as do focused ownership, map-count, and ADR-link checks. Exact-head CI
+is pending. No provider,
 credential, deployment, budget, admission, migration, or experiment was used.
 
 See [ADR 0326](decisions/0326-training-tool-reconciliation-owner.md).
