@@ -13251,8 +13251,10 @@ Worker modules / 419 static edges. The first full local run caught one Python
 architecture assertion that still looked for the cleanup projection in
 `training_tools.js`; it now points to the new owner. Sites `npm test` passes
 all 341 tests and `npm run build` packages all 111 modules. The full root suite
-passes, as do focused ownership, map-count, and ADR-link checks. Exact-head CI
-is pending. No provider,
+passes, as do focused ownership, map-count, and ADR-link checks. All six exact-head
+GitHub checks passed on `02adab4dd3781f24ab382ad401c6ec8e154b8675`; PR #90 is
+open as a Draft stacked on PR #89. No provider, credential, deployment, budget,
+admission, migration, or experiment was used. No provider,
 credential, deployment, budget, admission, migration, or experiment was used.
 
 See [ADR 0326](decisions/0326-training-tool-reconciliation-owner.md).
