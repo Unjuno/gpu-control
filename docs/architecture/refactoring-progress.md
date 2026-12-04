@@ -11605,3 +11605,22 @@ capability boundary. `git diff --check` passes. Source commit
 `fd6f2b8e90fd6eb9ec7fef26462cfbb8656e4e91`. Exact-head CI and review are
 pending. No provider, credential, permission, budget, admission, migration,
 deployment, or experiment state changed.
+
+# 2026-12-04 — A388: run backup commands in the installed Gateway runtime
+
+Reproduced the PR review finding: running the documented backup CLI through
+system Python with `PYTHONPATH` unset fails before argument parsing because
+`gpu_gateway` is not installed there. Updated all three legacy backup and
+restore-verification examples to use the pinned installation's
+`/opt/gpu-control/venv/bin/python`. Added a smoke test that invokes the CLI
+with the Gateway test interpreter and a runbook contract that rejects the
+old system-Python form.
+
+Validation: `gateway/tests/test_backup_generation.py` passes 25 tests and
+`git diff --check` passes. The disposable worktree's virtual environment does
+not contain pytest; the focused test used the existing repository Gateway
+test interpreter with `PYTHONPATH` pointed at this exact worktree's `gateway`
+and `src` directories. The earlier system-Python command fails as expected;
+the installed-runtime CLI invocation succeeds. No Gateway host, backup,
+database, provider, credential, permission, migration, or production state was
+changed. Exact-head CI and review remain pending.

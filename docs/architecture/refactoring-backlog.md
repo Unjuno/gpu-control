@@ -52,6 +52,8 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A388 — Run Gateway backup commands in the installed runtime (complete, source/docs):** make every legacy backup and restore-verification example invoke `/opt/gpu-control/venv/bin/python`, matching the pinned Gateway installation, and add a CLI smoke/doc-contract test so system-Python import drift is caught. The current status is source-only; exact-head CI/review and release remain separate.
+
 - **A387 — Isolate definitively unavailable GitHub installations (complete, source):** during owner repository discovery, skip a connected installation only when GitHub definitively reports it missing (404/410) while minting its read-only listing token. Continue to intersect remaining repositories with the linked user's current access and exact-repository token scope; fail closed on transient, authorization, and other API errors. Keep the stale connection record intact for owner-managed recovery. See ADR 0220 and the 2026-12-04 progress entry.
 
 - **A386 — Refresh live owner-source and provider capability evidence (complete, evidence):** read the deployed owner-scoped capability and GitHub connection status without preparing or submitting an experiment. Record current owner authorization separately from GitHub App readiness, and distinguish Modal GPU admission from the four fixed workload routes. See the 2026-12-03 progress entry.

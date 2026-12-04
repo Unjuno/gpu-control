@@ -33,6 +33,26 @@ def quiescent_sql(query: str) -> str:
     raise AssertionError(f"unexpected query: {query}")
 
 
+def test_backup_generation_cli_runs_with_gateway_runtime_and_runbook_uses_it():
+    result = subprocess.run(
+        [sys.executable, str(DEPLOY / "backup_generation.py"), "--help"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "--verify-generation" in result.stdout
+
+    runbook = (DEPLOY.parents[1] / "docs/archive/OPERATIONS-legacy-postgresql.md").read_text(
+        encoding="utf-8"
+    )
+    command = "/opt/gpu-control/venv/bin/python /opt/gpu-control/gateway/deploy/backup_generation.py"
+    assert runbook.count(command) == 3
+    assert "\npython /opt/gpu-control/gateway/deploy/backup_generation.py" not in runbook
+
+
 def fake_commands(monkeypatch, *, fail_prefix: str | None = None):
     def run(args: list[str], *, capture: bool = False, env: dict[str, str] | None = None) -> str:
         if args[0] == "tar" and "--create" in args:
