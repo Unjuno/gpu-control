@@ -13545,3 +13545,14 @@ Only read-only capabilities were requested. Modal health was deferred; no
 provider health probe, Sandbox, GPU experiment, cleanup, credential, admission,
 deployment, or account setting was changed. The capability response does not
 report whether or how much the separate control-function call was billed.
+
+## 2026-12-04 — A490: refresh the owner training run projection
+
+Read `training_list` through the connected ChatGPT MCP at 12:33 UTC. It
+returned four MAP training attempts still projected as
+`dispatching / cleanup_state=unknown`; three sources are registered, one
+prepareable and two blocked by unconfigured execution profiles. This is a
+read-only D1 projection, not current Modal evidence. No per-run status or
+reconcile call, provider poll, submission, cancellation, cleanup, resource
+deletion, credential action, or deployment occurred. Kept A326 open because
+current provider terminal state and cleanup remain unverified.
