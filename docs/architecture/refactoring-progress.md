@@ -1,3 +1,33 @@
+## 2026-12-05 — A501: refresh the saved All-repositories grant against live owner linkage
+
+At 07:12 JST, the ordinary ChatGPT GPU Control MCP returned
+`configured=true`, `setup_configured=true`, `connected=false` from
+`github_connection_status`; `github_repositories` returned
+`GITHUB_CONNECTION_REQUIRED` with an empty list. A fresh capability read also
+reports owner-selected training blocked by that connection, and the deployed
+catalog still exposes the disabled legacy Colab route. The App's All
+repositories installation grant is already saved (direct GitHub UI observation
+at 06:59 JST; the owner reaffirmed the save). Installation scope and the
+owner-bound OAuth callback are separate states. No new connection URL was
+created, and the owner does not need to repeat the All-repositories selection.
+
+The isolated worktree is at PR #74 head
+`6885883624f05b3dabfd0c4bc6e7f917ccc668e7`, matching the remote PR branch;
+`main` remains at `7c4ea0b0649c8b87ab0b92b6dc5eb528f84726cb`. The PR remains
+open and unmerged. All four exact-head pull-request workflows completed with
+success (`CI`, `Project bridge tests`, `GPU Control provider and Gateway
+contracts`, and `Publish Runpod canary image`); the GitHub review list is empty.
+The candidate's all-repository callback path therefore remains source-only; the
+live MCP's selected-only wording and disconnected state are release drift, not
+proof that the owner's saved installation scope failed.
+
+No provider health, prepare, submit, or GPU execution was called. No secret
+value, credential, installation permission, budget, admission, Site setting,
+or deployment was changed. The read-only capability tool warns that its Modal
+control-function request may incur a separate fee; the response provides no
+amount. A324 identity-header provenance, required PR review/release, migration
+state, owner OAuth linkage, and deployed-version reconciliation remain open.
+
 ## 2026-12-05 — A496: bind training submit confirmation to transport
 
 An independent partial Security Review of PR #74 found that the owner-bound
