@@ -9,10 +9,12 @@ documentation assertions; the other completed jobs passed, while
 `gateway-postgres-contracts` and `publish` were still running at the time of
 the first read.
 
-Restored those stable references and kept the new mutable PR-head evidence in
-the dedicated live-verification section. The focused map, ADR-link, backlog,
-and Project Status tests now pass (8 tests); `git diff --check` passes. The
-fixed change is awaiting exact-head CI on the next PR revision.
+Restored those stable references and kept mutable PR-head evidence in
+GitHub rather than copying it into the canonical status page. The focused map,
+ADR-link, backlog, and Project Status tests pass (8 tests); `git diff --check`
+passes. On PR revision `a35a1e100916d2aaf7cd746e0233e4a74357a399`, exact-head
+CI completed with ten checks successful and the PR-only `publish-image` check
+skipped; no review was submitted and the PR remains unmerged.
 
 ## 2026-12-05 — A507: rebind architecture-map measurements to the current source
 
