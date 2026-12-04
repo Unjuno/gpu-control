@@ -194,7 +194,7 @@ test("repository access resolves a renamed owner from the live installation ID",
     seen.push(parsed.pathname);
     if (parsed.pathname === "/user") return mockResponse({ id: 7654321, login: "NewUnjuno" });
     if (parsed.pathname === "/app/installations/98765") return mockResponse({ id: 98765,
-      account: { login: "NewUnjuno" }, repository_selection: "all", suspended_at: null,
+      account: { login: "NewUnjuno" }, repository_selection: "selected", suspended_at: null,
       permissions: { contents: "read", metadata: "read" } });
     if (parsed.pathname === "/repos/NewUnjuno/model-as-a-paper") return mockResponse({ id: 7,
       full_name: "NewUnjuno/model-as-a-paper", owner: { login: "NewUnjuno" } });
@@ -213,6 +213,58 @@ test("repository access resolves a renamed owner from the live installation ID",
     assert.equal(token.token, "ghs-renamed-owner");
     assert.ok(seen.includes("/app/installations/98765"));
     assert.ok(!seen.includes("/user/installations/98765/repositories"));
+  } finally { db.close(); }
+});
+
+test("a live all-repository installation cannot widen a saved selected-repository authorization", async () => {
+  const db = database();
+  await seedConnection(db, "site-owner", [{ id: "11", repository: "unjuno/approved" }],
+    2_000_000_000, "selected");
+  let tokenMinted = false;
+  const fetchImpl = async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname === "/user") return mockResponse({ id: 7654321, login: "Unjuno" });
+    if (parsed.pathname === "/app/installations/98765") return mockResponse({ id: 98765,
+      account: { login: "Unjuno" }, repository_selection: "all", suspended_at: null,
+      permissions: { contents: "read", metadata: "read" } });
+    if (parsed.pathname === "/repos/Unjuno/added-later") return mockResponse({ id: 12,
+      full_name: "Unjuno/added-later", owner: { login: "Unjuno" } });
+    if (parsed.pathname === "/app/installations/98765/access_tokens") tokenMinted = true;
+    throw new Error(`unexpected GitHub request: ${parsed.pathname}`);
+  };
+  try {
+    await assert.rejects(createOwnedRepositoryReadToken(env, db, "site-owner", "Unjuno/added-later", { fetchImpl }),
+      { message: "GITHUB_REPOSITORY_NOT_SELECTED" });
+    assert.equal(tokenMinted, false);
+  } finally { db.close(); }
+});
+
+test("a removed unrelated installation does not block a healthy installation", async () => {
+  const db = database();
+  await seedConnection(db, "site-owner", [], 2_000_000_000, "all", "98765", "OldUnjuno");
+  await seedConnection(db, "site-owner", [], 2_000_000_100, "all", "22222", "ResearchLab");
+  const fetchImpl = async (url, init) => {
+    const parsed = new URL(url);
+    if (parsed.pathname === "/user") return mockResponse({ id: 7654321, login: "NewUnjuno" });
+    if (parsed.pathname === "/app/installations/98765") return mockResponse({ id: 98765,
+      account: { login: "NewUnjuno" }, repository_selection: "all", suspended_at: null,
+      permissions: { contents: "read", metadata: "read" } });
+    if (parsed.pathname === "/app/installations/22222") return mockResponse({ message: "Not Found" }, 404);
+    if (parsed.pathname === "/repos/NewUnjuno/model-as-a-paper") return mockResponse({ id: 7,
+      full_name: "NewUnjuno/model-as-a-paper", owner: { login: "NewUnjuno" } });
+    if (parsed.pathname === "/app/installations/98765/access_tokens") {
+      assert.deepEqual(JSON.parse(init.body), { repositories: ["model-as-a-paper"],
+        permissions: { contents: "read", metadata: "read" } });
+      return mockResponse({ token: "ghs-healthy-installation", expires_at: new Date(Date.now() + 60_000).toISOString(),
+        permissions: { contents: "read", metadata: "read" },
+        repositories: [{ id: 7, full_name: "NewUnjuno/model-as-a-paper" }] });
+    }
+    throw new Error(`unexpected GitHub request: ${parsed.pathname}`);
+  };
+  try {
+    const token = await createOwnedRepositoryReadToken(env, db, "site-owner",
+      "NewUnjuno/model-as-a-paper", { fetchImpl });
+    assert.equal(token.token, "ghs-healthy-installation");
   } finally { db.close(); }
 });
 

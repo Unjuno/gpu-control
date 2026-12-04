@@ -119,9 +119,17 @@ export async function createOwnedRepositoryReadToken(env, db, owner, repository,
   // after a GitHub account rename. Resolve each owner-bound installation by its stable ID.
   const matchingInstallations = [];
   for (const item of installations) {
-    const liveInstallation = await verifyGithubInstallation(env, item.installation_id, options);
+    let liveInstallation;
+    try { liveInstallation = await verifyGithubInstallation(env, item.installation_id, options); }
+    catch (error) {
+      if (error?.message === "GITHUB_INSTALLATION_NOT_FOUND" ||
+          error?.message === "GITHUB_INSTALLATION_SCOPE_INVALID") continue;
+      throw error;
+    }
+    // The stored selection is the owner-approved authorization ceiling. Live
+    // token minting separately enforces current GitHub installation coverage.
     if (liveInstallation.account.login.toLowerCase() === accountLogin.toLowerCase()) {
-      matchingInstallations.push({ ...item, repository_selection: liveInstallation.repository_selection });
+      matchingInstallations.push(item);
     }
   }
   if (matchingInstallations.length === 0) throw new Error("GITHUB_REPOSITORY_NOT_SELECTED");

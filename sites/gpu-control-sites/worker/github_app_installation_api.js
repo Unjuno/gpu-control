@@ -30,7 +30,7 @@ export function isValidGithubInstallation(value, expectedId) {
     hasGithubAppReadOnlyPermissions(value.permissions);
 }
 
-async function appRequest(env, path, { method = "GET", body, fetchImpl = fetch, now } = {}) {
+async function appRequest(env, path, { method = "GET", body, fetchImpl = fetch, now, notFoundCode } = {}) {
   if (!path.startsWith("/app/") || path.includes("..")) throw new Error("GITHUB_APP_API_FAILED");
   const jwt = await createGithubAppJwt(env, now);
   let response;
@@ -42,12 +42,15 @@ async function appRequest(env, path, { method = "GET", body, fetchImpl = fetch, 
   } catch {
     throw new Error("GITHUB_APP_API_FAILED");
   }
+  if (response.status === 404 && notFoundCode) throw new Error(notFoundCode);
   return githubJson(response);
 }
 
 export async function verifyGithubInstallation(env, installationId, options = {}) {
   if (!isValidGithubInstallationId(installationId)) throw new Error("GITHUB_CONNECTION_INVALID");
-  const result = await appRequest(env, `/app/installations/${installationId}`, options);
+  const result = await appRequest(env, `/app/installations/${installationId}`, {
+    ...options, notFoundCode: "GITHUB_INSTALLATION_NOT_FOUND",
+  });
   if (!isValidGithubInstallation(result, installationId)) throw new Error("GITHUB_INSTALLATION_SCOPE_INVALID");
   return { id: String(result.id), account: { login: result.account.login },
     repository_selection: result.repository_selection, permissions: result.permissions,
