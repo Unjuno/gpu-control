@@ -4,6 +4,7 @@ import { GOOGLE_COLAB_WORKLOAD } from "./retired_colab_history.js";
 import { PUBLIC_CLEANUP_STATES, PUBLIC_RUN_STATES, PUBLIC_TERMINAL_STATES, PROVIDER_ADAPTER_RUN_STATES,
   PROVIDER_CLEANUP_ORDER, PROVIDER_STATE_ORDER }
   from "./provider_lifecycle_contract.js";
+import { providerResponseCleanupState } from "./run_output_policy.js";
 
 const DELEGATED_WORKLOADS = [WORKLOADS.kaggle_training.id,
   WORKLOADS.huggingface_evaluation.id, WORKLOADS.modal_gpu_canary.id, GOOGLE_COLAB_WORKLOAD];
@@ -137,9 +138,7 @@ function cleanupOrder(response) {
 }
 
 function cleanupState(response) {
-  const machine = response?.machine_state;
-  return machine?.cleanup_state || machine?.result?.cleanup_state ||
-    response?.result?.cleanup_state || (response?.cleanup_confirmed === true ? "confirmed" : "unknown");
+  return providerResponseCleanupState(response);
 }
 
 function mergeProviderResult(current, incoming, preferCurrent = false) {

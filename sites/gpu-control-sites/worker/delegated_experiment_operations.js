@@ -7,21 +7,15 @@ import { RETIRED_COLAB_PROVIDER_ID } from "./retired_provider_policy.js";
 import { callProviderAdapterTool, deriveZeroGpuCompletionCapability } from "./provider_adapter_client.js";
 import { PROVIDER_ARTIFACT_ID, providerArtifactPath } from "./provider_artifact_contract.js";
 import { markModalGpuLeaseCancelPending, releaseCleanModalGpuLease } from "./modal_gpu_active_lease.js";
-import { PUBLIC_CLEANUP_STATES, PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
-import { runCleanupConfirmedAfterTerminal } from "./run_output_policy.js";
+import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
+import { providerResponseCleanupState, runCleanupConfirmedAfterTerminal } from "./run_output_policy.js";
 
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
 const MODAL_GPU_WORKLOAD = WORKLOADS.modal_gpu_canary.id;
-function persistedCleanupState(response) {
-  const value = response?.machine_state?.cleanup_state || response?.machine_state?.result?.cleanup_state ||
-    response?.result?.cleanup_state || (response?.cleanup_confirmed === true ? "confirmed" : "unknown");
-  return PUBLIC_CLEANUP_STATES.includes(value) ? value : "unknown";
-}
-
 function cleanupBlockedResponse(runId, response) {
   const observedState = response?.machine_state?.state;
   const state = PUBLIC_RUN_STATES.includes(observedState) ? observedState : "unknown";
-  const cleanup = persistedCleanupState(response);
+  const cleanup = providerResponseCleanupState(response);
   return { schema_version: 2, status: "blocked",
     human_summary: "providerの終端状態とcleanupが確認されるまで、確定結果とartifactは取得できません。",
     machine_state: { run_id: runId, state, cleanup_state: cleanup, result_available: false },
@@ -106,7 +100,7 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
     let persistedResponse;
     try { persistedResponse = JSON.parse(plan.provider_response_json); } catch { persistedResponse = null; }
     if (!runCleanupConfirmedAfterTerminal({ state: persistedResponse?.machine_state?.state,
-      cleanup_state: persistedCleanupState(persistedResponse) })) {
+      cleanup_state: providerResponseCleanupState(persistedResponse) })) {
       return cleanupBlockedResponse(args.run_id, persistedResponse);
     }
     const result = persistedResponse?.result || persistedResponse?.machine_state?.result;
@@ -171,7 +165,7 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
   }
   if (name === "experiment_result" &&
       !runCleanupConfirmedAfterTerminal({ state: response?.machine_state?.state,
-        cleanup_state: persistedCleanupState(response) })) {
+        cleanup_state: providerResponseCleanupState(response) })) {
     return cleanupBlockedResponse(args.run_id, response);
   }
   if (plan.workload === MODAL_GPU_WORKLOAD &&

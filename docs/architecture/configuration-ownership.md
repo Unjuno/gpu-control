@@ -38,6 +38,10 @@ The scanner recognizes literal `get`, `pop`, and `setdefault` calls on
 `os.environ`, and literal key sets that filter `os.environ.items()` into a
 child-process dictionary. It does not claim data-flow coverage for dynamically
 computed keys or arbitrary copies of the environment.
+`modal/test_configuration_support.py` owns this AST scanning behavior. It
+resolves environment and `getenv` aliases once, then reports both named reads
+and whole-environment handoffs from the same parsed module. The ownership test
+retains the authoritative setting and allowed-handoff maps.
 The MAP profile and security settings belong to
 `modal/map_training_configuration.py`; owner-selected profile settings belong
 to `modal/custom_training_plan.py`. `MAP_IMAGE_SOURCE_SHA` remains a distinct
@@ -82,7 +86,7 @@ Modal Secret attachments remain a separate credential mechanism.
 | MAP training app and Volumes | `contracts/map-training-identity.json`, generated for Worker and Modal | `map_training_app.py` binds `gpu-control-map-corpus` and `gpu-control-map-checkpoints` with `create_if_missing=False`; provider lookup code consumes generated identity. Resource provisioning and hosted contents are external state. |
 | `gpu-control-modal-gpu-canary` app / `run_canary` | Isolated deployment declarations in `gpu_canary.py`; the fixed `provider_resource_id` is in the workload registry. | `test_modal_gpu_backend.py` asserts source equality with the control-plane route. The local app declaration is intentional: ADR 0063 keeps the canary image independent from control-plane modules. It has no attached Secret or persistent Volume. |
 
-`test_configuration_ownership.py` scans Modal runtime ASTs and constrains
+`test_modal_resource_ownership.py` scans Modal runtime ASTs and constrains
 `modal.App`, persistent `Volume.from_name(create_if_missing=...)`, `Dict`, and
 `Secret` declaration sites to these owner modules. It also requires the
 owner-training Modal resource names to be defined only in
@@ -279,7 +283,7 @@ read.
 
 | Runtime owner | Declared external resource | Source-level attachment or use | State not established here |
 | --- | --- | --- | --- |
-| Modal provider adapter | Secrets `gpu-control-worker` and `gpu-control-provider-adapter-auth` | `modal_resource_identity.py` owns both names; `provider_adapter.py` attaches both only to `provider_submit_worker` and `provider_adapter_api`. The former supplies provider credentials; the latter supplies the adapter request-signing key and key ID. `test_configuration_ownership.py` locks the complete source attachment set. | Whether these named Secrets exist, which values they contain, or whether the deployed functions match source. |
+| Modal provider adapter | Secrets `gpu-control-worker` and `gpu-control-provider-adapter-auth` | `modal_resource_identity.py` owns both names; `provider_adapter.py` attaches both only to `provider_submit_worker` and `provider_adapter_api`. The former supplies provider credentials; the latter supplies the adapter request-signing key and key ID. `test_modal_resource_ownership.py` locks the complete source attachment set. | Whether these named Secrets exist, which values they contain, or whether the deployed functions match source. |
 | Modal provider adapter | App `gpu-control-provider-adapter`; Volumes `gpu-control-provider-adapter-data`, `gpu-control-owner-training-source`, `gpu-control-owner-training-checkpoints` | `modal_resource_identity.py` owns the provider resource ID, derived App name, and Volume names; `provider_adapter.py` declares them with `create_if_missing=True` and mounts shared provider/source/checkpoint state. `custom_training_plan.py` re-exports the provider resource ID. | Whether the named App or Volumes exist, their contents, lifecycle/retention settings, or account binding. |
 | Modal provider adapter | Dicts `gpu-control-provider-adapter-nonces`, `gpu-control-provider-adapter-submissions` | `modal_resource_identity.py` owns the names; `provider_adapter.py` declares the stores with `create_if_missing=True` for replay protection and submission claims. | Current records, availability, or retention configuration. |
 | Modal GPU canary | `gpu-control-modal-gpu-canary/run_canary` | `workload_registry.py` owns the registered provider resource ID; `modal_gpu_backend.py` derives its function lookup from it. A source contract verifies the ID against the function declared in `gpu_canary.py`, whose isolated deployment image does not import the control-plane registry. | Whether the named app or function is currently deployed in Modal. |
@@ -408,7 +412,7 @@ decision is historical and superseded by
   environment. MAP Modal resource identities come from the generated
   `contracts/map-training-identity.json` contract;
   `map_training_configuration.py` re-exports those generated bindings. App, Volume, Dict, and Secret declaration
-  sites are now inventoried and guarded by `test_configuration_ownership.py`;
+  sites are now inventoried and guarded by `test_modal_resource_ownership.py`;
   the isolated canary remains a separately tested boundary. MAP and owner
   profile projections are checked against their domain-owned keys; Kaggle's
   computed child-process projection is checked against the declared static
