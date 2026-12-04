@@ -11586,3 +11586,22 @@ read is not a provider health probe and did not prepare or submit a run; no
 provider resource, credential, permission, admission, budget, migration, or
 deployment was changed. The tool description warns its adapter control call
 may incur a separate control-function charge; none was measured here.
+
+# 2026-12-04 — A387: isolate definitively unavailable GitHub installations
+
+When an owner had multiple GitHub App installations and one installation was
+uninstalled, its listing-token request failed the entire repository lookup.
+Now only an installation-token request that receives HTTP 404 or 410 marks
+that installation unavailable for the read. The persisted connection remains
+unchanged, healthy installations continue through the current user-access
+intersection, and transient or other API errors still fail closed. Source
+reads remain scoped to one repository with Contents/Metadata read permissions.
+ADR 0220 records the rule.
+
+Validation: GitHub owner-connection tests pass 18/18, including unavailable
+installation isolation and transient 503 failure; Hugging Face Gateway tests
+pass 17/17, confirming the existing Gateway-optional/Sites-required completion
+capability boundary. `git diff --check` passes. Source commit
+`fd6f2b8e90fd6eb9ec7fef26462cfbb8656e4e91`. Exact-head CI and review are
+pending. No provider, credential, permission, budget, admission, migration,
+deployment, or experiment state changed.

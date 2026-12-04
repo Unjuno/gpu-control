@@ -1,7 +1,7 @@
 # Architecture and product-fitness backlog
 
 **Owner:** repository maintainers  
-**Last refreshed:** 2026-12-03
+**Last refreshed:** 2026-12-04
 **Scope:** make an ordinary ChatGPT request reliably run an authorized
 owner-selected experiment on a compatible external compute provider, then
 return verified results, while reducing architectural ambiguity.
@@ -51,6 +51,8 @@ acceptance.
   that an ordinary chat has the integration enabled or deployed.
 
 ## Active architecture cleanup
+
+- **A387 — Isolate definitively unavailable GitHub installations (complete, source):** during owner repository discovery, skip a connected installation only when GitHub definitively reports it missing (404/410) while minting its read-only listing token. Continue to intersect remaining repositories with the linked user's current access and exact-repository token scope; fail closed on transient, authorization, and other API errors. Keep the stale connection record intact for owner-managed recovery. See ADR 0220 and the 2026-12-04 progress entry.
 
 - **A386 — Refresh live owner-source and provider capability evidence (complete, evidence):** read the deployed owner-scoped capability and GitHub connection status without preparing or submitting an experiment. Record current owner authorization separately from GitHub App readiness, and distinguish Modal GPU admission from the four fixed workload routes. See the 2026-12-03 progress entry.
 
