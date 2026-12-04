@@ -26,7 +26,7 @@ function cookieValue(request, name) {
 }
 
 /** Compose GitHub App connection and external MCP owner-proof OAuth routes. */
-export function createGithubOAuthRoutes({ htmlPage, escapeHtml }) {
+export function createGithubOAuthRoutes({ htmlPage, escapeHtml, fetchImpl = fetch }) {
   async function setup(request, env) {
     if (request.method !== "GET") return htmlPage("GitHub接続", "<p>このcallbackはGETのみ受け付けます。</p>", 405);
     if (!env.DB || !githubAppOAuthClientSettings(env) || !githubTokenStorageConfigured(env)) return htmlPage("GitHub接続を確認できません",
@@ -34,10 +34,10 @@ export function createGithubOAuthRoutes({ htmlPage, escapeHtml }) {
     const url = new URL(request.url);
     const state = url.searchParams.get("state") || "";
     const installationId = url.searchParams.get("installation_id") || "";
-    if (url.searchParams.get("setup_action") !== "install") return htmlPage("GitHub接続を完了できません",
-      "<p>GitHub Appの新規installから接続を開始してください。設定変更後はチャットで新しい接続linkを作成してください。</p>", 400);
+    if (!["install", "update"].includes(url.searchParams.get("setup_action"))) return htmlPage("GitHub接続を完了できません",
+      "<p>GitHub Appのinstallまたは設定更新から接続を開始してください。設定変更後はチャットで新しい接続linkを作成してください。</p>", 400);
     try {
-      const installation = await verifyGithubInstallation(env, installationId);
+      const installation = await verifyGithubInstallation(env, installationId, { fetchImpl });
       const authorization = await beginGithubInstallationOAuth(env.DB, state, installationId,
         installation, env);
       return new Response(null, { status: 302, headers: { location: authorization.authorization_url,
