@@ -1,5 +1,4 @@
 import { readProviderBudgetPolicy } from "./provider_budget_policy.js";
-import { runpodConfigured } from "./runpod_provider.js";
 import { RUNPOD_WORKLOAD } from "./runpod_plan.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { PROVIDERS, PROVIDER_ROUTES } from "./provider_catalog.js";
@@ -10,10 +9,11 @@ import { googleColabConnectionConfigured, googleColabConnectionStatus } from "./
 import { googleColabLifecycleConfigured } from "./google_colab_tools.js";
 import { googleColabAdmissionEnabled } from "./google_colab_policy.js";
 import { runpodAdmissionBlocker } from "./runpod_admission.js";
-import { readRunpodConfiguration } from "./runpod_configuration.js";
+import { inspectRunpodConfiguration } from "./runpod_configuration.js";
 import { modalCpuAdmissionEnabled } from "./modal_cpu_policy.js";
 import { modalGpuWorkloadAdmissionEnabled } from "./modal_gpu_policy.js";
 import { isMcpOwnerAllowed, mcpOwnerAllowlistStatus } from "./mcp_request_auth.js";
+import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
 
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
@@ -50,7 +50,7 @@ async function humanAuthorizationStoreReady(env) {
   }
 }
 
-function workloadCapabilityEntries(env, enabledByWorkloadId) {
+function workloadCapabilityEntries(enabledByWorkloadId, { modalCpu, runpod }) {
   const byId = new Map(Object.values(WORKLOADS).map((workload) => [workload.id, workload]));
   // Keep the established response order stable; newly registered workloads
   // remain visible, but are appended and disabled until explicitly supported.
@@ -72,9 +72,9 @@ function workloadCapabilityEntries(env, enabledByWorkloadId) {
     if (workload.id === WORKLOAD) {
       capability.sandbox_resources = { ...MODAL_SANDBOX_RESOURCES };
       capability.estimated_max_sandbox_cost_usd = estimateModalSandboxCostUsd(workload.runtime_seconds);
-      capability.image_digest = env.CPU_WORKLOAD_IMAGE_DIGEST || null;
+      capability.image_digest = modalCpu.image_digest;
     } else if (workload.id === RUNPOD_WORKLOAD) {
-      capability.image = readRunpodConfiguration(env)?.image ?? null;
+      capability.image = runpod?.image ?? null;
     } else if (workload.id === MODAL_GPU_WORKLOAD) {
       capability.gpu = workload.adapter_manifest.gpu;
     } else if ([KAGGLE_WORKLOAD, ZERO_GPU_WORKLOAD].includes(workload.id)) {
@@ -85,6 +85,7 @@ function workloadCapabilityEntries(env, enabledByWorkloadId) {
 }
 
 export async function getExperimentCapabilities(env, owner, { modalConfigured }) {
+  const modalCpu = modalCpuConfiguration(env);
   if (!env.DB) return { available: false, blocker: "D1_NOT_CONFIGURED", providers: [], workloads: [] };
   const budgetPolicy = await readProviderBudgetPolicy(env.DB);
   const providerBudgets = budgetPolicy.provider_budgets;
@@ -96,7 +97,8 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
   const colabConnected = colabOAuthConfigured && (await googleColabConnectionStatus(env.DB, owner)).connected;
   const colabLifecycleReady = colabConnected && await googleColabLifecycleConfigured(env);
   const colabAdmissionEnabled = googleColabAdmissionEnabled(env);
-  const runpodProviderConfigured = runpodConfigured(env);
+  const runpodConfiguration = inspectRunpodConfiguration(env);
+  const runpodProviderConfigured = runpodConfiguration.configuration !== null;
   const runpodBlocker = runpodAdmissionBlocker(env);
   const runpodCompletionTransportVerified = runpodBlocker !== "RUNPOD_LIVE_COMPLETION_TRANSPORT_UNVERIFIED";
   const runpodEnabled = runpodBlocker === null && runpodProviderConfigured && authorizationStoreReady && providerBudgetPolicyReady;
@@ -120,7 +122,7 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
     configured: runpodProviderConfigured,
     completion_transport_verified: runpodCompletionTransportVerified,
     blocker: runpodEnabled ? null : (!providerBudgetPolicyReady ? "PROVIDER_BUDGET_POLICY_UNAVAILABLE" :
-      !runpodProviderConfigured ? "RUNPOD_PROVIDER_NOT_CONFIGURED" :
+      !runpodProviderConfigured ? (runpodConfiguration.blocker ?? "RUNPOD_PROVIDER_NOT_CONFIGURED") :
       runpodBlocker ?? "RUNPOD_WORKLOAD_ADMISSION_DISABLED"),
   });
   Object.assign(providerByRoute.get(PROVIDER_ROUTES.google_colab.id), {
@@ -148,13 +150,15 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
     human_summary: available
       ? "Capabilitiesを確認しました。Modal CPUは1 core / 512 MiB、最大30秒です。実際の接続確認はplan確認後に行います。Sandbox使用料は利用可能なクレジットがあれば充当されます。"
       : "Capabilitiesを確認しました。Modal CPU routeは停止中です。他provider/workloadの可否は各enabledとblockerを参照してください。",
-    machine_state: { available, provider_configured: providerConfigured, provider_ready: null, provider_health_checks: { configured: providerConfigured, deferred_until_authorized_submit: true }, human_authorization_store_ready: authorizationStoreReady, explicit_plan_confirmation_required: true, owner_access: { ...mcpOwnerAllowlistStatus(env), current_owner_authorized: isMcpOwnerAllowed(owner, env) }, admission_enabled: modalCpuAdmissionEnabled(env), provider: PROVIDER_ROUTES.modal_cpu.id, workload: WORKLOAD, free: false, paid: true, credit_eligible: true, max_runtime_seconds: MODAL_MAX_RUNTIME_SECONDS, max_inflight: 1, sandbox_resources: { ...MODAL_SANDBOX_RESOURCES }, estimated_max_sandbox_cost_usd: estimateModalSandboxCostUsd(MODAL_MAX_RUNTIME_SECONDS), max_sandbox_cost_ceiling_usd: MODAL_SANDBOX_COST_CEILING_USD, control_function_cost_included: false, price_source: MODAL_PRICING_SOURCE, price_checked_at: MODAL_PRICING_CHECKED_AT, image_fingerprint: env.MODAL_WORKLOAD_IMAGE_FINGERPRINT || null },
+    machine_state: { available, provider_configured: providerConfigured, provider_ready: null, provider_health_checks: { configured: providerConfigured, deferred_until_authorized_submit: true }, human_authorization_store_ready: authorizationStoreReady, explicit_plan_confirmation_required: true, owner_access: { ...mcpOwnerAllowlistStatus(env), current_owner_authorized: isMcpOwnerAllowed(owner, env) }, admission_enabled: modalCpuAdmissionEnabled(env), provider: PROVIDER_ROUTES.modal_cpu.id, workload: WORKLOAD, free: false, paid: true, credit_eligible: true, max_runtime_seconds: MODAL_MAX_RUNTIME_SECONDS, max_inflight: 1, sandbox_resources: { ...MODAL_SANDBOX_RESOURCES }, estimated_max_sandbox_cost_usd: estimateModalSandboxCostUsd(MODAL_MAX_RUNTIME_SECONDS), max_sandbox_cost_ceiling_usd: MODAL_SANDBOX_COST_CEILING_USD, control_function_cost_included: false, price_source: MODAL_PRICING_SOURCE, price_checked_at: MODAL_PRICING_CHECKED_AT, image_fingerprint: modalCpu.image_fingerprint },
     blocking_reason: available ? null : (!providerBudgetPolicyReady ? "PROVIDER_BUDGET_POLICY_UNAVAILABLE" :
       !modalCpuBudgetAvailable ? "PROVIDER_BUDGET_EXHAUSTED" :
       !authorizationStoreReady ? "HUMAN_AUTHORIZATION_STORAGE_NOT_CONFIGURED" :
       !providerConfigured ? "MODAL_PROVIDER_NOT_CONFIGURED" : "CPU_WORKLOAD_ADMISSION_DISABLED"),
     providers,
-    workloads: workloadCapabilityEntries(env, enabledByWorkloadId),
+    workloads: workloadCapabilityEntries(enabledByWorkloadId, {
+      modalCpu, runpod: runpodConfiguration.configuration,
+    }),
     provider_budget_policy_state: budgetPolicy.state,
     provider_budgets: providerBudgets,
     paid_execution: "parked",

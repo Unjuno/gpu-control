@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 import re
 
 from ..execution import ApprovedExecutionPlan, ExecutionGateError
@@ -20,17 +20,15 @@ from ..results import ResultManifest, ResultPolicy, build_result_manifest
 from .base import (
     ProviderAdapter,
     ProviderCleanupSnapshot,
+    ProviderContractError,
     ProviderResultSnapshot,
     ProviderStatusSnapshot,
     ProviderSubmission,
+    format_provider_utc_timestamp,
 )
 
 
 _PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
-
-
-class ProviderContractError(ValueError):
-    """Raised when a provider adapter violates the control-plane contract."""
 
 
 @dataclass(frozen=True)
@@ -39,14 +37,6 @@ class SubmittedJob:
 
     receipt: SubmissionReceipt
     initial_observation: JobObservation
-
-
-def _format_utc(value: datetime, field: str) -> str:
-    if not isinstance(value, datetime):
-        raise ProviderContractError(f"{field} must be a datetime")
-    if value.tzinfo is None or value.utcoffset() != timezone.utc.utcoffset(value):
-        raise ProviderContractError(f"{field} must be timezone-aware UTC")
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def _require_text(value: object, field: str, *, max_length: int = 512) -> str:
@@ -124,7 +114,7 @@ def submit_approved_plan(
             plan_fingerprint=receipt.plan_fingerprint,
             state=JobState.SUBMITTED,
             cleanup_state=CleanupState.NOT_STARTED,
-            observed_at_utc=_format_utc(submitted_at_utc, "submitted_at_utc"),
+            observed_at_utc=format_provider_utc_timestamp(submitted_at_utc, "submitted_at_utc"),
             status_reference=f"{provider}:submitted:{provider_job_id}",
         )
         validate_observation(receipt, initial)
@@ -169,7 +159,7 @@ def observe_provider_job(
         plan_fingerprint=receipt.plan_fingerprint,
         state=response.state,
         cleanup_state=CleanupState.NOT_STARTED,
-        observed_at_utc=_format_utc(observed_at_utc, "observed_at_utc"),
+        observed_at_utc=format_provider_utc_timestamp(observed_at_utc, "observed_at_utc"),
         status_reference=status_reference,
     )
     try:
@@ -217,7 +207,7 @@ def cleanup_provider_job(
         plan_fingerprint=receipt.plan_fingerprint,
         state=terminal_observation.state,
         cleanup_state=response.cleanup_state,
-        observed_at_utc=_format_utc(observed_at_utc, "observed_at_utc"),
+        observed_at_utc=format_provider_utc_timestamp(observed_at_utc, "observed_at_utc"),
         status_reference=cleanup_reference,
     )
     try:

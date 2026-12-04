@@ -1,11 +1,27 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol, runtime_checkable
 
 from ..execution import ApprovedExecutionPlan
 from ..lifecycle import CleanupState, JobObservation, JobState, SubmissionReceipt
 from ..results import OutputArtifact
+from ..utc_timestamp import UtcTimestampError, format_utc_timestamp
+
+
+class ProviderContractError(ValueError):
+    """Raised when a provider adapter violates the control-plane contract."""
+
+
+def format_provider_utc_timestamp(value: datetime, field: str) -> str:
+    """Format provider-boundary UTC timestamps with the stable contract error."""
+    try:
+        return format_utc_timestamp(value)
+    except UtcTimestampError as exc:
+        if exc.reason == "not_datetime":
+            raise ProviderContractError(f"{field} must be a datetime") from exc
+        raise ProviderContractError(f"{field} must be timezone-aware UTC") from exc
 
 
 @dataclass(frozen=True)

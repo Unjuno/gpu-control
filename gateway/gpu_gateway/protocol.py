@@ -10,7 +10,8 @@ import json
 import base64
 import binascii
 
-from .service import ExperimentService, GatewayError, Prepare, Principal, RunID
+from .errors import GatewayError
+from .service import ExperimentService, Prepare, Principal, RunID
 from .experiment_api import ArtifactInput, EmptyInput, ListInput, PrepareInput, RunInput, SubmitInput
 
 LEGACY_VERSIONS = ("2025-03-26", "2025-06-18", "2025-11-25")

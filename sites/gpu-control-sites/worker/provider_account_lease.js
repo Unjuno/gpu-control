@@ -1,7 +1,6 @@
 import { secureRandomHex } from "./secure_random.js";
-import { encodeHex } from "./hex.js";
-
-const SHA256_RE = /^[0-9a-f]{64}$/;
+import { encodeHex, lowercaseHexPattern } from "./hex.js";
+const SHA256_RE = new RegExp(lowercaseHexPattern(32));
 const PROVIDER_JOB_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const LEASE_STATES = new Set(["reserved", "submitting", "uncertain", "active", "cleanup_pending", "released"]);
 const TRANSITIONS = {

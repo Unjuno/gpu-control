@@ -19,9 +19,10 @@ from .admission import load_local_cpu_policy, local_cpu_workload_blocker
 from .artifacts import inspect_artifact_storage
 from .config import Settings, load_workloads
 from .client_ip import resolve_login_source
+from .errors import GatewayError
 from .protocol import dispatch, error, required_chatgpt_scope, tools, validate_headers
 from .sites_delegation import consume_submit_authorization, principal_for, verify_and_claim
-from .service import ExperimentService, GatewayError
+from .service import ExperimentService
 from .store import Store, control
 from .migrations import SCHEMA_VERSION, schema_version
 from .health import heartbeat_age as calculate_heartbeat_age, heartbeat_is_fresh

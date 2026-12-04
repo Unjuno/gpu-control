@@ -9,10 +9,11 @@ import shutil
 import subprocess
 import tarfile
 from pathlib import Path, PurePosixPath
+from provider_runtime.git_commit import is_git_commit_sha
 
 
 def stage_commit(repository, commit, destination, *, max_bytes=268435456, max_files=20000):
-    if not isinstance(commit, str) or re.fullmatch(r"[0-9a-f]{40}", commit) is None:
+    if not is_git_commit_sha(commit):
         raise ValueError("invalid_commit")
     if type(max_bytes) is not int or max_bytes < 1 or type(max_files) is not int or max_files < 1:
         raise ValueError("invalid_limits")

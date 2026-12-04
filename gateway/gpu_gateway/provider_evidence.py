@@ -19,13 +19,16 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey,
     Ed25519PublicKey,
 )
+from gpu_control.hex import (
+    LOWERCASE_HEX_64_PATTERN,
+)
 
 
 MAX_OBSERVATION_TTL_SECONDS = 300
 MAX_ENVELOPE_BYTES = 1_048_576
 _PROVIDER = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$")
-_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_SHA256 = re.compile(LOWERCASE_HEX_64_PATTERN)
 _KEY_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 _FIELDS = frozenset({
     "schema_version", "key_id", "provider", "source", "source_revision",

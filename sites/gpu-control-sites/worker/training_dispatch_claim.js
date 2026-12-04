@@ -1,5 +1,6 @@
 import { prepareModalComputeBudgetReservation, utcMonthKey } from "./provider_budget_policy.js";
 import { MAP_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
+import { isLowercaseHex } from "./hex.js";
 
 // The persisted chatgpt_mcp_write_confirmation enum is a legacy schema value
 // shared by all authenticated MCP clients. Authorization must already be
@@ -14,9 +15,9 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
   if (!authorization || !["site_owner_plan_confirmation", "chatgpt_mcp_write_confirmation"]
       .includes(authorization.authorization_source) ||
       authorization.authorized_by !== owner || authorization.decision_record_id !== `training-plan:${runId}:${fingerprint}` ||
-      !/^[0-9a-f]{40}$/.test(authorization.control_plane_sha || "") ||
-      !/^[0-9a-f]{32}$/.test(authorization.authorization_id || "") ||
-      !/^[0-9a-f]{64}$/.test(authorization.authorization_reference || "")) {
+      !isLowercaseHex(authorization.control_plane_sha || "", 20) ||
+      !isLowercaseHex(authorization.authorization_id || "", 16) ||
+      !isLowercaseHex(authorization.authorization_reference || "", 32)) {
     throw new Error("TRAINING_AUTHORIZATION_INVALID");
   }
   const date = new Date(now * 1000);

@@ -1,6 +1,7 @@
 import { parseTrainingSource } from "./training_source.js";
 import { sha256Hex } from "./sha256.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
+import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 
 export const TRAINING_MANIFEST_PATH = ".gpu-control/experiment.json";
 const MANIFEST_PATH = TRAINING_MANIFEST_PATH;
@@ -19,7 +20,6 @@ function validOutputPath(value) {
   return value === "metrics.json" || /(^|\/)(checkpoint|checkpoints)(\/|$)/i.test(value) ||
     value.startsWith("artifacts/") && parts.length >= 2;
 }
-
 function validManifest(value) {
   const keys = ["dependencies_lock", "entrypoint", "gpu_profiles", "outputs", "python_version", "schema_version", "task"];
   if (!value || typeof value !== "object" || Array.isArray(value) ||
@@ -53,7 +53,8 @@ function validateDependencyLock(bytes) {
     if (!line || line.startsWith("#")) continue;
     const [requirement, ...hashes] = line.split(/\s+/);
     const match = /^([A-Za-z0-9][A-Za-z0-9_.-]{0,127})==([A-Za-z0-9][A-Za-z0-9.!+_-]{0,127})$/.exec(requirement || "");
-    if (!match || hashes.length < 1 || hashes.some((value) => !/^--hash=sha256:[0-9a-f]{64}$/.test(value))) return false;
+    if (!match || hashes.length < 1 || hashes.some((value) =>
+      !new RegExp(`^--hash=sha256:${lowercaseHexFragment(32)}$`).test(value))) return false;
     const normalized = match[1].replace(/[-_.]+/g, "-").toLowerCase();
     if (packages.has(normalized)) return false;
     packages.add(normalized);
@@ -89,7 +90,7 @@ export async function trainingRuntimeProfileFingerprint(executionConfig, now = M
 }
 
 export function trainingControlPlaneConfigured(controlPlaneSha) {
-  return typeof controlPlaneSha === "string" && /^[0-9a-f]{40}$/.test(controlPlaneSha);
+  return typeof controlPlaneSha === "string" && isLowercaseHex(controlPlaneSha, 20);
 }
 
 function sourceManifestReadiness(manifest, lockfile) {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import test from "node:test";
 import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
+import { createGoogleColabOAuthRoutes } from "./google_colab_oauth_routes.js";
 import {
   beginGoogleColabOAuth, completeGoogleColabOAuth, createGoogleColabConnectionUrl,
   decryptGoogleColabOperationData, disconnectGoogleColab, encryptGoogleColabOperationData,
@@ -57,6 +58,27 @@ test("Google Colab OAuth configuration binds an HTTPS callback and 256-bit token
     "https://gpu-control-sites.unjuno.chatgpt.site/google/oauth/callback"), false);
   assert.equal(googleColabOAuthConfigured({ ...env, GOOGLE_COLAB_OAUTH_CALLBACK_URL: "https://evil.example/callback" }), false);
   assert.equal(googleColabConnectionConfigured({ ...env, GOOGLE_COLAB_TOKEN_ENCRYPTION_KEY: "short" }), false);
+});
+
+test("Colab OAuth routes reject an invalid encryption key before touching D1", async () => {
+  let databaseTouched = false;
+  const routes = createGoogleColabOAuthRoutes({
+    htmlPage: (_title, _body, status) => new Response("", { status }),
+    escapeHtml: (value) => value,
+  });
+  const invalidKeyEnv = {
+    ...env,
+    GOOGLE_COLAB_TOKEN_ENCRYPTION_KEY: "short",
+    DB: { prepare() { databaseTouched = true; throw new Error("unexpected database access"); } },
+  };
+  const setupResponse = await routes.setup(new Request(
+    "https://gpu-control-sites.unjuno.chatgpt.site/google/setup?state=invalid"), invalidKeyEnv);
+  const callbackResponse = await routes.callback(new Request(
+    "https://gpu-control-sites.unjuno.chatgpt.site/google/oauth/callback?state=invalid&code=invalid"),
+  invalidKeyEnv);
+  assert.equal(setupResponse.status, 503);
+  assert.equal(callbackResponse.status, 503);
+  assert.equal(databaseTouched, false);
 });
 
 test("connection proves Google identity, encrypts the refresh token, refreshes access, and disconnects owner-only", async () => {

@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import update
 
-from gpu_gateway.backends import build_backends
+from gpu_gateway.backend_factory import build_backends
 from gpu_gateway.artifacts import ArtifactStore
 from gpu_gateway.config import Settings, Workload
 from gpu_gateway.admission import evaluate_admission, plan_for_workload
@@ -87,7 +87,7 @@ def test_os_worker_crash_after_container_start_reconciles_same_run(system, tmp_p
     # container, but the worker has not returned/persisted its handle.
     child = r'''
 import os, sys
-from gpu_gateway.backends import build_backends
+from gpu_gateway.backend_factory import build_backends
 from gpu_gateway.config import Settings
 from gpu_gateway.store import Store
 from gpu_gateway.worker import Worker

@@ -17,6 +17,9 @@ from .paid_authorization_bridge import (
     VerifiedPaidAuthorization,
     verify_paid_authorization,
 )
+from gpu_control.hex import (
+    LOWERCASE_HEX_32_FRAGMENT,
+)
 
 
 class PaidAuthorizationCoordinatorError(ValueError):
@@ -79,7 +82,7 @@ class PaidAuthorizationCoordinator:
         return value
 
     def _context(self, run_id: str, owner: str) -> PaidAuthorizationContext:
-        if (not isinstance(run_id, str) or re.fullmatch(r"[0-9a-f]{32}", run_id) is None or
+        if (not isinstance(run_id, str) or re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_id) is None or
                 not isinstance(owner, str) or not owner or len(owner) > 128):
             raise PaidAuthorizationCoordinatorError("paid authorization identity is invalid")
         try:

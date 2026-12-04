@@ -1,6 +1,8 @@
 import { WORKLOADS } from "./workload_registry.js";
 import { MODAL_MAX_RUNTIME_SECONDS } from "./modal_cpu_policy.js";
-import { readBoundedResponseBytes } from "./http_response_body.js";
+import { readBoundedJsonObject } from "./http_response_body.js";
+import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
+import { runArtifactStorageAvailable } from "./run_artifacts.js";
 
 // Modal control functions cold-started for ~6.3s in production; retain room
 // for that startup plus normal request latency while keeping calls bounded.
@@ -10,14 +12,15 @@ const MODAL_MAX_RESPONSE_BYTES = 8 * 1024;
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 
 export function modalConfigured(env) {
+  const modalCpu = modalCpuConfiguration(env);
   let modalUrl;
   try { modalUrl = new URL(env.MODAL_API_URL); } catch { return false; }
   return modalUrl.origin === MODAL_API_ORIGIN && modalUrl.pathname === "/" &&
     !modalUrl.username && !modalUrl.password && !modalUrl.search && !modalUrl.hash &&
     typeof env.MODAL_PROXY_TOKEN_ID === "string" && /^wk-[A-Za-z0-9_-]{8,}$/.test(env.MODAL_PROXY_TOKEN_ID) &&
     typeof env.MODAL_PROXY_TOKEN_SECRET === "string" && /^ws-[A-Za-z0-9_-]{8,}$/.test(env.MODAL_PROXY_TOKEN_SECRET) &&
-    typeof env.MODAL_WORKLOAD_IMAGE_FINGERPRINT === "string" && /^[0-9a-f]{64}$/.test(env.MODAL_WORKLOAD_IMAGE_FINGERPRINT) &&
-    !!env.DB && !!env.BUCKET && typeof env.BUCKET.put === "function";
+    modalCpu.image_fingerprint !== null &&
+    !!env.DB && runArtifactStorageAvailable(env, { write: true });
 }
 
 export async function modalRequest(env, path, payload, { method = "POST", body = true } = {}) {
@@ -44,15 +47,13 @@ export async function modalRequest(env, path, payload, { method = "POST", body =
       if (response.status >= 500 && response.status <= 599) throw new Error("MODAL_PROVIDER_HTTP_5XX");
       throw new Error("MODAL_PROVIDER_REQUEST_FAILED");
     }
-    const bytes = await readBoundedResponseBytes(response, {
+    return await readBoundedJsonObject(response, {
       maxBytes: MODAL_MAX_RESPONSE_BYTES,
       tooLargeCode: "MODAL_PROVIDER_RESPONSE_TOO_LARGE",
       missingBodyCode: "MODAL_PROVIDER_INVALID_RESPONSE",
+      invalidJsonCode: "MODAL_PROVIDER_INVALID_RESPONSE",
       cancelDeclaredOversize: true,
     });
-    const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("MODAL_PROVIDER_INVALID_RESPONSE");
-    return value;
   } catch (error) {
     if (error?.name === "AbortError") throw new Error("MODAL_PROVIDER_TIMEOUT");
     throw error;
@@ -60,12 +61,13 @@ export async function modalRequest(env, path, payload, { method = "POST", body =
 }
 
 export function modalPayload(plan, env) {
+  const modalCpu = modalCpuConfiguration(env);
   return {
     workload: plan.workload,
     repository: plan.repository,
     source_sha: plan.source_sha,
     registered_image_digest: plan.image_digest,
-    image_fingerprint: env.MODAL_WORKLOAD_IMAGE_FINGERPRINT,
+    image_fingerprint: modalCpu.image_fingerprint,
     plan_fingerprint: plan.fingerprint,
     parameters: JSON.parse(plan.parameters_json),
     runtime_seconds: plan.runtime_seconds,
@@ -74,6 +76,7 @@ export function modalPayload(plan, env) {
 
 export async function providerHealth(env) {
   if (!modalConfigured(env)) return { provider: null, checks: { configured: false } };
+  const modalCpu = modalCpuConfiguration(env);
   try {
     const value = await modalRequest(env, "/v1/health", null, { method: "GET", body: false });
     const checks = {
@@ -81,10 +84,10 @@ export async function providerHealth(env) {
       ready: value.ready === true,
       provider: value.provider === "modal_cpu",
       workload: value.workload === WORKLOAD,
-      registered_image_digest: value.registered_image_digest === env.CPU_WORKLOAD_IMAGE_DIGEST,
-      image_fingerprint: value.image_fingerprint === env.MODAL_WORKLOAD_IMAGE_FINGERPRINT,
+      registered_image_digest: value.registered_image_digest === modalCpu.image_digest,
+      image_fingerprint: value.image_fingerprint === modalCpu.image_fingerprint,
       max_runtime_seconds: value.max_runtime_seconds === MODAL_MAX_RUNTIME_SECONDS,
-      source_sha: value.source_sha === env.CPU_WORKLOAD_SOURCE_SHA,
+      source_sha: value.source_sha === modalCpu.source_sha,
     };
     return { provider: Object.values(checks).every(Boolean) ? value : null, checks };
   } catch (error) {

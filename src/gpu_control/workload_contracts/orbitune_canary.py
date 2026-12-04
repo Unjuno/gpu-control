@@ -2,15 +2,19 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
-import json
 import math
 import re
 from typing import Any, Mapping, Sequence
 
 from ..completion import CompletionEvidenceError
+from ..json_object import JsonObjectError, load_json_object
 from ..lifecycle import JobState
 from ..providers.runpod_log_results import AuthenticatedRunPodLogResult, MAX_MARKER_BYTES, RESULT_MARKER
 from ..providers.runpod_network_volume import AuthenticatedRunPodVolumeResult
+from ..hex import (
+    LOWERCASE_HEX_40_PATTERN,
+    LOWERCASE_SHA256_PATTERN,
+)
 
 
 WORKLOAD_ID = "orbitune-runpod-training-canary-v1"
@@ -24,8 +28,8 @@ SEQUENCE_LENGTH = 256
 TOKENS_PROCESSED = 512_000
 VALIDATION_STEPS = (50, 100, 150, 200, 250)
 MAX_CHECKPOINT_BYTES = 64 * 1024 * 1024
-_SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
-_SOURCE_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+_SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
+_SOURCE_SHA_RE = re.compile(LOWERCASE_HEX_40_PATTERN)
 
 
 class WorkloadAcceptanceError(ValueError):
@@ -122,23 +126,21 @@ def _strict_result_object(raw: bytes) -> dict[str, Any]:
     if len(RESULT_MARKER) + encoded_payload_bytes > MAX_MARKER_BYTES:
         raise WorkloadAcceptanceError("Orbitune authenticated result bytes exceed the bounded marker contract")
 
-    def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        value: dict[str, Any] = {}
-        for key, item in pairs:
-            if key in value:
-                raise WorkloadAcceptanceError(f"Orbitune authenticated result bytes contain duplicate field: {key}")
-            value[key] = item
-        return value
-
     try:
-        payload = json.loads(raw.decode("utf-8"), object_pairs_hook=reject_duplicate_keys)
-    except WorkloadAcceptanceError:
-        raise
-    except (UnicodeDecodeError, json.JSONDecodeError, ValueError, RecursionError) as exc:
-        raise WorkloadAcceptanceError("Orbitune authenticated result bytes are not valid bounded UTF-8 JSON") from exc
-    if not isinstance(payload, dict):
-        raise WorkloadAcceptanceError("Orbitune authenticated result bytes must contain a JSON object")
-    return payload
+        return load_json_object(raw, "Orbitune authenticated result bytes")
+    except JsonObjectError as exc:
+        if exc.reason == "duplicate_field":
+            message = (
+                "Orbitune authenticated result bytes contain duplicate field: "
+                f"{exc.field}"
+            )
+        elif exc.reason == "not_object":
+            message = "Orbitune authenticated result bytes must contain a JSON object"
+        else:
+            message = (
+                "Orbitune authenticated result bytes are not valid bounded UTF-8 JSON"
+            )
+        raise WorkloadAcceptanceError(message) from exc
 
 
 AuthenticatedOrbituneResult = AuthenticatedRunPodLogResult | AuthenticatedRunPodVolumeResult

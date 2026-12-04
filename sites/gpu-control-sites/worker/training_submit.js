@@ -12,6 +12,7 @@ import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { trainingControlPlaneSha } from "./training_security_configuration.js";
 import { canonicalJson as canonical } from "./canonical_json.js";
 import { previewTrainingPlan } from "./training_preview.js";
+import { isLowercaseHex } from "./hex.js";
 
 /** Revalidate and dispatch one exact owner-bound plan without creating a replacement. */
 export async function submitTrainingPlan(env, owner, args, delegate, isConfigured, getSourceToken = async () => null) {
@@ -27,7 +28,7 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
   }
   if (row.dispatch_claimed_at !== null) return trainingPlanState(env, owner, runId);
   const controlPlaneSha = trainingControlPlaneSha(env);
-  if (typeof controlPlaneSha !== "string" || !/^[0-9a-f]{40}$/.test(controlPlaneSha)) {
+  if (typeof controlPlaneSha !== "string" || !isLowercaseHex(controlPlaneSha, 20)) {
     return { schema_version: 2, status: "blocked", human_summary: "学習の認証境界が設定されていません。",
       machine_state: { run_id: runId }, next_allowed_actions: ["training_status"],
       blocking_reason: "TRAINING_AUTHORIZATION_NOT_CONFIGURED" };

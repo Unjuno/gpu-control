@@ -1,6 +1,9 @@
-import { callProviderAdapterTool, providerAdapterConfigured } from "./provider_adapter_client.js";
-import { readRunpodApiKey, readRunpodConfiguration } from "./runpod_configuration.js";
-import { readBoundedResponseBytes } from "./http_response_body.js";
+import { callProviderAdapterTool } from "./provider_adapter_client.js";
+import { inspectRunpodConfiguration, readRunpodApiKey } from "./runpod_configuration.js";
+import { readBoundedJsonObject } from "./http_response_body.js";
+import { isValidOwnerId } from "./owner_identity.js";
+import { isLowercaseHex } from "./hex.js";
+
 import {
   RUNPOD_EXECUTION_TIMEOUT_SECONDS,
   RUNPOD_JOB_TTL_SECONDS,
@@ -24,18 +27,8 @@ export class RunpodProviderError extends Error {
   }
 }
 
-export function runpodConfigured(env) {
-  return readRunpodConfiguration(env) !== null;
-}
-
-function jobTransport(env) {
-  if (env?.RUNPOD_USE_PROVIDER_ADAPTER !== "true") return { origin: RUNPOD_JOB_ORIGIN, headers: {}, relay: false };
-  if (typeof env?.PROVIDER_ADAPTER_URL !== "string" ||
-      typeof env?.PROVIDER_ADAPTER_PROXY_TOKEN_ID !== "string" || !env.PROVIDER_ADAPTER_PROXY_TOKEN_ID ||
-      typeof env?.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET !== "string" || !env.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET)
-    throw new RunpodProviderError("RUNPOD_RELAY_NOT_CONFIGURED");
-  if (!providerAdapterConfigured(env)) throw new RunpodProviderError("RUNPOD_RELAY_INVALID");
-  return { origin: RUNPOD_JOB_ORIGIN, relay: true, headers: {} };
+function jobTransport(configuration) {
+  return { origin: RUNPOD_JOB_ORIGIN, headers: {}, relay: configuration.relay };
 }
 
 function boundedRetryAfter(response) {
@@ -43,12 +36,12 @@ function boundedRetryAfter(response) {
   return Number.isSafeInteger(value) && value >= 1 && value <= 300 ? value : null;
 }
 async function readBoundedJson(response, signal = null) {
-  let bytes;
   try {
-    bytes = await readBoundedResponseBytes(response, {
+    return await readBoundedJsonObject(response, {
       maxBytes: MAX_JSON_BYTES,
       tooLargeCode: "RUNPOD_RESPONSE_TOO_LARGE",
       missingBodyCode: "RUNPOD_INVALID_RESPONSE",
+      invalidJsonCode: "RUNPOD_INVALID_RESPONSE",
       signal,
     });
   } catch (error) {
@@ -58,9 +51,33 @@ async function readBoundedJson(response, signal = null) {
     }
     throw error;
   }
-  try { const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("shape"); return value;
-  } catch { throw new RunpodProviderError("RUNPOD_INVALID_RESPONSE", response.status); }
+}
+async function fetchProviderJson(fetchImpl, timeoutMs, url, init, expectedStatus) {
+  // Queue and management REST calls share this direct HTTP boundary. Relay
+  // calls use the signed adapter contract above and never enter this helper.
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetchImpl(url, {
+      ...init, redirect: "manual", signal: controller.signal,
+    });
+    if (response.status >= 300 && response.status <= 399) {
+      await response.body?.cancel();
+      throw new RunpodProviderError("RUNPOD_REDIRECT_REJECTED", response.status);
+    }
+    if (response.status !== expectedStatus) {
+      await response.body?.cancel();
+      if (response.ok) throw new RunpodProviderError("RUNPOD_UNEXPECTED_SUCCESS_STATUS", response.status);
+      throw new RunpodProviderError(mapHttpError(response.status), response.status, boundedRetryAfter(response));
+    }
+    return await readBoundedJson(response, controller.signal);
+  } catch (error) {
+    if (error?.name === "AbortError") throw new RunpodProviderError("RUNPOD_PROVIDER_TIMEOUT");
+    if (error instanceof RunpodProviderError) throw error;
+    throw new RunpodProviderError("RUNPOD_NETWORK_ERROR");
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 function mapHttpError(status) {
   if (status === 400 || status === 422) return "RUNPOD_REQUEST_REJECTED";
@@ -76,17 +93,18 @@ function mapHttpError(status) {
 
 export class RunpodV2Client {
   constructor(env, { fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS, owner = null } = {}) {
-    if (!runpodConfigured(env)) throw new RunpodProviderError("RUNPOD_PROVIDER_NOT_CONFIGURED");
+    const inspected = inspectRunpodConfiguration(env);
+    if (!inspected.configuration) throw new RunpodProviderError(inspected.blocker ?? "RUNPOD_PROVIDER_NOT_CONFIGURED");
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 30_000) throw new RunpodProviderError("RUNPOD_INVALID_TIMEOUT");
-    const configuration = readRunpodConfiguration(env);
+    const configuration = inspected.configuration;
     this.apiKey = readRunpodApiKey(env); this.image = configuration.image; this.gpuId = configuration.gpuId;
     this.endpointId = configuration.endpointId;
     // This configuration value is a fail-closed maximum, not current price
     // evidence. Current Serverless list price comes from REST v2 Catalog.
     this.maximumHourlyPriceUsd = configuration.maximumHourlyPriceUsd;
     this.gpuPoolId = configuration.gpuPoolId; this.sourceSha = configuration.sourceSha;
-    const transport = jobTransport(env); this.jobOrigin = transport.origin; this.jobHeaders = transport.headers; this.jobRelay = transport.relay;
-    if (this.jobRelay && (typeof owner !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$/.test(owner)))
+    const transport = jobTransport(configuration); this.jobOrigin = transport.origin; this.jobHeaders = transport.headers; this.jobRelay = transport.relay;
+    if (this.jobRelay && !isValidOwnerId(owner))
       throw new RunpodProviderError("RUNPOD_RELAY_OWNER_REQUIRED");
     this.env = env; this.owner = owner; this.fetchImpl = fetchImpl; this.timeoutMs = timeoutMs;
   }
@@ -115,38 +133,24 @@ export class RunpodV2Client {
     const operation = path.split("/")[3];
     const jobId = path.split("/")[4];
     if (this.jobRelay) {
-      if (!binding || !/^[0-9a-f]{32}$/.test(binding.runId || "") || !/^[0-9a-f]{64}$/.test(binding.planFingerprint || ""))
+      if (!binding || !isLowercaseHex(binding.runId || "", 16) || !isLowercaseHex(binding.planFingerprint || "", 32))
         throw new RunpodProviderError("RUNPOD_INVALID_EXECUTION_BINDING");
       return this.relayRequest({ operation, run_id: binding.runId, plan_fingerprint: binding.planFingerprint,
         ...(operation === "run" ? { body } : { job_id: jobId }) }, expectedStatus);
     }
-    const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), this.timeoutMs); let response;
-    try { response = await this.fetchImpl(`${this.jobOrigin}${path}`, {
-      method, redirect: "manual", headers: { authorization: `Bearer ${this.apiKey}`, accept: "application/json", ...this.jobHeaders,
+    return fetchProviderJson(this.fetchImpl, this.timeoutMs, `${this.jobOrigin}${path}`, {
+      method, headers: { authorization: `Bearer ${this.apiKey}`, accept: "application/json", ...this.jobHeaders,
         ...(body === null ? {} : { "content-type": "application/json" }) },
-      ...(body === null ? {} : { body: JSON.stringify(body) }), signal: controller.signal });
-      if (response.status >= 300 && response.status <= 399) { await response.body?.cancel(); throw new RunpodProviderError("RUNPOD_REDIRECT_REJECTED", response.status); }
-      if (response.status !== expectedStatus) { await response.body?.cancel();
-        if (response.ok) throw new RunpodProviderError("RUNPOD_UNEXPECTED_SUCCESS_STATUS", response.status);
-        throw new RunpodProviderError(mapHttpError(response.status), response.status, boundedRetryAfter(response)); }
-      return await readBoundedJson(response, controller.signal);
-    } catch (error) { if (error?.name === "AbortError") throw new RunpodProviderError("RUNPOD_PROVIDER_TIMEOUT");
-      if (error instanceof RunpodProviderError) throw error; throw new RunpodProviderError("RUNPOD_NETWORK_ERROR"); }
-    finally { clearTimeout(timeout); }
+      ...(body === null ? {} : { body: JSON.stringify(body) }),
+    }, expectedStatus);
   }
   async managementRequest(path) {
     if (typeof path !== "string" || !path.startsWith("/v2/") || path.includes("..") || path.includes("//"))
       throw new RunpodProviderError("RUNPOD_INVALID_PATH");
     if (this.jobRelay) return this.relayRequest({ operation: path === "/v2/catalog/gpus" ? "catalog" : "endpoint" });
-    const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), this.timeoutMs); let response;
-    try { response = await this.fetchImpl(`${RUNPOD_MANAGEMENT_ORIGIN}${path}`, { method: "GET", redirect: "manual",
-      headers: { authorization: `Bearer ${this.apiKey}`, accept: "application/json" }, signal: controller.signal });
-      if (response.status >= 300 && response.status <= 399) { await response.body?.cancel(); throw new RunpodProviderError("RUNPOD_REDIRECT_REJECTED", response.status); }
-      if (response.status !== 200) { await response.body?.cancel(); throw new RunpodProviderError(mapHttpError(response.status), response.status, boundedRetryAfter(response)); }
-      return await readBoundedJson(response, controller.signal);
-    } catch (error) { if (error?.name === "AbortError") throw new RunpodProviderError("RUNPOD_PROVIDER_TIMEOUT");
-      if (error instanceof RunpodProviderError) throw error; throw new RunpodProviderError("RUNPOD_NETWORK_ERROR"); }
-    finally { clearTimeout(timeout); }
+    return fetchProviderJson(this.fetchImpl, this.timeoutMs, `${RUNPOD_MANAGEMENT_ORIGIN}${path}`, {
+      method: "GET", headers: { authorization: `Bearer ${this.apiKey}`, accept: "application/json" },
+    }, 200);
   }
   getEndpoint() { return this.managementRequest(`/v2/serverless/${this.endpointId}`); }
   getGpuCatalog() { return this.managementRequest("/v2/catalog/gpus"); }
@@ -178,8 +182,8 @@ export class RunpodV2Client {
       validForSeconds: 300, source: "runpod-rest-v2-catalog" };
   }
   submitJob({ runId, planFingerprint, nonce, completionKeyB64, completionKeyId, sourceSha }) {
-    if (!/^[0-9a-f]{32}$/.test(runId) || !/^[0-9a-f]{64}$/.test(planFingerprint) || !/^[0-9a-f]{64}$/.test(nonce) ||
-        !/^(?:[A-Za-z0-9+/]{43}=)$/.test(completionKeyB64) || !/^[0-9a-f]{32}$/.test(completionKeyId) || !/^[0-9a-f]{40}$/.test(sourceSha))
+    if (!isLowercaseHex(runId, 16) || !isLowercaseHex(planFingerprint, 32) || !isLowercaseHex(nonce, 32) ||
+        !/^(?:[A-Za-z0-9+/]{43}=)$/.test(completionKeyB64) || !isLowercaseHex(completionKeyId, 16) || !isLowercaseHex(sourceSha, 20))
       throw new RunpodProviderError("RUNPOD_INVALID_EXECUTION_BINDING");
     return this.request(`/v2/${this.endpointId}/run`, { method: "POST", binding: { runId, planFingerprint }, body: { input: { schema_version: 1, run_id: runId,
       plan_fingerprint: planFingerprint, nonce, completion_key_b64: completionKeyB64, completion_key_id: completionKeyId,
@@ -189,7 +193,7 @@ export class RunpodV2Client {
   }
   async getSubmissionReceipt({ runId, planFingerprint }) {
     if (!this.jobRelay) return null;
-    if (!/^[0-9a-f]{32}$/.test(runId) || !/^[0-9a-f]{64}$/.test(planFingerprint))
+    if (!isLowercaseHex(runId, 16) || !isLowercaseHex(planFingerprint, 32))
       throw new RunpodProviderError("RUNPOD_INVALID_EXECUTION_BINDING");
     const value = await this.relayRequest({ operation: "receipt", run_id: runId, plan_fingerprint: planFingerprint });
     if (value.state === "pending" || value.state === "uncertain") return null;

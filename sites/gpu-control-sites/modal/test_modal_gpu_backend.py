@@ -21,7 +21,8 @@ except ImportError:
     modal.FunctionCall = SimpleNamespace()
     sys.modules["modal"] = modal
 
-from modal_gpu_backend import ModalGpuBackend
+from modal_gpu_backend import APP_NAME, FUNCTION_NAME, ModalGpuBackend
+from provider_adapter_core import MODAL_GPU_PROVIDER_RESOURCE_ID
 from provider_adapter_core import MODAL_GPU_IMAGE_DIGEST, MODAL_GPU_SOURCE_SHA, MODAL_GPU_WORKLOAD
 
 
@@ -93,6 +94,25 @@ def test_backend_spawns_only_fixed_function_and_validates_gpu_result():
     assert observed.result["gpu_used"] is True
     backend.cleanup(handle)
     assert backend.is_clean(handle) is True
+
+
+def test_modal_canary_deployment_identity_matches_workload_registry():
+    import ast
+    from pathlib import Path
+
+    source = (Path(__file__).parent / "gpu_canary.py").read_text(encoding="utf-8")
+    deployment = ast.parse(source)
+    app_name = next(
+        node.value.value for node in ast.walk(deployment)
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "APP_NAME" for target in node.targets)
+        and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
+    )
+    function_names = {node.name for node in ast.walk(deployment) if isinstance(node, ast.FunctionDef)}
+    assert APP_NAME == app_name
+    assert FUNCTION_NAME == "run_canary"
+    assert FUNCTION_NAME in function_names
+    assert f"{APP_NAME}/{FUNCTION_NAME}" == MODAL_GPU_PROVIDER_RESOURCE_ID
 
 
 def test_backend_persists_and_reconciles_modal_call_handle_by_owner_bound_run():

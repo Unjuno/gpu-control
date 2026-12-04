@@ -2,32 +2,28 @@
 from __future__ import annotations
 
 import ast
+import json
+import re
 from pathlib import Path
 
 import pytest
 
+from test_configuration_ownership import SETTING_OWNERS
+
 
 ADAPTER = Path(__file__).with_name("provider_adapter.py")
 PROVIDER_RUNTIME_MODULES = {
+    "artifact_contract.py",
     "contracts.py",
     "huggingface_artifacts.py",
     "huggingface_space_backend.py",
+    "git_commit.py",
     "kaggle_backend.py",
     "kaggle_bridge.py",
     "orbitune_workload.py",
+    "provider_lifecycle_contract.py",
     "settings.py",
 }
-CONFIG_ENV_OWNERS = {
-    "OWNER_TRAINING_ADMISSION_ENABLED": "custom_training_plan.py",
-    "MAP_TRAINING_SOURCE_SHA": "map_training_configuration.py",
-    "MAP_TRAINING_MODAL_IMAGE_ID": "map_training_configuration.py",
-    "MAP_TRAINING_IMAGE_DIGEST": "map_training_configuration.py",
-    "MAP_TRAINING_RUNTIME_SECONDS": "map_training_configuration.py",
-    "MAP_TRAINING_HOURLY_MICROUSD": "map_training_configuration.py",
-    "MAP_TRAINING_QUOTE_EXPIRES_AT": "map_training_configuration.py",
-}
-
-
 def _os_environ_read(node: ast.AST) -> str | None:
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get":
         target = node.func.value
@@ -48,9 +44,12 @@ def _os_environ_read(node: ast.AST) -> str | None:
 def _assert_config_owner_reads(path: str, tree: ast.AST) -> None:
     for node in ast.walk(tree):
         name = _os_environ_read(node)
-        if name in CONFIG_ENV_OWNERS:
-            assert path == CONFIG_ENV_OWNERS[name], (
-                f"{name} is owned by {CONFIG_ENV_OWNERS[name]}, read found in {path}"
+        if name in SETTING_OWNERS:
+            owners = SETTING_OWNERS[name]
+            if isinstance(owners, str):
+                owners = (owners,)
+            assert path in owners, (
+                f"{name} is owned by {', '.join(owners)}, read found in {path}"
             )
 
 
@@ -126,11 +125,16 @@ def test_adapter_packages_sites_owned_provider_runtime() -> None:
     assert "WORKLOAD_ROOT" not in source
     assert 'from workload_registry import WORKLOADS' in source
     assert (ADAPTER.with_name("workload_registry.py")).is_file()
+    assert not ADAPTER.with_name("provider_lifecycle_contract.py").exists()
+    core = ADAPTER.with_name("provider_adapter_core.py").read_text(encoding="utf-8")
+    assert "from provider_runtime.provider_lifecycle_contract import" in core
     registry = (ADAPTER.parents[1] / "workloads" / "registry.json").read_text(encoding="utf-8")
     assert "orbitune-zero-gpu-eval-v1" in registry
     runtime = ADAPTER.with_name("provider_runtime")
     assert (runtime / "workloads" / "orbitune-kaggle-100" / "train.py").is_file()
     assert (runtime / "workloads" / "orbitune-zero-gpu-eval" / "app.py").is_file()
+    map_app = ADAPTER.with_name("map_training_app.py").read_text(encoding="utf-8")
+    assert '"map_training_configuration", "provider_runtime.git_commit"' in map_app
 
 
 def test_packaged_modules_do_not_import_gateway_services_or_databases() -> None:
@@ -151,6 +155,21 @@ def test_packaged_modules_do_not_import_gateway_services_or_databases() -> None:
         assert imported.isdisjoint(forbidden), f"{name} imports a legacy service module"
 
 
+def test_modal_runtime_has_one_git_commit_sha_syntax_owner() -> None:
+    modal_root = ADAPTER.parent
+    pattern = re.compile(r"\[(?:0-9a-f|a-f0-9)\]\{40\}")
+    allowed = {
+        "provider_runtime/git_commit.py",
+        "provider_runtime/artifact_contract.py",  # generated cross-runtime wire contract
+    }
+    modules = [*modal_root.glob("*.py"), *(modal_root / "provider_runtime").glob("*.py")]
+    for path in modules:
+        relative = path.relative_to(modal_root).as_posix()
+        if path.name.startswith("test_") or relative in allowed:
+            continue
+        assert pattern.search(path.read_text(encoding="utf-8")) is None, relative
+
+
 def test_runtime_configuration_is_read_only_by_its_domain_owner() -> None:
     modal_root = ADAPTER.parent
     for path in modal_root.glob("*.py"):
@@ -166,9 +185,45 @@ def test_configuration_owner_guard_rejects_duplicate_interpretation() -> None:
         _assert_config_owner_reads("map_training_backend.py", tree)
 
 
+def test_configuration_owner_guard_accepts_only_declared_kaggle_token_readers() -> None:
+    tree = ast.parse('import os\nos.environ.get("KAGGLE_API_TOKEN")')
+    _assert_config_owner_reads("provider_adapter.py", tree)
+    _assert_config_owner_reads("provider_runtime/kaggle_backend.py", tree)
+    with pytest.raises(AssertionError, match="provider_adapter.py, provider_runtime/kaggle_backend.py"):
+        _assert_config_owner_reads("provider_runtime/other_backend.py", tree)
+
+
 def test_modal_runtime_import_graph_is_acyclic() -> None:
     graph = _modal_import_graph(ADAPTER.parent)
     _assert_acyclic(graph)
+
+
+def test_static_adapter_http_errors_match_the_shared_code_status_contract() -> None:
+    modal_root = ADAPTER.parent
+    contract_path = modal_root.parent / "contracts" / "provider-adapter-http-errors.json"
+    contract = json.loads(contract_path.read_text(encoding="utf-8"))
+    allowed = {entry["code"]: entry["statuses"] for entry in contract["errors"]}
+    from provider_adapter_http_errors import PROVIDER_ADAPTER_HTTP_ERROR_STATUSES
+    assert PROVIDER_ADAPTER_HTTP_ERROR_STATUSES == allowed
+
+    for filename in ("provider_adapter.py", "provider_adapter_core.py", "provider_adapter_submission.py"):
+        tree = ast.parse((modal_root / filename).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = node.func.id if isinstance(node.func, ast.Name) else (
+                node.func.attr if isinstance(node.func, ast.Attribute) else "")
+            if name not in {"AdapterError", "_error"} or not node.args:
+                continue
+            if not isinstance(node.args[0], ast.Constant) or not isinstance(node.args[0].value, str):
+                continue
+            code = node.args[0].value
+            status_arg = node.args[1] if len(node.args) > 1 else None
+            status = (status_arg.value if isinstance(status_arg, ast.Constant) else
+                      400 if name == "AdapterError" and status_arg is None else None)
+            assert status in allowed.get(code, ()), (
+                f"{filename}:{node.lineno} emits undocumented HTTP error {code}/{status}"
+            )
 
 
 def test_modal_import_cycle_check_reports_the_dependency_path() -> None:
@@ -188,6 +243,7 @@ def test_literal_dynamic_local_imports_are_included_but_external_imports_are_not
 
 def test_modal_signed_payloads_share_one_canonical_byte_encoder() -> None:
     assert ADAPTER.with_name("canonical_json.py").is_file()
+    assert (ADAPTER.parent / "contracts" / "mcp-result-envelope.json").is_file()
     for name in ("provider_adapter.py", "provider_adapter_core.py", "app.py"):
         source = ADAPTER.with_name(name).read_text(encoding="utf-8")
         assert "allow_nan=False" not in source, f"{name} duplicates the canonical JSON encoding policy"
@@ -207,20 +263,24 @@ def test_legacy_gateway_compatibility_uses_a_private_fixed_package() -> None:
 
 def test_slow_submission_uses_durable_idempotent_modal_spawn() -> None:
     source = ADAPTER.read_text(encoding="utf-8")
+    submission = ADAPTER.with_name("provider_adapter_submission.py").read_text(encoding="utf-8")
     core = ADAPTER.with_name("provider_adapter_core.py").read_text(encoding="utf-8")
     assert 'modal.Dict.from_name("gpu-control-provider-adapter-submissions"' in source
+    assert "ProviderSubmissionLifecycle(" in source
+    assert "submission_lifecycle.submit(owner, arguments)" in source
+    assert "submission_lifecycle.observe(owner, verified_tool, arguments)" in source
     assert "skip_if_exists=True" in source
-    assert "provider_submit_worker.spawn(owner, arguments)" in source
-    assert '"transport": "modal_spawn_v1"' in source
-    assert 'actual = {**actual, "runtime_seconds": runtime_seconds}' in source
-    assert "service.validate_submission(owner, arguments)" in source
-    assert '"state": "uncertain"' in source
-    assert 'reconcile_submission(run)' in source
-    assert 'record.get("state") == "claimed"' in source
-    assert 'provider_submit_worker_start_unknown' in source
-    assert 'provider_submit_worker_timeout' in source
-    assert "provider_submission_failure_state(failure_stage, code)" in source
-    assert "data_volume.commit()" in source
+    assert "self._worker.spawn(owner, arguments)" in submission
+    assert '"transport": "modal_spawn_v1"' in submission
+    assert 'actual = {**actual, "runtime_seconds": runtime_seconds}' in submission
+    assert "service.validate_submission(owner, arguments)" in submission
+    assert '"state": "uncertain"' in submission
+    assert 'reconcile_submission(run)' in submission
+    assert 'record.get("state") == "claimed"' in submission
+    assert 'provider_submit_worker_start_unknown' in submission
+    assert 'provider_submit_worker_timeout' in submission
+    assert "provider_submission_failure_state(failure_stage, code)" in submission
+    assert "self._data_volume.commit()" in submission
     assert "def reconcile_submission(self, run" in core
     assert 'blocker="SUBMISSION_OUTCOME_UNCONFIRMED"' in core
 

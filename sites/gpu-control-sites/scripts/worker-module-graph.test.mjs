@@ -50,3 +50,35 @@ test("the Worker graph rejects re-export declarations without a semicolon", () =
     "domain.js": "export const run = () => true;\n",
   }, (root) => assert.throws(() => discoverWorkerModules(root), /static re-export declaration/));
 });
+
+test("discovery rejects a cycle before the graph can be packaged", () => {
+  withWorkerFiles({
+    "index.js": 'import "./domain.js";\n',
+    "domain.js": 'import "./index.js";\n',
+  }, (root) => assert.throws(() => discoverWorkerModules(root),
+    /Worker module cycle: (?:index\.js -> domain\.js -> index\.js|domain\.js -> index\.js -> domain\.js)/));
+});
+
+test("the Worker graph rejects dynamic ESM imports", () => {
+  withWorkerFiles({
+    "index.js": 'import("./domain.js");\n',
+    "domain.js": "export const run = () => true;\n",
+  }, (root) => assert.throws(() => discoverWorkerModules(root), /dynamic imports make the dependency graph incomplete/));
+});
+
+test("the Worker graph rejects CommonJS and classic-script loaders", () => {
+  for (const loader of ['require("./domain.js")', 'importScripts("./domain.js")']) {
+    withWorkerFiles({
+      "index.js": `${loader};\n`,
+      "domain.js": "export const run = () => true;\n",
+    }, (root) => assert.throws(() => discoverWorkerModules(root),
+      /CommonJS or classic-script loading makes the dependency graph incomplete/));
+  }
+});
+
+test("the Worker graph rejects unresolved local modules and external imports", () => {
+  withWorkerFiles({ "index.js": 'import "./missing.js";\n' }, (root) =>
+    assert.throws(() => discoverWorkerModules(root), /import is outside the runtime module inventory/));
+  withWorkerFiles({ "index.js": 'import "node:crypto";\n' }, (root) =>
+    assert.throws(() => discoverWorkerModules(root), /unexpected external Worker import node:crypto/));
+});

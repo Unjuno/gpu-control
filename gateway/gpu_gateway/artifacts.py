@@ -11,6 +11,11 @@ from pathlib import Path
 from collections.abc import Iterable
 
 from .contracts import ArtifactMetadata
+from gpu_control.hex import (
+    LOWERCASE_HEX_32_FRAGMENT,
+    LOWERCASE_HEX_64_FRAGMENT,
+)
+
 
 MAX_ARTIFACT_BYTES = 1 * 1024 * 1024
 MAX_RUN_ARTIFACT_BYTES = 10 * 1024 * 1024
@@ -148,7 +153,7 @@ class ArtifactStore:
     def put(self, owner: str, run_id: str, artifact_id: str, data: bytes, *,
             media_type: str, expires_at: int | None) -> dict:
         if (not isinstance(owner, str) or not owner or not isinstance(run_id, str) or
-                not re.fullmatch(r"[0-9a-f]{32}", run_id) or
+                not re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_id) or
                 not isinstance(artifact_id, str) or not ARTIFACT_ID.fullmatch(artifact_id)):
             raise ValueError("invalid artifact identity")
         if not isinstance(data, bytes) or len(data) > MAX_ARTIFACT_BYTES:
@@ -203,7 +208,7 @@ class ArtifactStore:
             length: int, expected_sha256: str, expected_size: int) -> bytes:
         if (not ARTIFACT_ID.fullmatch(artifact_id) or type(offset) is not int or offset < 0 or
                 type(length) is not int or not 1 <= length <= 24 * 1024 or
-                not isinstance(expected_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_sha256) or
+                not isinstance(expected_sha256, str) or not re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, expected_sha256) or
                 type(expected_size) is not int or not 0 <= expected_size <= MAX_ARTIFACT_BYTES):
             raise ValueError("invalid artifact range")
         directory = self._directory(owner, run_id, create=False)
@@ -240,7 +245,7 @@ class ArtifactStore:
         manifests: dict[str, dict[str, int | None]] = {}
         for row in rows:
             owner, run_id = row.get("owner"), row.get("id")
-            if not isinstance(owner, str) or not isinstance(run_id, str) or not re.fullmatch(r"[0-9a-f]{32}", run_id):
+            if not isinstance(owner, str) or not isinstance(run_id, str) or not re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_id):
                 continue
             scope = self._scope(owner, run_id)
             if row.get("state") not in {"succeeded", "failed", "cancelled", "expired"}:
@@ -261,7 +266,7 @@ class ArtifactStore:
         removed_expired = removed_orphan = removed_bytes = 0
         cutoff = now - orphan_grace_seconds
         for scope_entry in os.scandir(self.root):
-            if not scope_entry.is_dir(follow_symlinks=False) or not re.fullmatch(r"[0-9a-f]{64}", scope_entry.name):
+            if not scope_entry.is_dir(follow_symlinks=False) or not re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, scope_entry.name):
                 continue
             scope = scope_entry.name
             known = manifests.get(scope, {})

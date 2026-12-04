@@ -11,6 +11,7 @@ import {
   RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS,
 } from "./runpod_execution_policy.js";
 import { WORKLOADS } from "./workload_registry.js";
+import { isLowercaseHex, lowercaseHexFragment, lowercaseHexPattern } from "./hex.js";
 
 export const RUNPOD_WORKLOAD = WORKLOADS.runpod_canary.id;
 export const RUNPOD_REPOSITORY = WORKLOADS.runpod_canary.repository;
@@ -22,7 +23,7 @@ export const RUNPOD_PLAN_TTL_SECONDS = 600;
 function canonical(value) { return canonicalJson(value, "RUNPOD_PLAN_INVALID"); }
 
 function imageDigest(image) {
-  const match = typeof image === "string" ? image.match(/@(sha256:[0-9a-f]{64})$/) : null;
+  const match = typeof image === "string" ? image.match(new RegExp(`@(sha256:${lowercaseHexFragment(32)})$`)) : null;
   return match?.[1] ?? null;
 }
 
@@ -39,14 +40,14 @@ export function validRunpodPrepare(input, env) {
 }
 
 export function validRunpodApprovedPlan(plan) {
-  const sha256Digest = /^[0-9a-f]{64}$/;
+  const sha256Digest = new RegExp(lowercaseHexPattern(32));
   if (!plan || typeof plan !== "object" || Array.isArray(plan) || plan.schema_version !== 2 ||
       plan.provider !== "runpod_gpu" || plan.workload !== RUNPOD_WORKLOAD || plan.max_cost_usd !== RUNPOD_COST_CEILING_USD ||
       plan.cost_ceiling_microusd !== RUNPOD_COST_CEILING_MICROUSD || plan.gpu_count !== 1 ||
       plan.cloud !== "SERVERLESS" || plan.paid !== true || plan.credit_eligible !== false ||
       !sha256Digest.test(plan.owner_binding_sha256 || "") || !sha256Digest.test((plan.image_digest || "").replace(/^sha256:/, "")) ||
       typeof plan.image !== "string" || !plan.image.endsWith(`@${plan.image_digest}`) ||
-      typeof plan.source_sha !== "string" || !/^[0-9a-f]{40}$/.test(plan.source_sha) ||
+      typeof plan.source_sha !== "string" || !isLowercaseHex(plan.source_sha, 20) ||
       typeof plan.data_center_id !== "string" || !/^[A-Za-z0-9_-]{4,128}$/.test(plan.data_center_id) ||
       typeof plan.hourly_price_usd !== "string" || !/^[0-9]+\.[0-9]{6}$/.test(plan.hourly_price_usd) ||
       plan.estimated_initialization_seconds !== RUNPOD_DEFAULT_INITIALIZATION_SECONDS ||

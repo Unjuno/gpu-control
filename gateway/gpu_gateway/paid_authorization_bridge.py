@@ -7,23 +7,31 @@ time/revocation checks immediately before allocation.
 """
 from __future__ import annotations
 
-import base64
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
-import json
 import re
 from collections.abc import Callable, Mapping
 
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-
 from gpu_control.execution import ApprovedExecutionPlan, ExecutionGateError
+from gpu_control.hex import (
+    LOWERCASE_HEX_32_64_PATTERN,
+    LOWERCASE_HEX_32_PATTERN,
+    LOWERCASE_HEX_40_PATTERN,
+    LOWERCASE_HEX_64_PATTERN,
+    LOWERCASE_SHA256_FRAGMENT,
+)
 
 from .contracts import PlanV2, plan_fingerprint
 from .registry import candidate_plan_requires_paid_authorization
+from .signed_authorization import (
+    MAX_SIGNED_AUTHORIZATION_BYTES,
+    SignedAuthorizationError,
+    canonical_authorization_bytes,
+    verify_ed25519_authorization_signature,
+)
 
-MAX_AUTHORIZATION_BYTES = 16_384
+
+MAX_AUTHORIZATION_BYTES = MAX_SIGNED_AUTHORIZATION_BYTES
 MAX_AUTHORIZATION_TTL_SECONDS = 900
 RUNPOD_PAID_AUTHORIZATION_AUDIENCE = "gpu-control:runpod-paid-execution"
 RUNPOD_PAID_AUTHORIZATION_SCHEMA_VERSION = 2
@@ -35,14 +43,13 @@ _FIELDS = {
     "max_cost_usd", "authorization_reference", "policy_version", "issued_at",
     "expires_at", "signature",
 }
-_RUN_ID = re.compile(r"^[0-9a-f]{32}$")
-_APPROVAL_ID = re.compile(r"^[0-9a-f]{32,64}$")
-_SHA40 = re.compile(r"^[0-9a-f]{40}$")
-_SHA64 = re.compile(r"^[0-9a-f]{64}$")
+_RUN_ID = re.compile(LOWERCASE_HEX_32_PATTERN)
+_APPROVAL_ID = re.compile(LOWERCASE_HEX_32_64_PATTERN)
+_SHA40 = re.compile(LOWERCASE_HEX_40_PATTERN)
+_SHA64 = re.compile(LOWERCASE_HEX_64_PATTERN)
 _ISSUER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 _KEY_ID = re.compile(r"^paid:([A-Za-z0-9][A-Za-z0-9_.-]{0,63}):([A-Za-z0-9][A-Za-z0-9_.-]{0,63})$")
 _TEXT = re.compile(r"^[^\x00-\x1f\x7f]{1,256}$")
-_SIGNATURE = re.compile(r"^[A-Za-z0-9_-]{86}$")
 
 
 class PaidAuthorizationBridgeError(ValueError):
@@ -69,31 +76,9 @@ class VerifiedPaidAuthorization:
 
 def _canonical(value: object) -> bytes:
     try:
-        # The v2 envelope is a flat object. Rejecting nested Python/JSON
-        # containers also bounds work before serialization and prevents JSON
-        # coercions from changing signed meaning.
-        if type(value) is not dict:
-            raise PaidAuthorizationBridgeError("authorization must be a JSON object")
-        for key, item in value.items():
-            if type(key) is not str or len(key) > 64:
-                raise PaidAuthorizationBridgeError("authorization field name is invalid")
-            if type(item) is str:
-                if len(item) > 256:
-                    raise PaidAuthorizationBridgeError("authorization text field exceeds the limit")
-            elif type(item) is int:
-                if item.bit_length() > 64:
-                    raise PaidAuthorizationBridgeError("authorization integer exceeds the limit")
-            elif item is not None and type(item) is not bool:
-                raise PaidAuthorizationBridgeError("authorization fields must be scalar JSON values")
-        encoded = json.dumps(value, ensure_ascii=True, sort_keys=True,
-                             separators=(",", ":"), allow_nan=False).encode("ascii")
-    except PaidAuthorizationBridgeError:
-        raise
-    except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
-        raise PaidAuthorizationBridgeError("authorization is not canonical finite JSON") from exc
-    if len(encoded) > MAX_AUTHORIZATION_BYTES:
-        raise PaidAuthorizationBridgeError("authorization exceeds the size limit")
-    return encoded
+        return canonical_authorization_bytes(value)
+    except SignedAuthorizationError as exc:
+        raise PaidAuthorizationBridgeError(str(exc)) from exc
 
 
 def _required_text(envelope: Mapping, field: str) -> str:
@@ -113,18 +98,6 @@ def _decimal(value: object, field: str) -> Decimal:
     if not parsed.is_finite() or parsed <= 0:
         raise PaidAuthorizationBridgeError(f"authorization {field} must be positive")
     return parsed
-
-
-def _decode_signature(value: object) -> bytes:
-    if not isinstance(value, str) or not _SIGNATURE.fullmatch(value):
-        raise PaidAuthorizationBridgeError("authorization signature encoding is invalid")
-    try:
-        decoded = base64.urlsafe_b64decode(value + "==")
-    except (ValueError, TypeError) as exc:
-        raise PaidAuthorizationBridgeError("authorization signature encoding is invalid") from exc
-    if len(decoded) != 64 or base64.urlsafe_b64encode(decoded).rstrip(b"=").decode("ascii") != value:
-        raise PaidAuthorizationBridgeError("authorization signature encoding is invalid")
-    return decoded
 
 
 def verify_paid_authorization(
@@ -202,19 +175,12 @@ def verify_paid_authorization(
     key = trusted_keys.get(key_id)
     if not isinstance(key, bytes) or not key or len(key) > 8192:
         raise PaidAuthorizationBridgeError("authorization signing key is not trusted")
-    try:
-        public_key = serialization.load_pem_public_key(key)
-    except (ValueError, TypeError) as exc:
-        raise PaidAuthorizationBridgeError("authorization public key is invalid") from exc
-    if not isinstance(public_key, Ed25519PublicKey):
-        raise PaidAuthorizationBridgeError("authorization public key must be Ed25519")
-
     unsigned = {name: value for name, value in envelope.items() if name != "signature"}
-    signature = _decode_signature(envelope.get("signature"))
     try:
-        public_key.verify(signature, _canonical(unsigned))
-    except InvalidSignature as exc:
-        raise PaidAuthorizationBridgeError("authorization signature verification failed") from exc
+        verify_ed25519_authorization_signature(
+            key, envelope.get("signature"), _canonical(unsigned))
+    except SignedAuthorizationError as exc:
+        raise PaidAuthorizationBridgeError(str(exc)) from exc
 
     if _required_text(envelope, "audience") != RUNPOD_PAID_AUTHORIZATION_AUDIENCE:
         raise PaidAuthorizationBridgeError("authorization audience does not match")
@@ -257,7 +223,7 @@ def verify_paid_authorization(
     binding = gateway_plan.selection_binding
     if (gateway_plan.provider != "runpod" or values["provider"] != gateway_plan.provider or
             binding.provider != gateway_plan.provider or values["resource_id"] != binding.resource_id or
-            not re.fullmatch(r"sha256:[0-9a-f]{64}", values["image_digest"]) or
+            not re.fullmatch(LOWERCASE_SHA256_FRAGMENT, values["image_digest"]) or
             values["image_digest"] != gateway_plan.image_digest):
         raise PaidAuthorizationBridgeError("authorization provider, resource, or image does not match")
     requirements = gateway_plan.device_requirement

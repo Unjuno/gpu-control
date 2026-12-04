@@ -1,5 +1,5 @@
 import { createGithubInstallationUrl, disconnectGithubApp, GITHUB_APP_SETUP_GUIDE_URL,
-  githubAppConfigured, githubAppOwnerConnectionConfigured,
+  githubAppConfigured, githubAppOwnerConnectionConfigured, githubAppSlug,
   githubConnectionStatus, getOwnedGithubInstallation, listOwnedGithubRepositories } from "./github_app_connection.js";
 
 const GITHUB_TOOLS = new Set([
@@ -20,7 +20,7 @@ export async function handleGithubTool(name, env, owner) {
       machine_state: { configured: githubAppConfigured(env), setup_configured: false, setup_required: true,
         setup_guide_url: GITHUB_APP_SETUP_GUIDE_URL },
       next_allowed_actions: [], blocking_reason: "GITHUB_APP_NOT_CONFIGURED" };
-    const link = await createGithubInstallationUrl(env.DB, owner, env.GITHUB_APP_SLUG);
+    const link = await createGithubInstallationUrl(env.DB, owner, githubAppSlug(env));
     return { schema_version: 2, status: "ok", human_summary: "GitHub Appの接続リンクを作成しました。選択リポジトリ限定でinstall後、GitHub利用者本人の確認を完了してください。",
       machine_state: { connected: false, authorization_url: link.authorization_url,
         expires_at: link.expires_at, requested_repository_permissions: { contents: "read", metadata: "read" },

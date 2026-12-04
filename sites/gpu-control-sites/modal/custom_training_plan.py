@@ -7,6 +7,23 @@ import hashlib
 import json
 import re
 import time
+from provider_runtime.git_commit import is_git_commit_sha
+
+
+OWNER_TRAINING_PROVIDER_RESOURCE_ID = "gpu-control-provider-adapter/owner_training"
+
+
+_ADAPTER_ENVIRONMENT_KEYS = (
+    "OWNER_TRAINING_RUNTIME_IMAGE_ID", "OWNER_TRAINING_HOURLY_MICROUSD",
+    "OWNER_TRAINING_QUOTE_EXPIRES_AT", "OWNER_TRAINING_STAGING_HOURLY_MICROUSD",
+    "OWNER_TRAINING_MAX_RUNTIME_SECONDS", "OWNER_TRAINING_MAX_COST_MICROUSD",
+    "OWNER_TRAINING_MONTHLY_MICROUSD", "OWNER_TRAINING_ADMISSION_ENABLED",
+)
+
+
+def owner_training_adapter_environment(environ):
+    """Project the owner-selected profile fields into the adapter function."""
+    return {key: environ[key] for key in _ADAPTER_ENVIRONMENT_KEYS if key in environ}
 
 
 def owner_training_admission_enabled(environ):
@@ -14,7 +31,7 @@ def owner_training_admission_enabled(environ):
     return environ.get("OWNER_TRAINING_ADMISSION_ENABLED") == "true"
 
 
-def owner_training_profile_settings(environ):
+def owner_training_profile_settings(environ, *, control_plane_sha):
     """Parse adapter-owned settings once for readiness and exact-plan validation."""
     def integer(name):
         value = environ.get(name, "")
@@ -29,7 +46,7 @@ def owner_training_profile_settings(environ):
             "max_runtime_seconds": integer("OWNER_TRAINING_MAX_RUNTIME_SECONDS"),
             "max_cost_microusd": integer("OWNER_TRAINING_MAX_COST_MICROUSD"),
             "monthly_microusd": integer("OWNER_TRAINING_MONTHLY_MICROUSD"),
-            "control_plane_sha": environ.get("MAP_TRAINING_CONTROL_PLANE_SHA", "")}
+            "control_plane_sha": control_plane_sha}
 
 
 def owner_training_profile_status(config, *, admission_enabled, now=None):
@@ -59,8 +76,7 @@ def owner_training_profile_status(config, *, admission_enabled, now=None):
         monthly is not None and 1 <= monthly <= 30_000_000
     )
     admission_enabled = admission_enabled is True
-    control_plane_configured = isinstance(config.get("control_plane_sha"), str) and re.fullmatch(
-        r"[0-9a-f]{40}", config["control_plane_sha"]) is not None
+    control_plane_configured = is_git_commit_sha(config.get("control_plane_sha"))
     blocker = None if profile_configured and control_plane_configured and admission_enabled else (
         "OWNER_TRAINING_PROFILE_NOT_CONFIGURED" if not profile_configured else
         "TRAINING_AUTHORIZATION_NOT_CONFIGURED" if not control_plane_configured else
@@ -124,12 +140,12 @@ def validate_custom_plan(plan, *, image_id, hourly_microusd, quote_expires_at, g
     for key in ("run_id", "registration_id", "execution_spec_id"):
         if not isinstance(plan[key], str) or re.fullmatch(r"[a-f0-9]{32}", plan[key]) is None:
             raise ValueError("invalid_plan")
-    if (not isinstance(plan["commit"], str) or re.fullmatch(r"[a-f0-9]{40}", plan["commit"]) is None or
+    if (not is_git_commit_sha(plan["commit"]) or
             not isinstance(plan["repository"], str) or
             re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}", plan["repository"]) is None or
             plan["repository"].split("/")[1] in (".", "..")):
         raise ValueError("invalid_source")
-    if (not isinstance(control_plane_sha, str) or re.fullmatch(r"[0-9a-f]{40}", control_plane_sha) is None or
+    if (not is_git_commit_sha(control_plane_sha) or
             plan.get("control_plane_sha") != control_plane_sha):
         raise ValueError("training_control_plane_mismatch")
     command = plan["command"]
@@ -159,7 +175,7 @@ def validate_custom_plan(plan, *, image_id, hourly_microusd, quote_expires_at, g
     if (not isinstance(image_id, str) or re.fullmatch(r"im-[A-Za-z0-9]{8,128}", image_id) is None or
             plan["image_id"] != image_id or plan["image_digest"] != image_id or
             plan["provider"] != "modal" or
-            plan["provider_resource_id"] != "gpu-control-provider-adapter/owner_training" or
+            plan["provider_resource_id"] != OWNER_TRAINING_PROVIDER_RESOURCE_ID or
             gpu not in {"L4", "T4"} or plan["gpu"] != gpu or
             type(plan["gpu_count"]) is not int or plan["gpu_count"] != 1):
         raise ValueError("training_profile_mismatch")

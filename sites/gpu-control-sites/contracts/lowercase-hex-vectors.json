@@ -1,0 +1,50 @@
+[
+  {
+    "name": "run-id-16-bytes",
+    "byte_length": 16,
+    "valid": [
+      "00000000000000000000000000000000",
+      "0123456789abcdef0123456789abcdef"
+    ],
+    "invalid": [
+      "0123456789abcdef0123456789abcde",
+      "0123456789abcdef0123456789abcdef0",
+      "0123456789ABCDEF0123456789ABCDEF",
+      "0123456789abcdef0123456789abcdeg",
+      "0123456789abcdef0123456789abcdef\n",
+      "0123456789abcdef0123456789abcdef\r\n"
+    ]
+  },
+  {
+    "name": "commit-sha-20-bytes",
+    "byte_length": 20,
+    "valid": [
+      "0000000000000000000000000000000000000000",
+      "0123456789abcdef0123456789abcdef01234567"
+    ],
+    "invalid": [
+      "0123456789abcdef0123456789abcdef0123456",
+      "0123456789abcdef0123456789abcdef012345678",
+      "0123456789ABCDEF0123456789ABCDEF01234567",
+      "0123456789abcdef0123456789abcdef0123456g",
+      "0123456789abcdef0123456789abcdef01234567\n",
+      "0123456789abcdef0123456789abcdef01234567\r\n"
+    ]
+  },
+  {
+    "name": "sha256-32-bytes",
+    "byte_length": 32,
+    "valid": [
+      "0000000000000000000000000000000000000000000000000000000000000000",
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    ],
+    "invalid": [
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde",
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0",
+      "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF",
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdeg",
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n",
+      "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\r\n"
+    ]
+  }
+]

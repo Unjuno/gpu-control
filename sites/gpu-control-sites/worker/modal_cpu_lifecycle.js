@@ -3,6 +3,8 @@ import { canonicalJson as canonical } from "./canonical_json.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { modalPayload, modalRequest } from "./modal_http_client.js";
 import { persistRunResultArtifact, runArtifactBytes, RUN_ARTIFACT_MAX_BYTES } from "./run_artifacts.js";
+import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
+import { isLowercaseHex } from "./hex.js";
 
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 const STATUS_CHECK_WINDOW_SECONDS = 86400;
@@ -73,6 +75,7 @@ export async function synchronizeModalRun(env, runId, ownerId,
       p.image_digest, p.fingerprint, p.parameters_json, p.runtime_seconds
     FROM runs r JOIN plans p ON p.id=r.plan_id WHERE r.id=? AND r.owner_id=?`).bind(runId, ownerId).first();
   if (!row || !["queued", "running"].includes(row.state)) return;
+  const modalCpu = modalCpuConfiguration(env);
   if (submit && (!Number.isSafeInteger(authorizationExpiresAt) || authorizationExpiresAt < Math.floor(Date.now() / 1000))) {
     const now = Math.floor(Date.now() / 1000);
     await env.DB.prepare(`UPDATE runs SET state='failed', failure_code='HUMAN_AUTHORIZATION_EXPIRED', cleanup_state='confirmed', updated_at=?
@@ -115,7 +118,7 @@ export async function synchronizeModalRun(env, runId, ownerId,
   }
   if (providerResult.cleanup_state !== "confirmed") return;
   if (providerResult.state === "succeeded" &&
-      providerResult.image_fingerprint !== env.MODAL_WORKLOAD_IMAGE_FINGERPRINT) {
+      (modalCpu.image_fingerprint === null || providerResult.image_fingerprint !== modalCpu.image_fingerprint)) {
     await env.DB.prepare(`UPDATE runs SET state='failed', failure_code='MODAL_IMAGE_FINGERPRINT_MISMATCH', cleanup_state='confirmed', updated_at=?
       WHERE id=? AND owner_id=? AND state IN ('queued','running')`).bind(now, runId, ownerId).run();
     return;
@@ -146,8 +149,8 @@ export async function synchronizeModalRun(env, runId, ownerId,
       metrics.max_new_tokens !== parameters.max_new_tokens || metrics.seed !== parameters.seed ||
       typeof metrics.generated_text !== "string" || new TextEncoder().encode(metrics.generated_text).byteLength > 1536 ||
       !Number.isInteger(metrics.generated_tokens) || metrics.generated_tokens < 1 || metrics.generated_tokens > metrics.max_new_tokens ||
-      !/^[0-9a-f]{64}$/.test(metrics.prompt_sha256 || "") ||
-      typeof result.checksum !== "string" || !/^[0-9a-f]{64}$/.test(result.checksum) ||
+      !isLowercaseHex(metrics.prompt_sha256 || "", 32) ||
+      typeof result.checksum !== "string" || !isLowercaseHex(result.checksum, 32) ||
       await sha256(canonical({ run_id: result.run_id, source_sha: result.source_sha, plan_fingerprint: result.plan_fingerprint, metrics })) !== result.checksum) {
     await env.DB.prepare(`UPDATE runs SET state='failed', failure_code='MODAL_RESULT_VALIDATION_FAILED', cleanup_state='confirmed', updated_at=?
       WHERE id=? AND owner_id=? AND state IN ('queued','running')`).bind(now, runId, ownerId).run();

@@ -10,10 +10,19 @@ import weakref
 
 from .execution import ApprovedExecutionPlan, ExecutionGateError
 from .paid_authorization import PaidAuthorizationEvidence
+from .hex import (
+    LOWERCASE_HEX_40_PATTERN,
+    LOWERCASE_SHA256_PATTERN,
+)
+from .utc_timestamp import (
+    UtcTimestampError,
+    parse_utc_timestamp,
+    require_utc_datetime,
+)
 
 
-_SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
-_SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+_SHA40_RE = re.compile(LOWERCASE_HEX_40_PATTERN)
+_SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
 _PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 _REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _MAX_AUTHORIZATION_TTL_SECONDS = 900
@@ -80,20 +89,19 @@ def _text(value: object, field: str) -> str:
 
 def _utc(value: object, field: str) -> datetime:
     text = _text(value, field)
-    normalized = text[:-1] + "+00:00" if text.endswith("Z") else text
     try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError as exc:
+        return parse_utc_timestamp(text)
+    except UtcTimestampError as exc:
+        if exc.reason in {"not_aware", "not_utc"}:
+            raise HumanAuthorizationError(f"{field} must be timezone-aware UTC") from exc
         raise HumanAuthorizationError(f"{field} must be an ISO 8601 timestamp") from exc
-    if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
-        raise HumanAuthorizationError(f"{field} must be timezone-aware UTC")
-    return parsed
 
 
 def _require_now_utc(value: datetime) -> datetime:
-    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() != timezone.utc.utcoffset(value):
-        raise HumanAuthorizationError("now_utc must be timezone-aware UTC")
-    return value
+    try:
+        return require_utc_datetime(value)
+    except UtcTimestampError as exc:
+        raise HumanAuthorizationError("now_utc must be timezone-aware UTC") from exc
 
 
 def _cost(value: object) -> Decimal:

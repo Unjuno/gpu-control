@@ -1,20 +1,7 @@
 import { CURRENT_MCP_VERSION, LEGACY_MCP_VERSIONS, MCP_META_PREFIX } from "./mcp_protocol.js";
+import { normalizeMcpToolResult } from "./mcp_result_envelope.js";
 
-/** Normalize domain tool values to the shared public GPU Control result envelope. */
-export function normalizeMcpToolResult(name, value) {
-  if (value && value.schema_version === 2 && ["blocked", "pending", "ok", "error"].includes(value.status) &&
-      typeof value.human_summary === "string" && value.machine_state && typeof value.machine_state === "object") {
-    return { next_allowed_actions: [], blocking_reason: null, ...value };
-  }
-  return {
-    schema_version: 2,
-    status: value?.status === "blocked" ? "blocked" : "ok",
-    human_summary: typeof value?.human_summary === "string" ? value.human_summary : `${name} completed.`,
-    machine_state: value && typeof value === "object" ? value : { value },
-    next_allowed_actions: [],
-    blocking_reason: null,
-  };
-}
+export { normalizeMcpToolResult } from "./mcp_result_envelope.js";
 
 function json(data) {
   return new Response(JSON.stringify(data), { headers: {

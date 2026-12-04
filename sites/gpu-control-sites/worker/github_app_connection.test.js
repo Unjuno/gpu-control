@@ -12,8 +12,10 @@ import {
   createGithubInstallationUrl,
   disconnectGithubApp,
   exchangeGithubOAuthCode,
+  githubAppOAuthClientSettings,
   githubAppOwnerConnectionConfigured,
   githubAppOAuthConfigured,
+  githubAppSlug,
   githubConnectionStatus,
   listGithubInstallationRepositories,
   listOwnedGithubRepositories,
@@ -29,6 +31,20 @@ const env = { GITHUB_APP_ID: "12345", GITHUB_APP_SLUG: "gpu-control-source",
   GITHUB_APP_OAUTH_CALLBACK_URL: "https://gpu-control.example/github/oauth/callback" };
 const testTokens = { access_token: "ghu_aaaaaaaaaaaaaaaaaaaa", refresh_token: "ghr_bbbbbbbbbbbbbbbbbbbb",
   access_expires_in: 28_800, refresh_expires_in: 15_897_600 };
+
+test("GitHub App consumers receive only validated public OAuth settings", () => {
+  assert.deepEqual(githubAppOAuthClientSettings(env), {
+    clientId: env.GITHUB_APP_CLIENT_ID,
+    callbackUrl: env.GITHUB_APP_OAUTH_CALLBACK_URL,
+  });
+  assert.equal(githubAppSlug(env), env.GITHUB_APP_SLUG);
+  const projection = JSON.stringify(githubAppOAuthClientSettings(env));
+  assert.equal(projection.includes(env.GITHUB_APP_CLIENT_SECRET), false);
+  assert.equal(projection.includes(privatePem), false);
+  assert.equal(projection.includes(env.GITHUB_APP_TOKEN_ENCRYPTION_KEY), false);
+  assert.equal(githubAppOAuthClientSettings({ ...env, GITHUB_APP_CLIENT_SECRET: "short" }), null);
+  assert.equal(githubAppSlug({ ...env, GITHUB_APP_SLUG: "INVALID_SLUG" }), null);
+});
 
 function database() {
   const migrated = createMigratedSitesDatabase();

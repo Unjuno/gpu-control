@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "expected_run_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "valid": [
+    { "name": "running observation", "state": "running", "cleanup_state": null, "result_run_id": null },
+    { "name": "succeeded observation", "state": "succeeded", "cleanup_state": null, "result_run_id": null },
+    { "name": "failed observation", "state": "failed", "cleanup_state": null, "result_run_id": null },
+    { "name": "cancelled observation", "state": "cancelled", "cleanup_state": null, "result_run_id": null },
+    { "name": "pending cleanup claim", "state": "running", "cleanup_state": "pending", "result_run_id": null },
+    { "name": "confirmed cleanup claim", "state": "running", "cleanup_state": "confirmed", "result_run_id": null },
+    { "name": "unknown cleanup claim", "state": "running", "cleanup_state": "unknown", "result_run_id": null },
+    { "name": "unconfirmed cleanup claim", "state": "running", "cleanup_state": "unconfirmed", "result_run_id": null },
+    { "name": "not-required cleanup claim", "state": "running", "cleanup_state": "not_required", "result_run_id": null },
+    { "name": "valid nested run identity", "state": "running", "cleanup_state": null,
+      "result_run_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+  ],
+  "invalid": [
+    { "name": "unsupported provider state", "state": "provider_created", "cleanup_state": null,
+      "result_run_id": null, "failure": "state" },
+    { "name": "unknown cleanup claim", "state": "running", "cleanup_state": "provider_gone",
+      "result_run_id": null, "failure": "cleanup" },
+    { "name": "mismatched nested run identity", "state": "running", "cleanup_state": null,
+      "result_run_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "failure": "run_id" }
+  ]
+}

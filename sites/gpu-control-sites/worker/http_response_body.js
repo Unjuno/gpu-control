@@ -1,3 +1,5 @@
+import { parseJsonBytes } from "./json_codec.js";
+
 /** Collect a response body once, enforcing a byte bound before callers decode it. */
 export async function readBoundedResponseBytes(response, {
   maxBytes,
@@ -58,4 +60,19 @@ export async function readBoundedResponseBytes(response, {
     offset += chunk.byteLength;
   }
   return bytes;
+}
+
+/** Read a bounded HTTP response as a UTF-8 JSON object. */
+export async function readBoundedJsonObject(response, {
+  invalidJsonCode,
+  ...bodyOptions
+}) {
+  const bytes = await readBoundedResponseBytes(response, bodyOptions);
+  try {
+    const value = parseJsonBytes(bytes);
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("shape");
+    return value;
+  } catch {
+    throw new Error(invalidJsonCode);
+  }
 }

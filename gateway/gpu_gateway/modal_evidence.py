@@ -15,6 +15,7 @@ import re
 from typing import Any
 
 from gpu_control.pricing import PricingVerificationError, parse_utc_timestamp
+from gpu_control.utc_timestamp import format_utc_timestamp
 
 
 _SAFE_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/ -]{0,127}$")
@@ -93,7 +94,7 @@ def collect_modal_billing_observation(
         observed = parse_utc_timestamp(observed_at_utc, "observed_at_utc")
     except PricingVerificationError as exc:
         raise ValueError(str(exc)) from exc
-    timestamp = observed.isoformat().replace("+00:00", "Z")
+    timestamp = format_utc_timestamp(observed)
 
     billing = _required_attr(workspace, "billing")
     rates_method = _required_attr(billing, "rates")

@@ -188,6 +188,10 @@ def test_v1_pod_normalization_revalidates_machine_price_and_volume_identity() ->
     }
     with pytest.raises(RunPodV2Error, match="volume id mismatch"):
         normalize_v1_pod(wrong_volume, require_machine=True, expected_network_volume=volume())
+    invalid_gpu = raw_pod(value)
+    invalid_gpu["gpu"] = []
+    with pytest.raises(RunPodV2Error, match="RunPod REST v1 Pod gpu must be a JSON object"):
+        normalize_v1_pod(invalid_gpu, require_machine=True)
 
 
 def test_v1_inventory_requires_array_unique_ids_and_known_statuses() -> None:
@@ -231,6 +235,12 @@ class FakeResponse:
         return self._raw if size < 0 else self._raw[:size]
 
 
+class FakeRawResponse(FakeResponse):
+    def __init__(self, status: int, raw: bytes) -> None:
+        self.status = status
+        self._raw = raw
+
+
 def test_v1_http_client_uses_fixed_origin_array_list_and_delete_204() -> None:
     value = plan()
     calls = []
@@ -271,6 +281,18 @@ def test_v1_http_client_uses_fixed_origin_array_list_and_delete_204() -> None:
     assert [request.get_method() for request, _ in calls] == ["GET", "POST", "GET", "DELETE"]
     assert all(timeout == 3.0 for _, timeout in calls)
     assert all(request.get_header("Authorization") == "Bearer secret-token" for request, _ in calls)
+
+
+def test_v1_http_client_rejects_duplicate_fields_in_array_response() -> None:
+    client = RunPodV1HttpClient(
+        "secret-token",
+        opener=lambda *args, **kwargs: FakeRawResponse(
+            200,
+            b'[{"id":"pod-a","id":"pod-b"}]',
+        ),
+    )
+    with pytest.raises(RunPodV2Error, match="invalid JSON"):
+        client.list_pods()
 
 
 def test_parked_v1_http_client_rejects_raw_create_without_network_call(monkeypatch: pytest.MonkeyPatch) -> None:

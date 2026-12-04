@@ -1,5 +1,6 @@
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
+import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 
 export const MAP_TRAINING_REPOSITORY = "unjuno/model-as-a-paper";
 
@@ -21,7 +22,7 @@ export function parseTrainingRepository(repository) {
 
 export function parseTrainingSource(repository, commit) {
   const slug = parseTrainingRepository(repository);
-  if (typeof commit !== "string" || commit.length !== 40 || !/^[0-9a-f]{40}$/.test(commit)) {
+  if (typeof commit !== "string" || commit.length !== 40 || !isLowercaseHex(commit, 20)) {
     throw new Error("TRAINING_SOURCE_INVALID");
   }
   return { repository: slug.toLowerCase(), commit };
@@ -79,7 +80,7 @@ export async function resolvePublicDefaultBranchCommit(repository, fetchImpl = f
   commitsUrl.searchParams.set("per_page", "1");
   const commits = await request(commitsUrl.toString());
   const commit = Array.isArray(commits) ? commits[0]?.sha : null;
-  if (typeof commit !== "string" || !/^[0-9a-f]{40}$/.test(commit)) {
+  if (typeof commit !== "string" || !isLowercaseHex(commit, 20)) {
     throw new Error("TRAINING_GITHUB_DEFAULT_COMMIT_UNAVAILABLE");
   }
   return { repository: slug, commit, default_branch: metadata.default_branch,
@@ -152,7 +153,7 @@ function hasConfiguredExecutionProfile(row, env) {
   if (row.repository !== MAP_TRAINING_REPOSITORY || row.commit !== config.source_sha) return false;
   const imageId = config.image_id;
   if (imageId) return /^im-[A-Za-z0-9]{8,128}$/.test(imageId);
-  return /^sha256:[0-9a-f]{64}$/.test(config.image_digest || "");
+  return new RegExp(`^sha256:${lowercaseHexFragment(32)}$`).test(config.image_digest || "");
 }
 
 export async function listTrainingSources(db, owner, env = {}) {
@@ -197,7 +198,7 @@ export async function listTrainingSources(db, owner, env = {}) {
 
 // Used by planning to resolve the immutable source through the caller's registration.
 export async function getOwnedTrainingSource(db, owner, registrationId) {
-  if (typeof registrationId !== "string" || !/^[0-9a-f]{32}$/.test(registrationId)) {
+  if (typeof registrationId !== "string" || !isLowercaseHex(registrationId, 16)) {
     throw new Error("TRAINING_REGISTRATION_NOT_FOUND");
   }
   const row = await db.prepare(`SELECT id AS registration_id, repository, source_sha AS "commit"

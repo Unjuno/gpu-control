@@ -1,6 +1,5 @@
 """Fetch only hash-pinned Python wheels; package code is never run here."""
 import hashlib
-import os
 import re
 import shutil
 import subprocess
@@ -67,7 +66,7 @@ def download_locked_wheels(lock_path, destination, *, python_version, timeout=90
            "--abi", f"cp{python_version.replace('.', '')}", "--abi", "abi3", "--abi", "none",
            "--dest", str(destination), "--index-url", "https://pypi.org/simple",
            "-r", str(lock_path)]
-    env = {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+    env = {"PATH": "/usr/local/bin:/usr/bin:/bin",
            "HOME": "/dev/null", "PIP_CONFIG_FILE": "/dev/null", "PIP_NO_INPUT": "1",
            "PIP_DISABLE_PIP_VERSION_CHECK": "1", "PIP_NO_CACHE_DIR": "1",
            "PYTHONNOUSERSITE": "1", "LC_ALL": "C"}

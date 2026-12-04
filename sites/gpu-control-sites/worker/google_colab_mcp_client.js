@@ -1,6 +1,7 @@
 import { googleColabAccessToken } from "./google_colab_connection.js";
 import { validGoogleColabToolCall } from "./google_colab_mcp_contract.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
+import { GOOGLE_COLAB_EXECUTION_TIMEOUT_MS } from "./google_colab_execution_limits.js";
 
 const COLAB_MCP_ENDPOINT = "https://colaboratory.googleapis.com/mcp";
 // execute_code accepts up to 256 KiB of UTF-8 source. Leave room for JSON
@@ -8,7 +9,7 @@ const COLAB_MCP_ENDPOINT = "https://colaboratory.googleapis.com/mcp";
 const MAX_REQUEST_BYTES = 2 * 1024 * 1024;
 const MAX_RESPONSE_BYTES = 64 * 1024;
 const SHORT_TOOL_TIMEOUT_MS = 30_000;
-const LONG_TOOL_TIMEOUT_MS = 600_000;
+const LONG_TOOL_TIMEOUT_MS = GOOGLE_COLAB_EXECUTION_TIMEOUT_MS;
 const LONG_RUNNING_TOOLS = new Set(["create_runtime", "execute_code"]);
 
 /** Colab's documented execution ceiling is 600 seconds; short reads stay bounded. */

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import time
 import uuid
@@ -11,8 +10,10 @@ from typing import Any, Callable
 from jsonschema import Draft202012Validator, ValidationError as SchemaError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, insert, select, update
+from gpu_control.canonical_json import sha256_digest
 
 from .config import Settings, Workload
+from .errors import GatewayError
 from .store import Store, control, runs
 from .registry import (candidate_plan_authorization_kind,
                        default_artifact_registry, default_registry)
@@ -22,15 +23,12 @@ from .candidate_receipts import verify_candidate_receipt
 from .admission import (evaluate_admission, load_local_cpu_policy,
                         matches_registered_local_workload)
 from .provider_selection import current_bound_candidate
+from gpu_control.hex import (
+    LOWERCASE_HEX_32_PATTERN,
+)
+
 
 TERMINAL = {"succeeded", "failed", "cancelled", "expired"}
-
-
-class GatewayError(Exception):
-    def __init__(self, code: str, message: str, status: int = 400, *, headers=None):
-        self.code, self.message, self.status = code, message, status
-        self.headers = dict(headers or {})
-        super().__init__(message)
 
 
 @dataclass(frozen=True)
@@ -55,11 +53,11 @@ class Prepare(BaseModel):
 
 class RunID(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    run_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    run_id: str = Field(pattern=LOWERCASE_HEX_32_PATTERN)
 
 
 def digest(value: Any) -> str:
-    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+    return sha256_digest(value)
 
 
 def public_run(row: dict) -> dict:

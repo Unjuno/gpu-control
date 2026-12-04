@@ -1,6 +1,6 @@
 """Minimal provider runtime owned by the Sites/Modal control plane."""
 
-from .contracts import ArtifactPayload, Observation, bounded_text
+from .contracts import Observation, bounded_text
 from .settings import ProviderSettings
 
-__all__ = ["ArtifactPayload", "Observation", "ProviderSettings", "bounded_text"]
+__all__ = ["Observation", "ProviderSettings", "bounded_text"]

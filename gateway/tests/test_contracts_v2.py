@@ -1,4 +1,6 @@
+import json
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -54,6 +56,33 @@ def test_v2_plan_fingerprint_and_result_identity_are_stable():
     assert fingerprint == plan_fingerprint(_plan())
     result = _result(plan, fingerprint)
     validate_result_binding(plan, fingerprint, result)
+
+
+def test_result_v2_matches_shared_worker_fixed_width_hex_vectors():
+    vectors_path = (
+        Path(__file__).resolve().parents[2]
+        / "sites"
+        / "gpu-control-sites"
+        / "contracts"
+        / "lowercase-hex-vectors.json"
+    )
+    vectors = json.loads(vectors_path.read_text(encoding="utf-8"))
+    field_by_vector = {
+        "run-id-16-bytes": "run_id",
+        "commit-sha-20-bytes": "source_sha",
+        "sha256-32-bytes": "plan_fingerprint",
+    }
+    base = _result(_plan(), plan_fingerprint(_plan())).model_dump()
+
+    for vector in vectors:
+        field = field_by_vector[vector["name"]]
+        for value in vector["valid"]:
+            payload = {**base, field: value}
+            ResultV2.model_validate(payload)
+        for value in vector["invalid"]:
+            payload = {**base, field: value}
+            with pytest.raises(ValidationError):
+                ResultV2.model_validate(payload)
 
 
 def test_plan_v2_round_trips_through_json_storage():

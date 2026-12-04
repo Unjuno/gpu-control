@@ -13,6 +13,10 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from gpu_control.hex import (
+    LOWERCASE_HEX_40_FRAGMENT,
+    LOWERCASE_SHA256_FRAGMENT,
+)
 
 
 class Workload(BaseModel):
@@ -83,7 +87,7 @@ class Workload(BaseModel):
         if self.execution_profile not in {"general", "smoke", "training"}:
             raise ValueError("execution_profile is unsupported")
         if self.provider == "local_cpu":
-            if not re.fullmatch(r"sha256:[0-9a-f]{64}", self.image_digest):
+            if not re.fullmatch(LOWERCASE_SHA256_FRAGMENT, self.image_digest):
                 raise ValueError("local_cpu requires an immutable image_digest")
             if self.requires_gpu:
                 raise ValueError("local_cpu workload must not require a GPU")
@@ -98,7 +102,7 @@ class Workload(BaseModel):
                 raise ValueError(f"{self.provider} requires one provider resource ID and no data-center ID")
             if not self.source_repository or not self.source_sha:
                 raise ValueError(f"{self.provider} requires an immutable source repository and SHA")
-        if self.provider == "huggingface_space" and re.fullmatch(r"[0-9a-f]{40}", self.source_revision) is None:
+        if self.provider == "huggingface_space" and re.fullmatch(LOWERCASE_HEX_40_FRAGMENT, self.source_revision) is None:
             raise ValueError("huggingface_space requires an immutable approved Space revision")
         for field_name, value in (("provider_resource_id", self.provider_resource_id),
                                   ("provider_data_center_id", self.provider_data_center_id)):
@@ -108,7 +112,7 @@ class Workload(BaseModel):
                 raise ValueError(f"{field_name} must be bounded canonical text")
         if self.source_repository and not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", self.source_repository):
             raise ValueError("source_repository must be owner/name")
-        if self.source_sha and not re.fullmatch(r"[0-9a-f]{40}", self.source_sha):
+        if self.source_sha and not re.fullmatch(LOWERCASE_HEX_40_FRAGMENT, self.source_sha):
             raise ValueError("source_sha must be a canonical full commit SHA")
         return self
 
@@ -578,11 +582,36 @@ class Settings:
         return value
 
 
-def load_workloads() -> dict[str, Workload]:
+@dataclass(frozen=True)
+class WorkloadRegistrySource:
+    """One immutable snapshot of the operator-selected workload registry source."""
+
+    inline_json: str | None
+    file_path: str | None
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.inline_json or self.file_path)
+
+    def load(self) -> dict[str, Workload]:
+        data = (json.loads(self.inline_json) if self.inline_json else
+                json.loads(Path(self.file_path).read_text()) if self.file_path else
+                {"demo": {"provider": "demo"}})
+        if not isinstance(data, dict) or len(data) > 100:
+            raise ValueError("workload registry must be an object with at most 100 entries")
+        return {name: Workload.model_validate(value) for name, value in data.items()}
+
+
+def workload_registry_source(environ=None) -> WorkloadRegistrySource:
+    """Resolve the operator-owned registry source once for a readiness check."""
+    environ = os.environ if environ is None else environ
+    return WorkloadRegistrySource(
+        inline_json=environ.get("GATEWAY_WORKLOADS_JSON"),
+        file_path=environ.get("GATEWAY_WORKLOADS_FILE"),
+    )
+
+
+def load_workloads(source: WorkloadRegistrySource | None = None) -> dict[str, Workload]:
     """Load only operator-controlled configuration. No URL/file inputs from tools."""
-    raw = os.environ.get("GATEWAY_WORKLOADS_JSON")
-    path = os.environ.get("GATEWAY_WORKLOADS_FILE")
-    data = json.loads(raw) if raw else json.loads(Path(path).read_text()) if path else {"demo": {"provider": "demo"}}
-    if not isinstance(data, dict) or len(data) > 100:
-        raise ValueError("workload registry must be an object with at most 100 entries")
-    return {name: Workload.model_validate(value) for name, value in data.items()}
+    source = workload_registry_source() if source is None else source
+    return source.load()

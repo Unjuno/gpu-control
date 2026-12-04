@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
-import json
+from datetime import datetime
 import re
 from typing import Any, Mapping
 
@@ -17,6 +16,7 @@ from ..lifecycle import (
     validate_observation,
     validate_observation_transition,
 )
+from ..object_contracts import require_exact_keys
 from ..results import (
     ArtifactDisposition,
     OutputArtifact,
@@ -25,14 +25,25 @@ from ..results import (
     ResultPolicy,
     build_result_manifest,
     load_result_policy,
+    validate_result_text,
     validate_manifest_against_lifecycle,
 )
-from .base import ProviderAdapter, ProviderResultSnapshot
-from .controller import ProviderContractError
+from .base import (
+    ProviderAdapter,
+    ProviderContractError,
+    ProviderResultSnapshot,
+    format_provider_utc_timestamp,
+)
+from ..hex import (
+    LOWERCASE_SHA256_PATTERN,
+)
+from ..json_object import JsonObjectError, load_json_object
+from ..utc_timestamp import UtcTimestampError, parse_utc_timestamp
 
-
-_SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+_SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
 _PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
+# Captures can include bounded logs and artifacts, so their contract permits
+# more encoded data than a result manifest while still limiting JSON decoding.
 _MAX_CAPTURE_JSON_BYTES = 2 * 1024 * 1024
 _CAPTURE_KEYS = {
     "provider",
@@ -55,83 +66,29 @@ _TERMINAL_STATES = {
 }
 
 
-def _format_utc(value: datetime, field: str) -> str:
-    if not isinstance(value, datetime):
-        raise ProviderContractError(f"{field} must be a datetime")
-    if value.tzinfo is None or value.utcoffset() != timezone.utc.utcoffset(value):
-        raise ProviderContractError(f"{field} must be timezone-aware UTC")
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
-
-
 def _parse_utc(value: object, field: str) -> datetime:
     if not isinstance(value, str) or not value.strip() or value != value.strip():
         raise ResultContractError(f"{field} must be a non-empty trimmed timestamp")
-    normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
     try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError as exc:
+        return parse_utc_timestamp(value)
+    except UtcTimestampError as exc:
+        if exc.reason in {"not_aware", "not_utc"}:
+            raise ResultContractError(f"{field} must be timezone-aware UTC") from exc
         raise ResultContractError(f"{field} must be an ISO 8601 timestamp") from exc
-    if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
-        raise ResultContractError(f"{field} must be timezone-aware UTC")
-    return parsed
-
-
-def _require_text(value: object, field: str, *, max_length: int) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise ResultContractError(f"{field} is required")
-    if value != value.strip():
-        raise ResultContractError(f"{field} must not contain surrounding whitespace")
-    if len(value) > max_length:
-        raise ResultContractError(f"{field} exceeds maximum length {max_length}")
-    if any(ord(character) < 32 or ord(character) == 127 for character in value):
-        raise ResultContractError(f"{field} must not contain control characters")
-    return value
-
-
-def _require_exact_keys(payload: Mapping[str, Any], expected: set[str], label: str) -> None:
-    actual = set(payload)
-    missing = expected - actual
-    unknown = actual - expected
-    if missing:
-        raise ResultContractError(f"{label} is missing fields: {', '.join(sorted(missing))}")
-    if unknown:
-        raise ResultContractError(f"{label} contains unknown fields: {', '.join(sorted(unknown))}")
 
 
 def _load_json_object(value: str, label: str) -> dict[str, Any]:
-    if not isinstance(value, str) or not value.strip():
-        raise ResultContractError(f"{label} JSON is required")
-    # A persisted capture is bounded by policy, so restoration must reject an
-    # unbounded serialized representation before the JSON decoder allocates a
-    # large object graph. Two MiB comfortably covers the worst-case escaped text
-    # allowed by the current artifact-count/name/reference policy while remaining
-    # a strict control-plane input ceiling.
-    if len(value) > _MAX_CAPTURE_JSON_BYTES:
-        raise ResultContractError(f"{label} JSON exceeds bounded input size")
     try:
-        encoded = value.encode("utf-8")
-    except UnicodeEncodeError as exc:
-        raise ResultContractError(f"{label} JSON must be valid UTF-8 text") from exc
-    if len(encoded) > _MAX_CAPTURE_JSON_BYTES:
-        raise ResultContractError(f"{label} JSON exceeds bounded input size")
-
-    def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        result: dict[str, Any] = {}
-        for key, item in pairs:
-            if key in result:
-                raise ResultContractError(f"{label} contains duplicate field: {key}")
-            result[key] = item
-        return result
-
-    try:
-        payload = json.loads(value, object_pairs_hook=reject_duplicates)
-    except ResultContractError:
-        raise
-    except (json.JSONDecodeError, TypeError, ValueError, RecursionError) as exc:
-        raise ResultContractError(f"{label} must be valid bounded JSON") from exc
-    if not isinstance(payload, dict):
-        raise ResultContractError(f"{label} must be a JSON object")
-    return payload
+        return load_json_object(
+            value,
+            label,
+            max_bytes=_MAX_CAPTURE_JSON_BYTES,
+            too_large_message=f"{label} JSON exceeds bounded input size",
+            invalid_json_message=f"{label} must be valid bounded JSON",
+            invalid_utf8_message=f"{label} JSON must be valid UTF-8 text",
+        )
+    except JsonObjectError as exc:
+        raise ResultContractError(str(exc)) from exc
 
 
 def _validate_result_payload(
@@ -223,10 +180,10 @@ class ProviderResultCapture:
         effective_policy.validate_shape()
         if isinstance(self.schema_version, bool) or not isinstance(self.schema_version, int) or self.schema_version != 1:
             raise ResultContractError("unsupported provider result capture schema_version")
-        provider = _require_text(self.provider, "capture provider", max_length=64)
+        provider = validate_result_text(self.provider, "capture provider", 64)
         if not _PROVIDER_RE.fullmatch(provider):
             raise ResultContractError("capture provider must be a canonical lowercase identifier")
-        _require_text(self.provider_job_id, "capture provider_job_id", max_length=512)
+        validate_result_text(self.provider_job_id, "capture provider_job_id", 512)
         for field, value in (
             ("plan_fingerprint", self.plan_fingerprint),
             ("submission_receipt_fingerprint", self.submission_receipt_fingerprint),
@@ -273,7 +230,12 @@ class ProviderResultCapture:
     ) -> ProviderResultCapture:
         if not isinstance(payload, Mapping):
             raise ResultContractError("provider result capture must be an object")
-        _require_exact_keys(payload, _CAPTURE_KEYS, "provider result capture")
+        require_exact_keys(
+            payload,
+            _CAPTURE_KEYS,
+            "provider result capture",
+            error_type=ResultContractError,
+        )
         schema_version = payload["schema_version"]
         if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != 1:
             raise ResultContractError("unsupported provider result capture schema_version")
@@ -373,7 +335,7 @@ def capture_provider_results_before_cleanup(
 
     _require_provider_match(adapter, receipt.provider)
     effective_policy = policy or load_result_policy()
-    captured_at_text = _format_utc(captured_at_utc, "captured_at_utc")
+    captured_at_text = format_provider_utc_timestamp(captured_at_utc, "captured_at_utc")
     try:
         receipt.validate_shape()
         validate_observation(receipt, terminal_observation)
@@ -452,7 +414,7 @@ def finalize_captured_provider_results(
     captured_at = capture.validate_shape(effective_policy)
     if final_at < captured_at:
         raise ProviderContractError("cleanup final observation cannot predate provider result capture")
-    committed_at_text = _format_utc(committed_at_utc, "committed_at_utc")
+    committed_at_text = format_provider_utc_timestamp(committed_at_utc, "committed_at_utc")
     committed_at = _parse_utc(committed_at_text, "committed_at_utc")
     if committed_at < final_at:
         raise ProviderContractError("result manifest commit cannot predate the final observation")
