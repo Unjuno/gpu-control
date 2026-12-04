@@ -199,12 +199,20 @@ assert any(path.name == "0038_colab_run_artifacts.sql" for path in paths)
 assert {row[1] for row in conn.execute("PRAGMA table_info(google_colab_run_operations)")} == {
     "run_id", "owner_id", "plan_fingerprint", "state", "runtime_request_id", "execution_id",
     "runtime_name", "session_name", "connection_ciphertext", "connection_iv",
-    "execution_code_sha256", "execution_result_json", "updated_at",
+    "execution_code_sha256", "execution_result_json", "execution_claimed_until", "updated_at",
 }
 conn.execute("""INSERT INTO google_colab_run_operations
     (run_id,owner_id,plan_fingerprint,state,runtime_request_id,updated_at)
     VALUES (?,?,?,?,?,?)""", ("a" * 32, "owner", "d" * 64, "runtime_create_pending",
                                  "12345678-1234-4234-8234-123456789abc", 400))
+assert conn.execute("SELECT execution_claimed_until FROM google_colab_run_operations WHERE run_id=?",
+                    ("a" * 32,)).fetchone() == (None,)
+try:
+    conn.execute("UPDATE google_colab_run_operations SET execution_claimed_until=-1 WHERE run_id=?",
+                 ("a" * 32,))
+    raise AssertionError("Colab execution claim expiry must be a non-negative timestamp")
+except sqlite3.IntegrityError:
+    pass
 try:
     conn.execute("""INSERT INTO google_colab_run_operations
         (run_id,owner_id,plan_fingerprint,state,runtime_request_id,updated_at)

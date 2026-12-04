@@ -8,6 +8,8 @@ import {
   worker
 } from "../test-support/worker_integration_fixtures.js";
 import { callMcpTool } from "../test-support/mcp_tools_call.js";
+import { providerAdapterTestPlan } from "./provider_adapter_plan.fixture.test.js";
+import { WORKLOADS } from "./workload_registry.js";
 
 test("rejects legacy checksum parameters from the inference tool", async () => {
   const response = await callMcpTool(worker, environment(), "test-owner", "experiment_prepare", {
@@ -130,8 +132,7 @@ test("registered ZeroGPU workload resolves only an owned completed Kaggle artifa
     return new Response(JSON.stringify({ schema_version: 2, status: "ok", human_summary: "prepared",
       machine_state: { run_id: "4".repeat(32), plan_fingerprint: "5".repeat(64), state: "prepared" },
       next_allowed_actions: [], blocking_reason: null,
-      approved_plan: { schema_version: 2, workload: "orbitune-zero-gpu-eval-v1", repository: "Unjuno/orbitune",
-        source_sha: "44a1b806160ab5bc721a370d034a6dfcb28f27a8", provider: "huggingface_space", max_cost_usd: "0", paid_fallback_allowed: false } }));
+      approved_plan: providerAdapterTestPlan("huggingface_evaluation") }));
   };
 
   try {
@@ -141,8 +142,8 @@ test("registered ZeroGPU workload resolves only an owned completed Kaggle artifa
     const result = JSON.parse((await response.json()).result.content[0].text);
     assert.equal(result.status, "ok", JSON.stringify(result));
     assert.equal(result.machine_state.source_run_id, sourceRun);
-    assert.equal(delegated.repository, "Unjuno/orbitune");
-    assert.equal(delegated.commit, "44a1b806160ab5bc721a370d034a6dfcb28f27a8");
+    assert.equal(delegated.repository, WORKLOADS.kaggle_training.repository);
+    assert.equal(delegated.commit, WORKLOADS.kaggle_training.source_sha);
     assert.equal(delegated.parameters.artifact_revision, revision);
     assert.equal(delegated.parameters.artifact_sha256, artifactSha);
     assert.equal(delegated.max_cost_usd, "0");

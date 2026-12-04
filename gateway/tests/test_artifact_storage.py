@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import update
 
 from gpu_gateway.artifacts import ArtifactStore, inspect_artifact_storage
+from gpu_gateway.worker_artifact_lifecycle import WorkerArtifactLifecycle
 
 
 def create_probe_directory(root):
@@ -17,6 +18,9 @@ def create_probe_directory(root):
     probe.chmod(0o3770)
     return probe
 from gpu_gateway.backends import ArtifactPayload, Observation
+from gpu_gateway import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
+from gpu_gateway._provider_runtime.contracts import Observation as ProviderRuntimeObservation
+from gpu_gateway.backend_contracts import normalize_observation
 from gpu_gateway.experiment_api import invoke
 from gpu_gateway.service import GatewayError, Prepare, Principal
 from gpu_gateway.store import runs
@@ -151,6 +155,19 @@ def test_artifact_store_writes_private_content_addressed_blob_and_verifies_chunk
                   media_type="application/octet-stream", expires_at=9999999999)
 
 
+def test_gateway_normalizes_sites_provider_observation_before_artifact_persistence():
+    provider_observation = ProviderRuntimeObservation("succeeded", {"simulation": False})
+
+    gateway_observation = normalize_observation(provider_observation)
+
+    assert isinstance(gateway_observation, Observation)
+    assert gateway_observation.artifacts == ()
+    lifecycle = WorkerArtifactLifecycle(None, None, lambda: 0)
+    assert lifecycle.persist_result_artifacts(
+        {"owner": "owner", "id": "1" * 32}, gateway_observation,
+    ) == {"simulation": False, "artifacts": []}
+
+
 def test_artifact_tool_is_owner_scoped_and_returns_bounded_chunks(system, tmp_path):
     prepared = system.service.prepare(system.owner, Prepare(
         workload="demo", idempotency_key="artifact-result-0001"))
@@ -158,7 +175,7 @@ def test_artifact_tool_is_owner_scoped_and_returns_bounded_chunks(system, tmp_pa
     data = b'{"answer":42}'
     system.service.settings = replace(system.settings, artifact_dir=str(tmp_path / "artifacts"))
     worker = Worker(system.store, system.service.settings, {}, system.clock)
-    result = worker._persist_artifacts(
+    result = worker.artifact_lifecycle.persist_result_artifacts(
         {"owner": system.owner.owner, "id": prepared["id"]},
         Observation("succeeded", {"artifacts": [], "simulation": False},
                     (ArtifactPayload(artifact_id, data, "application/json"),)))
@@ -233,3 +250,24 @@ def test_artifact_pruning_removes_expired_and_old_orphans_but_preserves_active_a
     assert paths["b" * 32].exists()
     assert not paths["c" * 32].exists()
     assert paths["d" * 32].exists()
+
+
+def test_worker_artifact_lifecycle_prunes_only_when_due(system, tmp_path, monkeypatch):
+    calls = []
+
+    def prune(_store, rows, *, now):
+        calls.append((rows, now))
+        return {"expired_files": 0, "orphan_files": 0, "bytes_removed": 0}
+
+    monkeypatch.setattr(ArtifactStore, "prune", prune)
+    settings = replace(system.settings, artifact_dir=str(tmp_path / "artifacts"))
+    lifecycle = WorkerArtifactLifecycle(system.store, settings, system.clock)
+
+    lifecycle.prune_due(3599)
+    assert calls == []
+    lifecycle.prune_due(3600)
+    assert len(calls) == 1
+    lifecycle.prune_due(5000)
+    assert len(calls) == 1
+    lifecycle.prune_due(7200)
+    assert [now for _rows, now in calls] == [3600, 7200]

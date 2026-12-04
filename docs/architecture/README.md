@@ -24,6 +24,14 @@ conversations a reliable front end for external compute.
   cleanup integration tests.
 - [ADR 0070](decisions/0070-authenticated-adapter-result-envelope.md): reject
   malformed authenticated adapter success envelopes before MCP normalization.
+- [ADR 0071](decisions/0071-mcp-result-envelope-owner.md): share one Worker
+  result-envelope contract between local normalization and delegated replies.
+- [ADR 0072](decisions/0072-mcp-result-status-enum-owner.md): derive the
+  advertised status enum from the result-envelope owner.
+- [ADR 0073](decisions/0073-provider-adapter-plan-shape-owner.md) through
+  [ADR 0076](decisions/0076-runpod-cleanup-receipt-owner.md): own the adapter
+  plan shape, cross-runtime observation conformance cases, removal of an
+  unused Modal provider payload, and RunPod cleanup receipt construction.
 - [ADR 0001](decisions/0001-agent-centered-experiment-lifecycle.md): the
   proposed product and control-plane boundary for agent-operated experiments.
 - [ADR 0002](decisions/0002-run-state-authority.md): which system owns each
@@ -65,6 +73,18 @@ conversations a reliable front end for external compute.
   completion-key and legacy local CPU environment boundaries, and the
   canonical-policy/package-resource relationship, the local Docker command
   environment, and retirement of the unreferenced legacy Tiny-LM copy.
+- [ADR 0077](decisions/0077-mcp-tool-surface-test-owner.md): MCP discovery,
+  scope visibility, compatibility aliases, and protocol-version tests have a
+  focused contract owner separate from provider capability behavior.
+- [ADR 0078](decisions/0078-gateway-canonical-provider-runtime-imports.md):
+  Gateway internals import the Sites-owned provider runtime directly while
+  preserving historical Gateway import shims for outside callers.
+- [ADR 0079](decisions/0079-isolate-workload-payload-imports.md): workload
+  payloads cannot import trusted control-plane packages; cross the boundary
+  through bounded inputs and results.
+- [ADR 0080](decisions/0080-provider-runtime-lifecycle-state-owner.md): the
+  packaged provider runtime consumes generated observation states from the
+  shared lifecycle contract.
 - [Colab provider specification](google-colab-provider.md): OAuth, runtime,
   idempotency, quota, artifact and cleanup contracts for the integration.
 - [Google Colab CLI guide](../GOOGLE_COLAB_CLI.md): what the official CLI can

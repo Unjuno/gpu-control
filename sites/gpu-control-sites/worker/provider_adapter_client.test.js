@@ -75,6 +75,26 @@ test("delegation returns only bounded stable remote error codes", async () => {
   );
 });
 
+test("delegation rejects unknown remote error codes and mismatched HTTP statuses", async () => {
+  const responses = [
+    new Response(JSON.stringify({ code: "unregistered_remote_code" }), {
+      status: 409, headers: { "content-type": "application/json" },
+    }),
+    new Response(JSON.stringify({ code: "delegation_replayed" }), {
+      status: 503, headers: { "content-type": "application/json" },
+    }),
+    new Response(JSON.stringify({ code: "invalid_delegation" }), {
+      status: 200, headers: { "content-type": "application/json" },
+    }),
+  ];
+  for (const response of responses) {
+    await assert.rejects(
+      callProviderAdapterTool(env, "owner-123", "experiment_list", {}, async () => response, 1000),
+      /GATEWAY_DELEGATION_INVALID_RESPONSE/,
+    );
+  }
+});
+
 test("delegation rejects malformed 2xx envelopes before MCP success normalization", async () => {
   const invalid = [
     {},

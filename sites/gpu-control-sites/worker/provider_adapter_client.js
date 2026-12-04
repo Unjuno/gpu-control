@@ -3,6 +3,8 @@ import { readBoundedJsonObject } from "./http_response_body.js";
 import { secureRandomHex } from "./secure_random.js";
 import { encodeHex } from "./hex.js";
 import { isValidOwnerId } from "./owner_identity.js";
+import { isMcpResultEnvelope } from "./mcp_result_envelope.js";
+import { PROVIDER_ADAPTER_HTTP_ERROR_STATUSES } from "./provider_adapter_http_errors.js";
 
 const DELEGATION_TTL_SECONDS = 60;
 // The authenticated Modal adapter can cold-start in roughly the same window as
@@ -64,16 +66,6 @@ async function boundedJson(response) {
   });
 }
 
-function isExperimentResultEnvelope(value) {
-  return value && typeof value === "object" && !Array.isArray(value) &&
-    value.schema_version === 2 && ["blocked", "pending", "ok", "error"].includes(value.status) &&
-    typeof value.human_summary === "string" &&
-    value.machine_state && typeof value.machine_state === "object" && !Array.isArray(value.machine_state) &&
-    Array.isArray(value.next_allowed_actions) &&
-    value.next_allowed_actions.every((action) => typeof action === "string") &&
-    (value.blocking_reason === null || typeof value.blocking_reason === "string");
-}
-
 export function providerAdapterConfigured(env) {
   try {
     // This is the authenticated Modal provider adapter, not the legacy
@@ -127,8 +119,9 @@ export async function callProviderAdapterTool(env, owner, tool, argumentsValue, 
     });
     const value = await boundedJson(response);
     if (!response.ok) {
-      const code = typeof value.code === "string" && /^[a-z0-9_]{1,64}$/.test(value.code)
-        ? value.code : "gateway_delegation_failed";
+      const code = value.code;
+      if (typeof code !== "string" || !PROVIDER_ADAPTER_HTTP_ERROR_STATUSES[code]?.includes(response.status))
+        throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
       throw new Error(`GATEWAY_DELEGATION_${code.toUpperCase()}`);
     }
     // The public MCP normalizer is deliberately forgiving for local domain
@@ -137,7 +130,7 @@ export async function callProviderAdapterTool(env, owner, tool, argumentsValue, 
     // The experiment_* tools return the shared MCP envelope. Other adapter
     // routes have intentionally different contracts (RunPod's relay receipt
     // and training's provider state) and are validated by their domain owners.
-    if (tool.startsWith("experiment_") && !isExperimentResultEnvelope(value))
+    if (tool.startsWith("experiment_") && !isMcpResultEnvelope(value))
       throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
     return value;
   } catch (error) {

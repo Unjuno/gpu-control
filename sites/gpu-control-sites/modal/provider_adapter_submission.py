@@ -8,6 +8,7 @@ from typing import Any, Callable
 
 from provider_adapter_core import (
     AdapterError,
+    MCP_RESULT_SCHEMA_VERSION,
     provider_submission_failure_state,
     uncertain_submission_response,
 )
@@ -30,6 +31,12 @@ def submission_owner_binding(owner: str) -> str:
     return hashlib.sha256(owner.encode("utf-8")).hexdigest()
 
 
+def public_submission_state(record: dict[str, Any]) -> Any:
+    """Keep the adapter's internal dispatch claim behind the public run contract."""
+    state = record.get("state", "queued")
+    return "queued" if state == "claimed" else state
+
+
 def queued_handle(run: dict[str, Any]) -> dict[str, Any]:
     return {
         "provider": run["plan"]["provider"],
@@ -42,7 +49,7 @@ def queued_handle(run: dict[str, Any]) -> dict[str, Any]:
 def queued_response(run: dict[str, Any]) -> dict[str, Any]:
     provider = run["plan"]["provider"]
     return {
-        "schema_version": 2,
+        "schema_version": MCP_RESULT_SCHEMA_VERSION,
         "status": "pending",
         "human_summary": ("上限付きModal GPU実験を受け付けました。"
                           if provider == "modal_gpu"
@@ -200,7 +207,7 @@ class ProviderSubmissionLifecycle:
             if record.get("state") == "uncertain":
                 if tool == "experiment_cancel":
                     return {
-                        "schema_version": 2, "status": "pending",
+                        "schema_version": MCP_RESULT_SCHEMA_VERSION, "status": "pending",
                         "human_summary": "provider受付が未確定のため、二重投入や誤った取消を避けて同じrunを照合中です。",
                         "machine_state": {"run_id": run_id, "state": "uncertain",
                                           "provider": record.get("provider"),
@@ -211,7 +218,7 @@ class ProviderSubmissionLifecycle:
                 return uncertain_submission_response(run_id, str(record.get("provider", "unknown")))
         if record.get("state") == "failed":
             return {
-                "schema_version": 2, "status": "error",
+                "schema_version": MCP_RESULT_SCHEMA_VERSION, "status": "error",
                 "human_summary": "providerへの投入に失敗しました。",
                 "machine_state": {"run_id": run_id, "state": "failed", "provider": record["provider"],
                                   "provider_resource_created": False, "cleanup_state": "confirmed"},
@@ -232,17 +239,17 @@ class ProviderSubmissionLifecycle:
             return self._service_factory().observe(tool, {**arguments, "provider_handle": actual})
         if tool == "experiment_cancel":
             return {
-                "schema_version": 2, "status": "blocked",
+                "schema_version": MCP_RESULT_SCHEMA_VERSION, "status": "blocked",
                 "human_summary": "provider投入処理中のため、状態確定後に取消を再試行してください。",
-                "machine_state": {"run_id": run_id, "state": record.get("state", "queued"),
+                "machine_state": {"run_id": run_id, "state": public_submission_state(record),
                                   "provider": record["provider"], "provider_handle": handle},
                 "next_allowed_actions": ["experiment_status"],
                 "blocking_reason": "SUBMISSION_IN_PROGRESS",
             }
         return {
-            "schema_version": 2, "status": "pending",
+            "schema_version": MCP_RESULT_SCHEMA_VERSION, "status": "pending",
             "human_summary": "provider投入処理中です。",
-            "machine_state": {"run_id": run_id, "state": record.get("state", "queued"),
+            "machine_state": {"run_id": run_id, "state": public_submission_state(record),
                               "provider": record["provider"], "provider_handle": handle},
             "next_allowed_actions": ["experiment_status", "experiment_cancel"],
             "blocking_reason": None,

@@ -1,3 +1,5 @@
+import { runpodNoJobReceipt } from "./runpod_cleanup_receipt.js";
+
 export async function cancelLocalRun(env, owner, runId, { synchronizeRunpod }) {
   const selectRun = () => env.DB.prepare("SELECT id, state, cancel_requested, cleanup_state, failure_code, provider_phase FROM runs WHERE id = ? AND owner_id = ?")
     .bind(runId, owner).first();
@@ -6,8 +8,7 @@ export async function cancelLocalRun(env, owner, runId, { synchronizeRunpod }) {
     const now = Math.floor(Date.now() / 1000);
     const plan = await env.DB.prepare("SELECT provider FROM plans WHERE id=? AND owner_id=? AND state='prepared'")
       .bind(runId, owner).first();
-    const cleanupReceipt = plan?.provider === "runpod_gpu" ? JSON.stringify({ provider: "runpod_gpu",
-      serverless_job_id: null, provider_managed: true, termination: "not_submitted", observed_at: now }) : null;
+    const cleanupReceipt = plan?.provider === "runpod_gpu" ? JSON.stringify(runpodNoJobReceipt("not_submitted", now)) : null;
     // Reserve the plan ID as a terminal run before expiring the plan. Submit
     // paths only transition prepared plans to queued, so this conditional
     // insert arbitrates cancel-vs-submit without claiming an active run was
@@ -51,8 +52,7 @@ export async function cancelLocalRun(env, owner, runId, { synchronizeRunpod }) {
   if (cancelProvider?.provider === "runpod_gpu") {
     if (row.state === "queued") {
       const now = Math.floor(Date.now() / 1000);
-      const receipt = JSON.stringify({ provider: "runpod_gpu", serverless_job_id: null,
-        provider_managed: true, termination: "not_submitted", observed_at: now });
+      const receipt = JSON.stringify(runpodNoJobReceipt("not_submitted", now));
       await env.DB.batch([
         env.DB.prepare(`UPDATE runs SET state='cancelled', provider_phase='terminal',
             failure_code='caller_cancelled_before_start', cleanup_state='confirmed',

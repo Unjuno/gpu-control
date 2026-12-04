@@ -3,6 +3,7 @@ import re
 import time
 
 import modal
+from provider_runtime.git_commit import is_git_commit_sha
 
 from map_training_configuration import (
     MAP_CHECKPOINT_READER_FUNCTION_NAME, MAP_CHECKPOINT_VOLUME_NAME,
@@ -39,7 +40,7 @@ def _validate_training_authorization(value, owner, run_id, fingerprint, plan):
             or value.get("run_id") != run_id or value.get("plan_fingerprint") != fingerprint
             or value.get("decision_record_id") != f"training-plan:{run_id}:{fingerprint}"
             or value.get("control_plane_sha") != control_plane_sha
-            or re.fullmatch(r"[0-9a-f]{40}", control_plane_sha) is None
+            or not is_git_commit_sha(control_plane_sha)
             or re.fullmatch(r"[0-9a-f]{32}", str(value.get("authorization_id", ""))) is None
             or re.fullmatch(r"[0-9a-f]{64}", str(value.get("authorization_reference", ""))) is None
             or value.get("target_repository") != plan.get("repository")

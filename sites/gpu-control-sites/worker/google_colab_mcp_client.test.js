@@ -5,6 +5,7 @@ import { createMigratedSitesDatabase } from "../test-support/migrated_sites_data
 import { completeGoogleColabOAuth, createGoogleColabConnectionUrl, beginGoogleColabOAuth } from "./google_colab_connection.js";
 import { callGoogleColabMcpTool, googleColabToolTimeoutMs } from "./google_colab_mcp_client.js";
 import { handleGoogleColabTool } from "./google_colab_tools.js";
+import { GOOGLE_COLAB_EXECUTION_CLAIM_LEASE_SECONDS } from "./google_colab_execution_limits.js";
 
 const env = {
   GOOGLE_COLAB_OAUTH_CLIENT_ID: "client-123456.apps.googleusercontent.com",
@@ -104,6 +105,8 @@ test("Google Colab MCP client is pinned to the hosted endpoint, allowlists tool 
 test("Google Colab uses the documented long-call ceiling only for runtime creation and execution", () => {
   assert.equal(googleColabToolTimeoutMs("create_runtime"), 600_000);
   assert.equal(googleColabToolTimeoutMs("execute_code"), 600_000);
+  assert.ok(GOOGLE_COLAB_EXECUTION_CLAIM_LEASE_SECONDS * 1000 > googleColabToolTimeoutMs("execute_code"),
+    "the durable execution claim must outlive the provider call timeout");
   assert.equal(googleColabToolTimeoutMs("get_runtime"), 30_000);
   assert.equal(googleColabToolTimeoutMs("list_runtime_specs"), 30_000);
 });

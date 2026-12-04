@@ -7,11 +7,7 @@ The store's put(skip_if_exists=True) must be an atomic create operation.
 import re
 import time
 
-
-def _handle(value):
-    if not isinstance(value, str) or re.fullmatch(r"custom-training-[a-f0-9]{32}", value) is None:
-        raise ValueError("invalid_sandbox_handle")
-    return value
+from custom_training_handles import require_custom_training_handle
 
 
 def dispatch(store, backend, owner, action, args, *, validate, admission_enabled):
@@ -52,7 +48,7 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
         if not isinstance(handle, str):
             return {"state": "uncertain"}
         recovered = {"owner": owner, "fingerprint": fingerprint, "plan": plan,
-                     "handle": _handle(handle),
+                     "handle": require_custom_training_handle(handle),
                      "state": "cancel_requested" if action == "cancel" else "running"}
         if store.put(key, recovered, skip_if_exists=True):
             record = recovered
@@ -82,8 +78,7 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
             # supplied only for trusted source staging. Never persist it in
             # the durable owner/run record or pass it to the Sandbox.
             handle = backend.start(plan, source_token=source_token)
-            if not isinstance(handle, str) or re.fullmatch(r"custom-training-[a-f0-9]{32}", handle) is None:
-                raise ValueError("invalid_sandbox_handle")
+            handle = require_custom_training_handle(handle)
             store.put(key, {**claim, "handle": handle, "state": "staging"})
             return {"state": "staging"}
         record = store.get(key)
@@ -118,7 +113,7 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
                     return cancelled
                 return {"state": "cancel_requested"}
             return {"state": "uncertain"}
-        record = {**record, "handle": _handle(handle),
+        record = {**record, "handle": require_custom_training_handle(handle),
                   "state": "cancel_requested" if record.get("state") == "cancel_requested" else "running"}
         store.put(key, record)
     if record.get("terminal") is not None:

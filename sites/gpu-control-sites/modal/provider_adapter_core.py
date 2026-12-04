@@ -13,7 +13,20 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 from workload_registry import WORKLOADS, KAGGLE_WORKLOAD, HF_WORKLOAD, MODAL_GPU_WORKLOAD
+from provider_catalog import PROVIDERS, PROVIDER_ROUTES
+from provider_runtime.artifact_contract import (
+    PROVIDER_ARTIFACT_ID, PROVIDER_ARTIFACT_PARAMETER_FIELDS,
+    PROVIDER_ARTIFACT_PATH_PATTERN, PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN,
+    PROVIDER_ARTIFACT_REVISION_PATTERN, PROVIDER_ARTIFACT_SHA256_PATTERN,
+)
 from canonical_json import canonical_json_bytes
+from mcp_result_contract import MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES
+from provider_runtime.provider_lifecycle_contract import PUBLIC_CLEANUP_STATES, PROVIDER_OBSERVATION_STATES
+from provider_adapter_plan_contract import (
+    PROVIDER_ADAPTER_PLAN_FIELDS, PROVIDER_ADAPTER_PLAN_SCHEMA_VERSION,
+)
+
+_RESULT_STATUSES = frozenset(MCP_RESULT_STATUSES)
 
 
 MODAL_GPU_PROVIDER_USAGE_LIMIT_USD = "30.00"
@@ -33,9 +46,16 @@ HF_RESOURCE = WORKLOADS["huggingface_evaluation"]["adapter_manifest"]["provider_
 _RUN_ID = re.compile(r"^[0-9a-f]{32}$")
 _FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
 _IDEMPOTENCY = re.compile(r"^[A-Za-z0-9_.:-]{8,128}$")
-_ARTIFACT_PATH = re.compile(r"^runs/[0-9a-f]{32}/orbitune-output\.zip$")
-_REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+_ZERO_COST = re.compile(r"^0(?:\.0{1,6})?$")
+_ARTIFACT_PATH = re.compile(PROVIDER_ARTIFACT_PATH_PATTERN)
+_ARTIFACT_REPO_ID = re.compile(PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN)
+_ARTIFACT_REVISION = re.compile(PROVIDER_ARTIFACT_REVISION_PATTERN)
+_ARTIFACT_SHA256 = re.compile(PROVIDER_ARTIFACT_SHA256_PATTERN)
 HF_ARTIFACT_REPOSITORY = WORKLOADS["huggingface_evaluation"]["artifact_repository"]
+
+
+def _is_zero_cost(value: object) -> bool:
+    return isinstance(value, str) and _ZERO_COST.fullmatch(value) is not None
 
 
 class AdapterError(RuntimeError):
@@ -92,8 +112,10 @@ def _fingerprint(value: Mapping[str, Any]) -> str:
 def _envelope(*, status: str, summary: str, state: Mapping[str, Any],
               next_actions: list[str], blocker: str | None = None,
               **extra: Any) -> dict[str, Any]:
+    if status not in _RESULT_STATUSES:
+        raise AdapterError("invalid_result_status")
     return {
-        "schema_version": 2, "status": status, "human_summary": summary,
+        "schema_version": MCP_RESULT_SCHEMA_VERSION, "status": status, "human_summary": summary,
         "machine_state": dict(state), "next_allowed_actions": next_actions,
         "blocking_reason": blocker, **extra,
     }
@@ -113,21 +135,21 @@ def _validate_prepare(arguments: object) -> dict[str, Any]:
     if workload == KAGGLE_WORKLOAD:
         if (arguments["repository"] != REPOSITORY or arguments["commit"] != SOURCE_SHA or
                 "provider_evidence" in arguments or
-                arguments["max_cost_usd"] not in {"0", "0.0", "0.00", "0.000", "0.0000", "0.00000", "0.000000"} or
+                not _is_zero_cost(arguments["max_cost_usd"]) or
                 arguments["parameters"] or not 1 <= arguments["runtime_seconds"] <= WORKLOADS["kaggle_training"]["runtime_seconds"]):
             raise AdapterError("invalid_arguments")
     elif workload == HF_WORKLOAD:
         parameters = arguments["parameters"]
         if (arguments["repository"] != REPOSITORY or arguments["commit"] != SOURCE_SHA or
                 "provider_evidence" in arguments or
-                arguments["max_cost_usd"] not in {"0", "0.0", "0.00", "0.000", "0.0000", "0.00000", "0.000000"} or
+                not _is_zero_cost(arguments["max_cost_usd"]) or
                 not 1 <= arguments["runtime_seconds"] <= WORKLOADS["huggingface_evaluation"]["runtime_seconds"] or
-                set(parameters) != {"artifact_repo_id", "artifact_revision", "artifact_path", "artifact_sha256"} or
-                not isinstance(parameters["artifact_repo_id"], str) or _REPO.fullmatch(parameters["artifact_repo_id"]) is None or
+                set(parameters) != set(PROVIDER_ARTIFACT_PARAMETER_FIELDS) or
+                not isinstance(parameters["artifact_repo_id"], str) or _ARTIFACT_REPO_ID.fullmatch(parameters["artifact_repo_id"]) is None or
                 parameters["artifact_repo_id"] != HF_ARTIFACT_REPOSITORY or
-                not isinstance(parameters["artifact_revision"], str) or re.fullmatch(r"[0-9a-f]{40}", parameters["artifact_revision"]) is None or
+                not isinstance(parameters["artifact_revision"], str) or _ARTIFACT_REVISION.fullmatch(parameters["artifact_revision"]) is None or
                 not isinstance(parameters["artifact_path"], str) or _ARTIFACT_PATH.fullmatch(parameters["artifact_path"]) is None or
-                not isinstance(parameters["artifact_sha256"], str) or re.fullmatch(r"[0-9a-f]{64}", parameters["artifact_sha256"]) is None):
+                not isinstance(parameters["artifact_sha256"], str) or _ARTIFACT_SHA256.fullmatch(parameters["artifact_sha256"]) is None):
             raise AdapterError("invalid_arguments")
     elif workload == MODAL_GPU_WORKLOAD:
         evidence = arguments.get("provider_evidence")
@@ -206,10 +228,7 @@ def _validated_run(owner: str, arguments: object, now: int) -> dict[str, Any]:
         raise AdapterError("invalid_arguments")
     run_id, fingerprint = arguments["run_id"], arguments["plan_fingerprint"]
     plan, authorization = arguments["approved_plan"], arguments["authorization"]
-    expected_keys = {"schema_version", "workload", "provider", "repository", "source_sha",
-                     "parameters", "runtime_seconds", "max_cost_usd", "known_cost_usd",
-                     "cost_classification", "paid_fallback_allowed", "image_digest",
-                     "provider_evidence", "workload_manifest", "owner_binding_sha256"}
+    expected_keys = set(PROVIDER_ADAPTER_PLAN_FIELDS)
     if (not isinstance(run_id, str) or _RUN_ID.fullmatch(run_id) is None or
             not isinstance(fingerprint, str) or _FINGERPRINT.fullmatch(fingerprint) is None or
             not isinstance(plan, dict) or set(plan) != expected_keys or _fingerprint(plan) != fingerprint or
@@ -217,10 +236,10 @@ def _validated_run(owner: str, arguments: object, now: int) -> dict[str, Any]:
             plan.get("workload_manifest") != _manifest(plan.get("workload")) or
             plan.get("provider") != plan["workload_manifest"]["provider"] or
             plan.get("image_digest") != plan["workload_manifest"].get("image_digest") or
-            plan.get("schema_version") != 2 or plan.get("paid_fallback_allowed") is not False or
+            plan.get("schema_version") != PROVIDER_ADAPTER_PLAN_SCHEMA_VERSION or plan.get("paid_fallback_allowed") is not False or
             ((plan.get("provider") == "modal_gpu" and (plan.get("max_cost_usd") != WORKLOADS["modal_gpu_canary"]["cost_ceiling_usd"] or
               plan.get("known_cost_usd") is not None or plan.get("cost_classification") != "PAID_BOUNDED")) or
-             (plan.get("provider") != "modal_gpu" and (plan.get("max_cost_usd") != "0" or
+             (plan.get("provider") != "modal_gpu" and (not _is_zero_cost(plan.get("max_cost_usd")) or
               plan.get("known_cost_usd") != "0" or plan.get("cost_classification") != "FREE_QUOTA"))) or
             plan.get("owner_binding_sha256") != hashlib.sha256(owner.encode("utf-8")).hexdigest() or
             not isinstance(authorization, dict) or
@@ -264,18 +283,39 @@ class ProviderAdapter:
     artifact_store: Any = None
     owner_training: Mapping[str, Any] | None = None
 
+    def _backend(self, provider: str) -> Any:
+        """Resolve a catalog route to this adapter's explicitly wired backend."""
+        return {
+            "kaggle": self.kaggle,
+            "huggingface_space": self.huggingface,
+            "modal_gpu": self.modal_gpu,
+        }.get(provider)
+
     def capabilities(self) -> dict[str, Any]:
         owner_training = dict(self.owner_training or {
             "profile_configured": False, "admission_enabled": False,
             "ready": False, "blocker": "OWNER_TRAINING_PROFILE_NOT_CONFIGURED",
         })
+        adapter_workloads = [workload for workload in WORKLOADS.values()
+            if workload.get("adapter_manifest") is not None and
+            PROVIDER_ROUTES[workload["provider"]]["adapter_hosted"]]
+        providers = []
+        seen_providers = set()
+        for workload in adapter_workloads:
+            route_id = workload["provider"]
+            if route_id in seen_providers:
+                continue
+            seen_providers.add(route_id)
+            provider = PROVIDERS[PROVIDER_ROUTES[route_id]["provider"]]
+            providers.append({
+                "id": route_id,
+                "configured": self._backend(route_id) is not None,
+                "paid_fallback": provider.get("paid_fallback_allowed", False),
+            })
         return _envelope(
             status="ok", summary="KaggleとHugging Faceの登録済み無料経路を確認しました。",
-            state={"providers": [
-                {"id": "kaggle", "configured": self.kaggle is not None, "paid_fallback": False},
-                {"id": "huggingface_space", "configured": self.huggingface is not None, "paid_fallback": False},
-                {"id": "modal_gpu", "configured": self.modal_gpu is not None, "paid_fallback": False},
-            ], "workloads": [KAGGLE_WORKLOAD, HF_WORKLOAD, MODAL_GPU_WORKLOAD],
+            state={"providers": providers,
+                "workloads": [workload["id"] for workload in adapter_workloads],
                 "owner_selected_training": owner_training},
             next_actions=["experiment_prepare"],
         )
@@ -293,8 +333,7 @@ class ProviderAdapter:
         bounded queued handle before Kaggle or Hugging Face CLI work begins.
         """
         provider = run["plan"]["provider"]
-        backend = (self.kaggle if provider == "kaggle" else self.huggingface
-                   if provider == "huggingface_space" else self.modal_gpu if provider == "modal_gpu" else None)
+        backend = self._backend(provider)
         if backend is None:
             raise AdapterError("provider_not_configured", 503)
         handle = None
@@ -318,9 +357,7 @@ class ProviderAdapter:
         cannot silently create a second provider job.
         """
         provider = run.get("plan", {}).get("provider")
-        backend = (self.kaggle if provider == "kaggle" else
-                   self.huggingface if provider == "huggingface_space" else
-                   self.modal_gpu if provider == "modal_gpu" else None)
+        backend = self._backend(provider)
         reconcile = getattr(backend, "reconcile", None)
         if not callable(reconcile):
             return None
@@ -348,8 +385,7 @@ class ProviderAdapter:
             raise AdapterError("invalid_arguments")
         handle = arguments["provider_handle"]
         provider = handle.get("provider")
-        backend = (self.kaggle if provider == "kaggle" else self.huggingface
-                   if provider == "huggingface_space" else self.modal_gpu if provider == "modal_gpu" else None)
+        backend = self._backend(provider)
         if backend is None:
             raise AdapterError("provider_not_configured", 503)
         if provider == "kaggle" and "runtime_seconds" in arguments:
@@ -373,7 +409,15 @@ class ProviderAdapter:
                 next_actions=["experiment_status"])
         observation = backend.capture(handle)
         state = observation.state
+        if not isinstance(state, str) or state not in PROVIDER_OBSERVATION_STATES:
+            raise AdapterError("provider_observation_state_invalid", 502)
         result = observation.result if isinstance(observation.result, dict) else None
+        if result is not None and "run_id" in result and result["run_id"] != arguments["run_id"]:
+            raise AdapterError("provider_result_run_id_invalid", 502)
+        if (result is not None and "cleanup_state" in result and
+                (not isinstance(result["cleanup_state"], str) or
+                 result["cleanup_state"] not in PUBLIC_CLEANUP_STATES)):
+            raise AdapterError("provider_cleanup_state_invalid", 502)
         stalled = (state == "running" and result is not None and
                    result.get("lifecycle_condition") == "provider_deadline_exceeded")
         if state != "running":
@@ -414,7 +458,7 @@ class ProviderAdapter:
                     state={}, next_actions=["experiment_result"], blocker="ARTIFACT_RETRIEVAL_UNAVAILABLE")
             if (not isinstance(arguments, dict) or set(arguments) != {
                     "run_id", "artifact_id", "offset", "length", "provider_handle", "external_artifact"} or
-                    arguments["artifact_id"] != "orbitune-output.zip" or
+                    arguments["artifact_id"] != PROVIDER_ARTIFACT_ID or
                     not isinstance(arguments["run_id"], str) or _RUN_ID.fullmatch(arguments["run_id"]) is None or
                     not isinstance(arguments["provider_handle"], dict) or
                     arguments["provider_handle"].get("run_id") != arguments["run_id"]):

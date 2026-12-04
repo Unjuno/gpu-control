@@ -3,6 +3,7 @@ import pytest
 from provider_adapter_core import AdapterError
 from provider_adapter_submission import (
     ProviderSubmissionLifecycle,
+    queued_response,
     submission_owner_binding,
 )
 
@@ -19,6 +20,11 @@ HANDLE = {
     "provider": "modal_gpu", "run_id": RUN["id"],
     "plan_fingerprint": RUN["fingerprint"], "transport": "modal_spawn_v1",
 }
+
+
+def test_queued_lifecycle_envelope_uses_shared_schema_version():
+    result = queued_response(RUN)
+    assert result["schema_version"] == 2
 
 
 class Store(dict):
@@ -91,6 +97,21 @@ def test_submit_claims_once_and_returns_stable_queued_contract():
     assert store[RUN["id"]]["state"] == "claimed"
     assert store[RUN["id"]]["owner_binding_sha256"] == submission_owner_binding(OWNER)
     assert worker.calls == [(OWNER, ARGUMENTS)]
+
+
+@pytest.mark.parametrize("tool", ["experiment_status", "experiment_cancel"])
+def test_observe_projects_internal_claim_to_public_queued_state(tool):
+    store = Store({RUN["id"]: {
+        "state": "claimed", "claimed_at": NOW, "provider": "modal_gpu",
+        "plan_fingerprint": RUN["fingerprint"],
+        "owner_binding_sha256": submission_owner_binding(OWNER),
+    }})
+    lifecycle, _store, _worker, _service, _volume = make_lifecycle(store=store)
+
+    response = lifecycle.observe(OWNER, tool, {**ARGUMENTS, "provider_handle": HANDLE})
+
+    assert response["machine_state"]["state"] == "queued"
+    assert store[RUN["id"]]["state"] == "claimed"
 
 
 def test_submit_recovers_same_claim_without_spawning_twice():

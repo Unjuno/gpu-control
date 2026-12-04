@@ -1,18 +1,139 @@
 from pathlib import Path
 import hashlib
+import json
 from types import SimpleNamespace
 
 import pytest
 
-from provider_runtime import Observation, ProviderSettings, bounded_text
+from provider_runtime import (
+    Observation, ProviderSettings, __all__ as provider_runtime_exports, bounded_text,
+)
+from provider_runtime.provider_lifecycle_contract import (
+    PROVIDER_OBSERVATION_STATES,
+    PUBLIC_CLEANUP_STATES,
+)
 from provider_runtime.huggingface_artifacts import HuggingFaceArtifactStore
+from provider_runtime.git_commit import is_git_commit_sha
+from provider_runtime.orbitune_workload import (
+    ORBITUNE_REPOSITORY, ORBITUNE_SOURCE_SHA, _pin_source_identity,
+    _require_registered_source_sha,
+)
+from provider_runtime import kaggle_backend
+from provider_runtime.kaggle_backend import KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS
+from workload_registry import WORKLOADS
+
+
+def test_orbitune_source_pin_is_shared_and_rendered_for_standalone_workloads():
+    kaggle = WORKLOADS["kaggle_training"]
+    evaluation = WORKLOADS["huggingface_evaluation"]
+    assert ORBITUNE_REPOSITORY == kaggle["repository"] == evaluation["repository"]
+    assert ORBITUNE_SOURCE_SHA == kaggle["source_sha"] == evaluation["source_sha"]
+    assert kaggle["adapter_manifest"]["source_sha"] == ORBITUNE_SOURCE_SHA
+    assert evaluation["adapter_manifest"]["source_sha"] == ORBITUNE_SOURCE_SHA
+
+    marker = "__GPU_CONTROL_ORBITUNE_SOURCE_SHA__"
+    repository_marker = "__GPU_CONTROL_ORBITUNE_SOURCE_REPOSITORY__"
+    modal_root = Path(__file__).parent
+    templates = (
+        modal_root / "provider_runtime/workloads/orbitune-kaggle-100/train.py",
+        modal_root / "provider_runtime/workloads/orbitune-zero-gpu-eval/app.py",
+    )
+    for path in templates:
+        source = path.read_text(encoding="utf-8")
+        assert source.count(marker) == 1
+        assert ORBITUNE_SOURCE_SHA not in source
+    assert _pin_source_identity(
+        f'SOURCE_REPOSITORY = "{repository_marker}"\nSOURCE_SHA = "{marker}"',
+        ORBITUNE_SOURCE_SHA,
+    ) == (
+        f'SOURCE_REPOSITORY = "{ORBITUNE_REPOSITORY}"\n'
+        f'SOURCE_SHA = "{ORBITUNE_SOURCE_SHA}"'
+    )
+    with pytest.raises(ValueError, match="registered Orbitune source SHA"):
+        _pin_source_identity(f'SOURCE_SHA = "{marker}"', "0" * 40)
+    with pytest.raises(ValueError, match="source identity template is invalid"):
+        _pin_source_identity(f'SOURCE_SHA = "{marker}"; OTHER = "{marker}"', ORBITUNE_SOURCE_SHA)
+    with pytest.raises(ValueError, match="registered Orbitune source SHA"):
+        _require_registered_source_sha("0" * 40)
+    assert _require_registered_source_sha(ORBITUNE_SOURCE_SHA) == ORBITUNE_SOURCE_SHA
 
 
 def test_contracts_are_bounded_and_reject_unknown_states() -> None:
     assert bounded_text([b"abc", "def"], 4) == ("abcd", True)
-    assert Observation("succeeded", {"ok": True}).state == "succeeded"
+    for state in PROVIDER_OBSERVATION_STATES:
+        assert Observation(state, {"ok": True}).state == state
+    for state in PUBLIC_CLEANUP_STATES:
+        assert Observation("succeeded", {"cleanup_state": state}).result["cleanup_state"] == state
+    assert provider_runtime_exports == ["Observation", "ProviderSettings", "bounded_text"]
     with pytest.raises(ValueError, match="unsupported state"):
         Observation("unknown")
+    with pytest.raises(ValueError, match="unsupported cleanup state"):
+        Observation("succeeded", {"cleanup_state": "cleaned"})
+    with pytest.raises(ValueError, match="unsupported cleanup state"):
+        Observation("succeeded", {"cleanup_state": None})
+    with pytest.raises(ValueError, match="invalid observation result"):
+        Observation("succeeded", [])
+
+
+def test_git_commit_syntax_matches_shared_cross_runtime_hex_vectors() -> None:
+    vectors_path = Path(__file__).resolve().parents[1] / "contracts" / "lowercase-hex-vectors.json"
+    vectors = json.loads(vectors_path.read_text(encoding="utf-8"))
+    commit_vector = next(vector for vector in vectors if vector["name"] == "commit-sha-20-bytes")
+    assert commit_vector["byte_length"] == 20
+    for value in commit_vector["valid"]:
+        assert is_git_commit_sha(value), "shared commit vector must be accepted by Modal"
+    for value in commit_vector["invalid"]:
+        assert not is_git_commit_sha(value), "shared commit vector must be rejected by Modal"
+
+
+def test_kaggle_runner_projects_only_its_token_and_explicit_process_environment(monkeypatch):
+    captured = {}
+
+    def fake_run(argv, **kwargs):
+        captured.update(kwargs)
+        return SimpleNamespace(returncode=0, stdout="{}", stderr="")
+
+    for key in KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS:
+        monkeypatch.delenv(key, raising=False)
+        monkeypatch.setenv(key, f"allowed-{key.lower()}")
+    monkeypatch.setenv("KAGGLE_API_TOKEN", "kaggle-token")
+    monkeypatch.setenv("HF_ARTIFACT_WRITE_TOKEN", "hub-write-token")
+    monkeypatch.setenv("HF_SPACE_READ_TOKEN", "hub-read-token")
+    monkeypatch.setenv("RUNPOD_API_KEY", "runpod-token")
+    monkeypatch.setenv("MODAL_TOKEN_SECRET", "modal-token")
+    monkeypatch.setenv("GATEWAY_DATABASE_URL", "postgresql://secret")
+    monkeypatch.setenv("GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64", "signing-key")
+    monkeypatch.setattr(kaggle_backend.subprocess, "run", fake_run)
+
+    response = kaggle_backend._default_runner(("kaggle", "quota", "--format", "json"))
+
+    assert response.returncode == 0
+    assert captured["env"]["KAGGLE_API_TOKEN"] == "kaggle-token"
+    assert captured["env"]["HOME"] != str(Path.home())
+    assert not Path(captured["env"]["HOME"]).exists()
+    assert set(captured["env"]) == KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS | {"KAGGLE_API_TOKEN", "HOME"}
+    assert "KAGGLE_API_TOKEN" not in KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS
+    for key in KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS:
+        assert captured["env"][key] == f"allowed-{key.lower()}"
+    for key in ("HF_ARTIFACT_WRITE_TOKEN", "HF_SPACE_READ_TOKEN", "RUNPOD_API_KEY", "MODAL_TOKEN_SECRET",
+                "GATEWAY_DATABASE_URL", "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64"):
+        assert key not in captured["env"]
+    assert captured["shell"] is False
+
+
+@pytest.mark.parametrize("token", [None, "", " token", "token ", "token value"])
+def test_kaggle_runner_requires_one_explicit_worker_token(monkeypatch, token):
+    if token is None:
+        monkeypatch.delenv("KAGGLE_API_TOKEN", raising=False)
+    else:
+        monkeypatch.setenv("KAGGLE_API_TOKEN", token)
+    monkeypatch.setattr(
+        kaggle_backend.subprocess, "run",
+        lambda *_args, **_kwargs: pytest.fail("Kaggle CLI must not run without its worker token"),
+    )
+
+    with pytest.raises(RuntimeError, match="worker token"):
+        kaggle_backend._default_runner(("kaggle", "quota", "--format", "json"))
 
 
 def test_provider_settings_accept_only_fixed_secret_bearing_boundaries(tmp_path: Path) -> None:

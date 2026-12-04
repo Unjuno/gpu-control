@@ -13,6 +13,7 @@ UTC_TIMESTAMP_OWNER = CORE_PACKAGE / "utc_timestamp.py"
 JSON_OBJECT_OWNER = CORE_PACKAGE / "json_object.py"
 CONTAINER_RUNTIME_OWNER = CORE_PACKAGE / "container_runtime.py"
 PRICING_OWNER = CORE_PACKAGE / "pricing.py"
+RUNPOD_PROVIDER_ROOT = CORE_PACKAGE / "providers"
 JSON_OBJECT_CONTRACT_MODULES = {
     CORE_PACKAGE / "execution.py",
     CORE_PACKAGE / "lifecycle.py",
@@ -23,6 +24,11 @@ JSON_OBJECT_CONTRACT_MODULES = {
     CORE_PACKAGE / "providers" / "runpod_v2.py",
     CORE_PACKAGE / "workload_contracts" / "orbitune_canary.py",
 }
+WORKLOAD_PAYLOAD_ROOTS = (
+    REPOSITORY_ROOT / "workloads",
+    REPOSITORY_ROOT / "sites" / "gpu-control-sites" / "modal" / "provider_runtime" / "workloads",
+)
+CONTROL_PLANE_IMPORT_ROOTS = {"gpu_control", "gpu_gateway", "gpu_control_sites"}
 
 
 def _imported_modules(path: Path) -> set[str]:
@@ -34,6 +40,93 @@ def _imported_modules(path: Path) -> set[str]:
         elif isinstance(node, ast.ImportFrom) and node.module:
             modules.add(node.module)
     return modules
+
+
+def _control_plane_imports(path: Path) -> set[str]:
+    """Return control-plane roots used by import statements or literal loaders."""
+    def imported_name_argument(call: ast.Call) -> ast.AST | None:
+        if call.args:
+            return call.args[0]
+        return next((keyword.value for keyword in call.keywords
+                     if keyword.arg == "name"), None)
+
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    modules = set()
+    importlib_names = {"importlib"}
+    builtin_names = {"builtins"}
+    dynamic_import_functions = {"__import__"}
+
+    def assigned_names(target: ast.AST) -> set[str]:
+        if isinstance(target, ast.Name):
+            return {target.id}
+        if isinstance(target, (ast.Tuple, ast.List)):
+            return set().union(*(assigned_names(item) for item in target.elts))
+        return set()
+
+    nodes = list(ast.walk(tree))
+    for node in nodes:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                modules.add(alias.name.split(".", 1)[0])
+                if alias.name == "importlib":
+                    importlib_names.add(alias.asname or "importlib")
+                elif alias.name == "builtins":
+                    builtin_names.add(alias.asname or "builtins")
+        elif isinstance(node, ast.ImportFrom):
+            if node.module:
+                modules.add(node.module.split(".", 1)[0])
+                for alias in node.names:
+                    if node.module == "importlib" and alias.name == "import_module":
+                        dynamic_import_functions.add(alias.asname or "import_module")
+                    elif node.module == "builtins" and alias.name == "__import__":
+                        dynamic_import_functions.add(alias.asname or "__import__")
+            elif node.level:
+                modules.update(alias.name.split(".", 1)[0] for alias in node.names)
+
+    # Follow one simple assignment level. Full Python data-flow analysis would
+    # imply a sandbox guarantee that this source guard does not provide.
+    for node in nodes:
+        if isinstance(node, ast.Assign):
+            targets = set().union(*(assigned_names(target) for target in node.targets))
+            value = node.value
+        elif isinstance(node, ast.AnnAssign):
+            targets = assigned_names(node.target)
+            value = node.value
+        else:
+            continue
+        if isinstance(value, ast.Name):
+            if value.id in importlib_names:
+                importlib_names.update(targets)
+            if value.id in builtin_names:
+                builtin_names.update(targets)
+            if value.id in dynamic_import_functions:
+                dynamic_import_functions.update(targets)
+        elif isinstance(value, ast.Attribute) and isinstance(value.value, ast.Name):
+            if value.value.id in importlib_names and value.attr == "import_module":
+                dynamic_import_functions.update(targets)
+            if value.value.id in builtin_names and value.attr == "__import__":
+                dynamic_import_functions.update(targets)
+
+    for node in nodes:
+        if not isinstance(node, ast.Call):
+            continue
+        imported_name = None
+        if isinstance(node.func, ast.Name) and node.func.id in dynamic_import_functions:
+            imported_name = imported_name_argument(node)
+        elif (isinstance(node.func, ast.Attribute) and
+              node.func.attr == "__import__" and
+              isinstance(node.func.value, ast.Name) and
+              node.func.value.id in builtin_names):
+            imported_name = imported_name_argument(node)
+        elif (isinstance(node.func, ast.Attribute) and
+              node.func.attr == "import_module" and
+              isinstance(node.func.value, ast.Name) and
+              node.func.value.id in importlib_names):
+            imported_name = imported_name_argument(node)
+
+        if isinstance(imported_name, ast.Constant) and isinstance(imported_name.value, str):
+            modules.add(imported_name.value.split(".", 1)[0])
+    return modules & CONTROL_PLANE_IMPORT_ROOTS
 
 
 def _python_module_graph(package_root: Path, package_name: str) -> dict[str, set[str]]:
@@ -154,6 +247,181 @@ def test_reusable_core_implementation_imports_are_acyclic() -> None:
     assert _find_import_cycle(graph) is None
 
 
+def test_runpod_error_consumers_do_not_import_versioned_exception() -> None:
+    violations = []
+    for path in sorted(RUNPOD_PROVIDER_ROOT.glob("*.py")):
+        if path.name in {"__init__.py", "runpod_v2.py"}:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom) or node.module != "runpod_v2":
+                continue
+            if any(alias.name == "RunPodV2Error" for alias in node.names):
+                violations.append(f"{path.relative_to(REPOSITORY_ROOT)} imports RunPodV2Error from runpod_v2")
+
+    assert violations == [], (
+        "Shared RunPod error consumers must import the provider-neutral error owner:\n"
+        + "\n".join(violations)
+    )
+
+
+def test_runpod_v1_and_v2_use_one_mapping_shape_validator() -> None:
+    for name in (
+        "runpod_v1.py",
+        "runpod_v2.py",
+        "runpod_inventory_probe.py",
+        "runpod_reconciliation.py",
+    ):
+        path = CORE_PACKAGE / "providers" / name
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        local_validators = [
+            node.name for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == "_require_mapping"
+        ]
+        imports_shared_validator = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "object_contracts"
+            and any(alias.name == "require_mapping" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        calls_shared_validator = any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "require_mapping"
+            for node in ast.walk(tree)
+        )
+        assert not local_validators and imports_shared_validator and calls_shared_validator, (
+            f"{name} must use object_contracts.require_mapping and preserve its "
+            "RunPodError at the provider boundary"
+        )
+
+
+def test_shared_runpod_lifecycle_does_not_import_a_concrete_versioned_client() -> None:
+    shared_adapter = CORE_PACKAGE / "providers" / "runpod_adapter.py"
+    tree = ast.parse(shared_adapter.read_text(encoding="utf-8"), filename=str(shared_adapter))
+    imported_v2 = [node.module for node in ast.walk(tree)
+                   if isinstance(node, ast.ImportFrom) and node.module == "runpod_v2"]
+    assert imported_v2 == [], "Shared lifecycle must not depend on the REST v2 module"
+
+
+def test_shared_runpod_evidence_does_not_import_versioned_compatibility_names() -> None:
+    shared_modules = {
+        CORE_PACKAGE / "providers" / "runpod_adapter.py",
+        CORE_PACKAGE / "providers" / "runpod_pricing.py",
+        CORE_PACKAGE / "providers" / "runpod_v1.py",
+    }
+    versioned_names = {"PublishedImageEvidence", "RunPodCompletionLaunch", "translate_pod_status"}
+    violations = []
+    for path in sorted(shared_modules):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom) or node.module != "runpod_v2":
+                continue
+            if versioned_names.intersection(alias.name for alias in node.names):
+                violations.append(f"{path.relative_to(REPOSITORY_ROOT)} imports versioned shared contracts")
+    assert violations == [], "Shared RunPod contracts must use their neutral owner:\n" + "\n".join(violations)
+
+
+def test_runpod_price_evidence_does_not_own_rest_v2_payload_operations() -> None:
+    pricing = CORE_PACKAGE / "providers" / "runpod_pricing.py"
+    tree = ast.parse(pricing.read_text(encoding="utf-8"), filename=str(pricing))
+    versioned_imports = [
+        node.module
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module == "runpod_v2"
+    ]
+    assert versioned_imports == [], (
+        "Catalog price evidence must not depend on REST v2 payload/response code; "
+        "compose those contracts in runpod_v2_pricing.py"
+    )
+
+
+def test_runpod_pricing_lanes_share_catalog_offer_normalization() -> None:
+    for name in ("runpod_pricing.py", "runpod_current_pricing.py"):
+        path = CORE_PACKAGE / "providers" / name
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_shared_selector = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "runpod_catalog_offer"
+            and any(alias.name == "select_runpod_catalog_offer" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        calls_shared_selector = any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "select_runpod_catalog_offer"
+            for node in ast.walk(tree)
+        )
+        assert imports_shared_selector and calls_shared_selector, (
+            f"{name} must use the shared RunPod catalog offer normalizer; "
+            "caller-specific availability and datacenter policies stay local"
+        )
+
+
+def test_runpod_v1_and_v2_inventory_probe_names_share_one_implementation() -> None:
+    from gpu_control.providers.runpod_inventory_probe import RunPodInventoryProbe, RunPodOccupancyProbe
+    from gpu_control.providers.runpod_v1_adapter import RunPodV1InventoryProbe, RunPodV1OccupancyProbe
+    from gpu_control.providers.runpod_v2_current_adapter import RunPodV2InventoryProbe, RunPodV2OccupancyProbe
+
+    assert RunPodV1InventoryProbe is RunPodV2InventoryProbe is RunPodInventoryProbe
+    assert RunPodV1OccupancyProbe is RunPodV2OccupancyProbe is RunPodOccupancyProbe
+
+
+def test_workload_payloads_do_not_import_control_plane_packages() -> None:
+    violations = []
+    for root in WORKLOAD_PAYLOAD_ROOTS:
+        for path in sorted(root.rglob("*.py")):
+            for module in sorted(_control_plane_imports(path)):
+                violations.append(f"{path.relative_to(REPOSITORY_ROOT)} imports {module}")
+
+    assert violations == [], (
+        "Workload payloads must remain separate from trusted control-plane code:\n"
+        + "\n".join(violations)
+    )
+
+
+def test_workload_import_guard_detects_control_plane_imports(tmp_path: Path) -> None:
+    payload = tmp_path / "payload.py"
+    payload.write_text(
+        "import torch\nfrom orbitune.model import OrbituneGPT\n"
+        "from gpu_gateway.providers import run_experiment\n"
+        "from .gpu_control import policy\n",
+        encoding="utf-8",
+    )
+
+    assert _control_plane_imports(payload) == {"gpu_control", "gpu_gateway"}
+
+
+def test_workload_import_guard_detects_literal_dynamic_control_plane_imports(tmp_path: Path) -> None:
+    payload = tmp_path / "payload.py"
+    payload.write_text(
+        "import importlib as loader\n"
+        "from importlib import import_module as load_module\n"
+        "import builtins as runtime\n"
+        "from builtins import __import__ as builtin_import\n"
+        "loader_alias = loader\n"
+        "function_alias = load_module\n"
+        "builtin_alias = runtime.__import__\n"
+        "loader.import_module('torch')\n"
+        "loader.import_module('gpu_gateway.providers')\n"
+        "loader.import_module(name='gpu_control.dynamic')\n"
+        "loader_alias.import_module('gpu_control_sites.alias')\n"
+        "load_module('gpu_control.policy')\n"
+        "function_alias('gpu_gateway.function_alias')\n"
+        "runtime.__import__('gpu_control_sites.worker')\n"
+        "builtin_alias(name='gpu_gateway.builtin_alias')\n"
+        "__import__('gpu_gateway.registry')\n"
+        "__import__(name='gpu_gateway.backends')\n"
+        "builtin_import('gpu_control.source')\n",
+        encoding="utf-8",
+    )
+
+    assert _control_plane_imports(payload) == {
+        "gpu_control", "gpu_control_sites", "gpu_gateway",
+    }
+
+
 def test_gateway_backend_contracts_and_factory_keep_dependency_direction() -> None:
     graph = _python_module_graph(GATEWAY_PACKAGE, "gpu_gateway")
     assert graph["gpu_gateway.backend_contracts"] == set()
@@ -165,6 +433,136 @@ def test_gateway_backend_contracts_and_factory_keep_dependency_direction() -> No
 def test_gateway_implementation_imports_are_acyclic() -> None:
     graph = _python_module_graph(GATEWAY_PACKAGE, "gpu_gateway")
     assert _find_import_cycle(graph) is None
+
+
+def test_gateway_worker_tick_delegates_submission_and_recovery_stages() -> None:
+    worker_path = GATEWAY_PACKAGE / "worker.py"
+    tree = ast.parse(worker_path.read_text(encoding="utf-8"), filename=str(worker_path))
+    worker_class = next(
+        node for node in tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "Worker"
+    )
+    tick = next(
+        node for node in worker_class.body
+        if isinstance(node, ast.FunctionDef) and node.name == "tick"
+    )
+    imported_owners = {
+        (node.module, alias.name)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    direct_stage_calls = {
+        node.func.id for node in ast.walk(tick)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+    }
+    assert ("worker_submission", "submit_queued_job") in imported_owners
+    assert ("worker_recovery", "recover_claimed_job") in imported_owners
+    assert {"submit_queued_job", "recover_claimed_job"} <= direct_stage_calls
+    assert not any(isinstance(node, ast.Try) for node in ast.walk(tick)), (
+        "Worker.tick must remain the scheduler/composition root; provider "
+        "submission and recovery handling belong to their lifecycle stages"
+    )
+
+
+def test_gateway_worker_delegates_provider_observation_collection() -> None:
+    worker_path = GATEWAY_PACKAGE / "worker.py"
+    tree = ast.parse(worker_path.read_text(encoding="utf-8"), filename=str(worker_path))
+    worker_class = next(
+        node for node in tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "Worker"
+    )
+    tick = next(
+        node for node in worker_class.body
+        if isinstance(node, ast.FunctionDef) and node.name == "tick"
+    )
+    imported_owners = {
+        (node.module, alias.name)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    worker_provider_imports = {
+        node.module for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module
+    }
+    collector_calls = {
+        node.func.attr for node in ast.walk(tick)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+    }
+    assert ("worker_provider_evidence", "ProviderEvidenceCollector") in imported_owners
+    assert {"collect_due_runpod", "collect_due_free_providers"} <= collector_calls
+    assert not any(
+        module.endswith("free_provider_inventory") or
+        module.endswith("runpod_inventory") or
+        module.startswith("gpu_gateway._provider_runtime")
+        for module in worker_provider_imports
+    ), "Worker must not own provider-specific observation adapters"
+
+
+def test_gateway_runpod_account_lease_transitions_have_one_owner() -> None:
+    worker_modules = (
+        GATEWAY_PACKAGE / "worker.py",
+        GATEWAY_PACKAGE / "worker_submission.py",
+        GATEWAY_PACKAGE / "worker_recovery.py",
+    )
+    direct_store_transitions = []
+    for path in worker_modules:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and
+                    node.func.attr == "transition_provider_account_lease_for_run"):
+                direct_store_transitions.append(path.name)
+    assert direct_store_transitions == []
+    coordinator_path = GATEWAY_PACKAGE / "runpod_account_lease_coordinator.py"
+    coordinator_tree = ast.parse(
+        coordinator_path.read_text(encoding="utf-8"), filename=str(coordinator_path))
+    coordinator_methods = {
+        node.name for node in ast.walk(coordinator_tree)
+        if isinstance(node, ast.FunctionDef)
+    }
+    assert "transition" in coordinator_methods
+    assert "activate_for_handle" in coordinator_methods
+    assert "cleanup_context" in coordinator_methods
+
+
+def test_gateway_worker_delegates_artifact_lifecycle() -> None:
+    worker_path = GATEWAY_PACKAGE / "worker.py"
+    worker_tree = ast.parse(worker_path.read_text(encoding="utf-8"), filename=str(worker_path))
+    recovery_path = GATEWAY_PACKAGE / "worker_recovery.py"
+    recovery_tree = ast.parse(
+        recovery_path.read_text(encoding="utf-8"), filename=str(recovery_path))
+    imported_owners = {
+        (node.module, alias.name)
+        for node in ast.walk(worker_tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    worker_imports_artifacts = any(
+        isinstance(node, ast.ImportFrom) and node.module and
+        node.module.endswith("artifacts")
+        for node in ast.walk(worker_tree)
+    )
+    worker_class = next(
+        node for node in worker_tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "Worker"
+    )
+    tick = next(
+        node for node in worker_class.body
+        if isinstance(node, ast.FunctionDef) and node.name == "tick"
+    )
+    tick_calls = {
+        node.func.attr for node in ast.walk(tick)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+    }
+    recovery_calls = {
+        node.func.attr for node in ast.walk(recovery_tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+    }
+    assert ("worker_artifact_lifecycle", "WorkerArtifactLifecycle") in imported_owners
+    assert "prune_due" in tick_calls
+    assert "persist_result_artifacts" in recovery_calls
+    assert not worker_imports_artifacts, "Worker must not own artifact-storage policy"
 
 
 def test_import_cycle_detector_reports_a_concrete_path() -> None:

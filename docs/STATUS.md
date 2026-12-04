@@ -1,186 +1,298 @@
 # Project status
 
-## Current source and live status — 2026-11-30
+## Current source and release status — 2026-12-01
 
+- **Latest source candidate:** PR #72 is open at A225 source commit
+  `3090049db12572c325472b78889b324a962a42ae`. It moves dynamic OAuth client
+  registration, registration limits, client/redirect validation, and OAuth
+  metadata into `mcp_oauth_client_registry.js`, separate from consent and token
+  exchange. All 296 Sites Worker tests and architecture/contract checks pass;
+  all nine exact-head checks pass at this SHA. No runtime deployment or
+  provider experiment was performed. See [A225 progress](architecture/refactoring-progress.md)
+  and [ADR 0108](architecture/decisions/0108-sites-mcp-oauth-client-registry.md).
+- A224 `92847ac4` moved experiment tool membership and provider lifecycle
+  selection into `experiment_tool_dispatch.js`, leaving MCP transport dispatch
+  responsible for authentication and tool-family routing. All 296 Sites Worker
+  tests and all nine exact-head checks pass. See [ADR 0107](architecture/decisions/0107-sites-experiment-tool-dispatch.md).
+- A223 `f32dbbf5` separated delegated status/cancel/artifact routing from
+  prepare/submit and gave Modal GPU active-lease writes a guarded owner. All 296
+  Sites Worker tests and all nine exact-head checks pass. See [ADR 0106](architecture/decisions/0106-sites-delegated-operation-routing.md).
+- A221 `bab6278b` centralized RunPod account lease orchestration. Its local
+  suite passed (729 passed, 1 skipped, 5 subtests) and all exact-head checks
+  passed: CI `46471352183`, Gateway `46471352164`, and Project bridge
+  `46471352178`. See [ADR 0104](architecture/decisions/0104-gateway-runpod-account-lease-coordinator.md).
+- A220 `9e13003e` moved provider evidence polling and signing out of Worker;
+  its local suite passed (728 passed, 1 skipped, 5 subtests) and all exact-head
+  checks passed: CI `46469775759`, Gateway `46469775622`, and Project bridge
+  `46469775567`. See [ADR 0103](architecture/decisions/0103-gateway-provider-evidence-collector.md).
+- A219 `9c306bc3` separates Gateway queued submission and claimed-run recovery
+  while preserving `Worker.tick()` as scheduler root. Its local suite passed
+  (727 passed, 1 skipped, 5 subtests), and all exact-head checks passed: CI run
+  `46468362656`, Gateway run `46468362708`, and Project bridge run
+  `46468362706`. See [ADR 0102](architecture/decisions/0102-gateway-worker-lifecycle-stages.md).
 - **Source:** PR [#72](https://github.com/Unjuno/gpu-control/pull/72) is open,
-  unmerged, and targets `main`. The latest implementation/test commit is
-  `86700a7435940216cb742e9387a1d58cf327bc33` (A144). Recent batches generate
-  package policy resources from normative policy files (A119), normalize SPDX
-  metadata (A120), consolidate host Docker environment construction (A121),
-  remove an unreferenced Tiny-LM copy (A122), share CPU-container hardening
-  flags (A123), share result payload validators (A124), centralize RunPod
-  positive-decimal parsing (A125), unify exact-key validation across versioned
-  objects (A126), share strict decimal-string parsing between plans and
-  lifecycle receipts (A127), consolidate provider timestamp error mapping
-  (A128), and partition capacity-event, provider-account lease, PostgreSQL
-  role, OAuth, local-admission, and worker-recovery test contracts (A129-A134),
-  guard all statically named Modal environment readers (A135), and move adapter
-  profile projections into their domain owners (A136), pin the Kaggle
-  child-process environment boundary (A137), isolate adapter authentication
-  and submission lifecycle (A142-A143), and remove ambient PATH inheritance
-  from owner-selected wheel downloads (A144). All nine exact-head checks pass
-  at A144,
-  including Python 3.11–3.13, Sites Worker/D1, Gateway API, Gateway PostgreSQL,
-  Project bridge, and trusted-container jobs. GitHub reports
-  `REVIEW_REQUIRED`, with no submitted reviews or review requests. The existing
-  Codex Review Summary applies to older commit `a8681b1`, not this source head.
-  Detailed architecture evidence lives in
-  [`refactoring-progress.md`](architecture/refactoring-progress.md).
-- **Validation:** A87 passes the Sites suite (267/267), the acyclic/reachable
-  92-module Worker graph, Worker build, artifact validation, and all three
-  exact-head checks. A88's three focused integration cases and full Sites
-  suite pass (267/267); build and artifact validation pass. At A88's exact
-  head, Project bridge and Sites provider runtime pass; CI is in progress as
-  of the A88 refresh. A90 and A91's exact-head checks subsequently passed.
-  A91/A92's full Sites suite passes locally (267/267) after test extraction;
-  A94 preserves all 42 Gateway API test functions, decorators and shared helper
-  bodies byte-for-byte; its focused suites pass 50 tests and the provider
-  runtime selection passes. A95's 12 PostgreSQL cases pass locally against a
-  disposable PostgreSQL 16 container and in the new exact-head CI job. All nine
-  GitHub checks passed at `656c800`. A97's complete Sites suite passes
-  (268/268). A98's focused Modal configuration/MAP selection passes 19 cases,
-  its provider adapter/GPU offline selection passes 31 cases, and all nine
-  exact-head checks pass at `0939b16`. A99's Modal selections also pass 19 and
-  31 cases; A100's expanded settings guard passes the same selections. A102's
-  focused Gateway configuration/local-admission tests pass 25 cases and its
-  Gateway API/ownership contract selection passes 29 cases; all nine checks
-  pass at `a5285c2`. A103's unified Modal configuration owner registry, A104's
-  stage/GPU sandbox environment contract, and A105's fixed CPU environment
-  contract pass their focused local suites; all nine latest code-head checks
-  pass at `76a0696`. A106's source-only provider environment inventory was
-  cross-checked against current workload sources and documentation; no hosted
-  provider settings were read. A107/A108's focused Gateway configuration
-  ownership suite passes 6/6 locally. A110's RunPod provider suite passes
-  13/13 locally. A111's Sites suite passes 269/269; its Worker graph is
-  acyclic/reachable across 92 modules, build and artifact validation pass, and
-  all nine exact-head CI checks pass at `a141dd8` (CI `46340171276`, Provider
-  and Gateway `46340171498`, Project bridge `46340171230`). A112's Modal
-  selection passes 27 tests locally; all nine exact-head checks pass at
-  `9dac970` (CI `46341156119`, Provider and Gateway `46341156033`, Project
-  bridge `46341156094`). A113/A114's combined Modal configuration and adapter
-  package selection passes 40 tests locally; all nine exact-head checks pass
-  at `2b593e6` (CI `46342545471`, Provider and Gateway `46342545453`, Project
-  bridge `46342545454`). A115's expanded Modal configuration/adapter-package
-  suite passes 41 locally; all nine exact-head checks pass at `150e289` (CI
-  `46343106718`, Provider and Gateway `46343106662`, Project bridge
-  `46343106647`). A116's focused ownership/workflow selection passes locally
-  (8 tests); all nine exact-head checks pass at `874825b` (CI `46343676234`,
-  Gateway `46343676225`, Project bridge `46343676228`). A117's focused RunPod
-  selection passes locally (42 tests); all nine exact-head checks pass at
-  `5e99a8f` (CI `46344241812`, Gateway `46344241825`, Project bridge
-  `46344241839`). A118's focused Gateway local-backend suite passes locally
-  (12 tests); all nine exact-head checks pass at `d7b3d66` (CI `46344726143`,
-  Gateway `46344726196`, Project bridge `46344726126`).
-  A123's CPU-container policy consolidation passes all nine checks at
-  `5361b5d`; A124's result validator consolidation passes all nine at
-  `6ddc092`; A125's RunPod decimal parser passes its focused 73-test selection
-  and the full root suite (684 passed, 1 skipped, 5 subtests), with all nine
-  exact-head checks passing at `f18793e` (CI `46348022079`, Provider/Gateway
-  `46348022229`, Project bridge `46348022105`). A126 passes all nine checks at
-  `7fd294b` (CI `46348602647`, Provider/Gateway `46348602618`, Project bridge
-  `46348602634`). A127's pricing/execution/lifecycle/package-boundary selection
-  passes 88 tests and the full root suite passes (687 passed, 1 skipped, 5
-  subtests); all nine exact-head checks pass at `a4aeb9c` (CI `46348837535`,
-  Provider/Gateway `46348837371`, Project bridge `46348837377`).
-  A128's provider-contract, result-finalization and package-boundary selection
-  passes 75 tests; the full root suite passes (689 passed, 1 skipped, 5
-  subtests). A129 preserves all 36 original capacity-event test ASTs across
-  state, journal, delivery and CLI suites; those suites plus the duplicate-test
-  guard pass locally (41 cases). The exact-head CI, Project bridge, and Gateway
-  workflows all pass at `62addb4` (CI `46350439698`, Project bridge
-  `46350439759`, Gateway `46350439785`; nine jobs total). A130-A133 also
-  preserve the original test ASTs across their focused suites; the nine exact-
-  head jobs pass at each recorded candidate. A134 preserves all seven worker
-  recovery test functions and passes its targeted local selection (8 cases).
-  At exact head `ce9f7b8`, all nine jobs pass: CI `46352535336`, Project bridge
-  `46352535268`, and Gateway contracts `46352535394`. A135 makes the Modal
-  environment owner registry exhaustive for supported static access forms;
-  its focused five-suite selection passes locally (28 tests), and all nine
-  exact-head checks pass at `0455c67` (CI `46353807216`, Project bridge
-  `46353807287`, provider/Gateway contracts `46353807324`). A136 passes its
-  focused six-suite selection locally (42 tests) and all nine exact-head jobs
-  at `555c78b` (CI `46354777823`, Project bridge `46354777799`, provider/
-  Gateway contracts `46354777753`). A137 passes six Modal suites (42 tests)
-  and the Gateway Kaggle backend suite (27 tests); all nine exact-head jobs
-  pass at `c3bf002` (CI `46355286023`, Project bridge `46355285999`, provider/
-  Gateway contracts `46355286135`). A138 centralizes the MAP checkpoint
-  Volume identity and passes five focused Modal suites locally (30 tests).
-  All nine exact-head jobs pass at `84eab03` (CI `46355900605`, Project bridge
-  `46355900796`, provider/Gateway contracts `46355900612`).
-  A139 centralizes the MAP Modal App/function/provider identity and passes the
-  five focused Modal suites locally (31 tests). All nine exact-head jobs pass
-  at `b3134bc` (CI `46356432435`, Project bridge `46356432481`, provider/
-  Gateway contracts `46356432338`).
-  A140 derives the Modal canary route from the registered workload and passes
-  three focused Modal suites locally (33 tests). All nine exact-head jobs pass
-  at `7f2a4fd` (CI `46356950283`, Project bridge `46356950227`, provider/
-  Gateway contracts `46356950206`).
-  A141 derives the owner-training adapter App name from its provider resource
-  ID and passes five focused Modal suites locally (32 tests). All nine exact-
-  head jobs pass at `dee07bd` (CI `46357469864`, Project bridge `46357469815`,
-  provider/Gateway contracts `46357469797`).
-  A142 extracts signed provider-adapter authentication into a direct test
-  boundary and adds its contract to both Python CI workflows. Seven focused
-  Modal suites pass locally (59 tests); all nine exact-head jobs pass at
-  `b25b1ee` (CI `46358372683`, Project bridge `46358372809`, provider/Gateway
-  contracts `46358372770`). The security diff-scan launcher could not resolve
-  the linked worktree HEAD; no tool-generated scan result is claimed.
-  A143 moves asynchronous provider submission, uncertainty recovery, and
-  lifecycle observation into a testable Modal-independent module. Nine focused
-  Modal suites pass locally (83 tests); all nine exact-head jobs pass at
-  `086dc8e` (CI `46359762153`, Project bridge `46359762081`, provider/Gateway
-  contracts `46359762133`). Its security diff-scan launcher likewise could not
-  resolve the linked worktree HEAD; no tool-generated scan result is claimed.
-  A144 removes ambient Modal `PATH` inheritance from the owner-selected wheel
-  download subprocess, asserts its exact environment, and runs the focused
-  boundary in both Python provider CI workflows. Eight focused Modal suites
-  pass locally (57 tests); all nine exact-head jobs pass at
-  `86700a7435940216cb742e9387a1d58cf327bc33` (CI `46360861086`, Project bridge
-  `46360861131`, provider/Gateway contracts `46360861109`).
-- **Review:** GitHub reports zero submitted PR reviews. The existing Code
-  Review summary comment refers to older commit `a8681b1`; it does not review
-  the current head. A83's read-only independent Security Review found no
-  concrete issue in that batch; A144's independent read-only review found no
-  issue in that source batch. The Codex Security diff-scan launcher could not
-  resolve the linked worktree HEAD for A144, so no tool-generated scan result
-  is claimed. Neither batch review is a full-PR review. Full-PR Security Review
-  and repository-required approval remain outstanding.
-- **Live product state:** the last recorded Sites/provider refresh is
-  2026-11-29. It found the production Site active with MCP enabled, but the
-  GitHub App was not configured, so owner-selected GitHub repositories were
-  unavailable. Recorded runs were cancelled with cleanup confirmed; that is
-  history, not current provider readiness. These live settings have not been
-  rechecked on 2026-11-30 and must be refreshed before release decisions.
-- **Release work still required:** complete exact-head security review and
-  repository-required approval, merge the reviewed candidate, deploy matching
-  migrations/source, then verify the authenticated ordinary-chat path through
-  a genuinely separate-account denial check and an owner-selected run through
-  confirmed cleanup. PR source, passing CI, and prior canaries do not prove
-  these release conditions.
-- **Scope of these batches and this refresh:** A119 generated installable
-  policy resources from normative YAML; A120 normalized package license
-  metadata; A121 consolidated host Docker environment construction; A122
-  removed the unreferenced legacy Tiny-LM copy; A123 centralized Gateway and
-  Project CI CPU-container hardening flags; A124 centralized result payload
-  validation; A125 centralized RunPod positive-decimal parsing; A126 unified
-  exact-key validation across versioned objects; and A127 unified strict
-  decimal-string parsing for plans and receipts; A128 centralized provider
-  timestamp error mapping; A129 partitioned and enabled the capacity-event
-  test contracts in Gateway CI. Earlier
-  work A107/A108 changed Gateway architecture tests and ownership records;
-  A109 added a source-level
-  platform-resource inventory; A110 consolidated direct RunPod HTTP handling;
-  A111 unified Worker dependency graph enforcement for packaging and
-  architecture checks; A112 centralized validation for the baked MAP image
-  revision; A113/A114 guarded provider credential-reader locations while
-  retaining the adapter-package guard's owner-map contract; A115 expanded its
-  scanner to common aliased environment access forms; A116 gives the optional
-  local CLI GitHub token one guarded reader; A117 locks RunPod's signer/probe
-  environment boundary; A118 makes the Gateway CPU environment contract part
-  of CI. No provider API was
-  called, and no health,
-  prepare, submit, credentials, budget/admission, hosted database, or deployment
-  state changed. This accompanying status refresh is documentation-only.
+  targets `main`, and is unmerged. Its latest architecture source batch is
+  A218, which gives RunPod REST v1/v2, inventory, and reconciliation
+  mapping-shape validation one owner while preserving RunPod errors at each
+  boundary. Local verification passes (726 passed, 1 skipped, 5 subtests), and
+  source-head CI `46464758793`, provider/Gateway `46464759093`, and Project
+  bridge `46464758824` pass; follow-up CI `46465654917`, provider/Gateway
+  `46465654998`, and Project bridge `46465654930` also pass. A217
+  gives RunPod catalog offer parsing one owner while preserving distinct
+  GPU-wide and exact-datacenter availability policies; its source-head checks
+  also pass. A216 is documentation-only and corrects merged-source versus hosted-release
+  wording. A215 consolidates v1/v2 normalized inventory probes while retaining
+  compatibility aliases and rejecting incomplete inventory. Its exact-head
+  checks pass. A214 (`087cce4c`) validates normalized Pod evidence through the
+  active adapter so v1 and v2 network-volume shapes remain distinct. Its source and
+  documentation checks pass (722 passed, 1 skipped). A213 (`2df9edb5`)
+  separates catalog price evidence from REST v2 Pod payload and response
+  composition while retaining compatibility entry points;
+  its source and documentation exact-head checks pass. A212 (`1e41e0f7`) moved
+  shared image/completion evidence and
+  normalized status translation out of the REST v2 module while preserving
+  identity-compatible v2 import paths. Its source and documentation checks
+  pass. Follow-up `285d6777` restores the existing validation error text and
+  adds an exact regression; the full Python suite passes locally (719 passed,
+  1 skipped, five subtests). Exact-head CI `46454228181`, provider/Gateway
+  `46454228290`, and Project bridge `46454228315` all pass. A211 (`be69342b`)
+  gives the shared lifecycle a normalized client contract; its source and
+  documentation exact-head checks pass. A210
+  (`5b9541e1`) moves the shared RunPod exception to a provider-neutral owner
+  while retaining `RunPodV2Error` as an identity-preserving alias; all source
+  and documentation exact-head checks pass. A209 (`975b44c4`)
+  gives the shared RunPod lifecycle a version-neutral `RunPodAdapter` owner;
+  its full Python suite and exact-head checks pass. A208 (`e2621304`)
+  centralizes Colab run-owned runtime/session resource naming and validates
+  unchanged names against the provider contract. All 296 Sites tests, Worker
+  build, artifact validation, and its exact-head checks pass.
+  A207 (`e52c9721`) checks Modal commit validation against the shared
+  cross-runtime lowercase-hex vectors. The A206 implementation centralizes
+  Modal Git commit-SHA syntax across control modules and provider runtime.
+  Targeted Modal tests and all 295 Sites tests pass locally. All three
+  exact-head checks pass for A207 at `77a728ce` (CI `46443938828`,
+  provider/Gateway `46443938865`, Project bridge `46443938833`). All exact-head
+  checks also pass for A206 at `275d0668` (CI
+  `46443111712`, provider/Gateway `46443111630`, Project bridge `46443111460`);
+  no independent review is claimed for A206/A207. A205 gives registered
+  Orbitune source-SHA
+  validation one owner across
+  Kaggle staging, ZeroGPU staging and standalone template rendering. Focused
+  Modal/Gateway tests pass; all three exact-head checks pass (CI `46437743877`,
+  provider/Gateway `46437743741`, Project bridge `46437743801`) and exact-source
+  Codex review found no major issues. A204 normalizes shared Kaggle/Hugging Face
+  source identity in the workload registry while preserving generated runtime
+  contracts. Its focused tests, full 295-test Sites suite, Worker build and
+  artifact validation pass locally; all three exact-head checks pass at source
+  `09e400d0`, and exact-source review found no major issues. A203 removes the
+  duplicate Modal Python lifecycle-state module.
+  All three exact-head checks pass (CI `46432449046`, provider/Gateway
+  `46432449176`, Project bridge `46432449061`), and exact-source Codex review
+  found no issues for `d40207d5f9fd80f3613d4fa69f60d35ab5fecf78`. A202
+  removes an identical-branch duplicate read in Colab operation recovery; its
+  local validation, all three exact-head checks, and exact-source Codex review
+  pass at `313ff4d645f165ddfa00c4bbcbe980f10140c2ba`. A201 fixes a
+  review-discovered Colab execution lease expiring during slow runtime startup;
+  its review and CI pass. A200 removed RunPod timestamp
+  forwarding facades while retaining domain-specific parse errors; its review
+  found the A201 lease issue, and the follow-up source review and CI pass. A199 gives
+  default RunPod wall-clock access one owner while
+  preserving injected clocks and existing error behavior. All nine exact-head
+  checks pass at `1cf71d6d0e54b2c67a0c9c98b1eb0b912a1e4d89`; independent Codex
+  review found no major issues.
+  A198 gives RunPod REST v1/v2 Pod ID validation and path encoding one owner
+  while preserving the provider error contract. Focused local tests pass and
+  its exact-head CI and review are green.
+  No provider, credential, budget, admission, or deployment state changed.
+  A196/A197 centralize owner-selected Sandbox handle validation and keep the
+  Modal worker's private `claimed` journal state behind the public `queued`
+  run contract. Their focused tests pass, and the follow-up independent Codex
+  review found no remaining issue. Latest prior source was
+  `e457987efc7803bf721e3d6c908d392b08cfe81d`; all nine exact-head checks passed:
+  CI `46422873986`, provider/Gateway contracts `46422873844`, and Project
+  bridge `46422874020`. A195 centralized shared signed-envelope canonicalization
+  and Ed25519 verification while leaving paid authorization and provider-credit
+  policies separate. Its focused suite passes 69/69; implementation source is
+  `23587a5a56faf3e4fe3fe63e71c8c2e5c75f7240`, followed by architecture-guard
+  fix `fb943868faa4a31032014de6cf0d3d73840b9b91`. All nine exact-head checks
+  passed at `fb943868`. A194 added signed candidate/result
+  verification, provider evidence, and fail-closed free-provider inventory
+  tests to CI. Its focused suite passes 36/36 at
+  `791268da83f95ed07993e4167121dc4683a90555`. A193 added core Gateway
+  heartbeat, client-IP, provider-registry, and extension contracts; its focused
+  suite passes 26/26 at `b962a1150cc92907bec3e86ad80ecdae7162a245`. A192 separates
+  Gateway readiness tests from MCP/OAuth
+  authentication tests and adds both to CI; its focused suite passes 34/34 at
+  `d236b0d2a106b1aaab41035eea8ea648dcff2f6d`. A191 is at
+  `2c73ee89683f0252c64b31f7c598c3259c4bec53`. A191 verifies that a
+  missing RunPod account-lease row stops reconciliation before provider
+  operations. A190 (`479169c64ae7eb7a9cc76eb6e14114cbc9bde896`) separates
+  artifact capacity probe/CLI tests from systemd unit contract tests without
+  changing runtime behavior. A189 (`4e2873ae8a26ee4f1298a7700bf8ee15a0e0fefc`)
+  journals and single-flights Colab execution, fences stale requests, and turns
+  ambiguous or untrusted receipts into cleanup-bound uncertain results instead
+  of replaying user code. The current Worker graph remains acyclic at 105
+  runtime modules. A182 separates GitHub App
+  installation API operations from owner-bound connection state. A181 isolates
+  the GitHub user OAuth protocol and its client configuration from lifecycle
+  orchestration. A180 isolates GitHub App RSA PEM parsing and
+  bounded JWT signing behind the existing connection API.
+  A179 gives GitHub user-token encryption one module owner while preserving its
+  ciphertext and storage contract. A178 extends the workload
+  package-boundary guard through one level of simple loader aliases. A177
+  detects literal `importlib.import_module` and `__import__` calls. A175
+  validates optional provider cleanup claims against
+  generated states at the Observation boundary and rejects malformed result
+  containers. A174 makes the packaged runtime
+  consume generated lifecycle states instead of maintaining a duplicate
+  hard-coded state set. A173 adds a Python AST
+  rule preventing workload payloads from importing control-plane packages.
+  A172 moves Gateway registry, worker, and quota inventory imports to the
+  canonical Sites-owned provider runtime, retaining identity-preserving legacy
+  import shims. A171 moves MCP tool listing, scope visibility, compatibility
+  aliases, and protocol-version negotiation tests into a protocol-focused
+  module without changing runtime behavior. A170 centralizes the
+  three RunPod cleanup-receipt variants while preserving distinct provider
+  evidence and existing persisted rows. A169 moves Kaggle subprocess
+  environment and credential-boundary tests next to the canonical Modal
+  provider runtime; Gateway compatibility tests no longer own Modal behavior.
+  A168 removes an unused Modal provider artifact type; the Gateway's used byte
+  payload type remains. A167 shares provider observation acceptance cases
+  between Modal translation and Worker persistence while retaining
+  independent trust-boundary checks. A164 gives the
+  version-2 provider-adapter plan's top-level field set one generated authority
+  shared by Worker and Modal; both reject missing or unknown fields. Nested
+  provider-specific live evidence remains adapter-owned. A165/A166 run shared
+  shape and value-policy cases against Worker and Modal, including workload,
+  manifest, cost, runtime, fallback, and parameter mismatches. Prepare and
+  submit now accept the same bounded zero-cost decimal forms. A161 defines one
+  generated private-artifact reference contract consumed by the Worker,
+  Modal adapter, and provider runtime. A162 generates the legacy Gateway
+  workload schemas from that contract and guards the separately pinned
+  ZeroGPU Space copy with conformance tests. A160 generates the provider
+  catalog into Modal as well as Worker, derives Modal capability
+  projections from the shared provider/workload sources, and routes provider
+  operations through one backend resolver. A159 defines one versioned HTTP
+  error/status contract and rejects undocumented remote errors. A157-A158 generate shared run and cleanup-state vocabularies; A156 makes
+  the MCP result fixture the JSON Schema itself; A155 shares provider-prepare
+  conformance vectors across Worker and Modal Python. A148-A150 validate
+  delegated result envelopes and centralize Worker envelope rules.
+  See
+  [`refactoring-progress.md`](architecture/refactoring-progress.md) for batch
+  evidence and [`refactoring-backlog.md`](architecture/refactoring-backlog.md)
+  for remaining work.
+- **CI:** all three exact-head checks pass for A205 source
+  `caf6746838cda332b6e918c76913bf8da4771c3f`: CI `46437743877`,
+  provider/Gateway contracts `46437743741`, and Project bridge `46437743801`.
+  Exact-source Codex review found no major issues. All three exact-head checks pass for A204 source
+  `d40207d5f9fd80f3613d4fa69f60d35ab5fecf78`: CI `46432449046`,
+  provider/Gateway contracts `46432449176`, and Project bridge `46432449061`.
+  All three exact-head checks pass for A202 source
+  `313ff4d645f165ddfa00c4bbcbe980f10140c2ba`: CI `46430941268`,
+  provider/Gateway contracts `46430941148`, and Project bridge `46430941088`.
+  All three pass for A201 source `2dbc574adf4a32b54ba5d7525aa306d44c4d0d18`:
+  CI `46429371870`, provider/Gateway contracts `46429371755`, and Project
+  bridge `46429371902`. All three pass for A200 source
+  `e1d4133e19e585110e4f442ca67780a765aec2fa`: CI `46428047580`, Project bridge
+  `46428047559`, and provider/Gateway contracts `46428047594`. A199 source
+  `1cf71d6d0e54b2c67a0c9c98b1eb0b912a1e4d89`
+  passes all nine exact-head checks: CI `46426112061`, provider/Gateway
+  contracts `46426112675`, and Project bridge `46426112190`. A198 source
+  `0f99ca9cc33fca9ffa3c48abde16b1905b90c166` passed all nine
+  exact-head checks: CI run `46424663692`, provider/Gateway contracts run
+  `46424663664`, and Project bridge run `46424663637`. The focused package
+  boundary, Pod ID owner, RunPod v1/v2, and reconciliation tests pass locally.
+  A196 source `9815931b1d6d3f28bc0f4a018570ed3074fb17c7` passed all
+  nine exact-head checks: CI `46422166309`, provider and Gateway contracts
+  `46422166380`, and Project bridge `46422166473`. A197 source
+  `e457987efc7803bf721e3d6c908d392b08cfe81d` passes all nine: CI `46422873986`,
+  provider and Gateway contracts `46422873844`, and Project bridge `46422874020`.
+  A195 exact-head checks all pass at
+  `fb943868faa4a31032014de6cf0d3d73840b9b91`: CI `46420064549`, provider and
+  Gateway contracts `46420064558`, and Project bridge `46420064631`. The
+  focused signed-authorization suite passes 69/69. A194 exact-head checks pass
+  at `791268da83f95ed07993e4167121dc4683a90555`: CI `46417850307`, provider and
+  Gateway contracts `46417850022`, and Project bridge `46417850066`. The
+  focused signed-evidence/inventory/module-contract suite passes 36/36. A193's
+  focused Gateway boundary/module-contract suite passes 26/26. A192's
+  focused authentication/readiness/module-contract suite passes 34/34. A191's
+  exact-head checks all pass at
+  `2c73ee89683f0252c64b31f7c598c3259c4bec53`: CI `46415129073`, provider and
+  Gateway contracts `46415128835`, and Project bridge `46415128911`. Its full
+  Sites suite passes 294/294 locally; focused RunPod lifecycle/MCP error tests
+  pass 19/19. A190's focused deployment/capacity/module-contract suite passes
+  18/18. A189's full
+  Sites suite passes 293/293 locally; focused Colab tests pass 14/14, and D1
+  migration replay, Worker build, artifact validation, and `git diff --check`
+  pass. A178 source and its separate documentation commit passed all nine
+  exact-head checks. All nine checks pass for A179 source commit
+  `fba1c4ba821c8b0ec9557b8336cd9088e221f54a`: CI `46400323334`, provider and
+  Gateway contracts `46400323226`, and Project bridge `46400323419`. A179's
+  full Sites suite passes 285/285 locally; graph covers 100 modules/378 edges.
+  All nine checks also pass at documentation head
+  `19fa305542f5bbf7bb4df4c7076dcf963424077b` containing A180: CI
+  `46401455077`, provider/Gateway contracts `46401455038`, and Project bridge
+  `46401455065`. All nine checks also pass for A181 source commit
+  `7592da84d67c3e37ffb20b3599dc5f9f8edf77f1`: CI `46402881235`,
+  provider/Gateway contracts `46402881197`, and Project bridge `46402881339`.
+  All nine checks pass for A182 source commit
+  `8265a292d41bd3121463ea5339b227a5b7d61179`: CI `46403909328`,
+  provider/Gateway contracts `46403909331`, and Project bridge `46403909353`.
+  Its full Sites suite passes 285/285 locally; Worker
+  graph is acyclic and reachable across 104 modules/388 edges, build copies all
+  modules, and artifact validation and migration replay pass.
+  A180's full Sites suite passes 285/285 locally; Worker
+  graph is acyclic and reachable across 101 modules/380 edges, build copies all
+  modules, and artifact validation and migration replay pass. A181 has been
+  pushed at `7592da84d67c3e37ffb20b3599dc5f9f8edf77f1`; its exact-head CI
+  passes all nine checks. Its full Sites suite passes 285/285 locally; Worker
+  graph is acyclic and
+  reachable across 103 modules/384 edges, build copies all modules, and
+  artifact validation and migration replay pass. A178's
+  package-boundary suite passes 18/18 locally. A175's provider-runtime
+  and packaging tests pass 28/28; the full Sites suite passes 282/282.
+  Complete Modal pytest collection is not available locally because the
+  `modal` package is absent. The Gateway Kaggle
+  suite could not be collected locally because `jwt` and `pydantic` are absent;
+  its exact-head Gateway CI job passed. Worker build, artifact validation, and
+  `git diff --check` pass.
+- **Review:** PR #72 remains open and unmerged. Exact-source Codex reviews of
+  A203 `d40207d5f9fd80f3613d4fa69f60d35ab5fecf78`, A202
+  `313ff4d645f165ddfa00c4bbcbe980f10140c2ba` and A201
+  `2dbc574adf4a32b54ba5d7525aa306d44c4d0d18` found no issues. The A200 review
+  `e1d4133e19e585110e4f442ca67780a765aec2fa` found a P2 in the Colab lease;
+  A201 fixes it, and follow-up review found no issues. A199
+  independent Codex review found no major issues for exact source head
+  `1cf71d6d0e54b2c67a0c9c98b1eb0b912a1e4d89`. A198 independent Codex review
+  found no major issues for exact source head
+  `0f99ca9cc33fca9ffa3c48abde16b1905b90c166`. Independent Codex review of
+  A196 found one P2 public-state contract mismatch; A197 fixed it, and review
+  of `e457987e` reports no remaining findings. This is a code review result,
+  not a full-PR Security Review or GitHub approval.
+  The Codex Security diff-scan launcher
+  could not bind to this worktree (`Review changes requires a non-bare Git
+  worktree with a resolvable HEAD`), although local Git resolves the non-bare
+  worktree and exact commit range. Earlier independent read-only Security Reviews
+  of A148, A149, and A150 found no actionable findings; these batch reviews are
+  not a GitHub PR approval or a full-PR review. No independent review is
+  claimed for A153-A182.
+- **Deployment and provider state:** PR #72 has not been merged or deployed.
+  The last recorded live Site/provider refresh is dated 2026-11-29: production
+  Sites was active with MCP enabled, but the GitHub App was not configured for
+  owner-selected repositories. That live state has not been rechecked on
+  2026-11-30 and must not be inferred from source, CI, or GitHub MCP access.
+- **Release work still required:** complete the repository-required PR review
+  and approval, merge the reviewed source, deploy the matching Site/migrations,
+  and verify a fresh authenticated client journey through owner isolation,
+  result retrieval, artifact integrity, and confirmed cleanup. No current
+  release claim follows from these source and CI checks alone.
+- **Scope of this refresh:** GitHub CLI authentication, PR source-control,
+  architecture, local test/build, exact-head CI, and PR review state were
+  checked. The architecture graph map was re-measured at A182 source
+  `8265a292`; its 44/166 core, 40/101 Gateway, and 104/388 Worker
+  module/edge counts are recorded in the map.
+  No provider API, credentials, admission, budget, deployment, or experiment
+  was accessed or changed.
 
 The dated checkpoints below are retained as historical evidence. Their PR,
 deployment, account, provider and billing observations are snapshots, not
