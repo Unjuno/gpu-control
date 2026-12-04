@@ -11438,7 +11438,6 @@ subtests); `python -m compileall -q src/gpu_control/providers` and
 pushed to PR #72. All three exact-head checks pass: CI `46450906694`,
 provider/Gateway `46450905865`, and Project bridge `46450905916`. No provider,
 credential, deployment, budget, admission, or experiment was used.
-
 Documentation commit `381738a528e66b8a1eee859eeeb0ba8f00108c37` also passes all
 three exact-head checks: CI `46451587710`, provider/Gateway `46451587702`, and
 Project bridge `46451587653`.
@@ -13074,3 +13073,15 @@ and `src` directories. The earlier system-Python command fails as expected;
 the installed-runtime CLI invocation succeeds. No Gateway host, backup,
 database, provider, credential, permission, migration, or production state was
 changed. Exact-head CI and review remain pending.
+# 2026-12-04 — A467: make an explicit MCP bearer the authenticated principal
+
+Combined the explicit MCP bearer-principal hardening with the all-repository
+GitHub source candidate. An Authorization bearer is validated as the MCP OAuth
+identity and cannot fall back to a Sites identity header; the existing Sites
+identity path remains when no bearer is supplied. Conflicting-owner and
+invalid-bearer regressions remain part of the combined source.
+
+Validation: all 337 Sites Worker tests pass; root and Gateway Python suites
+pass; D1 migration replay and Worker build pass; `git diff --check` passes.
+Exact-head CI and independent review remain pending after push. No provider,
+credential, deployment, budget, admission, or experiment was used.

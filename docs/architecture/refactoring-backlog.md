@@ -66,6 +66,12 @@ acceptance.
 
 ## Active architecture cleanup
 
+- **A467 — Make the authenticated MCP principal explicit:** when an
+  Authorization bearer is present, validate it as the MCP OAuth identity and
+  never fall back to Sites identity headers. Preserve the Sites path only when
+  no bearer is supplied; keep conflicting-owner and invalid-bearer regressions
+  in the combined all-repository GitHub candidate.
+
 - **A466 — Run Gateway backup commands in the installed runtime (complete, source/docs):** align the archived backup and restore CLI examples with `/opt/gpu-control/venv/bin/python`, the pinned Gateway installation, and guard the CLI invocation/runbook contract with a regression test. This batch is now included in the PR #81 base update; exact-head CI/review remain separate.
 
 - **A462 — Isolate disconnected installations during all-repository discovery (complete, source):** skip only an installation whose listing-token request returns definitive HTTP 404/410, continue discovering repositories from remaining owner-bound installations, and fail closed on transient/API failures. Keep exact-repository access intersection and token scope unchanged. See ADR 0220 and the 2026-12-04 progress entry.
