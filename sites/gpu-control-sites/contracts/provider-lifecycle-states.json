@@ -13,6 +13,7 @@
   "public_terminal_states": ["succeeded", "failed", "cancelled", "expired"],
   "public_nonterminal_states": ["prepared", "queued", "running", "uncertain"],
   "provider_observation_states": ["running", "succeeded", "failed", "cancelled"],
+  "provider_adapter_run_states": ["queued", "uncertain", "running", "succeeded", "failed", "cancelled"],
   "provider_terminal_states": ["succeeded", "failed", "cancelled"],
   "provider_nonterminal_states": ["running"],
   "public_cleanup_states": ["pending", "confirmed", "unknown", "unconfirmed", "not_required"],

@@ -21,6 +21,16 @@ const publicStatesPartitioned = Array.isArray(contract.public_terminal_states) &
     contract.public_run_states.length &&
   contract.public_run_states.every((state) =>
     contract.public_terminal_states.includes(state) !== contract.public_nonterminal_states.includes(state));
+const providerAdapterRunStatesValid = Array.isArray(contract.provider_adapter_run_states) &&
+  Array.isArray(contract.provider_observation_states) &&
+  contract.provider_adapter_run_states.length === contract.provider_observation_states.length + 2 &&
+  contract.provider_observation_states.every((state) => contract.provider_adapter_run_states.includes(state)) &&
+  !contract.provider_observation_states.includes("queued") &&
+  !contract.provider_observation_states.includes("uncertain") &&
+  contract.provider_adapter_run_states.includes("queued") &&
+  contract.provider_adapter_run_states.includes("uncertain") &&
+  !contract.provider_adapter_run_states.includes("prepared") &&
+  !contract.provider_adapter_run_states.includes("expired");
 const trainingReconciliationOrderValid = Array.isArray(contract.training_reconciliation_states) &&
   Array.isArray(contract.training_terminal_states) &&
   validStates(contract.training_reconciliation_states) &&
@@ -36,6 +46,7 @@ const trainingReconciliationOrderValid = Array.isArray(contract.training_reconci
 if (contract.schema_version !== 1 || !validStates(contract.public_run_states) ||
     !validStates(contract.public_terminal_states) || !validStates(contract.public_nonterminal_states) ||
     !validStates(contract.provider_observation_states) || !validStates(contract.public_cleanup_states) ||
+    !validStates(contract.provider_adapter_run_states) || !providerAdapterRunStatesValid ||
     !validStates(contract.provider_terminal_states) || !validStates(contract.provider_nonterminal_states) ||
     !validStates(contract.training_terminal_states) || !validStates(contract.training_observation_states) ||
     !validStates(contract.training_cancellable_states) || !validStates(contract.training_cleanup_states) ||
@@ -46,6 +57,8 @@ if (contract.schema_version !== 1 || !validStates(contract.public_run_states) ||
     contract.training_observation_states.some((state) => contract.training_terminal_states.includes(state)) ||
     !contract.training_cancellable_states.every((state) => contract.training_observation_states.includes(state)) ||
     !contract.provider_observation_states.every((state) => contract.public_run_states.includes(state)) ||
+    !contract.provider_adapter_run_states.every((state) => contract.public_run_states.includes(state)) ||
+    !contract.provider_observation_states.every((state) => contract.provider_adapter_run_states.includes(state)) ||
     !providerStatesPartitioned ||
     !contract.provider_terminal_states.every((state) => contract.provider_observation_states.includes(state)) ||
     !contract.provider_nonterminal_states.every((state) => contract.provider_observation_states.includes(state)) ||
@@ -63,6 +76,7 @@ const js = `// Generated from contracts/provider-lifecycle-states.json.\n` +
   `export const PUBLIC_TERMINAL_STATES = Object.freeze(${JSON.stringify(contract.public_terminal_states)});\n` +
   `export const PUBLIC_NONTERMINAL_STATES = Object.freeze(${JSON.stringify(contract.public_nonterminal_states)});\n` +
   `export const PROVIDER_OBSERVATION_STATES = Object.freeze(${JSON.stringify(contract.provider_observation_states)});\n` +
+  `export const PROVIDER_ADAPTER_RUN_STATES = Object.freeze(${JSON.stringify(contract.provider_adapter_run_states)});\n` +
   `export const PROVIDER_TERMINAL_STATES = Object.freeze(${JSON.stringify(contract.provider_terminal_states)});\n` +
   `export const PROVIDER_NONTERMINAL_STATES = Object.freeze(${JSON.stringify(contract.provider_nonterminal_states)});\n` +
   `export const PUBLIC_CLEANUP_STATES = Object.freeze(${JSON.stringify(contract.public_cleanup_states)});\n` +
@@ -81,6 +95,7 @@ const py = `# Generated from contracts/provider-lifecycle-states.json.\n` +
   `PUBLIC_TERMINAL_STATES = tuple(${JSON.stringify(contract.public_terminal_states)})\n` +
   `PUBLIC_NONTERMINAL_STATES = tuple(${JSON.stringify(contract.public_nonterminal_states)})\n` +
   `PROVIDER_OBSERVATION_STATES = tuple(${JSON.stringify(contract.provider_observation_states)})\n` +
+  `PROVIDER_ADAPTER_RUN_STATES = tuple(${JSON.stringify(contract.provider_adapter_run_states)})\n` +
   `PROVIDER_TERMINAL_STATES = tuple(${JSON.stringify(contract.provider_terminal_states)})\n` +
   `PROVIDER_NONTERMINAL_STATES = tuple(${JSON.stringify(contract.provider_nonterminal_states)})\n` +
   `PUBLIC_CLEANUP_STATES = tuple(${JSON.stringify(contract.public_cleanup_states)})\n` +

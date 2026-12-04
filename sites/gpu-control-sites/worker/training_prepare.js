@@ -1,5 +1,6 @@
 import { getTrainingAuthorization, supportsMcpTrainingSubmit, trainingAuthorizationUrl } from "./training_authorization.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
+import { readModalGpuWorkloadAdmission } from "./modal_gpu_policy.js";
 import { MAP_TRAINING_MAX_MONTHLY_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
 import { ownerTrainingAdmissionEnabled, ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
@@ -47,16 +48,24 @@ export async function prepareTrainingPlan(env, owner, args, getSourceToken = asy
   const providerConfigured = isConfigured(env);
   const currentBudgetPolicy = await readProviderBudgetPolicy(env.DB);
   const planMonthlyBudget = plan.monthly_budget_microusd ?? mapConfig.monthly_microusd;
-  const gpuBudgetReady = assessModalTrainingBudget(currentBudgetPolicy, { maxCostMicrousd: plan.max_cost_microusd,
-    monthlyLimitMicrousd: planMonthlyBudget, requireGpuAdmission: true }).ready;
+  const budgetAssessment = assessModalTrainingBudget(currentBudgetPolicy, { maxCostMicrousd: plan.max_cost_microusd,
+    monthlyLimitMicrousd: planMonthlyBudget });
+  const gpuWorkloadAdmission = await readModalGpuWorkloadAdmission(env.DB, env);
+  const gpuBudgetReady = budgetAssessment.ready && gpuWorkloadAdmission.enabled;
   const executableNow = state === "prepared" && admission && gpuBudgetReady && providerConfigured &&
     (authorized || mcpSubmitAuthorization);
   if (executableNow) actions.unshift("training_submit");
   return { ...preview, approved_plan: plan, next_allowed_actions: actions,
     human_summary: !admission
       ? "学習計画は保存しましたが、現在この条件の実行受付は停止中です。"
-      : !gpuBudgetReady
-      ? "Modal GPUの共通受付またはアカウント予算ポリシーを確認できないため、送信できません。"
+      : !budgetAssessment.policyAvailable
+      ? "Modal GPUのアカウント予算ポリシーを確認できないため、送信できません。"
+      : !budgetAssessment.limitsSatisfied
+      ? "指定された実験上限がModal計算ルート共通の予算を超えるため、送信できません。"
+      : !gpuWorkloadAdmission.available
+      ? "Modal GPU workload受付ポリシーを確認できないため、送信できません。"
+      : !gpuWorkloadAdmission.enabled
+      ? "Modal GPU workloadの受付が停止中のため、送信できません。"
       : !providerConfigured
       ? "学習計画は保存しましたが、実行アダプターが設定されていません。"
       : authorized

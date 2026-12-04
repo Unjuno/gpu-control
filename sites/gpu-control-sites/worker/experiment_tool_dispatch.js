@@ -14,11 +14,8 @@ import { submitModalCpuRun } from "./modal_cpu_submission.js";
 import { callProviderAdapterTool, providerAdapterConfigured } from "./provider_adapter_client.js";
 import { readRunResultArtifact } from "./run_artifacts.js";
 import { validToolArguments } from "./experiment_input_contract.js";
-import { readModalGpuProviderEvidence } from "./modal_gpu_policy.js";
 import { prepareExperiment } from "./experiment_prepare_dispatch.js";
 import { isRetiredProvider } from "./retired_provider_policy.js";
-
-export { readModalGpuProviderEvidence as modalGpuProviderEvidence };
 
 const EXPERIMENT_TOOLS = new Set([
   "experiment_provider_health",
@@ -44,7 +41,7 @@ export async function dispatchExperimentTool(name, args, request, env, context, 
   if (name === "experiment_prepare") {
     if (isRetiredProvider(args.provider)) throw new Error("PROVIDER_RETIRED");
     return prepareExperiment(env, owner, args, {
-      modalGpuProviderEvidence: services.modalGpuProviderEvidence,
+      readModalGpuProviderEvidence: services.readModalGpuProviderEvidence,
       getSourceToken: services.getSourceToken,
     });
   }
@@ -58,7 +55,7 @@ export async function dispatchExperimentTool(name, args, request, env, context, 
       });
     }
     if (args.provider_approved_plan !== undefined) return submitDelegatedExperiment(env, owner, args, {
-      modalGpuProviderEvidence: services.modalGpuProviderEvidence, randomHex: services.randomHex,
+      readModalGpuProviderEvidence: services.readModalGpuProviderEvidence, randomHex: services.randomHex,
     });
     return submitModalCpuRun(env, owner, args, request, {
       randomHex: services.randomHex, authorizationUrl: services.authorizationUrl,

@@ -1,7 +1,8 @@
 import { canonicalJson } from "./canonical_json.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { GOOGLE_COLAB_WORKLOAD } from "./retired_colab_history.js";
-import { PUBLIC_CLEANUP_STATES, PUBLIC_RUN_STATES, PUBLIC_TERMINAL_STATES, PROVIDER_CLEANUP_ORDER, PROVIDER_STATE_ORDER }
+import { PUBLIC_CLEANUP_STATES, PUBLIC_RUN_STATES, PUBLIC_TERMINAL_STATES, PROVIDER_ADAPTER_RUN_STATES,
+  PROVIDER_CLEANUP_ORDER, PROVIDER_STATE_ORDER }
   from "./provider_lifecycle_contract.js";
 
 const DELEGATED_WORKLOADS = [WORKLOADS.kaggle_training.id,
@@ -28,11 +29,13 @@ function boundedProviderHandle(value) {
   return new TextEncoder().encode(encoded).byteLength <= 16 * 1024 ? encoded : null;
 }
 
-export async function persistProviderAdapterObservation(env, owner, runId, response) {
-  const machine = response?.machine_state;
-  if (!machine || typeof machine !== "object" || Array.isArray(machine)) return response;
+export async function persistProviderAdapterRunResponse(env, owner, runId, response) {
+  const sourceMachine = response?.machine_state;
+  if (!sourceMachine || typeof sourceMachine !== "object" || Array.isArray(sourceMachine)) return response;
+  const machine = sourceMachine.state === "claimed" ? { ...sourceMachine, state: "queued" } : sourceMachine;
+  const normalizedResponse = machine === sourceMachine ? response : { ...response, machine_state: machine };
   if (machine.state !== undefined &&
-      (typeof machine.state !== "string" || !PUBLIC_RUN_STATES.includes(machine.state) || machine.run_id !== runId)) {
+      (typeof machine.state !== "string" || !PROVIDER_ADAPTER_RUN_STATES.includes(machine.state) || machine.run_id !== runId)) {
     throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
   }
   if (machine.cleanup_state !== undefined &&
@@ -40,6 +43,10 @@ export async function persistProviderAdapterObservation(env, owner, runId, respo
     throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
   }
   const result = machine.result;
+  if (result !== undefined && result !== null &&
+      (typeof result !== "object" || Array.isArray(result))) {
+    throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
+  }
   if (result && typeof result === "object" && !Array.isArray(result)) {
     if ((result.run_id !== undefined && result.run_id !== runId) ||
         (result.cleanup_state !== undefined &&
@@ -53,7 +60,7 @@ export async function persistProviderAdapterObservation(env, owner, runId, respo
     throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
   }
   const state = machine.state ?? null;
-  const responseJson = canonicalJson(response);
+  const responseJson = canonicalJson(normalizedResponse);
   if (new TextEncoder().encode(responseJson).byteLength > 64 * 1024) {
     throw new Error("GATEWAY_DELEGATION_RESPONSE_TOO_LARGE");
   }
@@ -63,7 +70,7 @@ export async function persistProviderAdapterObservation(env, owner, runId, respo
     const savedResponse = readStoredResponse(row.provider_response_json);
     const currentResponse = savedResponse && typeof savedResponse === "object" && !Array.isArray(savedResponse)
       ? savedResponse : persistedStateEnvelope(runId, row.provider_state);
-    const chosen = chooseProviderObservation(currentResponse, response, row.provider_state, state);
+    const chosen = chooseProviderObservation(currentResponse, normalizedResponse, row.provider_state, state);
     if (chosen === currentResponse) return currentResponse;
     const storedState = chosen?.machine_state?.state ?? row.provider_state ?? null;
     const chosenHandle = chosen?.machine_state?.provider_handle;
@@ -186,10 +193,12 @@ function mergeProviderHandle(response, current, incoming) {
 }
 
 export function publicProviderAdapterResponse(response) {
-  if (!response?.machine_state || typeof response.machine_state !== "object" ||
-      Array.isArray(response.machine_state) || response.machine_state.provider_handle === undefined) {
+  const sourceMachine = response?.machine_state;
+  if (!sourceMachine || typeof sourceMachine !== "object" || Array.isArray(sourceMachine)) {
     return response;
   }
-  const { provider_handle: _privateHandle, ...publicMachineState } = response.machine_state;
+  const { provider_handle: _privateHandle, ...publicMachineState } = sourceMachine;
+  if (publicMachineState.state === "claimed") publicMachineState.state = "queued";
+  if (sourceMachine.provider_handle === undefined && publicMachineState.state === sourceMachine.state) return response;
   return { ...response, machine_state: publicMachineState };
 }

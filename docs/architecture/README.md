@@ -9,6 +9,27 @@ conversations a reliable front end for external compute.
 - [ADR 0163](decisions/0163-preserve-uncertain-zerogpu-receipts.md): missing
   Hugging Face ZeroGPU receipts remain unresolved, and unsupported cancellation
   cannot be reported as completed.
+- [ADR 0235](decisions/0235-gateway-test-suite-manifests.md): Gateway CI suite
+  membership is explicit, complete, and checked against all test modules.
+- [ADR 0236](decisions/0236-gateway-workload-registry-test-ownership.md):
+  workload-registry and OAuth-scope ownership contracts have a focused suite.
+- [ADR 0237](decisions/0237-gateway-process-environment-test-ownership.md):
+  process-environment access scans and their owner tests have a focused suite.
+- [ADR 0239](decisions/0239-atomic-github-installation-capacity.md): enforce
+  the per-owner installation limit inside the atomic OAuth completion claim.
+- [ADR 0240](decisions/0240-github-installation-completion-store-owner.md): keep
+  GitHub connection persistence and atomic conflict classification in one D1
+  store operation.
+- [ADR 0241](decisions/0241-github-app-setup-guide-configuration-owner.md): keep
+  the GitHub App setup-guide URL with shared App configuration, not connection
+  orchestration.
+- [ADR 0242](decisions/0242-gateway-artifact-read-test-owner.md): keep Gateway
+  artifact-read authorization, chunking and expiry tests in their own contract
+  module.
+- [ADR 0243](decisions/0243-provider-observation-result-container.md): require
+  provider observation results to be objects or null at both runtime boundaries.
+- [ADR 0244](decisions/0244-provider-adapter-run-state-vocabulary.md): validate
+  provider observations against their narrower lifecycle-state contract.
 - [ADR 0164](decisions/0164-preserve-provider-state-error-in-submit-journal.md):
   the asynchronous submit journal preserves the typed ZeroGPU state-unavailable
   code while keeping the run uncertain.
@@ -80,6 +101,12 @@ conversations a reliable front end for external compute.
   all-repository installations expose current and future private sources
   without per-repository installation selection; exact-source reads remain
   read-only and do not authorize compute.
+- [ADR 0216](decisions/0216-github-all-repository-read-installation.md) and
+  [ADR 0221](decisions/0221-exact-repository-authorization-without-enumeration.md):
+  distinguish installation coverage from exact-repository authorization and
+  keep source tokens bound to the immutable identity of one repository.
+- [ADR 0222](decisions/0222-github-repository-identity-owner.md): GitHub
+  owner/repository syntax and exact metadata-route parsing have one owner.
 - [ADR 0008](decisions/0008-runpod-owner-selected-execution.md): the RunPod
   fixed canary is not an owner-selected execution route; retry, isolation,
   billing, and durable results must be proven before adding one.

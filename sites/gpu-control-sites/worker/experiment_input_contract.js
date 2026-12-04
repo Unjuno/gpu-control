@@ -15,10 +15,6 @@ import {
   PROVIDER_ARTIFACT_SHA256_PATTERN,
 } from "./provider_artifact_contract.js";
 
-// Keep the established import contract while training argument defaults live
-// beside the training tool validators.
-export { normalizeTrainingArguments } from "./training_input_contract.js";
-
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
 const ZERO_GPU_WORKLOAD = WORKLOADS.huggingface_evaluation.id;

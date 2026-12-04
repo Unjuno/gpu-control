@@ -8,7 +8,7 @@ import { getOwnerTrainingCapability } from "./owner_training_capabilities.js";
 import { runpodAdmissionBlocker } from "./runpod_admission.js";
 import { inspectRunpodConfiguration } from "./runpod_configuration.js";
 import { modalCpuAdmissionEnabled } from "./modal_cpu_policy.js";
-import { modalGpuWorkloadAdmissionEnabled } from "./modal_gpu_policy.js";
+import { readModalGpuWorkloadAdmission } from "./modal_gpu_policy.js";
 import { isMcpOwnerAllowed, mcpOwnerAllowlistStatus } from "./mcp_request_auth.js";
 import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
 
@@ -85,7 +85,12 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
   const modalCpu = modalCpuConfiguration(env);
   if (!env.DB) return { available: false, blocker: "D1_NOT_CONFIGURED", providers: [], workloads: [] };
   const budgetPolicy = await readProviderBudgetPolicy(env.DB);
+  const modalGpuWorkloadAdmission = await readModalGpuWorkloadAdmission(env.DB, env);
   const providerBudgets = budgetPolicy.provider_budgets;
+  const publicProviderBudgets = providerBudgets.map((policy) => modalGpuWorkloadAdmission.available &&
+    policy.provider === PROVIDERS.modal.budget_provider
+    ? { ...policy, modal_gpu_admission_enabled: modalGpuWorkloadAdmission.workspace_enabled }
+    : policy);
   const modalProviderBudget = providerBudgets.find((item) => item.provider === PROVIDERS.modal.budget_provider);
   const providerBudgetPolicyReady = budgetPolicy.state === "ready";
   const authorizationStoreReady = await humanAuthorizationStoreReady(env);
@@ -131,7 +136,7 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
     human_summary: available
       ? "Capabilitiesを確認しました。Modal CPUは1 core / 512 MiB、最大30秒です。実際の接続確認はplan確認後に行います。Sandbox使用料は利用可能なクレジットがあれば充当されます。"
       : "Capabilitiesを確認しました。Modal CPU routeは停止中です。他provider/workloadの可否は各enabledとblockerを参照してください。",
-    machine_state: { available, provider_configured: providerConfigured, provider_ready: null, provider_health_checks: { configured: providerConfigured, deferred_until_authorized_submit: true }, human_authorization_store_ready: authorizationStoreReady, explicit_plan_confirmation_required: true, owner_access: { ...mcpOwnerAllowlistStatus(env), current_owner_authorized: isMcpOwnerAllowed(owner, env) }, admission_enabled: modalCpuAdmissionEnabled(env), provider: PROVIDER_ROUTES.modal_cpu.id, workload: WORKLOAD, free: false, paid: true, credit_eligible: true, max_runtime_seconds: MODAL_MAX_RUNTIME_SECONDS, max_inflight: 1, sandbox_resources: { ...MODAL_SANDBOX_RESOURCES }, estimated_max_sandbox_cost_usd: estimateModalSandboxCostUsd(MODAL_MAX_RUNTIME_SECONDS), max_sandbox_cost_ceiling_usd: MODAL_SANDBOX_COST_CEILING_USD, control_function_cost_included: false, price_source: MODAL_PRICING_SOURCE, price_checked_at: MODAL_PRICING_CHECKED_AT, image_fingerprint: modalCpu.image_fingerprint },
+    machine_state: { available, provider_configured: providerConfigured, provider_ready: null, provider_health_checks: { configured: providerConfigured, deferred_until_authorized_submit: true }, human_authorization_store_ready: authorizationStoreReady, explicit_plan_confirmation_required: true, owner_access: { ...mcpOwnerAllowlistStatus(env), current_owner_authorized: isMcpOwnerAllowed(owner, env) }, admission_enabled: modalCpuAdmissionEnabled(env), modal_gpu_workload_admission: modalGpuWorkloadAdmission, provider: PROVIDER_ROUTES.modal_cpu.id, workload: WORKLOAD, free: false, paid: true, credit_eligible: true, max_runtime_seconds: MODAL_MAX_RUNTIME_SECONDS, max_inflight: 1, sandbox_resources: { ...MODAL_SANDBOX_RESOURCES }, estimated_max_sandbox_cost_usd: estimateModalSandboxCostUsd(MODAL_MAX_RUNTIME_SECONDS), max_sandbox_cost_ceiling_usd: MODAL_SANDBOX_COST_CEILING_USD, control_function_cost_included: false, price_source: MODAL_PRICING_SOURCE, price_checked_at: MODAL_PRICING_CHECKED_AT, image_fingerprint: modalCpu.image_fingerprint },
     blocking_reason: available ? null : (!providerBudgetPolicyReady ? "PROVIDER_BUDGET_POLICY_UNAVAILABLE" :
       !modalCpuBudgetAvailable ? "PROVIDER_BUDGET_EXHAUSTED" :
       !authorizationStoreReady ? "HUMAN_AUTHORIZATION_STORAGE_NOT_CONFIGURED" :
@@ -141,10 +146,10 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
       modalCpu, runpod: runpodConfiguration.configuration,
     }),
     provider_budget_policy_state: budgetPolicy.state,
-    provider_budgets: providerBudgets,
+    provider_budgets: publicProviderBudgets,
     paid_execution: "parked",
   };
-  const ownerTraining = await getOwnerTrainingCapability(env, owner, budgetPolicy);
+  const ownerTraining = await getOwnerTrainingCapability(env, owner, budgetPolicy, modalGpuWorkloadAdmission);
   result.machine_state.owner_selected_training = ownerTraining.capability;
   if (!ownerTraining.adapter_configured) {
     result.provider_adapter = { configured: false, available: false, blocker: "PROVIDER_ADAPTER_NOT_CONFIGURED" };
@@ -170,8 +175,7 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
       provider.configured = adapterProvider?.configured === true;
       provider.enabled = providerBudgetPolicyReady && provider.configured && adapterProvider?.paid_fallback === false &&
         (!modalGpuRoute || Number.isSafeInteger(budgetProvider?.monthly_remaining_microusd) &&
-          budgetProvider.monthly_remaining_microusd >= 10_000 && modalGpuWorkloadAdmissionEnabled(env) &&
-          budgetProvider?.modal_gpu_admission_enabled === true);
+          budgetProvider.monthly_remaining_microusd >= 10_000 && modalGpuWorkloadAdmission.enabled);
       if (modalGpuRoute && budgetProvider) {
         provider.budget_scope = budgetProvider.scope;
         provider.monthly_limit_usd = budgetProvider.monthly_limit_usd;
@@ -180,7 +184,7 @@ export async function getExperimentCapabilities(env, owner, { modalConfigured })
       provider.blocker = provider.enabled ? null : (!providerBudgetPolicyReady ? "PROVIDER_BUDGET_POLICY_UNAVAILABLE" : modalGpuRoute
         ? (!provider.configured ? "MODAL_GPU_PROVIDER_NOT_CONFIGURED"
           : (budgetProvider?.monthly_remaining_microusd ?? 0) < 10_000 ? "PROVIDER_BUDGET_EXHAUSTED"
-            : "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED")
+            : modalGpuWorkloadAdmission.blocker ?? "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED")
         : "FREE_PROVIDER_NOT_CONFIGURED");
       const workload = result.workloads.find((item) => item.id === workloadId);
       if (workload) workload.enabled = provider.enabled;

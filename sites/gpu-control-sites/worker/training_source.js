@@ -1,6 +1,7 @@
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { readGithubApiJson } from "./github_api_read.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
+import { parseGithubRepositoryIdentity } from "./github_repository_identity.js";
 import { projectTrainingRun } from "./training_run_projection.js";
 
 export const MAP_TRAINING_REPOSITORY = "unjuno/model-as-a-paper";
@@ -11,11 +12,7 @@ export function parseTrainingRepository(repository) {
   const slug = repository.startsWith("https://github.com/")
     ? repository.slice("https://github.com/".length)
     : repository;
-  const parts = slug.split("/");
-  if (parts.length !== 2 ||
-      !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(parts[0]) ||
-      !/^[A-Za-z0-9_.-]{1,100}$/.test(parts[1]) ||
-      [".", ".."].includes(parts[1]) || repository.trim() !== repository) {
+  if (!parseGithubRepositoryIdentity(slug) || repository.trim() !== repository) {
     throw new Error("TRAINING_SOURCE_INVALID");
   }
   return slug.toLowerCase();

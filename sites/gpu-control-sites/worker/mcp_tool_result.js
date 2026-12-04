@@ -1,8 +1,6 @@
 import { CURRENT_MCP_VERSION, LEGACY_MCP_VERSIONS, MCP_META_PREFIX } from "./mcp_protocol.js";
 import { normalizeMcpToolResult } from "./mcp_result_envelope.js";
 
-export { normalizeMcpToolResult } from "./mcp_result_envelope.js";
-
 function json(data) {
   return new Response(JSON.stringify(data), { headers: {
     "content-type": "application/json; charset=utf-8", "cache-control": "no-store",

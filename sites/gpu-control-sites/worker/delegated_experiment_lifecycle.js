@@ -1,7 +1,7 @@
 import { canonicalJson as canonical } from "./canonical_json.js";
 import { validGatewayApprovedPlan } from "./experiment_input_contract.js";
 import { callProviderAdapterTool, providerAdapterConfigured } from "./provider_adapter_client.js";
-import { readDelegatedPlan as delegatedPlan, persistProviderAdapterObservation,
+import { readDelegatedPlan as delegatedPlan, persistProviderAdapterRunResponse,
   publicProviderAdapterResponse } from "./provider_adapter_run_store.js";
 import { HUMAN_AUTHORIZATION_TTL_SECONDS } from "./human_authorization_policy.js";
 import { prepareModalComputeBudgetReservation, utcMonthKey } from "./provider_budget_policy.js";
@@ -47,7 +47,7 @@ export async function prepareDelegatedExperiment(env, owner, args, services) {
     ? { ...adapterArguments, max_cost_usd: "0" }
     : adapterArguments;
   if (args.workload === MODAL_GPU_WORKLOAD) {
-    const evidence = await services.modalGpuProviderEvidence(env, Math.floor(Date.now() / 1000));
+    const evidence = await services.readModalGpuProviderEvidence(env, Math.floor(Date.now() / 1000));
     if (!evidence) return { schema_version: 2, status: "blocked",
       human_summary: "Modal Workspace上限・利用額・T4価格の短期証拠が未設定または期限切れです。GPU Functionは起動していません。",
       machine_state: { provider: "modal_gpu", account_evidence_valid: false, gpu_started: false },
@@ -105,7 +105,7 @@ export async function submitDelegatedExperiment(env, owner, args, services) {
       human_summary: "Modal GPU admissionは停止中です。GPU Functionは起動していません。",
       machine_state: { run_id: args.run_id, provider_policy_authorized: false, gpu_started: false },
       next_allowed_actions: [], blocking_reason: "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED" };
-    const currentEvidence = await services.modalGpuProviderEvidence(env, now);
+    const currentEvidence = await services.readModalGpuProviderEvidence(env, now);
     if (!currentEvidence || canonical(currentEvidence) !== canonical(approvedPlan.provider_evidence)) {
       return { schema_version: 2, status: "blocked",
         human_summary: "Modal Workspace上限・利用額・T4価格の証拠が期限切れまたはplanと不一致です。GPU Functionは起動していません。",
@@ -176,7 +176,8 @@ export async function submitDelegatedExperiment(env, owner, args, services) {
       try {
         const reservation = prepareModalComputeBudgetReservation(env.DB, {
           runId: args.run_id, source: "modal_gpu_canary", fingerprint: args.plan_fingerprint,
-          periodKey, requestedMicrousd: 10000, now: attemptAt, requireGpuAdmission: true,
+          periodKey, requestedMicrousd: 10000, now: attemptAt,
+          requireModalGpuWorkloadAdmission: true,
         });
         batch = await env.DB.batch([
           reservation,
@@ -258,7 +259,7 @@ export async function submitDelegatedExperiment(env, owner, args, services) {
   if (provider === "modal_gpu") {
     await activateModalGpuLease(env, { runId: args.run_id, fingerprint: args.plan_fingerprint, now });
   }
-  const persisted = await persistProviderAdapterObservation(env, owner, args.run_id, response);
+  const persisted = await persistProviderAdapterRunResponse(env, owner, args.run_id, response);
   return publicProviderAdapterResponse(persisted);
 }
 

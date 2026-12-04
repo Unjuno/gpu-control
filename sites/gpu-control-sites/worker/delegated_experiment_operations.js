@@ -1,4 +1,4 @@
-import { readDelegatedPlan as delegatedPlan, persistProviderAdapterObservation,
+import { readDelegatedPlan as delegatedPlan, persistProviderAdapterRunResponse,
   publicProviderAdapterResponse } from "./provider_adapter_run_store.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { GOOGLE_COLAB_WORKLOAD, decodeLegacyGoogleColabResult } from "./retired_colab_history.js";
@@ -167,7 +167,7 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
   // the terminal provider result that owns the immutable external reference,
   // break subsequent chunks, and retain private artifact bytes in D1.
   if (name !== "experiment_artifact") {
-    response = await persistProviderAdapterObservation(env, owner, args.run_id, response);
+    response = await persistProviderAdapterRunResponse(env, owner, args.run_id, response);
   }
   if (name === "experiment_result" &&
       !runCleanupConfirmedAfterTerminal({ state: response?.machine_state?.state,

@@ -419,17 +419,35 @@ App must be configured with Contents: read, Metadata: read,
 all-repository installation support, Setup URL
 https://gpu-control-sites.unjuno.chatgpt.site/github/setup, and OAuth Callback
 URL https://gpu-control-sites.unjuno.chatgpt.site/github/oauth/callback.
-GPU Control currently bounds an owner to 20 connected installations and a
-combined listing of 500 repositories; an over-limit listing fails closed.
-The Sites Worker needs GITHUB_APP_ID, GITHUB_APP_SLUG,
-GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET,
-GITHUB_APP_OAUTH_CALLBACK_URL, the private key, and a random 32-byte
-`GITHUB_APP_TOKEN_ENCRYPTION_KEY` in server-side secret storage. The install
-callback alone does not prove who initiated the install: the owner completes a
-GitHub user authorization step, and the Worker verifies access to the exact
-installation. The short-lived user token and rotating refresh token are
-encrypted at rest with owner-and-identity-bound AES-GCM; each repository list
-and source-token request rechecks the current GitHub user and repository IDs.
+GPU Control currently bounds an owner to 20 connected installations and the
+repository discovery/listing response to 500 repositories; an over-limit list
+fails closed. A named `owner/repository` source does not require enumerating
+that list: the Worker verifies the linked GitHub user's current access to that
+exact repository, checks the connected installation's scope, and mints a
+short-lived Contents-read token for that repository only. Thus a repository
+can be used by its full name even when it falls beyond the discovery-list
+limit. This is still only source-read access; it does not grant GitHub write
+permissions or make an arbitrary repository executable.
+The Site administrator must configure these production runtime variables
+before `github_connection_start` can work:
+
+| Variable | Configure as secret? | Value source |
+| --- | --- | --- |
+| `GITHUB_APP_ID` | No | App ID from GitHub App settings |
+| `GITHUB_APP_SLUG` | No | App slug from GitHub App settings |
+| `GITHUB_APP_PRIVATE_KEY` | Yes | Private key generated in GitHub App settings |
+| `GITHUB_APP_CLIENT_ID` | No | Client ID from GitHub App settings |
+| `GITHUB_APP_CLIENT_SECRET` | Yes | Client secret from GitHub App settings |
+| `GITHUB_APP_OAUTH_CALLBACK_URL` | No | `https://gpu-control-sites.unjuno.chatgpt.site/github/oauth/callback` |
+| `GITHUB_APP_TOKEN_ENCRYPTION_KEY` | Yes | Random 32-byte key encoded as base64url |
+
+These are Site-side server settings, not values to send in chat or put in a
+repository. The install callback alone does not prove who initiated the
+install: the owner completes a GitHub user authorization step, and the Worker
+verifies access to the exact installation. The short-lived user token and
+rotating refresh token are encrypted at rest with owner-and-identity-bound
+AES-GCM; each repository list and source-token request rechecks the current
+GitHub user and repository IDs.
 If GitHub access is revoked, the source is no longer selectable. Applying
 the historical migration 0042 cleared earlier installation bindings; if the
 connection status is now disconnected, reconnect the required installations.

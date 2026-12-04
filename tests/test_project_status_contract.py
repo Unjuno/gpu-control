@@ -25,6 +25,10 @@ def test_project_status_keeps_mutable_pull_request_state_on_github() -> None:
     # change independently and belong on GitHub.
     assert len(re.findall(r"\b[0-9a-f]{40}\b", product_source_line)) == 1
     assert not re.search(r"\b[0-9a-f]{40}\b", pr_line)
+    candidate_shas = re.findall(r"\b[0-9a-f]{40}\b", raw_section)
+    assert candidate_shas == re.findall(r"\b[0-9a-f]{40}\b", product_source_line), (
+        "Mutable PR head revisions belong on GitHub; only the stable product-code SHA belongs in Project Status"
+    )
     assert not re.search(r"\b(?:\d+) applicable checks pass(?:ed)?\b", section)
 
 
