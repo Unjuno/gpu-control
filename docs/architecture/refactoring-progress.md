@@ -13055,3 +13055,22 @@ Validation: full Sites `npm test` passes (19 script/architecture tests and
 336 Worker tests); `check-worker-architecture.mjs` confirms 109 reachable
 runtime modules and no cycles. No provider, credential, admission, budget,
 resource, or deployment was changed.
+
+## 2026-12-04 — A466: run backup commands in the installed Gateway runtime
+
+Reproduced the PR review finding: invoking the documented backup CLI with
+system Python and `PYTHONPATH` unset fails before argument parsing because
+`gpu_gateway` is not installed there. Updated all three legacy backup and
+restore-verification examples to use the pinned installation's
+`/opt/gpu-control/venv/bin/python`. Added a smoke test that invokes the CLI
+with the Gateway test interpreter and a runbook contract that rejects the
+old system-Python form.
+
+Validation: `gateway/tests/test_backup_generation.py` passes 25 tests and
+`git diff --check` passes. The disposable worktree's virtual environment does
+not contain pytest; the focused test used the existing repository Gateway
+test interpreter with `PYTHONPATH` pointed at this exact worktree's `gateway`
+and `src` directories. The earlier system-Python command fails as expected;
+the installed-runtime CLI invocation succeeds. No Gateway host, backup,
+database, provider, credential, permission, migration, or production state was
+changed. Exact-head CI and review remain pending.
