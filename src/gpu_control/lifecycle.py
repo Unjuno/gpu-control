@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from datetime import datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from enum import Enum
 import re
 from typing import Any, Mapping
@@ -14,6 +14,8 @@ from .hex import (
     LOWERCASE_SHA256_PATTERN,
 )
 from .json_object import JsonObjectError, load_json_object
+from .object_contracts import require_exact_keys
+from .pricing import parse_positive_decimal_string
 from .utc_timestamp import (
     UtcTimestampError,
     format_utc_timestamp,
@@ -145,33 +147,11 @@ def _validate_identity(provider: str, provider_job_id: str, plan_fingerprint: st
         raise LifecycleError("plan_fingerprint must be a lowercase sha256 fingerprint")
 
 
-def _require_exact_keys(payload: Mapping[str, Any], expected: set[str], label: str) -> None:
-    actual = set(payload)
-    missing = expected - actual
-    unknown = actual - expected
-    if missing:
-        raise LifecycleError(f"{label} is missing fields: {', '.join(sorted(missing))}")
-    if unknown:
-        raise LifecycleError(f"{label} contains unknown fields: {', '.join(sorted(unknown))}")
-
-
 def _load_json_object(value: str, label: str) -> dict[str, Any]:
     try:
         return load_json_object(value, label, max_bytes=_MAX_LIFECYCLE_JSON_BYTES)
     except JsonObjectError as exc:
         raise LifecycleError(str(exc)) from exc
-
-
-def _parse_decimal_string(value: object, field: str) -> Decimal:
-    if not isinstance(value, str) or not value.strip():
-        raise LifecycleError(f"{field} must be a decimal string")
-    try:
-        parsed = Decimal(value)
-    except InvalidOperation as exc:
-        raise LifecycleError(f"{field} must be a decimal string") from exc
-    if not parsed.is_finite() or parsed <= 0:
-        raise LifecycleError(f"{field} must be finite and positive")
-    return parsed
 
 
 def _parse_schema_version(value: object, label: str) -> int:
@@ -255,7 +235,12 @@ class SubmissionReceipt:
     def from_dict(cls, payload: Mapping[str, Any]) -> SubmissionReceipt:
         if not isinstance(payload, Mapping):
             raise LifecycleError("submission receipt must be an object")
-        _require_exact_keys(payload, _SUBMISSION_RECEIPT_KEYS, "submission receipt")
+        require_exact_keys(
+            payload,
+            _SUBMISSION_RECEIPT_KEYS,
+            "submission receipt",
+            error_type=LifecycleError,
+        )
         schema_version = _parse_schema_version(payload["schema_version"], "submission receipt")
         max_runtime = payload["max_runtime_minutes"]
         if isinstance(max_runtime, bool) or not isinstance(max_runtime, int):
@@ -267,7 +252,11 @@ class SubmissionReceipt:
             plan_fingerprint=payload["plan_fingerprint"],  # type: ignore[arg-type]
             submitted_at_utc=payload["submitted_at_utc"],  # type: ignore[arg-type]
             max_runtime_minutes=max_runtime,
-            max_cost_usd=_parse_decimal_string(payload["max_cost_usd"], "max_cost_usd"),
+            max_cost_usd=parse_positive_decimal_string(
+                payload["max_cost_usd"],
+                "max_cost_usd",
+                error_type=LifecycleError,
+            ),
             image_digest=payload["image_digest"],  # type: ignore[arg-type]
             schema_version=schema_version,
         )
@@ -336,7 +325,12 @@ class JobObservation:
     def from_dict(cls, payload: Mapping[str, Any]) -> JobObservation:
         if not isinstance(payload, Mapping):
             raise LifecycleError("job observation must be an object")
-        _require_exact_keys(payload, _JOB_OBSERVATION_KEYS, "job observation")
+        require_exact_keys(
+            payload,
+            _JOB_OBSERVATION_KEYS,
+            "job observation",
+            error_type=LifecycleError,
+        )
         schema_version = _parse_schema_version(payload["schema_version"], "job observation")
         try:
             state = JobState(payload["state"])

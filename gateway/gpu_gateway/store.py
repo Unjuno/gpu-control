@@ -8,7 +8,7 @@ import re
 
 from sqlalchemy import (JSON, Boolean, Column, Integer, MetaData, String, Table,
                         Text, UniqueConstraint, create_engine, insert, select, update)
-from sqlalchemy import text
+from sqlalchemy import cast, or_, text
 from sqlalchemy.pool import NullPool
 from .migrations import (migrate, paid_authorizations, provider_account_leases,
                         provider_observations)
@@ -34,6 +34,11 @@ class ProviderAccountLease:
     lease_token: str
     provider_job_id: str | None
     updated_at: int
+
+
+def _unset_json_value(column):
+    """Match both SQL NULL and JSON null on SQLite and PostgreSQL."""
+    return or_(column.is_(None), cast(column, String) == "null")
 
 
 _PROVIDER_LEASE_TRANSITIONS = {

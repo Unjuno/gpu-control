@@ -5,8 +5,12 @@ import modal
 import pytest
 
 from map_training_backend import MapTrainingBackend, dispatch_training_tool
-from map_training_configuration import (map_training_admission_enabled, map_training_control_plane_sha,
-                                        map_image_source_sha, map_training_profile_settings)
+from map_training_configuration import (
+    MAP_CHECKPOINT_READER_FUNCTION_NAME, MAP_TRAINING_APP_NAME,
+    MAP_TRAINING_FUNCTION_NAME, MAP_TRAINING_PROVIDER_RESOURCE_ID,
+    map_training_admission_enabled, map_training_control_plane_sha,
+    map_image_source_sha, map_training_profile_settings,
+)
 
 
 class Store(dict):
@@ -245,6 +249,39 @@ def test_modal_app_passes_volume_root_for_selected_dataset():
     source = Path(__file__).with_name("map_training_app.py").read_text(encoding="utf-8")
     assert 'corpus_dir=Path("/corpus")' in source
     assert "map_training_profile_settings()" in source
+
+
+def test_map_checkpoint_volume_name_has_one_configuration_owner():
+    from pathlib import Path
+    import map_training_configuration as configuration
+
+    module_dir = Path(__file__).parent
+    assert configuration.MAP_CHECKPOINT_VOLUME_NAME == "gpu-control-map-checkpoints"
+    for filename in ("map_training_app.py", "map_training_backend.py"):
+        source = (module_dir / filename).read_text(encoding="utf-8")
+        assert "MAP_CHECKPOINT_VOLUME_NAME" in source
+        assert '"gpu-control-map-checkpoints"' not in source
+
+
+def test_map_provider_identity_has_one_configuration_owner():
+    import ast
+    from pathlib import Path
+
+    module_dir = Path(__file__).parent
+    app_source = (module_dir / "map_training_app.py").read_text(encoding="utf-8")
+    backend_source = (module_dir / "map_training_backend.py").read_text(encoding="utf-8")
+    job_source = (module_dir / "map_training_job.py").read_text(encoding="utf-8")
+    assert MAP_TRAINING_APP_NAME == "gpu-control-map-training"
+    assert MAP_TRAINING_FUNCTION_NAME == "train_map"
+    assert MAP_CHECKPOINT_READER_FUNCTION_NAME == "read_map_checkpoint"
+    assert MAP_TRAINING_PROVIDER_RESOURCE_ID == "gpu-control-map-training/train_map"
+    assert "modal.App(MAP_TRAINING_APP_NAME)" in app_source
+    app_functions = {node.name for node in ast.walk(ast.parse(app_source)) if isinstance(node, ast.FunctionDef)}
+    assert {MAP_TRAINING_FUNCTION_NAME, MAP_CHECKPOINT_READER_FUNCTION_NAME} <= app_functions
+    for source in (backend_source, job_source):
+        assert '"gpu-control-map-training"' not in source
+        assert '"train_map"' not in source
+    assert '"read_map_checkpoint"' not in backend_source
 
 
 def test_map_training_profile_is_shared_and_rejects_invalid_settings():

@@ -25,7 +25,12 @@ from .finalization import (
     finalize_captured_provider_results,
     validate_result_capture_against_lifecycle,
 )
-from .runpod_adapter import RunPodV2Adapter, RunPodV2AdapterError
+from .runpod_adapter import (
+    RunPodAdapter,
+    RunPodAdapterError,
+    RunPodV2Adapter,
+    RunPodV2AdapterError,
+)
 from .runpod_current_pricing import (
     RUNPOD_PRICING_CONTRACT_REVISION,
     RunPodCurrentPricingEvidence,
@@ -55,13 +60,15 @@ from .runpod_v1_adapter import (
 )
 from .runpod_v2 import (
     RUNPOD_V2_BASE_URL,
-    PublishedImageEvidence,
     RunPodV2Error,
     RunPodV2HttpClient,
     build_create_pod_payload,
     translate_pod_status,
     validate_created_pod,
 )
+from .runpod_contracts import PublishedImageEvidence, RunPodCompletionLaunch
+from .runpod_errors import RunPodError
+from .runpod_client import RunPodClient
 from .runpod_v2_current_adapter import (
     RunPodV2CurrentAdapter,
     RunPodV2CurrentAdapterError,
@@ -80,14 +87,19 @@ __all__ = [
     "ProviderStatusSnapshot",
     "ProviderSubmission",
     "PublishedImageEvidence",
+    "RunPodCompletionLaunch",
     "RUNPOD_PRICING_CONTRACT_REVISION",
     "RUNPOD_V1_BASE_URL",
     "RUNPOD_V2_BASE_URL",
     "RunPodAccountOccupancyEvidence",
+    "RunPodAdapter",
+    "RunPodAdapterError",
     "RunPodCatalogPricingEvidence",
+    "RunPodClient",
     "RunPodCurrentPricingEvidence",
     "RunPodPodInventoryEntry",
     "RunPodPodInventoryEvidence",
+    "RunPodError",
     "RunPodPricingCatalogClient",
     "RunPodV1Adapter",
     "RunPodV1AdapterError",

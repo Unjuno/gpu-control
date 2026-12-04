@@ -1,4 +1,6 @@
+import importlib.util
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -8,7 +10,7 @@ from gpu_gateway.local_backend import (LocalContainerBackend, container_create_a
                                       validate_image_architecture,
                                       _timestamp)
 from gpu_gateway.registry import default_registry
-from gpu_gateway.container_runtime import container_hardening_args
+from gpu_control.container_runtime import container_hardening_args
 
 
 def test_local_backend_timestamp_codec_preserves_explicit_offsets():
@@ -22,6 +24,7 @@ def test_local_container_constraints():
             "runtime_seconds": 30, "max_cost_usd": "0",
             "device_requirement": {"requires_gpu": False}, "parameters": {"seed": 1}}
     args = container_create_args(plan, run_id="d" * 32, owner="owner-a", fingerprint="c" * 64)
+    assert args[3:3 + len(container_hardening_args())] == container_hardening_args()
     assert "--network" in args and args[args.index("--network") + 1] == "none"
     assert "--read-only" in args and "--cap-drop" in args and args[args.index("--cap-drop") + 1] == "ALL"
     assert "--security-opt" in args and args[args.index("--security-opt") + 1] == "no-new-privileges"
@@ -31,6 +34,88 @@ def test_local_container_constraints():
     assert "--log-driver" in args and args[args.index("--log-driver") + 1] == "local"
     assert "max-file=2" in args
     assert not any("docker.sock" in value for value in args)
+    projected = [
+        args[index + 1]
+        for index, option in enumerate(args[:-1])
+        if option == "--env"
+    ]
+    projected = dict(item.split("=", 1) for item in projected)
+    assert set(projected) == {
+        "GPU_CONTROL_RUN_ID",
+        "GPU_CONTROL_SOURCE_SHA",
+        "GPU_CONTROL_PLAN_FINGERPRINT",
+        "GPU_CONTROL_RUNTIME_SECONDS",
+        "GPU_CONTROL_PARAMETERS_JSON",
+    }
+
+
+def test_cpu_supervisor_passes_only_the_registered_run_environment(monkeypatch):
+    supervisor_path = (
+        Path(__file__).parents[1] / "workloads" / "cpu-smoke" / "supervise.py"
+    )
+    spec = importlib.util.spec_from_file_location("cpu_smoke_supervisor", supervisor_path)
+    assert spec is not None and spec.loader is not None
+    supervisor = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(supervisor)
+
+    expected_keys = {
+        "GPU_CONTROL_RUN_ID",
+        "GPU_CONTROL_SOURCE_SHA",
+        "GPU_CONTROL_PLAN_FINGERPRINT",
+        "GPU_CONTROL_PARAMETERS_JSON",
+        "GPU_CONTROL_RUNTIME_SECONDS",
+    }
+    for key in expected_keys:
+        monkeypatch.setenv(key, "30" if key == "GPU_CONTROL_RUNTIME_SECONDS" else "test")
+    monkeypatch.setenv("GITHUB_TOKEN", "must-not-reach-smoke")
+    monkeypatch.setenv("DATABASE_URL", "must-not-reach-smoke")
+    captured = {}
+
+    class FakeChild:
+        def wait(self, timeout):
+            captured["timeout"] = timeout
+            return 0
+
+    def fake_popen(argv, **kwargs):
+        captured.update(argv=argv, kwargs=kwargs)
+        return FakeChild()
+
+    monkeypatch.setattr(supervisor.subprocess, "Popen", fake_popen)
+    assert supervisor.main() == 0
+    assert captured["timeout"] == 30
+    assert set(captured["kwargs"]["env"]) == expected_keys
+    assert "GITHUB_TOKEN" not in captured["kwargs"]["env"]
+    assert "DATABASE_URL" not in captured["kwargs"]["env"]
+
+
+def test_docker_control_process_uses_only_declared_host_environment(monkeypatch):
+    docker_variables = {
+        "DOCKER_HOST",
+        "DOCKER_CONTEXT",
+        "DOCKER_CONFIG",
+        "DOCKER_TLS_VERIFY",
+        "DOCKER_CERT_PATH",
+    }
+    for key in docker_variables:
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("PATH", "/controlled/bin")
+    monkeypatch.setenv("HOME", "/tmp/gpu-control-home")
+    monkeypatch.setenv("LANG", "ja_JP.UTF-8")
+    monkeypatch.setenv("GITHUB_TOKEN", "must-not-reach-docker")
+    monkeypatch.setenv("DATABASE_URL", "must-not-reach-docker")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "must-not-reach-docker")
+    for index, key in enumerate(sorted(docker_variables)):
+        monkeypatch.setenv(key, f"docker-setting-{index}")
+
+    environment = LocalContainerBackend._docker_env()
+
+    assert set(environment) == {"PATH", "HOME", "LANG"} | docker_variables
+    assert environment["PATH"] == "/controlled/bin"
+    assert environment["HOME"] == "/tmp/gpu-control-home"
+    assert environment["LANG"] == "C"
+    assert "GITHUB_TOKEN" not in environment
+    assert "DATABASE_URL" not in environment
+    assert "AWS_SECRET_ACCESS_KEY" not in environment
 
 
 def test_missing_or_mutable_image_blocks_container_creation():

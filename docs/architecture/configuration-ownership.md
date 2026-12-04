@@ -1,9 +1,9 @@
 # Runtime configuration ownership
 
-**Status:** incremental inventory; Sites Worker bindings, Modal Python
-deployment settings, and legacy Gateway parser ownership have executable
-guards. Other Modal Python and legacy Gateway runtime settings remain follow-up
-inventory work.
+**Status:** incremental inventory; Sites Worker bindings, every statically
+named Modal Python environment read, and legacy Gateway parser ownership have
+executable guards. Deployment-resource declarations and dynamic environment
+projections remain separate inventory work.
 
 ## Scope and evidence
 
@@ -23,16 +23,20 @@ credentials, account evidence, or generated secret material. Missing optional
 provider settings make their route unavailable; admission gates require the
 literal string `true` and therefore fail closed when absent or malformed.
 The Modal Python `SETTING_OWNERS` registry in
-`modal/test_configuration_ownership.py` is the test-time authority for the MAP
-fixed-profile/security settings, owner-selected profile/admission settings,
-and selected provider credentials. It records exact relative module paths and
-permits the Kaggle token's two documented readers: adapter route-availability
-construction and the separate isolated-subprocess projection. The ownership
-test rejects unlisted readers and missing owners; the adapter packaging test
-continues to reject MAP/owner-profile direct reads outside their domain owner.
-The credential owner scanner recognizes literal `os.environ.get(...)`,
-`environ.get(...)`, literal environment subscripts, direct `os.getenv(...)`,
-`from os import getenv`, and local aliases of `os.environ` or `os.getenv`.
+`modal/test_configuration_ownership.py` is the test-time authority for every
+statically named runtime environment read: deployment profiles, credentials,
+run-scoped staging/sandbox inputs, and provider-workload inputs. It records
+exact relative module paths and permits the Kaggle token's two documented
+readers: adapter route-availability construction and the separate isolated
+subprocess projection. The ownership test rejects unlisted names, duplicate
+or misplaced readers, and missing owners; the adapter packaging test
+continues to reject protected configuration reads outside their domain owner.
+The scanner recognizes literal `get`, `pop`, and `setdefault` calls on
+`os.environ` aliases, literal environment subscripts, membership checks,
+`os.getenv(...)`, `from os import getenv/environ`, aliases of `os` or
+`os.environ`, and literal key sets that filter `os.environ.items()` into a
+child-process dictionary. It does not claim data-flow coverage for dynamically
+computed keys or arbitrary copies of the environment.
 The MAP profile and security settings belong to
 `modal/map_training_configuration.py`; owner-selected profile settings belong
 to `modal/custom_training_plan.py`. `MAP_IMAGE_SOURCE_SHA` remains a distinct
@@ -41,6 +45,31 @@ the immutable build argument, and `modal/map_training_configuration.py` owns
 its canonical parsing before `modal/map_training_app.py` compares it with the
 authorized plan source. It is not a deployment-time setting.
 
+The environment passed to Modal's `provider_adapter_api` is composed from
+`map_training_adapter_environment()` and
+`owner_training_adapter_environment()`. Each profile owner defines its own
+projection keys; `provider_adapter.py` no longer maintains a second combined
+literal key list. The owner test checks each projection against the exact
+reader inventory and confirms that the adapter function uses both owners.
+Modal Secret attachments remain a separate credential mechanism.
+
+## Canonical policies and packaged resources
+
+The normative GPU resource limits live in `policies/gpu-policy.yaml`; the
+installable `gpu_control` package carries the generated resource
+`src/gpu_control/default_policy.yaml`, read by `policy.load_policy()`. The
+normative result and artifact limits live in `policies/result-policy.yaml`;
+`src/gpu_control/default_result_policy.yaml` is their generated resource,
+read by `results.load_result_policy()`. The
+normative paid-execution identity/security policy lives in
+`policies/paid-execution-policy.yaml`; its generated package resource is
+`src/gpu_control/default_paid_execution_policy.yaml`, read by
+`paid_authorization.load_paid_execution_policy()`. These policies remain
+separate because they govern GPU request limits, result collection, and workflow
+identity/authorization respectively. `scripts/sync_policy_resources.py` is the sole copier, and
+`tests/test_policy_resource_sync.py` verifies exact byte freshness and sync
+behavior; domain tests continue to compare parsed policy semantics.
+
 ## Modal provider credential boundaries
 
 The credential inventory below records distinct consumers without recording
@@ -48,7 +77,7 @@ credential values. Secret values were not read during this source review.
 
 | Setting or secret boundary | Read/validation owner | Consumer and boundary |
 | --- | --- | --- |
-| `PROVIDER_ADAPTER_KEY_ID`, `PROVIDER_ADAPTER_HMAC_KEY_B64` | `provider_adapter._auth_key()` reads the adapter-auth Secret and validates the identifier, base64, and decoded key length. | `_verify()` checks each signed Sites request. These keys authorize the Sites-to-Modal adapter envelope and are separate from provider credentials. |
+| `PROVIDER_ADAPTER_KEY_ID`, `PROVIDER_ADAPTER_HMAC_KEY_B64` | `provider_adapter_auth.authenticate_delegation()` reads the adapter-auth Secret and validates the identifier, base64, and decoded key length. | `provider_adapter._verify()` delegates each signed Sites request to this module for canonical envelope/HMAC verification and atomic nonce claim. These keys authorize the Sites-to-Modal adapter envelope and are separate from provider credentials. |
 | `KAGGLE_API_TOKEN` | `_service()` reads it to decide whether the Kaggle route is configured; `ProviderSettings.validate()` checks token shape. | `provider_runtime.kaggle_backend._default_runner()` intentionally reads it again at subprocess launch and passes only this token plus an explicit basic environment allowlist. The launch-time read is a credential projection boundary, not a second provider-selection policy. |
 | `HF_SPACE_READ_TOKEN`, `HF_ARTIFACT_WRITE_TOKEN` | `_service()` constructs `ProviderSettings`; that object validates token shape and distinctness. | The Hugging Face Space reader and artifact writer consume separate token fields and fixed resource allowlists. |
 | `RUNPOD_API_KEY` | `provider_adapter._runpod_key()` reads and validates the RunPod Secret at each fixed relay operation. | `runpod_relay.relay()` receives one bearer value for the pinned RunPod API origin and fixed route. |
@@ -91,6 +120,26 @@ returned by the authenticated adapter but is not sent into the workload
 process. `test_modal_sandbox_environment.py` enforces exact producer/consumer
 key equality in Python 3.12 CI.
 
+## Legacy Gateway local CPU workload environment
+
+The legacy local container backend is separate from Sites and Modal runtime
+configuration. `gateway/gpu_gateway/local_backend.py` projects exactly
+`GPU_CONTROL_RUN_ID`, `GPU_CONTROL_SOURCE_SHA`,
+`GPU_CONTROL_PLAN_FINGERPRINT`, `GPU_CONTROL_RUNTIME_SECONDS`, and
+`GPU_CONTROL_PARAMETERS_JSON` into the fixed CPU container. The container's
+`supervise.py` forwards only those five values to `smoke.py`; ambient GitHub,
+AWS, database, and other credentials are not inherited. The backend test and
+supervisor test now assert exact key sets at both boundaries. The separate
+`GATEWAY_LOCAL_CPU_POLICY_FILE` admission-policy path is owned by
+`admission.py` and guarded independently.
+
+The host-side Docker CLI environment has a separate owner: `LocalContainerBackend._docker_env()`
+passes only `PATH`, `HOME`, fixed `LANG=C`, and the explicitly supported
+`DOCKER_HOST`, `DOCKER_CONTEXT`, `DOCKER_CONFIG`, `DOCKER_TLS_VERIFY`, and
+`DOCKER_CERT_PATH` controls. Bounded log retrieval requires that explicit
+environment instead of maintaining a second fallback copy. Its test rejects
+ambient GitHub, AWS, and database credentials.
+
 ## Provider-runtime workload environments
 
 These values live inside the external provider workload or Space. They do not
@@ -99,10 +148,14 @@ refer to the same provider.
 
 | Runtime boundary | Setting | Owner and source | Consumer and meaning |
 | --- | --- | --- | --- |
+| Owner-selected dependency wheel download | `PATH`, `HOME`, `PIP_CONFIG_FILE`, `PIP_NO_INPUT`, `PIP_DISABLE_PIP_VERSION_CHECK`, `PIP_NO_CACHE_DIR`, `PYTHONNOUSERSITE`, `LC_ALL` | Exact dictionary in `custom_training_dependencies.download_locked_wheels()`; `PATH` is fixed to `/usr/local/bin:/usr/bin:/bin`, and no ambient process environment is copied. | `pip download` retrieves only hash-pinned binary wheels; `test_custom_training_dependencies.py` asserts the complete environment and rejects ambient `PATH`/credential inheritance. |
 | Kaggle submission subprocess | `KAGGLE_API_TOKEN` | Modal `provider_runtime/kaggle_backend._default_runner()` projects the credential after `ProviderSettings` validation. | Kaggle CLI authenticates the submitted notebook/kernel. The subprocess receives only this credential and its explicit basic environment allowlist. |
+| Kaggle submission subprocess | `PATH`, `TMPDIR`, `LANG`, `LC_ALL`, `TZ`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `REQUESTS_CA_BUNDLE`, `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, and lowercase proxy equivalents | `KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS` in `provider_runtime/kaggle_backend.py` | `_default_runner()` forwards only present allowlisted process settings, then adds the Kaggle token and a fresh temporary `HOME`. The provider-runtime CI suite adjacent to the canonical implementation checks the complete child environment key set and credential exclusions. |
 | Kaggle kernel output | `GPU_CONTROL_OUTPUT_DIR` | Kaggle workload itself; defaults to `/kaggle/working/gpu-control-output`. | `provider_runtime/workloads/orbitune-kaggle-100/train.py` selects the output directory for checkpoint and result files; it is a per-run path, not a deployment secret. |
 | Hugging Face ZeroGPU Space | `GPU_CONTROL_HF_ARTIFACT_REPO` | The reviewed Space deployment's own environment; the app validates it against the immutable workload registry. | The Space app constrains which private artifact repository may be read. |
 | Hugging Face ZeroGPU Space | `HF_READ_TOKEN` | A read-only token configured on the Space itself, as documented in its README. | `hf_hub_download()` reads the exact immutable artifact reference. This is separate from adapter-side `HF_SPACE_READ_TOKEN` (Space API access) and `HF_ARTIFACT_WRITE_TOKEN` (artifact upload); the permissions and recipients differ, so the settings remain distinct. |
+| RunPod Serverless fixed canary wrapper | `GPU_CONTROL_SOURCE_SHA`, `GPU_CONTROL_IMAGE_DIGEST` | Immutable image profile baked into the registered endpoint environment. | `workloads/runpod-gpu-canary/serverless_handler.py` compares both against the exact input before starting the fixed wrapper. |
+| RunPod root-owned completion signer | `GPU_CONTROL_COMPLETION_KEY_B64`, `GPU_CONTROL_COMPLETION_KEY_ID`, `GPU_CONTROL_IMAGE_DIGEST`, `GPU_CONTROL_SOURCE_SHA`, `GPU_CONTROL_EXECUTION_NAME` | Exact `RunPodCompletionLaunch.provider_environment()` projection, consumed by the root-owned `run_registered_workload.py`. The plan fingerprint and nonce travel as command-line arguments. | The signer removes the key and key ID from its environment and starts the unprivileged GPU probe with only `PATH`, `PYTHONUNBUFFERED`, and `PYTHONDONTWRITEBYTECODE`; it attaches the resulting evidence and HMAC afterward. |
 
 This is a source-level ownership inventory only. It does not verify whether any
 external Kaggle or Hugging Face setting/token is currently configured.
@@ -116,9 +169,10 @@ read.
 | Runtime owner | Declared external resource | Source-level attachment or use | State not established here |
 | --- | --- | --- | --- |
 | Modal provider adapter | Secrets `gpu-control-worker` and `gpu-control-provider-adapter-auth` | Both `provider_submit_worker` and `provider_adapter_api` attach these Secrets. The first supplies provider credentials; the second supplies the adapter request-signing key and key ID. | Whether these named Secrets exist or which values they contain. |
-| Modal provider adapter | Volumes `gpu-control-provider-adapter-data`, `gpu-control-owner-training-source`, `gpu-control-owner-training-checkpoints` | Adapter functions mount shared provider state at `/data`; the API also mounts owner-training source and checkpoint stores. | Current contents, lifecycle/retention settings, or account binding. |
+| Modal provider adapter | App `gpu-control-provider-adapter`; Volumes `gpu-control-provider-adapter-data`, `gpu-control-owner-training-source`, `gpu-control-owner-training-checkpoints` | `custom_training_plan.py` owns the owner-training provider resource ID; `provider_adapter.py` derives the App name from it and mounts the shared provider/source/checkpoint state. | Whether the named App or Volumes exist, their contents, lifecycle/retention settings, or account binding. |
 | Modal provider adapter | Dicts `gpu-control-provider-adapter-nonces`, `gpu-control-provider-adapter-submissions` | Adapter functions use these named stores for replay protection and submission claims. | Current records, availability, or retention configuration. |
-| Modal MAP app | Volumes `gpu-control-map-corpus`, `gpu-control-map-checkpoints` | `map_training_app.py` requests both with `create_if_missing=False`; the backend reads the checkpoint volume from the `main` environment. | Whether the named volumes exist or contain data. |
+| Modal GPU canary | `gpu-control-modal-gpu-canary/run_canary` | `workload_registry.py` owns the registered provider resource ID; `modal_gpu_backend.py` derives its function lookup from it. A source contract verifies the ID against the function declared in `gpu_canary.py`, whose isolated deployment image does not import the control-plane registry. | Whether the named app or function is currently deployed in Modal. |
+| Modal MAP app | App `gpu-control-map-training`; functions `train_map`, `read_map_checkpoint`; volumes `gpu-control-map-corpus`, `gpu-control-map-checkpoints` | `map_training_configuration.py` owns the app/function identities, derived training provider resource ID and checkpoint volume identity. The app definitions and backend lookups consume that authority; the corpus volume remains app-local. | Whether the named app, functions or volumes exist in Modal, or whether the volumes contain data. |
 | GitHub Actions image publishing | Workflow-scoped `GITHUB_TOKEN` | `publish-map-training.yml` and `publish-runpod-canary.yml` use the generated token to authenticate to GHCR only in main-branch image-publish jobs; the pull-request RunPod job builds without publishing. | Repository/org policy and actual token grants at run time. |
 | ChatGPT Sites deployment | Platform bindings `DB`, `BUCKET` | The Site README and Worker use D1/R2 binding names, but this checkout has no Wrangler deployment manifest declaring them. | Hosted binding IDs, secret values, environment revisions, or deployment state. |
 
@@ -154,11 +208,14 @@ projected into a bounded workload environment by the execution path.
 
 ## Remaining inventory work
 
-- **Modal Python adapter:** the credential stages, MAP/owner-selected
-  profile-setting ownership, owner-selected stage/GPU sandbox projections,
-  fixed Modal CPU workload projection, and current Kaggle/ZeroGPU workload
-  environments are inventoried above. Continue verifying integration and
-  deployment-manifest ownership without inferring hosted credential state.
+- **Modal Python adapter:** every statically named environment read is guarded
+  by the `SETTING_OWNERS` registry. MAP and owner-selected adapter profile
+  projections now come from their domain owners. Adapter HMAC key reads and
+  signed-envelope/replay validation belong to `provider_adapter_auth.py`;
+  the owner-selected wheel-download subprocess now receives a fixed exact
+  environment. Remaining work covers dynamic allowlist projections, Modal
+  Secret/Volume/Dict declarations, and deployment ownership without inferring
+  hosted credential state.
 - **Legacy Gateway:** `Settings.from_env()` in `gateway/gpu_gateway/config.py`
   is the single parser for its deployment settings. The workload source is
   owned by `WorkloadRegistrySource`/`workload_registry_source()` in the same
@@ -179,10 +236,11 @@ projected into a bounded workload environment by the execution path.
   public sources. It does not grant private-repository access or relax the
   exact-commit checks. `tests/test_configuration_ownership.py` guards this
   single-reader boundary. CI scopes its GitHub token to the source-verification
-  step (`tests/test_workflow_security.py`). Local policy-file paths and the
-  constrained per-run `GPU_CONTROL_*` workload variables are separate runtime
-  inputs, not hosted deployment secrets; their ownership inventory remains
-  open.
+  step (`tests/test_workflow_security.py`). The CLI `--policy` option is an
+  explicit user-supplied file argument, not an environment setting; when
+  omitted, it uses the generated bundled default. Per-run `GPU_CONTROL_*`
+  values remain a separate workload input class, not hosted deployment
+  settings.
 - **Deployment manifests and CI:** inventory Wrangler bindings, Modal Secret
   declarations, and CI-only variables in a separate stage; do not infer
   runtime defaults from test fixtures or secret-store state.

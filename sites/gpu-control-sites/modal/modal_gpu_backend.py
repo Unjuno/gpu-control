@@ -14,12 +14,12 @@ from typing import Any
 import modal
 
 from provider_adapter_core import (
-    AdapterError, MODAL_GPU_IMAGE_DIGEST, MODAL_GPU_SOURCE_SHA, MODAL_GPU_WORKLOAD,
+    AdapterError, MODAL_GPU_IMAGE_DIGEST, MODAL_GPU_PROVIDER_RESOURCE_ID,
+    MODAL_GPU_SOURCE_SHA, MODAL_GPU_WORKLOAD,
 )
 
 
-APP_NAME = "gpu-control-modal-gpu-canary"
-FUNCTION_NAME = "run_canary"
+APP_NAME, FUNCTION_NAME = MODAL_GPU_PROVIDER_RESOURCE_ID.split("/", 1)
 CALL_ID = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
 
 

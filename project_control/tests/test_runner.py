@@ -131,6 +131,11 @@ class Tests(unittest.TestCase):
 
     def test_docker_contract(self):
         args = r.container_args("sha256:" + "a" * 64, "check-123")
+        from gpu_control.container_runtime import container_hardening_args
+        self.assertEqual(
+            args[4:4 + len(container_hardening_args())],
+            container_hardening_args(),
+        )
         for item in ("none", "--read-only", "ALL", "no-new-privileges", "10001:10001", "--pids-limit", "--memory", "--cpus"):
             self.assertIn(item, args)
         self.assertFalse(any("docker.sock" in a for a in args))

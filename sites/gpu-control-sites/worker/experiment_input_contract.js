@@ -7,6 +7,13 @@ import { validGoogleColabApprovedPlan, validGoogleColabPrepare } from "./google_
 import { validTrainingToolArguments } from "./training_input_contract.js";
 import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
+import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
+import { PROVIDER_ADAPTER_PLAN_FIELDS, PROVIDER_ADAPTER_PLAN_SCHEMA_VERSION } from "./provider_adapter_plan_contract.js";
+import {
+  PROVIDER_ARTIFACT_PARAMETER_FIELDS, PROVIDER_ARTIFACT_PATH_PATTERN,
+  PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN, PROVIDER_ARTIFACT_REVISION_PATTERN,
+  PROVIDER_ARTIFACT_SHA256_PATTERN,
+} from "./provider_artifact_contract.js";
 
 // Keep the established import contract while training argument defaults live
 // beside the training tool validators.
@@ -20,7 +27,6 @@ const ORBITUNE_REPOSITORY = WORKLOADS.kaggle_training.repository;
 const ORBITUNE_SOURCE_SHA = WORKLOADS.kaggle_training.source_sha;
 const GPU_CONTROL_REPOSITORY = WORKLOADS.modal_gpu_canary.repository;
 const MODAL_GPU_SOURCE_SHA = WORKLOADS.modal_gpu_canary.source_sha;
-const MODAL_GPU_IMAGE_DIGEST = WORKLOADS.modal_gpu_canary.adapter_manifest.image_digest;
 const MODAL_SANDBOX_COST_CEILING_USD = WORKLOADS.tiny_stories.cost_ceiling_usd;
 const MODAL_MAX_RUNTIME_SECONDS = WORKLOADS.tiny_stories.runtime_seconds;
 const MODAL_SANDBOX_CPU_LIMIT_CORES = 1;
@@ -90,32 +96,61 @@ export function validGatewayPrepare(input) {
       Object.keys(input.parameters).length === 0;
   }
   if (input.workload !== ZERO_GPU_WORKLOAD || input.runtime_seconds < 1 || input.runtime_seconds > WORKLOADS.huggingface_evaluation.runtime_seconds ||
-      Object.keys(input.parameters).sort().join(",") !== "artifact_path,artifact_repo_id,artifact_revision,artifact_sha256") return false;
+      Object.keys(input.parameters).sort().join(",") !== [...PROVIDER_ARTIFACT_PARAMETER_FIELDS].sort().join(",")) return false;
   if (input.source_run_id !== undefined && (typeof input.source_run_id !== "string" || !isLowercaseHex(input.source_run_id, 16))) return false;
   const parameters = input.parameters;
   return parameters.artifact_repo_id === WORKLOADS.huggingface_evaluation.artifact_repository &&
-    /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(parameters.artifact_repo_id) &&
-    typeof parameters.artifact_revision === "string" && isLowercaseHex(parameters.artifact_revision, 20) &&
+    new RegExp(PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN).test(parameters.artifact_repo_id) &&
+    typeof parameters.artifact_revision === "string" && new RegExp(PROVIDER_ARTIFACT_REVISION_PATTERN).test(parameters.artifact_revision) &&
     typeof parameters.artifact_path === "string" &&
-      new RegExp(`^runs/${lowercaseHexFragment(16)}/orbitune-output\\.zip$`).test(parameters.artifact_path) &&
-    typeof parameters.artifact_sha256 === "string" && isLowercaseHex(parameters.artifact_sha256, 32);
+      new RegExp(PROVIDER_ARTIFACT_PATH_PATTERN).test(parameters.artifact_path) &&
+    typeof parameters.artifact_sha256 === "string" && new RegExp(PROVIDER_ARTIFACT_SHA256_PATTERN).test(parameters.artifact_sha256);
+}
+
+function validGatewayPlanCostPolicy(value, definition, isModalGpu) {
+  return isModalGpu
+    ? value.max_cost_usd === definition.cost_ceiling_usd && value.known_cost_usd === null &&
+      value.cost_classification === "PAID_BOUNDED"
+    : typeof value.max_cost_usd === "string" && /^0(?:\.0{1,6})?$/.test(value.max_cost_usd) &&
+      value.known_cost_usd === "0" &&
+      value.cost_classification === "FREE_QUOTA";
+}
+
+function validGatewayPlanProviderEvidence(value, isModalGpu) {
+  if (isModalGpu) return !!value.provider_evidence &&
+    typeof value.provider_evidence === "object" && !Array.isArray(value.provider_evidence);
+  return value.provider_evidence === null;
+}
+
+function validGatewayPlanRegistration(value, definition) {
+  const manifest = definition.adapter_manifest;
+  return !!manifest && value.repository === definition.repository && value.source_sha === definition.source_sha &&
+    value.provider === manifest.provider && value.image_digest === manifest.image_digest &&
+    canonical(value.workload_manifest) === canonical(manifest) && isLowercaseHex(value.owner_binding_sha256, 32);
 }
 
 export function validGatewayApprovedPlan(value) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
-      value.schema_version !== 2 || ![KAGGLE_WORKLOAD, ZERO_GPU_WORKLOAD, MODAL_GPU_WORKLOAD].includes(value.workload)) return false;
-  if (value.workload === MODAL_GPU_WORKLOAD) {
-    if (value.repository !== GPU_CONTROL_REPOSITORY || value.source_sha !== MODAL_GPU_SOURCE_SHA ||
-        value.provider !== PROVIDER_ROUTES.modal_gpu.id || value.max_cost_usd !== WORKLOADS.modal_gpu_canary.cost_ceiling_usd ||
-        value.image_digest !== MODAL_GPU_IMAGE_DIGEST ||
-        value.cost_classification !== "PAID_BOUNDED" || value.known_cost_usd !== null ||
-        value.paid_fallback_allowed !== false || !value.provider_evidence ||
-        typeof value.provider_evidence !== "object" || Array.isArray(value.provider_evidence)) return false;
-  } else if (value.repository !== ORBITUNE_REPOSITORY || value.source_sha !== ORBITUNE_SOURCE_SHA ||
-      ![PROVIDER_ROUTES.kaggle.id, PROVIDER_ROUTES.huggingface_space.id].includes(value.provider)) return false;
+      Object.keys(value).sort().join(",") !== [...PROVIDER_ADAPTER_PLAN_FIELDS].sort().join(",") ||
+      value.schema_version !== PROVIDER_ADAPTER_PLAN_SCHEMA_VERSION ||
+      ![KAGGLE_WORKLOAD, ZERO_GPU_WORKLOAD, MODAL_GPU_WORKLOAD].includes(value.workload)) return false;
   try {
     const encoded = new TextEncoder().encode(canonical(value));
-    return encoded.byteLength >= 1 && encoded.byteLength <= 12 * 1024;
+    if (encoded.byteLength < 1 || encoded.byteLength > 12 * 1024) return false;
+    const definition = Object.values(WORKLOADS).find((item) => item.id === value.workload);
+    if (!definition) return false;
+    const isModalGpu = value.workload === MODAL_GPU_WORKLOAD;
+    if (!validGatewayPlanRegistration(value, definition) || value.paid_fallback_allowed !== false ||
+        !Number.isSafeInteger(value.runtime_seconds) || value.runtime_seconds < 1 ||
+        value.runtime_seconds > definition.runtime_seconds ||
+        (isModalGpu && value.runtime_seconds !== definition.runtime_seconds) ||
+        !validGatewayPlanCostPolicy(value, definition, isModalGpu) ||
+        !validGatewayPlanProviderEvidence(value, isModalGpu)) return false;
+    return validGatewayPrepare({
+      workload: value.workload, repository: value.repository, commit: value.source_sha,
+      parameters: value.parameters, runtime_seconds: value.runtime_seconds,
+      max_cost_usd: value.max_cost_usd, idempotency_key: "provider-plan-validation",
+    });
   } catch { return false; }
 }
 
@@ -161,7 +196,7 @@ export function validToolArguments(name, args, env) {
       ["workload", "provider", "state", "limit", "cursor"].includes(key)) &&
     (args.workload === undefined || WORKLOAD_IDS.includes(args.workload)) &&
     (args.provider === undefined || [...PROVIDER_ROUTE_IDS, "retired_local_runner", "unknown"].includes(args.provider)) &&
-    (args.state === undefined || ["prepared", "queued", "running", "succeeded", "failed", "cancelled", "expired", "uncertain"].includes(args.state)) &&
+    (args.state === undefined || PUBLIC_RUN_STATES.includes(args.state)) &&
     (args.limit === undefined || (Number.isSafeInteger(args.limit) && args.limit >= 1 && args.limit <= 50)) &&
     (args.cursor === undefined || (typeof args.cursor === "string" &&
       new RegExp(`^[0-9]{1,12}:${lowercaseHexFragment(16)}$`).test(args.cursor)));

@@ -10,9 +10,11 @@ from gpu_control.execution import ApprovedExecutionPlan
 from gpu_control.lifecycle import CleanupState, JobState
 from gpu_control.providers.base import (
     ProviderCleanupSnapshot,
+    ProviderContractError,
     ProviderResultSnapshot,
     ProviderStatusSnapshot,
     ProviderSubmission,
+    format_provider_utc_timestamp,
 )
 from gpu_control.providers.controller import (
     ProviderContractError,
@@ -27,6 +29,14 @@ from gpu_control.results import ArtifactDisposition, OutputArtifact, ResultContr
 SHA = "0123456789abcdef0123456789abcdef01234567"
 IMAGE_DIGEST = "sha256:" + "a" * 64
 SUBMIT_TIME = datetime(2026, 8, 22, 16, 0, tzinfo=timezone.utc)
+
+
+def test_shared_provider_timestamp_formatter_preserves_contract_errors():
+    assert format_provider_utc_timestamp(SUBMIT_TIME, "created_at") == "2026-08-22T16:00:00Z"
+    with pytest.raises(ProviderContractError, match="created_at must be a datetime"):
+        format_provider_utc_timestamp(object(), "created_at")  # type: ignore[arg-type]
+    with pytest.raises(ProviderContractError, match="created_at must be timezone-aware UTC"):
+        format_provider_utc_timestamp(datetime(2026, 8, 22, 16), "created_at")
 
 
 def make_plan() -> ApprovedExecutionPlan:

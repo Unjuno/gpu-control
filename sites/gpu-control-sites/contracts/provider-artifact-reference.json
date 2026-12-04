@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "parameter_fields": [
+    "artifact_repo_id",
+    "artifact_revision",
+    "artifact_path",
+    "artifact_sha256"
+  ],
+  "artifact_id": "orbitune-output.zip",
+  "repository_id_pattern": "^(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?![\\s\\S])",
+  "revision_hex_bytes": 20,
+  "run_id_hex_bytes": 16,
+  "path_prefix": "runs",
+  "sha256_hex_bytes": 32
+}

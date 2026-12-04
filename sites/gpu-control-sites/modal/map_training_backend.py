@@ -3,13 +3,16 @@ import re
 import time
 
 import modal
+from provider_runtime.git_commit import is_git_commit_sha
 
-from map_training_configuration import map_training_control_plane_sha, map_training_profile_settings
+from map_training_configuration import (
+    MAP_CHECKPOINT_READER_FUNCTION_NAME, MAP_CHECKPOINT_VOLUME_NAME,
+    MAP_TRAINING_APP_NAME, MAP_TRAINING_FUNCTION_NAME,
+    map_training_control_plane_sha, map_training_profile_settings,
+)
 from map_training_job import validate_map_plan
 
 
-APP_NAME = "gpu-control-map-training"
-FUNCTION_NAME = "train_map"
 CALL_ID = re.compile(r"^fc-[A-Za-z0-9]{8,128}$")
 
 
@@ -37,7 +40,7 @@ def _validate_training_authorization(value, owner, run_id, fingerprint, plan):
             or value.get("run_id") != run_id or value.get("plan_fingerprint") != fingerprint
             or value.get("decision_record_id") != f"training-plan:{run_id}:{fingerprint}"
             or value.get("control_plane_sha") != control_plane_sha
-            or re.fullmatch(r"[0-9a-f]{40}", control_plane_sha) is None
+            or not is_git_commit_sha(control_plane_sha)
             or re.fullmatch(r"[0-9a-f]{32}", str(value.get("authorization_id", ""))) is None
             or re.fullmatch(r"[0-9a-f]{64}", str(value.get("authorization_reference", ""))) is None
             or value.get("target_repository") != plan.get("repository")
@@ -60,7 +63,8 @@ class MapTrainingBackend:
 
     def __init__(self, function_lookup=None, call_lookup=None):
         self._function_lookup = function_lookup or (
-            lambda: modal.Function.from_name(APP_NAME, FUNCTION_NAME, environment_name="main")
+            lambda: modal.Function.from_name(
+                MAP_TRAINING_APP_NAME, MAP_TRAINING_FUNCTION_NAME, environment_name="main")
         )
         self._call_lookup = call_lookup or modal.FunctionCall.from_id
 
@@ -120,7 +124,7 @@ class MapTrainingBackend:
                 "checkpoint": {key: checkpoint[key] for key in ("filename", "sha256", "size_bytes")}}
 
     def checkpoint_download(self, run_id, manifest):
-        volume = modal.Volume.from_name("gpu-control-map-checkpoints", environment_name="main")
+        volume = modal.Volume.from_name(MAP_CHECKPOINT_VOLUME_NAME, environment_name="main")
         return {
             "url": volume.get_dashboard_url(),
             "path": f"/{run_id}/{manifest['filename']}",
@@ -128,14 +132,16 @@ class MapTrainingBackend:
         }
 
     def recover_checkpoint(self, run_id):
-        reader = modal.Function.from_name(APP_NAME, "read_map_checkpoint", environment_name="main")
+        reader = modal.Function.from_name(
+            MAP_TRAINING_APP_NAME, MAP_CHECKPOINT_READER_FUNCTION_NAME, environment_name="main")
         return reader.remote(run_id, None, 0, 0)
 
     def checkpoint(self, run_id, manifest, offset, max_bytes):
         if (type(offset) is not int or not 0 <= offset < manifest["size_bytes"]
                 or type(max_bytes) is not int or not 1 <= max_bytes <= 24576):
             raise ValueError("invalid_checkpoint_range")
-        reader = modal.Function.from_name(APP_NAME, "read_map_checkpoint", environment_name="main")
+        reader = modal.Function.from_name(
+            MAP_TRAINING_APP_NAME, MAP_CHECKPOINT_READER_FUNCTION_NAME, environment_name="main")
         return reader.remote(run_id, manifest, offset, max_bytes)
 
     def cancel(self, call_id):

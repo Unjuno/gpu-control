@@ -17,6 +17,7 @@ from .hex import (
     LOWERCASE_SHA256_PATTERN,
 )
 from .json_object import JsonObjectError, load_json_object
+from .object_contracts import require_exact_keys
 from .utc_timestamp import (
     UtcTimestampError,
     format_utc_timestamp,
@@ -186,16 +187,6 @@ def _format_utc(value: datetime, field: str) -> str:
         raise ResultContractError(f"{field} must be timezone-aware UTC")
 
 
-def _require_exact_keys(payload: Mapping[str, Any], expected: set[str], label: str) -> None:
-    actual = set(payload)
-    missing = expected - actual
-    unknown = actual - expected
-    if missing:
-        raise ResultContractError(f"{label} is missing fields: {', '.join(sorted(missing))}")
-    if unknown:
-        raise ResultContractError(f"{label} contains unknown fields: {', '.join(sorted(unknown))}")
-
-
 def _load_json_object(value: str, label: str) -> dict[str, Any]:
     try:
         return load_json_object(value, label, max_bytes=_MAX_RESULT_MANIFEST_JSON_BYTES)
@@ -203,7 +194,8 @@ def _load_json_object(value: str, label: str) -> dict[str, Any]:
         raise ResultContractError(str(exc)) from exc
 
 
-def _validate_text(value: object, field: str, max_length: int) -> str:
+def validate_result_text(value: object, field: str, max_length: int) -> str:
+    """Validate bounded, trimmed text used by result-contract payloads."""
     if not isinstance(value, str) or not value.strip():
         raise ResultContractError(f"{field} is required")
     if value != value.strip():
@@ -216,7 +208,7 @@ def _validate_text(value: object, field: str, max_length: int) -> str:
 
 
 def _validate_artifact_name(value: object, policy: ResultPolicy) -> str:
-    name = _validate_text(value, "artifact name", policy.max_name_length)
+    name = validate_result_text(value, "artifact name", policy.max_name_length)
     if "\\" in name:
         raise ResultContractError("artifact name must use POSIX separators")
     segments = name.split("/")
@@ -244,8 +236,8 @@ class OutputArtifact:
             raise ResultContractError("artifact size_bytes must be a non-negative integer")
         if self.size_bytes > policy.max_declared_artifact_bytes:
             raise ResultContractError("artifact declared size exceeds result policy")
-        _validate_text(self.media_type, "artifact media_type", policy.max_media_type_length)
-        _validate_text(self.reference, "artifact reference", policy.max_reference_length)
+        validate_result_text(self.media_type, "artifact media_type", policy.max_media_type_length)
+        validate_result_text(self.reference, "artifact reference", policy.max_reference_length)
         if not isinstance(self.disposition, ArtifactDisposition):
             raise ResultContractError("artifact disposition is invalid")
         if self.disposition is ArtifactDisposition.COLLECTED and self.size_bytes > policy.max_collected_file_bytes:
@@ -265,7 +257,9 @@ class OutputArtifact:
     def from_dict(cls, payload: Mapping[str, Any], policy: ResultPolicy) -> OutputArtifact:
         if not isinstance(payload, Mapping):
             raise ResultContractError("artifact entry must be an object")
-        _require_exact_keys(payload, _ARTIFACT_KEYS, "artifact entry")
+        require_exact_keys(
+            payload, _ARTIFACT_KEYS, "artifact entry", error_type=ResultContractError
+        )
         try:
             disposition = ArtifactDisposition(payload["disposition"])
         except (TypeError, ValueError) as exc:
@@ -300,8 +294,8 @@ class ResultManifest:
         policy.validate_shape()
         if self.schema_version != 1:
             raise ResultContractError("unsupported result manifest schema_version")
-        _validate_text(self.provider, "manifest provider", 128)
-        _validate_text(self.provider_job_id, "manifest provider_job_id", 512)
+        validate_result_text(self.provider, "manifest provider", 128)
+        validate_result_text(self.provider_job_id, "manifest provider_job_id", 512)
         for field, value in (
             ("plan_fingerprint", self.plan_fingerprint),
             ("submission_receipt_fingerprint", self.submission_receipt_fingerprint),
@@ -367,7 +361,9 @@ class ResultManifest:
     def from_dict(cls, payload: Mapping[str, Any], policy: ResultPolicy) -> ResultManifest:
         if not isinstance(payload, Mapping):
             raise ResultContractError("result manifest must be an object")
-        _require_exact_keys(payload, _MANIFEST_KEYS, "result manifest")
+        require_exact_keys(
+            payload, _MANIFEST_KEYS, "result manifest", error_type=ResultContractError
+        )
         schema_version = payload["schema_version"]
         if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != 1:
             raise ResultContractError("unsupported result manifest schema_version")

@@ -60,16 +60,27 @@ retries and terminal claims ambiguous.
 - Sites plan authorization and budget reservation: `worker/training_submit.js`,
   `worker/provider_budget_policy.js`, `worker/training_dispatch_claim.js`, and
   the D1 lifecycle tables.
-- RunPod account lease state machine: `worker/provider_account_lease.js` and
-  `worker/runpod_lifecycle.js`. `resumeTerminalAccountLease` resumes a
+- RunPod account lease state machine: `worker/provider_account_lease.js`,
+  `worker/runpod_terminal_lease.js` and `worker/runpod_lifecycle.js`.
+  `resumeRunpodTerminalLease` resumes a
   partially completed D1 account-lease cleanup only when the owner run is
   terminal and its saved RunPod cleanup receipt matches the required transition.
+  All provider-observed terminal routes use
+  `finalizeRunpodTerminalLease`, which persists the terminal D1 receipt before
+  advancing the fenced account lease through cleanup and release. Early
+  pre-provider outcomes retain the direct-release path because no resource was
+  created.
   The SQLite-backed lifecycle tests inject a failure after run terminalization
   in both cancellation and ambiguous-submit TTL recovery, then verify that
   status resumes the same D1 lease without repeating provider calls. This is
-  source-level recovery evidence, not deployed/provider acceptance.
+  source-level recovery evidence, not deployed/provider acceptance. Tests also
+  prove that a matching provider `FAILED` observation records its receipt
+  before lease release, while a cross-run job-ID mismatch leaves the run
+  unfinished and lease active without replacement allocation.
 - Colab run-operation journal: `worker/google_colab_operation_store.js` and
-  `worker/google_colab_lifecycle.js`.
+  `worker/google_colab_lifecycle.js`. Compare-and-set transitions in the
+  operation store own state changes; `scripts/check-worker-architecture.mjs`
+  rejects mutation SQL against the journal table elsewhere in the Worker.
 - Modal fixed-GPU lease and owner-training adapter recovery:
   `worker/delegated_experiment_lifecycle.js`,
   `modal/custom_training_lifecycle.py`, the adapter's Modal Dict, and the
@@ -77,6 +88,11 @@ retries and terminal claims ambiguous.
 - Shared owner-visible status and reconciliation:
   `worker/experiment_status.js`, `worker/run_reconciliation.js`, and the
   provider lifecycle modules.
+- Provider journal write authority is explicit in `scripts/check-worker-architecture.mjs`:
+  `provider_account_leases`, `modal_gpu_active_lease`, and
+  `google_colab_run_operations` may be mutated only by their respective
+  lifecycle/store modules. This prevents a second D1 writer from bypassing
+  provider-specific lease fencing or operation compare-and-set rules.
 - Existing adapter tests cover one start under duplicate submit, uncertain
   start without retry, cleanup-pending behavior, and cancellation to confirmed
   cleanup: `modal/test_custom_training_lifecycle.py`.

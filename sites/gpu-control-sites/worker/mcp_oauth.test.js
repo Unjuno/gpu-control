@@ -4,8 +4,9 @@ import test from "node:test";
 import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
 import worker from "./index.js";
 import { authenticateMcpAccessToken, beginMcpOAuthGitHubLogin, completeMcpOAuthGitHubLogin,
-  createMcpOAuthConsent, exchangeMcpOAuthToken, mcpAuthorizationServerMetadata,
-  mcpProtectedResourceMetadata, registerMcpOAuthClient, revokeMcpOAuthToken } from "./mcp_oauth.js";
+  createMcpOAuthConsent, exchangeMcpOAuthToken, revokeMcpOAuthToken } from "./mcp_oauth.js";
+import { mcpAuthorizationServerMetadata, mcpProtectedResourceMetadata, registerMcpOAuthClient }
+  from "./mcp_oauth_client_registry.js";
 
 const origin = "https://gpu-control.example";
 const resource = `${origin}/mcp`;
