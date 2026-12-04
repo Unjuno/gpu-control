@@ -32,18 +32,18 @@ def test_legacy_training_cleanup_field_is_confined_to_read_boundaries() -> None:
     assert legacy_readers == {
         "modal/custom_training_lifecycle.py",
         "worker/delegated_experiment_operations.js",
-        "worker/training_plan_state.js",
+        "worker/training_provider_observations.js",
         "worker/training_run_projection.js",
-        "worker/training_tools.js",
+        "worker/training_tool_reconciliation.js",
     }
     assert provider_resource_cleanup_calls == [".cleanup(handle)"]
 
 
 def test_new_training_result_persistence_uses_one_cleanup_field() -> None:
-    state = (WORKER_ROOT / "training_plan_state.js").read_text(encoding="utf-8")
-    tools = (WORKER_ROOT / "training_tools.js").read_text(encoding="utf-8")
+    writer = (WORKER_ROOT / "training_provider_observations.js").read_text(encoding="utf-8")
+    tools = (WORKER_ROOT / "training_tool_reconciliation.js").read_text(encoding="utf-8")
     persisted_fields = re.search(
-        r"const PERSISTED_PROVIDER_RESULT_FIELDS = \[(.*?)\];", state, re.DOTALL
+        r"const PERSISTED_PROVIDER_RESULT_FIELDS = \[(.*?)\];", writer, re.DOTALL
     )
 
     assert persisted_fields is not None
@@ -51,7 +51,7 @@ def test_new_training_result_persistence_uses_one_cleanup_field() -> None:
     assert '"cleanup"' not in persisted_fields.group(1)
     assert 'cleanup_state: "confirmed"' in tools
     assert 'cleanup: "confirmed"' not in tools
-    assert "delete bounded.cleanup;" in state
+    assert "delete bounded.cleanup;" in writer
 
 
 def test_training_status_and_list_share_one_persisted_projection() -> None:

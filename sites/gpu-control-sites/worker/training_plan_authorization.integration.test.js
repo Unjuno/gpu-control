@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 import worker from "./index.js";
 import { submitTrainingPlan } from "./training_submit.js";
-import { persistTrainingTerminalResult } from "./training_plan_state.js";
+import { persistTrainingTerminalResult } from "./training_provider_observations.js";
 import { claimTrainingDispatch } from "./training_dispatch_claim.js";
 import { confirmTrainingChallenge, issueTrainingChallenge } from "./training_authorization.js";
 import { getOwnedTrainingSource } from "./training_source.js";

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createTrainingPlanFixture } from "../test-support/training_plan_fixture.js";
-import { loadApprovedTrainingPlan, persistTrainingObservation, persistTrainingTerminalResult, trainingPlanState }
-  from "./training_plan_state.js";
+import { loadApprovedTrainingPlan, trainingPlanState } from "./training_plan_state.js";
+import { persistTrainingObservation, persistTrainingTerminalResult } from "./training_provider_observations.js";
 
 test("training status advertises cancellation only in canonical cancellable states", async () => {
   for (const [index, state] of ["staging", "running", "cancel_requested"].entries()) {
