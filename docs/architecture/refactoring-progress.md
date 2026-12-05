@@ -1,3 +1,17 @@
+## 2026-12-05 — A552: refresh repository architecture measurements
+
+Refreshed `repository-map.md` against candidate `e821c978` after verifying the
+checked-out source. The Worker graph-count guard, architecture decision-link
+guard, and refactoring-backlog contract pass (5 tests). Re-measured the Modal
+adapter files and added `provider_adapter_submission.py` as the explicit owner
+of async submission, ambiguous-outcome recovery, and observation transitions.
+The map now distinguishes that module from contract validation and core
+composition. `git diff --check` passes, and no older snapshot SHA or stale
+Modal line-count values remain in the current measurement section.
+
+No runtime code, provider, credential, Site setting, deployment, or experiment
+changed.
+
 ## 2026-12-05 — A545: guard the provider plan contract boundary
 
 ADR 0340 assigns pure fixed-workload plan and authorization checks to

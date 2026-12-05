@@ -18,9 +18,9 @@ specific commit and validation listed there; do not infer current hosted
 behavior from them.
 The stable product-code source `888c1ab4` is identified in project status; the
 graph snapshot below measures the consolidated architecture candidate at
-`feccc78b`, not a hosted release.
+`e821c978`, not a hosted release.
 **Runtime graph snapshot:** measured against the checked-out source on
-2026-12-05 at `feccc78b`. Python core, Gateway and Modal graph counts are enforced by
+2026-12-05 at `e821c978`. Python core, Gateway and Modal graph counts are enforced by
 `tests/test_architecture_map_graph_counts.py`; the Worker graph builder is
 `sites/gpu-control-sites/scripts/worker-module-graph.mjs`. The reusable Python core has 57 modules/240
 explicit import edges; Gateway has
@@ -416,7 +416,7 @@ These are investigation targets, not automatic deletion instructions.
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
 5. **Sites size and cohesion hotspots (line counts measured at PR #74 source
-   `feccc78b`, 2026-12-05):** Sites `worker/index.js` (161) is the HTTP
+   `e821c978`, 2026-12-05):** Sites `worker/index.js` (161) is the HTTP
    composition root; `mcp_tool_dispatch.js` (29) routes tools, and the extracted
    `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
    Contract-heavy Worker modules include `mcp_tool_contract.js` (256),
@@ -450,7 +450,7 @@ These are investigation targets, not automatic deletion instructions.
    module-size measurements above are navigation evidence, not extraction
    thresholds.
 
-   **Python line counts measured at PR #74 source `a7138acc`,
+   **Python line counts measured at PR #74 source `e821c978`,
    2026-12-05:** substantial modules include Gateway `service.py` (538),
    `provider_account_lease_store.py` (681), `experiment_api.py` (392),
    `config.py` (422), `worker.py` (292), and `store.py` (193); artifact
@@ -458,8 +458,9 @@ These are investigation targets, not automatic deletion instructions.
    owners in `artifact_capacity_config.py` (29) and `artifact_filesystem.py`
    (25). Reusable core
    `execution.py` (485) and `results.py` (475); and Sites-owned Modal
-   `modal/provider_adapter_core.py` (302),
-   `modal/provider_adapter_contract.py` (237),
+   `modal/provider_adapter_core.py` (301),
+   `modal/provider_adapter_contract.py` (238),
+   `modal/provider_adapter_submission.py` (254),
    `modal/custom_training_backend.py` (389), and `modal/provider_adapter.py`
    (459). Investigate cohesive responsibilities and
    caller-facing interface cost before splitting these modules.
