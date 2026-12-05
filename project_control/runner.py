@@ -166,7 +166,7 @@ def clean_environment():
 
 
 def container_args(image, name):
-    require(re.fullmatch(r"sha256:[a-f0-9]{64}", image), "resolved_image_required")
+    require(SHA256.fullmatch(image), "resolved_image_required")
     return ["docker", "create", "--name", name, *container_hardening_args(),
             "--log-driver", "none", "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=16m", image]
 

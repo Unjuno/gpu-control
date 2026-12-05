@@ -21,7 +21,11 @@ def test_control_plane_hex_syntax_has_one_python_owner() -> None:
     duplicates = [
         str(path.relative_to(REPOSITORY_ROOT))
         for path in sorted(runtime_sources)
-        if path != HEX_SYNTAX_OWNER and "[0-9a-f]" in path.read_text(encoding="utf-8")
+        if path != HEX_SYNTAX_OWNER
+        and any(
+            pattern in path.read_text(encoding="utf-8")
+            for pattern in ("[0-9a-f]", "[a-f0-9]")
+        )
     ]
 
     assert duplicates == [], (

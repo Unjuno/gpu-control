@@ -15353,3 +15353,14 @@ At exact head `25b835b8a83f428ea814360958431f8c91ec3b2b`, all four GitHub
 workflows pass: CI, provider/Gateway contracts, Project bridge, and RunPod
 canary image build. The image build validated with publishing disabled. PR #74
 remains open and unmerged; this source candidate is undeployed.
+
+### A580 correction — 2026-12-05
+
+A source recheck found that `project_control.runner.container_args` still had
+an inline `sha256:[a-f0-9]{64}` expression. The earlier owner guard only
+searched the `[0-9a-f]` ordering, so it missed this equivalent spelling and
+the prior completion note overstated the migration. Replaced it with the
+existing `SHA256` compiled from `gpu_control.hex`, extended the guard to catch
+both lowercase-hex character-class orderings, and added an uppercase digest
+rejection case. This correction makes the stated A580 ownership invariant
+true in the source candidate; CI verification follows on the new head.

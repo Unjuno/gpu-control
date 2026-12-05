@@ -157,6 +157,7 @@ class Tests(unittest.TestCase):
         self.assertNotIn("--mount", args)
         self.assertNotIn("--volume", args)
         with self.assertRaises(r.Rejected): r.container_args("image:latest", "check-123")
+        with self.assertRaises(r.Rejected): r.container_args("sha256:" + "A" * 64, "check-123")
 
     def test_no_credential_forwarding(self):
         with patch.dict(os.environ, {"GITHUB_TOKEN": "sentinel", "RUNPOD_API_KEY": "sentinel", "MODAL_TOKEN_SECRET": "sentinel"}):
