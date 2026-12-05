@@ -17771,8 +17771,10 @@ commit: `30b1f93a1e2f0a7eafb843910c2a6308634a4ad7`.
 
 Validation: the complete Gateway suite and complete root Python suite pass;
 Gateway architecture and graph-count guards pass. The Gateway graph is 90
-modules / 290 edges. `git diff --check` passes. Exact-head CI pending. No
-provider or hosted resource was used.
+modules / 290 edges. `git diff --check` passes. Exact-head PR #74 CI passed
+on `fe5d0364700519a87248913fd7698191f78da03d`: CI, provider/Gateway
+contracts, Gateway API/PostgreSQL contracts, Project bridge, and publish all
+succeeded. No provider or hosted resource was used.
 
 # 2026-12-06 — A709: centralize missing-backend result construction
 
