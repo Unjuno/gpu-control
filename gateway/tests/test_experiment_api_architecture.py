@@ -123,6 +123,32 @@ def test_experiment_run_tools_own_status_result_and_cancel_projection() -> None:
     assert not {"RunInput", "RUN_CLEANUP_STATE_UNKNOWN"} & facade_imports
 
 
+def test_experiment_artifact_owner_keeps_cleanup_and_blob_verification_together() -> None:
+    facade = gateway_module_tree("experiment_api.py")
+    artifact = gateway_module_tree("experiment_artifact_api.py")
+
+    facade_imports = {
+        alias.name for node in facade.body
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    artifact_imports = {
+        alias.name for node in artifact.body
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    artifact_functions = {
+        node.name for node in artifact.body if isinstance(node, ast.FunctionDef)
+    }
+    facade_calls = {node.func.id for node in ast.walk(facade)
+                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
+
+    assert "read_experiment_artifact" in artifact_functions
+    assert "read_experiment_artifact" in facade_imports & facade_calls
+    assert {"ArtifactInput", "ArtifactStore", "RUN_CLEANUP_SETTLED_STATES"} <= artifact_imports
+    assert not {"ArtifactInput", "ArtifactStore", "RUN_CLEANUP_SETTLED_STATES"} & facade_imports
+
+
 def test_gateway_public_run_projection_owns_candidate_integrity_checks() -> None:
     service = gateway_module_tree("service.py")
     projection = gateway_module_tree("run_public_view.py")
