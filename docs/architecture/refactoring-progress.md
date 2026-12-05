@@ -14699,3 +14699,22 @@ No source behavior, deployment, owner connection, provider setting, credential,
 or experiment changed. The required independent review, release, and live
 acceptance gates remain open. The Project Status contract suite passes (5), and
 `git diff --check` passes.
+
+## 2026-12-05 — A551: reconcile saved GitHub App scope with live owner linkage
+
+Re-opened the GitHub App installation page and confirmed **All repositories**
+is selected, code and metadata are read-only, and Save is disabled. Fresh
+owner-scoped GPU Control MCP reads still return `connected=false` and block
+`github_repositories` with `GITHUB_CONNECTION_REQUIRED`. Compared live tool
+guidance and the default-branch connection validator with consolidated PR #74:
+the live path describes/requires selected-only installations, while PR #74
+accepts both `selected` and `all`, leaves scope as a GitHub user choice, and
+verifies the returned scope after callback. This explains why repeating Save
+cannot connect the owner; the candidate is still unmerged and undeployed.
+
+Updated Project Status with the observed distinction and current release gap.
+Exact-head PR #74 checks are all successful except the image-publication job,
+which is skipped; the image build succeeded and no review submission is
+present. The Project Status contract tests pass (5) with `PYTHONPATH=src`, and
+`git diff --check` passes. No installation scope, credential, provider
+configuration, deployment, or experiment changed.
