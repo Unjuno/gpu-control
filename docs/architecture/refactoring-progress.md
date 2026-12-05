@@ -1,3 +1,16 @@
+# 2026-12-06 — A650: refresh the consolidated PR release snapshot
+
+The compact project status still pointed at an older PR #74 head after the
+latest architecture batch had been pushed. Re-read the live PR metadata,
+submitted reviews, and exact-head checks, then refreshed the current candidate
+and review snapshot in `docs/STATUS.md`. GitHub remains authoritative for
+mutable review/check state; this entry records only the observed checkpoint.
+
+Validation: PR #74 head `f799b9b1` is open and unmerged; required checks pass,
+`publish-image` is skipped by the PR condition, and no review has been
+submitted (`REVIEW_REQUIRED`). Project status and architecture backlog contract
+tests plus `git diff --check` are run for this documentation update.
+
 # 2026-12-06 — A649: give the local Gateway stack one shared environment map
 
 `gateway/docker-compose.yml` repeated the same five Gateway runtime settings
