@@ -1,3 +1,16 @@
+# 2026-12-06 — A658: isolate Worker cryptographic ownership checks
+
+Moved the Base64/base64url, GitHub user-token syntax and encrypted-token
+validation, PKCE, secure-random, and byte-to-hex ownership assertions into
+`worker-crypto-architecture-check.mjs`. The composite architecture entrypoint
+still invokes the same checks; no runtime modules or behavior changed.
+
+Source commit: `f39f90e86cc461a632e0b66c22485518acffea26`. The complete Sites
+test command passes (22 script tests and 382 Worker tests); the Worker graph
+remains acyclic across 125 runtime modules. Architecture-map, backlog-contract,
+and project-status contract tests pass (10). No provider calls or hosted
+configuration changed.
+
 # 2026-12-06 — A657: isolate Worker test-infrastructure checks
 
 Moved the shared SQLite/D1-fixture and canonical-JSON fixture ownership rules
