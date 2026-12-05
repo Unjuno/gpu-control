@@ -14,6 +14,7 @@ import math
 from .errors import GatewayError
 from .service import ExperimentService, Prepare, Principal, RunID
 from .experiment_api_contracts import ArtifactInput, EmptyInput, ListInput, PrepareInput, RunInput, SubmitInput
+from .mcp_result_contract import MCP_RESULT_OUTPUT_SCHEMA
 from .scopes import EXPERIMENTS_CANCEL, EXPERIMENTS_READ, EXPERIMENTS_RUN
 
 LEGACY_VERSIONS = ("2025-03-26", "2025-06-18", "2025-11-25")
@@ -22,20 +23,7 @@ VERSIONS = (*LEGACY_VERSIONS, MODERN)
 SERVER_INFO = {"name": "gpu-control-gateway", "version": "0.1.0"}
 META_PREFIX = "io.modelcontextprotocol/"
 EMPTY = {"type": "object", "properties": {}, "additionalProperties": False}
-EXPERIMENT_OUTPUT = {
-    "type": "object",
-    "properties": {
-        "schema_version": {"type": "integer", "const": 2},
-        "status": {"type": "string", "enum": ["blocked", "pending", "ok", "error"]},
-        "human_summary": {"type": "string"},
-        "machine_state": {"type": "object", "additionalProperties": True},
-        "next_allowed_actions": {"type": "array", "items": {"type": "string"}},
-        "blocking_reason": {"type": ["string", "null"]},
-    },
-    "required": ["schema_version", "status", "human_summary", "machine_state",
-                 "next_allowed_actions", "blocking_reason"],
-    "additionalProperties": True,
-}
+EXPERIMENT_OUTPUT = MCP_RESULT_OUTPUT_SCHEMA
 TOOL_DATA = (
     ("integrations_list", "List configured GPU providers and registered workloads.", EXPERIMENTS_READ, EMPTY, True),
     ("experiments_prepare", "Save an exact experiment plan for human Web approval; does not start a GPU.", EXPERIMENTS_RUN, Prepare.model_json_schema(), False),

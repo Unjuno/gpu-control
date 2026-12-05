@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
+const repositoryRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const contractPath = `${root}/modal/contracts/mcp-result-envelope.json`;
 const contract = JSON.parse(readFileSync(contractPath, "utf8"));
 const schemaVersion = contract.properties?.schema_version?.const;
@@ -22,10 +23,14 @@ const js = `// Generated from modal/contracts/mcp-result-envelope.json by script
 const py = `# Generated from contracts/mcp-result-envelope.json by scripts/generate_mcp_result_contract.mjs.\n` +
   `MCP_RESULT_SCHEMA_VERSION = ${schemaVersion}\n` +
   `MCP_RESULT_STATUSES = tuple(${JSON.stringify(statuses)})\n`;
+const gatewayPy = `# Generated from sites/gpu-control-sites/modal/contracts/mcp-result-envelope.json.\n` +
+  `import json as _json\n\n` +
+  `MCP_RESULT_OUTPUT_SCHEMA = _json.loads(${JSON.stringify(JSON.stringify(contract))})\n`;
 
 const outputs = [
   [`${root}/worker/mcp_result_contract.js`, js],
   [`${root}/modal/mcp_result_contract.py`, py],
+  [`${repositoryRoot}/gateway/gpu_gateway/mcp_result_contract.py`, gatewayPy],
 ];
 const check = process.argv.includes("--check");
 let stale = false;
@@ -40,4 +45,4 @@ for (const [path, content] of outputs) {
 if (check && stale) {
   console.error("Generated MCP result contract is stale. Run npm run generate:mcp-result-contract.");
   process.exitCode = 1;
-} else if (!check) console.log("Generated Worker and Modal MCP result contract modules.");
+} else if (!check) console.log("Generated Worker, Modal, and Gateway MCP result contract modules.");

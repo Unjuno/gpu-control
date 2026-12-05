@@ -6,6 +6,8 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0417](decisions/0417-generate-mcp-result-schema-for-gateway.md):
+  generate the legacy Gateway output schema from the canonical MCP envelope.
 - [ADR 0410](decisions/0410-validate-runpod-cleanup-receipts.md): validate
   persisted RunPod cleanup evidence before resuming account-lease release,
   while retaining legacy receipt compatibility.

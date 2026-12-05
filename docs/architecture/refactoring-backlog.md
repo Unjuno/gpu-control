@@ -686,7 +686,8 @@ this retired integration plan must not be resumed.
   Gateway normalizer and binds any nested result run ID to the active Gateway
   job while preserving its separate artifact/receipt shape. A639 makes the
   Gateway conformance test pin the shared fixture version, matching Worker and
-  Modal. A538 moves
+  Modal. A640 generates the legacy Gateway MCP output schema from the same
+  canonical JSON source used by Worker and Modal. A538 moves
   provider-adapter conformance cases out of the behavior-test
   module, wires their dedicated suite into Gateway CI, and makes the shared
   `Observation` model own terminal-state interpretation; Kaggle and Hugging
@@ -1188,3 +1189,9 @@ receipt module from spreading into other provider domains (ADR 0416).
 Assert the shared provider-observation fixture version in Gateway conformance,
 matching the Worker and Modal consumers so a version change requires explicit
 review at all three boundaries.
+
+### A640 — Generate the Gateway MCP output schema from the canonical contract (completed)
+
+Replace the duplicate Gateway `EXPERIMENT_OUTPUT` literal with a generated
+module from the existing MCP result-envelope JSON. Check generated freshness
+and assert that the Gateway tool surface uses the generated schema (ADR 0417).

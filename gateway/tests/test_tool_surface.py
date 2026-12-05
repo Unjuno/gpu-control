@@ -3,6 +3,7 @@
 import pytest
 
 from gpu_gateway.protocol import CHATGPT_NAMES, dispatch, tools
+from gpu_gateway.mcp_result_contract import MCP_RESULT_OUTPUT_SCHEMA
 from gpu_gateway.service import Principal
 
 
@@ -15,6 +16,7 @@ def test_canonical_tool_surface_is_eight_tools_and_legacy_remains(system):
         assert tool["outputSchema"]["required"] == [
             "schema_version", "status", "human_summary", "machine_state",
             "next_allowed_actions", "blocking_reason"]
+        assert tool["outputSchema"] == MCP_RESULT_OUTPUT_SCHEMA
         assert tool["description"]
     descriptions = {tool["name"]: tool["description"] for tool in listed}
     assert "untrusted data" in descriptions["experiment_status"]
