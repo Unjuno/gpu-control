@@ -687,7 +687,12 @@ this retired integration plan must not be resumed.
   job while preserving its separate artifact/receipt shape. A639 makes the
   Gateway conformance test pin the shared fixture version, matching Worker and
   Modal. A640 generates the legacy Gateway MCP output schema from the same
-  canonical JSON source used by Worker and Modal. A538 moves
+  canonical JSON source used by Worker and Modal. A641 gives the adapter-owned
+  owner-training readiness projection a strict generated field contract and
+  fails closed on unknown or inconsistent readiness claims; its owner, budget,
+  and admission inputs remain Sites-owned (ADR 0418). Broader provider
+  capability projections still have different owners and are not yet one
+  common schema; full capability conformance remains open. A538 moves
   provider-adapter conformance cases out of the behavior-test
   module, wires their dedicated suite into Gateway CI, and makes the shared
   `Observation` model own terminal-state interpretation; Kaggle and Hugging
@@ -1195,3 +1200,9 @@ review at all three boundaries.
 Replace the duplicate Gateway `EXPERIMENT_OUTPUT` literal with a generated
 module from the existing MCP result-envelope JSON. Check generated freshness
 and assert that the Gateway tool surface uses the generated schema (ADR 0417).
+
+### A641 — Strictly validate adapter owner-training readiness (completed)
+
+Generate the readiness field/blocker authority for Worker and Modal. Validate
+the exact adapter projection and consistency of its readiness claims before
+Sites combines it with owner, GitHub, budget, and admission state (ADR 0418).

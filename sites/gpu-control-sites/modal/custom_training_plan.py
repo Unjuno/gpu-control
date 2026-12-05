@@ -9,6 +9,7 @@ import re
 import time
 from provider_runtime.git_commit import is_git_commit_sha
 from modal_resource_identity import OWNER_TRAINING_PROVIDER_RESOURCE_ID
+from owner_training_readiness_contract import OWNER_TRAINING_READINESS_FIELDS
 from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
@@ -86,12 +87,15 @@ def owner_training_profile_status(config, *, admission_enabled, now=None):
                   "max_runtime_seconds", "max_cost_microusd", "monthly_microusd", "control_plane_sha")
         canonical = json.dumps([config[field] for field in fields], separators=(",", ":"))
         profile_fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
-    return {"profile_configured": profile_configured,
+    result = {"profile_configured": profile_configured,
             "control_plane_configured": control_plane_configured,
             "admission_enabled": admission_enabled,
             "profile_fingerprint": profile_fingerprint,
             "ready": profile_configured and control_plane_configured and admission_enabled,
             "blocker": blocker}
+    if set(result) != set(OWNER_TRAINING_READINESS_FIELDS):
+        raise AssertionError("owner training readiness contract drift")
+    return result
 
 
 def validate_custom_command(command):

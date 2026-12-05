@@ -6,6 +6,7 @@ dist_root="$project_root/dist"
 
 node "$project_root/scripts/generate_workload_registry.mjs"
 node "$project_root/scripts/generate_mcp_result_contract.mjs"
+node "$project_root/scripts/generate_owner_training_readiness.mjs"
 node "$project_root/scripts/generate_provider_lifecycle_contract.mjs"
 node "$project_root/scripts/generate_provider_adapter_plan_contract.mjs"
 node "$project_root/scripts/generate_provider_adapter_http_errors.mjs"

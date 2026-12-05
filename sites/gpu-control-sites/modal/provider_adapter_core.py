@@ -18,6 +18,7 @@ from provider_adapter_contract import (
 from provider_runtime.artifact_contract import PROVIDER_ARTIFACT_ID
 from provider_runtime.huggingface_space_backend import ProviderStateUnavailable
 from provider_runtime.provider_lifecycle_contract import PUBLIC_CLEANUP_STATES, PROVIDER_OBSERVATION_STATES
+from custom_training_plan import owner_training_profile_status
 
 def provider_operation_failure_code(tool: str) -> str:
     """Keep retrieval failures distinct from execution and delegation failures."""
@@ -91,10 +92,8 @@ class ProviderAdapter:
         }.get(provider)
 
     def capabilities(self) -> dict[str, Any]:
-        owner_training = dict(self.owner_training or {
-            "profile_configured": False, "admission_enabled": False,
-            "ready": False, "blocker": "OWNER_TRAINING_PROFILE_NOT_CONFIGURED",
-        })
+        owner_training = dict(self.owner_training or
+            owner_training_profile_status({}, admission_enabled=False))
         adapter_workloads = [workload for workload in WORKLOADS.values()
             if workload.get("adapter_manifest") is not None and
             PROVIDER_ROUTES[workload["provider"]]["adapter_hosted"]]

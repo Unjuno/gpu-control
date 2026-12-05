@@ -169,14 +169,8 @@ test("capabilities exposes all provider routes and enables only configured route
     globalThis.fetch = async () => new Response(JSON.stringify({
       schema_version: 2, status: "ok", human_summary: "Configured.",
       next_allowed_actions: ["experiment_prepare"], blocking_reason: null,
-      provider_budget_policy_state: "unavailable",
-      provider_budgets: [{ provider: "modal",
-        monthly_limit_usd: "999.00", per_run_limit_usd: "99.00" }],
       machine_state: { owner_selected_training: { profile_configured: true, control_plane_configured: true,
-        admission_enabled: false, provider_budget_policy_state: "unavailable",
-        gpu_workload_admission_enabled: true,
-        budget_policy: { state: "unavailable" },
-        provider_budgets: [{ provider: "modal", monthly_limit_usd: "999.00" }],
+        admission_enabled: false,
         profile_fingerprint: "9".repeat(64),
         ready: false, blocker: "OWNER_TRAINING_ADMISSION_DISABLED" }, providers: [
         { id: "kaggle", configured: true, paid_fallback: false },
@@ -227,6 +221,32 @@ test("capabilities exposes all provider routes and enables only configured route
       "provider_api_unavailable_status_only");
     assert.equal(result.workloads.find((item) => item.id === "orbitune-zero-gpu-eval-v1").cancellation,
       "provider_api_unavailable_status_only");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("capabilities fails closed and suppresses provider data when adapter readiness has an unknown field", async () => {
+  const env = environment();
+  configureProviderAdapterTestEnvironment(env);
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({
+      schema_version: 2, status: "ok", human_summary: "Configured.",
+      next_allowed_actions: ["experiment_prepare"], blocking_reason: null,
+      machine_state: { owner_selected_training: {
+        profile_configured: true, control_plane_configured: true, admission_enabled: true,
+        profile_fingerprint: "a".repeat(64), ready: true, blocker: null,
+        unexpected_budget_override: "do-not-project",
+      }, providers: [], workloads: [] },
+    }), { status: 200, headers: { "content-type": "application/json" } });
+    const result = await capabilities(env);
+    assert.equal(result.provider_adapter.configured, true);
+    assert.equal(result.provider_adapter.available, false);
+    assert.equal(result.provider_adapter.blocker, "PROVIDER_ADAPTER_UNAVAILABLE");
+    assert.equal(result.machine_state.owner_selected_training.blocker,
+      "OWNER_TRAINING_ADAPTER_READINESS_UNAVAILABLE");
+    assert.equal(JSON.stringify(result).includes("do-not-project"), false);
   } finally {
     globalThis.fetch = originalFetch;
   }
