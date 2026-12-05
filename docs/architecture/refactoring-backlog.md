@@ -569,6 +569,8 @@ this retired integration plan must not be resumed.
   module and keeping the real Caddy container test opt-in.
   A598 removes duplicate Kaggle CLI quota-parser examples from the backend
   suite while retaining backend-level fail-closed submission assertions.
+  A599 marks A589–A595 completed in source after reconciling their progress
+  entries, source commits, and exact-head CI evidence.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
@@ -915,49 +917,49 @@ runtime validation for standard, registered, ZeroGPU, Gateway, and RunPod
 prepare plus the public MCP schema. Preserve the separately constrained
 owner-training key contract.
 
-### A589 — Generate MAP training label validation cross-runtime
+### A589 — Generate MAP training label validation cross-runtime (completed in source)
 
 Give the MAP dataset and run-name lexical rule one contract source, generating
 Worker validators, MCP schema pattern, and Modal Python validation. Preserve
 the labels' separate semantic roles and existing path-containment check; ensure
 both runtimes reject trailing line terminators consistently.
 
-### A590 — Give padded standard Base64 decoding one Worker owner
+### A590 — Give padded standard Base64 decoding one Worker owner (completed in source)
 
 Use one strict, exact-value standard Base64 decoder for PEM, provider keys,
 RunPod completion markers, GitHub source file contents, and adapter HMAC
 configuration. Preserve each boundary's encoded-size, decoded-size, key-size,
 and stable error policies. Keep URL-safe Base64 as a distinct encoding owner.
 
-### A591 — Give GitHub user access and refresh tokens one syntax owner
+### A591 — Give GitHub user access and refresh tokens one syntax owner (completed in source)
 
 Share the exact `ghu_` access-token and `ghr_` refresh-token grammar across
 GitHub App installation binding and GitHub user OAuth exchange/refresh. Keep
 token lifecycle, scopes, expiry, storage, and boundary errors with their flow
 owners; reject trailing line terminators exactly.
 
-### A592 — Enforce GitHub token kind at the encrypted vault boundary
+### A592 — Enforce GitHub token kind at the encrypted vault boundary (completed in source)
 
 Make the token vault validate `access` values with the shared `ghu_` contract
 and `refresh` values with the shared `ghr_` contract before encryption. Preserve
 the vault's identity-bound AES-GCM envelope, existing error mapping, and
 read-compatibility for already stored records.
 
-### A593 — Validate GitHub token kind after decryption
+### A593 — Validate GitHub token kind after decryption (completed in source)
 
 After opening an identity-bound token envelope, validate the plaintext against
 the shared token-kind contract before returning it to refresh or repository
 access callers. Reject corrupt or mismatched persisted credentials with the
 existing unavailable-credential error.
 
-### A594 — Give custom-training artifact manifests one contract owner
+### A594 — Give custom-training artifact manifests one contract owner (completed in source)
 
 Share path grammar, path-derived IDs, item/size limits, manifest shape and
 duplicate rejection between the trusted job's manifest producer and the Modal
 backend's result/artifact validator. Keep filesystem safety and checksum reads
 at their separate trust boundaries.
 
-### A595 — Give custom-training metrics one contract owner
+### A595 — Give custom-training metrics one contract owner (completed in source)
 
 Share metrics key/value syntax, finite-number checks, value count, byte limit
 and manifest shape between the trusted job's metrics producer and Modal

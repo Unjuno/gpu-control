@@ -1,3 +1,17 @@
+## 2026-12-05 — A599: reconcile completed contract work in the task pool
+
+The progress log recorded A589–A595 as implemented and validated, with source
+commits, focused tests, and exact-head PR #74 check evidence. Their task-pool
+headings omitted completion state and could be mistaken for unfinished work.
+Marked those seven entries `completed in source`; no source, test, or external
+state changed. The labels mean implementation is present in this source
+candidate, not that it is merged or deployed.
+
+Validation: backlog contract, decision-link, and repository-map graph tests
+pass (5 tests); current PR #74 head `22a08142` has all required CI checks passed,
+with `publish-image` skipped under its PR condition. The PR remains open and
+undeployed.
+
 ## 2026-12-05 — A598: keep Kaggle quota parser tests single-owner
 
 `test_kaggle_backend.py` duplicated the conservative and ambiguous quota-JSON
