@@ -1,3 +1,22 @@
+# 2026-12-06 — A706: unify owner-training profile integer parsing
+
+`owner_training_profile_settings` and `owner_training_profile_status` separately
+implemented the same bounded decimal grammar. Added `_profile_integer` as the
+single grammar/conversion owner. Environment settings remain string-only;
+readiness may also accept exact integers from the normalized projection, while
+booleans and noncanonical decimal strings remain rejected. Added table-style
+coverage for these boundaries. ADR 0471 records the decision. Source commit:
+`4892e2e5`.
+
+Validation: focused Modal owner-training, configuration-ownership, and
+lifecycle tests pass (35 tests); the Modal suite excluding
+`test_map_training_backend.py` passes (257 tests). Full Modal suite collection
+still requires the missing Modal SDK. The root Python suite passes with its
+existing single skip; architecture decision, backlog, and repository-map tests
+pass (6 tests); `git diff --check` passes. Exact-head PR checks remain to be
+checked. No provider, credential, hosted setting, or deployment was accessed
+or changed.
+
 # 2026-12-06 — A705: centralize confirmed owner-training terminal persistence
 
 The Modal owner-training lifecycle wrote cleanup-confirmed terminal records in

@@ -1670,3 +1670,10 @@ Route cleanup-confirmed terminal writes from staging cancellation, provider
 cancellation, and provider inspection through one Modal lifecycle boundary.
 Require a generated terminal state and confirmed cleanup; constrain
 cancellation paths to `cancelled` (ADR 0470).
+
+
+### A706 — Unify owner-training profile integer parsing (completed in source)
+
+Use one bounded decimal parser for Modal owner-training configuration and
+readiness. Preserve string-only environment inputs and exact-integer support
+only for the normalized readiness projection (ADR 0471).
