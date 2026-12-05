@@ -834,6 +834,9 @@ this retired integration plan must not be resumed.
 - **A617 (completed in source):** centralize source loading for Gateway AST
   architecture tests and enforce unique ownership and migrated callers
   (ADR 0399).
+- **A618 (completed in source):** route Gateway Hugging Face artifact/Space
+  allowlist validation through the generated namespace matcher, preserving
+  uniqueness and error behavior (ADR 0400).
 
 ## Open architecture decisions (documented, not a UI queue)
 

@@ -1,11 +1,13 @@
 """Gateway consumes the repository-wide generated namespace/name contract."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
 from gpu_control.namespace_name import NAMESPACE_NAME_FIELD_PATTERN, NAMESPACE_NAME_SCHEMA_PATTERN, is_namespace_name
+from gpu_gateway.config import Settings
 from gpu_gateway.experiment_api_contracts import ListInput, PrepareInput
 from gpu_gateway.workload_config import Workload
 
@@ -14,6 +16,7 @@ def test_gateway_repository_boundaries_use_generated_namespace_name_owner():
     gateway_package = Path(__file__).parents[1] / "gpu_gateway"
     consumers = {
         "contracts.py": "NAMESPACE_NAME_FIELD_PATTERN",
+        "config.py": "is_namespace_name",
         "experiment_api_contracts.py": "NAMESPACE_NAME_FIELD_PATTERN",
         "workload_config.py": "is_namespace_name",
     }
@@ -41,3 +44,19 @@ def test_gateway_repository_boundaries_use_generated_namespace_name_owner():
     assert Workload(provider="runpod", source_repository="owner/repo", source_sha="a" * 40)
     with pytest.raises(ValidationError):
         Workload(provider="runpod", source_repository="owner/repo\n", source_sha="a" * 40)
+
+    settings = Settings.from_environment({})
+    replace(settings, hf_artifact_repositories=("owner/private-artifacts",)).validate()
+    with pytest.raises(ValueError, match="artifact repository allowlist is invalid"):
+        replace(settings, hf_artifact_repositories=("owner/repo\n",)).validate()
+    replace(
+        settings,
+        enable_huggingface_space=True,
+        hf_space_allowlist=("owner/approved-space",),
+    ).validate()
+    with pytest.raises(ValueError, match="Space allowlist is invalid"):
+        replace(
+            settings,
+            enable_huggingface_space=True,
+            hf_space_allowlist=("owner/repo\n",),
+        ).validate()

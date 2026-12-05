@@ -13,6 +13,8 @@ from urllib.parse import urlsplit
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from gpu_control.namespace_name import is_namespace_name
+
 from .artifact_capacity_config import ArtifactCapacitySettings
 from .key_config import (
     load_base64_hmac_key,
@@ -306,8 +308,7 @@ class Settings:
                     any(character.isspace() for character in self.hf_artifact_write_token)):
                 raise ValueError("Hugging Face artifact write token must not contain whitespace")
             if (len(set(self.hf_artifact_repositories)) != len(self.hf_artifact_repositories) or
-                    any(re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) is None
-                        for repo in self.hf_artifact_repositories)):
+                    any(not is_namespace_name(repo) for repo in self.hf_artifact_repositories)):
                 raise ValueError("Hugging Face artifact repository allowlist is invalid")
         if self.enable_huggingface_space:
             if (self.hf_space_read_token and
@@ -315,7 +316,7 @@ class Settings:
                 raise ValueError("Hugging Face Space read token must not contain whitespace")
             if (not self.hf_space_allowlist or
                     len(set(self.hf_space_allowlist)) != len(self.hf_space_allowlist) or
-                    any(re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", space) is None
+                    any(not is_namespace_name(space)
                         for space in self.hf_space_allowlist)):
                 raise ValueError("Hugging Face Space allowlist is invalid")
 
