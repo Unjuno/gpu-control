@@ -14314,3 +14314,26 @@ Validation: the plan, worker-gate, and test-module-ownership suites pass (12
 tests); the module contract confirms both files are assigned to Gateway CI;
 `git diff --check` passes. No runtime behavior, database schema, provider,
 credential, setting, budget, admission, deployment, or experiment changed.
+
+## 2026-12-05 — A528: refresh repository status against the current release and MCP state
+
+The status page still labeled PR #74 head `a4f75f10` as current even though
+the pushed candidate had advanced to `99079eed`. Refreshed the release snapshot
+from GitHub: PR #74 is open/unmerged, the exact-head Actions workflows pass,
+the image publication step is skipped, and no submitted review exists. Fresh
+owner-scoped production MCP reads show the GitHub connection is still
+`connected=false`, repository listing is blocked by
+`GITHUB_CONNECTION_REQUIRED`, and the deployed tool catalog still exposes
+selected-only GitHub wording and Colab tools. These are live/source release
+mismatches; the owner reports that the All-repositories installation scope
+was selected and saved during this session, but the UI was not re-opened for
+independent confirmation. `policies/repository-state.yaml`
+remains deliberately `parked`; its pinned workload commit and image digest are
+execution constraints, not a pointer to the latest repository head.
+
+Validation: GitHub reports all four exact-head workflows successful on
+`99079eed896e28977fceed63d10132f078add18a`; the RunPod image build passed and
+publication was skipped. Read-only MCP capability, GitHub connection-status,
+and repository-list calls confirmed the owner-link blocker without a provider
+health probe or experiment. `git diff --check` passes. No runtime, policy,
+credential, provider, admission, deployment, or experiment changed.
