@@ -1112,3 +1112,11 @@ legacy terminal results remain a recovery source and do not expose payloads
 without independent cleanup confirmation. Update the architecture guard to
 enforce the shared-reader and distinct-state-set boundary instead of naming
 the removed helper.
+
+### A631 — Validate persisted RunPod cleanup receipt variants (completed in source)
+
+Make the RunPod receipt owner validate the same three exact variants it
+constructs before recovery uses a receipt to release an account lease. Preserve
+the historical omission of `provider_managed` while rejecting contradictory,
+unknown, or malformed fields, and bind the receipt job ID to the run and lease;
+do not reinterpret other providers' receipts.

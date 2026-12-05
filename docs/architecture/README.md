@@ -6,6 +6,9 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0410](decisions/0410-validate-runpod-cleanup-receipts.md): validate
+  persisted RunPod cleanup evidence before resuming account-lease release,
+  while retaining legacy receipt compatibility.
 - [ADR 0409](decisions/0409-share-provider-run-identity-contract.md): share
   owner-run identity validation while preserving provider-specific handles.
 - [ADR 0408](decisions/0408-centralize-runpod-rest-http-transport.md): centralize

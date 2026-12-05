@@ -3,8 +3,10 @@ import { canonicalJson } from "./canonical_json.js";
 import { sha256Hex } from "./sha256.js";
 import { parseJsonText } from "./json_codec.js";
 import { isValidRunpodJobId } from "./runpod_identity.js";
+import { isValidRunpodCleanupReceipt } from "./runpod_cleanup_receipt.js";
 
 function canonical(value) { return canonicalJson(value, "RUNPOD_PLAN_INVALID"); }
+const INVALID_JOB_BINDING = Symbol("invalid RunPod cleanup receipt job binding");
 
 export async function recordRunpodTerminal(env, { runId, owner, state, failureCode = null, result = null, receipt, now }) {
   await env.DB.prepare(`UPDATE runs SET state=?, provider_phase='terminal', failure_code=?, result_json=?,
@@ -28,15 +30,34 @@ export async function finalizeRunpodTerminalLease(env, { row, lease, terminal, r
   });
 }
 
-function cleanupReceipt(row) {
+function expectedProviderJobId(row, lease, receipt) {
+  const rowJobId = row.provider_job_id ?? null;
+  const leaseJobId = lease.provider_job_id ?? null;
+  const ttlRecoveryMarker = (lease.state === "cleanup_pending" || lease.state === "released") && rowJobId === null &&
+    leaseJobId === `unknown-${row.id}` &&
+    receipt.termination === "job_ttl_elapsed_after_ambiguous_submit" &&
+    receipt.serverless_job_id === null;
+  if (ttlRecoveryMarker) return null;
+  if (rowJobId !== null && !isValidRunpodJobId(rowJobId)) return INVALID_JOB_BINDING;
+  if (leaseJobId !== null && !isValidRunpodJobId(leaseJobId)) {
+    return INVALID_JOB_BINDING;
+  }
+  if (rowJobId !== null && leaseJobId !== null && rowJobId !== leaseJobId) return INVALID_JOB_BINDING;
+  return rowJobId ?? leaseJobId;
+}
+
+function cleanupReceipt(row, lease) {
   try {
     const receipt = parseJsonText(row.cleanup_receipt_json);
-    return receipt?.provider === "runpod_gpu" ? receipt : null;
+    if (!isValidRunpodCleanupReceipt(receipt)) return null;
+    const expectedJobId = expectedProviderJobId(row, lease, receipt);
+    return expectedJobId !== INVALID_JOB_BINDING && receipt.serverless_job_id === expectedJobId
+      ? receipt : null;
   } catch { return null; }
 }
 
 export async function resumeRunpodTerminalLease(env, row, lease, accountScopeSha256, now) {
-  const receipt = cleanupReceipt(row);
+  const receipt = cleanupReceipt(row, lease);
   if (!receipt || row.cleanup_state !== "confirmed") throw new Error("RUNPOD_TERMINAL_CLEANUP_EVIDENCE_MISSING");
   if (lease.state === "released") return lease;
   const evidenceSha256 = await sha256Hex(row.cleanup_receipt_json);

@@ -16436,3 +16436,37 @@ count test and Worker graph guard. Recorded graph counts still match and the
 Worker graph remains acyclic across 120 runtime modules. Updated the map's
 measurement checkpoint to runtime-source commit `120f2fee`; the hosted release
 checkpoint remains separately owned by project status.
+
+## 2026-12-05 — A631: validate persisted RunPod cleanup receipts
+
+`runpod_cleanup_receipt.js` already validated receipts when creating them, but
+`runpod_terminal_lease.js` trusted any parsed object whose `provider` field
+was `runpod_gpu`. Added one validator for the three supported exact variants
+and required terminal-lease recovery to use it before resuming a release. The
+receipt job ID is also bound to both the persisted run and lease before any
+transition; the internal ambiguous-TTL placeholder is accepted only with its
+matching no-job receipt.
+Compatibility review of the prior receipt constructors showed historical
+no-job records may omit `provider_managed`; only that legacy variant accepts
+the omission. Known-job and managed-status receipts require `true`. The
+validator also rejects false values, unknown fields, mixed variants, invalid
+job/null bindings, nonterminal status, and invalid timestamps. No migration,
+persisted-record rewrite, or cross-provider receipt unification was introduced.
+ADR 0410 records the boundary.
+
+The first full Sites run correctly caught the new Worker import edge as stale
+in the architecture map (120 modules, actual 490 edges versus recorded 489).
+Updated the measured count; no runtime graph cycle was introduced.
+
+Independent review found that the exact `unknown-${runId}` cleanup-pending
+sentinel is syntactically valid under the provider job-ID grammar, so ordinary
+job-ID validation could reject a legitimate retry after the sentinel had been
+persisted. Moved the narrow TTL recovery exception ahead of the generic ID
+check and added an integration regression that fails only the release update,
+then retries from the persisted cleanup-pending state. The retry releases the
+lease without creating another provider job.
+
+Validation: focused receipt and RunPod lifecycle suites pass (24 tests); full
+Sites tests pass (21 script tests, 372 Worker tests, graph acyclic at 120
+modules / 490 edges); root Python suite passes with its existing single skip;
+`git diff --check` passes. No provider or hosted resources were used.
