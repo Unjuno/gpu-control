@@ -90,6 +90,10 @@ test("MAP terminal result keeps its native checkpoint contract and cleanup evide
       gpu_used: true, steps: 100, dataset: "papers", run_name: "map44m",
       source_sha: "c".repeat(40), image_digest: "sha256:" + "d".repeat(64),
       checkpoint: { filename: "step-000000100-abcdef12.pt", size_bytes: 2048, sha256: "e".repeat(64) } };
+    assert.equal(await persistTrainingTerminalResult(DB, "owner", runId, fingerprint,
+      { ...result, checkpoint: { ...result.checkpoint, sha256: "e".repeat(64) + "\n" } }, 10), false);
+    assert.equal(await persistTrainingTerminalResult(DB, "owner", runId, fingerprint,
+      { ...result, checkpoint: { ...result.checkpoint, filename: "step-000000100-abcdef12.pt\n" } }, 10), false);
     assert.equal(await persistTrainingTerminalResult(DB, "owner", runId, fingerprint, result, 10), true);
     const stored = db.prepare("SELECT provider_result_json,cleanup_confirmed_at FROM training_plans WHERE id=?")
       .get(runId);

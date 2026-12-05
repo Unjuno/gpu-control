@@ -6,6 +6,9 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0372](decisions/0372-one-sites-worker-hex-syntax-owner.md): route
+  Worker lowercase-hex validation through `hex.js` and catch reordered local
+  character classes in the architecture guard.
 - [ADR 0371](decisions/0371-one-ed25519-signature-wire-encoding.md): keep the
   Ed25519 signature byte/text wire format in one small dependency-free codec,
   while domain boundaries retain signature policy and errors.

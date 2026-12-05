@@ -11,6 +11,7 @@ import { readGithubOAuthIdentity } from "./github_user_oauth.js";
 import { listUserAccessibleInstallationRepositories, verifyUserAccessibleInstallation }
   from "./github_user_installation_access.js";
 import { sealGithubUserToken } from "./github_user_token_vault.js";
+import { isLowercaseHex } from "./hex.js";
 import { GITHUB_APP_SETUP_GUIDE_URL, githubAppOAuthClientSettings } from "./github_app_configuration.js";
 import { assertGithubInstallationCapacity, disconnectGithubInstallation, getOwnedGithubInstallations,
   persistGithubInstallationOAuthCompletion } from "./github_app_installation_store.js";
@@ -45,7 +46,7 @@ export async function createGithubInstallationUrl(db, owner, appSlug, now = Math
 export async function beginGithubInstallationOAuth(db, state, installationId, installation,
   env, now = Math.floor(Date.now() / 1000)) {
   const oauth = githubAppOAuthClientSettings(env);
-  if (typeof state !== "string" || !/^[a-f0-9]{64}$/.test(state) || !isValidGithubInstallationId(installationId) ||
+  if (!isLowercaseHex(state, 32) || !isValidGithubInstallationId(installationId) ||
       !oauth || !Number.isSafeInteger(now)) {
     throw new Error("GITHUB_CONNECTION_INVALID");
   }
@@ -72,7 +73,7 @@ export async function beginGithubInstallationOAuth(db, state, installationId, in
 
 export async function completeGithubInstallationOAuth(env, db, oauthState, tokens, fetchImpl = fetch,
   now = Math.floor(Date.now() / 1000)) {
-  if (typeof oauthState !== "string" || !/^[a-f0-9]{64}$/.test(oauthState) ||
+  if (!isLowercaseHex(oauthState, 32) ||
       !tokens || typeof tokens.access_token !== "string" || !/^ghu_[A-Za-z0-9_]{16,508}$/.test(tokens.access_token) ||
       typeof tokens.refresh_token !== "string" || !/^ghr_[A-Za-z0-9_]{16,508}$/.test(tokens.refresh_token) ||
       !Number.isSafeInteger(tokens.access_expires_in) || tokens.access_expires_in < 60 || tokens.access_expires_in > 28_800 ||

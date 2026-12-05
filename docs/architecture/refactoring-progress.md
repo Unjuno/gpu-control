@@ -15401,3 +15401,20 @@ Gateway API/PostgreSQL contracts, Project bridge, and publish validation. The
 publish-image job is skipped by the PR condition. Full local root and Gateway
 test suites also pass, each with one expected skip. PR #74 remains open and
 unmerged; no deployment or external execution occurred.
+
+## 2026-12-05 — A582: route Sites Worker lowercase-hex checks through its codec
+
+Moved Worker-local lowercase-hex rules in provider-adapter run IDs and
+fingerprints, GitHub installation OAuth states, MCP GitHub OAuth state,
+training digests, and MAP checkpoint names to `hex.js`. Compound request IDs
+and checkpoint filenames compose its shared fragments. Updated the architecture
+guard to catch both `[0-9a-f]` and `[a-f0-9]`, which exposed why the old guard
+had missed these copies. Added rejection cases for newline-suffixed result
+digests and checkpoint filenames. ADR 0372 records the boundary; the repository
+map names the Worker lexical owner.
+
+Validation: full Sites verification passes (355 tests), including the worker
+architecture guard and newline regressions; the full root Python suite passes
+with one expected skip. `git diff --check` is clean. Exact-head GitHub CI is
+pending after the independent commit is pushed. No provider, credential,
+deployment, setting or experiment state changed.

@@ -1,7 +1,7 @@
 import { canonicalJson } from "./canonical_json.js";
 import { readBoundedJsonObject } from "./http_response_body.js";
 import { secureRandomHex } from "./secure_random.js";
-import { encodeHex } from "./hex.js";
+import { encodeHex, isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 import { isValidOwnerId } from "./owner_identity.js";
 import { isMcpResultEnvelope } from "./mcp_result_envelope.js";
 import { PROVIDER_ADAPTER_HTTP_ERROR_STATUSES } from "./provider_adapter_http_errors.js";
@@ -17,6 +17,9 @@ const MAX_RESPONSE_BYTES = 64 * 1024;
 const TOOL = /^(?:experiment_(?:capabilities|prepare|submit|status|result|artifact|cancel|list)|runpod_queue_request|training_(?:submit|status|artifact|cancel|checkpoint))$/;
 const PROVIDER_ADAPTER_HOSTNAME =
   "unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run";
+const ZERO_GPU_REQUEST_ID = new RegExp(
+  `^(?:${lowercaseHexFragment(16)}-${lowercaseHexFragment(6)})(?![\\s\\S])`,
+);
 
 // GATEWAY_DELEGATION_* error codes are retained because clients and stored
 // diagnostics already consume them. This transport calls the Modal provider
@@ -68,8 +71,8 @@ async function boundedJson(response) {
 
 /** Derive a run-scoped ZeroGPU callback bearer using domain-separated adapter HMAC. */
 export async function deriveZeroGpuCompletionCapability(env, runId, fingerprint, requestId, expiresAt) {
-  if (!/^[a-f0-9]{32}$/.test(runId || "") || !/^[a-f0-9]{64}$/.test(fingerprint || "") ||
-      !/^[a-f0-9]{32}-[a-f0-9]{12}$/.test(requestId || "") ||
+  if (!isLowercaseHex(runId, 16) || !isLowercaseHex(fingerprint, 32) ||
+      !ZERO_GPU_REQUEST_ID.test(requestId || "") ||
       !Number.isSafeInteger(expiresAt)) throw new Error("GATEWAY_DELEGATION_INVALID_ARGUMENTS");
   return signature({ domain: "gpu-control/zero-gpu-completion-capability/v1",
     run_id: runId, plan_fingerprint: fingerprint, request_id: requestId, expires_at: expiresAt },
@@ -146,18 +149,18 @@ export async function callProviderAdapterTool(env, owner, tool, argumentsValue, 
   } catch (error) {
     if (error?.name === "AbortError") {
       console.warn(JSON.stringify({ event: "provider_adapter_call_failed", tool, code: "GATEWAY_DELEGATION_TIMEOUT",
-        ...(typeof argumentsValue.run_id === "string" && /^[a-f0-9]{32}$/.test(argumentsValue.run_id)
+        ...(isLowercaseHex(argumentsValue.run_id, 16)
           ? { run_id: argumentsValue.run_id } : {}) }));
       throw new Error("GATEWAY_DELEGATION_TIMEOUT");
     }
     if (typeof error?.message === "string" && error.message.startsWith("GATEWAY_DELEGATION_")) {
       console.warn(JSON.stringify({ event: "provider_adapter_call_failed", tool,
-        code: error.message, ...(typeof argumentsValue.run_id === "string" && /^[a-f0-9]{32}$/.test(argumentsValue.run_id)
+        code: error.message, ...(isLowercaseHex(argumentsValue.run_id, 16)
           ? { run_id: argumentsValue.run_id } : {}) }));
       throw error;
     }
     console.warn(JSON.stringify({ event: "provider_adapter_call_failed", tool, code: "GATEWAY_DELEGATION_FAILED",
-      ...(typeof argumentsValue.run_id === "string" && /^[a-f0-9]{32}$/.test(argumentsValue.run_id)
+      ...(isLowercaseHex(argumentsValue.run_id, 16)
         ? { run_id: argumentsValue.run_id } : {}) }));
     throw new Error("GATEWAY_DELEGATION_FAILED");
   } finally { clearTimeout(timeout); }

@@ -1,17 +1,21 @@
 import { TRAINING_CLEANUP_ORDER, TRAINING_OBSERVATION_ORDER, TRAINING_OBSERVATION_STATES,
   TRAINING_TERMINAL_STATES }
   from "./provider_lifecycle_contract.js";
-import { encodeHex } from "./hex.js";
+import { encodeHex, lowercaseHexFragment, lowercaseHexPattern } from "./hex.js";
 import { trainingCleanupState } from "./training_cleanup_state.js";
 import { parseJsonTextOrNull } from "./json_codec.js";
 
 const TERMINAL_TRAINING_STATES = new Set(TRAINING_TERMINAL_STATES);
+const LOWERCASE_HEX_64 = new RegExp(lowercaseHexPattern(32));
+const MAP_CHECKPOINT_FILENAME = new RegExp(
+  `^step-[0-9]{9}-${lowercaseHexFragment(4)}\\.pt(?![\\s\\S])`,
+);
 
 const PERSISTED_PROVIDER_RESULT_FIELDS = ["state", "execution_kind", "exit_code", "gpu_used", "gpu", "checkpoint", "metrics",
   "artifacts", "failure_code", "output", "output_truncated", "steps", "dataset", "run_name",
   "source_sha", "image_digest", "cleanup_state"];
 function validDigest(value) {
-  return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+  return typeof value === "string" && LOWERCASE_HEX_64.test(value);
 }
 
 function validCheckpoint(value) {
@@ -22,7 +26,7 @@ function validCheckpoint(value) {
 
 function validMapCheckpoint(value) {
   return value && typeof value === "object" && !Array.isArray(value) &&
-    /^step-[0-9]{9}-[a-f0-9]{8}\.pt$/.test(value.filename || "") &&
+    MAP_CHECKPOINT_FILENAME.test(value.filename || "") &&
     Number.isInteger(value.size_bytes) && value.size_bytes > 0 && value.size_bytes <= 1024 ** 3 &&
     validDigest(value.sha256);
 }

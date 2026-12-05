@@ -12,6 +12,10 @@ const secret = Buffer.alloc(32, 7).toString("base64");
 const expiry = 2000;
 const capability = await deriveZeroGpuCompletionCapability({ PROVIDER_ADAPTER_HMAC_KEY_B64: secret },
   runId, fingerprint, requestId, expiry);
+await assert.rejects(deriveZeroGpuCompletionCapability({ PROVIDER_ADAPTER_HMAC_KEY_B64: secret },
+  runId + "\n", fingerprint, requestId, expiry), { message: "GATEWAY_DELEGATION_INVALID_ARGUMENTS" });
+await assert.rejects(deriveZeroGpuCompletionCapability({ PROVIDER_ADAPTER_HMAC_KEY_B64: secret },
+  runId, fingerprint, requestId + "\n", expiry), { message: "GATEWAY_DELEGATION_INVALID_ARGUMENTS" });
 const capabilityHash = createHash("sha256").update(capability).digest("hex");
 
 function envWith(row) {

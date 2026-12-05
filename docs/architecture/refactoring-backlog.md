@@ -849,3 +849,12 @@ authorization, and candidate-receipt domains keep their signing claims,
 verification policy, and public errors while translating this codec's narrow
 encoding failures. A source-ownership guard prevents these consumers from
 reintroducing a private alphabet, length check, or Base64 codec.
+
+### A582 — Route Worker lowercase-hex checks through its codec (completed in source)
+
+Use the generated `hex.js` predicates/fragments for Worker GitHub OAuth state,
+provider-adapter run IDs and fingerprints, training result digests, and MAP
+checkpoint filenames. Make the architecture guard detect both `[0-9a-f]` and
+`[a-f0-9]` spellings so character-class order cannot evade the owner check.
+Preserve each compound identifier's domain-specific structure and reject
+trailing-newline values consistently with the exact-value hex contract.

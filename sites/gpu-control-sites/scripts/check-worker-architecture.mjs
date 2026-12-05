@@ -414,7 +414,7 @@ assert.deepEqual(ownerIdentityRuleCopies, [],
 
 const lowercaseHexBoundary = join(workerRoot, "hex.js");
 const lowercaseHexPatternCopies = workerFiles.filter((file) => file !== lowercaseHexBoundary &&
-  readFileSync(file, "utf8").includes("[0-9a-f]"));
+  /\[(?:0-9a-f|a-f0-9)\]/.test(readFileSync(file, "utf8")));
 assert.deepEqual(lowercaseHexPatternCopies, [],
   "Lowercase-hex character syntax and byte-length patterns must come from hex.js");
 
