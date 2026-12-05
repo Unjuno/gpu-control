@@ -577,6 +577,10 @@ this retired integration plan must not be resumed.
   prepare, submit, existing-run operations, and reconciliation boundaries.
   A625 aligns owner-training state projection tests separately from provider
   observation and terminal-result lifecycle integration tests.
+  A643 separates Sites RunPod submit-time cancellation races (five cases)
+  from existing-run lifecycle, cleanup and recovery coverage (13 cases), using
+  one test-only environment and provider fake. Both suites remain covered by
+  the existing Worker test glob; runtime behavior and assertions are unchanged.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic

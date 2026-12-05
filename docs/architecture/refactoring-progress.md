@@ -1,3 +1,19 @@
+# 2026-12-06 — A643: separate RunPod submission and recovery test owners
+
+The 18 Sites RunPod integration tests were grouped in one file despite covering
+both pre-submit cancellation races and existing-run lifecycle reconciliation.
+Split the five submit-time cancellation cases from 13 state, cleanup, lease and
+ambiguous-submit recovery cases. A small test-only module owns the migrated D1
+environment and RunPod fake; each suite imports production modules directly so
+the fixture does not become a forwarding layer. The existing `worker/*.test.js`
+command discovers both suites. No runtime implementation or provider settings
+changed.
+
+Validation: both focused suites pass all 18 tests; full Sites `npm test` passes
+all 21 script tests and 379 Worker tests, and confirms the runtime graph is
+acyclic across 124 modules. `git diff --check` passes. No provider calls,
+credentials, live resources, or hosted settings were accessed.
+
 # 2026-12-06 — A642: validate adapter capability arrays against registries
 
 Source commit: `d39d2677`.
