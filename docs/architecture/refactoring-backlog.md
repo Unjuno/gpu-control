@@ -822,6 +822,9 @@ this retired integration plan must not be resumed.
 - **A613 (completed in source):** route Gateway `ArtifactMetadata` digest
   validation through the artifact identity pattern owner while preserving
   separate contracts for unrelated digest fields (ADR 0395).
+- **A614 (completed in source):** separate local container security/image
+  policy tests from backend lifecycle/result tests and assign both suites in
+  Gateway API-contract CI (ADR 0396).
 
 ## Open architecture decisions (documented, not a UI queue)
 

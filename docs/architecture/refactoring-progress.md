@@ -102,8 +102,24 @@ accepted JSON shape stays unchanged. ADR 0395 records the rule.
 Validation: artifact identity/storage/backup/permission and owner-migration
 suites pass; the exact Gateway API-contract invocation plus architecture and
 backlog checks pass (one existing opt-in test skipped). Module compilation and
-`git diff --check` pass. Exact-head CI will be recorded after push. No data,
-credential, provider, deployment, or experiment state changed.
+`git diff --check` pass. Exact-head CI at `205247ba` passes: Python 3.11–3.13,
+Sites Worker/D1, Gateway/API contracts, Project bridge, trusted reference
+container, and publish; `publish-image` is skipped under the PR condition. No
+data, credential, provider, deployment, or experiment state changed.
+
+# 2026-12-05 — A614: split local container test ownership
+
+`test_local_backend.py` mixed container construction, environment isolation,
+image immutability and provenance with backend dispatch, result parsing and
+reconciliation. Moved the pure container policy checks to
+`test_local_container_contracts.py`; kept lifecycle/result tests in the
+original module and assigned both in Gateway API-contract CI. ADR 0396 records
+the boundary. Assertions are retained; runtime code is unchanged.
+
+Validation: both test modules and the assignment guard pass (18 tests); the
+exact Gateway API-contract suite passes with one existing opt-in test skipped;
+`git diff --check` passes. Exact-head CI will be recorded after push. No
+provider, credential, deployment, or experiment state changed.
 
 # 2026-12-05 — A607: use the canonical run-ID syntax in backup verification
 
