@@ -19,6 +19,16 @@ _ADAPTER_ENVIRONMENT_KEYS = (
     "OWNER_TRAINING_MAX_RUNTIME_SECONDS", "OWNER_TRAINING_MAX_COST_MICROUSD",
     "OWNER_TRAINING_MONTHLY_MICROUSD", "OWNER_TRAINING_ADMISSION_ENABLED",
 )
+_PROFILE_INTEGER_PATTERN = re.compile(r"(?:0|[1-9][0-9]{0,11})")
+
+
+def _profile_integer(value, *, accept_integer=False):
+    """Parse the one canonical decimal form used by owner-profile settings."""
+    if accept_integer and type(value) is int:
+        return value
+    if not isinstance(value, str) or _PROFILE_INTEGER_PATTERN.fullmatch(value) is None:
+        return None
+    return int(value)
 
 
 def owner_training_adapter_environment(environ):
@@ -33,38 +43,26 @@ def owner_training_admission_enabled(environ):
 
 def owner_training_profile_settings(environ, *, control_plane_sha):
     """Parse adapter-owned settings once for readiness and exact-plan validation."""
-    def integer(value):
-        if not isinstance(value, str) or re.fullmatch(r"(?:0|[1-9][0-9]{0,11})", value) is None:
-            return None
-        return int(value)
-
     return {"image_id": environ.get("OWNER_TRAINING_RUNTIME_IMAGE_ID", ""),
-            "hourly_microusd": integer(environ.get("OWNER_TRAINING_HOURLY_MICROUSD", "")),
-            "staging_hourly_microusd": integer(environ.get("OWNER_TRAINING_STAGING_HOURLY_MICROUSD", "")),
-            "quote_expires_at": integer(environ.get("OWNER_TRAINING_QUOTE_EXPIRES_AT", "")),
-            "max_runtime_seconds": integer(environ.get("OWNER_TRAINING_MAX_RUNTIME_SECONDS", "")),
-            "max_cost_microusd": integer(environ.get("OWNER_TRAINING_MAX_COST_MICROUSD", "")),
-            "monthly_microusd": integer(environ.get("OWNER_TRAINING_MONTHLY_MICROUSD", "")),
+            "hourly_microusd": _profile_integer(environ.get("OWNER_TRAINING_HOURLY_MICROUSD", "")),
+            "staging_hourly_microusd": _profile_integer(environ.get("OWNER_TRAINING_STAGING_HOURLY_MICROUSD", "")),
+            "quote_expires_at": _profile_integer(environ.get("OWNER_TRAINING_QUOTE_EXPIRES_AT", "")),
+            "max_runtime_seconds": _profile_integer(environ.get("OWNER_TRAINING_MAX_RUNTIME_SECONDS", "")),
+            "max_cost_microusd": _profile_integer(environ.get("OWNER_TRAINING_MAX_COST_MICROUSD", "")),
+            "monthly_microusd": _profile_integer(environ.get("OWNER_TRAINING_MONTHLY_MICROUSD", "")),
             "control_plane_sha": control_plane_sha}
 
 
 def owner_training_profile_status(config, *, admission_enabled, now=None):
     """Return only coarse readiness for the runtime profile pinned by the adapter."""
     now = int(time.time()) if now is None else now
-    def integer(value):
-        if type(value) is int:
-            return value
-        if isinstance(value, str) and re.fullmatch(r"(?:0|[1-9][0-9]{0,11})", value):
-            return int(value)
-        return None
-
     config = config if isinstance(config, dict) else {}
-    hourly = integer(config.get("hourly_microusd"))
-    staging_hourly = integer(config.get("staging_hourly_microusd"))
-    quote_expires = integer(config.get("quote_expires_at"))
-    max_runtime = integer(config.get("max_runtime_seconds"))
-    max_cost = integer(config.get("max_cost_microusd"))
-    monthly = integer(config.get("monthly_microusd"))
+    hourly = _profile_integer(config.get("hourly_microusd"), accept_integer=True)
+    staging_hourly = _profile_integer(config.get("staging_hourly_microusd"), accept_integer=True)
+    quote_expires = _profile_integer(config.get("quote_expires_at"), accept_integer=True)
+    max_runtime = _profile_integer(config.get("max_runtime_seconds"), accept_integer=True)
+    max_cost = _profile_integer(config.get("max_cost_microusd"), accept_integer=True)
+    monthly = _profile_integer(config.get("monthly_microusd"), accept_integer=True)
     profile_configured = (
         isinstance(config.get("image_id"), str) and re.fullmatch(r"im-[A-Za-z0-9]{8,128}", config["image_id"]) is not None and
         hourly is not None and 1 <= hourly <= 1_000_000_000 and

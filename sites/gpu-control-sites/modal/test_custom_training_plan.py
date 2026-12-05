@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from custom_training_plan import (
-    OWNER_TRAINING_PROVIDER_RESOURCE_ID, owner_training_admission_enabled,
+    OWNER_TRAINING_PROVIDER_RESOURCE_ID, _profile_integer, owner_training_admission_enabled,
     owner_training_profile_settings, owner_training_profile_status,
     validate_custom_plan, validate_output_paths,
 )
@@ -124,6 +124,15 @@ def test_owner_training_admission_parser_requires_literal_true():
     for value in (None, "", "TRUE", "1", "yes", True):
         assert owner_training_admission_enabled({"OWNER_TRAINING_ADMISSION_ENABLED": value}) is False
     assert owner_training_admission_enabled({}) is False
+
+
+def test_owner_training_profile_integer_uses_one_bounded_decimal_rule():
+    assert _profile_integer("0") == 0
+    assert _profile_integer("123456789012") == 123456789012
+    for value in ("", "00", "01", "-1", "+1", "1.0", "1e0", "1234567890123", 1, True):
+        assert _profile_integer(value) is None
+    assert _profile_integer(123, accept_integer=True) == 123
+    assert _profile_integer(True, accept_integer=True) is None
 
 
 def test_owner_training_provider_identity_owns_modal_app_name():
