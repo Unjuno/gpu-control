@@ -1,3 +1,23 @@
+# 2026-12-05 — A617: share Gateway architecture-test source loading
+
+Two Gateway architecture test modules independently resolved and parsed source
+files from `gpu_gateway`. Added the test-only
+`gateway_architecture_test_support.gateway_module_tree` owner and migrated both
+callers. The test-structure contract requires the single definition and both
+imports and rejects local `_tree` copies. ADR 0399 records the test boundary;
+runtime code and test behavior are unchanged.
+
+Validation: both architecture suites and the Gateway test-structure suite pass
+(11 tests); the exact Gateway API-contract suite passes with one existing
+opt-in test skipped; backlog contract (2 tests), affected-module compilation,
+and `git diff --check` pass. Exact-head CI at `afe0b30e` passes: Python
+3.11–3.13, Sites Worker/D1, Project bridge, Gateway, Gateway API/PostgreSQL
+contracts, trusted reference container, and publish. `publish-image` is
+skipped by the PR condition. Independent Security Review found no issues in
+A616/A617. PR #74 remains open and review-required; no merge or deployment
+occurred. No credentials, database, provider, deployment, or experiment state
+changed.
+
 # 2026-12-05 — A616: centralize Docker integration-test readiness
 
 Four opt-in Gateway integration modules had local Docker daemon checks. Three
