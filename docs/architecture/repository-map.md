@@ -20,14 +20,14 @@ The stable product-code source `888c1ab4` is identified in project status; the
 graph snapshot below measures the consolidated architecture candidate at
 source tree `ed1ee079`, not a hosted release.
 **Runtime graph snapshot:** measured against the checked-out source on
-2026-12-05 at `ed1ee079`. These are the canonical structural measurements;
+2026-12-05 at `d94eaf04`. These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
 
 | Graph | Modules | Static import edges |
 | --- | ---: | ---: |
 | Python core | 58 | 241 |
-| Gateway | 78 | 236 |
+| Gateway | 78 | 237 |
 | Sites Worker | 118 | 476 |
 | Modal provider runtime | 56 | 121 |
 
@@ -448,7 +448,7 @@ These are investigation targets, not automatic deletion instructions.
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
 5. **Sites size and cohesion hotspots (line counts measured at PR #74 source
-   tree `ed1ee079`, 2026-12-05):** Sites `worker/index.js` (161) is the HTTP
+   tree `d94eaf04`, 2026-12-05):** Sites `worker/index.js` (161) is the HTTP
    composition root; `mcp_tool_dispatch.js` (29) routes tools, and the extracted
    `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
    Contract-heavy Worker modules include `mcp_tool_contract.js` (258),

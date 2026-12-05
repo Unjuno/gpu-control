@@ -817,6 +817,8 @@ this retired integration plan must not be resumed.
 - **A611 (completed in source):** centralize hashed artifact scope and blob
   filename derivation across runtime storage and backup verification, with
   golden values preserving the on-disk layout (ADR 0394).
+- **A612 (completed in source):** refresh the repository-map Gateway edge
+  count after A611 added the shared artifact identity dependency.
 
 ## Open architecture decisions (documented, not a UI queue)
 

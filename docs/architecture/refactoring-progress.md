@@ -70,9 +70,22 @@ Validation: artifact identity, storage, owner migration, backup artifact/
 archive, backup generation, and permission migration suites pass. The exact
 Gateway API-contract invocation plus test-module assignment, architecture-
 decision, backlog-link, and shared-hex suites pass (one existing opt-in test
-skipped); module compilation and `git diff --check` pass. Exact-head CI will be
-recorded after push. No filesystem, database, provider, credential, deployment,
-or experiment state changed.
+skipped); module compilation and `git diff --check` pass. Exact-head CI found
+the Gateway graph edge count was one higher than the repository-map snapshot;
+A612 updates the measured count. No filesystem, database, provider,
+credential, deployment, or experiment state changed.
+
+# 2026-12-05 — A612: refresh the Gateway graph edge count
+
+A611 routes owner migration through the canonical artifact identity module,
+adding one legitimate Gateway import edge. Updated the map to current tree
+`d94eaf04`; Python core remains 58 modules / 241 edges, Gateway is 78 / 237,
+and Modal remains 56 / 121. Sites Worker remains 118 / 476. This corrects the
+measurement used by the repository-map architecture test.
+
+Validation: repository graph-map and Modal graph checks pass (5 tests); Worker
+graph discovery passes (7 tests) and the architecture guard confirms the
+118-module graph is acyclic and reachable. Exact-head CI is pending after push.
 
 # 2026-12-05 — A607: use the canonical run-ID syntax in backup verification
 
