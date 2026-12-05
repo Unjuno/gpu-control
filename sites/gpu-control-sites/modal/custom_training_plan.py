@@ -33,19 +33,18 @@ def owner_training_admission_enabled(environ):
 
 def owner_training_profile_settings(environ, *, control_plane_sha):
     """Parse adapter-owned settings once for readiness and exact-plan validation."""
-    def integer(name):
-        value = environ.get(name, "")
+    def integer(value):
         if not isinstance(value, str) or re.fullmatch(r"(?:0|[1-9][0-9]{0,11})", value) is None:
             return None
         return int(value)
 
     return {"image_id": environ.get("OWNER_TRAINING_RUNTIME_IMAGE_ID", ""),
-            "hourly_microusd": integer("OWNER_TRAINING_HOURLY_MICROUSD"),
-            "staging_hourly_microusd": integer("OWNER_TRAINING_STAGING_HOURLY_MICROUSD"),
-            "quote_expires_at": integer("OWNER_TRAINING_QUOTE_EXPIRES_AT"),
-            "max_runtime_seconds": integer("OWNER_TRAINING_MAX_RUNTIME_SECONDS"),
-            "max_cost_microusd": integer("OWNER_TRAINING_MAX_COST_MICROUSD"),
-            "monthly_microusd": integer("OWNER_TRAINING_MONTHLY_MICROUSD"),
+            "hourly_microusd": integer(environ.get("OWNER_TRAINING_HOURLY_MICROUSD", "")),
+            "staging_hourly_microusd": integer(environ.get("OWNER_TRAINING_STAGING_HOURLY_MICROUSD", "")),
+            "quote_expires_at": integer(environ.get("OWNER_TRAINING_QUOTE_EXPIRES_AT", "")),
+            "max_runtime_seconds": integer(environ.get("OWNER_TRAINING_MAX_RUNTIME_SECONDS", "")),
+            "max_cost_microusd": integer(environ.get("OWNER_TRAINING_MAX_COST_MICROUSD", "")),
+            "monthly_microusd": integer(environ.get("OWNER_TRAINING_MONTHLY_MICROUSD", "")),
             "control_plane_sha": control_plane_sha}
 
 

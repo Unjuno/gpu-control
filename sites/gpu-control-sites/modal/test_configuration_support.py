@@ -127,10 +127,6 @@ def _literal_reads(tree, os_names, environ_names, getenv_names, constant_collect
             )
             if reads_environment and isinstance(node.args[0].value, str):
                 reads.add(node.args[0].value)
-        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "integer" and
-                node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str) and
-                node.args[0].value.startswith("OWNER_TRAINING_")):
-            reads.add(node.args[0].value)
         if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str):
             value = node.value
             if isinstance(value, ast.Name) and value.id in environ_names:
