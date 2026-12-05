@@ -100,6 +100,17 @@ def test_adapter_packages_sites_owned_provider_runtime() -> None:
     assert '"map_training_configuration", "map_training_identity", "provider_runtime.git_commit"' in map_app
 
 
+def test_gateway_ci_runs_separate_adapter_contract_and_behavior_suites() -> None:
+    repository_root = Path(__file__).resolve().parents[3]
+    workflow = (repository_root / ".github" / "workflows" / "gateway-ci.yml").read_text(
+        encoding="utf-8")
+    section = workflow.split(
+        "      - name: Sites-owned provider runtime and compatibility contracts\n", 1
+    )[1].split("      - name:", 1)[0]
+    assert "test_provider_adapter_contracts.py" in section
+    assert "test_provider_adapter_core.py" in section
+
+
 def test_packaged_modules_do_not_import_gateway_services_or_databases() -> None:
     module_root = ADAPTER.with_name("provider_runtime")
     forbidden = {

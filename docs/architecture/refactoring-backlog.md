@@ -647,7 +647,9 @@ this retired integration plan must not be resumed.
   open. A538 moves provider-adapter conformance cases out of the behavior-test
   module, wires their dedicated suite into Gateway CI, and makes the shared
   `Observation` model own terminal-state interpretation; Kaggle and Hugging
-  Face cleanup now use that generated state contract.
+  Face cleanup now use that generated state contract. A539 adds a packaging
+  contract that fails if either of the separated contract/behavior modules is
+  removed from the Gateway CI invocation.
 
 ### A11. Inventory and normalize configuration
 

@@ -14520,3 +14520,16 @@ from this local environment. The provider runtime, packaging, conformance, and
 adapter-core suites pass together. Lifecycle/artifact generators, Worker DAG,
 and `git diff --check` pass. No provider, credential, admission, budget,
 deployment, or experiment was changed or invoked.
+
+## 2026-12-05 — A539: guard provider adapter test-suite registration
+
+The A538 contract suite was previously absent from the Gateway CI invocation,
+which allowed its copied local version to drift unnoticed. Added a packaging
+contract that reads the specific Gateway CI test step and requires both the
+separated contract and behavior modules to remain registered. This converts
+the ADR's test-boundary decision into an executable regression guard.
+
+Validation: the Modal packaging suite passes (20 tests), the complete root
+Python suite passes (one expected skip), and `git diff --check` passes. No
+runtime behavior, provider, credential, setting, budget, admission, deployment,
+or experiment changed.
