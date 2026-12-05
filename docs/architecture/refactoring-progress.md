@@ -20,6 +20,11 @@ found no actionable issues and confirmed CI discovery and case preservation.
 No provider, credential, account, or deployed setting was accessed.
 Exact-head PR CI is pending after push.
 
+Post-push update: exact-head checks passed at `74261601`; all required checks
+completed successfully, while `publish-image` was skipped by its workflow
+condition. PR #74 remains open with `REVIEW_REQUIRED`; no merge or deployment
+occurred.
+
 # 2026-12-05 — A624: centralize the Sites provider-adapter test environment
 
 Source commit: `a0af6237`.
