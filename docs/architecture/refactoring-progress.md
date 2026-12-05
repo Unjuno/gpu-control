@@ -16466,6 +16466,15 @@ check and added an integration regression that fails only the release update,
 then retries from the persisted cleanup-pending state. The retry releases the
 lease without creating another provider job.
 
+Follow-up review also caught repeat status reads after release: the internal
+TTL sentinel remains on the released lease, so exact same-run TTL evidence must
+remain bindable in both `cleanup_pending` and `released` states. Limited the
+exception to those states plus the exact run-derived sentinel, null run job ID,
+and validated no-job TTL receipt. The integration cases now replay status after
+release and verify the lease remains released without another provider create.
+Independent follow-up review found no remaining correctness or compatibility
+issue.
+
 Validation: focused receipt and RunPod lifecycle suites pass (24 tests); full
 Sites tests pass (21 script tests, 372 Worker tests, graph acyclic at 120
 modules / 490 edges); root Python suite passes with its existing single skip;
