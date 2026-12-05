@@ -15705,3 +15705,33 @@ Python 3.11–3.13, Sites Worker/D1, trusted reference container, Gateway,
 Gateway API/PostgreSQL contracts, Project bridge, and publish validation.
 `publish-image` is skipped by the PR condition. PR #74 remains open and
 unmerged; source is undeployed.
+
+## 2026-12-05 — A596: give Modal lowercase hexadecimal syntax one owner
+
+Source commit: `490c4913`.
+
+Added `lowercase_hex.py` as the Modal runtime's exact lowercase ASCII hex
+validator and SHA-256 predicate. Replaced repeated fixed-length run ID,
+fingerprint, nonce, capability, and digest expressions across the adapter,
+provider runtime, MAP and custom-training modules. Prefix-bearing sandbox
+handles and dependency lock hashes now delegate only their hex portion;
+Git commit semantics remain owned by `provider_runtime.git_commit.py`.
+Generated artifact-contract patterns and the independently packaged ZeroGPU
+workload remain self-contained. Added the helper to explicit CPU API, MAP
+training, and MAP checkpoint-reader image source lists, with regression guards
+in both CI workflows.
+
+Validation: the full Modal module suite passes; `git diff --check` passes.
+The first full repository run exposed stale architecture graph counts and one
+packaging expectation; these were updated in this batch.
+
+### A596 verification follow-up — 2026-12-05
+
+The full Modal module suite passes, and the root Python suite passes
+(906 passed, 1 skipped, 5 subtests). The architecture map now records 56 Modal
+modules and 121 static import edges; the graph remains acyclic. `git diff
+--check` passes. No provider jobs or live resources were used. The configured
+immutable custom GPU runtime image remains a separate release boundary; this
+source-only batch does not establish that the image contains the changed
+runner modules. Exact PR #74 checks remain to be observed after pushing this
+source and documentation candidate.
