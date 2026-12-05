@@ -1,3 +1,24 @@
+# 2026-12-05 — A632: share bounded UTF-8 output truncation
+
+Source commit: pending.
+
+Removed the duplicate `bounded_text` algorithm from Gateway's
+`gpu_gateway.backends` and imported the existing canonical function from
+`gpu_gateway._provider_runtime.contracts`. The Gateway import name remains
+available for its existing local test consumer; runtime byte limits, split
+UTF-8 replacement decoding, and the truncation result are unchanged. Added an
+identity assertion to keep both provider paths on the same implementation.
+ADR 0411 records that the already-packaged provider runtime is the shared
+owner. No new service, dependency, provider call, or configuration was added.
+
+Validation: Gateway CI API-contract selection passes with one existing skip;
+focused `test_modal_backend.py` passes (7 passed, one existing skip), including
+the shared-function identity check and byte-limit truncation of a split UTF-8
+character. `git diff --check` passes. The first focused invocation used the root
+environment, which lacks Gateway's optional test dependencies; rerunning in
+the locked Gateway project environment passed. No provider calls, credentials,
+live resources, or settings were used.
+
 # 2026-12-05 — A627: share provider run identity claims
 
 Source commit: `b9353e5c`.

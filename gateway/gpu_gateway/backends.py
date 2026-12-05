@@ -4,6 +4,7 @@ import importlib
 import json
 from typing import Any
 
+from . import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
 from .backend_contracts import (
     ArtifactPayload,
     Backend,
@@ -14,6 +15,7 @@ from .backend_contracts import (
 )
 from .config import Settings
 from gpu_control.json_object import load_json_object
+from gpu_gateway._provider_runtime.contracts import bounded_text
 
 
 class DemoBackend:
@@ -29,18 +31,6 @@ class DemoBackend:
 
     def reconcile(self, run: dict) -> dict | None:
         return self.start(run)
-
-
-def bounded_text(chunks, maximum: int) -> tuple[str, bool]:
-    """Retain at most maximum UTF-8 bytes, without an unbounded read()."""
-    output = bytearray()
-    for chunk in chunks:
-        raw = chunk.encode("utf-8") if isinstance(chunk, str) else bytes(chunk)
-        remaining = maximum - len(output)
-        output.extend(raw[:remaining])
-        if len(raw) > remaining:
-            return output.decode("utf-8", errors="replace"), True
-    return output.decode("utf-8", errors="replace"), False
 
 
 class ModalSandboxBackend:

@@ -1120,3 +1120,11 @@ constructs before recovery uses a receipt to release an account lease. Preserve
 the historical omission of `provider_managed` while rejecting contradictory,
 unknown, or malformed fields, and bind the receipt job ID to the run and lease;
 do not reinterpret other providers' receipts.
+
+### A632 — Share bounded UTF-8 output truncation across Gateway (completed in source)
+
+Remove the duplicate byte-bounded text reader from `gpu_gateway.backends` and
+consume the provider runtime's established `bounded_text` owner. Keep the
+Gateway import name for its existing in-repository test consumer, and assert
+that both routes call the same function. Preserve byte limits, replacement
+decoding at a split UTF-8 character, and the truncation flag (ADR 0411).
