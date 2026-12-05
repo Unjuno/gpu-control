@@ -17,10 +17,10 @@ The latest measured structural and test observations are dated entries in
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
 The stable product-code source `888c1ab4` is identified in Project Status.
-The graph and module-size snapshots below measure the A697 source candidate;
+The graph and module-size snapshots below measure the A698 source candidate;
 the exact source commit and validation are recorded in its progress entry.
-**Runtime graph snapshot:** measured against A697 source commit
-`708b555487cce638e6cb8be64428996b751b3ba9` on 2026-12-06. These are the
+**Runtime graph snapshot:** measured against A698 source commit
+`97e0ce3f97a3348c49e50403800417ce84ce2729` on 2026-12-06. These are the
 canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
@@ -35,7 +35,7 @@ and [ADR 0442](decisions/0442-isolate-kaggle-kernel-staging.md).
 | Graph | Modules | Static import edges |
 | --- | ---: | ---: |
 | Python core | 59 | 242 |
-| Gateway | 89 | 287 |
+| Gateway | 89 | 288 |
 | Sites Worker | 126 | 503 |
 | Modal provider runtime | 63 | 137 |
 
@@ -518,7 +518,7 @@ These are investigation targets, not automatic deletion instructions.
    the module-size measurements above are navigation evidence, not extraction
    thresholds.
 
-   **Python line counts measured at A697 source commit `708b555487cce638e6cb8be64428996b751b3ba9`,
+   **Python line counts measured at A698 source commit `97e0ce3f97a3348c49e50403800417ce84ce2729`,
    2026-12-06:** substantial
    modules include Gateway `service.py` (346), `admission.py` (193),
    `experiment_capabilities.py` (233), `experiment_prepare.py` (76),
@@ -526,7 +526,7 @@ These are investigation targets, not automatic deletion instructions.
    `experiment_submission.py` (102),
    `experiment_plan_admission.py` (119),
    `provider_account_lease_store.py` (691), `experiment_api.py` (54),
-   `experiment_list.py` (78), and
+   `experiment_list.py` (91), and
    `experiment_run_api.py` (73), `experiment_artifact_api.py` (51),
    `experiment_api_contracts.py` (99),
    `config.py` (424), `worker.py` (298), and `store.py` (193); artifact

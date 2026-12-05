@@ -1608,3 +1608,10 @@ Make capabilities and requested local CPU preparation use the same
 `admission.evaluate_local_cpu_plan` authority. Keep readiness reporting,
 resource checks, and request persistence in their respective use cases (ADR
 0462).
+
+
+### A698 — Use verified run state in the cursor-paginated list (completed in source)
+
+Project each list row through the same candidate-result integrity verifier as
+individual run reads. Apply state filters to the verified state and account
+for corrupted persisted successes in the failed filter (ADR 0463).

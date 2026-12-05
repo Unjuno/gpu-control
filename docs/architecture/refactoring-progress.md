@@ -1,3 +1,33 @@
+# 2026-12-06 — A698: verify candidate runs in the paginated list
+
+The cursor-paginated `experiment_list` returned raw persisted run state while
+individual reads and the legacy list used `project_public_run` to revalidate
+candidate success evidence. The paginated list now uses that shared verifier;
+state filters operate on the verified state, including persisted successes
+that must be demoted to failure. Regression coverage checks list/status
+agreement and succeeded/failed filters. ADR 0463 records the contract. Source
+commit: `97e0ce3f97a3348c49e50403800417ce84ce2729`.
+
+Validation: focused candidate-result/list tests pass. The full root Python
+suite found the expected single stale graph edge (89 modules/288 edges versus
+the previous 89/287); the repository map is updated in this batch and the full
+suite will be rerun. No provider, credential, hosted setting, or deployment
+was accessed or changed.
+
+### A698 verification follow-up — 2026-12-06
+
+Updated the Gateway graph to 89 modules / 288 import edges and the list-module
+size to 91 lines. The full root Python suite then passed with its existing
+single skip, including graph-count, cycle, and decision-link checks. Exact-head
+PR CI is pending.
+
+### A697 exact-head CI follow-up — 2026-12-06
+
+PR #74 head `06c421595b728533f2b8ec531c1707d071f3d3d7` passed Python
+3.11–3.13, Sites Worker/D1, Gateway, Gateway API/Postgres contracts, Project
+bridge, trusted reference, and publish; image publication is skipped by
+workflow design.
+
 # 2026-12-06 — A697: share local CPU plan evaluation
 
 The capability read model and local CPU preparation separately constructed a
