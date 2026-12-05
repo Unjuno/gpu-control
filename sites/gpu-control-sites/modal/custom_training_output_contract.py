@@ -1,10 +1,13 @@
-"""Canonical manifest contract for owner-run training artifacts."""
+"""Canonical output manifest contracts for owner-run training."""
 import hashlib
+import math
 import re
 
 
 MAX_ARTIFACTS = 14
 MAX_ARTIFACT_BYTES = 256 * 1024 * 1024
+MAX_METRICS_BYTES = 8 * 1024
+MAX_METRIC_VALUES = 64
 
 
 def valid_artifact_path(value):
@@ -45,3 +48,26 @@ def valid_artifact_manifests(value):
             return False
         seen.add(item["artifact_id"])
     return True
+
+
+def valid_metric_values(value):
+    if not isinstance(value, dict) or not 1 <= len(value) <= MAX_METRIC_VALUES:
+        return False
+    for key, item in value.items():
+        if (not isinstance(key, str) or re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,63}", key) is None or
+                not (type(item) in {int, float, bool} or
+                     isinstance(item, str) and len(item.encode("utf-8")) <= 256) or
+                type(item) is float and not math.isfinite(item)):
+            return False
+    return True
+
+
+def valid_metrics_manifest(value):
+    return (
+        isinstance(value, dict) and value.get("filename") == "metrics.json"
+        and type(value.get("size_bytes")) is int
+        and 1 <= value["size_bytes"] <= MAX_METRICS_BYTES
+        and isinstance(value.get("sha256"), str)
+        and re.fullmatch(r"[0-9a-f]{64}", value["sha256"]) is not None
+        and valid_metric_values(value.get("values"))
+    )

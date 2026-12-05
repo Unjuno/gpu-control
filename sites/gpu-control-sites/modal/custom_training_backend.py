@@ -2,12 +2,15 @@
 import json
 import base64
 import hashlib
-import math
 import os
 import re
 import stat
 
-from custom_training_artifact_contract import valid_artifact_manifest, valid_artifact_manifests
+from custom_training_output_contract import (
+    valid_artifact_manifest,
+    valid_artifact_manifests,
+    valid_metrics_manifest,
+)
 from custom_training_handles import require_custom_training_handle
 from custom_training_sandbox import create_training_sandbox, create_training_stage_sandbox
 
@@ -49,19 +52,7 @@ class CustomTrainingBackend:
 
     @staticmethod
     def _valid_metrics(value):
-        if (not isinstance(value, dict) or value.get("filename") != "metrics.json" or
-                type(value.get("size_bytes")) is not int or not 1 <= value["size_bytes"] <= 8192 or
-                not isinstance(value.get("sha256"), str) or
-                re.fullmatch(r"[0-9a-f]{64}", value["sha256"]) is None or
-                not isinstance(value.get("values"), dict) or not 1 <= len(value["values"]) <= 64):
-            return False
-        for key, item in value["values"].items():
-            if (not isinstance(key, str) or re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,63}", key) is None or
-                    not (type(item) in {int, float, bool} or
-                         isinstance(item, str) and len(item.encode("utf-8")) <= 256) or
-                    type(item) is float and not math.isfinite(item)):
-                return False
-        return True
+        return valid_metrics_manifest(value)
 
     @staticmethod
     def _valid_artifacts(value):

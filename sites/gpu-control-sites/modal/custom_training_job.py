@@ -5,7 +5,6 @@ runtime and credential boundaries. This module is not itself a sandbox.
 """
 import hashlib
 import json
-import math
 import os
 import re
 import shutil
@@ -19,12 +18,15 @@ from pathlib import Path
 from custom_training_process import run_command
 from custom_training_plan import validate_output_paths
 from custom_training_source import stage_commit
-from custom_training_artifact_contract import (
+from custom_training_output_contract import (
     MAX_ARTIFACTS,
     MAX_ARTIFACT_BYTES,
+    MAX_METRICS_BYTES,
     artifact_id,
     valid_artifact_manifests,
     valid_artifact_path,
+    valid_metric_values,
+    valid_metrics_manifest,
 )
 
 
@@ -51,7 +53,7 @@ def checkpoint_manifest(checkpoint_dir, *, max_bytes=1024 * 1024 * 1024):
     return {"filename": "checkpoint.pt", "size_bytes": total, "sha256": digest.hexdigest()}
 
 
-def metrics_manifest(output_dir, *, max_bytes=8 * 1024):
+def metrics_manifest(output_dir, *, max_bytes=MAX_METRICS_BYTES):
     """Read a small JSON metrics object as data; never execute or trust it."""
     path = Path(output_dir) / "metrics.json"
     try:
@@ -76,15 +78,13 @@ def metrics_manifest(output_dir, *, max_bytes=8 * 1024):
         value = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
     except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
         raise ValueError("invalid_metrics") from exc
-    if (not isinstance(value, dict) or not 1 <= len(value) <= 64 or
-            any(not isinstance(key, str) or re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,63}", key) is None
-                or not (type(item) in {int, float, bool} or
-                        isinstance(item, str) and len(item.encode("utf-8")) <= 256)
-                or type(item) is float and not math.isfinite(item)
-                for key, item in value.items())):
+    if not valid_metric_values(value):
         raise ValueError("invalid_metrics")
-    return {"filename": "metrics.json", "size_bytes": len(raw),
-            "sha256": hashlib.sha256(raw).hexdigest(), "values": value}
+    manifest = {"filename": "metrics.json", "size_bytes": len(raw),
+                "sha256": hashlib.sha256(raw).hexdigest(), "values": value}
+    if not valid_metrics_manifest(manifest):
+        raise ValueError("invalid_metrics")
+    return manifest
 
 
 def artifacts_manifest(output_dir, paths, *, max_file_bytes=MAX_ARTIFACT_BYTES,
