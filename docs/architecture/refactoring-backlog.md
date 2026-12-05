@@ -1058,7 +1058,7 @@ against new inline fixed-length hex grammars.
 ### A624 — Centralize the Sites provider-adapter integration-test environment (completed in source)
 
 Give the repeated provider-adapter URL and dummy credentials one test-fixture
-owner. Migrate all integration-test callers, preserve explicit per-case
-credential overrides, and enforce the boundary in the Worker architecture
-check. Leave provider-client unit inputs explicit because their configuration
-validation is the behavior under test.
+owner. Migrate all integration-test callers, preserve the distinct training
+authorization credentials through a named fixture profile, and enforce the
+boundary in the Worker architecture check. Leave provider-client unit inputs
+explicit because their configuration validation is the behavior under test.

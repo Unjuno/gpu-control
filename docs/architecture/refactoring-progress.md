@@ -1,3 +1,25 @@
+# 2026-12-05 — A624: centralize the Sites provider-adapter test environment
+
+Source commit: `a0af6237`.
+
+Moved the repeated provider-adapter URL and dummy credentials from eight Sites
+integration test modules into the shared Worker integration fixture. Tests
+select either the standard adapter profile or a named training-authorization
+profile; the intentionally distinct training credentials remain available
+without embedding adapter setting names in the test module. The Worker
+architecture check rejects these setting names in all integration tests,
+covering assignment, object-field, and `Object.assign` forms. ADR 0406 and A624
+record the owner and regression guard.
+
+Validation: all 367 Worker tests and 21 Sites script/architecture tests pass;
+the focused training-authorization test passes, and the Sites build and Worker
+architecture graph check pass (120 runtime modules, acyclic). Four root
+architecture/status contract suites pass (6 tests); `git diff --check` passes.
+Independent review found no remaining issues after the guard was strengthened
+to require named fixture profiles. No production behavior, provider,
+credential, account, or deployed setting changed. Exact-head PR CI is pending
+after push.
+
 # 2026-12-05 — A623: align delegated integration tests with operation owners
 
 Source commit: `75c6a44e`.
