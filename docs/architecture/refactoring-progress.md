@@ -17761,6 +17761,19 @@ Validation: focused receipt and RunPod lifecycle suites pass (24 tests); full
 Sites tests pass (21 script tests, 372 Worker tests, graph acyclic at 120
 modules / 490 edges); root Python suite passes with its existing single skip;
 `git diff --check` passes. No provider or hosted resources were used.
+# 2026-12-06 — A710: keep local workload revalidation in submission
+
+Moved current registered-local-workload revalidation from a private Worker
+method into `worker_submission.py`, the use case that gates provider start.
+Removed the redundant Worker imports and added an AST guard for one owner and
+the submission call site. No new module or behavior was introduced. Source
+commit: `30b1f93a1e2f0a7eafb843910c2a6308634a4ad7`.
+
+Validation: the complete Gateway suite and complete root Python suite pass;
+Gateway architecture and graph-count guards pass. The Gateway graph is 90
+modules / 290 edges. `git diff --check` passes. Exact-head CI pending. No
+provider or hosted resource was used.
+
 # 2026-12-06 — A709: centralize missing-backend result construction
 
 Moved version-aware missing-backend failure-record construction out of the
@@ -17774,8 +17787,10 @@ schema-version import location. Source commit:
 
 Validation: the complete Gateway suite, complete root Python suite, Gateway
 owner and repository graph guards pass. Gateway graph is 90 modules / 293
-edges. `git diff --check` passes. Exact-head CI pending. No provider or hosted
-resource was used.
+edges. `git diff --check` passes. Exact-head PR #74 CI passed on
+`df1af78f456b4ffede7aef933f0cb2e313a0d0e1`: CI, provider/Gateway contracts,
+Gateway API/PostgreSQL contracts, Project bridge, and publish all succeeded.
+No provider or hosted resource was used.
 
 # 2026-12-06 — A708: isolate Gateway terminal result normalization
 

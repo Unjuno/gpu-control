@@ -1704,3 +1704,10 @@ record out of `Worker` into `worker_terminal_record.py`. Migrate submission and
 recovery to call that owner directly, and keep schema-version validation at
 its existing shared-core owner. Enforce the call sites and owner in
 architecture tests (ADR 0474).
+
+
+### A710 — Keep local workload admission revalidation in submission (completed in source)
+
+Move current-registry revalidation from a private `Worker` method into
+`worker_submission.py`, where the check gates provider submission. Remove the
+now-unneeded Worker imports and guard the sole owner/call site (ADR 0475).

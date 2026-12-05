@@ -18,6 +18,7 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0475](decisions/0475-local-workload-revalidation-belongs-to-submission.md): keep current registered-workload verification inside the submit use case.
 - [ADR 0474](decisions/0474-centralize-missing-backend-result-construction.md): centralize the pure missing-backend result builder with terminal record validation.
 - [ADR 0473](decisions/0473-isolate-gateway-terminal-record-normalization.md): isolate pure Gateway terminal result validation and bounding from persistence and recovery orchestration.
 - [ADR 0472](decisions/0472-isolate-modal-provider-observation.md): give fixed-provider observation, cancellation, cleanup, and public result projection one Modal adapter owner.

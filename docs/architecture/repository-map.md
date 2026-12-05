@@ -23,12 +23,15 @@ commit and validation. A707 gives Modal fixed-provider observation,
 cancellation, cleanup verification, and public projection one operation
 owner. A708 gives Gateway terminal result validation and bounding one pure
 owner; A709 adds construction of absent-backend failure records to that same
-owner. The module-size inventories keep their own dated source checkpoints.
+owner. A710 keeps local workload admission revalidation in the submission
+use-case module. The module-size inventories keep their own dated source
+checkpoints.
 At A707, the affected Modal modules are `provider_adapter_core.py` (222
-lines) and `provider_adapter_observation.py` (126 lines). At A709, Gateway
-`worker.py` is 233 lines and `worker_terminal_record.py` is 111 lines.
-**Runtime graph snapshot:** measured against A709 source commit
-`6c65a799add26c93b3a1f96598d26be0af1ef813` on 2026-12-06.
+lines) and `provider_adapter_observation.py` (126 lines). At A710, Gateway
+`worker.py` is 216 lines, `worker_submission.py` is 295 lines, and
+`worker_terminal_record.py` is 111 lines.
+**Runtime graph snapshot:** measured against A710 source commit
+`30b1f93a1e2f0a7eafb843910c2a6308634a4ad7` on 2026-12-06.
 These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
@@ -43,7 +46,7 @@ and [ADR 0442](decisions/0442-isolate-kaggle-kernel-staging.md).
 | Graph | Modules | Static import edges |
 | --- | ---: | ---: |
 | Python core | 59 | 242 |
-| Gateway | 90 | 293 |
+| Gateway | 90 | 290 |
 | Sites Worker | 126 | 504 |
 | Modal provider runtime | 64 | 140 |
 
