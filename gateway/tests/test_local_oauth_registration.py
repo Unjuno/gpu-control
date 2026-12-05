@@ -17,7 +17,7 @@ from gpu_gateway.workload_config import Workload
 from gpu_gateway.local_oauth import LocalOAuth, oauth_clients, oauth_codes, oauth_tokens
 from gpu_gateway.service import ExperimentService, GatewayError
 from gpu_gateway.store import Store
-from local_oauth_test_support import challenge
+from gpu_gateway.oauth_pkce import s256_code_challenge as challenge
 
 
 def test_expired_provisional_dcr_client_is_pruned_on_registration(tmp_path, monkeypatch):

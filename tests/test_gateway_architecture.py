@@ -250,6 +250,45 @@ def test_gateway_owner_identity_derivation_has_one_authority() -> None:
     )
 
 
+def test_gateway_pkce_s256_derivation_has_one_authority() -> None:
+    consumers = {
+        "external_oidc.py": "login",
+        "local_oauth.py": "token",
+    }
+    violations = []
+    for filename, function_name in consumers.items():
+        path = GATEWAY_PACKAGE / filename
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_owner = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "oauth_pkce"
+            and any(alias.name == "s256_code_challenge" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        function = next((
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == function_name
+        ), None)
+        calls_owner = function is not None and any(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id == "s256_code_challenge"
+            for node in ast.walk(function)
+        )
+        local_encoding = function is not None and any(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id in {"hashlib", "base64"}
+            for node in ast.walk(function)
+        )
+        if not imports_owner or not calls_owner or local_encoding:
+            violations.append(f"{filename}:{function_name}")
+
+    assert violations == [], (
+        "Gateway PKCE flows must share the canonical S256 derivation: "
+        + ", ".join(violations)
+    )
+
+
 def test_gateway_experiment_capability_projection_has_one_owner() -> None:
     api_path = GATEWAY_PACKAGE / "experiment_api.py"
     api_tree = ast.parse(api_path.read_text(encoding="utf-8"), filename=str(api_path))

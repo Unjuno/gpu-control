@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import base64
-import hashlib
 import json
 import re
 import secrets
@@ -17,10 +15,8 @@ from .oauth_schema import (
     oauth_clients, oauth_codes, oauth_tokens,
 )
 from .opaque_token import digest_opaque_token
+from .oauth_pkce import s256_code_challenge
 from .scopes import EXPERIMENTS_READ, LOCAL_OAUTH_SCOPES, OFFLINE_ACCESS
-
-def _b64url(value: bytes) -> str:
-    return base64.urlsafe_b64encode(value).rstrip(b"=").decode()
 
 
 class LocalOAuth:
@@ -257,7 +253,7 @@ class LocalOAuth:
             verifier = form.get("code_verifier", "")
             if not isinstance(verifier, str) or not 43 <= len(verifier) <= 128:
                 raise GatewayError("invalid_grant", "Valid PKCE verifier is required", 400)
-            expected = _b64url(hashlib.sha256(verifier.encode()).digest())
+            expected = s256_code_challenge(verifier)
             if not secrets.compare_digest(expected, row["code_challenge"]):
                 raise GatewayError("invalid_grant", "PKCE verification failed", 400)
             return self._new_token_pair(client_id=client_id, subject=row["subject"],

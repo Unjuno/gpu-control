@@ -1,7 +1,6 @@
 """External OIDC token verification and browser authorization-code flow."""
 from __future__ import annotations
 
-import base64
 import json
 import secrets
 from urllib.parse import urlencode
@@ -17,6 +16,7 @@ from .auth_cookies import OIDC_LOGIN_STATE, SESSION
 from .config import Settings
 from .errors import GatewayError
 from .owner_identity import owner_identity_digest
+from .oauth_pkce import s256_code_challenge
 from gpu_control.json_object import JsonObjectError, load_json_object
 from .service import Principal
 from .scopes import GATEWAY_SCOPES
@@ -135,7 +135,7 @@ class ExternalOIDC:
         if not self.settings.web_auth_ready:
             raise GatewayError("web_auth_not_configured", "Configure OIDC browser client and cookie key", 503)
         state, nonce, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(32), secrets.token_urlsafe(48)
-        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+        challenge = s256_code_challenge(verifier)
         query = {
             "response_type": "code", "client_id": self.settings.client_id,
             "redirect_uri": self.settings.public_url + "/auth/callback",

@@ -18,7 +18,13 @@ from gpu_gateway.workload_config import Workload
 from gpu_gateway.local_oauth import LocalOAuth, oauth_clients, oauth_codes, oauth_tokens
 from gpu_gateway.service import ExperimentService, GatewayError
 from gpu_gateway.store import Store
-from local_oauth_test_support import challenge
+from gpu_gateway.oauth_pkce import s256_code_challenge as challenge
+
+
+def test_rfc_7636_s256_challenge_vector():
+    verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+
+    assert challenge(verifier) == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
 
 
 def test_configuration_required_does_not_claim_oidc_is_mandatory():

@@ -18,7 +18,7 @@ from gpu_gateway.local_oauth import LocalOAuth, oauth_clients, oauth_codes, oaut
 from gpu_gateway.local_owner_auth import LocalOwnerAuth
 from gpu_gateway.service import ExperimentService, GatewayError
 from gpu_gateway.store import Store
-from local_oauth_test_support import challenge
+from gpu_gateway.oauth_pkce import s256_code_challenge as challenge
 
 
 def test_refresh_rotation_and_grant_revocation_are_atomic(tmp_path, monkeypatch):
