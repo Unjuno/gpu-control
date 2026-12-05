@@ -16407,3 +16407,18 @@ are unchanged; the architecture graph counts are unaffected.
 Validation: the focused run-store suite passes (10 tests), and the full Sites
 suite passes (21 script tests, 367 Worker tests, and the Worker graph check at
 120 runtime modules). No provider or hosted resources were used.
+
+## 2026-12-05 — A630: unify persisted training evidence decoding
+
+`training_run_projection.js` had two copies of the same bounded strict-JSON
+decode, cleanup-alias validation, and canonicalization logic for terminal
+provider results and provider observations. Replaced them with one private
+reader parameterized by the allowed state set. The call sites still distinguish
+terminal-only result recovery from the broader observation state set, and
+result disclosure still requires independent persisted cleanup confirmation.
+No state transitions, public fields, persistence writes, or runtime interfaces
+changed.
+
+Validation: the focused projection/state/lifecycle suites pass (12 tests), and
+the full Sites suite passes (21 script tests, 367 Worker tests, and the Worker
+graph check at 120 runtime modules). No provider or hosted resources were used.

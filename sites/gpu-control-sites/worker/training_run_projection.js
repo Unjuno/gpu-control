@@ -21,8 +21,8 @@ export function projectTerminalTrainingObservation(executionState, cleanupState,
 
 /** Project persisted provider evidence into one owner-visible training state. */
 export function projectTrainingRun(row, now) {
-  const providerResultEvidence = readTerminalProviderResultEvidence(row.provider_result_json);
-  const observation = readProviderObservation(row.provider_observation_json);
+  const providerResultEvidence = readTrainingEvidence(row.provider_result_json, TERMINAL_TRAINING_STATES);
+  const observation = readTrainingEvidence(row.provider_observation_json, OBSERVABLE_STATES);
   const terminalObservation = observation && isTerminalTrainingState(observation.state);
   const cleanupConfirmed = row.cleanup_confirmed_at !== null && row.cleanup_confirmed_at !== undefined;
   const providerResult = providerResultEvidence?.cleanup_state === "confirmed" && cleanupConfirmed
@@ -50,27 +50,14 @@ export function projectTrainingRun(row, now) {
   };
 }
 
-// Older rows may contain only a terminal result and lack the observation column.
-// Use that result to recover lifecycle state, but expose no payload without the
-// independent persisted cleanup confirmation below.
-function readTerminalProviderResultEvidence(value) {
+// Both persisted columns share bounded decoding and cleanup normalization;
+// their allowed lifecycle states remain distinct at the call sites.
+function readTrainingEvidence(value, allowedStates) {
   if (typeof value !== "string" || value.length > 65536) return null;
   try {
     const result = parseJsonText(value);
     const cleanup = trainingCleanupState(result);
-    if (!result || !isTerminalTrainingState(result.state) || cleanup === null) return null;
-    const { cleanup: legacyCleanup, ...canonicalResult } = result;
-    void legacyCleanup;
-    return { ...canonicalResult, cleanup_state: cleanup };
-  } catch { return null; }
-}
-
-function readProviderObservation(value) {
-  if (typeof value !== "string" || value.length > 65536) return null;
-  try {
-    const result = parseJsonText(value);
-    const cleanup = trainingCleanupState(result);
-    if (!result || !OBSERVABLE_STATES.has(result.state) || cleanup === null) return null;
+    if (!result || !allowedStates.has(result.state) || cleanup === null) return null;
     const { cleanup: legacyCleanup, ...canonicalResult } = result;
     void legacyCleanup;
     return { ...canonicalResult, cleanup_state: cleanup };

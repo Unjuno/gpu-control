@@ -1102,3 +1102,11 @@ fixture, and persist the expected run ID in the test database for invalid
 cases. This ensures scalar/array results, cleanup claims, lifecycle states,
 and nested run identity are rejected by their own validators rather than by
 an unrelated run-identity mismatch.
+
+### A630 — Give persisted training evidence decoding one owner (completed in source)
+
+Use one bounded strict-JSON reader and cleanup-alias normalizer for the
+persisted `provider_result_json` and `provider_observation_json` columns.
+Keep their allowed lifecycle-state sets distinct at the projection call sites;
+legacy terminal results remain a recovery source and do not expose payloads
+without independent cleanup confirmation.
