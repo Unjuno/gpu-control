@@ -5,22 +5,9 @@ import json
 import pytest
 
 import provider_adapter_runpod
+from test_modal_support import FakeModalDict
 from provider_adapter_runpod import dispatch_runpod_operation
 from provider_adapter_submission import submission_owner_binding
-
-
-class MemoryStore:
-    def __init__(self):
-        self.records = {}
-
-    def get(self, key):
-        return self.records.get(key)
-
-    def put(self, key, value, *, skip_if_exists=False):
-        if skip_if_exists and key in self.records:
-            return False
-        self.records[key] = value
-        return True
 
 
 def _run_request(run_id="1" * 32, fingerprint="2" * 64):
@@ -47,7 +34,7 @@ def _run_request(run_id="1" * 32, fingerprint="2" * 64):
 
 def test_run_claims_one_exact_request_and_replays_its_saved_response(monkeypatch):
     monkeypatch.setenv("RUNPOD_API_KEY", "synthetic-runpod-key-for-test-only")
-    store = MemoryStore()
+    store = FakeModalDict()
     calls = []
 
     def relay(method, path, authorization, body):
@@ -76,7 +63,7 @@ def test_run_claims_one_exact_request_and_replays_its_saved_response(monkeypatch
 
 
 def test_run_rejects_a_changed_resource_policy_before_claim_or_network(monkeypatch):
-    store = MemoryStore()
+    store = FakeModalDict()
     calls = []
     monkeypatch.setattr(provider_adapter_runpod.runpod_relay, "relay", lambda *args: calls.append(args))
     request = _run_request()
@@ -85,13 +72,13 @@ def test_run_rejects_a_changed_resource_policy_before_claim_or_network(monkeypat
     with pytest.raises(ValueError, match="invalid_execution_binding"):
         dispatch_runpod_operation("owner-a", request, store)
 
-    assert store.records == {}
+    assert store == {}
     assert calls == []
 
 
 def test_ambiguous_create_never_reaches_provider_a_second_time(monkeypatch):
     monkeypatch.setenv("RUNPOD_API_KEY", "synthetic-runpod-key-for-test-only")
-    store = MemoryStore()
+    store = FakeModalDict()
     calls = []
 
     def relay(*args):
@@ -111,10 +98,10 @@ def test_ambiguous_create_never_reaches_provider_a_second_time(monkeypatch):
 
 
 def test_status_requires_the_same_owner_plan_and_claimed_job(monkeypatch):
-    store = MemoryStore()
+    store = FakeModalDict()
     run_id = "1" * 32
     fingerprint = "2" * 64
-    store.records[f"runpod:{run_id}"] = {
+    store[f"runpod:{run_id}"] = {
         "owner_binding_sha256": submission_owner_binding("owner-a"),
         "plan_fingerprint": fingerprint,
         "state": "completed",
@@ -139,7 +126,7 @@ def test_status_requires_the_same_owner_plan_and_claimed_job(monkeypatch):
 
 def test_catalog_operation_uses_fixed_route_and_never_returns_the_key(monkeypatch):
     monkeypatch.setenv("RUNPOD_API_KEY", "synthetic-runpod-key-for-test-only")
-    store = MemoryStore()
+    store = FakeModalDict()
     calls = []
 
     def relay(method, path, authorization, body):

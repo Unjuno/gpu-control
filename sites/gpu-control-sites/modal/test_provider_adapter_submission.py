@@ -7,6 +7,7 @@ from provider_adapter_submission import (
     queued_response,
     submission_owner_binding,
 )
+from test_modal_support import FakeModalDict
 
 
 OWNER = "owner@example.test"
@@ -26,14 +27,6 @@ HANDLE = {
 def test_queued_lifecycle_envelope_uses_shared_schema_version():
     result = queued_response(RUN)
     assert result["schema_version"] == 2
-
-
-class Store(dict):
-    def put(self, key, value, *, skip_if_exists=False):
-        if skip_if_exists and key in self:
-            return False
-        self[key] = value
-        return True
 
 
 class Worker:
@@ -78,7 +71,7 @@ class Service:
 
 
 def make_lifecycle(*, store=None, worker=None, service=None, clock=None):
-    store = store if store is not None else Store()
+    store = store if store is not None else FakeModalDict()
     worker = worker if worker is not None else Worker()
     service = service if service is not None else Service()
     volume = Volume()
@@ -102,7 +95,7 @@ def test_submit_claims_once_and_returns_stable_queued_contract():
 
 @pytest.mark.parametrize("tool", ["experiment_status", "experiment_cancel"])
 def test_observe_projects_internal_claim_to_public_queued_state(tool):
-    store = Store({RUN["id"]: {
+    store = FakeModalDict({RUN["id"]: {
         "state": "claimed", "claimed_at": NOW, "provider": "modal_gpu",
         "plan_fingerprint": RUN["fingerprint"],
         "owner_binding_sha256": submission_owner_binding(OWNER),
@@ -117,7 +110,7 @@ def test_observe_projects_internal_claim_to_public_queued_state(tool):
 
 def test_submit_recovers_same_claim_without_spawning_twice():
     response = {"status": "accepted"}
-    store = Store({RUN["id"]: {
+    store = FakeModalDict({RUN["id"]: {
         "state": "submitted", "response": response,
         "owner_binding_sha256": submission_owner_binding(OWNER),
         "plan_fingerprint": RUN["fingerprint"], "provider": "modal_gpu",
@@ -129,7 +122,7 @@ def test_submit_recovers_same_claim_without_spawning_twice():
 
 
 def test_submit_rejects_a_claim_bound_to_another_identity():
-    store = Store({RUN["id"]: {"owner_binding_sha256": "wrong"}})
+    store = FakeModalDict({RUN["id"]: {"owner_binding_sha256": "wrong"}})
     lifecycle, _store, worker, _service, _volume = make_lifecycle(store=store)
 
     with pytest.raises(AdapterError, match="submission_identity_conflict"):
@@ -142,7 +135,7 @@ def test_worker_success_persists_response_and_commits_volume():
         "state": "claimed", "owner_binding_sha256": submission_owner_binding(OWNER),
         "plan_fingerprint": RUN["fingerprint"], "provider": "modal_gpu",
     }
-    store = Store({RUN["id"]: claim})
+    store = FakeModalDict({RUN["id"]: claim})
     lifecycle, _store, _worker, _service, volume = make_lifecycle(store=store)
 
     response = lifecycle.execute_worker(OWNER, ARGUMENTS)
@@ -154,7 +147,7 @@ def test_worker_success_persists_response_and_commits_volume():
 
 
 def test_worker_unknown_provider_outcome_is_recoverable_and_commits_journal():
-    store = Store({RUN["id"]: {
+    store = FakeModalDict({RUN["id"]: {
         "state": "claimed", "owner_binding_sha256": submission_owner_binding(OWNER),
         "plan_fingerprint": RUN["fingerprint"], "provider": "modal_gpu",
     }})
@@ -172,7 +165,7 @@ def test_worker_unknown_provider_outcome_is_recoverable_and_commits_journal():
 
 def test_worker_preserves_unknown_zerogpu_receipt_as_uncertain_state_code():
     message = "Hugging Face ZeroGPU request state is unavailable"
-    store = Store({RUN["id"]: {
+    store = FakeModalDict({RUN["id"]: {
         "state": "claimed", "owner_binding_sha256": submission_owner_binding(OWNER),
         "plan_fingerprint": RUN["fingerprint"], "provider": "huggingface_space",
     }})
@@ -190,7 +183,7 @@ def test_worker_preserves_unknown_zerogpu_receipt_as_uncertain_state_code():
 
 
 def test_stale_claim_becomes_uncertain_and_cancel_does_not_resubmit():
-    store = Store({RUN["id"]: {
+    store = FakeModalDict({RUN["id"]: {
         "state": "claimed", "claimed_at": NOW - 126,
         "owner_binding_sha256": submission_owner_binding(OWNER),
         "plan_fingerprint": RUN["fingerprint"], "provider": "modal_gpu", "run": RUN,
@@ -210,7 +203,7 @@ def test_stale_claim_becomes_uncertain_and_cancel_does_not_resubmit():
 def test_uncertain_submission_reconciles_same_run_before_provider_observation():
     recovered_handle = {"provider": "kaggle", "job_id": "job-1"}
     recovered_response = {"machine_state": {"provider_handle": recovered_handle}}
-    store = Store({RUN["id"]: {
+    store = FakeModalDict({RUN["id"]: {
         "state": "uncertain", "owner_binding_sha256": submission_owner_binding(OWNER),
         "plan_fingerprint": RUN["fingerprint"], "provider": "kaggle", "run": {
             **RUN, "plan": {"provider": "kaggle"},
@@ -233,7 +226,7 @@ def test_uncertain_submission_reconciles_same_run_before_provider_observation():
 
 
 def test_observe_rejects_handle_with_wrong_owner_binding():
-    store = Store({RUN["id"]: {
+    store = FakeModalDict({RUN["id"]: {
         "state": "claimed", "owner_binding_sha256": "wrong",
         "plan_fingerprint": RUN["fingerprint"], "provider": "modal_gpu",
     }})

@@ -12,14 +12,7 @@ from map_training_configuration import (
     map_training_admission_enabled, map_training_control_plane_sha,
     map_image_source_sha, map_training_profile_settings,
 )
-
-
-class Store(dict):
-    def put(self, key, value, *, skip_if_exists=False):
-        if skip_if_exists and key in self:
-            return False
-        self[key] = value
-        return True
+from test_modal_support import FakeModalDict
 
 
 def test_map_training_label_contract_rejects_noncanonical_names():
@@ -57,7 +50,7 @@ def test_provider_rejects_bad_profile_before_claim_and_spawns_once(monkeypatch, 
         return SimpleNamespace(object_id="fc-abcdefgh")
 
     backend = MapTrainingBackend(function_lookup=lambda: SimpleNamespace(spawn=spawn))
-    store = Store()
+    store = FakeModalDict()
     now = int(time.time())
     fingerprint = "d" * 64
     authorization = {"authorization_id": "f" * 32,
@@ -114,7 +107,7 @@ def test_provider_rejects_bad_profile_before_claim_and_spawns_once(monkeypatch, 
         assert dispatch_training_tool(store, backend, "owner", "training_submit", args,
                                       admission_enabled=True) == {"state": "running"}
     assert starts == [plan]
-    mcp_store = Store()
+    mcp_store = FakeModalDict()
     mcp_authorization = {**authorization, "authorization_source": "chatgpt_mcp_write_confirmation"}
     mcp_args = {**args, "authorization": mcp_authorization}
     assert dispatch_training_tool(mcp_store, backend, "owner", "training_submit", mcp_args,
@@ -130,7 +123,7 @@ def test_provider_rejects_bad_profile_before_claim_and_spawns_once(monkeypatch, 
 def test_provider_failure_becomes_terminal(poll_timeout, failure_code):
     run_id = "c" * 32
     fingerprint = "d" * 64
-    store = Store({f"map-training:{run_id}": {
+    store = FakeModalDict({f"map-training:{run_id}": {
         "owner": "owner", "fingerprint": fingerprint, "plan": {"run_id": run_id},
         "state": "running", "call_id": "fc-abcdefgh",
     }})
@@ -161,7 +154,7 @@ def test_provider_failure_becomes_terminal(poll_timeout, failure_code):
 def test_cancel_request_is_retained_until_provider_reports_terminal():
     run_id = "c" * 32
     fingerprint = "d" * 64
-    store = Store({f"map-training:{run_id}": {
+    store = FakeModalDict({f"map-training:{run_id}": {
         "owner": "owner", "fingerprint": fingerprint, "plan": {},
         "state": "running", "call_id": "fc-abcdefgh",
     }})
@@ -191,7 +184,7 @@ def test_timed_out_run_can_recover_a_checkpoint_without_relabeling_the_run():
     run_id = "c" * 32
     fingerprint = "d" * 64
     failure = {"state": "failed", "failure_code": "TRAINING_RUNTIME_LIMIT"}
-    store = Store({f"map-training:{run_id}": {
+    store = FakeModalDict({f"map-training:{run_id}": {
         "owner": "owner", "fingerprint": fingerprint, "plan": {},
         "state": "failed", "call_id": "fc-abcdefgh", "terminal_result": failure,
     }})

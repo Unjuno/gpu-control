@@ -7,14 +7,7 @@ import pytest
 
 from custom_training_lifecycle import _cleanup_state, dispatch
 from custom_training_tool_args import lifecycle_arguments
-
-
-class Store(dict):
-    def put(self, key, value, *, skip_if_exists=False):
-        if skip_if_exists and key in self:
-            return False
-        self[key] = value
-        return True
+from test_modal_support import FakeModalDict
 
 
 def test_training_cleanup_alias_normalization_matches_shared_contract_cases():
@@ -35,7 +28,7 @@ def test_one_start_bound_to_owner_and_cancel_until_terminal():
     backend = SimpleNamespace(start=lambda plan, source_token=None: starts.append((plan, source_token)) or f"custom-training-{run}",
                               cancel=lambda handle: cancels.append(handle),
                               inspect=lambda *_: next(states))
-    store = Store()
+    store = FakeModalDict()
     def call(action, owner="owner"):
         bound = {**args, "approved_plan": plan}
         return dispatch(store, backend, owner, action, bound, validate=lambda *_: None, admission_enabled=True)
@@ -54,7 +47,7 @@ def test_historical_terminal_cleanup_alias_is_read_but_publicly_normalized():
     run = "a" * 32
     fingerprint = "b" * 64
     plan = {"run_id": run}
-    store = Store({f"custom-training:{run}": {
+    store = FakeModalDict({f"custom-training:{run}": {
         "owner": "owner", "fingerprint": fingerprint, "plan": plan,
         "handle": f"custom-training-{run}", "state": "cancelled",
         "terminal": {"state": "cancelled", "cleanup": "confirmed", "gpu_used": False},
@@ -74,7 +67,7 @@ def test_ambiguous_start_never_retries():
     def start(_, source_token=None):
         attempts.append(1)
         raise TimeoutError()
-    store = Store()
+    store = FakeModalDict()
     backend = SimpleNamespace(start=start)
     with pytest.raises(TimeoutError):
         dispatch(store, backend, "owner", "submit", args, validate=lambda *_: None, admission_enabled=True)
@@ -88,7 +81,7 @@ def test_closed_admission_and_invalid_plan_never_claim_or_start():
     plan = {"run_id": run}
     args = {"run_id": run, "plan_fingerprint": "b" * 64, "plan": plan,
             "approved_plan": plan, "authorization_expires_at": int(time.time()) + 60}
-    store = Store()
+    store = FakeModalDict()
     backend = SimpleNamespace(start=lambda _: pytest.fail("must not start"))
     assert dispatch(store, backend, "owner", "submit", args, validate=lambda *_: None,
                     admission_enabled=False)["state"] == "blocked"
@@ -108,7 +101,7 @@ def test_cleanup_must_be_confirmed_before_success_or_checkpoint():
     backend = SimpleNamespace(start=lambda _, source_token=None: f"custom-training-{run}", cancel=lambda _: None,
         inspect=lambda *_: {"state": "succeeded", "cleanup_state": "pending"},
         checkpoint=lambda *_: pytest.fail("must not read before cleanup"))
-    store = Store()
+    store = FakeModalDict()
     dispatch(store, backend, "owner", "submit", args, validate=lambda *_: None, admission_enabled=True)
     status_args = {"run_id": run, "plan_fingerprint": fingerprint}
     assert dispatch(store, backend, "owner", "status", status_args,
@@ -129,7 +122,7 @@ def test_declared_artifact_reads_require_success_and_confirmed_cleanup():
         cancel=lambda *_: None,
         inspect=lambda *_: {"state": "succeeded", "cleanup_state": "confirmed", "artifacts": [artifact]},
         artifact=lambda _run, _manifest, offset, maximum: {"offset": offset, "max_bytes": maximum})
-    store = Store()
+    store = FakeModalDict()
     dispatch(store, backend, "owner", "submit", args, validate=lambda *_: None, admission_enabled=True)
     result = dispatch(store, backend, "owner", "artifact", {
         "run_id": run, "plan_fingerprint": fingerprint, "artifact_id": artifact_id,
@@ -148,7 +141,7 @@ def test_cancel_during_cpu_staging_finishes_without_gpu_start():
     args = {"run_id": run, "plan_fingerprint": fingerprint, "plan": plan,
             "approved_plan": plan, "authorization_expires_at": int(time.time()) + 60}
     starts, inspections, cancellations = [], [], []
-    store = Store()
+    store = FakeModalDict()
 
     def cancel(handle):
         assert store[f"custom-training:{run}"]["state"] == "cancel_requested"
@@ -197,7 +190,7 @@ def test_missing_journal_recovers_only_the_same_plan_without_starting_again():
         inspect=lambda handle, candidate, cancelled: inspections.append((handle, candidate, cancelled)) or
             {"state": "succeeded", "cleanup_state": "confirmed", "gpu_used": True},
     )
-    store = Store()
+    store = FakeModalDict()
     result = dispatch(store, backend, "owner", "status", {
         "run_id": run, "plan_fingerprint": fingerprint, "approved_plan": plan,
     }, validate=lambda *_: None, admission_enabled=False)
@@ -213,7 +206,7 @@ def test_missing_journal_without_recovery_evidence_is_uncertain_and_never_alloca
     starts = []
     backend = SimpleNamespace(recover=lambda _plan: None,
         start=lambda *_args, **_kwargs: starts.append(1))
-    result = dispatch(Store(), backend, "owner", "status", {
+    result = dispatch(FakeModalDict(), backend, "owner", "status", {
         "run_id": run, "plan_fingerprint": "b" * 64, "approved_plan": plan,
     }, validate=lambda *_: None, admission_enabled=True)
     assert result == {"state": "uncertain"}
@@ -230,7 +223,7 @@ def test_uncertain_provider_observation_is_returned_without_caching_terminal_sta
                    {"state": "failed", "cleanup_state": "confirmed", "failure_code": "PROVIDER_FAILED"}])
     backend = SimpleNamespace(start=lambda *_args, **_kwargs: f"custom-training-{run}",
         cancel=lambda *_: None, inspect=lambda *_: next(states))
-    store = Store()
+    store = FakeModalDict()
     dispatch(store, backend, "owner", "submit", args, validate=lambda *_: None, admission_enabled=True)
 
     observed = dispatch(store, backend, "owner", "status", {
@@ -260,7 +253,7 @@ def test_cancel_retries_missing_stage_cleanup_without_inspecting_or_starting_gpu
         cancel=lambda _handle: next(cleanup_states),
         reconcile_cancelled_stage=lambda run_id: events.append(("reconcile", run_id)) or next(cleanup_states),
         inspect=lambda *_args: pytest.fail("cancelled run must never advance or inspect for GPU start"))
-    store = Store()
+    store = FakeModalDict()
     assert dispatch(store, backend, "owner", "submit", args, validate=lambda *_: None,
                     admission_enabled=True) == {"state": "staging"}
     status_args = {"run_id": run, "plan_fingerprint": fingerprint}
@@ -276,7 +269,7 @@ def test_cancel_intent_is_persisted_before_handle_recovery_and_survives_lost_cre
     run = "a" * 32
     fingerprint = "b" * 64
     plan = {"run_id": run}
-    store = Store({f"custom-training:{run}": {
+    store = FakeModalDict({f"custom-training:{run}": {
         "owner": "owner", "fingerprint": fingerprint, "plan": plan, "state": "dispatching"}})
     recoveries, cancellations = [], []
 
@@ -305,7 +298,7 @@ def test_cancel_without_journal_persists_intent_even_when_provider_handle_is_not
     run = "a" * 32
     fingerprint = "b" * 64
     plan = {"run_id": run}
-    store = Store()
+    store = FakeModalDict()
     backend = SimpleNamespace(recover=lambda _plan: None,
         start=lambda *_args, **_kwargs: pytest.fail("must not allocate"))
     args = {"run_id": run, "plan_fingerprint": fingerprint, "approved_plan": plan}
@@ -319,7 +312,7 @@ def test_lost_stage_without_recoverable_handle_reconciles_cleanup_until_confirme
     run = "c" * 32
     fingerprint = "d" * 64
     plan = {"run_id": run}
-    store = Store({f"custom-training:{run}": {
+    store = FakeModalDict({f"custom-training:{run}": {
         "owner": "owner", "fingerprint": fingerprint, "plan": plan, "state": "cancel_requested"}})
     recoveries, reconciliations = [], []
     cleanup = iter([{"state": "uncertain"},

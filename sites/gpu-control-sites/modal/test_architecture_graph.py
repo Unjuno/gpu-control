@@ -79,6 +79,39 @@ def test_modal_import_cycle_check_reports_the_dependency_path() -> None:
         _assert_acyclic({"a": {"b"}, "b": {"a"}})
 
 
+def test_modal_lifecycle_tests_share_one_dictionary_double() -> None:
+    modal_root = Path(__file__).parent
+    consumers = (
+        "test_provider_adapter_auth.py",
+        "test_provider_adapter_submission.py",
+        "test_provider_adapter_runpod.py",
+        "test_custom_training_lifecycle.py",
+        "test_map_training_backend.py",
+    )
+    violations = []
+    for filename in consumers:
+        path = modal_root / filename
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_shared_double = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "test_modal_support"
+            and any(alias.name == "FakeModalDict" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        local_put = any(
+            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == "put"
+            for node in ast.walk(tree)
+        )
+        if not imports_shared_double or local_put:
+            violations.append(filename)
+
+    assert violations == [], (
+        "Modal lifecycle tests must use the shared FakeModalDict contract and "
+        "must not duplicate put(): " + ", ".join(violations)
+    )
+
+
 def test_literal_dynamic_local_imports_are_included_but_external_imports_are_not(tmp_path: Path) -> None:
     (tmp_path / "adapter.py").write_text(
         'import importlib\nimportlib.import_module("runtime_config")\n'
