@@ -16381,3 +16381,13 @@ that the image contains the changed runner modules. Exact PR #74 head
 Gateway contracts, Project bridge tests, and the canary image build. The image
 build did not publish an image (`publish-image` skipped). PR #74 remains open
 and unmerged; source is undeployed.
+
+## 2026-12-05 — A628: refresh the architecture-map source checkpoint
+
+The map still cited `842a877c` after the provider-runtime source change at
+`b9353e5c`. Re-ran `tests/test_architecture_map_graph_counts.py` against the
+current source tree; all recorded graph counts match their architecture graph
+builders. Updated the map checkpoint to `b9353e5c`, the latest source-changing
+commit, and recorded the distinction between graph-count enforcement and
+source-checkpoint freshness in the backlog. This is documentation maintenance;
+no runtime code, database, provider, or hosted resource changed.

@@ -1086,3 +1086,11 @@ Give provider-runtime `contracts.py` one implementation for the common run ID,
 plan fingerprint, image digest, and integer start-time binding used by Kaggle
 and Hugging Face Space. Preserve each provider's resource identity, source
 revision, request identity, runtime bounds, and lifecycle (ADR 0409).
+
+### A628 — Keep the architecture map tied to the measured source checkpoint (completed)
+
+Refresh the repository-map source checkpoint after the provider-runtime
+contract change. The architecture graph count test proves that measured module
+and edge counts still match, but it does not prove that the documented source
+commit is current. Record the latest source-changing commit separately from
+the hosted release checkpoint and verify the map at each architecture batch.
