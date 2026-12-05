@@ -34,7 +34,8 @@ run-scoped private artifact bundle. No provider command semantics changed.
 Validation: Kaggle Gateway integration and provider architecture tests pass
 (32); full Sites tests pass (22 script and 383 Worker tests). The Modal runtime
 graph is now 60 modules / 132 edges and remains acyclic. No live provider or
-hosted resource was accessed.
+hosted resource was accessed. Full root Python suite: 913 passed, 1 skipped,
+5 subtests passed. Source commit: `694a556e8b4183988dc289768a6ac747873ab8ed`.
 
 # 2026-12-06 — A667: bind RunPod plans to one configuration snapshot
 

@@ -18,9 +18,9 @@ specific commit and validation listed there; do not infer current hosted
 behavior from them.
 The stable product-code source `888c1ab4` is identified in project status; the
 graph snapshot below measures the consolidated architecture candidate at
-source tree `236745c4`, not a hosted release.
+source tree `694a556e`, not a hosted release.
 **Runtime graph snapshot:** measured against source commit
-`236745c46f73b991688212d1fc22d47bc756eb44` on
+`694a556e8b4183988dc289768a6ac747873ab8ed` on
 2026-12-06. These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
@@ -503,21 +503,25 @@ These are investigation targets, not automatic deletion instructions.
    the module-size measurements above are navigation evidence, not extraction
    thresholds.
 
-   **Python line counts measured at PR #74 source tree `68dd064d`,
-   2026-12-06:** substantial modules include Gateway `service.py` (543),
+   **Python line counts measured at PR #74 source tree `694a556e`,
+   2026-12-06:** substantial modules include Gateway `service.py` (508),
    `provider_account_lease_store.py` (691), `experiment_api.py` (398),
    `config.py` (424), `worker.py` (298), and `store.py` (193); artifact
    capacity parsing and read-only filesystem measurements now have focused
    owners in `artifact_capacity_config.py` (29) and `artifact_filesystem.py`
    (25). Reusable core
    `execution.py` (485) and `results.py` (475); and Sites-owned Modal
-   `modal/provider_adapter_core.py` (301),
+   `modal/provider_adapter_core.py` (311),
    `modal/provider_adapter_contract.py` (237),
    `modal/provider_adapter_submission.py` (254),
    `modal/provider_adapter_runpod.py` (129),
-   `modal/custom_training_backend.py` (366),
+   `modal/custom_training_backend.py` (377),
    `modal/custom_training_output_contract.py` (74), and `modal/provider_adapter.py`
-   (343). Investigate cohesive responsibilities and
+   (343). Kaggle submission and lifecycle remain in
+   `modal/provider_runtime/kaggle_backend.py` (453), while output capture,
+   result validation, and optional artifact publication live in
+   `modal/provider_runtime/kaggle_result_capture.py` (118; ADR 0439).
+   Investigate cohesive responsibilities and
    caller-facing interface cost before splitting these modules.
 
    Gateway configuration ownership is covered by
