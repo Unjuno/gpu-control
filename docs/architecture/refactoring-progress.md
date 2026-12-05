@@ -1,3 +1,30 @@
+# 2026-12-06 — A638: keep provider cleanup evidence under its recovery owner
+
+Source commit: `9dd2add2`.
+
+Cleanup evidence has different meanings even though the D1 column is named
+`cleanup_receipt_json`. RunPod receipts can authorize account-lease recovery;
+Modal CPU's bounded-lifetime absence evidence and adapter observations follow
+different verification paths; owner-training records a confirmation timestamp.
+ADR 0416 records why these forms remain provider-owned and why the common
+`cleanup_state` is only a lifecycle projection. The Sites architecture guard
+now limits RunPod receipt imports to its lifecycle, submission, terminal-lease,
+and pre-submit cancellation owners. No persisted values or runtime behavior
+were changed.
+
+Validation: Sites `npm test` passes (21 script tests and 372 Worker tests),
+including the new exact RunPod receipt-consumer boundary; the Worker graph is
+acyclic across 120 runtime modules. The focused Python architecture/backlog,
+decision-link and map suite passes (9), and the Modal adapter architecture
+graph tests pass (4). `git diff --check` passes. No provider calls,
+credentials, live resources, or settings were accessed.
+
+Independent review found that the inventory omitted the read-only legacy
+Runner receipt used by `execution_origin.js` to label historical runs. The ADR
+and state-owner map now distinguish that compatibility read from cleanup
+validation and recovery; the RunPod boundary test remains unchanged. The
+reviewer rechecked the update and reported no remaining findings.
+
 # 2026-12-06 — A637: refresh architecture and release evidence checkpoints
 
 Runtime graph counts and the named Sites/Python hotspot line counts were
