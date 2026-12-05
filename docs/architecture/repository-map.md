@@ -19,9 +19,9 @@ behavior from them.
 The stable product-code source `888c1ab4` is identified in Project Status.
 The graph and module-size snapshots below measure the A688 source candidate;
 the exact source commit and validation are recorded in its progress entry.
-**Runtime graph snapshot:** measured against the A688 code candidate on
-2026-12-06; its exact source commit is recorded in the corresponding progress
-entry. These are the canonical structural measurements;
+**Runtime graph snapshot:** measured against A688 source commit
+`9c280b8773b5a2abce284472bcd59e413cfeef8f` on 2026-12-06. These are the
+canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
 
@@ -517,8 +517,9 @@ These are investigation targets, not automatic deletion instructions.
    the module-size measurements above are navigation evidence, not extraction
    thresholds.
 
-   **Python line counts measured at the A688 code candidate,
-   2026-12-06:** substantial modules include Gateway `service.py` (508),
+   **Python line counts measured at A688 source commit
+   `9c280b8773b5a2abce284472bcd59e413cfeef8f`, 2026-12-06:** substantial
+   modules include Gateway `service.py` (508),
    `provider_account_lease_store.py` (691), `experiment_api.py` (221),
    `experiment_prepare.py` (177), and `experiment_api_contracts.py` (97),
    `config.py` (424), `worker.py` (298), and `store.py` (193); artifact

@@ -17364,3 +17364,16 @@ Validation: focused receipt and RunPod lifecycle suites pass (24 tests); full
 Sites tests pass (21 script tests, 372 Worker tests, graph acyclic at 120
 modules / 490 edges); root Python suite passes with its existing single skip;
 `git diff --check` passes. No provider or hosted resources were used.
+# 2026-12-06 — A689: record exact-head validation for A688
+
+This is an append-only evidence follow-up; it does not change source behavior.
+A688 source commit `9c280b8773b5a2abce284472bcd59e413cfeef8f` is the measured
+source tree referenced by the repository map. Its exact-head PR #74 CI passes
+Python 3.11–3.13, Sites Worker and D1, Gateway, Gateway API contracts,
+Gateway/Postgres contracts, Project bridge, and publish. Image publication was
+skipped by workflow design. The complete root Python suite and Gateway API
+contract manifest also passed locally. This supersedes A688's pending-CI note.
+
+The isolated-worktree Security Review remains unverified: the Codex Security
+backend rejected the worktree path before scanning. No independent review
+finding is claimed. No provider or hosted resource was used.
