@@ -855,6 +855,9 @@ this retired integration plan must not be resumed.
 - **A656 (completed in source):** isolate GitHub App, OAuth, exact-repository
   source access, and repository-identity architecture checks behind one
   domain-specific check called by the existing CI entrypoint (ADR 0425).
+- **A657 (completed in source):** separate Worker SQLite migration-fixture and
+  canonical-JSON test-infrastructure checks from runtime architecture rules
+  while retaining them in the same CI entrypoint (ADR 0426).
 - **A557:** keep the `GITHUB_CONNECTION_REQUIRED` explanation identical across
   owner connection status and repository listing; the integration contract
   checks both tools return the same message (ADR 0347).

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { assertWorkerRuntimeReachable, discoverWorkerModules } from "./worker-module-graph.mjs";
 import { checkWorkerConfigurationOwnership } from "./worker-environment-ownership-check.mjs";
 import { checkWorkerGithubArchitecture } from "./worker-github-architecture-check.mjs";
+import { checkWorkerTestInfrastructure } from "./worker-test-infrastructure-check.mjs";
 import { hasDuplicateProviderTerminalStateSet, hasDuplicatePublicTerminalStateSet }
   from "./lifecycle-terminal-literal-guard.mjs";
 
@@ -220,6 +221,7 @@ const duplicatedLifecycleTerminalStates = workerFiles.filter((file) =>
 assert.deepEqual(duplicatedLifecycleTerminalStates, [],
   "Provider and public terminal states must use the generated lifecycle contract through their policy owners");
 checkWorkerGithubArchitecture({ workerRoot, workerFiles });
+checkWorkerTestInfrastructure({ projectRoot, workerRoot });
 for (const name of ["experiment_input_contract.js", "mcp_result_envelope.js", "mcp_tool_result.js"]) {
   assert.doesNotMatch(readFileSync(join(workerRoot, name), "utf8"),
     /^\s*export\s+(?:\*|\{)[^;]*\bfrom\s*["']\.\//m,
@@ -235,25 +237,6 @@ for (const [name, symbol, owner] of [
   assert.match(source, new RegExp(`import\\s*\\{[^}]*\\b${symbol}\\b[^}]*\\}\\s*from ["']\\./${owner}["']`),
     `${name} must import ${symbol} from its owning module ${owner}`);
 }
-// Hash/signature fixtures must exercise the production serializer so their
-// evidence cannot drift from the runtime's canonical JSON contract.
-const workerTestFiles = readdirSync(workerRoot)
-  .filter((name) => name.endsWith(".test.js"))
-  .map((name) => join(workerRoot, name));
-const testSupportRoot = join(projectRoot, "test-support");
-const testSupportFiles = readdirSync(testSupportRoot)
-  .filter((name) => name.endsWith(".js"))
-  .map((name) => join(testSupportRoot, name));
-const migratedDatabaseFixture = join(testSupportRoot, "migrated_sites_database.js");
-const duplicateSqliteSetups = [...workerTestFiles, ...testSupportFiles]
-  .filter((file) => file !== migratedDatabaseFixture && /from\s+["']node:sqlite["']/.test(readFileSync(file, "utf8")));
-assert.deepEqual(duplicateSqliteSetups, [],
-  "Sites tests must use migrated_sites_database.js instead of creating local SQLite/D1 fixtures");
-const duplicateCanonicalJsonFixtures = workerTestFiles.filter((file) =>
-  /function\s+(?:canonicalJson|canonical)\s*\(/.test(readFileSync(file, "utf8")));
-assert.deepEqual(duplicateCanonicalJsonFixtures, [],
-  "Worker tests must import canonical_json.js instead of defining local canonical serializers");
-
 // OAuth token, PKCE, and encrypted-state values use the same URL-safe byte
 // encoding. Keep its alphabet/padding rules in one leaf implementation.
 const base64UrlCodec = join(workerRoot, "base64url.js");
