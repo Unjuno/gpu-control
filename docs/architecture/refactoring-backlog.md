@@ -1622,3 +1622,10 @@ for corrupted persisted successes in the failed filter (ADR 0463).
 When a cursor remains, expose `experiment_list` as the next allowed action and
 tell the agent to carry the cursor with unchanged filters. Explain empty pages
 that still have a next cursor (ADR 0464).
+
+
+### A700 — Guide Sites agents through experiment-list pagination (completed in source)
+
+Document the Sites list tool's cursor continuation rule and the possibility of
+an empty page with more results. Preserve its response and storage contracts;
+cover the instruction in the MCP description test (ADR 0465).

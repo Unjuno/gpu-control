@@ -1,3 +1,17 @@
+# 2026-12-06 — A700: guide Sites agents through experiment-list pagination
+
+The Sites `experiment_list` description named the opaque cursor but did not
+instruct agents to repeat the request with the same filters, and did not warn
+that an empty page may still have another cursor. Documented both rules on the
+existing tool and guarded them in its MCP contract test. No list implementation
+or response schema changed. ADR 0465 records the decision. Source commit:
+`d3eeb4e8f74d8d5bb5d6f7d37df6632f7bb5b9e1`.
+
+Validation: MCP tool contract tests pass (6 tests); the complete Sites test
+script passes (383 Worker/script tests; Worker graph remains acyclic at 126
+modules); `git diff --check` passes. No provider, credential, hosted setting,
+or deployment was accessed or changed. Exact-head PR CI is pending.
+
 # 2026-12-06 — A699: make experiment-list pagination explicit
 
 When `experiment_list` returned `next_cursor`, its `next_allowed_actions` was

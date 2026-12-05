@@ -18,10 +18,11 @@ specific commit and validation listed there; do not infer current hosted
 behavior from them.
 The stable product-code source `888c1ab4` is identified in Project Status.
 The graph and module-size snapshots below measure the A699 source candidate;
-the exact source commit and validation are recorded in its progress entry.
-**Runtime graph snapshot:** measured against A699 source commit
-`ed21147758cd7a3564143ea613a075b56431d034` on 2026-12-06. These are the
-canonical structural measurements;
+A700 changed only the Sites tool description and its contract test, leaving
+these structural measurements unchanged. The source commit and validation are
+recorded in the progress log. **Runtime graph snapshot:** measured against
+A699 source commit `ed21147758cd7a3564143ea613a075b56431d034` on 2026-12-06.
+These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
 
