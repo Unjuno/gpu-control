@@ -9,6 +9,18 @@ directory. New runtime modules are covered automatically.
 Validation: provider adapter packaging and architecture tests pass (14).
 No runtime source, package file set, or external behavior changed.
 
+# 2026-12-06 — A669: make the Sites test sequence readable
+
+Kept `npm test` as the package and CI entry point, and moved its ordered
+validation commands into `scripts/test.sh`, one command per line. Preserved
+the previous command order and fail-fast behavior so the package manifest no
+longer hides the full test procedure in a single line. ADR 0438 records the
+boundary.
+
+Validation: full Sites tests pass (22 script tests and 383 Worker tests;
+Worker graph acyclic across 126 runtime modules). `git diff --check` passes.
+No provider or hosted resources were accessed.
+
 # 2026-12-06 — A667: bind RunPod plans to one configuration snapshot
 
 `prepareRunpodExperiment` previously normalized RunPod environment settings
