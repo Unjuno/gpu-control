@@ -1,6 +1,6 @@
 # Project status
 
-**Checked:** 2026-12-05 09:33 JST for PR metadata, exact-head workflow runs, and review submissions. Owner-scoped GPU Control MCP, GitHub App installation UI, and Sites saved version were last refreshed at 09:15 JST; Sites environment inventory was last checked at 06:15 JST. This page is a compact
+**Checked:** 2026-12-05 09:47 JST for PR metadata, exact-head workflow runs, and review submissions. Owner-scoped GPU Control MCP, GitHub App installation UI, and Sites saved version were last refreshed at 09:15 JST; Sites environment inventory was last checked at 06:15 JST. This page is a compact
 source/release snapshot. GitHub is authoritative for mutable PR, review, and
 check state; hosted platform pages are authoritative for deployed state.
 Detailed historical notes are preserved in
@@ -11,7 +11,7 @@ Detailed historical notes are preserved in
 - **PR stack:** [#84](https://github.com/Unjuno/gpu-control/pull/84) merged into `codex/colab-retirement-four-provider` at `f496a9c5`; [#87](https://github.com/Unjuno/gpu-control/pull/87) merged into `codex/gpu-control-refactor-stack-07` at `08f41e89`. Both are feature-branch integrations, not main merges or deployments. This candidate consolidates the latest stack into [#74](https://github.com/Unjuno/gpu-control/pull/74), the main-based integration PR. Follow GitHub for the live head, PR relationship, review, and checks.
 - **Duplicate cleanup:** the main-based duplicate [PR #85](https://github.com/Unjuno/gpu-control/pull/85) is closed unmerged because PR #84 is the canonical implementation path; its branch is retained for recovery.
 - **Product source:** [PR #81](https://github.com/Unjuno/gpu-control/pull/81) base source revision `888c1ab4245bfca15ebe3476eebcde99b7873228`; PR #84 adds all-repository source-access support, permission ownership, and subsequent lifecycle fixes. The candidate is source-only and has not been deployed.
-- **Validation:** GitHub currently reports PR #74 open and unmerged at its candidate head. All four exact-head Actions runs pass; the RunPod image workflow's publication step was skipped. The review list is empty. This candidate remains source-only and has not been deployed. GitHub owns the live head, review, and check state.
+- **Validation:** At 09:47 JST, GitHub reports PR #74 open and unmerged at head `a4f75f10…`. All four exact-head Actions runs succeeded; the RunPod image build job succeeded and its publication job was skipped. The submitted review list is empty. This candidate remains source-only and has not been deployed. GitHub owns the live head, review, and check state.
 - **Activation:** fresh owner-scoped GPU Control MCP reads at 2026-12-05 09:15 JST report `configured=true`, `setup_configured=true`, and `connected=false`; `github_repositories` remains blocked by `GITHUB_CONNECTION_REQUIRED`. This means the GPU Control owner OAuth linkage is still absent; it does not mean the user's GitHub browser session is absent. The installed **GPU Control GitHub Read Access** App page visibly shows **All repositories** selected, read-only code/metadata permission, and a disabled Save button, confirming that installation scope is saved. These are distinct states. The live production tool catalog still describes explicitly selected repositories only; a 09:06 start response also returned `repository_selection=selected`. PR #74 source supports both `all` and `selected`, but is unmerged and undeployed. Do not start a selected-only flow for the requested all-repository scope. Current capabilities still show owner-selected training not ready, Modal GPU disabled with `MODAL_GPU_WORKLOAD_ADMISSION_DISABLED`, and paid execution parked; conflicting nested budget fields do not establish admission. No experiment, provider resource, credential, budget, admission, deployment, or secret value was changed or inspected.
 - **GitHub source access:** the saved GitHub App installation scope is verified as **All repositories** for `@Unjuno`, with read-only code/metadata access. The separate GPU Control owner OAuth linkage remains disconnected, so no repository has yet been listed or read through GPU Control. The ChatGPT GitHub connector is also separate from this App.
 
@@ -55,7 +55,7 @@ The last recorded provider acceptance is dated 2026-11-23 in [the release matrix
 
 ## Next release gates
 
-1. Complete the required independent review for consolidated PR #74 through the repository's existing controls; the exact-head checks pass and no review submission is present as of 09:33 JST.
+1. Complete the required independent review for consolidated PR #74 through the repository's existing controls; the exact-head checks pass and no review submission is present as of 09:47 JST.
 2. Merge and release the reviewed stack through the repository's existing protections, then complete owner OAuth from ChatGPT and verify that `github_repositories` lists the intended repository.
 3. Reconcile source with the deployed Sites/MCP version before claiming live GitHub access.
 4. Keep provider calls and paid execution disabled unless current policy, exact-plan authorization, and the separate activation gates permit them.

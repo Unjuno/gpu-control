@@ -14259,3 +14259,24 @@ Validation: the migration, preflight, and test-module-ownership suites pass
 (15 tests); the module contract confirms both suites are assigned to Gateway
 CI; `git diff --check` passes. No runtime code, schema, migration, provider,
 credential, setting, budget, admission, deployment, or experiment changed.
+
+## 2026-12-05 — A525: refresh current architecture hotspot measurements
+
+The architecture map's module-size baseline still cited PR #74 source
+`68858836`. Recounted every named Sites Worker, Gateway, reusable-core, and
+Modal module against PR #74 source `a4f75f108c57ac0df53973612055355624ed7a4c`;
+all recorded line counts remain correct. Refreshed the hotspot baseline and
+runtime-graph checkpoint to that same candidate source. The Worker graph guard
+reports 111 reachable modules with no cycles; the core, Gateway, and Modal
+graph-count contract passes.
+
+The live PR snapshot was refreshed at 09:47 JST: PR #74 is open/unmerged at
+that candidate source, all four exact-head workflows succeeded, the image build
+job succeeded while publication was skipped, and no review submission exists.
+The separate MCP/App/Sites observations and Sites environment inventory retain
+their own timestamps in Project Status. No production setting, provider,
+credential, budget, admission, deployment, or experiment changed.
+
+Validation: `tests/test_architecture_map_graph_counts.py` passes, the Worker
+architecture check passes, all named `wc -l` values match the refreshed map,
+and `git diff --check` passes.
