@@ -599,7 +599,9 @@ this retired integration plan must not be resumed.
   A677 removes imports retained after the Gateway local-OAuth test splits;
   these files now import only symbols used by their own contracts. A678 gives
   repeated RunPod v2 lifecycle evidence builders one shared test owner while
-  preserving the separate v2/v3 completion-key contracts (ADR 0444).
+  preserving the separate v2/v3 completion-key contracts (ADR 0444). A679 gives
+  the v1 and v2 REST-client suites one owner for identical urllib response
+  fakes, matching their shared HTTP transport boundary (ADR 0445).
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
@@ -1435,3 +1437,12 @@ completion-secret fixtures across the v2 protocol and lifecycle suites in
 the v2 and v3 key IDs differ; leave RunPod v1 fixtures with their distinct
 repository and volume identities. Enforce fixture ownership and key-version
 identity in the RunPod architecture tests (ADR 0444).
+
+
+### A679 — Give RunPod REST client tests one response fake owner (completed in source)
+
+Move the identical context-managed JSON and raw-byte response fakes out of the
+RunPod v1 and v2 HTTP-client tests into `runpod_http_test_support.py`. Keep both
+version-specific request/response contract suites focused on their protocol
+assertions and enforce the shared fake owner in RunPod architecture tests
+(ADR 0445).

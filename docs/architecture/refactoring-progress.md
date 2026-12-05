@@ -1,3 +1,17 @@
+# 2026-12-06 — A679: give RunPod REST tests one response fake owner
+
+The RunPod v1 and v2 HTTP-client suites each defined identical context-managed
+JSON and raw-byte fake responses. Moved the shared classes to
+`runpod_http_test_support.py`; both suites now use the same response behavior
+while retaining their version-specific request and schema assertions. Added a
+source-ownership contract for those fakes. ADR 0445 records the test boundary.
+Provider/runtime behavior is unchanged.
+
+Validation: the RunPod v1/v2 HTTP-client tests plus RunPod architecture checks
+pass (45 tests). The full root Python suite passes (916 passed, 1 skipped, 5
+subtests passed). `git diff --check` is clean. No provider or hosted resource
+was used.
+
 # 2026-12-06 — A678: give RunPod v2 lifecycle test builders one owner
 
 Three RunPod v2 lifecycle suites carried identical image evidence, network

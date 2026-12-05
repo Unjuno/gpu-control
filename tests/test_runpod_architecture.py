@@ -347,3 +347,32 @@ def test_runpod_v2_lifecycle_suites_have_one_shared_fixture_owner() -> None:
     plan = make_plan()
     assert completion_launch_v2(plan).challenge.key_id == "paid-runpod-v2"
     assert completion_launch_v3(plan).challenge.key_id == "paid-runpod-v3"
+
+
+def test_runpod_rest_client_suites_share_http_response_fakes() -> None:
+    test_directory = REPOSITORY_ROOT / "tests"
+    support_name = "runpod_http_test_support.py"
+    fake_names = {"FakeResponse", "FakeRawResponse"}
+    expected_consumers = {"test_runpod_v1.py", "test_runpod_v2_client.py"}
+    owners = {name: [] for name in fake_names}
+
+    for filename in sorted(expected_consumers | {support_name}):
+        path = test_directory / filename
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef) and node.name in fake_names:
+                owners[node.name].append(path.name)
+
+    assert owners == {name: [support_name] for name in sorted(fake_names)}
+
+    for filename in sorted(expected_consumers):
+        path = test_directory / filename
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imported = {
+            alias.name
+            for node in tree.body
+            if isinstance(node, ast.ImportFrom)
+            and node.module == "runpod_http_test_support"
+            for alias in node.names
+        }
+        assert fake_names <= imported, f"{filename} must use the shared HTTP response fakes"

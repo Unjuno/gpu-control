@@ -13,6 +13,7 @@ from gpu_control.providers.runpod_v2 import (
     RunPodV2HttpClient,
 )
 from conftest import issue_live_permit_for_plan
+from runpod_http_test_support import FakeRawResponse, FakeResponse
 from runpod_v2_test_support import make_plan
 
 
@@ -25,27 +26,6 @@ def test_http_client_rejects_invalid_cloud_before_request() -> None:
 def test_list_gpu_types_rejects_invalid_count_before_request(count: object) -> None:
     with pytest.raises(RunPodV2Error, match="count must be a positive integer"):
         RunPodV2HttpClient("secret-token").list_gpu_types(count=count)  # type: ignore[arg-type]
-
-
-class FakeResponse:
-    def __init__(self, status: int, payload: object | None = None) -> None:
-        self.status = status
-        self._raw = b"" if payload is None else json.dumps(payload).encode("utf-8")
-
-    def __enter__(self):  # type: ignore[no-untyped-def]
-        return self
-
-    def __exit__(self, exc_type, exc, tb):  # type: ignore[no-untyped-def]
-        return False
-
-    def read(self, size: int = -1) -> bytes:
-        return self._raw if size < 0 else self._raw[:size]
-
-
-class FakeRawResponse(FakeResponse):
-    def __init__(self, status: int, raw: bytes) -> None:
-        self.status = status
-        self._raw = raw
 
 
 def test_http_client_uses_fixed_origin_bearer_auth_and_v2_paths() -> None:
