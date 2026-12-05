@@ -37,6 +37,8 @@ def test_experiment_capabilities_are_owned_by_read_model() -> None:
 def test_experiment_prepare_use_case_owns_registration_and_admission_resolution() -> None:
     facade = gateway_module_tree("experiment_api.py")
     prepare = gateway_module_tree("experiment_prepare.py")
+    gpu_prepare = gateway_module_tree("experiment_gpu_prepare.py")
+    cpu_prepare = gateway_module_tree("experiment_local_cpu_prepare.py")
     contracts = gateway_module_tree("experiment_api_contracts.py")
 
     prepare_imports = {
@@ -50,6 +52,8 @@ def test_experiment_prepare_use_case_owns_registration_and_admission_resolution(
     prepare_functions = {
         node.name for node in prepare.body if isinstance(node, ast.FunctionDef)
     }
+    gpu_functions = {node.name for node in gpu_prepare.body if isinstance(node, ast.FunctionDef)}
+    cpu_functions = {node.name for node in cpu_prepare.body if isinstance(node, ast.FunctionDef)}
     facade_calls = {node.func.id for node in ast.walk(facade)
                     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
     contract_assignments = {
@@ -65,7 +69,10 @@ def test_experiment_prepare_use_case_owns_registration_and_admission_resolution(
     ]
 
     assert "prepare_experiment" in prepare_functions
-    assert {"admission", "provider_selection"} <= prepare_imports
+    assert {"experiment_gpu_prepare", "experiment_local_cpu_prepare"} <= prepare_imports
+    assert "prepare_gpu_experiment" in gpu_functions
+    assert "prepare_local_cpu_experiment" in cpu_functions
+    assert not {"admission", "provider_selection", "artifacts"} & prepare_imports
     assert "prepare_experiment" in facade_imported_names & facade_calls
     assert not {"PrepareInput", "plan_for_selected_gpu", "select_registered_candidate"} & facade_imported_names
     assert "STATE_SUMMARY" in contract_assignments and len(summary_owners) == 1
