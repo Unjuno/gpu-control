@@ -1558,3 +1558,11 @@ run-state read into `experiment_run_api.py`. Preserve owner-scoped service
 calls, cleanup reporting, bounded logs, simulation/result omission handling,
 response fields, and public tool names. Keep artifact reads with their existing
 artifact-specific implementation; enforce the dispatcher boundary (ADR 0456).
+
+
+### A692 — Give artifact retrieval a use-case owner (completed in source)
+
+Move artifact input validation, owner authorization, terminal and cleanup
+gates, manifest and expiry checks, checksum-verified bounded reads, and response
+projection into `experiment_artifact_api.py`. Preserve the public tool and
+error contract; enforce the dispatcher boundary (ADR 0457).

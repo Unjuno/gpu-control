@@ -17,10 +17,10 @@ The latest measured structural and test observations are dated entries in
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
 The stable product-code source `888c1ab4` is identified in Project Status.
-The graph and module-size snapshots below measure the A691 source candidate;
+The graph and module-size snapshots below measure the A692 source candidate;
 the exact source commit and validation are recorded in its progress entry.
-**Runtime graph snapshot:** measured against A691 source commit
-`de396ed7fb2788a22e6d364358e6d771bb5ec266` on 2026-12-06. These are the
+**Runtime graph snapshot:** measured against A692 source commit
+`8c11d1ef73192fd08c17c5e1e547a0854a0601fd` on 2026-12-06. These are the
 canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
@@ -35,7 +35,7 @@ and [ADR 0442](decisions/0442-isolate-kaggle-kernel-staging.md).
 | Graph | Modules | Static import edges |
 | --- | ---: | ---: |
 | Python core | 59 | 242 |
-| Gateway | 84 | 259 |
+| Gateway | 85 | 264 |
 | Sites Worker | 126 | 503 |
 | Modal provider runtime | 63 | 137 |
 
@@ -518,12 +518,12 @@ These are investigation targets, not automatic deletion instructions.
    the module-size measurements above are navigation evidence, not extraction
    thresholds.
 
-   **Python line counts measured at A691 source commit `de396ed7fb2788a22e6d364358e6d771bb5ec266`,
+   **Python line counts measured at A692 source commit `8c11d1ef73192fd08c17c5e1e547a0854a0601fd`,
    2026-12-06:** substantial
    modules include Gateway `service.py` (508),
-   `provider_account_lease_store.py` (691), `experiment_api.py` (92),
+   `provider_account_lease_store.py` (691), `experiment_api.py` (54),
    `experiment_prepare.py` (177), `experiment_list.py` (78), and
-   `experiment_run_api.py` (73),
+   `experiment_run_api.py` (73), `experiment_artifact_api.py` (51),
    `experiment_api_contracts.py` (99),
    `config.py` (424), `worker.py` (298), and `store.py` (193); artifact
    capacity parsing and read-only filesystem measurements now have focused

@@ -1,3 +1,18 @@
+# 2026-12-06 — A692: give artifact retrieval a use-case owner
+
+Moved artifact input validation, owner authorization, terminal and cleanup
+gates, manifest and expiry checks, bounded checksum/size-verified reads, and
+response projection into `experiment_artifact_api.py`. The public MCP tool,
+error shape, chunking, and owner scope remain unchanged. Architecture tests
+now enforce the sole owner of artifact API concerns and canonical run-state
+references. Updated the graph and module-size snapshot to A692 source commit
+`8c11d1ef73192fd08c17c5e1e547a0854a0601fd`; ADR 0457 records the boundary.
+
+Validation: Gateway API-contract CI manifest and full root Python suite pass;
+architecture decision links, backlog contract, and measured graph checks pass.
+`git diff --check` is clean. Exact-head PR CI is pending. No provider,
+credential, hosted setting, or deployment was accessed or changed.
+
 # 2026-12-06 — A691: give run lifecycle tool responses a use-case owner
 
 Moved the status, result, and cancel input-to-response flow from the general
