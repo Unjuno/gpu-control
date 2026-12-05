@@ -575,6 +575,8 @@ this retired integration plan must not be resumed.
   systemd unit suite, leaving service secret-file access checks with the unit
   owner. A623 aligns delegated MCP integration-test ownership with the A622
   prepare, submit, existing-run operations, and reconciliation boundaries.
+  A625 aligns owner-training state projection tests separately from provider
+  observation and terminal-result lifecycle integration tests.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
@@ -1062,3 +1064,11 @@ owner. Migrate all integration-test callers, preserve the distinct training
 authorization credentials through a named fixture profile, and enforce the
 boundary in the Worker architecture check. Leave provider-client unit inputs
 explicit because their configuration validation is the behavior under test.
+
+### A625 — Split owner-training lifecycle integration tests by state owner (completed in source)
+
+Split owner-visible list/status projection cases from provider observation,
+terminal reconciliation, cleanup, and result persistence cases. Preserve every
+existing assertion, use the established integration-test discovery command,
+and keep the split aligned with `training_plan_state.js` and
+`training_provider_observations.js` ownership (ADR 0407).

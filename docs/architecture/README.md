@@ -6,6 +6,8 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0407](decisions/0407-split-training-lifecycle-integration-tests.md):
+  separate training projection tests from provider-observation lifecycle tests.
 - [ADR 0406](decisions/0406-centralize-sites-provider-adapter-test-environment.md):
   centralize the shared provider-adapter environment used by Sites integration
   tests and reject inline credential setup.
