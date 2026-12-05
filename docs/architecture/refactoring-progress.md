@@ -37,6 +37,14 @@ graph is now 60 modules / 132 edges and remains acyclic. No live provider or
 hosted resource was accessed. Full root Python suite: 913 passed, 1 skipped,
 5 subtests passed. Source commit: `694a556e8b4183988dc289768a6ac747873ab8ed`.
 
+# 2026-12-06 — A671: refresh vulnerable filelock lock
+
+The exact `filelock` version in `uv.lock` was below the upstream fixed
+release, and PR CI's dependency audit failed on newly published advisories.
+Updated only `filelock` from 4.2.10 to 4.3.3. The exported, hash-locked root
+and Modal requirement audit reports no known vulnerabilities. No production
+provider dependency or runtime code changed.
+
 # 2026-12-06 — A667: bind RunPod plans to one configuration snapshot
 
 `prepareRunpodExperiment` previously normalized RunPod environment settings

@@ -1360,3 +1360,10 @@ and optional Hugging Face artifact publication into one cohesive
 provider lifecycle semantics; enforce the delegation boundary in an
 architecture test and verify the deterministic private artifact bundle (ADR
 0439).
+
+
+### A671 — Refresh vulnerable filelock lock (completed in source)
+
+Update the exact locked `filelock` dependency to a release containing the
+upstream security fixes; keep the rest of the lock unchanged and rerun the
+repository dependency audit and Python tests.
