@@ -1,6 +1,6 @@
 # Project status
 
-**Checked:** 2026-12-05 09:15 JST (PR head/checks, owner-scoped GPU Control MCP, GitHub App installation UI, and Sites saved version refreshed; Sites environment inventory last checked at 06:15 JST). This page is a compact
+**Checked:** 2026-12-05 09:33 JST for PR metadata, exact-head workflow runs, and review submissions. Owner-scoped GPU Control MCP, GitHub App installation UI, and Sites saved version were last refreshed at 09:15 JST; Sites environment inventory was last checked at 06:15 JST. This page is a compact
 source/release snapshot. GitHub is authoritative for mutable PR, review, and
 check state; hosted platform pages are authoritative for deployed state.
 Detailed historical notes are preserved in
@@ -55,7 +55,7 @@ The last recorded provider acceptance is dated 2026-11-23 in [the release matrix
 
 ## Next release gates
 
-1. Complete the required independent review for consolidated PR #74 through the repository's existing controls; its current exact-head checks pass, but GitHub reports `REVIEW_REQUIRED` and `BLOCKED`.
+1. Complete the required independent review for consolidated PR #74 through the repository's existing controls; the exact-head checks pass and no review submission is present as of 09:33 JST.
 2. Merge and release the reviewed stack through the repository's existing protections, then complete owner OAuth from ChatGPT and verify that `github_repositories` lists the intended repository.
 3. Reconcile source with the deployed Sites/MCP version before claiming live GitHub access.
 4. Keep provider calls and paid execution disabled unless current policy, exact-plan authorization, and the separate activation gates permit them.

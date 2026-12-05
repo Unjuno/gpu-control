@@ -14201,3 +14201,26 @@ identity binding, persistence, transitions, migration, and concurrency.
 Validation: the two focused Gateway suites pass (12 tests); `git diff --check`
 passes. No runtime behavior, provider state, credential, setting, budget,
 admission, deployment, or experiment changed.
+
+## 2026-12-05 — A522: refresh the architecture snapshot and release timestamps
+
+The repository map still named `76043cc7` as the checked-out architecture
+snapshot, although the current consolidated PR head had advanced to
+`2f71aa959e499799aa54a866e5057e3d85cc0ac3`. Recomputed the map's Python core,
+Gateway, and Modal graph counts from their existing source graph builders:
+57/240, 77/229, and 51/86, all matching the map. The Worker architecture check
+passes with 111 reachable modules and no cycles. Updated the map to the current
+candidate head.
+
+GitHub currently reports PR #74 open and unmerged at that exact head; all four
+exact-head workflow runs succeeded and the review list is empty. Refreshed the
+status-page GitHub timestamp separately from the still-valid 09:15 JST live
+MCP/App/Sites observations and the 06:15 JST Sites environment inventory. The
+provider execution policy remains `parked`; its pinned source values are
+deliberate execution constraints, not deployment settings or mutable status.
+
+Validation: source graph counts matched via the repository's graph-builder
+functions, the Worker architecture check passed, and `git diff --check` passed.
+The architecture-map pytest could not run because `pytest` is absent from both
+the system interpreter and repository `.venv`. No runtime behavior, credential,
+provider setting, budget, admission, deployment, or experiment changed.
