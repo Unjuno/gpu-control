@@ -17,8 +17,13 @@ behavior, admission setting, cost ceiling or public MCP contract changed.
 Validation: all 367 Worker tests and 21 Sites script contract tests pass;
 `npm run build`, the Worker architecture guard, and `git diff --check` pass.
 Independent read-only review found no actionable issues. No provider calls,
-GPU jobs, credentials, or live resources were used. Exact-head PR checks have
-not yet run for this source commit; PR #74 remains the release boundary.
+GPU jobs, credentials, or live resources were used. Exact-head PR checks passed
+at documentation head `5b3080bc4ddda6964aa0c6730369cb496800c26c`: Python
+3.11–3.13, Sites Worker/D1, trusted reference container, Gateway, Gateway
+API/PostgreSQL contracts, Project bridge, and publish validation. The
+`publish-image` step was skipped by the PR condition. PR #74 remains open and
+unmerged; GitHub reports `REVIEW_REQUIRED` for one required approval. Source
+is undeployed.
 
 # 2026-12-05 — A620: centralize canonical JSON byte encoding
 
