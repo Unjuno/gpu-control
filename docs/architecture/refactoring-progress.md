@@ -17,6 +17,13 @@ pass (6 tests); `git diff --check` passes. Exact-head PR checks remain to be
 checked. No provider, credential, hosted setting, or deployment was accessed
 or changed.
 
+### A706 exact-head CI follow-up — 2026-12-06
+
+PR #74 head `3be7a06252b2572d69d04a8ac8d2aa83f202b450` passed Python
+3.11–3.13, Sites Worker/D1, Gateway, Gateway API/Postgres contracts, Project
+bridge, trusted reference, and publish. Image publication was skipped by
+workflow design.
+
 # 2026-12-06 — A705: centralize confirmed owner-training terminal persistence
 
 The Modal owner-training lifecycle wrote cleanup-confirmed terminal records in
