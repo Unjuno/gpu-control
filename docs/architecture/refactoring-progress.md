@@ -15418,3 +15418,11 @@ architecture guard and newline regressions; the full root Python suite passes
 with one expected skip. `git diff --check` is clean. Exact-head GitHub CI is
 pending after the independent commit is pushed. No provider, credential,
 deployment, setting or experiment state changed.
+
+### A582 verification follow-up — 2026-12-05
+
+At exact PR head `6e7bbeeb26733a4939f5bf1940c6ba88f6298b62`, all required
+GitHub checks pass: Python 3.11–3.13, Sites Worker and D1, Trusted reference
+container, Gateway, Gateway API/PostgreSQL contracts, Project bridge, and
+publish validation. The publish-image job is skipped by the PR condition. PR
+#74 remains open and unmerged; the candidate is undeployed.
