@@ -14982,4 +14982,11 @@ The full Gateway API-contract suite passes with one expected opt-in skip. Sites
 `npm test` passes (354 tests), including generated-file freshness and the
 112-module Worker acyclicity check. No database schema, migration, provider
 configuration, credentials, budgets, admission, deployment, or experiment
-changed. Exact-head GitHub CI is pending push and refresh.
+changed. The first exact-head run exposed the expected architecture-guard
+update: the root import-graph contract still required zero Gateway contract
+dependencies. Narrowed that assertion to permit only the generated lifecycle
+module, then the full root suite passed. At 14:46 JST, all four workflows passed
+on PR head `08fc74e70c56bfeff9f442f864d5f1a787e0dba8`: CI, provider/Gateway
+contracts, Project bridge, and RunPod canary build (`push: false`). PR #74 is
+open and unmerged; no submitted review is present. The branch remains source-
+only and is not deployed. Updated Project Status from these live GitHub facts.
