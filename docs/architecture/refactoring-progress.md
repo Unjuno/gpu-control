@@ -1,6 +1,6 @@
 # 2026-12-06 — A636: bind Gateway observations to the shared provider contract
 
-Source commit: pending.
+Source commit: `4cf69f369c5871564b6e2f1be1f7c05103d8a441`.
 
 Gateway now validates provider cleanup claims at its Observation boundary and
 requires `normalize_observation` to bind any nested result run ID to the active
@@ -14,6 +14,10 @@ persist terminal evidence, invoke cleanup, or release the worker slot. ADR
 Validation: the shared-case Gateway contract tests and worker recovery
 regression pass. No provider calls, credentials, live resources, or settings
 were accessed.
+Architecture graph-count and ADR-link guards pass; the measured graph sizes
+remain 59/242 Python core, 79/241 Gateway, 120/490 Sites Worker, and 56/121
+Modal provider runtime. The map source checkpoint points to this runtime-source
+commit.
 
 # 2026-12-06 — A635: require exact integer provider result fields
 
