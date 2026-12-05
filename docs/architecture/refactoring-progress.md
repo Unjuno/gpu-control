@@ -15,7 +15,15 @@ Validation: the regression failed before the change (`dispatching` instead of
 Sites suite passes (383 tests, 22 architecture/script checks, Worker graph
 acyclic at 126 modules / 504 edges); the full root Python suite passes with its
 existing single skip. No provider, credential, hosted setting, or deployment
-was accessed or changed. Exact-head PR CI is pending.
+was accessed or changed.
+
+### A702 exact-head CI follow-up — 2026-12-06
+
+PR #74 head `45e89122f2219429f9f65df1fe09d86e150b46af` passed Python
+3.11–3.13, Sites Worker/D1, Gateway, Gateway API/Postgres contracts, Project
+bridge, trusted reference, and publish. Image publication was skipped by
+workflow design. This is source/CI evidence only; it does not establish live
+Modal run state or cleanup.
 
 # 2026-12-06 — A701: split Gateway test-structure and fixture-ownership guards
 
