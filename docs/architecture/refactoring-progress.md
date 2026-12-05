@@ -1,3 +1,24 @@
+# 2026-12-05 — A618: use the generated namespace matcher in Gateway settings
+
+Gateway validated the Hugging Face artifact repository and Space allowlists
+with inline copies of the generated `owner/name` namespace regex. Both settings
+now call `gpu_control.namespace_name.is_namespace_name`, while each field keeps
+its existing required-list, duplicate, token, and error handling. Extended
+the namespace ownership test to cover `config.py` and exercise valid and
+newline-rejected values through both allowlists. ADR 0400 records the boundary;
+accepted values and authorization policy are unchanged.
+
+Validation: Gateway API-contract suite passes with one existing opt-in test
+skipped; namespace, Settings, and configuration-ownership suites pass (23
+tests); architecture backlog and map graph contracts pass (3); affected
+modules compile and `git diff --check` passes. Exact-head PR #74 CI at
+`6bc51514` passes: Python 3.11–3.13, Sites Worker/D1, Project bridge, Gateway,
+Gateway API/PostgreSQL contracts, trusted reference container, and publish.
+`publish-image` is skipped by the PR condition. Independent Security Review
+found no issues. PR #74 remains open and review-required; no merge or deployment
+occurred. No credentials, database, provider, deployment, or experiment state
+changed.
+
 # 2026-12-05 — A617: share Gateway architecture-test source loading
 
 Two Gateway architecture test modules independently resolved and parsed source
