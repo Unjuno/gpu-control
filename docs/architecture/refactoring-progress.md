@@ -20,8 +20,10 @@ guard reports an acyclic graph, and `git diff --check` passes. This source-only
 change does not touch provider, credential, setting, budget, admission,
 deployment, or experiment state. Exact-head CI then exposed a stale root
 architecture allowlist for the old alias readers; updated it to name the new
-parser owner. The full root Python suite now passes locally with one expected
-skip. Latest exact-head CI is rerunning this corrected guard.
+parser owner. The full root Python suite passes locally with one expected
+skip. Corrected exact-head CI passed across Python 3.11–3.13, Sites Worker/D1,
+Gateway, PostgreSQL contracts, Project bridge, and publish; the image publish
+step was skipped by its PR condition. GitHub still reports `REVIEW_REQUIRED`.
 
 ## 2026-12-05 — A557: give the unlinked GitHub state one explanation owner
 
