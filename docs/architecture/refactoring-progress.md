@@ -15327,3 +15327,15 @@ At exact head `c1a05573d0747bb32a77f27f4a6222532ea40a2e`, all four GitHub
 workflows pass: CI, provider/Gateway contracts, Project bridge, and RunPod
 canary image build. The image build validated with publishing disabled. PR #74
 remains open and unmerged; the source candidate remains undeployed.
+
+## 2026-12-05 — A580: share lowercase-hex syntax with Project Control
+
+Replaced Project Control's local commit SHA and image digest regexes with
+`gpu_control.hex` patterns. Extended the existing architecture check to scan
+Project Control runtime modules as well as core and Gateway code. The first
+focused check caught the remaining inline `sha256:` regex; that check was
+migrated too. ADR 0370 records the syntax owner.
+
+Validation: Project Control runner and hex-owner tests pass; the full root
+Python suite passes (one opt-in skip), and `git diff --check` is clean.
+Exact-head CI is pending.

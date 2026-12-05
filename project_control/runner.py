@@ -30,8 +30,10 @@ SOURCE_ROOT = REPOSITORY_ROOT / "src"
 if str(SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(SOURCE_ROOT))
 from gpu_control.container_runtime import container_hardening_args
+from gpu_control.hex import LOWERCASE_HEX_40_PATTERN, LOWERCASE_SHA256_PATTERN
 from gpu_control.json_object import JsonObjectError, load_json_value
-HEX40 = re.compile(r"[0-9a-f]{40}\Z")
+HEX40 = re.compile(LOWERCASE_HEX_40_PATTERN)
+SHA256 = re.compile(LOWERCASE_SHA256_PATTERN)
 MAX_COMMENT_AGE_SECONDS = 6 * 60 * 60  # tolerate hosted-runner queueing, still bound stale requests
 
 
@@ -257,7 +259,7 @@ def public_receipt(report, base, policy):
     require(isinstance(blobs, dict) and set(blobs) == set(entry["files"]), "invalid_source_evidence")
     clean_blobs = {}
     for path, digest in blobs.items():
-        require(path in entry["files"] and isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{40}", digest),
+        require(path in entry["files"] and isinstance(digest, str) and HEX40.fullmatch(digest),
                 "invalid_source_evidence")
         clean_blobs[path] = digest
 
@@ -265,7 +267,7 @@ def public_receipt(report, base, policy):
     require(isinstance(metrics, dict) and set(metrics) == {"values", "image_id", "elapsed_seconds"},
             "invalid_metrics")
     image_id = metrics.get("image_id")
-    require(isinstance(image_id, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", image_id),
+    require(isinstance(image_id, str) and SHA256.fullmatch(image_id),
             "invalid_image_evidence")
     elapsed = metrics.get("elapsed_seconds")
     require(type(elapsed) in (int, float) and math.isfinite(elapsed) and 0 <= elapsed <= 300,

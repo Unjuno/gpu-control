@@ -833,3 +833,10 @@ Replace the runner's duplicate JSON hooks with `gpu_control.json_object`, while
 mapping failures to its existing stable rejection messages. Preserve caller
 size and schema checks. The intentionally isolated container parser remains
 local because the image receives only runner-generated `.execution.json`.
+
+### A580 — Use shared hex syntax in Project Control (completed in source)
+
+Project Control commit SHA and image digest checks now consume the canonical
+patterns from `gpu_control.hex`. Expanded the AST/source ownership guard to
+cover Project Control runtime modules, preventing local lowercase-hex grammar
+from reappearing.

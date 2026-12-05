@@ -13,7 +13,11 @@ from _architecture_support import (
 
 
 def test_control_plane_hex_syntax_has_one_python_owner() -> None:
-    runtime_sources = [*CORE_PACKAGE.rglob("*.py"), *GATEWAY_PACKAGE.rglob("*.py")]
+    runtime_sources = [
+        *CORE_PACKAGE.rglob("*.py"),
+        *GATEWAY_PACKAGE.rglob("*.py"),
+        *(REPOSITORY_ROOT / "project_control").rglob("*.py"),
+    ]
     duplicates = [
         str(path.relative_to(REPOSITORY_ROOT))
         for path in sorted(runtime_sources)
