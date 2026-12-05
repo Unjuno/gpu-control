@@ -85,11 +85,25 @@ measurement used by the repository-map architecture test.
 
 Validation: repository graph-map and Modal graph checks pass (5 tests); Worker
 graph discovery passes (7 tests) and the architecture guard confirms the
-118-module graph is acyclic and reachable. Exact-head CI at `299dcd82` passes:
+118-module graph is acyclic and reachable. Exact-head CI at `1cb99968` passes:
 Python 3.11–3.13, Sites Worker/D1, Gateway/API/PostgreSQL contracts, Project
 bridge, trusted reference container, and publish; `publish-image` is skipped
 under the PR condition. PR #74 remains open and review-required; no merge or
 deployment occurred.
+
+# 2026-12-05 — A613: connect artifact metadata to its digest owner
+
+The Gateway `ArtifactMetadata` wire model used the generic lowercase-hex
+pattern independently of the artifact storage/backup validator. Added
+`ARTIFACT_SHA256_FIELD_PATTERN` to `artifact_identity` and wired the metadata
+schema to it. Other digest fields retain their separate domain contracts. The
+accepted JSON shape stays unchanged. ADR 0395 records the rule.
+
+Validation: artifact identity/storage/backup/permission and owner-migration
+suites pass; the exact Gateway API-contract invocation plus architecture and
+backlog checks pass (one existing opt-in test skipped). Module compilation and
+`git diff --check` pass. Exact-head CI will be recorded after push. No data,
+credential, provider, deployment, or experiment state changed.
 
 # 2026-12-05 — A607: use the canonical run-ID syntax in backup verification
 

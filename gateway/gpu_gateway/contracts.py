@@ -16,7 +16,7 @@ from gpu_control.hex import (
 )
 from gpu_control.namespace_name import NAMESPACE_NAME_FIELD_PATTERN
 from .provider_identity import GATEWAY_PROVIDER_ID_FIELD_PATTERN
-from .artifact_identity import ARTIFACT_ID_FIELD_PATTERN
+from .artifact_identity import ARTIFACT_ID_FIELD_PATTERN, ARTIFACT_SHA256_FIELD_PATTERN
 from .experiment_input_fields import WORKLOAD_ID_MAX_LENGTH, WORKLOAD_ID_MIN_LENGTH
 from .run_state import (
     RUN_CLEANUP_STATE_COMPLETE,
@@ -113,7 +113,7 @@ class PlanV2(StrictContract):
 class ArtifactMetadata(StrictContract):
     artifact_id: str = Field(min_length=1, max_length=128,
                              pattern=ARTIFACT_ID_FIELD_PATTERN)
-    sha256: str = Field(pattern=LOWERCASE_HEX_64_PATTERN)
+    sha256: str = Field(pattern=ARTIFACT_SHA256_FIELD_PATTERN)
     size_bytes: int = Field(ge=0, le=1048576)
     media_type: str = Field(min_length=1, max_length=128,
                             pattern=r"^[a-zA-Z0-9!#$&^_.+-]+/[a-zA-Z0-9!#$&^_.+-]+$")

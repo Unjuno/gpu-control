@@ -3,11 +3,14 @@
 import ast
 from pathlib import Path
 
+import pytest
+
 from gpu_control.hex import LOWERCASE_HEX_64_FRAGMENT, LOWERCASE_HEX_64_PATTERN
 from gpu_gateway.artifact_identity import (
     artifact_blob_name,
     artifact_scope_name,
     ARTIFACT_BLOB_NAME_PATTERN,
+    ARTIFACT_SHA256_FIELD_PATTERN,
     ARTIFACT_SCOPE_NAME_PATTERN,
     is_artifact_blob_name,
     is_artifact_id,
@@ -100,10 +103,20 @@ def test_artifact_scope_and_blob_names_have_one_shared_syntax_owner():
 
 
 def test_artifact_sha256_validation_has_one_runtime_owner():
+    assert ARTIFACT_SHA256_FIELD_PATTERN == LOWERCASE_HEX_64_PATTERN
     assert all(is_artifact_sha256(value) for value in ("a" * 64, "0" * 64))
     assert all(not is_artifact_sha256(value) for value in (
         "A" * 64, "a" * 63, "a" * 65, "g" * 64, "a" * 64 + "\n", None,
     ))
+    for value in ("A" * 64, "a" * 63, "g" * 64):
+        with pytest.raises(ValueError):
+            ArtifactMetadata(
+                artifact_id="checkpoint",
+                sha256=value,
+                size_bytes=0,
+                media_type="application/octet-stream",
+                expires_at=None,
+            )
 
     repository_root = Path(__file__).parents[2]
     consumers = (
@@ -114,6 +127,8 @@ def test_artifact_sha256_validation_has_one_runtime_owner():
         source = path.read_text(encoding="utf-8")
         assert "is_artifact_sha256" in source
         assert "LOWERCASE_HEX_64_FRAGMENT" not in source
+    contract = (Path(__file__).parents[1] / "gpu_gateway" / "contracts.py").read_text(encoding="utf-8")
+    assert "ARTIFACT_SHA256_FIELD_PATTERN" in contract
 
 
 def test_filesystem_path_derivation_has_stable_golden_values():

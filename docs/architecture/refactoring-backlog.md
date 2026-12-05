@@ -819,6 +819,9 @@ this retired integration plan must not be resumed.
   golden values preserving the on-disk layout (ADR 0394).
 - **A612 (completed in source):** refresh the repository-map Gateway edge
   count after A611 added the shared artifact identity dependency.
+- **A613 (completed in source):** route Gateway `ArtifactMetadata` digest
+  validation through the artifact identity pattern owner while preserving
+  separate contracts for unrelated digest fields (ADR 0395).
 
 ## Open architecture decisions (documented, not a UI queue)
 
