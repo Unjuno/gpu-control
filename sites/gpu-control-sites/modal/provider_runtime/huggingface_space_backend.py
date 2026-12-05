@@ -15,7 +15,7 @@ from .git_commit import is_git_commit_sha
 from .artifact_parameters import is_provider_artifact_parameters
 from .settings import ProviderSettings
 from .namespace_name import is_namespace_name
-from lowercase_hex import is_lowercase_hex
+from .lowercase_hex import is_lowercase_hex
 
 
 _REQUEST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}-[0-9a-f]{12}$")

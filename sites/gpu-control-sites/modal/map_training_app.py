@@ -25,7 +25,8 @@ app = modal.App(MAP_TRAINING_APP_NAME)
 base_image = (modal.Image.from_id(MODAL_IMAGE_ID) if MODAL_IMAGE_ID else
               modal.Image.from_registry(f"ghcr.io/unjuno/gpu-control-map-training@{IMAGE_DIGEST}"))
 image = base_image.add_local_python_source(
-    "map_training_job", "map_checkpoint", "map_training_label_contract", "lowercase_hex",
+    "map_training_job", "map_checkpoint", "map_training_label_contract",
+    "provider_runtime.lowercase_hex",
 )
 corpus = modal.Volume.from_name(MAP_CORPUS_VOLUME_NAME, create_if_missing=False)
 checkpoints = modal.Volume.from_name(MAP_CHECKPOINT_VOLUME_NAME, create_if_missing=False)
@@ -68,7 +69,7 @@ def train_map(plan: dict) -> dict:
 @app.function(
     volumes={"/checkpoints": checkpoints.with_mount_options(read_only=True)},
     image=modal.Image.debian_slim(python_version="3.11").add_local_python_source(
-        "map_checkpoint", "lowercase_hex",
+        "map_checkpoint", "provider_runtime.lowercase_hex",
     ),
     env=deployment_env, timeout=30, block_network=True, cpu=1, memory=256,
 )

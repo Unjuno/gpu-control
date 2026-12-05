@@ -10,7 +10,7 @@ from pathlib import Path
 from custom_training_fetch import fetch_public_commit
 from custom_training_source import stage_commit
 from custom_training_dependencies import download_locked_wheels
-from lowercase_hex import is_lowercase_hex
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
 def stage_to_volumes(repository, commit, run_id, *, source_volume, checkpoint_volume,

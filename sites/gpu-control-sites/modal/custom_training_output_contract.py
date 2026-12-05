@@ -2,7 +2,7 @@
 import hashlib
 import math
 import re
-from lowercase_hex import is_lowercase_hex
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
 MAX_ARTIFACTS = 14

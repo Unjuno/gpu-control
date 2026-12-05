@@ -7,7 +7,7 @@ import time
 from map_checkpoint import checkpoint_manifest
 from map_training_configuration import MAP_TRAINING_PROVIDER_RESOURCE_ID
 from map_training_label_contract import is_map_training_label
-from lowercase_hex import is_lowercase_hex
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
 MAX_PRICING_AGE_SECONDS = 30 * 24 * 60 * 60

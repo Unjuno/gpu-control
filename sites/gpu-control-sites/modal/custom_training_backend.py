@@ -13,7 +13,7 @@ from custom_training_output_contract import (
 )
 from custom_training_handles import require_custom_training_handle
 from custom_training_sandbox import create_training_sandbox, create_training_stage_sandbox
-from lowercase_hex import is_lowercase_hex
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
 class CustomTrainingBackend:

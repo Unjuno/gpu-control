@@ -28,7 +28,7 @@ from custom_training_output_contract import (
     valid_metric_values,
     valid_metrics_manifest,
 )
-from lowercase_hex import is_lowercase_hex
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
 def checkpoint_manifest(checkpoint_dir, *, max_bytes=1024 * 1024 * 1024):

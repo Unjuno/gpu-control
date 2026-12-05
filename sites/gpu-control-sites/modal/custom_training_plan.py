@@ -9,7 +9,7 @@ import re
 import time
 from provider_runtime.git_commit import is_git_commit_sha
 from modal_resource_identity import OWNER_TRAINING_PROVIDER_RESOURCE_ID
-from lowercase_hex import is_lowercase_hex
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
 _ADAPTER_ENVIRONMENT_KEYS = (

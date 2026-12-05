@@ -16,7 +16,7 @@ from provider_adapter_plan_contract import (
 from mcp_result_contract import MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES
 from provider_runtime.artifact_parameters import is_provider_artifact_parameters
 from workload_registry import WORKLOADS, KAGGLE_WORKLOAD, HF_WORKLOAD, MODAL_GPU_WORKLOAD
-from lowercase_hex import is_lowercase_hex
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 _RESULT_STATUSES = frozenset(MCP_RESULT_STATUSES)
 

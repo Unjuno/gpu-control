@@ -1,7 +1,7 @@
 """Syntax for immutable Git commit identifiers used by the Modal runtime."""
 from __future__ import annotations
 
-from lowercase_hex import is_lowercase_hex
+from .lowercase_hex import is_lowercase_hex
 
 
 def is_git_commit_sha(value: object) -> bool:

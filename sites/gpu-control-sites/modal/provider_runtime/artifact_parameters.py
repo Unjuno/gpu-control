@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Collection
 import re
-from lowercase_hex import is_sha256_hex
+from .lowercase_hex import is_sha256_hex
 
 from .artifact_contract import (
     PROVIDER_ARTIFACT_PARAMETER_FIELDS,

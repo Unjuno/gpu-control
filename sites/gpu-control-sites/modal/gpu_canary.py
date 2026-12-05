@@ -13,7 +13,7 @@ from typing import Any
 
 import modal
 from provider_runtime.git_commit import is_git_commit_sha
-from lowercase_hex import is_lowercase_hex
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
 APP_NAME = "gpu-control-modal-gpu-canary"

@@ -9,7 +9,7 @@ import time
 
 from custom_training_handles import require_custom_training_handle
 from provider_runtime.provider_lifecycle_contract import PUBLIC_CLEANUP_STATES
-from lowercase_hex import is_lowercase_hex
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
 def _cleanup_state(result):

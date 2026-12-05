@@ -8,7 +8,7 @@ import re
 from provider_runtime.git_commit import is_git_commit_sha
 
 from custom_training_plan import validate_custom_command
-from lowercase_hex import is_lowercase_hex
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
 def create_training_sandbox(plan, *, app, image, source_volume, checkpoint_volume, create,

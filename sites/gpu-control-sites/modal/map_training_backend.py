@@ -11,7 +11,7 @@ from map_training_configuration import (
     map_training_control_plane_sha, map_training_profile_settings,
 )
 from map_training_job import validate_map_plan
-from lowercase_hex import is_lowercase_hex
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
 CALL_ID = re.compile(r"^fc-[A-Za-z0-9]{8,128}$")

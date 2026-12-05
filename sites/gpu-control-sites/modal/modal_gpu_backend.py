@@ -17,7 +17,7 @@ from provider_adapter_contract import (
     AdapterError, MODAL_GPU_IMAGE_DIGEST, MODAL_GPU_PROVIDER_RESOURCE_ID,
     MODAL_GPU_SOURCE_SHA, MODAL_GPU_WORKLOAD,
 )
-from lowercase_hex import is_lowercase_hex
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
 APP_NAME, FUNCTION_NAME = MODAL_GPU_PROVIDER_RESOURCE_ID.split("/", 1)

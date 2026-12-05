@@ -18,7 +18,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from gpu_control_modal_bootstrap import normalize_exit_code, parse_workload_result, preflight_exit_code_map, sandbox_entrypoint
 from canonical_json import canonical_json_bytes
-from lowercase_hex import is_lowercase_hex
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 APP_NAME = "gpu-control-sites"
 REPOSITORY = "Unjuno/gpu-control"
@@ -129,7 +129,7 @@ api_image = (
     .pip_install_from_requirements(str(SITE_ROOT / "modal" / "requirements.txt"))
     # This is followed by a copied local workload directory; keep both local
     # sources in image layers so Modal does not try to mutate a mounted image.
-    .add_local_python_source("gpu_control_modal_bootstrap", "lowercase_hex", copy=True)
+    .add_local_python_source("gpu_control_modal_bootstrap", "provider_runtime.lowercase_hex", copy=True)
     .add_local_dir(str(SITE_ROOT / "workloads"), remote_path=str(REMOTE_SITE_ROOT / "workloads"), copy=True)
 )
 api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)

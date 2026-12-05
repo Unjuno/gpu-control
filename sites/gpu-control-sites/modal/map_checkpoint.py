@@ -5,7 +5,7 @@ import os
 import re
 import stat
 from pathlib import Path
-from lowercase_hex import is_lowercase_hex
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
 MAX_CHECKPOINT_BYTES = 1024 * 1024 * 1024

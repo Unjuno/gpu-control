@@ -1,5 +1,5 @@
 """Canonical identity validation for owner-selected Modal training Sandboxes."""
-from lowercase_hex import is_lowercase_hex
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
 _CUSTOM_TRAINING_PREFIX = "custom-training-"

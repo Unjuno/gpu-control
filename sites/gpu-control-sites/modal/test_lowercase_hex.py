@@ -1,6 +1,6 @@
 import pytest
 
-from lowercase_hex import is_lowercase_hex, is_sha256_hex
+from provider_runtime.lowercase_hex import is_lowercase_hex, is_sha256_hex
 
 
 @pytest.mark.parametrize("length", [0, 1, 8, 32, 40, 64])

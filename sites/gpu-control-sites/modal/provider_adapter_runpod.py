@@ -11,7 +11,7 @@ from canonical_json import canonical_json_bytes
 from provider_adapter_submission import submission_owner_binding
 from provider_catalog import PROVIDER_ROUTES
 import runpod_relay
-from lowercase_hex import is_lowercase_hex
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
 RUNPOD_ENDPOINT_ID = PROVIDER_ROUTES["runpod_gpu"]["endpoint_id"]

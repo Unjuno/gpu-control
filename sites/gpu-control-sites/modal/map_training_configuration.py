@@ -2,7 +2,7 @@
 import os
 import re
 from provider_runtime.git_commit import is_git_commit_sha
-from lowercase_hex import is_lowercase_hex
+from provider_runtime.lowercase_hex import is_lowercase_hex
 from map_training_identity import (
     MAP_CHECKPOINT_READER_FUNCTION_NAME, MAP_CHECKPOINT_VOLUME_NAME,
     MAP_CORPUS_VOLUME_NAME, MAP_TRAINING_APP_NAME, MAP_TRAINING_FUNCTION_NAME,

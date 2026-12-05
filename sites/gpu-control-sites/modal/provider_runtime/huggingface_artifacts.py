@@ -17,7 +17,7 @@ from .artifact_parameters import (
 )
 from .git_commit import is_git_commit_sha
 from .settings import ProviderSettings
-from lowercase_hex import is_lowercase_hex
+from .lowercase_hex import is_lowercase_hex
 
 
 _MAX_MCP_ARTIFACT_BYTES = 8 * 1024 * 1024

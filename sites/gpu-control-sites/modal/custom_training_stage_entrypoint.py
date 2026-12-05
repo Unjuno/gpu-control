@@ -5,7 +5,7 @@ import re
 from provider_runtime.git_commit import is_git_commit_sha
 
 from custom_training_stage import stage_to_mounts
-from lowercase_hex import is_lowercase_hex
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
 def main():

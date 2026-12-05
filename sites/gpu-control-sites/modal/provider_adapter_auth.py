@@ -9,7 +9,7 @@ import re
 import time
 
 from canonical_json import canonical_json_bytes
-from lowercase_hex import is_lowercase_hex
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
 MAX_BODY_BYTES = 64 * 1024
