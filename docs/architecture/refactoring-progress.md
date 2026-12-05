@@ -13,9 +13,12 @@ graph counts changed to 78 modules / 236 edges at source commit `7aa0f7f5`.
 Validation: Gateway local OAuth, refresh, registration, external OIDC, and
 owner migration tests pass (29); the Gateway architecture and import-boundary
 tests pass (19); all Gateway Python modules compile; graph count, architecture
-decision-link, backlog-contract, and `git diff --check` are being validated
-before push. Exact-head CI for this batch is pending. No provider, credential,
-deployment, or experiment state changed.
+decision-link, backlog-contract, and `git diff --check` tests pass. Exact-head
+PR #74 CI at `c157b991` passed: Python 3.11–3.13,
+Sites Worker/D1, Gateway, Gateway API/PostgreSQL contracts, Project bridge,
+trusted reference container, and publish. `publish-image` was skipped under
+the PR condition. PR #74 remains open with no submitted reviews; no merge or
+deployment occurred. No provider, credential, or experiment state changed.
 
 ## 2026-12-05 — A603: use the canonical Gateway owner digest in external OIDC
 
