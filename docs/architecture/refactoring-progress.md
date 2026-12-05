@@ -1,3 +1,16 @@
+# 2026-12-06 — A655: isolate Worker configuration architecture checks
+
+Moved scalar-setting contract loading, static-read discovery, documentation
+reconciliation, and computed-key checks out of the composite Worker
+architecture script into `worker-environment-ownership-check.mjs`. The main
+guard still invokes the check, and a focused test now owns the scanner syntax
+cases. No runtime modules or configuration behavior changed.
+
+Source commit: `1553a9a5db26c2f4613fe63e584946a06a8f6627`. The complete Sites
+test command passes (22 script tests and 382 Worker tests); the Worker graph
+remains acyclic at 125 modules / 502 static edges. No provider calls or hosted
+configuration changed.
+
 # 2026-12-06 — A654: centralize request media-type matching
 
 `index.js` and MCP OAuth routes duplicated the same Content-Type parsing rule.
