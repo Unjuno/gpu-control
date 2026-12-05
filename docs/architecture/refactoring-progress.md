@@ -1,3 +1,17 @@
+# 2026-12-06 — A656: isolate Worker GitHub architecture checks
+
+Moved the GitHub App, OAuth persistence, exact-repository source access, and
+repository-identity ownership assertions into
+`worker-github-architecture-check.mjs`. The main Worker architecture entrypoint
+still invokes the domain check using its current module inventory. This trims
+the composite script from 575 to 480 lines without changing the assertion set
+or runtime modules.
+
+Source commit: `50a2b613ac02919902a47a97b526ce79dcbbbac8`. The complete Sites
+test command passes (22 script tests and 382 Worker tests); the Worker graph
+remains acyclic at 125 modules / 502 static edges. No provider calls or hosted
+configuration changed.
+
 # 2026-12-06 — A655: isolate Worker configuration architecture checks
 
 Moved scalar-setting contract loading, static-read discovery, documentation
