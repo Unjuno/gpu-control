@@ -63,6 +63,47 @@ def test_shared_runpod_lifecycle_does_not_import_a_concrete_versioned_client() -
     assert imported_v2 == [], "Shared lifecycle must not depend on the REST v2 module"
 
 
+def test_runpod_rest_versions_delegate_shared_http_transport_mechanics() -> None:
+    transport = CORE_PACKAGE / "providers" / "runpod_http_transport.py"
+    transport_tree = ast.parse(transport.read_text(encoding="utf-8"), filename=str(transport))
+    clients = {
+        "runpod_v1.py": "value",
+        "runpod_v2.py": "object",
+    }
+    for filename, response_kind in clients.items():
+        path = CORE_PACKAGE / "providers" / filename
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_transport = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "runpod_http_transport"
+            and any(alias.name == "RunPodHttpTransport" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        uses_http_primitives = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module in {"http_security", "json_object"}
+            for node in ast.walk(tree)
+        ) or any(
+            isinstance(node, ast.ImportFrom)
+            and node.module in {"urllib.error", "urllib.request"}
+            for node in ast.walk(tree)
+        )
+        assert imports_transport and not uses_http_primitives, (
+            f"{filename} must delegate transport and bounded JSON I/O to "
+            "runpod_http_transport.py"
+        )
+        assert f'response_kind="{response_kind}"' in path.read_text(encoding="utf-8"), (
+            f"{filename} must declare its REST-version response contract explicitly"
+        )
+
+    transport_imports = {
+        node.module
+        for node in ast.walk(transport_tree)
+        if isinstance(node, ast.ImportFrom)
+    }
+    assert {"http_security", "json_object", "urllib.error", "urllib.request"} <= transport_imports
+
+
 def test_shared_runpod_evidence_does_not_import_versioned_compatibility_names() -> None:
     shared_modules = {
         CORE_PACKAGE / "providers" / "runpod_adapter.py",

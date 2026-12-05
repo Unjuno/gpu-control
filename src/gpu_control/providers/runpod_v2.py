@@ -1,21 +1,17 @@
 from __future__ import annotations
 
 from decimal import Decimal
-import json
 from typing import Any, Callable, Mapping, TYPE_CHECKING
-from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
-from urllib.request import Request
 
 from ..execution import ApprovedExecutionPlan, ExecutionGateError
 from ..human_authorization import LiveExecutionPermit
-from ..http_security import open_no_redirect, read_bounded
 from ..object_contracts import require_mapping
 from ..pricing import parse_positive_decimal
-from ..json_object import JsonObjectError, load_json_object
 from .runpod_live_gate import require_runpod_live_allocation_enabled, validate_runpod_create_authorization
 from .runpod_pod_id import encode_runpod_pod_id
 from .runpod_errors import RunPodError
+from .runpod_http_transport import RunPodHttpTransport, runpod_path_without_query
 from .runpod_contracts import (
     PublishedImageEvidence,
     RunPodCompletionLaunch,
@@ -31,7 +27,6 @@ if TYPE_CHECKING:
 
 
 RUNPOD_V2_BASE_URL = "https://api.runpod.io/v2"
-_MAX_API_RESPONSE_BYTES = 2 * 1024 * 1024
 _MAX_ACCOUNT_PODS = 256
 _MAX_LIST_POD_PAGES = 32
 
@@ -150,17 +145,15 @@ class RunPodV2HttpClient:
         timeout: float = 10.0,
         opener: Callable[..., Any] | None = None,
     ) -> None:
-        if not isinstance(api_key, str) or not api_key.strip():
-            raise RunPodError("RunPod API key is required")
-        if api_key != api_key.strip() or any(character.isspace() for character in api_key):
-            raise RunPodError("RunPod API key must not contain whitespace")
-        if timeout <= 0:
-            raise RunPodError("RunPod HTTP timeout must be positive")
-        self._api_key = api_key
-        self._timeout = timeout
-        if opener is not None and not callable(opener):
-            raise RunPodError("RunPod HTTP opener must be callable")
-        self._opener = opener or open_no_redirect
+        self._transport = RunPodHttpTransport(
+            api_key,
+            base_url=RUNPOD_V2_BASE_URL,
+            timeout=timeout,
+            opener=opener,
+            response_kind="object",
+            error_detail_fields=("detail",),
+            trim_error_detail=False,
+        )
 
     def _request(
         self,
@@ -172,9 +165,7 @@ class RunPodV2HttpClient:
         plan: ApprovedExecutionPlan | None = None,
         live_permit: LiveExecutionPermit | None = None,
     ) -> dict[str, Any] | None:
-        if not path.startswith("/") or path.startswith("//"):
-            raise RunPodError("RunPod API path must be an absolute single-origin path")
-        normalized_path = path.split("?", 1)[0]
+        normalized_path = runpod_path_without_query(path)
         secret_bearing_create = (
             method.upper() == "POST"
             and normalized_path == "/pods"
@@ -203,59 +194,16 @@ class RunPodV2HttpClient:
                 validate_runpod_create_authorization(plan, live_permit)
             except ValueError as exc:
                 raise RunPodError(str(exc)) from exc
-        data = None
-        headers = {
-            "Accept": "application/json",
-            "Authorization": f"Bearer {self._api_key}",
-            "User-Agent": "gpu-control",
-        }
-        if body is not None:
-            data = json.dumps(body, ensure_ascii=True, separators=(",", ":")).encode("utf-8")
-            headers["Content-Type"] = "application/json"
-        request = Request(f"{RUNPOD_V2_BASE_URL}{path}", data=data, headers=headers, method=method)
-        try:
-            with self._opener(request, timeout=self._timeout) as response:
-                status = getattr(response, "status", None)
-                raw = read_bounded(response, max_bytes=_MAX_API_RESPONSE_BYTES)
-        except HTTPError as exc:
-            detail = ""
-            try:
-                payload = load_json_object(
-                    read_bounded(exc, max_bytes=_MAX_API_RESPONSE_BYTES),
-                    "RunPod API error response",
-                    max_bytes=_MAX_API_RESPONSE_BYTES,
-                )
-                if (
-                    not secret_bearing_create
-                    and isinstance(payload, dict)
-                    and isinstance(payload.get("detail"), str)
-                ):
-                    detail = f": {payload['detail']}"
-            except (JsonObjectError, OSError, ValueError):
-                pass
-            raise RunPodError(f"RunPod API returned HTTP {exc.code}{detail}") from exc
-        except URLError as exc:
-            raise RunPodError("RunPod API could not be reached") from exc
-        except ValueError as exc:
-            raise RunPodError(f"RunPod API response was rejected: {exc}") from exc
-
-        if status != expected_status:
-            raise RunPodError(f"RunPod API returned unexpected HTTP status {status}")
-        if expected_status == 204:
-            if raw not in {b"", None}:
-                raise RunPodError("RunPod 204 response unexpectedly contained a body")
-            return None
-        try:
-            payload = load_json_object(
-                raw,
-                "RunPod API response",
-                max_bytes=_MAX_API_RESPONSE_BYTES,
-            )
-        except JsonObjectError as exc:
-            if exc.reason == "not_object":
-                raise RunPodError("RunPod API returned a non-object JSON response") from exc
-            raise RunPodError("RunPod API returned invalid JSON") from exc
-        return payload
+        result = self._transport.request(
+            method,
+            path,
+            expected_status=expected_status,
+            body=body,
+            suppress_error_detail=secret_bearing_create,
+        )
+        if result is not None and not isinstance(result, dict):
+            raise RunPodError("RunPod API returned a non-object JSON response")
+        return result
 
     def list_gpu_types(self, *, cloud: str = "SECURE", count: int = 1) -> dict[str, Any]:
         cloud = require_runpod_cloud(cloud)

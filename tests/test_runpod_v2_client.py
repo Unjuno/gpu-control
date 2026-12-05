@@ -192,6 +192,18 @@ def test_http_errors_do_not_leak_api_key() -> None:
     assert "super-secret-api-key" not in message
 
 
+def test_v2_http_error_does_not_surface_v1_only_message_field() -> None:
+    body = io.BytesIO(json.dumps({"message": "v1 detail"}).encode("utf-8"))
+
+    def opener(request, timeout):  # type: ignore[no-untyped-def]
+        raise HTTPError(request.full_url, 400, "Bad Request", {}, body)
+
+    client = RunPodV2HttpClient("secret-token", opener=opener)
+    with pytest.raises(RunPodV2Error) as exc_info:
+        client.get_pod("pod-123")
+    assert str(exc_info.value) == "RunPod API returned HTTP 400"
+
+
 def test_secret_bearing_create_suppresses_reflected_provider_detail() -> None:
     reflected_secret = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
     body = io.BytesIO(

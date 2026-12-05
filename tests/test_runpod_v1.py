@@ -374,6 +374,17 @@ def test_v1_http_errors_do_not_leak_api_key() -> None:
     assert "super-secret-api-key" not in message
 
 
+def test_v1_http_error_detail_uses_version_order_and_trims_whitespace() -> None:
+    body = io.BytesIO(json.dumps({"message": " first ", "detail": "second"}).encode("utf-8"))
+
+    def opener(request, timeout):  # type: ignore[no-untyped-def]
+        raise HTTPError(request.full_url, 400, "Bad Request", {}, body)
+
+    client = RunPodV1HttpClient("secret-token", opener=opener)
+    with pytest.raises(RunPodV2Error, match="HTTP 400: first"):
+        client.get_pod("pod-123")
+
+
 def test_v1_bad_pod_identifier_is_rejected_before_network() -> None:
     calls = 0
 
