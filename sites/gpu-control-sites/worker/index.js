@@ -10,7 +10,7 @@ import { mcpToolErrorCode } from "./mcp_tool_errors.js";
 import { CURRENT_MCP_VERSION, LEGACY_MCP_VERSIONS, SUPPORTED_MCP_VERSIONS,
   mcpRpcError, parseMcpProtocolRequest } from "./mcp_protocol.js";
 import { mcpToolErrorResponse, mcpToolSuccessResponse } from "./mcp_tool_result.js";
-import { readJsonRequest } from "./http_request_body.js";
+import { readJsonRequest, requestHasMediaType } from "./http_request_body.js";
 import { createTrainingAuthorizationRoutes } from "./training_authorization_routes.js";
 import { secureRandomHex } from "./secure_random.js";
 import { isRetiredProviderCall } from "./retired_provider_policy.js";
@@ -25,10 +25,6 @@ function json(data, status = 200, headers = {}) {
     status,
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers },
   });
-}
-
-function hasMediaType(request, expected) {
-  return (request.headers.get("content-type") || "").split(";", 1)[0].trim().toLowerCase() === expected;
 }
 
 function submitSummary(state) {
@@ -106,7 +102,7 @@ export default {
     }
     if (url.pathname === "/health" && request.method === "GET") return json({ ok: true, service: "gpu-control-sites", storage: !!env.DB });
     if (url.pathname === "/zerogpu/completion" && request.method === "POST") {
-      if (!env.DB || !hasMediaType(request, "application/json")) {
+      if (!env.DB || !requestHasMediaType(request, "application/json")) {
         return json({ error: "INVALID_RECEIPT" }, 400);
       }
       let body;

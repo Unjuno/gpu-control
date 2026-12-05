@@ -79,6 +79,16 @@ assert.doesNotMatch(delegatedSubmission, /prepareDelegatedExperiment|providerAda
 assert.doesNotMatch(experimentDispatcher, /export\s*\{[^}]*readModalGpuProviderEvidence/,
   "Experiment dispatch must not re-export provider evidence from its domain owner");
 const workerEntrypoint = readFileSync(join(workerRoot, "index.js"), "utf8");
+const requestBodyOwner = readFileSync(join(workerRoot, "http_request_body.js"), "utf8");
+const mcpOAuthRoutes = readFileSync(join(workerRoot, "mcp_oauth_routes.js"), "utf8");
+assert.match(requestBodyOwner, /export function requestHasMediaType\(/,
+  "HTTP request boundary must own canonical media-type matching");
+for (const [moduleName, source] of [["index.js", workerEntrypoint], ["mcp_oauth_routes.js", mcpOAuthRoutes]]) {
+  assert.match(source, /requestHasMediaType\s*\}/,
+    `${moduleName} must import canonical media-type matching`);
+  assert.doesNotMatch(source, /function\s+hasMediaType\s*\(/,
+    `${moduleName} must not reimplement media-type matching`);
+}
 const htmlResponse = join(workerRoot, "html_response.js");
 const htmlResponseConsumers = [...graph.entries()]
   .filter(([, dependencies]) => dependencies.includes(htmlResponse))

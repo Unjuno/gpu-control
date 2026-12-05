@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readBoundedRequestText, readJsonRequest, readUrlEncodedFormRequest } from "./http_request_body.js";
+import { readBoundedRequestText, readJsonRequest, readUrlEncodedFormRequest, requestHasMediaType }
+  from "./http_request_body.js";
 
 function request(body, headers = {}) {
   return new Request("https://gpu-control.example/", { method: "POST", headers, body });
@@ -11,6 +12,14 @@ test("bounded request readers decode JSON and URL-encoded forms", async () => {
   const form = await readUrlEncodedFormRequest(request("name=GPU+Control&scope=read%3Aexperiments"));
   assert.equal(form.get("name"), "GPU Control");
   assert.equal(form.get("scope"), "read:experiments");
+});
+
+test("request media type matching is case-insensitive and ignores parameters", () => {
+  assert.equal(requestHasMediaType(request("{}", { "content-type": "Application/JSON; charset=utf-8" }),
+    "application/json"), true);
+  assert.equal(requestHasMediaType(request("{}", { "content-type": "text/plain; charset=utf-8" }),
+    "application/json"), false);
+  assert.equal(requestHasMediaType(request("{}"), "application/json"), false);
 });
 
 test("bounded request readers preserve format-specific empty-body errors", async () => {

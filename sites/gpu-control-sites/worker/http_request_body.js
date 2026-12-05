@@ -1,5 +1,10 @@
 import { decodeUtf8Bytes, parseJsonText } from "./json_codec.js";
 
+/** Match a request media type while ignoring parameters and ASCII case. */
+export function requestHasMediaType(request, expected) {
+  return (request.headers.get("content-type") || "").split(";", 1)[0].trim().toLowerCase() === expected;
+}
+
 /** Read a request body once with a byte limit before decoding its format. */
 export async function readBoundedRequestText(request, limit, { tooLargeCode, missingBodyCode }) {
   const declared = Number(request.headers.get("content-length") || 0);

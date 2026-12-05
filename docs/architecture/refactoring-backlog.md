@@ -846,6 +846,9 @@ this retired integration plan must not be resumed.
   and fixed security headers into one leaf module; have OAuth and training
   routes import it directly, remove helper injection from the composition
   root, and guard the exact consumer boundary (ADR 0422).
+- **A654 (completed in source):** make `http_request_body.js` the single owner
+  of Sites request media-type matching; migrate entrypoint and OAuth callers
+  and guard against duplicate implementations (ADR 0423).
 - **A557:** keep the `GITHUB_CONNECTION_REQUIRED` explanation identical across
   owner connection status and repository listing; the integration contract
   checks both tools return the same message (ADR 0347).
