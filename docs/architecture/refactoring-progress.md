@@ -15077,3 +15077,12 @@ credential, budget, admission, deployment, or experiment state changed. The
 previous docs-only exact head `6eea570dae1e450070d4aed01aa7698a958fffbc` passed
 all four GitHub workflows; exact-head CI for this source batch is still to be
 run after commit.
+
+### A568 verification follow-up — 2026-12-05 15:19 JST
+
+At exact head `a0ce55212a5d3fdf4f48e2a2ee125ede48e7b87c`, all four GitHub
+workflows pass: CI, provider/Gateway contracts, Project bridge, and RunPod
+canary image build (`push: false`). The four focused repository architecture
+contracts and the complete Sites suite pass locally. PR #74 is open and
+unmerged; the submitted-review list is empty. Refreshed Project Status with
+these live facts. No deployment or provider operation occurred.
