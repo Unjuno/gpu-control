@@ -25,6 +25,19 @@ function database(runId = "1".repeat(32)) {
   return { db: DB, sqlite, close };
 }
 
+function providerObservationFromCase(example, runId) {
+  const machine = { run_id: runId, state: example.state };
+  if (Object.hasOwn(example, "result")) {
+    machine.result = example.result;
+    return machine;
+  }
+  const result = {};
+  if (example.cleanup_state !== null) result.cleanup_state = example.cleanup_state;
+  if (example.result_run_id !== null) result.run_id = example.result_run_id;
+  if (Object.keys(result).length > 0) machine.result = result;
+  return machine;
+}
+
 test("delegated plan lookup stays owner-scoped and returns only supported workloads", async () => {
   const { db, close } = database();
   try {
@@ -262,19 +275,15 @@ test("shared provider observation cases agree at the Worker persistence boundary
   for (const example of observationCases.valid) {
     const { db, close } = database(observationCases.expected_run_id);
     try {
-      const machine = { run_id: observationCases.expected_run_id, state: example.state };
-      if (example.cleanup_state !== null) machine.result = { cleanup_state: example.cleanup_state };
-      if (example.result_run_id !== null) machine.result = { ...machine.result, run_id: example.result_run_id };
+      const machine = providerObservationFromCase(example, observationCases.expected_run_id);
       await persistProviderAdapterRunResponse({ DB: db }, "owner-a", observationCases.expected_run_id,
         { machine_state: machine });
     } finally { close(); }
   }
   for (const example of observationCases.invalid) {
-    const { db, close } = database();
+    const { db, close } = database(observationCases.expected_run_id);
     try {
-      const machine = { run_id: observationCases.expected_run_id, state: example.state };
-      if (example.cleanup_state !== null) machine.result = { cleanup_state: example.cleanup_state };
-      if (example.result_run_id !== null) machine.result = { ...machine.result, run_id: example.result_run_id };
+      const machine = providerObservationFromCase(example, observationCases.expected_run_id);
       await assert.rejects(persistProviderAdapterRunResponse({ DB: db }, "owner-a", observationCases.expected_run_id,
         { machine_state: machine }), { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" }, example.name);
     } finally { close(); }

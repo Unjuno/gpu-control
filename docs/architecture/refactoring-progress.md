@@ -16391,3 +16391,19 @@ builders. Updated the map checkpoint to `b9353e5c`, the latest source-changing
 commit, and recorded the distinction between graph-count enforcement and
 source-checkpoint freshness in the backlog. This is documentation maintenance;
 no runtime code, database, provider, or hosted resource changed.
+
+## 2026-12-05 — A629: make Worker observation conformance cases discriminating
+
+Found a false-positive in the Worker half of the shared provider-observation
+fixture: invalid cases used a default database run ID that differed from the
+fixture's expected ID, so every case failed at the outer identity check. The
+Worker test also ignored the fixture's scalar/array `result` values. Added one
+test-only case-to-observation builder, used the matching database ID for both
+valid and invalid cases, and forwarded explicit `result` values unchanged.
+The Worker cases now exercise the intended result, cleanup, state, and nested
+identity validations independently. Runtime validation and public contracts
+are unchanged; the architecture graph counts are unaffected.
+
+Validation: the focused run-store suite passes (10 tests), and the full Sites
+suite passes (21 script tests, 367 Worker tests, and the Worker graph check at
+120 runtime modules). No provider or hosted resources were used.

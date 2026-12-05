@@ -1094,3 +1094,11 @@ contract change. The architecture graph count test proves that measured module
 and edge counts still match, but it does not prove that the documented source
 commit is current. Record the latest source-changing commit separately from
 the hosted release checkpoint and verify the map at each architecture batch.
+
+### A629 — Make invalid provider-observation fixtures fail for their named reason (completed)
+
+Build Worker conformance inputs from every field in the shared observation
+fixture, and persist the expected run ID in the test database for invalid
+cases. This ensures scalar/array results, cleanup claims, lifecycle states,
+and nested run identity are rejected by their own validators rather than by
+an unrelated run-identity mismatch.
