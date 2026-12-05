@@ -3,10 +3,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertWorkerRuntimeReachable, discoverWorkerModules } from "./worker-module-graph.mjs";
+import { checkWorkerConfigurationOwnership } from "./worker-environment-ownership-check.mjs";
 import { hasDuplicateProviderTerminalStateSet, hasDuplicatePublicTerminalStateSet }
   from "./lifecycle-terminal-literal-guard.mjs";
-import { MODAL_ACCOUNT_EVIDENCE_KEYS } from "../worker/modal_account_evidence.js";
-import { parseJsonText } from "../worker/json_codec.js";
 
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 const workerRoot = join(projectRoot, "worker");
@@ -466,84 +465,7 @@ assert.doesNotMatch(readFileSync(sharedInputBoundary, "utf8"),
   /mapTrainingConfiguration|MAP_TRAINING_|OWNER_TRAINING_/,
   "Shared experiment input routing must delegate training policy and defaults to training_input_contract.js");
 
-// The scalar-setting owner map is declarative contract data, separate from
-// discovery. D1/R2 are injected resource capabilities, not scalar settings.
-const workerConfigurationContract = parseJsonText(readFileSync(
-  join(projectRoot, "contracts/worker-environment-ownership.json"), "utf8"));
-assert.deepEqual(Object.keys(workerConfigurationContract).sort(), ["schema_version", "settings"]);
-assert.equal(workerConfigurationContract.schema_version, 1);
-assert.ok(workerConfigurationContract.settings &&
-  typeof workerConfigurationContract.settings === "object" &&
-  !Array.isArray(workerConfigurationContract.settings));
-const workerConfigurationOwners = new Map(Object.entries(workerConfigurationContract.settings));
-assert.ok([...workerConfigurationOwners].every(([name, owner]) =>
-  /^[A-Z][A-Z0-9_]*$/.test(name) && typeof owner === "string" && owner.endsWith(".js")),
-"Worker setting contract must map uppercase setting names to one module owner");
-const workerSettingReadPatterns = [
-  /\benv(?:\?\.|\.)\s*([A-Z][A-Z0-9_]*)/g,
-  /\benv(?:\?\.)?\s*\[\s*["']([A-Z][A-Z0-9_]*)["']\s*\]/g,
-];
-function staticallyNamedEnvironmentReads(source) {
-  const reads = new Set(workerSettingReadPatterns.flatMap((pattern) =>
-    [...source.matchAll(new RegExp(pattern.source, pattern.flags))]
-      .filter((match) => source[match.index - 1] !== ".")
-      .map((match) => match[1])));
-  const destructuring = /\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*env\b/gs;
-  for (const match of source.matchAll(destructuring)) {
-    for (const name of match[1].matchAll(/\b([A-Z][A-Z0-9_]*)\b/g)) reads.add(name[1]);
-  }
-  return reads;
-}
-assert.deepEqual([...staticallyNamedEnvironmentReads(
-  'env.VALUE; env?.OPTIONAL; env["BRACKET"]; env?.["OPTIONAL_BRACKET"]; ' +
-  'const { DESTRUCTURED: alias } = env; endpoint.env?.EXTERNAL;')].sort(),
-["BRACKET", "DESTRUCTURED", "OPTIONAL", "OPTIONAL_BRACKET", "VALUE"]);
-const unownedWorkerSettings = new Set();
-const workerConfigurationViolations = [];
-const observedWorkerSettings = new Set();
-for (const file of workerFiles) {
-  const source = readFileSync(file, "utf8");
-  const reads = staticallyNamedEnvironmentReads(source);
-  for (const name of reads) {
-    if (name === "DB" || name === "BUCKET") continue;
-    observedWorkerSettings.add(name);
-    const owner = workerConfigurationOwners.get(name);
-    if (!owner) { unownedWorkerSettings.add(name); continue; }
-    if (file !== join(workerRoot, owner)) workerConfigurationViolations.push(`${name}: ${file} (owner ${owner})`);
-  }
-}
-assert.deepEqual([...unownedWorkerSettings].sort(), [],
-  "Every statically named Worker setting must have exactly one owner");
-assert.deepEqual(workerConfigurationViolations, [],
-  `Worker settings may only be read by their declared owner:\n${workerConfigurationViolations.join("\n")}`);
-const orphanedWorkerSettings = [...workerConfigurationOwners.keys()]
-  .filter((name) => !observedWorkerSettings.has(name));
-assert.deepEqual(orphanedWorkerSettings, [],
-  "Remove Worker settings from the owner map when their runtime reads are removed");
-const dynamicWorkerConfigurationOwners = new Map(
-  MODAL_ACCOUNT_EVIDENCE_KEYS.map((name) => [name, "modal_account_evidence.js"]));
-const configurationOwnershipDocument = readFileSync(
-  join(projectRoot, "../../docs/architecture/configuration-ownership.md"), "utf8");
-const workerSettingsSection = configurationOwnershipDocument
-  .split("## Sites Worker settings\n")[1]?.split("\n## ", 1)[0];
-assert.ok(workerSettingsSection, "Sites Worker settings inventory must have a named section");
-const workerSettingsTable = workerSettingsSection.split("\nAll rows above", 1)[0];
-const documentedWorkerSettings = new Set(
-  [...workerSettingsTable.matchAll(/`([A-Z][A-Z0-9_]+)`/g)].map((match) => match[1]));
-const ownedWorkerSettings = new Set([
-  ...workerConfigurationOwners.keys(), ...dynamicWorkerConfigurationOwners.keys(),
-]);
-assert.deepEqual([...documentedWorkerSettings].sort(), [...ownedWorkerSettings].sort(),
-  "Sites Worker configuration docs must list exactly the statically and dynamically owned settings");
-const computedEnvironmentRead = /\benv(?:\?\.)?\s*\[\s*[A-Za-z_$][A-Za-z0-9_$]*\s*\]/;
-const computedEnvironmentReadSources = workerFiles.filter((file) =>
-  computedEnvironmentRead.test(readFileSync(file, "utf8")));
-assert.deepEqual(computedEnvironmentReadSources,
-  [...dynamicWorkerConfigurationOwners.values()].map((name) => join(workerRoot, name)).filter((name, index, all) => all.indexOf(name) === index),
-  "Computed Worker environment reads must remain in the bounded account-evidence parser");
-const accountEvidenceOwner = readFileSync(join(workerRoot, "modal_account_evidence.js"), "utf8");
-assert.match(accountEvidenceOwner, /ACCOUNT_EVIDENCE_KEYS\.has\(key\)/,
-  "Computed account-evidence binding names must be an explicit allowlist");
+checkWorkerConfigurationOwnership({ projectRoot, workerRoot, workerFiles });
 
 const ownerIdentityBoundary = join(workerRoot, "owner_identity.js");
 const ownerIdentityRuleCopies = workerFiles.filter((file) => file !== ownerIdentityBoundary &&

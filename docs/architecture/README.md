@@ -18,6 +18,9 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0424](decisions/0424-isolate-worker-configuration-architecture-check.md):
+  isolate configuration ownership verification from the composite Worker
+  architecture checker.
 - [ADR 0423](decisions/0423-sites-request-media-type-owner.md): give request
   media-type matching one HTTP boundary owner.
 - [ADR 0422](decisions/0422-sites-html-response-owner.md): give the Sites

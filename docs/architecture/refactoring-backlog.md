@@ -849,6 +849,9 @@ this retired integration plan must not be resumed.
 - **A654 (completed in source):** make `http_request_body.js` the single owner
   of Sites request media-type matching; migrate entrypoint and OAuth callers
   and guard against duplicate implementations (ADR 0423).
+- **A655 (completed in source):** extract Worker scalar-setting ownership
+  verification from the composite architecture script and unit-test its source
+  reader scanner while retaining the existing CI invocation (ADR 0424).
 - **A557:** keep the `GITHUB_CONNECTION_REQUIRED` explanation identical across
   owner connection status and repository listing; the integration contract
   checks both tools return the same message (ADR 0347).
