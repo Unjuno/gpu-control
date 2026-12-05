@@ -1,3 +1,23 @@
+# 2026-12-06 — A699: make experiment-list pagination explicit
+
+When `experiment_list` returned `next_cursor`, its `next_allowed_actions` was
+empty and the tool description did not say to reuse the cursor with the same
+filters. The response now exposes the list tool as the next action while a
+cursor remains, and an empty intermediate page explains how to continue. The
+tool description names the cursor continuation contract. ADR 0464 records the
+behavior. Source commit: `ed21147758cd7a3564143ea613a075b56431d034`.
+
+Validation: focused pagination/tool-surface tests and the full root Python
+suite pass with its existing single skip. No provider, credential, hosted
+setting, or deployment was accessed or changed. Exact-head PR CI is pending.
+
+### A698 exact-head CI follow-up — 2026-12-06
+
+PR #74 source/documentation head `be0df6a4bdb0d8f6ccda947e7fc6b2a6975006b8`
+passed Python 3.11–3.13, Sites Worker/D1, Gateway, Gateway API/Postgres
+contracts, Project bridge, trusted reference, and publish. Image publication
+was skipped by workflow design.
+
 # 2026-12-06 — A698: verify candidate runs in the paginated list
 
 The cursor-paginated `experiment_list` returned raw persisted run state while

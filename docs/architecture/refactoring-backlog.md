@@ -1615,3 +1615,10 @@ resource checks, and request persistence in their respective use cases (ADR
 Project each list row through the same candidate-result integrity verifier as
 individual run reads. Apply state filters to the verified state and account
 for corrupted persisted successes in the failed filter (ADR 0463).
+
+
+### A699 — Make experiment-list pagination explicit to agents (completed in source)
+
+When a cursor remains, expose `experiment_list` as the next allowed action and
+tell the agent to carry the cursor with unchanged filters. Explain empty pages
+that still have a next cursor (ADR 0464).
