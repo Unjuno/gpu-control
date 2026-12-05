@@ -658,14 +658,20 @@ this retired integration plan must not be resumed.
 
 ## P3 — standards that prevent regression
 
-### A10. Normalize error, lifecycle and plan schemas across runtimes
+### A10. Normalize shared protocol invariants without conflating boundary schemas
 
-- **Work:** define stable versioned schemas for plan, provider observation,
-  cleanup, artifacts, capabilities and typed errors. Generate validators/docs
-  or run cross-language conformance fixtures; do not hand-duplicate semantic
-  rules.
-- **Done when:** Worker, adapter and any retained Gateway pass identical
-  contract fixtures and fail closed on unknown versions/fields.
+- **Work:** inventory which plan, observation, cleanup, artifact, capability,
+  and typed-error semantics are actually shared across runtime boundaries.
+  Give each shared field set, enum, binding rule, and error mapping one
+  versioned authority, then generate bindings or run cross-language fixtures.
+  Keep boundary-specific payload schemas with the component that owns their
+  meaning and validation.
+- **Done when:** each shared semantic invariant has one authority and every
+  consumer that implements that invariant passes the same relevant conformance
+  cases. Each distinct boundary schema has one named owner, explicit version
+  and unknown-field behavior, and evidence that its producer/consumer contract
+  is tested. Identical full-payload schemas are not a completion requirement
+  when the payloads carry different responsibilities.
 - **Current partial:** the Sites authenticated adapter boundary validates the
   delegated experiment versioned outer success envelope and preserves
   provider-specific state. RunPod relay and training routes retain distinct
@@ -707,7 +713,10 @@ this retired integration plan must not be resumed.
   capability projections still have different owners and are not yet one
   common schema; the Modal adapter's own provider/workload/readiness projection
   is now strict and catalog-derived (ADR 0419), while Gateway's local readiness
-  model remains separate. Full capabilities conformance remains open. A538 moves
+  model remains separate. Full capabilities conformance across these distinct
+  read models is not a goal; remaining A10 work must identify a concrete shared
+  semantic duplicate or an untested boundary contract rather than pursue full
+  payload parity. A538 moves
   provider-adapter conformance cases out of the behavior-test
   module, wires their dedicated suite into Gateway CI, and makes the shared
   `Observation` model own terminal-state interpretation; Kaggle and Hugging
@@ -717,6 +726,13 @@ this retired integration plan must not be resumed.
   alias parsing one owner and checks its canonical, legacy, conflicting, and
   unknown cases against the same fixture consumed by the Modal runtime (ADR
   0348); full provider cleanup receipts remain a separate open contract.
+- **Boundary rule:** ADR 0074 keeps provider-observation validation local to
+  each trust boundary and uses shared cases only for genuinely common state,
+  cleanup-claim, and run-binding semantics. ADRs 0415, 0416, and 0419 preserve
+  Gateway artifact/receipt, provider cleanup evidence, and local versus Modal
+  capability projections as distinct contracts. Do not reopen those decisions
+  as generic schema unification tasks without new evidence of duplicated
+  meaning.
 - **A559:** split Gateway v2 plan and result contract tests into separate CI
   owners, with one shared test-only plan/result builder module (ADR 0349).
 - **A560:** route all provider cleanup claim extraction and validation through

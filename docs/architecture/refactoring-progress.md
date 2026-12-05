@@ -1,3 +1,17 @@
+# 2026-12-06 — A648: scope cross-runtime schema convergence to shared meaning
+
+A10 required identical whole-contract fixtures across Worker, Modal and the
+retained Gateway, while ADRs 0074, 0415, 0416 and 0419 explicitly preserve
+boundary-specific observation, artifact, cleanup-evidence and capability
+semantics. Rewrote A10 to require one authority and shared fixtures only for
+invariants with the same meaning; distinct payload contracts keep their
+respective owners, versions and unknown-field rules. This prevents the task
+pool from treating intentional domain differences as unfinished duplication.
+
+Validation: architecture-backlog and Project Status contracts pass (7 tests);
+`git diff --check` passes. Existing source and cross-runtime tests remain the
+evidence for the specific shared contracts listed under A10.
+
 # 2026-12-06 — A647: isolate Gateway public run integrity projection
 
 `ExperimentService` combined owner-scoped run orchestration with response
