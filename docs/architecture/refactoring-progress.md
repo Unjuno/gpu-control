@@ -14924,3 +14924,15 @@ pass. The five focused integration cases collect and skip locally because no
 all 22 original assertions are still present. `git diff --check` passes. No
 production schema, migrations, credentials, provider configuration, budgets,
 admission, deployment, or experiments changed. Exact-head CI is pending.
+
+## 2026-12-05 — A562 validation follow-up
+
+Pushed implementation commit `af38cc22647a19c7da8c0d03b9bf855bb9c25f38` to
+PR #74. GitHub confirms the PR head matches this commit, remains open and
+unmerged, and all four exact-head workflows completed successfully: CI,
+Gateway/provider contracts (including the PostgreSQL manifest), Project bridge,
+and RunPod canary image build (`push: false`). The submitted-review list is
+empty. The PostgreSQL-backed cases are covered by the Gateway workflow; local
+runs skipped them because no PostgreSQL test URL was configured. Refreshed
+`docs/STATUS.md` at 14:25 JST. No merge, deployment, provider call, GPU
+allocation, credential, or configuration change occurred.
