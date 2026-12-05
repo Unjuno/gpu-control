@@ -1,3 +1,22 @@
+# 2026-12-06 — A702: reuse the canonical lifecycle projection for prepare replay
+
+An integration test reproduced a successful persisted run being returned as
+`dispatching` by idempotent `training_prepare`, even though `training_list`
+projected it as `succeeded`. Prepare now loads persisted provider result,
+observation, dispatch rejection and cleanup evidence and uses the same
+`projectTrainingRun` authority as list/status. It returns cleanup/pending
+execution state and describes already-succeeded or cleanup-pending runs without
+offering new authorization or admission steps. The projection ownership guard
+now includes prepare. ADR 0467 records the contract. Source commit:
+`c5e884ba419601b8ad7e791f6cbfe5abae876eaa`.
+
+Validation: the regression failed before the change (`dispatching` instead of
+`succeeded`) and passes after it; focused lifecycle suites pass (9 tests); full
+Sites suite passes (383 tests, 22 architecture/script checks, Worker graph
+acyclic at 126 modules / 504 edges); the full root Python suite passes with its
+existing single skip. No provider, credential, hosted setting, or deployment
+was accessed or changed. Exact-head PR CI is pending.
+
 # 2026-12-06 — A701: split Gateway test-structure and fixture-ownership guards
 
 `gateway/tests/test_test_module_contracts.py` combined Python test collection

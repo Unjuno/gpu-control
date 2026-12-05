@@ -66,7 +66,7 @@ the historical A389/A390 identifiers for new work.
 
 - **A324 — Prove the Sites identity-header boundary (open, security):** establish whether the hosted Sites edge strips or overwrites a client-supplied `oai-authenticated-user-id`; otherwise verify an authenticated non-owner is rejected. Keep owner-only acceptance open until that boundary is evidenced. See A0 and [Project status](../STATUS.md).
 
-- **A326 — Reconcile existing Modal training state and cleanup (open, operational evidence):** resolve the `training_list` versus same-run status disagreement using the existing run identities, and establish provider terminal state plus cleanup. D1 projections alone do not prove provider cleanup. See A3 and [Project status](../STATUS.md).
+- **A326 — Reconcile existing Modal training state and cleanup (open, operational evidence):** source-level `training_list`, `training_status`, and idempotent `training_prepare` now share `projectTrainingRun` (A702). Still resolve the reported live-run disagreement using the existing run identities and establish provider terminal state plus cleanup; D1 projections alone do not prove provider cleanup. See A3 and [Project status](../STATUS.md).
 
 ## P0 — release truth and runnable ChatGPT path
 
@@ -1637,3 +1637,11 @@ Separate test collection/CI assignment checks from cross-suite fixture
 ownership checks in Gateway's mixed test-contract suite. Keep every assertion,
 assign both focused modules to the existing API-contract CI job, and retain
 architecture guards for unique names and exact manifest membership (ADR 0466).
+
+
+### A702 — Reuse the canonical lifecycle projection for idempotent training prepare (completed in source)
+
+Use the shared persisted-run projection when `training_prepare` replays an
+existing idempotency key. Return the actual terminal/cleanup state, avoid stale
+dispatching claims and authorization guidance, and enforce this consumer in
+the projection ownership guard (ADR 0467).
