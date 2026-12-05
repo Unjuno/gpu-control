@@ -29,8 +29,7 @@ function imageDigest(image) {
   return match?.[1] ?? null;
 }
 
-export function validRunpodPrepare(input, env) {
-  const configuration = readRunpodConfiguration(env);
+function validRunpodPrepareWithConfiguration(input, configuration) {
   return configuration !== null && input && typeof input === "object" && !Array.isArray(input) &&
     Object.keys(input).sort().join(",") === "commit,idempotency_key,max_cost_usd,parameters,repository,runtime_seconds,workload" &&
     input.workload === RUNPOD_WORKLOAD && input.repository === RUNPOD_REPOSITORY &&
@@ -39,6 +38,10 @@ export function validRunpodPrepare(input, env) {
     typeof input.parameters === "object" && !Array.isArray(input.parameters) && Object.keys(input.parameters).length === 0 &&
     isValidExperimentIdempotencyKey(input.idempotency_key) &&
     imageDigest(configuration.image) !== null;
+}
+
+export function validRunpodPrepare(input, env) {
+  return validRunpodPrepareWithConfiguration(input, readRunpodConfiguration(env));
 }
 
 export function validRunpodApprovedPlan(plan) {
@@ -69,9 +72,7 @@ function estimatedCost(hourlyPriceUsd) {
   return { microusd, usd: (microusd / 1_000_000).toFixed(6) };
 }
 
-function configuredOffer(env, checkedAt) {
-  const configuration = readRunpodConfiguration(env);
-  if (!configuration) throw new Error("RUNPOD_PROVIDER_NOT_CONFIGURED");
+function configuredOffer(configuration, checkedAt) {
   const hourlyPriceUsd = configuration.maximumHourlyPriceUsd;
   return {
     gpuId: configuration.gpuId,
@@ -87,8 +88,10 @@ function configuredOffer(env, checkedAt) {
 }
 
 export async function prepareRunpodExperiment(env, owner, args, { client = null, now = null } = {}) {
-  if (!validRunpodPrepare(args, env)) throw new Error("REGISTERED_WORKLOAD_OR_ARGUMENTS_INVALID");
   const configuration = readRunpodConfiguration(env);
+  if (!validRunpodPrepareWithConfiguration(args, configuration)) {
+    throw new Error("REGISTERED_WORKLOAD_OR_ARGUMENTS_INVALID");
+  }
   const admissionBlocker = runpodAdmissionBlocker(env);
   if (admissionBlocker) return runpodPrepareBlocked(admissionBlocker);
   const checkedAt = now === null ? Math.floor(Date.now() / 1000) : now;
@@ -110,7 +113,7 @@ export async function prepareRunpodExperiment(env, owner, args, { client = null,
   // management/catalog permissions. The operator-pinned value is a
   // conservative maximum; submit/result still use the endpoint API and the
   // owner-bound authenticated completion receipt.
-  const offer = client === null ? configuredOffer(env, checkedAt) : await client.getVerifiedOffer();
+  const offer = client === null ? configuredOffer(configuration, checkedAt) : await client.getVerifiedOffer();
   if (offer.checkedAt < checkedAt - 30 || offer.checkedAt > checkedAt + 30 ||
       offer.validForSeconds > RUNPOD_PLAN_TTL_SECONDS) {
     throw new Error("RUNPOD_PRICING_EVIDENCE_INVALID");

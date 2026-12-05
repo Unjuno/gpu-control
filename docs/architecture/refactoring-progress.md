@@ -1,3 +1,16 @@
+# 2026-12-06 — A667: bind RunPod plans to one configuration snapshot
+
+`prepareRunpodExperiment` previously normalized RunPod environment settings
+for validation, plan creation, and operator-pinned offer construction. The
+prepare use case now reads configuration once and passes the resulting
+projection to a shared validation predicate and offer builder. The exported
+environment-based validator remains for MCP input validation. Added a
+regression test proving one image-setting read and a plan pinned to that value.
+
+Validation: focused RunPod plan/provider tests pass (20); the complete Sites
+suite passes (22 script tests and 383 Worker tests; 126 modules / 503 edges).
+No provider or hosted resources were accessed.
+
 # 2026-12-06 — A666: generate the cross-runtime artifact chunk limit
 
 The 24 KiB MCP artifact range limit was shared by convention: Worker owned a

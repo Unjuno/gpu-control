@@ -1336,3 +1336,10 @@ Give the MCP artifact byte-range maximum one JSON contract and generate the
 Worker and Modal Python constants. Migrate all consumers, retain distinct
 storage-object and provider payload limits, and enforce generated-output and
 consumer ownership in tests (ADR 0435).
+
+
+### A667 — Bind RunPod plans to one configuration snapshot (completed in source)
+
+Parse the RunPod environment once per prepare call and use that projection for
+request validation, plan fields, and the configured offer. Keep the exported
+environment-based validation helper as the shared input boundary (ADR 0436).

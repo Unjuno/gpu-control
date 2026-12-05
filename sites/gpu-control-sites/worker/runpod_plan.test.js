@@ -87,6 +87,26 @@ test("default prepare uses the pinned maximum without management API access", as
   assert.match(result.human_summary, /RunPod側の請求上限ではありません/);
 });
 
+test("prepare validates and records one immutable RunPod configuration snapshot", async () => {
+  const env = environment();
+  const image = env.RUNPOD_WORKLOAD_IMAGE;
+  let imageReads = 0;
+  Object.defineProperty(env, "RUNPOD_WORKLOAD_IMAGE", {
+    get() {
+      imageReads += 1;
+      return imageReads === 1 ? image : "mutable-image:latest";
+    },
+  });
+
+  const result = await prepareRunpodExperiment(env, "owner-1", {
+    ...args(), idempotency_key: "runpod-config-snapshot-001",
+  }, { now: 1000 });
+
+  assert.equal(imageReads, 1);
+  assert.equal(result.provider_approved_plan.image, image);
+  assert.equal(result.provider_approved_plan.image_digest, `sha256:${"a".repeat(64)}`);
+});
+
 test("rejects floating images, wrong source, and estimates above the ceiling", async () => {
   const env = environment();
   assert.equal(validRunpodPrepare({ ...args(), commit: "c".repeat(40) }, env), false);

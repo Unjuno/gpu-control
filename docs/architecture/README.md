@@ -18,6 +18,7 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0436](decisions/0436-bind-runpod-plan-to-one-configuration-snapshot.md): validate and build each RunPod plan from one normalized environment snapshot.
 - [ADR 0435](decisions/0435-generate-the-cross-runtime-artifact-chunk-limit.md): generate the MCP artifact chunk bound for Worker and Modal readers.
 - [ADR 0434](decisions/0434-share-owner-training-artifact-range-reads.md): share bounded file-range validation for owner-training checkpoints and artifacts.
 - [ADR 0433](decisions/0433-isolate-worker-domain-dependency-guards.md): isolate Worker domain dependency and provider journal ownership checks.
