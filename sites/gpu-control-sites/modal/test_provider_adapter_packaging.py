@@ -298,6 +298,24 @@ def test_provider_adapter_plan_contract_is_separate_from_provider_orchestration(
     assert {"ProviderAdapter", "adapter_exception_response"} <= core_definitions
     assert "_validate_prepare" not in core_definitions
     assert "validate_submission" not in core_definitions
+    assert "AdapterError" not in core_definitions
+
+
+def test_provider_adapter_plan_contract_has_no_effectful_dependencies() -> None:
+    contract = ast.parse(ADAPTER.with_name("provider_adapter_contract.py").read_text(encoding="utf-8"))
+    imports = set()
+    for node in ast.walk(contract):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            imports.add(node.module)
+        elif isinstance(node, ast.Import):
+            imports.update(alias.name for alias in node.names)
+
+    assert imports.isdisjoint({
+        "provider_adapter", "provider_adapter_core", "provider_adapter_submission",
+        "modal_gpu_backend", "provider_runtime.provider_lifecycle_contract",
+        "provider_runtime.kaggle_backend", "provider_runtime.huggingface_space_backend",
+        "provider_runtime.settings", "sqlite3", "requests", "modal",
+    })
 
 
 def test_legacy_gateway_compatibility_uses_a_private_fixed_package() -> None:

@@ -1,3 +1,16 @@
+## 2026-12-05 — A545: guard the provider plan contract boundary
+
+ADR 0340 assigns pure fixed-workload plan and authorization checks to
+`provider_adapter_contract.py`. Added a packaging architecture test that rejects
+imports from provider adapters, lifecycle/backends, persistence-facing or
+networking modules, and verifies that `AdapterError` has only the contract
+module as its class owner. This guards the dependency direction established in
+A543.
+
+Validation: provider adapter packaging/core/observation/contract suites pass
+(54 tests). This new guard is included in the existing Gateway CI contract
+invocation. No runtime code or external state changed.
+
 ## 2026-12-05 — A544: give Modal observation tests a domain owner
 
 `test_provider_adapter_core.py` mixed plan construction, authorization,

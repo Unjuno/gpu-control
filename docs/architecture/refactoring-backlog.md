@@ -687,7 +687,8 @@ this retired integration plan must not be resumed.
 - **Current coverage:** append-only migration history, generated contract and
   registry freshness, Worker dependency/configuration ownership, Python core and
   Gateway package boundaries, duplicate Gateway test names, and the workload
-  import boundary have focused checks in CI. This list records only source-level
+  import boundary have focused checks in CI. A545 adds a no-effectful-dependency
+  guard for the Modal provider plan contract. This list records only source-level
   invariants; it does not establish release or deployment readiness.
 
 ## Decision queue
