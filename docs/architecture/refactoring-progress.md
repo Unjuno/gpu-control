@@ -15346,3 +15346,10 @@ At exact head `25b835b8a83f428ea814360958431f8c91ec3b2b`, all four GitHub
 workflows pass: CI, provider/Gateway contracts, Project bridge, and RunPod
 canary image build. The image build validated with publishing disabled. PR #74
 remains open and unmerged; the source candidate is undeployed.
+
+### A580 verification follow-up — 2026-12-05
+
+At exact head `25b835b8a83f428ea814360958431f8c91ec3b2b`, all four GitHub
+workflows pass: CI, provider/Gateway contracts, Project bridge, and RunPod
+canary image build. The image build validated with publishing disabled. PR #74
+remains open and unmerged; this source candidate is undeployed.
