@@ -14387,3 +14387,18 @@ contract passes, and `git diff --check` passes. The PostgreSQL process race
 skips locally without `GATEWAY_TEST_DATABASE_URL` and remains assigned to its
 dedicated CI job. No database, runtime, provider, credential, setting, budget,
 admission, deployment, or experiment changed.
+
+## 2026-12-05 — A532: remove duplicate Gateway Settings test module
+
+`test_service_configuration.py` contained only seven tests whose complete
+function bodies were byte-for-byte identical to the cases in
+`test_settings.py`. The latter is the established Settings behavior owner from
+A227; the later A436 split had reintroduced a second copy while moving the
+same cases out of the lifecycle service module. Removed the duplicate module
+and its API-contract manifest entry. All seven test cases remain in the single
+`test_settings.py` owner; no assertion, runtime behavior, or public contract
+changed.
+
+Validation: focused Settings tests and Gateway test-module/manifest contracts
+pass; `git diff --check` passes. No runtime configuration, provider,
+credential, budget, admission, deployment, or experiment changed.
