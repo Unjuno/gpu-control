@@ -198,7 +198,7 @@ def test_kaggle_quota_parser_has_one_provider_contract_owner() -> None:
 
 def test_huggingface_artifact_parameters_have_one_runtime_validator() -> None:
     runtime = ADAPTER.with_name("provider_runtime")
-    callers = (ADAPTER.with_name("provider_adapter_core.py"),
+    callers = (ADAPTER.with_name("provider_adapter_contract.py"),
                runtime / "huggingface_space_backend.py",
                runtime / "huggingface_artifacts.py")
     contract_constants = {
@@ -242,7 +242,8 @@ def test_static_adapter_http_errors_match_the_shared_code_status_contract() -> N
     from provider_adapter_http_errors import PROVIDER_ADAPTER_HTTP_ERROR_STATUSES
     assert PROVIDER_ADAPTER_HTTP_ERROR_STATUSES == allowed
 
-    for filename in ("provider_adapter.py", "provider_adapter_core.py", "provider_adapter_submission.py"):
+    for filename in ("provider_adapter.py", "provider_adapter_contract.py", "provider_adapter_core.py",
+                     "provider_adapter_submission.py"):
         tree = ast.parse((modal_root / filename).read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
@@ -280,9 +281,23 @@ def test_literal_dynamic_local_imports_are_included_but_external_imports_are_not
 def test_modal_signed_payloads_share_one_canonical_byte_encoder() -> None:
     assert ADAPTER.with_name("canonical_json.py").is_file()
     assert (ADAPTER.parent / "contracts" / "mcp-result-envelope.json").is_file()
-    for name in ("provider_adapter.py", "provider_adapter_core.py", "app.py"):
+    for name in ("provider_adapter.py", "provider_adapter_contract.py", "provider_adapter_core.py", "app.py"):
         source = ADAPTER.with_name(name).read_text(encoding="utf-8")
         assert "allow_nan=False" not in source, f"{name} duplicates the canonical JSON encoding policy"
+
+
+def test_provider_adapter_plan_contract_is_separate_from_provider_orchestration() -> None:
+    contract = ast.parse(ADAPTER.with_name("provider_adapter_contract.py").read_text(encoding="utf-8"))
+    core = ast.parse(ADAPTER.with_name("provider_adapter_core.py").read_text(encoding="utf-8"))
+    contract_definitions = {node.name for node in contract.body
+                            if isinstance(node, (ast.FunctionDef, ast.ClassDef))}
+    core_definitions = {node.name for node in core.body
+                        if isinstance(node, (ast.FunctionDef, ast.ClassDef))}
+    assert {"prepare", "_validate_prepare", "validate_submission", "AdapterError",
+            "result_envelope", "is_valid_run_id"} <= contract_definitions
+    assert {"ProviderAdapter", "adapter_exception_response"} <= core_definitions
+    assert "_validate_prepare" not in core_definitions
+    assert "validate_submission" not in core_definitions
 
 
 def test_legacy_gateway_compatibility_uses_a_private_fixed_package() -> None:

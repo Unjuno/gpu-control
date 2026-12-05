@@ -11,9 +11,10 @@ from types import SimpleNamespace
 import pytest
 
 from _provider_adapter_test_support import FakeBackend
-from provider_adapter_core import (
-    AdapterError, KAGGLE_WORKLOAD, ProviderAdapter, REPOSITORY, SOURCE_SHA, canonical, prepare,
+from provider_adapter_contract import (
+    AdapterError, KAGGLE_WORKLOAD, REPOSITORY, SOURCE_SHA, canonical, prepare,
 )
+from provider_adapter_core import ProviderAdapter
 
 
 def test_modal_canonical_json_matches_shared_cross_runtime_byte_vectors():
@@ -24,7 +25,7 @@ def test_modal_canonical_json_matches_shared_cross_runtime_byte_vectors():
 
 
 def test_modal_prepare_validation_matches_shared_cross_runtime_cases():
-    from provider_adapter_core import _validate_prepare
+    from provider_adapter_contract import _validate_prepare
 
     contracts = Path(__file__).parents[1] / "contracts"
     cases = json.loads((contracts / "provider-adapter-prepare-cases.json").read_text(encoding="utf-8"))
@@ -59,7 +60,7 @@ def test_modal_prepare_validation_matches_shared_cross_runtime_cases():
 
 
 def test_modal_approved_plan_fields_match_shared_contract():
-    from provider_adapter_core import _fingerprint, _validated_run
+    from provider_adapter_contract import _fingerprint, validate_submission
     from provider_adapter_plan_contract import (
         PROVIDER_ADAPTER_PLAN_FIELDS, PROVIDER_ADAPTER_PLAN_SCHEMA_VERSION,
     )
@@ -91,10 +92,10 @@ def test_modal_approved_plan_fields_match_shared_contract():
                 "authorized_at": 900, "expires_at": 1100},
         }
         if item["valid"]:
-            assert _validated_run(owner, arguments, now=1000)["plan"] == plan, item["name"]
+            assert validate_submission(owner, arguments, now=1000)["plan"] == plan, item["name"]
         else:
             with pytest.raises(AdapterError):
-                _validated_run(owner, arguments, now=1000)
+                validate_submission(owner, arguments, now=1000)
 
 
 def test_modal_provider_artifact_contract_binding_matches_the_authoritative_fixture():
@@ -186,7 +187,7 @@ def test_gateway_manifests_and_pinned_space_bundle_bind_the_shared_artifact_cont
 
 def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity():
     from mcp_result_contract import MCP_RESULT_STATUSES
-    from provider_adapter_core import AdapterError
+    from provider_adapter_contract import AdapterError
     from provider_runtime.provider_lifecycle_contract import (
         PUBLIC_CLEANUP_STATES, PUBLIC_NONTERMINAL_STATES, PUBLIC_RUN_STATES, PUBLIC_TERMINAL_STATES,
         PROVIDER_ADAPTER_RUN_STATES, PROVIDER_NONTERMINAL_STATES, PROVIDER_OBSERVATION_STATES,
@@ -232,7 +233,7 @@ def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity(
 
 
 def test_modal_provider_observation_matches_shared_conformance_cases():
-    from provider_adapter_core import AdapterError
+    from provider_adapter_contract import AdapterError
 
     cases = json.loads((Path(__file__).parents[1] / "contracts" / "provider-observation-cases.json").read_text(encoding="utf-8"))
     assert cases["schema_version"] == 1
@@ -268,18 +269,18 @@ def test_modal_provider_observation_matches_shared_conformance_cases():
 
 
 def test_modal_result_envelope_uses_shared_contract_and_rejects_unknown_status():
-    from provider_adapter_core import AdapterError, _envelope
+    from provider_adapter_contract import AdapterError, result_envelope
     from mcp_result_contract import MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES
 
     contract = json.loads((Path(__file__).parent / "contracts" / "mcp-result-envelope.json").read_text(encoding="utf-8"))
     statuses = contract["properties"]["status"]["enum"]
     schema_version = contract["properties"]["schema_version"]["const"]
     for status in statuses:
-        result = _envelope(status=status, summary="ok", state={}, next_actions=[])
+        result = result_envelope(status=status, summary="ok", state={}, next_actions=[])
         assert result["schema_version"] == schema_version
         assert result["status"] == status
         assert set(contract["required"]).issubset(result)
     assert MCP_RESULT_SCHEMA_VERSION == schema_version
     assert list(MCP_RESULT_STATUSES) == statuses
     with pytest.raises(AdapterError, match="invalid_result_status"):
-        _envelope(status="future", summary="bad", state={}, next_actions=[])
+        result_envelope(status="future", summary="bad", state={}, next_actions=[])

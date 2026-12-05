@@ -6,10 +6,13 @@ from types import SimpleNamespace
 import pytest
 
 from _provider_adapter_test_support import FakeBackend
-from provider_adapter_core import (
+from provider_adapter_contract import (
     AdapterError, GPU_CONTROL_REPOSITORY, HF_WORKLOAD, KAGGLE_WORKLOAD, canonical,
-    MODAL_GPU_IMAGE_DIGEST, MODAL_GPU_SOURCE_SHA, MODAL_GPU_WORKLOAD, ProviderAdapter, REPOSITORY,
-    SOURCE_SHA, adapter_exception_response, prepare, provider_operation_failure_code,
+    MODAL_GPU_IMAGE_DIGEST, MODAL_GPU_SOURCE_SHA, MODAL_GPU_WORKLOAD, REPOSITORY,
+    SOURCE_SHA, prepare,
+)
+from provider_adapter_core import (
+    ProviderAdapter, adapter_exception_response, provider_operation_failure_code,
     provider_submission_failure_state,
 )
 

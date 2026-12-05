@@ -13,7 +13,7 @@ from typing import Any
 
 import modal
 
-from provider_adapter_core import (
+from provider_adapter_contract import (
     AdapterError, MODAL_GPU_IMAGE_DIGEST, MODAL_GPU_PROVIDER_RESOURCE_ID,
     MODAL_GPU_SOURCE_SHA, MODAL_GPU_WORKLOAD,
 )

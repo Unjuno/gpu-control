@@ -22,8 +22,10 @@ except ImportError:
     sys.modules["modal"] = modal
 
 from modal_gpu_backend import APP_NAME, FUNCTION_NAME, ModalGpuBackend
-from provider_adapter_core import MODAL_GPU_PROVIDER_RESOURCE_ID
-from provider_adapter_core import MODAL_GPU_IMAGE_DIGEST, MODAL_GPU_SOURCE_SHA, MODAL_GPU_WORKLOAD
+from provider_adapter_contract import (
+    MODAL_GPU_IMAGE_DIGEST, MODAL_GPU_PROVIDER_RESOURCE_ID, MODAL_GPU_SOURCE_SHA,
+    MODAL_GPU_WORKLOAD,
+)
 
 
 RUN_ID = "a" * 32

@@ -6,12 +6,9 @@ import re
 import time
 from typing import Any, Callable
 
-from provider_adapter_core import (
-    AdapterError,
-    MCP_RESULT_SCHEMA_VERSION,
-    provider_submission_failure_state,
-    uncertain_submission_response,
-)
+from provider_adapter_contract import AdapterError
+from mcp_result_contract import MCP_RESULT_SCHEMA_VERSION
+from provider_adapter_core import provider_submission_failure_state, uncertain_submission_response
 
 
 SAFE_PROVIDER_FAILURE_CODES = {
@@ -138,7 +135,7 @@ class ProviderSubmissionLifecycle:
             self._data_volume.commit()
             return response
         except Exception as exc:
-            from provider_adapter_core import AdapterError as CoreAdapterError
+            from provider_adapter_contract import AdapterError as CoreAdapterError
             code = exc.code if isinstance(exc, CoreAdapterError) else SAFE_PROVIDER_FAILURE_CODES.get(
                 str(exc), "provider_operation_failed")
             record = self._store.get(run_id, {})

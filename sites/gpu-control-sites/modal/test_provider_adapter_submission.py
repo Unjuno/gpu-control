@@ -1,6 +1,6 @@
 import pytest
 
-from provider_adapter_core import AdapterError
+from provider_adapter_contract import AdapterError
 from provider_adapter_submission import (
     ProviderSubmissionLifecycle,
     SAFE_PROVIDER_FAILURE_CODES,
