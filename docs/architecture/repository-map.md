@@ -16,8 +16,8 @@ The latest measured structural and test observations are dated entries in
 [`refactoring-progress.md`](refactoring-progress.md). They describe only the
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
-The stable product-code source is identified in Project Status. The graph and
-module-size snapshots below measure source tree
+The stable product-code source `888c1ab4` is identified in Project Status.
+The graph and module-size snapshots below measure source tree
 `8f1f79f6a2197033c7531365f323e7fc306c7755`, the current PR #74 candidate when
 this map was refreshed. This identifies a source snapshot, not a hosted
 release.

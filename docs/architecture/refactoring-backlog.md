@@ -610,7 +610,8 @@ this retired integration plan must not be resumed.
   while retaining the distinct result-capture fixture (ADR 0448). A683 binds
   the graph and Sites size observations to the exact current PR source snapshot
   and confirms graph counts against their existing architecture scanners
-  (ADR 0449).
+  (ADR 0449). A684 preserves the stable product-code reference separately from
+  the measured PR candidate in the architecture map (ADR 0450).
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
@@ -1491,3 +1492,10 @@ source candidate. Reproduce Python core, Gateway, Modal, and Sites Worker graph
 counts with repository-owned architecture scanners; refresh the stale Sites
 composition-root size. Keep source snapshot provenance distinct from hosted
 deployment evidence (ADR 0449).
+
+
+### A684 — Preserve stable product source in architecture map (completed in source)
+
+Keep the Project Status product-source pointer and the exact measured PR
+candidate snapshot together in the repository map, with distinct meanings.
+Retain the status contract that checks the stable pointer (ADR 0450).

@@ -1,3 +1,16 @@
+# 2026-12-06 — A684: preserve stable product source in architecture map
+
+The PR #74 architecture snapshot and stable product-code source are separate
+authorities. Restored the Project Status product-source pointer alongside the
+new exact candidate graph and size snapshot after the all-Python CI exposed the
+missing cross-reference. ADR 0450 records this distinction.
+
+Validation: the full root Python suite passes (919 passed, 1 skipped, 5
+subtests passed), including `test_worker_graph_snapshot_points_at_current_product_source`.
+The immediately preceding A683 CI correctly caught the missing stable-source
+pointer in all Python versions; this follow-up preserves it. `git diff --check`
+is clean.
+
 # 2026-12-06 — A683: refresh architecture-map source provenance
 
 Refreshed `repository-map.md` to the exact PR #74 source candidate. The
