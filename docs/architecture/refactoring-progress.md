@@ -18,6 +18,12 @@ precedence/trimming, v2 disclosure policy, and single transport ownership. No
 provider requests, credentials, live resources, or settings were accessed.
 Exact-head PR CI is pending after push.
 
+Post-push update: required PR checks passed at exact head `1bc16134` across
+Python 3.11–3.13, Sites Worker/D1, the trusted reference container, Gateway,
+Gateway API/Postgres contracts, Project bridge, and publish validation.
+`publish-image` was skipped by its workflow condition. PR #74 remains open and
+`REVIEW_REQUIRED`; this batch does not merge or deploy the source.
+
 # 2026-12-05 — A625: split owner-training lifecycle integration tests by state owner
 
 Source commit: `0db6976c`.
