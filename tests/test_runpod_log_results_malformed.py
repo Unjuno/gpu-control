@@ -15,9 +15,9 @@ from gpu_control.providers.runpod_log_results import (
     authenticate_runpod_log_result,
 )
 from gpu_control.providers.runpod_v2 import RunPodV2Error
+from runpod_training_result_test_support import RUNPOD_TRAINING_TEST_WORKLOAD_ID
 from runpod_log_result_test_support import (
     RUNPOD_LOG_TEST_SECRET,
-    RUNPOD_LOG_TEST_WORKLOAD_ID,
     encode_runpod_log_marker,
     runpod_log_challenge,
 )
@@ -41,7 +41,7 @@ def authenticate(result_line: str, completion_line: str):  # type: ignore[no-unt
         challenge=runpod_log_challenge(),
         secret_key=RUNPOD_LOG_TEST_SECRET,
         process_exit_code=0,
-        expected_workload_id=RUNPOD_LOG_TEST_WORKLOAD_ID,
+        expected_workload_id=RUNPOD_TRAINING_TEST_WORKLOAD_ID,
     )
 
 
@@ -81,7 +81,7 @@ def test_unencodable_provider_log_text_is_normalized_to_runpod_error() -> None:
             challenge=runpod_log_challenge(),
             secret_key=RUNPOD_LOG_TEST_SECRET,
             process_exit_code=0,
-            expected_workload_id=RUNPOD_LOG_TEST_WORKLOAD_ID,
+            expected_workload_id=RUNPOD_TRAINING_TEST_WORKLOAD_ID,
         )
 
 

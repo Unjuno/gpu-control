@@ -603,7 +603,9 @@ this retired integration plan must not be resumed.
   the v1 and v2 REST-client suites one owner for identical urllib response
   fakes, matching their shared HTTP transport boundary (ADR 0445). A680 gives
   the normal and malformed RunPod log-result suites one owner for their shared
-  signed challenge, marker encoder, and test identity values (ADR 0446).
+  signed challenge, marker encoder, and log-specific identity values (ADR 0446).
+  A681 gives the log and S3 result suites one source/workload identity and
+  training-result payload builder (ADR 0447).
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
@@ -1450,10 +1452,19 @@ assertions and enforce the shared fake owner in RunPod architecture tests
 (ADR 0445).
 
 
-### A680 — Share RunPod log-result test identity and encoding (completed in source)
+### A680 — Share RunPod log challenge and marker fixtures (completed in source)
 
-Move the identical signed challenge, base64url marker encoder, and fixed test
-identity values used by normal and malformed log-result suites to
-`runpod_log_result_test_support.py`. Keep success payload and malformed-input
-builders in their respective suites. Enforce the shared fixture owner in
-RunPod architecture tests (ADR 0446).
+Move the identical signed challenge, base64url marker encoder, and
+log-specific test identity values used by normal and malformed log-result
+suites to `runpod_log_result_test_support.py`. Keep the workload identity and
+payload owner shared with S3 result tests (A681). Enforce the log fixture owner
+in RunPod architecture tests (ADR 0446).
+
+
+### A681 — Share RunPod training-result test payload across transports (completed in source)
+
+Give the identical synthetic training-result payload and its source/workload
+identity one owner used by both RunPod log parsing and network-volume artifact
+retrieval tests. Keep transport-specific completion challenges, signatures,
+and malformed-input cases at their own test boundaries. Enforce the shared
+payload and identity owner in RunPod architecture tests (ADR 0447).

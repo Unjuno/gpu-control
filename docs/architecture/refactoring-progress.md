@@ -1,3 +1,19 @@
+# 2026-12-06 — A681: share RunPod training-result fixtures across transports
+
+RunPod log parsing and S3 network-volume artifact tests used identical
+synthetic Orbitune training-result payloads and repeated source/workload
+identities. Moved the payload and those identity values to
+`runpod_training_result_test_support.py`. Log-specific completion challenge
+and marker encoding remain in the log fixture owner; network-volume completion
+remains version 3. Each transport suite retains its own authentication,
+malformed-input, and retrieval assertions. Added an architecture ownership
+contract. ADR 0447 records the boundary. Provider/runtime behavior is unchanged.
+
+Validation: the log-result, malformed-input, network-volume, and RunPod
+architecture tests pass (63 passed, 1 skipped). The full root Python suite
+passes (918 passed, 1 skipped, 5 subtests passed). `git diff --check` is clean.
+No provider or hosted resource was used.
+
 # 2026-12-06 — A680: share RunPod log-result test fixtures
 
 The successful and malformed RunPod log-result suites duplicated their signed

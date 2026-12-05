@@ -9,6 +9,11 @@ from runpod_v2_test_support import (
     make_plan,
 )
 from runpod_log_result_test_support import runpod_log_challenge
+from runpod_training_result_test_support import (
+    RUNPOD_TRAINING_TEST_SOURCE_SHA,
+    RUNPOD_TRAINING_TEST_WORKLOAD_ID,
+    training_result_payload,
+)
 
 
 def test_runpod_error_consumers_do_not_import_versioned_exception() -> None:
@@ -386,23 +391,18 @@ def test_runpod_log_result_suites_share_challenge_and_marker_fixtures() -> None:
         "RUNPOD_LOG_TEST_SECRET",
         "RUNPOD_LOG_TEST_PLAN",
         "RUNPOD_LOG_TEST_IMAGE",
-        "RUNPOD_LOG_TEST_SOURCE",
         "RUNPOD_LOG_TEST_NONCE",
-        "RUNPOD_LOG_TEST_WORKLOAD_ID",
         "runpod_log_challenge",
         "encode_runpod_log_marker",
     }
     expected_imports = {
         "test_runpod_log_results.py": {
             "RUNPOD_LOG_TEST_SECRET",
-            "RUNPOD_LOG_TEST_SOURCE",
-            "RUNPOD_LOG_TEST_WORKLOAD_ID",
             "runpod_log_challenge",
             "encode_runpod_log_marker",
         },
         "test_runpod_log_results_malformed.py": {
             "RUNPOD_LOG_TEST_SECRET",
-            "RUNPOD_LOG_TEST_WORKLOAD_ID",
             "runpod_log_challenge",
             "encode_runpod_log_marker",
         },
@@ -424,6 +424,21 @@ def test_runpod_log_result_suites_share_challenge_and_marker_fixtures() -> None:
         if isinstance(target, ast.Name)
     }
     assert shared_names <= support_definitions | support_constants
+
+    log_support_tree = ast.parse(
+        (test_directory / "runpod_log_result_test_support.py").read_text(
+            encoding="utf-8"
+        ),
+        filename="runpod_log_result_test_support.py",
+    )
+    log_support_imports = {
+        alias.name
+        for node in log_support_tree.body
+        if isinstance(node, ast.ImportFrom)
+        and node.module == "runpod_training_result_test_support"
+        for alias in node.names
+    }
+    assert "RUNPOD_TRAINING_TEST_SOURCE_SHA" in log_support_imports
 
     for filename, expected in expected_imports.items():
         path = test_directory / filename
@@ -453,3 +468,66 @@ def test_runpod_log_result_suites_share_challenge_and_marker_fixtures() -> None:
         )
 
     assert runpod_log_challenge().key_id == "paid-runpod-v2"
+
+
+def test_runpod_training_result_payload_has_one_cross_transport_owner() -> None:
+    test_directory = REPOSITORY_ROOT / "tests"
+    support_path = test_directory / "runpod_training_result_test_support.py"
+    shared_names = {
+        "RUNPOD_TRAINING_TEST_SOURCE_SHA",
+        "RUNPOD_TRAINING_TEST_WORKLOAD_ID",
+        "training_result_payload",
+    }
+    expected_imports = {
+        "test_runpod_log_results.py": shared_names,
+        "test_runpod_log_results_malformed.py": {"RUNPOD_TRAINING_TEST_WORKLOAD_ID"},
+        "test_runpod_network_volume.py": shared_names,
+    }
+
+    support_tree = ast.parse(
+        support_path.read_text(encoding="utf-8"), filename=str(support_path)
+    )
+    support_definitions = {
+        node.name
+        for node in support_tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+    }
+    support_constants = {
+        target.id
+        for node in support_tree.body
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    assert shared_names <= support_definitions | support_constants
+
+    for filename, expected in expected_imports.items():
+        path = test_directory / filename
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imported = {
+            alias.name
+            for node in tree.body
+            if isinstance(node, ast.ImportFrom)
+            and node.module == "runpod_training_result_test_support"
+            for alias in node.names
+        }
+        local_definitions = {
+            node.name
+            for node in tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        }
+        local_constants = {
+            target.id
+            for node in tree.body
+            if isinstance(node, ast.Assign)
+            for target in node.targets
+            if isinstance(target, ast.Name)
+        }
+        assert expected <= imported, f"{filename} must use the shared payload owner"
+        assert not (shared_names & (local_definitions | local_constants)), (
+            f"{filename} must not redefine shared training-result fixtures"
+        )
+
+    payload = training_result_payload()
+    assert payload["source_sha"] == RUNPOD_TRAINING_TEST_SOURCE_SHA
+    assert payload["workload_id"] == RUNPOD_TRAINING_TEST_WORKLOAD_ID

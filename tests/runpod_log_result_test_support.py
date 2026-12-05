@@ -3,14 +3,15 @@ from __future__ import annotations
 import base64
 
 from gpu_control.completion import CompletionChallenge, execution_name_for
+from runpod_training_result_test_support import (
+    RUNPOD_TRAINING_TEST_SOURCE_SHA,
+)
 
 
 RUNPOD_LOG_TEST_SECRET = bytes(range(32))
 RUNPOD_LOG_TEST_PLAN = "sha256:" + "1" * 64
 RUNPOD_LOG_TEST_IMAGE = "sha256:" + "2" * 64
-RUNPOD_LOG_TEST_SOURCE = "d" * 40
 RUNPOD_LOG_TEST_NONCE = "a" * 64
-RUNPOD_LOG_TEST_WORKLOAD_ID = "orbitune-runpod-training-canary-v1"
 
 
 def runpod_log_challenge() -> CompletionChallenge:
@@ -21,7 +22,7 @@ def runpod_log_challenge() -> CompletionChallenge:
         execution_name=execution_name_for(
             RUNPOD_LOG_TEST_PLAN, RUNPOD_LOG_TEST_NONCE
         ),
-        source_sha=RUNPOD_LOG_TEST_SOURCE,
+        source_sha=RUNPOD_TRAINING_TEST_SOURCE_SHA,
         image_digest=RUNPOD_LOG_TEST_IMAGE,
     )
 
