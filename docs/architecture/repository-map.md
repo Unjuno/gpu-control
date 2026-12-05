@@ -20,7 +20,7 @@ The stable product-code source `888c1ab4` is identified in project status; the
 graph snapshot below measures the consolidated architecture candidate at
 source tree `ed1ee079`, not a hosted release.
 **Runtime graph snapshot:** measured against the checked-out source on
-2026-12-05 at `dd8531d0`. These are the canonical structural measurements;
+2026-12-05 at `078f738f`. These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
 
@@ -274,7 +274,9 @@ and pre-cleanup capture use the shared contracts (ADRs 0189 and 0190).
 
 Python core plan, workload, capability, lifecycle, and result fingerprints use
 `src/gpu_control/canonical_json.py` as their single serialization/digest
-implementation. Its raw-hex `sha256_digest()` is the shared basis for Gateway
+implementation. `canonical_json_bytes()` owns the canonical text-to-ASCII-byte
+conversion used by hashes, signatures, opaque cursors and persisted envelopes.
+Its raw-hex `sha256_digest()` is the shared basis for Gateway
 plan fingerprints and service request hashes; the namespaced core form remains
 `sha256:<hex>`. Gateway's paid-execution and provider-credit signed envelopes
 also use the core JSON encoder after enforcing their own domain-specific

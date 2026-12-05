@@ -1,3 +1,29 @@
+# 2026-12-05 — A620: centralize canonical JSON byte encoding
+
+Source commit: `078f738f`.
+
+Added `gpu_control.canonical_json.canonical_json_bytes` as the sole Python
+core/Gateway owner of converting canonical JSON text to ASCII bytes. Core
+fingerprints, completion results, signed authorization, provider evidence,
+candidate receipts, opaque API cursors, and persisted authorization envelopes
+now call it. Signed authorization retains its bounded scalar validation;
+receipt scope, cursor shape, signatures, and storage semantics remain with
+their domain owners. Removed the test-only `canonical_payload_bytes` adapter
+and migrated all four consumers to the production owner. ADR 0402 supersedes
+the narrower ADR 0397 adapter design.
+
+Validation: Python core full suite passes (907 passed, 1 skipped, 5 subtests);
+Gateway API-contract suite passes with one existing opt-in skip; focused
+receipt, candidate result, paid/credit authorization, test-module ownership,
+canonical JSON, backlog, and graph contracts pass; compilation and
+`git diff --check` pass. The checked-out Gateway graph remains 79 modules / 240
+edges. Independent Security Review found no issues. Exact source commit
+`078f738f` passes PR #74 CI, Project bridge, Sites provider/Gateway and
+PostgreSQL contracts; the canary image build passed with `push: false`, and
+`publish-image` was skipped. PR #74 remains open and unmerged; source is
+undeployed. No provider job, live resource, credential, account setting, or
+production state changed.
+
 # 2026-12-05 — A619: centralize Gateway signing-key label syntax
 
 Provider-evidence envelopes and candidate receipts repeated the same bounded
