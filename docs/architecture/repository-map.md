@@ -18,9 +18,9 @@ specific commit and validation listed there; do not infer current hosted
 behavior from them.
 The stable product-code source `888c1ab4` is identified in project status; the
 graph snapshot below measures the consolidated architecture candidate at
-A592 source commit `195015a3`, not a hosted release.
+the A593 source commit, not a hosted release.
 **Runtime graph snapshot:** measured against the checked-out source on
-2026-12-05 at `195015a3`. These are the canonical structural measurements;
+2026-12-05 at the A593 source commit. These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
 
@@ -252,7 +252,7 @@ its own size and decoded-key constraints (ADR 0379).
 GitHub user access and refresh tokens use `worker/github_user_token.js` for
 their exact prefix and length contract; OAuth flow policy remains at its
 respective owner, and the encrypted vault enforces the matching token kind
-before sealing (ADR 0380).
+before sealing and after opening (ADR 0380).
 
 Python UTC timestamps use `src/gpu_control/utc_timestamp.py` for ISO parsing,
 UTC validation/normalization, and canonical `Z` formatting. Domain boundaries

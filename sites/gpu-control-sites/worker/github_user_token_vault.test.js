@@ -17,6 +17,17 @@ function environment() {
   return { GITHUB_APP_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString("base64url") };
 }
 
+async function encryptedTokenRow(env, ownerId, userId, tokenType, token) {
+  const rawKey = Buffer.from(env.GITHUB_APP_TOKEN_ENCRYPTION_KEY, "base64url");
+  const key = await crypto.subtle.importKey("raw", rawKey, { name: "AES-GCM" }, false, ["encrypt"]);
+  const iv = randomBytes(12);
+  const aad = new TextEncoder().encode(`gpu-control:github-user-token:v1:${ownerId}:${userId}:${tokenType}`);
+  const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: aad, tagLength: 128 }, key,
+    new TextEncoder().encode(token));
+  return { [`${tokenType}_token_iv`]: iv.toString("base64url"),
+    [`${tokenType}_token_ciphertext`]: Buffer.from(ciphertext).toString("base64url") };
+}
+
 test("GitHub token vault stores a decryptable ciphertext without the plaintext token", async () => {
   const env = environment();
   const sealed = await sealGithubUserToken(env, owner, githubUserId, "access", accessToken);
@@ -62,4 +73,11 @@ test("GitHub token vault rejects malformed keys, envelopes, identities, and plai
   await assert.rejects(openGithubUserToken(env, owner, githubUserId, "access", {
     access_token_iv: "invalid", access_token_ciphertext: sealed.ciphertext,
   }), { message: "GITHUB_CREDENTIAL_UNAVAILABLE" });
+});
+
+test("GitHub token vault rejects a decrypted token with the wrong kind", async () => {
+  const env = environment();
+  const row = await encryptedTokenRow(env, owner, githubUserId, "refresh", accessToken);
+  await assert.rejects(openGithubUserToken(env, owner, githubUserId, "refresh", row),
+    { message: "GITHUB_CREDENTIAL_UNAVAILABLE" });
 });

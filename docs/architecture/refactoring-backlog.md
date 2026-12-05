@@ -933,3 +933,10 @@ Make the token vault validate `access` values with the shared `ghu_` contract
 and `refresh` values with the shared `ghr_` contract before encryption. Preserve
 the vault's identity-bound AES-GCM envelope, existing error mapping, and
 read-compatibility for already stored records.
+
+### A593 — Validate GitHub token kind after decryption
+
+After opening an identity-bound token envelope, validate the plaintext against
+the shared token-kind contract before returning it to refresh or repository
+access callers. Reject corrupt or mismatched persisted credentials with the
+existing unavailable-credential error.

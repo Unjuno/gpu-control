@@ -16,13 +16,13 @@ a final line terminator because `$` can match before it.
 
 `worker/github_user_token.js` owns the exact token prefix, alphabet, and
 suffix-length checks. The OAuth flows and encrypted vault use the shared
-predicates. The OAuth flows retain their respective client
+predicates before sealing and after opening. The OAuth flows retain their respective client
 authorization, scopes, expiry rules, identity binding, persistence, and stable
 errors.
 
 ## Consequences
 
 - Access and refresh tokens have one shared lexical authority across both
-  GitHub connection flows and the pre-encryption boundary.
+  GitHub connection flows and both encrypted-vault boundaries.
 - Trailing line terminators are consistently rejected.
 - Token lifecycle and flow policy remain separate from token syntax.

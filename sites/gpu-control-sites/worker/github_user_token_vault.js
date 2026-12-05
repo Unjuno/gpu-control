@@ -53,6 +53,11 @@ export async function openGithubUserToken(env, owner, githubUserId, tokenType, r
   try {
     const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv,
       additionalData: tokenAad(owner, githubUserId, tokenType), tagLength: 128 }, key, ciphertext);
-    return new TextDecoder("utf-8", { fatal: true }).decode(clear);
+    const token = new TextDecoder("utf-8", { fatal: true }).decode(clear);
+    if ((tokenType === "access" && !isGithubUserAccessToken(token)) ||
+        (tokenType === "refresh" && !isGithubUserRefreshToken(token))) {
+      throw new Error("GITHUB_CREDENTIAL_UNAVAILABLE");
+    }
+    return token;
   } catch { throw new Error("GITHUB_CREDENTIAL_UNAVAILABLE"); }
 }

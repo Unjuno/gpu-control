@@ -289,6 +289,9 @@ assert.ok(workerFiles.includes(githubUserTokenOwner), "GitHub user-token contrac
 assert.match(readFileSync(join(workerRoot, "github_user_token_vault.js"), "utf8"),
   /tokenType === "access" \? isGithubUserAccessToken\(token\) :\s*tokenType === "refresh" \? isGithubUserRefreshToken\(token\)/,
   "Encrypted GitHub token storage must validate the token kind through github_user_token.js");
+assert.match(readFileSync(join(workerRoot, "github_user_token_vault.js"), "utf8"),
+  /tokenType === "access" && !isGithubUserAccessToken\(token\)[\s\S]*tokenType === "refresh" && !isGithubUserRefreshToken\(token\)/,
+  "Encrypted GitHub token reads must revalidate the decrypted token kind");
 const pkceChallengeOwners = workerFiles.filter((file) => file !== join(workerRoot, "oauth_pkce.js") &&
   (/function\s+pkceChallenge\s*\(/.test(readFileSync(file, "utf8")) ||
    /\^\[A-Za-z0-9\._~-\]\{43,128\}\$/.test(readFileSync(file, "utf8"))));
