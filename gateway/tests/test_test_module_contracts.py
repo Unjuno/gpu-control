@@ -234,6 +234,60 @@ def test_kaggle_result_capture_cases_have_a_separate_test_owner():
     } <= capture_tests
 
 
+def test_kaggle_backend_fixtures_have_one_shared_owner():
+    test_directory = Path(__file__).parent
+    shared_names = {
+        "SOURCE_SHA",
+        "ScriptedRunner",
+        "command_result",
+        "kaggle_settings",
+        "registered_kaggle_run",
+        "kaggle_handle",
+    }
+    expected_imports = {
+        "test_kaggle_backend.py": shared_names - {"kaggle_handle"},
+        "test_kaggle_result_capture.py": shared_names - {"registered_kaggle_run"},
+    }
+
+    for filename, expected in expected_imports.items():
+        tree = ast.parse((test_directory / filename).read_text(encoding="utf-8"))
+        imported = {
+            alias.name
+            for node in tree.body
+            if isinstance(node, ast.ImportFrom)
+            and node.module == "kaggle_backend_test_support"
+            for alias in node.names
+        }
+        local_shared_definitions = {
+            node.name
+            for node in tree.body
+            if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name in shared_names
+        }
+        assert imported == expected, filename
+        assert local_shared_definitions == set(), (
+            f"{filename} must use kaggle_backend_test_support as the fixture owner"
+        )
+
+    support = ast.parse(
+        (test_directory / "kaggle_backend_test_support.py").read_text(encoding="utf-8")
+    )
+    owned_definitions = {
+        node.name
+        for node in support.body
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name in shared_names
+    }
+    owned_constants = {
+        target.id
+        for node in support.body
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name) and target.id in shared_names
+    }
+    assert owned_definitions | owned_constants == shared_names
+
+
 def test_dedicated_artifact_filesystem_fixture_has_one_owner():
     test_directory = Path(__file__).parent
     support = test_directory / "dedicated_filesystem_test_support.py"

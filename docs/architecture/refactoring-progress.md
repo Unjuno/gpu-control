@@ -6,16 +6,19 @@ capture. Moved the capture contracts to `test_kaggle_result_capture.py` to
 mirror `KaggleResultCapture`. Shared only the scripted runner, command result,
 registered-run, settings, and immutable handle builders used by both tests.
 Both focused modules remain assigned exactly once to provider-runtime CI;
-runtime source and provider behavior are unchanged. ADR 0443 records the
-boundary.
+AST contracts keep capture tests in the result-capture module and shared
+builders in one fixture owner. Runtime source and provider behavior are
+unchanged. ADR 0443 records the boundary.
 
 Validation: the Gateway provider-runtime CI manifest passes (179 passed, 1
 skipped). The focused Kaggle modules plus the CI ownership contract pass (34);
-architecture decision-link and backlog contracts pass (5). `git diff --check`
-is clean. The only test warning is the repository's existing Starlette
-`BlockingPortal` deprecation notice. Independent read-only Security Review
-found no security or behavior-regression findings. No provider or hosted
-resource was used.
+the Gateway API-contract CI manifest passes (637 passed, 1 skipped); the
+updated focused Kaggle and ownership tests pass (35); architecture decision-link
+and backlog contracts pass (5). `git diff --check` is clean. The only test
+warning is the repository's existing Starlette `BlockingPortal` deprecation
+notice. Independent read-only Security Review found no security or
+behavior-regression findings on the split or the added fixture-ownership
+guard. No provider or hosted resource was used.
 
 # 2026-12-06 — A668: derive the packaged provider runtime boundary
 
