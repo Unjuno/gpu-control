@@ -1,5 +1,6 @@
 gateway/tests/test_huggingface_artifacts.py
 gateway/tests/test_huggingface_space_backend.py
+gateway/tests/test_huggingface_space_preflight.py
 gateway/tests/test_kaggle_backend.py
 gateway/tests/test_kaggle_bridge.py
 gateway/tests/test_orbitune_kaggle_workload.py
