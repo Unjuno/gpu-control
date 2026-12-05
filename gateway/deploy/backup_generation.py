@@ -19,6 +19,7 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
+from gpu_control.hex import LOWERCASE_HEX_32_PATTERN
 from gpu_gateway.artifact_identity import is_artifact_id
 from gpu_gateway.run_state import TERMINAL_RUN_STATES_SQL
 
@@ -28,7 +29,7 @@ _BLOB_NAME = re.compile(r"^[0-9a-f]{64}\.blob$")
 _MAX_ARTIFACT_BYTES = 1024 * 1024
 _MAX_RUN_ARTIFACT_BYTES = 10 * 1024 * 1024
 _MAX_ARTIFACTS_PER_RUN = 10
-_RUN_ID = re.compile(r"^[0-9a-f]{32}$")
+_RUN_ID = re.compile(LOWERCASE_HEX_32_PATTERN)
 _HAS_ARTIFACT_MANIFEST = (
     "CASE WHEN json_typeof(result->'artifacts')='array' "
     "THEN json_array_length(result->'artifacts') ELSE 0 END > 0"

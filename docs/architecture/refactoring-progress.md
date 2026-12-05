@@ -1,3 +1,19 @@
+# 2026-12-05 — A607: use the canonical run-ID syntax in backup verification
+
+`gateway/deploy/backup_generation.py` independently compiled the same exact
+32-character lowercase-hex run-ID pattern already owned by
+`gpu_control.hex`. Switched its backup-manifest readers to
+`LOWERCASE_HEX_32_PATTERN`. Extended the existing artifact-backup contract
+suite to require the canonical pattern, reject a duplicate inline definition,
+and preserve uppercase, short, long, and non-hex rejection. No data format or
+backup behavior changed for valid run IDs.
+
+Validation: the artifact-backup, provider-identity, and shared-hex tests pass
+(27 tests); the exact Gateway API-contract CI invocation passes, including the
+new tests; architecture-decision and backlog-link checks pass (17 tests).
+`git diff --check` passes. Exact-head CI will be recorded after push. No
+database, provider, credential, deployment, or experiment state changed.
+
 # 2026-12-05 — A606: split Modal adapter architecture guards by owner
 
 The 437-line `test_provider_adapter_packaging.py` mixed deploy-image contents,

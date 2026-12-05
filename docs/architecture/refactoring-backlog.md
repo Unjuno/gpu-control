@@ -803,6 +803,9 @@ this retired integration plan must not be resumed.
 - **A606 (completed in source):** split Modal adapter packaging, authority, and
   lifecycle wiring architecture tests into focused suites and register each in
   provider-runtime CI (ADR 0390).
+- **A607 (completed in source):** use the shared Python core's lowercase
+  32-hex syntax for Gateway backup run identities and test the single owner
+  and rejection boundaries (ADR 0391).
 
 ## Open architecture decisions (documented, not a UI queue)
 

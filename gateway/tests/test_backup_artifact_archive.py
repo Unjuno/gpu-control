@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import hashlib
 import io
 from pathlib import Path
@@ -7,10 +8,32 @@ import sys
 import tarfile
 
 import pytest
+from gpu_control.hex import LOWERCASE_HEX_32_PATTERN
 
 DEPLOY = Path(__file__).resolve().parents[1] / "deploy"
 sys.path.insert(0, str(DEPLOY))
 import backup_generation
+
+
+def test_backup_generation_uses_the_shared_run_id_syntax_owner():
+    assert backup_generation._RUN_ID.pattern == LOWERCASE_HEX_32_PATTERN
+    source = Path(backup_generation.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    duplicate_patterns = [
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and "[0-9a-f]{32}" in node.value
+    ]
+    assert duplicate_patterns == []
+
+
+@pytest.mark.parametrize("run_id", ["A" * 32, "a" * 31, "a" * 33, "g" * 32])
+def test_backup_generation_rejects_invalid_run_id_syntax(tmp_path, run_id):
+    records = [{"owner": "owner", "run_id": run_id, "artifacts": []}]
+    with pytest.raises(ValueError, match="database artifact manifest identity is invalid"):
+        backup_generation._verify_live_artifact_files(tmp_path, records, now=100)
 
 
 def test_backup_verifies_live_artifact_files_against_database_manifest(tmp_path):
