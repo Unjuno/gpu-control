@@ -1,3 +1,14 @@
+# 2026-12-06 — A661: split GitHub multi-installation access tests
+
+Moved four integration cases covering unavailable/renamed/removed
+installations and multiple account/organization connections into
+`github_app_multiple_installations.integration.test.js`. Exact repository
+authorization and listing stay in `github_app_repository_access.integration.test.js`.
+All 11 cases pass across both focused suites; the complete Sites suite passes
+(22 script tests and 382 Worker tests). No production code changed.
+
+Source commit: `a460389d057b411c4c2c4657ce3c7994ac68d1f0`.
+
 # 2026-12-06 — A660: isolate Worker HTTP codec ownership checks
 
 Moved assertions for bounded external response bodies and shared JSON decoding
