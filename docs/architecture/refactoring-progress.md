@@ -11,8 +11,12 @@ backup behavior changed for valid run IDs.
 Validation: the artifact-backup, provider-identity, and shared-hex tests pass
 (27 tests); the exact Gateway API-contract CI invocation passes, including the
 new tests; architecture-decision and backlog-link checks pass (17 tests).
-`git diff --check` passes. Exact-head CI will be recorded after push. No
-database, provider, credential, deployment, or experiment state changed.
+`git diff --check` passes. Exact-head PR #74 CI at code commit `c44b8787`
+passes: Python 3.11–3.13, Sites Worker/D1, Gateway/API/PostgreSQL contracts,
+Project bridge, trusted reference container, and publish; `publish-image` was
+skipped under the PR condition. PR #74 remains open and review-required; no
+merge or deployment occurred. No database, provider, credential, deployment,
+or experiment state changed.
 
 # 2026-12-05 — A606: split Modal adapter architecture guards by owner
 
