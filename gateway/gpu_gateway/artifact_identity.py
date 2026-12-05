@@ -3,12 +3,27 @@ from __future__ import annotations
 
 import re
 
+from gpu_control.hex import LOWERCASE_HEX_64_FRAGMENT, LOWERCASE_HEX_64_PATTERN
 
 ARTIFACT_ID_PATTERN = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}"
 ARTIFACT_ID_FIELD_PATTERN = rf"^(?:{ARTIFACT_ID_PATTERN})$"
 _ARTIFACT_ID = re.compile(ARTIFACT_ID_PATTERN)
+ARTIFACT_SCOPE_NAME_PATTERN = LOWERCASE_HEX_64_PATTERN
+ARTIFACT_BLOB_NAME_PATTERN = rf"^{LOWERCASE_HEX_64_FRAGMENT}\.blob$"
+_ARTIFACT_SCOPE_NAME = re.compile(ARTIFACT_SCOPE_NAME_PATTERN)
+_ARTIFACT_BLOB_NAME = re.compile(ARTIFACT_BLOB_NAME_PATTERN)
 
 
 def is_artifact_id(value: object) -> bool:
     """Return whether value is an exact artifact identifier."""
     return isinstance(value, str) and _ARTIFACT_ID.fullmatch(value) is not None
+
+
+def is_artifact_scope_name(value: object) -> bool:
+    """Return whether value is a canonical hashed artifact scope directory."""
+    return isinstance(value, str) and _ARTIFACT_SCOPE_NAME.fullmatch(value) is not None
+
+
+def is_artifact_blob_name(value: object) -> bool:
+    """Return whether value is a canonical content-addressed artifact blob name."""
+    return isinstance(value, str) and _ARTIFACT_BLOB_NAME.fullmatch(value) is not None

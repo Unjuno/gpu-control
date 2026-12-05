@@ -12,7 +12,7 @@ from collections.abc import Iterable
 
 from .contracts import ArtifactMetadata
 from .artifact_filesystem import available_bytes, dedicated_filesystem_issue
-from .artifact_identity import is_artifact_id
+from .artifact_identity import is_artifact_id, is_artifact_scope_name
 from .run_state import TERMINAL_RUN_STATES
 from gpu_control.hex import (
     LOWERCASE_HEX_32_FRAGMENT,
@@ -263,7 +263,7 @@ class ArtifactStore:
         removed_expired = removed_orphan = removed_bytes = 0
         cutoff = now - orphan_grace_seconds
         for scope_entry in os.scandir(self.root):
-            if not scope_entry.is_dir(follow_symlinks=False) or not re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, scope_entry.name):
+            if not scope_entry.is_dir(follow_symlinks=False) or not is_artifact_scope_name(scope_entry.name):
                 continue
             scope = scope_entry.name
             known = manifests.get(scope, {})

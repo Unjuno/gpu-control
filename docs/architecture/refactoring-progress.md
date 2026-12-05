@@ -1,3 +1,22 @@
+# 2026-12-05 — A608: centralize artifact filesystem entry names
+
+`ArtifactStore`, `backup_generation.py`, and `migrate_artifact_permissions.py`
+independently validated the same 64-hex scope and `.blob` filename patterns. Added
+`is_artifact_scope_name` and `is_artifact_blob_name` to the existing
+`gpu_gateway.artifact_identity` owner, based on the Python core's canonical
+64-hex syntax, then migrated all three callers. Backup digest checks also use
+the shared lowercase-hex fragment. Extended the artifact identity tests to cover
+valid/invalid path names and reject inline duplicates in all three consumers.
+Names and on-disk formats are unchanged.
+
+Validation: artifact identity, permission migration, backup artifact/archive,
+backup generation, artifact storage/filesystem ownership, and shared-hex tests
+pass (57 tests); the exact Gateway API-contract CI invocation passes. Test
+assignment, architecture-decision, backlog-link, and shared-hex checks pass
+(22); module compilation and `git diff --check` pass. Exact-head CI will be
+recorded after push. No filesystem, database, provider, credential, deployment,
+or experiment state changed.
+
 # 2026-12-05 — A607: use the canonical run-ID syntax in backup verification
 
 `gateway/deploy/backup_generation.py` independently compiled the same exact

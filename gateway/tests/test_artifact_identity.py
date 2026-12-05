@@ -1,8 +1,16 @@
 """Gateway artifact IDs have one lexical owner across storage and contracts."""
 
+import ast
 from pathlib import Path
 
-from gpu_gateway.artifact_identity import is_artifact_id
+from gpu_control.hex import LOWERCASE_HEX_64_FRAGMENT, LOWERCASE_HEX_64_PATTERN
+from gpu_gateway.artifact_identity import (
+    ARTIFACT_BLOB_NAME_PATTERN,
+    ARTIFACT_SCOPE_NAME_PATTERN,
+    is_artifact_blob_name,
+    is_artifact_id,
+    is_artifact_scope_name,
+)
 from gpu_gateway.contracts import ArtifactMetadata
 from gpu_gateway.experiment_api_contracts import ArtifactInput
 
@@ -49,3 +57,40 @@ def test_artifact_id_boundary_is_shared_by_contract_and_storage():
     backup_source = (Path(__file__).parents[1] / "deploy" / "backup_generation.py").read_text(encoding="utf-8")
     assert "is_artifact_id" in backup_source
     assert r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}" not in backup_source
+
+
+def test_artifact_scope_and_blob_names_have_one_shared_syntax_owner():
+    assert ARTIFACT_SCOPE_NAME_PATTERN == LOWERCASE_HEX_64_PATTERN
+    assert ARTIFACT_BLOB_NAME_PATTERN == rf"^{LOWERCASE_HEX_64_FRAGMENT}\.blob$"
+    assert all(is_artifact_scope_name(value) for value in ("a" * 64, "0" * 64))
+    assert all(not is_artifact_scope_name(value) for value in (
+        "A" * 64, "a" * 63, "a" * 65, "g" * 64, "a" * 64 + "\n",
+    ))
+    assert all(is_artifact_blob_name(value) for value in (
+        "b" * 64 + ".blob", "0" * 64 + ".blob",
+    ))
+    assert all(not is_artifact_blob_name(value) for value in (
+        "B" * 64 + ".blob", "b" * 63 + ".blob", "b" * 64 + ".txt",
+        "nested/" + "b" * 64 + ".blob",
+    ))
+
+    repository_root = Path(__file__).parents[2]
+    consumers = (
+        repository_root / "gateway" / "gpu_gateway" / "artifacts.py",
+        repository_root / "gateway" / "deploy" / "backup_generation.py",
+        repository_root / "gateway" / "deploy" / "migrate_artifact_permissions.py",
+    )
+    for path in consumers:
+        source = path.read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=str(path))
+        duplicate_patterns = [
+            node.value
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and "[0-9a-f]{64}" in node.value
+        ]
+        assert duplicate_patterns == [], f"{path.name} duplicates artifact path syntax"
+        assert "is_artifact_scope_name" in source
+        if path.name != "artifacts.py":
+            assert "is_artifact_blob_name" in source

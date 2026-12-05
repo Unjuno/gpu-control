@@ -806,6 +806,9 @@ this retired integration plan must not be resumed.
 - **A607 (completed in source):** use the shared Python core's lowercase
   32-hex syntax for Gateway backup run identities and test the single owner
   and rejection boundaries (ADR 0391).
+- **A608 (completed in source):** centralize Gateway artifact scope-directory
+  and blob-file name validation in the artifact identity module; migrate both
+  backup and permissions-migration callers (ADR 0392).
 
 ## Open architecture decisions (documented, not a UI queue)
 

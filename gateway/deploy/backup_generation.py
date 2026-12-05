@@ -19,13 +19,18 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
-from gpu_control.hex import LOWERCASE_HEX_32_PATTERN
-from gpu_gateway.artifact_identity import is_artifact_id
+from gpu_control.hex import (
+    LOWERCASE_HEX_32_PATTERN,
+    LOWERCASE_HEX_64_FRAGMENT,
+)
+from gpu_gateway.artifact_identity import (
+    is_artifact_blob_name,
+    is_artifact_id,
+    is_artifact_scope_name,
+)
 from gpu_gateway.run_state import TERMINAL_RUN_STATES_SQL
 
 
-_SCOPE_NAME = re.compile(r"^[0-9a-f]{64}$")
-_BLOB_NAME = re.compile(r"^[0-9a-f]{64}\.blob$")
 _MAX_ARTIFACT_BYTES = 1024 * 1024
 _MAX_RUN_ARTIFACT_BYTES = 10 * 1024 * 1024
 _MAX_ARTIFACTS_PER_RUN = 10
@@ -92,10 +97,10 @@ def _validate_artifact_archive(path: Path) -> None:
                 if any(part in {"", ".", ".."} for part in parts) or name in seen:
                     raise ValueError("unsafe artifact archive member")
                 seen.add(name)
-                if len(parts) == 1 and _SCOPE_NAME.fullmatch(parts[0]) and member.isdir():
+                if len(parts) == 1 and is_artifact_scope_name(parts[0]) and member.isdir():
                     continue
-                if (len(parts) != 2 or not _SCOPE_NAME.fullmatch(parts[0]) or
-                        not _BLOB_NAME.fullmatch(parts[1]) or not member.isfile()):
+                if (len(parts) != 2 or not is_artifact_scope_name(parts[0]) or
+                        not is_artifact_blob_name(parts[1]) or not member.isfile()):
                     raise ValueError("unsafe artifact archive member")
                 if member.size < 0 or member.size > _MAX_ARTIFACT_BYTES:
                     raise ValueError("artifact archive object exceeds per-object size limit")
@@ -204,7 +209,7 @@ def _verify_live_artifact_files(root: Path, records: list[dict], *, now: int | N
             size = item.get("size_bytes")
             expiry = item.get("expires_at")
             if (not is_artifact_id(artifact_id) or
-                    not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) or
+                    not isinstance(digest, str) or not re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, digest) or
                     type(size) is not int or not 0 <= size <= _MAX_ARTIFACT_BYTES or
                     (expiry is not None and type(expiry) is not int)):
                 raise ValueError("database artifact manifest entry is invalid")
@@ -256,7 +261,7 @@ def _verify_artifact_archive_manifests(
                     artifact_id, digest = item.get("artifact_id"), item.get("sha256")
                     size, expiry = item.get("size_bytes"), item.get("expires_at")
                     if (not is_artifact_id(artifact_id) or
-                            not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) or
+                            not isinstance(digest, str) or not re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, digest) or
                             type(size) is not int or not 0 <= size <= _MAX_ARTIFACT_BYTES or
                             (expiry is not None and type(expiry) is not int)):
                         raise ValueError("database artifact manifest entry is invalid")
