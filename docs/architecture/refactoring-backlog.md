@@ -1585,3 +1585,10 @@ operator-local CPU admission validation into `experiment_plan_admission.py`.
 Keep shared idempotent row creation and capacity reservation in
 `ExperimentService._persist_prepared_run`; preserve the service entry points
 and public behavior (ADR 0459).
+
+
+### A695 — Separate worker heartbeat from the legacy list projection (completed in source)
+
+Give the paginated experiment read model a dedicated owner-scoped heartbeat
+read. Do not load or re-project the legacy latest-50 list merely to include
+`worker_last_seen_at`; preserve both list contracts (ADR 0460).

@@ -1,3 +1,19 @@
+# 2026-12-06 — A695: separate worker heartbeat from legacy list projection
+
+The cursor-paginated `experiment_list` previously called the legacy
+`ExperimentService.list` route only to obtain the Worker heartbeat. That
+performed an unnecessary second run query and candidate-result projection.
+Added an owner-scoped `worker_heartbeat` service read and retained the legacy
+list contract. A regression test proves pagination no longer calls the legacy
+projection while preserving `worker_last_seen_at`; an AST contract enforces
+that boundary. ADR 0460 records the decision. Source commit:
+`84c7a3419fe905964d80e3166612606be3f8c338`.
+
+Validation: the focused Gateway read-model and architecture tests pass; the
+full root Python suite passes with its existing single skip; `git diff --check`
+passes. No provider, credential, hosted setting, or deployment was accessed or
+changed. Exact-head PR CI is pending.
+
 # 2026-12-06 — A694: give selected-plan admission its validation owner
 
 Moved candidate-bound GPU validation, owner-bound private artifact proof for
