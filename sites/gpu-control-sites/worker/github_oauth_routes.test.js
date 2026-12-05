@@ -22,11 +22,7 @@ const env = {
   GITHUB_APP_OAUTH_CALLBACK_URL: "https://gpu-control.example/github/oauth/callback",
 };
 
-function htmlPage(title, _content, status = 200) {
-  return new Response(title, { status, headers: { "content-type": "text/html", "cache-control": "no-store" } });
-}
-
-const routes = createGithubOAuthRoutes({ htmlPage, escapeHtml: (value) => String(value) });
+const routes = createGithubOAuthRoutes();
 
 test("GitHub OAuth setup accepts only GET", async () => {
   const response = await routes.setup(new Request("https://gpu-control.example/github/setup", { method: "POST" }), {});
@@ -41,7 +37,7 @@ test("GitHub setup accepts install and update callbacks for the existing all-rep
       const setupLink = await createGithubInstallationUrl(db, "site-owner",
         githubAppTestEnvironment.GITHUB_APP_SLUG, now);
       const state = new URL(setupLink.authorization_url).searchParams.get("state");
-      const callbackRoutes = createGithubOAuthRoutes({ htmlPage, escapeHtml: String,
+      const callbackRoutes = createGithubOAuthRoutes({
         fetchImpl: async (url) => {
           assert.equal(String(url), "https://api.github.com/app/installations/98765");
           return githubAppMockResponse({ id: 98765, account: { login: "Unjuno" },

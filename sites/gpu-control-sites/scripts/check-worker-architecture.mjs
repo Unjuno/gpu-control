@@ -79,6 +79,30 @@ assert.doesNotMatch(delegatedSubmission, /prepareDelegatedExperiment|providerAda
 assert.doesNotMatch(experimentDispatcher, /export\s*\{[^}]*readModalGpuProviderEvidence/,
   "Experiment dispatch must not re-export provider evidence from its domain owner");
 const workerEntrypoint = readFileSync(join(workerRoot, "index.js"), "utf8");
+const htmlResponse = join(workerRoot, "html_response.js");
+const htmlResponseConsumers = [...graph.entries()]
+  .filter(([, dependencies]) => dependencies.includes(htmlResponse))
+  .map(([file]) => file.split("/").at(-1)).sort();
+assert.deepEqual(htmlResponseConsumers, [
+  "github_oauth_routes.js",
+  "index.js",
+  "mcp_oauth_routes.js",
+  "training_authorization_routes.js",
+].sort(), "HTML response policy must have one leaf owner and explicit route consumers");
+assert.match(workerEntrypoint, /import\s*\{\s*htmlPage\s*\}\s*from\s*[\"']\.\/html_response\.js[\"']/,
+  "Worker composition must use the canonical HTML response renderer");
+assert.doesNotMatch(workerEntrypoint, /function\s+(?:escapeHtml|htmlPage)\s*\(/,
+  "Worker composition root must not own HTML rendering or escaping");
+for (const [moduleName, factoryPattern] of [
+  ["mcp_oauth_routes.js", /createMcpOAuthRoutes\s*\(\s*\)/],
+  ["github_oauth_routes.js", /createGithubOAuthRoutes\s*\(\s*\{\s*fetchImpl\s*=\s*fetch\s*\}\s*=\s*\{\}\s*\)/],
+  ["training_authorization_routes.js", /createTrainingAuthorizationRoutes\s*\(\s*\{\s*sitePublicOrigin\s*,\s*authorizationUrl\s*\}\s*\)/],
+]) {
+  const source = readFileSync(join(workerRoot, moduleName), "utf8");
+  assert.match(source, /import\s*\{\s*escapeHtml\s*,\s*htmlPage\s*\}\s*from\s*[\"']\.\/html_response\.js[\"']/,
+    `${moduleName} must depend directly on the canonical HTML response module`);
+  assert.match(source, factoryPattern, `${moduleName} must not accept injected HTML helpers`);
+}
 assert.match(workerEntrypoint,
   /import\s*\{\s*readModalGpuProviderEvidence\s*\}\s*from\s*["']\.\/modal_gpu_policy\.js["']/,
   "Worker composition root must bind Modal GPU evidence directly from its policy owner");

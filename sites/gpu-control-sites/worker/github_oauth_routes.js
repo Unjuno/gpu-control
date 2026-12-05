@@ -10,6 +10,7 @@ import { isMcpOwnerAllowed } from "./mcp_request_auth.js";
 import { isLowercaseHex } from "./hex.js";
 import { isCanonicalBase64Url } from "./base64url.js";
 import { isValidPkceVerifier } from "./oauth_pkce.js";
+import { escapeHtml, htmlPage } from "./html_response.js";
 
 function finish(response, oauthKind = "github") {
   response.headers.append("set-cookie", "__Host-gpu-control-oauth=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax");
@@ -29,7 +30,7 @@ function cookieValue(request, name) {
 }
 
 /** Compose GitHub App connection and external MCP owner-proof OAuth routes. */
-export function createGithubOAuthRoutes({ htmlPage, escapeHtml, fetchImpl = fetch }) {
+export function createGithubOAuthRoutes({ fetchImpl = fetch } = {}) {
   async function setup(request, env) {
     if (request.method !== "GET") return htmlPage("GitHub接続", "<p>このcallbackはGETのみ受け付けます。</p>", 405);
     if (!env.DB || !githubAppOAuthClientSettings(env) || !githubTokenStorageConfigured(env)) return htmlPage("GitHub接続を確認できません",

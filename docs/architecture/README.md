@@ -18,6 +18,8 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0422](decisions/0422-sites-html-response-owner.md): give the Sites
+  shared HTML response shell and security headers one leaf owner.
 - [ADR 0421](decisions/0421-gateway-service-worker-test-owners.md): separate
   Gateway service API tests from Worker lifecycle tests.
 - [ADR 0420](decisions/0420-gateway-public-run-integrity-projection.md): keep

@@ -8,6 +8,7 @@ import {
 import { mcpAuthorizationServerMetadata, mcpProtectedResourceMetadata, registerMcpOAuthClient }
   from "./mcp_oauth_client_registry.js";
 import { readJsonRequest, readUrlEncodedFormRequest } from "./http_request_body.js";
+import { escapeHtml, htmlPage } from "./html_response.js";
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: {
@@ -23,7 +24,7 @@ function hasMediaType(request, expected) {
 }
 
 /** Compose the external MCP client's OAuth and discovery HTTP surface. */
-export function createMcpOAuthRoutes({ htmlPage, escapeHtml }) {
+export function createMcpOAuthRoutes() {
   async function authorization(request, env) {
     if (!env.DB) return htmlPage("GPU Control OAuthを利用できません", "<p>owner-scoped storage is not configured.</p>", 503);
     if (request.method === "GET") {

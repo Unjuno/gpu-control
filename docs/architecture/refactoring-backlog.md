@@ -842,6 +842,10 @@ this retired integration plan must not be resumed.
   release facts, active architecture work, and module ownership; mark the early
   user specification and October implementation snapshots as historical inputs
   so their stale provider/hosting plans are not revived (docs test enforced).
+- **A653 (completed in source):** move the shared Sites HTML shell, escaping,
+  and fixed security headers into one leaf module; have OAuth and training
+  routes import it directly, remove helper injection from the composition
+  root, and guard the exact consumer boundary (ADR 0422).
 - **A557:** keep the `GITHUB_CONNECTION_REQUIRED` explanation identical across
   owner connection status and repository listing; the integration contract
   checks both tools return the same message (ADR 0347).

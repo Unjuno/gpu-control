@@ -5,11 +5,12 @@ import { HUMAN_AUTHORIZATION_TTL_SECONDS } from "./human_authorization_policy.js
 import { sitesOwnerFromRequest, sitesPlatformIdentityPresent } from "./mcp_request_auth.js";
 import { trainingControlPlaneSha } from "./training_security_configuration.js";
 import { readUrlEncodedFormRequest } from "./http_request_body.js";
+import { escapeHtml, htmlPage } from "./html_response.js";
 import { secureRandomHex } from "./secure_random.js";
 import { isLowercaseHex } from "./hex.js";
 import { parseJsonText } from "./json_codec.js";
 
-export function createTrainingAuthorizationRoutes({ htmlPage, escapeHtml, sitePublicOrigin, authorizationUrl }) {
+export function createTrainingAuthorizationRoutes({ sitePublicOrigin, authorizationUrl }) {
   function chatGPTSignInPath(returnTo) {
     let safeReturnTo = "/";
     if (typeof returnTo === "string" && returnTo.startsWith("/") && !returnTo.startsWith("//")) {
