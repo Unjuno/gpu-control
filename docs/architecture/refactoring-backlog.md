@@ -940,3 +940,10 @@ After opening an identity-bound token envelope, validate the plaintext against
 the shared token-kind contract before returning it to refresh or repository
 access callers. Reject corrupt or mismatched persisted credentials with the
 existing unavailable-credential error.
+
+### A594 — Give custom-training artifact manifests one contract owner
+
+Share path grammar, path-derived IDs, item/size limits, manifest shape and
+duplicate rejection between the trusted job's manifest producer and the Modal
+backend's result/artifact validator. Keep filesystem safety and checksum reads
+at their separate trust boundaries.

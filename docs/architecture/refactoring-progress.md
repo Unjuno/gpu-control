@@ -15646,3 +15646,21 @@ Validation: Sites suite passes (366 Worker tests plus 21 script tests); root
 Python suite passes with one expected skip; Worker graph remains acyclic at
 118 modules / 476 static import edges; `git diff --check` passes. No provider
 jobs or live resources were used.
+
+## 2026-12-05 — A594: give custom-training artifact manifests one owner
+
+Source commit: `ea9fd335`.
+
+Added `custom_training_artifact_contract.py` as the authority for artifact
+path syntax, path-derived IDs, manifest shape, size/count bounds and duplicate
+rejection. Both the trusted job that emits manifests and the Modal backend
+that validates result data now use it. Filesystem containment, regular-file
+checks, byte verification and range reads remain at their existing boundaries.
+Added contract tests and included the affected producer/backend tests in Modal
+CI. The architecture map now reports 55 Modal modules and 96 static import
+edges, all acyclic.
+
+Validation: the focused artifact contract, custom-training backend, job and
+architecture tests pass (21 tests); `git diff --check` passes. The repository
+map graph guard passes after updating its measured source counts. No provider
+jobs or live resources were used.

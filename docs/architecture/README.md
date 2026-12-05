@@ -6,6 +6,9 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0381](decisions/0381-modal-custom-training-artifact-contract-owner.md):
+  share custom-training artifact manifest rules between the producer and
+  provider-side result validator.
 - [ADR 0380](decisions/0380-github-user-token-syntax-owner.md): share GitHub
   OAuth access/refresh token syntax without merging their lifecycle policies.
 - [ADR 0379](decisions/0379-worker-padded-base64-decoder.md): keep standard
