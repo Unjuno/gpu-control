@@ -1677,3 +1677,12 @@ cancellation paths to `cancelled` (ADR 0470).
 Use one bounded decimal parser for Modal owner-training configuration and
 readiness. Preserve string-only environment inputs and exact-integer support
 only for the normalized readiness projection (ADR 0471).
+
+
+### A707 — Give fixed-provider observation one lifecycle owner (completed in source)
+
+Move provider status/result observation, cancellation, cleanup verification,
+and public response projection out of `ProviderAdapter` into
+`provider_adapter_observation.py`. Keep tool dispatch in `ProviderAdapter`
+and preserve the existing backend, cleanup, and MCP envelope contracts. Guard
+the single owner with an architecture test (ADR 0472).

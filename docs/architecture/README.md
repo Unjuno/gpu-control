@@ -18,6 +18,8 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0472](decisions/0472-isolate-modal-provider-observation.md): give fixed-provider observation, cancellation, cleanup, and public result projection one Modal adapter owner.
+- [ADR 0471](decisions/0471-unify-owner-profile-integer-parsing.md): share bounded owner-training profile integer parsing while preserving input-type boundaries.
 - [ADR 0437](decisions/0437-derive-provider-runtime-package-boundary.md): derive the packaging architecture check from the copied runtime directory.
 - [ADR 0436](decisions/0436-bind-runpod-plan-to-one-configuration-snapshot.md): validate and build each RunPod plan from one normalized environment snapshot.
 - [ADR 0435](decisions/0435-generate-the-cross-runtime-artifact-chunk-limit.md): generate the MCP artifact chunk bound for Worker and Modal readers.

@@ -1,3 +1,25 @@
+# 2026-12-06 — A707: isolate provider observation lifecycle
+
+Moved fixed-provider status/result observation, cancellation, cleanup
+verification, and public response projection from `ProviderAdapter` into
+`provider_adapter_observation.py`. The existing tool-facing `invoke` path now
+routes those tools directly to this owner and injects only backend resolution.
+Plan validation, submission, capability projection, artifact reads, and the
+external envelope are unchanged. An AST architecture guard requires one owner
+for provider `capture`, `cancel`, `cleanup`, and `is_clean` calls. ADR 0472
+records the boundary. Source commit:
+`dcd94d029d4bf2918e5c6e326bef0b73e14fa07a`.
+
+Validation: the focused adapter, observation, architecture, wiring, contract,
+and import-graph suites pass (57 tests). The Modal suite passes with
+`test_map_training_backend.py` excluded because the environment lacks its
+Modal SDK dependency. The repository-wide Python suite passes with its one
+existing skip; repository-map graph counts match at 64 Modal modules / 140
+edges; `git diff --check` passes. An AST comparison confirms the extracted
+observation body is unchanged apart from injecting backend resolution. No
+provider, credential, hosted setting, or deployment was accessed or changed.
+Exact-head PR CI is pending.
+
 # 2026-12-06 — A706: unify owner-training profile integer parsing
 
 `owner_training_profile_settings` and `owner_training_profile_status` separately
