@@ -812,6 +812,8 @@ this retired integration plan must not be resumed.
 - **A609 (completed in source):** centralize artifact SHA-256 validation for
   storage and backup consumers without merging unrelated digest contracts
   (ADR 0393).
+- **A610 (completed in source):** refresh repository-map graph and module-size
+  checkpoints against the current PR source tree and re-run graph guards.
 
 ## Open architecture decisions (documented, not a UI queue)
 

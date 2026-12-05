@@ -34,8 +34,23 @@ backup generation, and artifact permission migration suites pass (44 tests).
 The exact Gateway API-contract invocation plus test-module assignment,
 architecture-decision, backlog-link, and shared-hex suites pass (one existing
 opt-in test skipped); module compilation and `git diff --check` pass. Exact-head
-CI will be recorded after push. No filesystem, database, provider, credential,
-deployment, or experiment state changed.
+CI at `ed1ee079` passes: Python 3.11–3.13, Sites Worker/D1, Gateway/API/
+PostgreSQL contracts, Project bridge, trusted reference container, and publish;
+`publish-image` is skipped under the PR condition. PR #74 remains open and
+review-required; no merge or deployment occurred. No filesystem, database,
+provider, credential, deployment, or experiment state changed.
+
+# 2026-12-05 — A610: refresh the architecture-map source checkpoint
+
+The repository map still pointed at older PR source trees for both its guarded
+runtime-graph snapshot and its Sites line-count inventory. Refreshed those
+checkpoints to `ed1ee079`, the current candidate tree, and remeasured every
+listed Sites module. All listed line counts and graph sizes remain unchanged.
+
+Validation: repository graph-map and Modal graph checks pass (5 tests); Worker
+graph discovery tests pass (7 tests), and the Worker architecture check reports
+an acyclic graph across 118 runtime modules. No runtime, data, provider,
+credential, deployment, or experiment state changed.
 
 # 2026-12-05 — A607: use the canonical run-ID syntax in backup verification
 
