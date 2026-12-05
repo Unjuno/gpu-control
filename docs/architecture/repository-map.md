@@ -105,11 +105,12 @@ and the A147 measurement in [`refactoring-progress.md`](refactoring-progress.md)
 The A44 architecture guard and package builder share one check requiring every
 runtime module to be reachable from `worker/index.js`; the current inventory
 contains no orphaned modules. A synthetic graph fixture protects this
-packaging contract. The guard also owns all statically named Sites Worker
-settings and rejects unowned or duplicate reads across dot, optional-chain,
-bracket and direct-destructuring syntax. The two computed account-evidence
-bindings have one allowlisted reader; D1/R2 resource bindings are classified
-separately. It is intentionally lightweight and does not prove alias data flow.
+packaging contract. `contracts/worker-environment-ownership.json` owns all
+statically named Sites Worker settings; the guard rejects unowned or misplaced
+reads across dot, optional-chain, bracket and direct-destructuring syntax. The
+two computed account-evidence bindings have one allowlisted reader; D1/R2
+resource bindings are classified separately. It is intentionally lightweight
+and does not prove alias data flow.
 See [the configuration inventory](configuration-ownership.md) and
 [ADR 0024](decisions/0024-configuration-boundary-guard-syntax.md).
 Historical per-batch graph counts, module ownership changes, and test splits

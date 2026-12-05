@@ -8,9 +8,10 @@ ownership and hosted configuration remain separate inventory work.
 
 ## Scope and evidence
 
-`sites/gpu-control-sites/scripts/check-worker-architecture.mjs` contains the
-executable owner map for all statically named Sites Worker settings. The
-guard scans reachable Worker modules for dot access, optional chaining,
+`sites/gpu-control-sites/contracts/worker-environment-ownership.json` owns
+the complete setting-to-module map for statically named Sites Worker settings.
+`sites/gpu-control-sites/scripts/check-worker-architecture.mjs` loads that
+contract, scans reachable Worker modules for dot access, optional chaining,
 literal bracket access, and direct destructuring. A newly introduced setting
 must be assigned an owner, and existing settings cannot be read outside that
 owner. Two account-evidence setting names are deliberately accessed through a
@@ -416,6 +417,11 @@ permission absent from this list must not be added implicitly.
 | `publish-runpod-canary.yml` | `job:publish-image` | `packages` | `write` | Publish the pinned canary image. |
 
 ## Sites Worker settings
+
+The table below explains each setting domain; the JSON contract above owns the
+exact setting names and source modules. The architecture check requires this
+table to list exactly the contract names plus the separately allowlisted
+computed account-evidence bindings.
 
 | Domain | Binding names | Kind / provider / stage | Default and validation owner |
 | --- | --- | --- | --- |

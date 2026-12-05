@@ -679,6 +679,9 @@ this retired integration plan must not be resumed.
   A554 moves the Modal setting-reader and process-environment-handoff owner
   maps into `contracts/modal-environment-ownership.json`; the AST ownership and
   packaging suites now load the same machine-readable contract (ADR 0344).
+  A555 moves the static Sites Worker setting-to-reader map into
+  `contracts/worker-environment-ownership.json`; the architecture scanner and
+  configuration inventory now consume that same authority (ADR 0345).
   Workflow permission grants and scopes have a separate source inventory
   under A313. These checks establish repository ownership and template
   coverage only; they do not establish installed host files, effective hosted

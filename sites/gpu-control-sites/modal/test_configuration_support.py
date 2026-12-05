@@ -195,11 +195,21 @@ def _process_environment_handoffs(tree, os_names, environ_names):
     return handoffs
 
 
+def _unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("configuration ownership manifest contains duplicate keys")
+        result[key] = value
+    return result
+
+
 _CONFIGURATION_OWNERSHIP_PATH = (
     Path(__file__).parents[1] / "contracts" / "modal-environment-ownership.json"
 )
 CONFIGURATION_OWNERSHIP = json.loads(
-    _CONFIGURATION_OWNERSHIP_PATH.read_text(encoding="utf-8")
+    _CONFIGURATION_OWNERSHIP_PATH.read_text(encoding="utf-8"),
+    object_pairs_hook=_unique_json_object,
 )
 SETTING_OWNERS = CONFIGURATION_OWNERSHIP["settings"]
 PROCESS_ENVIRONMENT_HANDOFF_OWNERS = {

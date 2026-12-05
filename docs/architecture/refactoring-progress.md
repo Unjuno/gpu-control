@@ -1,3 +1,20 @@
+## 2026-12-05 — A555: make Sites Worker setting ownership declarative
+
+Moved the complete static Worker binding-to-reader map out of
+`check-worker-architecture.mjs` into
+`sites/gpu-control-sites/contracts/worker-environment-ownership.json`. The
+architecture check now loads that contract, validates its shape and module
+owners, and still rejects missing/extra runtime reads and doc drift. Computed
+account-evidence keys retain their existing bounded reader allowlist, separate
+from statically named settings. Updated the configuration inventory and
+repository map and added ADR 0345. This is source ownership evidence only; it
+does not assert hosted binding values. No runtime behavior or external state
+changed. Validation: Sites `npm test` passes all 20 script tests and 350 Worker
+tests; the runtime graph is acyclic across 111 modules. Modal ownership,
+packaging, and architecture suites pass (31 tests), and architecture link and
+backlog checks pass (4 tests). Both Modal and Worker ownership manifests reject
+duplicate JSON keys.
+
 ## 2026-12-05 — A554: make Modal environment ownership declarative
 
 Moved the exact Modal environment-reader and whole-environment-handoff maps

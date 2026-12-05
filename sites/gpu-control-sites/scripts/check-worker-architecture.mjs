@@ -6,6 +6,7 @@ import { assertWorkerRuntimeReachable, discoverWorkerModules } from "./worker-mo
 import { hasDuplicateProviderTerminalStateSet, hasDuplicatePublicTerminalStateSet }
   from "./lifecycle-terminal-literal-guard.mjs";
 import { MODAL_ACCOUNT_EVIDENCE_KEYS } from "../worker/modal_account_evidence.js";
+import { parseJsonText } from "../worker/json_codec.js";
 
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 const workerRoot = join(projectRoot, "worker");
@@ -296,43 +297,19 @@ assert.doesNotMatch(readFileSync(sharedInputBoundary, "utf8"),
   /mapTrainingConfiguration|MAP_TRAINING_|OWNER_TRAINING_/,
   "Shared experiment input routing must delegate training policy and defaults to training_input_contract.js");
 
-// This is the complete owner map for statically named Worker settings.
-// D1/R2 are injected resource capabilities rather than scalar settings. R2
-// object operations stay behind their storage owner checks below.
-const workerConfigurationOwners = new Map([
-  ["GPU_CONTROL_ALLOWED_USER_IDS", "mcp_request_auth.js"],
-  ...["GITHUB_APP_ID", "GITHUB_APP_SLUG", "GITHUB_APP_PRIVATE_KEY"]
-    .map((name) => [name, "github_app_jwt.js"]),
-  ["GITHUB_APP_TOKEN_ENCRYPTION_KEY", "github_user_token_vault.js"],
-  ...["GITHUB_APP_CLIENT_ID", "GITHUB_APP_CLIENT_SECRET", "GITHUB_APP_OAUTH_CALLBACK_URL"]
-    .map((name) => [name, "github_user_oauth.js"]),
-  ["CPU_WORKLOAD_ADMISSION_ENABLED", "modal_cpu_policy.js"],
-  ...["CPU_WORKLOAD_REPOSITORY", "CPU_WORKLOAD_SOURCE_SHA", "CPU_WORKLOAD_IMAGE_DIGEST",
-    "MODAL_WORKLOAD_IMAGE_FINGERPRINT"].map((name) => [name, "modal_cpu_configuration.js"]),
-  ...["MODAL_API_URL", "MODAL_PROXY_TOKEN_ID", "MODAL_PROXY_TOKEN_SECRET"]
-    .map((name) => [name, "modal_http_client.js"]),
-  ["MODAL_GPU_WORKLOAD_ADMISSION_ENABLED", "modal_gpu_policy.js"],
-  ...["MAP_TRAINING_ADMISSION_ENABLED", "MAP_TRAINING_SOURCE_SHA", "MAP_TRAINING_MODAL_IMAGE_ID",
-    "MAP_TRAINING_IMAGE_DIGEST", "MAP_TRAINING_HOURLY_MICROUSD", "MAP_TRAINING_QUOTE_EXPIRES_AT",
-    "MAP_TRAINING_RUNTIME_SECONDS", "MAP_TRAINING_MONTHLY_MICROUSD"]
-    .map((name) => [name, "map_training_configuration.js"]),
-  ["MAP_TRAINING_CONTROL_PLANE_SHA", "training_security_configuration.js"],
-  ...["OWNER_TRAINING_RUNTIME_IMAGE_ID", "OWNER_TRAINING_HOURLY_MICROUSD",
-    "OWNER_TRAINING_STAGING_HOURLY_MICROUSD", "OWNER_TRAINING_QUOTE_EXPIRES_AT",
-    "OWNER_TRAINING_MAX_RUNTIME_SECONDS", "OWNER_TRAINING_MAX_COST_MICROUSD",
-    "OWNER_TRAINING_MONTHLY_MICROUSD", "OWNER_TRAINING_ADMISSION_ENABLED"]
-    .map((name) => [name, "training_runtime_profile.js"]),
-  ...["PROVIDER_ADAPTER_URL", "PROVIDER_ADAPTER_HMAC_KEY_B64", "PROVIDER_ADAPTER_KEY_ID",
-    "PROVIDER_ADAPTER_PROXY_TOKEN_ID", "PROVIDER_ADAPTER_PROXY_TOKEN_SECRET"]
-    .map((name) => [name, "provider_adapter_client.js"]),
-  ...["RUNPOD_API_KEY", "RUNPOD_WORKLOAD_IMAGE", "RUNPOD_GPU_ID",
-    "RUNPOD_SERVERLESS_HOURLY_PRICE_USD", "RUNPOD_SERVERLESS_GPU_POOL_ID", "RUNPOD_WORKLOAD_SOURCE_SHA",
-    "RUNPOD_USE_PROVIDER_ADAPTER"].map((name) => [name, "runpod_configuration.js"]),
-  ...["RUNPOD_LIVE_COMPLETION_TRANSPORT_VERIFIED", "RUNPOD_WORKLOAD_ADMISSION_ENABLED"]
-    .map((name) => [name, "runpod_admission.js"]),
-  ...["RUNPOD_ACCOUNT_SCOPE_ID", "RUNPOD_ACCOUNT_SCOPE_HMAC_KEY_B64", "RUNPOD_STATE_KEY_B64"]
-    .map((name) => [name, "runpod_lifecycle.js"]),
-]);
+// The scalar-setting owner map is declarative contract data, separate from
+// discovery. D1/R2 are injected resource capabilities, not scalar settings.
+const workerConfigurationContract = parseJsonText(readFileSync(
+  join(projectRoot, "contracts/worker-environment-ownership.json"), "utf8"));
+assert.deepEqual(Object.keys(workerConfigurationContract).sort(), ["schema_version", "settings"]);
+assert.equal(workerConfigurationContract.schema_version, 1);
+assert.ok(workerConfigurationContract.settings &&
+  typeof workerConfigurationContract.settings === "object" &&
+  !Array.isArray(workerConfigurationContract.settings));
+const workerConfigurationOwners = new Map(Object.entries(workerConfigurationContract.settings));
+assert.ok([...workerConfigurationOwners].every(([name, owner]) =>
+  /^[A-Z][A-Z0-9_]*$/.test(name) && typeof owner === "string" && owner.endsWith(".js")),
+"Worker setting contract must map uppercase setting names to one module owner");
 const workerSettingReadPatterns = [
   /\benv(?:\?\.|\.)\s*([A-Z][A-Z0-9_]*)/g,
   /\benv(?:\?\.)?\s*\[\s*["']([A-Z][A-Z0-9_]*)["']\s*\]/g,
