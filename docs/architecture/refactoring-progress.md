@@ -10,8 +10,11 @@ module-size snapshot to A694 source commit
 
 Validation: Gateway API-contract CI manifest and full root Python suite pass;
 focused selected-plan, artifact ownership, local-policy, and service persistence
-tests pass. Exact-head PR CI is pending. No provider, credential, hosted
-setting, or deployment was accessed or changed.
+tests pass. Exact-head PR CI passes on
+`a1502840bd208a2ace2dd91039a555d779edb31b` across Python 3.11–3.13, Sites,
+Gateway, Gateway API/Postgres contracts, Project bridge, and publish build;
+image publication is skipped by workflow design. No provider, credential,
+hosted setting, or deployment was accessed or changed.
 
 # 2026-12-06 — A693: give experiment submission its exact-plan gate owner
 
