@@ -393,7 +393,7 @@ def test_gateway_terminal_run_states_have_one_python_owner() -> None:
     assert state_set.value.args[0].id == "TERMINAL_RUN_STATE_VALUES"
 
     consumers = {
-        "service.py", "experiment_api.py", "worker_recovery.py",
+        "service.py", "experiment_artifact_api.py", "worker_recovery.py",
         "owner_migration.py", "artifacts.py", "sites_delegation.py",
         "provider_account_lease_store.py", "store.py",
     }
