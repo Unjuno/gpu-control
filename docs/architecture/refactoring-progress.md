@@ -14128,3 +14128,20 @@ secret grants, deployed revisions, or provider state.
 Validation: `gateway/.venv/bin/python -m pytest
 gateway/tests/test_deployment_environment_ownership.py -q` passes (6 tests);
 `git diff --check` passes.
+
+## 2026-12-05 — A518: reject a GitHub connection link with the wrong scope
+
+After the owner reconfirmed the saved All repositories grant, a fresh
+owner-scoped `github_connection_status` still reported `connected=false` and
+`github_repositories` remained blocked. A single `github_connection_start`
+call returned `repository_selection=selected`, which conflicts with the
+requested scope and with PR #74's all-or-selected source contract. The
+short-lived link was not completed or shared as an acceptable setup path.
+Updated the operator Skill to inspect the returned selection and stop when it
+does not match the requested scope, added a contract test for that instruction,
+and refreshed Project Status. No OAuth callback, repository grant, credential,
+provider state, or runtime setting changed. A455 remains open until release
+and owner-bound repository listing succeed.
+
+Validation: targeted operator-Skill and Project Status tests pass; Sites MCP
+contract and Worker architecture checks pass; `git diff --check` passes.

@@ -113,8 +113,15 @@ owner-scoped GitHub App connection before registering it:
 
 1. Read `machine_state.owner_selected_training.github_connected` from the
    capabilities response. If it is false, call `github_connection_start` once
-   and give the user its installation link. They select only the repositories
-   GPU Control should read. This is one-time account setup, not a per-run login.
+   and inspect the returned `machine_state.repository_selection` before sharing
+   its installation link. Honor the owner's requested scope: choose all
+   repositories when they want current and future repositories in that account
+   or organization, and choose specific repositories only when they asked for
+   narrower access. If the returned selection conflicts with the requested
+   scope, do not send that link as a usable setup path; report that the live
+   connection flow has not caught up with the requested scope. Complete the
+   GitHub user authorization callback as well as the installation; this is
+   one-time account setup, not a per-run login.
 2. If the user named the repository and the GitHub connection is ready, call
    `training_register` with that repository name directly. Call
    `github_repositories` only when the user has not identified a repository or

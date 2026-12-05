@@ -62,7 +62,7 @@ the historical A389/A390 identifiers for new work.
 
 ## Active follow-ups
 
-- **A455 — Complete owner-bound GitHub source access (open, release gated):** after the reviewed candidate is released, complete the GPU Control owner OAuth callback and verify repository listing through the product MCP. GitHub App installation scope, browser sign-in, and the owner-bound GPU Control link are separate facts. Read access alone does not authorize code execution. See [Project status](../STATUS.md) and A1.
+- **A455 — Complete owner-bound GitHub source access (open, release gated):** after the reviewed candidate is released, complete the GPU Control owner OAuth callback and verify repository listing through the product MCP. GitHub App installation scope, browser sign-in, and the owner-bound GPU Control link are separate facts. The start response's `repository_selection` must match the owner's requested scope; never direct an owner who requested all repositories into a selected-only flow. Read access alone does not authorize code execution. See [Project status](../STATUS.md) and A1.
 
 - **A324 — Prove the Sites identity-header boundary (open, security):** establish whether the hosted Sites edge strips or overwrites a client-supplied `oai-authenticated-user-id`; otherwise verify an authenticated non-owner is rejected. Keep owner-only acceptance open until that boundary is evidenced. See A0 and [Project status](../STATUS.md).
 
