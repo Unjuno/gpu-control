@@ -678,9 +678,11 @@ this retired integration plan must not be resumed.
   preserving each layer's validation responsibility. A170 centralizes RunPod
   receipt variants without merging provider-specific cleanup evidence; live
   Modal account evidence remains adapter-owned. A174 binds provider-runtime
-  observation validation to the generated state authority. Full observation schemas,
-  cross-provider cleanup-receipt, and richer capability conformance remain
-  open. A636 extends the shared provider-observation fixture to the retained
+  observation validation to the generated state authority. Full observation
+  schemas and richer capability conformance remain open. Cross-provider receipt
+  unification is intentionally excluded because the existing evidence forms
+  authorize different recovery claims (ADR 0416). A636 extends the shared
+  provider-observation fixture to the retained
   Gateway normalizer and binds any nested result run ID to the active Gateway
   job while preserving its separate artifact/receipt shape. A538 moves
   provider-adapter conformance cases out of the behavior-test
@@ -1169,3 +1171,12 @@ evidence. Record current GitHub state separately from hosted product state.
 Use exact-body clone scans as candidate evidence only; retain generated copies,
 versioned API behavior and separately deployed workloads where extracting a
 shared layer would increase coupling or packaging cost.
+
+### A638 — Keep cleanup proof ownership aligned with provider evidence (completed)
+
+Document that the shared cleanup-state projection does not imply one
+cross-provider receipt schema. Preserve RunPod lease-release receipts, Modal
+CPU bounded-lifetime absence evidence, the legacy Runner origin-classification
+read, provider observations, and owner-training confirmation timestamps under
+their existing owners. Add an architecture check that prevents the RunPod
+receipt module from spreading into other provider domains (ADR 0416).

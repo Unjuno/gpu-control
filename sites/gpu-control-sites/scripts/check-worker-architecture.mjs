@@ -44,6 +44,7 @@ assert.match(experimentDispatcher,
   "RunPod status, cancellation, and reconciliation must use the lifecycle owner");
 const runpodSubmission = readFileSync(join(workerRoot, "runpod_submission.js"), "utf8");
 const runpodLifecycle = readFileSync(join(workerRoot, "runpod_lifecycle.js"), "utf8");
+const runpodCleanupReceipt = join(workerRoot, "runpod_cleanup_receipt.js");
 assert.match(runpodSubmission, /export async function submitRunpodExperiment\(/,
   "RunPod submission owner must expose the submission operation");
 assert.doesNotMatch(runpodSubmission, /synchronizeRunpodExperiment/,
@@ -52,6 +53,16 @@ assert.match(runpodLifecycle, /export async function synchronizeRunpodExperiment
   "RunPod lifecycle owner must expose provider synchronization");
 assert.doesNotMatch(runpodLifecycle, /submitRunpodExperiment|releaseCancelledRunpodReservation/,
   "RunPod lifecycle owner must not perform submission or budget admission");
+const runpodCleanupReceiptConsumers = [...graph.entries()]
+  .filter(([, dependencies]) => dependencies.includes(runpodCleanupReceipt))
+  .map(([file]) => file).sort();
+assert.deepEqual(runpodCleanupReceiptConsumers, [
+  join(workerRoot, "local_run_cancellation.js"),
+  join(workerRoot, "runpod_lifecycle.js"),
+  join(workerRoot, "runpod_submission.js"),
+  join(workerRoot, "runpod_terminal_lease.js"),
+].sort(),
+"RunPod cleanup receipts must stay inside RunPod operation owners and pre-submit cancellation");
 assert.match(experimentDispatcher,
   /import\s*\{\s*submitDelegatedExperiment\s*\}\s*from\s*["']\.\/delegated_experiment_submission\.js["']/,
   "delegated provider submission must be composed from its dedicated owner");
