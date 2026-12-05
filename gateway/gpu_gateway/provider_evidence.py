@@ -47,7 +47,7 @@ class ProviderEvidenceError(ValueError):
     """Provider observation envelope is malformed, stale, or unauthenticated."""
 
 
-def _canonical(value: object) -> bytes:
+def canonical_observation_bytes(value: object) -> bytes:
     try:
         encoded = canonical_json_bytes(value)
     except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
@@ -108,7 +108,7 @@ def build_signed_observation(
         raise ProviderEvidenceError("observation validity window is invalid")
     if not isinstance(payload, Mapping):
         raise ProviderEvidenceError("observation payload must be an object")
-    payload_bytes = _canonical(payload)
+    payload_bytes = canonical_observation_bytes(payload)
     unsigned: dict[str, Any] = {
         "schema_version": 1,
         "key_id": key_id,
@@ -121,7 +121,7 @@ def build_signed_observation(
         "payload_sha256": hashlib.sha256(payload_bytes).hexdigest(),
         "payload": dict(payload),
     }
-    signing_bytes = _canonical(unsigned)
+    signing_bytes = canonical_observation_bytes(unsigned)
     try:
         key = serialization.load_pem_private_key(private_key_pem, password=None)
     except (TypeError, ValueError) as exc:
@@ -129,7 +129,7 @@ def build_signed_observation(
     if not isinstance(key, Ed25519PrivateKey):
         raise ProviderEvidenceError("worker signing key must be Ed25519")
     envelope = unsigned | {"signature": _b64url_encode(key.sign(signing_bytes))}
-    _canonical(envelope)
+    canonical_observation_bytes(envelope)
     return envelope
 
 
@@ -143,7 +143,7 @@ def verify_signed_observation(
     """Verify canonical shape, payload digest, freshness, key, and signature."""
     if not isinstance(envelope, Mapping) or set(envelope) != _FIELDS:
         raise ProviderEvidenceError("observation envelope fields are invalid")
-    serialized = _canonical(envelope)
+    serialized = canonical_observation_bytes(envelope)
     if not isinstance(trusted_public_keys, Mapping):
         raise ProviderEvidenceError("trusted public keys must be a mapping")
     if type(now) is not int or now < 0:
@@ -184,7 +184,7 @@ def verify_signed_observation(
     payload_digest = envelope["payload_sha256"]
     if not isinstance(payload_digest, str) or not _SHA256.fullmatch(payload_digest):
         raise ProviderEvidenceError("observation payload digest is invalid")
-    if hashlib.sha256(_canonical(payload)).hexdigest() != payload_digest:
+    if hashlib.sha256(canonical_observation_bytes(payload)).hexdigest() != payload_digest:
         raise ProviderEvidenceError("observation payload digest mismatch")
     public_pem = trusted_public_keys.get(key_id)
     if not isinstance(public_pem, bytes):
@@ -197,7 +197,10 @@ def verify_signed_observation(
         raise ProviderEvidenceError("trusted public key must be Ed25519")
     unsigned = {key: value for key, value in envelope.items() if key != "signature"}
     try:
-        public_key.verify(_b64url_decode(envelope["signature"]), _canonical(unsigned))
+        public_key.verify(
+            _b64url_decode(envelope["signature"]),
+            canonical_observation_bytes(unsigned),
+        )
     except InvalidSignature as exc:
         raise ProviderEvidenceError("observation signature verification failed") from exc
     return dict(envelope)

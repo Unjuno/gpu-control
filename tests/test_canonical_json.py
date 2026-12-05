@@ -49,7 +49,7 @@ _GATEWAY_DOMAIN_DIGEST_FUNCTIONS = {
 }
 _GATEWAY_CANONICAL_BYTES_FUNCTIONS = {
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "candidate_receipts.py": "_canonical",
-    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "provider_evidence.py": "_canonical",
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "provider_evidence.py": "canonical_observation_bytes",
 }
 _GATEWAY_CANONICAL_CURSOR_FUNCTIONS = {
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "experiment_list.py": "encode_cursor",

@@ -31,3 +31,26 @@ def test_provider_observation_persistence_has_one_owner() -> None:
     }
     assert "provider_observations" in observation_table_imports
     assert "provider_observations" not in store_table_imports
+
+
+def test_provider_observation_storage_uses_explicit_canonical_encoder() -> None:
+    evidence = gateway_module_tree("provider_evidence.py")
+    storage = gateway_module_tree("provider_observation_store.py")
+    evidence_functions = {
+        node.name for node in evidence.body if isinstance(node, ast.FunctionDef)
+    }
+    assert "canonical_observation_bytes" in evidence_functions
+    assert "_canonical" not in evidence_functions
+
+    imports = {
+        alias.name for node in ast.walk(storage)
+        if isinstance(node, ast.ImportFrom) and node.module == "provider_evidence"
+        for alias in node.names
+    }
+    assert "canonical_observation_bytes" in imports
+    assert "_canonical" not in imports
+    assert sum(
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        and node.func.id == "canonical_observation_bytes"
+        for node in ast.walk(storage)
+    ) == 2

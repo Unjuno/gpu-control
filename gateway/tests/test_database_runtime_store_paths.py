@@ -9,7 +9,7 @@ from sqlalchemy.exc import DBAPIError
 
 from gpu_gateway.config import Settings
 from gpu_gateway.migrations import paid_authorizations, provider_account_leases, provider_observations
-from gpu_gateway.provider_evidence import _canonical
+from gpu_gateway.provider_evidence import canonical_observation_bytes
 from gpu_gateway.run_schema import control, runs
 from gpu_gateway.worker import Worker
 from database_runtime_roles_test_support import (
@@ -168,7 +168,7 @@ def test_api_observation_lock_serializes_worker_publication(runtime_role_store):
         connection.execute(insert(provider_observations).values(
             provider="runpod", version=1, observed_at=100, expires_at=300,
             envelope=observation,
-            envelope_sha256=sha256(_canonical(observation)).hexdigest()))
+            envelope_sha256=sha256(canonical_observation_bytes(observation)).hexdigest()))
     newer_observation = {"provider": "runpod", "version": 2,
                          "observed_at": 200, "expires_at": 400, "payload": {}}
 
@@ -182,7 +182,7 @@ def test_api_observation_lock_serializes_worker_publication(runtime_role_store):
                     provider_observations.c.provider == "runpod").values(
                         version=2, observed_at=200, expires_at=400,
                         envelope=newer_observation,
-                        envelope_sha256=sha256(_canonical(newer_observation)).hexdigest()))
+                        envelope_sha256=sha256(canonical_observation_bytes(newer_observation)).hexdigest()))
                 transaction.rollback()
                 return None
             except DBAPIError as exc:
@@ -203,7 +203,7 @@ def test_api_observation_lock_serializes_worker_publication(runtime_role_store):
                 provider_observations.c.provider == "runpod").values(
                     version=2, observed_at=200, expires_at=400,
                     envelope=newer_observation,
-                    envelope_sha256=sha256(_canonical(newer_observation)).hexdigest()))
+                    envelope_sha256=sha256(canonical_observation_bytes(newer_observation)).hexdigest()))
 
 
 def test_worker_reads_paid_authorization_with_select_only_role(runtime_role_store):

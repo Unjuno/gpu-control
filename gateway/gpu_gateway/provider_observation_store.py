@@ -19,14 +19,17 @@ class ProviderObservationStore:
 
     def write(self, envelope: dict, trusted_public_keys, *, now: int) -> bool:
         """Atomically replace one provider snapshot, refusing version rollback."""
-        from .provider_evidence import _canonical, verify_signed_observation
+        from .provider_evidence import (
+            canonical_observation_bytes,
+            verify_signed_observation,
+        )
 
         if not isinstance(envelope, dict):
             raise ValueError("provider observation envelope must be an object")
         try:
             verified = verify_signed_observation(envelope, trusted_public_keys, now=now)
             envelope = verified
-            serialized = _canonical(envelope)
+            serialized = canonical_observation_bytes(envelope)
             provider = envelope["provider"]
             version = envelope["version"]
             observed_at = envelope["observed_at"]
@@ -62,7 +65,10 @@ class ProviderObservationStore:
 
     def read(self, provider: str, *, connection=None, lock: bool = False):
         """Return a stored envelope after checking its indexed digest and fields."""
-        from .provider_evidence import ProviderEvidenceError, _canonical
+        from .provider_evidence import (
+            ProviderEvidenceError,
+            canonical_observation_bytes,
+        )
 
         if lock and connection is None:
             raise ValueError("locking provider evidence requires the active transaction connection")
@@ -83,7 +89,9 @@ class ProviderObservationStore:
         if row is None:
             return None
         value = dict(row)
-        digest_value = hashlib.sha256(_canonical(value["envelope"])).hexdigest()
+        digest_value = hashlib.sha256(
+            canonical_observation_bytes(value["envelope"])
+        ).hexdigest()
         if digest_value != value["envelope_sha256"]:
             raise ProviderEvidenceError("stored provider observation digest mismatch")
         if (not isinstance(value["envelope"], dict) or
