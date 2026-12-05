@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import time
 import uuid
 from dataclasses import dataclass
@@ -18,18 +17,16 @@ from .workload_config import Workload
 from .errors import GatewayError
 from .scopes import EXPERIMENTS_CANCEL, EXPERIMENTS_READ, EXPERIMENTS_RUN
 from .store import Store, control, runs
-from .registry import (candidate_plan_authorization_kind,
-                       default_artifact_registry, default_registry)
+from .registry import default_artifact_registry, default_registry
 from .contracts import PlanV2, plan_fingerprint, plan_payload
 from .run_public_view import project_public_run
-from .admission import (evaluate_admission, load_local_cpu_policy,
-                        matches_registered_local_workload)
+from .admission import evaluate_admission, matches_registered_local_workload
 from .provider_selection import current_bound_candidate
 from .run_state import (
-    PROVIDER_ACTIVE_RUN_STATES,
     RUN_CLEANUP_STATE_COMPLETE,
     TERMINAL_RUN_STATES,
 )
+from .experiment_submission import submit_experiment
 from .experiment_input_fields import (
     IDEMPOTENCY_KEY_MAX_LENGTH,
     IDEMPOTENCY_KEY_MIN_LENGTH,
@@ -357,82 +354,7 @@ class ExperimentService:
         return self._public_run(self.owned(principal, run_id))
 
     def submit(self, principal: Principal, run_id: str) -> dict:
-        principal.require(EXPERIMENTS_RUN)
-        with self.store.transaction() as connection:
-            admission = self.store.lock_control(connection)
-            row = connection.execute(select(runs).where(runs.c.id == run_id, runs.c.owner == principal.owner)).mappings().first()
-            if row is None:
-                raise GatewayError("not_found", "Experiment not found", 404)
-            if row["state"] in {"queued", *PROVIDER_ACTIVE_RUN_STATES} | TERMINAL_RUN_STATES:
-                return self._public_run(dict(row))
-            if isinstance(row["plan"], dict) and row["plan"].get("selection_binding") is not None:
-                try:
-                    candidate_plan = PlanV2.model_validate_json(
-                        json.dumps(row["plan"], allow_nan=False))
-                    if plan_fingerprint(candidate_plan) != row["fingerprint"]:
-                        raise ValueError("stored plan fingerprint changed")
-                    revalidation = current_bound_candidate(
-                        self.store, self.settings, self.workloads,
-                        candidate_plan, now=int(self.clock()),
-                        connection=connection, lock_observation=True,
-                    )
-                except (ValueError, TypeError, KeyError, OverflowError):
-                    revalidation = None
-                if revalidation is None or revalidation.selected is None:
-                    raise GatewayError(
-                        "provider_evidence_stale",
-                        "The exact approved GPU resource or its evidence changed", 409,
-                    )
-            local_admission = row["admission"]
-            if local_admission is not None:
-                plan = None
-                try:
-                    policy = load_local_cpu_policy()
-                    plan = PlanV2.model_validate_json(json.dumps(row["plan"], allow_nan=False))
-                    decision = evaluate_admission(plan, policy, int(self.clock()))
-                except (OSError, ValueError, TypeError):
-                    decision = None
-                if (local_admission.get("mode") != "local_policy" or decision is None or
-                        not matches_registered_local_workload(plan, self.workloads) or
-                        not decision.allowed or decision.policy_digest != local_admission.get("policy_digest") or
-                        decision.valid_until != local_admission.get("valid_until") or
-                        digest(row["plan"]) != row["fingerprint"]):
-                    raise GatewayError("admission_revoked", "Current local CPU policy no longer authorizes this plan", 409)
-                if row["state"] != "authorized" or row["approved_until"] <= int(self.clock()):
-                    raise GatewayError("admission_expired", "Local CPU authorization has expired", 409)
-            elif row["state"] != "approved" or row["approved_until"] <= int(self.clock()):
-                raise GatewayError("approval_required", "Current Web approval of this exact plan is required", 409)
-            p = row["plan"]["provider"]
-            registration = self.registry.get(p)
-            if registration is None:
-                raise GatewayError("provider_unavailable", "Provider backend is not registered", 409)
-            if not registration.enabled(self.settings):
-                raise GatewayError("provider_disabled", "This provider is not enabled on the gateway", 409)
-            if (isinstance(row["plan"], dict) and
-                    row["plan"].get("selection_binding") is not None and
-                    not registration.supports_candidate_binding):
-                raise GatewayError(
-                    "gpu_backend_unavailable",
-                    "Provider backend has not passed candidate-bound execution acceptance", 409,
-                )
-            if (isinstance(row["plan"], dict) and
-                    row["plan"].get("selection_binding") is not None):
-                authorization_kind = candidate_plan_authorization_kind(row["plan"])
-                if authorization_kind == "paid" and not registration.supports_paid_execution:
-                    raise GatewayError(
-                        "paid_authorization_required",
-                        "Provider registration has not passed separately authorized paid execution acceptance", 409,
-                    )
-                if authorization_kind == "credit" and not registration.supports_credit_execution:
-                    raise GatewayError(
-                        "credit_authorization_required",
-                        "Provider registration has not passed separately authorized credit use acceptance", 409,
-                    )
-            if admission["active_count"] >= self.settings.max_inflight:
-                raise GatewayError("concurrency_limit", "An experiment is already in flight", 409)
-            connection.execute(update(control).where(control.c.id == 1).values(active_count=control.c.active_count + 1))
-            connection.execute(update(runs).where(runs.c.id == run_id).values(state="queued", slot_reserved=True))
-        return self._public_run(self.owned(principal, run_id))
+        return submit_experiment(self, principal, run_id)
 
     def cancel(self, principal: Principal, run_id: str) -> dict:
         principal.require(EXPERIMENTS_CANCEL)

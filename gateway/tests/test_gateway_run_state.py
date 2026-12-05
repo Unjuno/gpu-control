@@ -62,7 +62,7 @@ def test_provider_active_run_state_subset_has_one_owner() -> None:
     assert PROVIDER_ACTIVE_RUN_STATES == expected
     assert set(PROVIDER_ACTIVE_RUN_STATES) <= set(GATEWAY_RUN_STATE_VALUES)
     for name in (
-        "worker.py", "provider_account_lease_store.py", "service.py",
+        "worker.py", "provider_account_lease_store.py", "experiment_submission.py",
         "sites_delegation.py",
     ):
         source = (package / name).read_text(encoding="utf-8")

@@ -149,6 +149,36 @@ def test_experiment_artifact_owner_keeps_cleanup_and_blob_verification_together(
     assert not {"ArtifactInput", "ArtifactStore", "RUN_CLEANUP_SETTLED_STATES"} & facade_imports
 
 
+def test_service_submit_delegates_to_the_exact_plan_submission_gate() -> None:
+    service = gateway_module_tree("service.py")
+    submission = gateway_module_tree("experiment_submission.py")
+    service_class = next(node for node in service.body
+                         if isinstance(node, ast.ClassDef) and node.name == "ExperimentService")
+    submit_method = next(node for node in service_class.body
+                         if isinstance(node, ast.FunctionDef) and node.name == "submit")
+    submit_calls = [node for node in ast.walk(submit_method)
+                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)]
+    submission_functions = {
+        node.name for node in submission.body if isinstance(node, ast.FunctionDef)
+    }
+    submission_imports = {
+        alias.name for node in submission.body
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    owns_atomic_reservation = any(
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "transaction"
+        for node in ast.walk(submission)
+    )
+
+    assert "submit_experiment" in submission_functions
+    assert len(submit_calls) == 1 and submit_calls[0].func.id == "submit_experiment"
+    assert "candidate_plan_authorization_kind" in submission_imports
+    assert "PROVIDER_ACTIVE_RUN_STATES" in submission_imports
+    assert owns_atomic_reservation
+
+
 def test_gateway_public_run_projection_owns_candidate_integrity_checks() -> None:
     service = gateway_module_tree("service.py")
     projection = gateway_module_tree("run_public_view.py")
