@@ -1,3 +1,14 @@
+## 2026-12-05 — A598: keep Kaggle quota parser tests single-owner
+
+`test_kaggle_backend.py` duplicated the conservative and ambiguous quota-JSON
+parser cases already owned by `test_kaggle_quota.py`. Removed the duplicate
+parser assertions and import. Kept the backend contract that refuses submission
+when quota evidence is unknown or insufficient. ADR 0384 records this boundary.
+
+Validation: Kaggle backend, quota parser, and Gateway test-manifest contracts
+pass (26 tests); `git diff --check` passes. This is test-only cleanup: no
+provider, credential, configuration, deployment, or experiment state changed.
+
 ## 2026-12-05 — A597: give Gateway deployment tests domain owners
 
 `gateway/tests/test_deploy_units.py` mixed systemd service boundaries with

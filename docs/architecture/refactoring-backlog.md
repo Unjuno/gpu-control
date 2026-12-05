@@ -567,6 +567,8 @@ this retired integration plan must not be resumed.
   A597 gives Gateway systemd, deployment environment, worker-image, and Caddy
   contracts focused test owners, retaining one routine-CI assignment per
   module and keeping the real Caddy container test opt-in.
+  A598 removes duplicate Kaggle CLI quota-parser examples from the backend
+  suite while retaining backend-level fail-closed submission assertions.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
@@ -590,6 +592,8 @@ this retired integration plan must not be resumed.
   deployment module because it verifies installation and service wiring.
 - **A597:** completed in source; ADR 0383 records the deployment-test ownership
   boundaries and CI assignment.
+- **A598:** completed in source; ADR 0384 records parser ownership and keeps
+  quota-denial behavior covered at the backend boundary.
 - **Work:** partition tests by domain and lifecycle; extract only stable test
   builders. Preserve explicit failure cases and avoid generic fixture engines.
 - **Done when:** a contributor can run one domain's tests and understand its
