@@ -325,7 +325,7 @@ def test_gateway_prepared_run_persistence_has_one_owner() -> None:
         node.name: node for node in service.body
         if isinstance(node, ast.FunctionDef)
     }
-    preparation_methods = ("prepare", "prepare_bound_gpu", "prepare_local")
+    preparation_methods = ("prepare",)
     for name in preparation_methods:
         method = methods[name]
         calls_shared_owner = any(
@@ -341,6 +341,29 @@ def test_gateway_prepared_run_persistence_has_one_owner() -> None:
         )
         assert calls_shared_owner
         assert not owns_transaction
+
+    plan_admission = ast.parse(
+        (GATEWAY_PACKAGE / "experiment_plan_admission.py").read_text(encoding="utf-8"))
+    plan_functions = {
+        node.name: node for node in plan_admission.body
+        if isinstance(node, ast.FunctionDef)
+    }
+    for service_name, owner_name in (
+        ("prepare_bound_gpu", "prepare_bound_gpu_plan"),
+        ("prepare_local", "prepare_local_plan"),
+    ):
+        calls = [node for node in ast.walk(methods[service_name])
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)]
+        assert len(calls) == 1 and calls[0].func.id == owner_name
+        assert not any(isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                       and node.func.attr in {"transaction", "_persist_prepared_run"}
+                       for node in ast.walk(methods[service_name]))
+        owner_calls_persistence = any(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name) and node.func.value.id == "service"
+            and node.func.attr == "_persist_prepared_run"
+            for node in ast.walk(plan_functions[owner_name]))
+        assert owner_calls_persistence
 
     persistence = methods["_persist_prepared_run"]
     calls_insert = any(
