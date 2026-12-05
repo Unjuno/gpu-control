@@ -1,6 +1,7 @@
 import { canonicalJson as canonical } from "./canonical_json.js";
 import { sha256Hex as sha256 } from "./sha256.js";
 import { isLowercaseHex } from "./hex.js";
+import { parseJsonTextOrNull } from "./json_codec.js";
 
 const PRICE_SOURCE = "https://modal.com/pricing";
 export const MODAL_GPU_ACCOUNT_EVIDENCE_KEY = "MODAL_GPU_ACCOUNT_EVIDENCE_JSON";
@@ -34,8 +35,8 @@ export async function readModalGpuAccountEvidence(env, {
       !["T4", "L4"].includes(gpu) || typeof usageLimitUsd !== "string" ||
       !Number.isSafeInteger(requiredHeadroomMicrousd) || requiredHeadroomMicrousd < 0 ||
       !Number.isSafeInteger(now) || now < 0) return null;
-  let evidence;
-  try { evidence = JSON.parse(raw); } catch { return null; }
+  const evidence = parseJsonTextOrNull(raw);
+  if (evidence === null) return null;
   if (!evidence || typeof evidence !== "object" || Array.isArray(evidence) ||
       Object.keys(evidence).sort().join(",") !== EVIDENCE_KEYS.join(",") || evidence.schema_version !== 1 ||
       evidence.workspace !== "unjuno" || evidence.environment !== "main" ||

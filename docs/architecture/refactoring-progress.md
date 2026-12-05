@@ -15086,3 +15086,22 @@ canary image build (`push: false`). The four focused repository architecture
 contracts and the complete Sites suite pass locally. PR #74 is open and
 unmerged; the submitted-review list is empty. Refreshed Project Status with
 these live facts. No deployment or provider operation occurred.
+
+## 2026-12-05 — A569: standardize optional Worker JSON reads
+
+Migrated nullable/catch-fallback JSON reads for provider plans and responses,
+run provenance receipts, persisted training observations/plans, Modal account
+evidence, MCP OAuth redirect records, GitHub authorization snapshots, and
+retired Colab result history to `parseJsonTextOrNull`. Existing length limits,
+shape validation, and caller-specific error/fallback behavior remain at their
+owners. A malformed provider handle deliberately remains throwing. Added an
+architecture-check consumer list so modules cannot silently restore local
+nullable JSON parsers. ADR 0359 and the repository ownership map record the
+scope.
+
+Validation: complete Sites `npm test` passes (355 tests; no skips), including
+the graph/architecture guard. All changed optional paths now import the shared
+strict codec; only the explicitly throwing provider-handle JSON read remains a
+direct native `JSON.parse`. GitHub exact-head CI for A568 is green; A569 is
+awaiting local repository docs-contract checks and new exact-head CI. No
+provider/account/runtime state changed.

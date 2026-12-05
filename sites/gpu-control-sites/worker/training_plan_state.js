@@ -6,6 +6,7 @@ import { readModalGpuWorkloadAdmission } from "./modal_gpu_policy.js";
 import { ownerTrainingAdmissionEnabled } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { projectTrainingRun } from "./training_run_projection.js";
+import { parseJsonText, parseJsonTextOrNull } from "./json_codec.js";
 
 export async function trainingPlanState(env, owner, runId, cancel = false, isConfigured = () => true,
   authMethod = null) {
@@ -29,8 +30,7 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
   const authorized = state === "prepared" && authorization?.authorized_at !== null &&
     authorization?.authorized_at !== undefined && authorization?.expires_at > now &&
     authorization?.consumed_at === null;
-  let plan = {};
-  try { plan = JSON.parse(row.plan_json); } catch {}
+  const plan = parseJsonTextOrNull(row.plan_json) ?? {};
   const sitesNativeAuthorization = authMethod === "chatgpt_sites" && supportsSitesNativeTrainingSubmit(plan);
   const ownerSelected = plan.execution_kind === "owner_selected_python";
   const admission = ownerSelected ? ownerTrainingAdmissionEnabled(env) : mapConfig.admission_enabled;
@@ -99,7 +99,7 @@ export async function loadApprovedTrainingPlan(db, owner, runId, fingerprint) {
     throw new Error("RUN_NOT_FOUND");
   }
   let plan;
-  try { plan = JSON.parse(row.plan_json); } catch { throw new Error("TRAINING_PLAN_INVALID"); }
+  try { plan = parseJsonText(row.plan_json); } catch { throw new Error("TRAINING_PLAN_INVALID"); }
   if (!plan || typeof plan !== "object" || Array.isArray(plan)) throw new Error("TRAINING_PLAN_INVALID");
   return { ...plan, run_id: runId };
 }

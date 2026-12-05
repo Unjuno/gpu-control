@@ -2,6 +2,7 @@ import { GOOGLE_COLAB_WORKLOAD, decodeLegacyGoogleColabResult } from "./retired_
 import { MAX_RUN_ARTIFACT_BYTES } from "./artifact_transfer_policy.js";
 import { readVerifiedColabHistoryArtifactChunk } from "./run_artifacts.js";
 import { RETIRED_COLAB_PROVIDER_ID } from "./retired_provider_policy.js";
+import { parseJsonTextOrNull } from "./json_codec.js";
 
 function artifactResult(status, summary, runId, state, actions, blocker) {
   return { schema_version: 2, status, human_summary: summary,
@@ -34,8 +35,7 @@ export async function readRetiredColabArtifact(env, owner, args) {
     return artifactResult("blocked", "Colab artifactはまだ取得できません。", args.run_id,
       row.provider_state || "unknown", ["experiment_status"], "ARTIFACT_NOT_READY");
   }
-  let saved = null;
-  try { saved = JSON.parse(row.provider_response_json); } catch {}
+  const saved = parseJsonTextOrNull(row.provider_response_json);
   const historicalResult = decodeLegacyGoogleColabResult(saved, args.run_id);
   if (historicalResult?.cleanup_state !== "confirmed") {
     return artifactResult("blocked", "Colab cleanup未確認のため、保存済みartifactは取得できません。",

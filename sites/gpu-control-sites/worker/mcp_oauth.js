@@ -6,6 +6,7 @@ import { secureRandomBase64Url, secureRandomHex } from "./secure_random.js";
 import { READ_SCOPE, EXECUTE_SCOPE, canonicalMcpOAuthResource as canonicalResource,
   validMcpOAuthClientId as validClientId, validMcpOAuthRedirectUri as validRedirectUri }
   from "./mcp_oauth_client_registry.js";
+import { parseJsonTextOrNull } from "./json_codec.js";
 const AUTHORIZATION_TTL_SECONDS = 600;
 const CODE_TTL_SECONDS = 120;
 const ACCESS_TTL_SECONDS = 900;
@@ -51,8 +52,7 @@ export async function createMcpOAuthConsent(db, params, origin, remoteAddress,
   const client = await db.prepare(`SELECT client_name, redirect_uris_json FROM mcp_oauth_clients
     WHERE client_id=? AND revoked_at IS NULL`).bind(params.client_id).first();
   if (!client) throw new Error("MCP_OAUTH_CLIENT_UNKNOWN");
-  let registeredRedirects;
-  try { registeredRedirects = JSON.parse(client.redirect_uris_json); } catch { registeredRedirects = null; }
+  const registeredRedirects = parseJsonTextOrNull(client.redirect_uris_json);
   if (!Array.isArray(registeredRedirects) || !registeredRedirects.includes(params.redirect_uri)) {
     throw new Error("MCP_OAUTH_REDIRECT_URI_INVALID");
   }

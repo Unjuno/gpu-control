@@ -699,6 +699,10 @@ this retired integration plan must not be resumed.
 - **A568:** move nullable persisted JSON decoding to the shared strict JSON
   codec and migrate registered-source/artifact discovery and run-list reads,
   preserving caller fallbacks while rejecting duplicate keys (ADR 0358).
+- **A569:** migrate Worker optional stored/configuration JSON reads to the same
+  strict nullable codec while preserving field bounds, domain validation, and
+  caller-specific failure mapping; guard the consumer list in architecture
+  CI (ADR 0359).
 
 ### A11. Inventory and normalize configuration
 

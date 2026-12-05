@@ -12,13 +12,14 @@ import { secureRandomHex, secureRandomBytes } from "./secure_random.js";
 import { runpodManagedStatusReceipt, runpodNoJobReceipt, runpodTerminationReceipt } from "./runpod_cleanup_receipt.js";
 import { finalizeRunpodTerminalLease, recordRunpodTerminal, resumeRunpodTerminalLease } from "./runpod_terminal_lease.js";
 import { runCleanupConfirmedAfterTerminal } from "./run_output_policy.js";
+import { parseJsonTextOrNull } from "./json_codec.js";
 
 const JOB_ID = /^[A-Za-z0-9_-]{4,128}$/;
 
 function canonical(value) { return canonicalJson(value, "RUNPOD_PLAN_INVALID"); }
 
 function toBase64(bytes) { let text = ""; for (const byte of bytes) text += String.fromCharCode(byte); return btoa(text); }
-function parsePlan(row) { try { return JSON.parse(row.provider_plan_json); } catch { return null; } }
+function parsePlan(row) { return parseJsonTextOrNull(row.provider_plan_json); }
 function executionName(runId) { return `gpu-control-${runId.slice(0, 12)}`; }
 
 export { validRunpodApprovedPlan };

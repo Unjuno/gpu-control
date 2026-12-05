@@ -3,6 +3,7 @@ import { TRAINING_CLEANUP_ORDER, TRAINING_OBSERVATION_ORDER, TRAINING_OBSERVATIO
   from "./provider_lifecycle_contract.js";
 import { encodeHex } from "./hex.js";
 import { trainingCleanupState } from "./training_cleanup_state.js";
+import { parseJsonTextOrNull } from "./json_codec.js";
 
 const TERMINAL_TRAINING_STATES = new Set(TRAINING_TERMINAL_STATES);
 
@@ -94,8 +95,7 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
     FROM training_plans WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL`)
     .bind(owner, runId, fingerprint).first();
   if (!current) return false;
-  let previous = null;
-  try { previous = JSON.parse(current.provider_observation_json); } catch {}
+  const previous = parseJsonTextOrNull(current.provider_observation_json);
   if (current.provider_observation_json !== null && !isKnownTrainingObservation(previous)) return false;
   if (previous && TERMINAL_TRAINING_STATES.has(previous.state) && previous.state !== result.state) return false;
   const previousCleanup = trainingCleanupState(previous);
@@ -140,8 +140,7 @@ export async function persistTrainingObservation(db, owner, runId, fingerprint, 
     .bind(owner, runId, fingerprint).first();
   if (!current) return false;
   if (current.provider_observation_json === json) return true;
-  let previous = null;
-  try { previous = JSON.parse(current.provider_observation_json); } catch {}
+  const previous = parseJsonTextOrNull(current.provider_observation_json);
   if (current.provider_observation_json !== null && !isKnownTrainingObservation(previous)) return false;
   if (previous && !canAdvanceTrainingObservation(previous, bounded)) return false;
   const saved = await db.prepare(`UPDATE training_plans SET provider_observation_json=?

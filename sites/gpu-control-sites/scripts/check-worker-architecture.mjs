@@ -65,6 +65,17 @@ assert.match(readFileSync(join(workerRoot, "provider_adapter_run_store.js"), "ut
   /assertProviderResponseCleanupClaims\(normalizedResponse\)/,
   "Provider observations must reject contradictory cleanup claims before persistence");
 assert.ok(workerFiles.includes(runOutputPolicy), "Run-output policy must be a reachable Worker runtime module");
+const nullableJsonConsumers = ["experiment_list.js", "registered_prepare.js", "runpod_lifecycle.js",
+  "provider_adapter_run_store.js", "execution_origin.js", "training_provider_observations.js",
+  "modal_account_evidence.js", "retired_colab_artifacts.js", "mcp_oauth.js",
+  "github_app_repository_access.js", "training_plan_state.js", "delegated_experiment_operations.js"];
+for (const name of nullableJsonConsumers) {
+  const source = readFileSync(join(workerRoot, name), "utf8");
+  assert.match(source, /parseJsonTextOrNull/,
+    `${name}: optional JSON text must use the strict shared codec`);
+}
+assert.doesNotMatch(readFileSync(join(workerRoot, "experiment_input_contract.js"), "utf8"),
+  /\bsafeJson\b/, "Tool argument validation must not own a generic JSON decoder");
 const trainingPlanState = join(workerRoot, "training_plan_state.js");
 const trainingProviderObservations = join(workerRoot, "training_provider_observations.js");
 const trainingToolReconciliation = join(workerRoot, "training_tool_reconciliation.js");

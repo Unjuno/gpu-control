@@ -5,6 +5,7 @@ import { PUBLIC_RUN_STATES, PUBLIC_TERMINAL_STATES, PROVIDER_ADAPTER_RUN_STATES,
   PROVIDER_CLEANUP_ORDER, PROVIDER_STATE_ORDER }
   from "./provider_lifecycle_contract.js";
 import { assertProviderResponseCleanupClaims, providerResponseCleanupState } from "./run_output_policy.js";
+import { parseJsonTextOrNull } from "./json_codec.js";
 
 const DELEGATED_WORKLOADS = [WORKLOADS.kaggle_training.id,
   WORKLOADS.huggingface_evaluation.id, WORKLOADS.modal_gpu_canary.id, GOOGLE_COLAB_WORKLOAD];
@@ -94,7 +95,7 @@ export async function persistProviderAdapterRunResponse(env, owner, runId, respo
 
 function readStoredResponse(value) {
   if (typeof value !== "string" || value.length > 64 * 1024) return null;
-  try { return JSON.parse(value); } catch { return null; }
+  return parseJsonTextOrNull(value);
 }
 
 function persistedStateEnvelope(runId, state) {

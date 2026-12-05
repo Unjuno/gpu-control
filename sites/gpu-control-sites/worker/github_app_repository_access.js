@@ -9,6 +9,7 @@ import {
 import { MAX_GITHUB_REPOSITORIES_PER_OWNER } from "./github_repository_access_policy.js";
 import { isValidGithubRepositoryFullName } from "./github_repository_identity.js";
 import { openGithubUserToken, sealGithubUserToken } from "./github_user_token_vault.js";
+import { parseJsonTextOrNull } from "./json_codec.js";
 
 async function getOwnedGithubUserIdentity(db, owner) {
   return db.prepare(`SELECT github_user_id, access_token_ciphertext, access_token_iv,
@@ -49,9 +50,8 @@ async function currentGithubUserToken(env, db, owner, identity, options = {}) {
 }
 
 function readAuthorizedRepositorySnapshot(connection) {
-  let authorized;
-  try { authorized = JSON.parse(connection.user_authorized_repositories_json); }
-  catch { throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED"); }
+  const authorized = parseJsonTextOrNull(connection.user_authorized_repositories_json);
+  if (authorized === null) throw new Error("GITHUB_USER_AUTHORIZATION_REQUIRED");
   if (!Array.isArray(authorized) || authorized.length > MAX_GITHUB_REPOSITORIES_PER_OWNER ||
       authorized.some((item) => !item || typeof item !== "object" ||
         !/^[1-9][0-9]{0,19}$/.test(item.id || "") ||

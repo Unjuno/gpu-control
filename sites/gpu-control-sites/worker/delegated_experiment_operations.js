@@ -9,6 +9,7 @@ import { PROVIDER_ARTIFACT_ID, providerArtifactPath } from "./provider_artifact_
 import { markModalGpuLeaseCancelPending, releaseCleanModalGpuLease } from "./modal_gpu_active_lease.js";
 import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
 import { providerResponseCleanupState, runCleanupConfirmedAfterTerminal } from "./run_output_policy.js";
+import { parseJsonTextOrNull } from "./json_codec.js";
 
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
 const MODAL_GPU_WORKLOAD = WORKLOADS.modal_gpu_canary.id;
@@ -86,8 +87,7 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
   }
   let providerHandle = plan.provider_handle_json === null || plan.provider_handle_json === undefined
     ? null : JSON.parse(plan.provider_handle_json);
-  let approvedPlan;
-  try { approvedPlan = JSON.parse(plan.approved_plan_json); } catch { approvedPlan = null; }
+  const approvedPlan = parseJsonTextOrNull(plan.approved_plan_json);
   if (!approvedPlan || typeof approvedPlan !== "object" || Array.isArray(approvedPlan)) {
     throw new Error("GATEWAY_DELEGATION_INVALID_PLAN");
   }
@@ -97,8 +97,7 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
   };
   let externalArtifact = null;
   if (name === "experiment_artifact") {
-    let persistedResponse;
-    try { persistedResponse = JSON.parse(plan.provider_response_json); } catch { persistedResponse = null; }
+    const persistedResponse = parseJsonTextOrNull(plan.provider_response_json);
     if (!runCleanupConfirmedAfterTerminal({ state: persistedResponse?.machine_state?.state,
       cleanup_state: providerResponseCleanupState(persistedResponse) })) {
       return cleanupBlockedResponse(args.run_id, persistedResponse);
@@ -117,7 +116,7 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
   }
   const zeroGpuReceipt = plan.workload === WORKLOADS.huggingface_evaluation.id &&
     typeof plan.zero_gpu_receipt_json === "string"
-    ? (() => { try { return JSON.parse(plan.zero_gpu_receipt_json); } catch { return null; } })()
+    ? parseJsonTextOrNull(plan.zero_gpu_receipt_json)
     : null;
   const zeroGpuCompletion = !zeroGpuReceipt &&
     plan.workload === WORKLOADS.huggingface_evaluation.id &&
@@ -181,8 +180,7 @@ function readRetiredColabRun(plan, name) {
   const state = plan.cancelled_at && plan.state === "prepared" ? "cancelled"
     : plan.state === "prepared" && plan.expires_at <= now ? "expired"
       : plan.state === "prepared" ? "prepared" : plan.provider_state || "uncertain";
-  let saved = null;
-  try { saved = JSON.parse(plan.provider_response_json); } catch {}
+  const saved = parseJsonTextOrNull(plan.provider_response_json);
   const savedMachine = saved?.machine_state && typeof saved.machine_state === "object" ? saved.machine_state : {};
   const cleanup = savedMachine.cleanup_state || savedMachine.cleanup || "unknown";
   const result = savedMachine.result || saved?.result || decodeLegacyGoogleColabResult(saved, plan.id);
