@@ -56,17 +56,6 @@ WORKLOAD_PAYLOAD_ROOTS = (
 
 CONTROL_PLANE_IMPORT_ROOTS = {"gpu_control", "gpu_gateway", "gpu_control_sites"}
 
-def _imported_modules(path: Path) -> set[str]:
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    modules = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            modules.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            modules.add(node.module)
-    return modules
-
-
 def _environment_reads(tree: ast.AST, *, mapping_function: str | None = None) -> set[str]:
     """Return literal environment keys read through Python's common APIs.
 
@@ -190,8 +179,8 @@ def _environment_reads(tree: ast.AST, *, mapping_function: str | None = None) ->
                 reads.add(f"<dynamic-env-key:{key.lineno}>")
     return reads
 
-def _control_plane_imports(path: Path) -> set[str]:
-    """Return control-plane roots used by import statements or literal loaders."""
+def _import_roots(path: Path, roots: set[str]) -> set[str]:
+    """Return selected roots used by import statements or literal loaders."""
     def imported_name_argument(call: ast.Call) -> ast.AST | None:
         if call.args:
             return call.args[0]
@@ -274,7 +263,12 @@ def _control_plane_imports(path: Path) -> set[str]:
 
         if isinstance(imported_name, ast.Constant) and isinstance(imported_name.value, str):
             modules.add(imported_name.value.split(".", 1)[0])
-    return modules & CONTROL_PLANE_IMPORT_ROOTS
+    return modules & roots
+
+
+def _control_plane_imports(path: Path) -> set[str]:
+    """Return control-plane roots used by import statements or literal loaders."""
+    return _import_roots(path, CONTROL_PLANE_IMPORT_ROOTS)
 
 def _python_module_graph(package_root: Path, package_name: str) -> dict[str, set[str]]:
     """Return explicit runtime imports between implementation modules.

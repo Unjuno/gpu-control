@@ -5,21 +5,34 @@ from pathlib import Path
 
 from _architecture_support import (
     CORE_PACKAGE, GATEWAY_PACKAGE, REPOSITORY_ROOT, WORKLOAD_PAYLOAD_ROOTS,
-    _control_plane_imports, _find_import_cycle, _imported_modules,
+    _control_plane_imports, _find_import_cycle, _import_roots,
     _python_module_graph,
 )
 
 
 def test_reusable_core_does_not_depend_on_gateway_or_site_hosts() -> None:
-    forbidden_prefixes = ("gpu_gateway", "provider_runtime")
+    forbidden_prefixes = {"gpu_gateway", "gpu_control_sites", "provider_runtime"}
     violations = []
     for path in sorted(CORE_PACKAGE.rglob("*.py")):
-        for module in sorted(_imported_modules(path)):
-            if any(module == prefix or module.startswith(prefix + ".")
-                   for prefix in forbidden_prefixes):
-                violations.append(f"{path.relative_to(REPOSITORY_ROOT)} imports {module}")
+        for module in sorted(_import_roots(path, forbidden_prefixes)):
+            violations.append(f"{path.relative_to(REPOSITORY_ROOT)} imports {module}")
 
     assert violations == [], "Reusable gpu_control package must not depend on host apps:\n" + "\n".join(violations)
+
+
+def test_import_root_scanner_detects_host_imports_and_literal_dynamic_loaders(tmp_path: Path) -> None:
+    source = tmp_path / "core_module.py"
+    source.write_text(
+        "from gpu_control_sites.worker import dispatch\n"
+        "import importlib as loader\n"
+        "loader.import_module('gpu_gateway.service')\n"
+        "__import__('provider_runtime.kaggle_backend')\n",
+        encoding="utf-8",
+    )
+
+    assert _import_roots(
+        source, {"gpu_gateway", "gpu_control_sites", "provider_runtime"}
+    ) == {"gpu_control_sites", "gpu_gateway", "provider_runtime"}
 
 def test_reusable_core_implementation_imports_are_acyclic() -> None:
     graph = _python_module_graph(CORE_PACKAGE, "gpu_control")

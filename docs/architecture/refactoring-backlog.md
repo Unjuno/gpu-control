@@ -615,7 +615,9 @@ this retired integration plan must not be resumed.
   the fourth approved-plan test consumer and shares the identical submission
   receipt fixture between lifecycle and result tests (ADR 0451). A686 gives
   execution-plan validation and pricing tests one verified RunPod pricing
-  evidence fixture (ADR 0452).
+  evidence fixture (ADR 0452). A687 enforces the reusable-core dependency
+  direction against Gateway, Sites host, and provider-runtime import roots,
+  including literal dynamic imports (ADR 0453).
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
@@ -860,7 +862,9 @@ this retired integration plan must not be resumed.
   map table rows, and the workload import boundary have focused checks in CI.
   A545 adds a no-effectful-dependency
   guard for the Modal provider plan contract. This list records only source-level
-  invariants; it does not establish release or deployment readiness.
+  invariants; it does not establish release or deployment readiness. A687
+  extends the reusable-core boundary to reject both static and literal dynamic
+  imports of Gateway, Sites host, and separately packaged provider runtime.
 - **A652 (completed in source):** establish the authority order for policy,
   release facts, active architecture work, and module ownership; mark the early
   user specification and October implementation snapshots as historical inputs
@@ -1518,3 +1522,11 @@ preserve domain-specific lifecycle and result assertions (ADR 0451).
 Move the identical verified RunPod pricing evidence fixture from the execution
 and pricing suites to `runpod_pricing_test_support.py`. Keep test-specific
 validation at each boundary and guard the single owner (ADR 0452).
+
+
+### A687 — Enforce the reusable-core host import boundary (completed in source)
+
+Use the shared root-aware Python AST scanner to reject Gateway, Sites host,
+and provider-runtime imports from the reusable core, including detectable
+literal dynamic loaders. Remove the less capable duplicate static-only import
+scanner and retain the workload import boundary (ADR 0453).

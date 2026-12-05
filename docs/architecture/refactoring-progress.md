@@ -1,3 +1,15 @@
+# 2026-12-06 — A687: enforce the reusable-core host import boundary
+
+The core import-direction guard's stated Sites-host boundary omitted
+`gpu_control_sites` and checked only static imports. Generalized the existing
+AST import-root scanner, removed its less capable duplicate, and now reject
+static or literal dynamic imports of Gateway, Sites host, and provider-runtime
+roots from the reusable core. ADR 0453 records the source-level limit.
+
+Validation: focused import-graph and graph-count checks pass (11 passed); the
+full root Python suite passes (921 passed, 1 skipped, 5 subtests passed).
+`git diff --check` is clean. No provider or hosted resource was used.
+
 # 2026-12-06 — A686: share RunPod pricing evidence fixture
 
 The execution-plan and pricing suites built the same synthetic verified
@@ -9,7 +21,9 @@ unchanged.
 Validation: execution/pricing suites and the RunPod fixture ownership guard
 pass (80 passed); the full root Python suite passes (920 passed, 1 skipped,
 5 subtests passed). `git diff --check` is clean. No provider or hosted
-resource was used.
+resource was used. Exact-head PR CI passes on `33b17484` across Python
+3.11–3.13, Sites, Gateway, Postgres contracts, Project bridge, and publish
+build; image publication was skipped by workflow design.
 
 # 2026-12-06 — A685: complete RunPod lifecycle fixture ownership
 
