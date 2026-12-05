@@ -690,6 +690,9 @@ this retired integration plan must not be resumed.
   result, inline-artifact tuple, and candidate-receipt shapes at the canonical
   normalization boundary; retain provider-specific cleanup vocabularies
   (ADR 0355).
+- **A566:** validate each inline artifact member and the field types owned by
+  `ArtifactPayload`, so malformed tuple entries fail at the backend contract
+  rather than during persistence (ADR 0356).
 
 ### A11. Inventory and normalize configuration
 

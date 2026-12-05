@@ -15012,3 +15012,19 @@ GitHub reports PR #74 open and unmerged with no submitted review. No provider
 execution, database migration, account configuration, credential, budget,
 admission, or deployment changed. Refreshed Project Status; the candidate
 remains source-only.
+
+## 2026-12-05 — A566: validate Gateway inline artifact payloads
+
+`Observation.artifacts` promised a tuple of `ArtifactPayload` but accepted any
+tuple member, and `ArtifactPayload` did not enforce its annotated field types.
+Added construction checks for tuple members and `artifact_id`, `data`, and
+`media_type` primitive types. Kept artifact identity grammar, MIME syntax,
+payload sizes, uniqueness, and filesystem rules with their existing owners.
+Added malformed-member and malformed-field regressions. ADR 0356 records the
+boundary.
+
+Validation: focused Gateway recovery/artifact tests, the complete Gateway
+API-contract suite, the repository Python suite, and Sites `npm test` pass.
+Exact-head CI and current PR state are pending push and refresh. No database,
+provider, credential, budget, admission, deployment, or experiment state
+changed.

@@ -26,6 +26,8 @@ class Observation:
             raise ValueError("Backend returned an invalid result payload")
         if not isinstance(self.artifacts, tuple):
             raise ValueError("Backend returned invalid artifact payloads")
+        if any(not isinstance(artifact, ArtifactPayload) for artifact in self.artifacts):
+            raise ValueError("Backend returned invalid artifact payloads")
         if self.candidate_receipt is not None and not isinstance(self.candidate_receipt, dict):
             raise ValueError("Backend returned an invalid candidate receipt")
 
@@ -52,6 +54,14 @@ class ArtifactPayload:
     artifact_id: str
     data: bytes
     media_type: str
+
+    def __post_init__(self):
+        if not isinstance(self.artifact_id, str):
+            raise ValueError("Backend returned an invalid artifact ID")
+        if not isinstance(self.data, bytes):
+            raise ValueError("Backend returned invalid artifact bytes")
+        if not isinstance(self.media_type, str):
+            raise ValueError("Backend returned an invalid artifact media type")
 
 
 @dataclass(frozen=True)

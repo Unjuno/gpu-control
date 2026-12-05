@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from gpu_gateway.backend_contracts import Observation
+from gpu_gateway.backend_contracts import ArtifactPayload, Observation
 from gpu_gateway.provider_lifecycle_contract import PROVIDER_OBSERVATION_STATES
 
 
@@ -38,6 +38,26 @@ def test_gateway_observation_rejects_non_object_result(result: object) -> None:
 def test_gateway_observation_rejects_non_tuple_artifacts() -> None:
     with pytest.raises(ValueError, match="invalid artifact payloads"):
         Observation("succeeded", {}, [])  # type: ignore[arg-type]
+
+
+def test_gateway_observation_rejects_non_artifact_tuple_members() -> None:
+    with pytest.raises(ValueError, match="invalid artifact payloads"):
+        Observation("succeeded", {}, (object(),))  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("artifact_id", "data", "media_type", "message"),
+    [
+        (1, b"data", "application/json", "invalid artifact ID"),
+        ("result.json", "data", "application/json", "invalid artifact bytes"),
+        ("result.json", b"data", None, "invalid artifact media type"),
+    ],
+)
+def test_artifact_payload_enforces_its_declared_field_types(
+    artifact_id: object, data: object, media_type: object, message: str,
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        ArtifactPayload(artifact_id, data, media_type)  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("receipt", ["invalid", []])
