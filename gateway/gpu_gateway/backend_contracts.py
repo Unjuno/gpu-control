@@ -22,6 +22,12 @@ class Observation:
     def __post_init__(self):
         if self.state not in PROVIDER_OBSERVATION_STATES:
             raise ValueError("Backend returned an unsupported state")
+        if self.result is not None and not isinstance(self.result, dict):
+            raise ValueError("Backend returned an invalid result payload")
+        if not isinstance(self.artifacts, tuple):
+            raise ValueError("Backend returned invalid artifact payloads")
+        if self.candidate_receipt is not None and not isinstance(self.candidate_receipt, dict):
+            raise ValueError("Backend returned an invalid candidate receipt")
 
 
 def normalize_observation(value: object) -> Observation:
@@ -33,13 +39,10 @@ def normalize_observation(value: object) -> Observation:
     """
     if isinstance(value, Observation):
         return value
-    artifacts = getattr(value, "artifacts", ())
-    if not isinstance(artifacts, tuple):
-        raise ValueError("Backend returned invalid artifact payloads")
     return Observation(
         state=getattr(value, "state", None),
         result=getattr(value, "result", None),
-        artifacts=artifacts,
+        artifacts=getattr(value, "artifacts", ()),
         candidate_receipt=getattr(value, "candidate_receipt", None),
     )
 

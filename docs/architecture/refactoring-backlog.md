@@ -686,6 +686,10 @@ this retired integration plan must not be resumed.
 - **A564:** generate Gateway's provider-observation state tuple from the same
   lifecycle JSON as Worker and Modal, while keeping Gateway's richer
   artifact/receipt observation shape independently owned (ADR 0354).
+- **A565:** make Gateway's `Observation` runtime checks enforce its declared
+  result, inline-artifact tuple, and candidate-receipt shapes at the canonical
+  normalization boundary; retain provider-specific cleanup vocabularies
+  (ADR 0355).
 
 ### A11. Inventory and normalize configuration
 

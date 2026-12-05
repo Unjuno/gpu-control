@@ -14990,3 +14990,19 @@ on PR head `08fc74e70c56bfeff9f442f864d5f1a787e0dba8`: CI, provider/Gateway
 contracts, Project bridge, and RunPod canary build (`push: false`). PR #74 is
 open and unmerged; no submitted review is present. The branch remains source-
 only and is not deployed. Updated Project Status from these live GitHub facts.
+
+## 2026-12-05 — A565: validate Gateway observation shape at its boundary
+
+Gateway `Observation` previously validated the state but trusted its type hints
+for the result mapping and candidate receipt, while `normalize_observation`
+held a separate artifacts-container check. Moved these declared shape checks
+onto the canonical dataclass boundary so direct backend values and converted
+provider-runtime values are validated identically. Added malformed scalar and
+array regressions for each field plus normalization-boundary cases. Cleanup
+vocabularies remain provider/Gateway-specific and unchanged. ADR 0355 records
+this decision.
+
+Validation: full Gateway API-contract, repository Python, and Sites suites pass;
+exact counts and PR CI state are pending the following refresh. No provider
+execution, database migration, account configuration, credential, budget,
+admission, or deployment changed.
