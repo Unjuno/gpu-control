@@ -1395,3 +1395,11 @@ provenance and bundle-digest checks, and private Kernel metadata construction
 to one cohesive staging owner. Preserve the backend prepare entry point and
 ensure candidate validation consumes the same manifest authority. Keep source
 materialization and provider submission outside the staging module (ADR 0442).
+
+
+### A675 — Keep architecture reproduction commands executable (completed in source)
+
+Replace the removed package-boundary test path in the architecture map with
+the current import-graph, Gateway architecture, and graph-count suites. Add a
+documentation contract that rejects nonexistent pytest targets in the
+structural reproduction command.

@@ -37,6 +37,19 @@ graph is now 60 modules / 132 edges and remains acyclic. No live provider or
 hosted resource was accessed. Full root Python suite: 913 passed, 1 skipped,
 5 subtests passed. Source commit: `694a556e8b4183988dc289768a6ac747873ab8ed`.
 
+# 2026-12-06 — A675: keep architecture reproduction commands executable
+
+The repository map's structural reproduction block still invoked the removed
+`tests/test_package_boundaries.py`. Replaced it with the current import-graph,
+Gateway architecture, and runtime graph-count suites. Added a small contract
+test that parses the documented pytest targets and requires each file to
+exist, so stale instructions fail locally instead of being discovered by a
+contributor during setup.
+
+Validation: the command-contract test and all three documented architecture
+suites pass together (22 tests). Independent read-only review found no
+actionable issues. No runtime source, release setting, or provider was changed.
+
 # 2026-12-06 — A674: isolate Kaggle Kernel staging
 
 The Kaggle lifecycle backend also interpreted registered provider manifests,

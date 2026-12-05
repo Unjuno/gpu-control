@@ -595,7 +595,9 @@ These are investigation targets, not automatic deletion instructions.
 git status --short --branch
 git show -s --format='%H %cs %s' HEAD
 cd sites/gpu-control-sites && node scripts/check-worker-architecture.mjs && cd ../..
-uv run --extra dev pytest -q tests/test_package_boundaries.py
+uv run --extra dev pytest -q tests/test_import_graph_boundaries.py \
+  tests/test_gateway_architecture.py \
+  tests/test_architecture_map_graph_counts.py
 wc -l sites/gpu-control-sites/worker/index.js \
   sites/gpu-control-sites/worker/mcp_tool_dispatch.js \
   sites/gpu-control-sites/worker/experiment_prepare_dispatch.js \
