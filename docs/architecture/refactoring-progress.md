@@ -15543,3 +15543,11 @@ and guards against local copies or schema drift. Validation: Sites suite passes
 graph is acyclic at 115 modules / 464 static import edges; `git diff --check`
 is clean. Tests reject trailing-newline keys and confirm the public schema and
 runtime predicate agree on accepted and rejected values.
+
+### A588 verification follow-up — 2026-12-05
+
+At exact code head `9680e778`, required PR #74 checks pass: Python 3.11–3.13,
+Sites Worker and D1, Trusted reference container, Gateway, Gateway
+API/PostgreSQL contracts, Project bridge, and publish validation. The
+publish-image job is skipped by the PR condition. PR #74 remains open and
+unmerged; the candidate is undeployed.
