@@ -27,7 +27,7 @@ Modal counts, while the Sites Worker architecture check guards its graph row.
 | Graph | Modules | Static import edges |
 | --- | ---: | ---: |
 | Python core | 58 | 241 |
-| Gateway | 78 | 237 |
+| Gateway | 79 | 240 |
 | Sites Worker | 118 | 476 |
 | Modal provider runtime | 56 | 121 |
 
@@ -378,6 +378,7 @@ Sites Worker.
 | Current activation mode and allowed exceptions | `policies/repository-state.yaml` | Human-readable policy documents and tool behavior | Must stay fail-closed; no runtime config can override policy without reviewed change. |
 | Cross-runtime namespace/name grammar | `sites/gpu-control-sites/contracts/namespace-name.json` | Generated Python core, Sites Worker and Modal runtime matchers; Gateway Pydantic fields use the anchored generated pattern, while runtime allowlist validation uses the generated Python matcher | Generator checks runtime and schema copies; Gateway Hugging Face artifact/Space allowlists now use `gpu_control.namespace_name.is_namespace_name` rather than a local regex. Stricter GitHub authorization and path-component grammars remain separate. See ADR 0201, ADR 0208 and ADR 0400. |
 | Python control-plane lowercase-hex lexical forms | `src/gpu_control/hex.py` | Python core and Gateway runtime validators, Pydantic schema patterns, compound identifiers | Static package test rejects duplicate `[0-9a-f]` syntax in either runtime package. Public source SHA normalization remains case-insensitive by contract; separately packaged workload code owns its local boundary. |
+| Gateway Ed25519 signing-key label syntax | `gateway/gpu_gateway/signing_key_identity.py` | Provider-evidence key IDs, candidate-receipt key ID suffixes, and Settings trust-key maps | The 1–64 character ASCII label grammar has one owner; receipt scope prefixes remain receipt-owned. Authorization issuer IDs and HMAC delegation IDs keep their separate domain contracts. See ADR 0401. |
 | Sites Worker lowercase-hex lexical forms | `sites/gpu-control-sites/worker/hex.js` | OAuth state, provider run IDs/fingerprints, training digests, compound checkpoint/request identifiers | Worker architecture check rejects both common character-class spellings outside the codec; domain modules compose fixed-width fragments for compound identifiers. |
 | Python Gateway experiment run states | `gateway/gpu_gateway/run_state.py` | `ExperimentService`, experiment MCP facade/input schema, run-slot release, artifact pruning, delegated approval, provider-active query subset, provider-account lease completion, backup quiescence | One typed vocabulary and terminal-state membership for Gateway-owned run rows. Backup SQL renders from the owner; the static database function is contract-checked. Provider observations and Sites/Modal provider lifecycle contracts remain separate. See ADR 0209, ADR 0211 and ADR 0213. |
 | Python Gateway run cleanup state | `gateway/gpu_gateway/run_state.py` | Gateway result schema and run/lease/recovery lifecycle consumers | One typed vocabulary for Gateway-owned `unknown`/`pending`/`complete`/`not_required` cleanup state. Provider-facing cleanup claims remain in their separate lifecycle contract; immutable SQL migration history is not rewritten. See ADR 0357. |

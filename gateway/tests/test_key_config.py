@@ -17,6 +17,11 @@ from gpu_gateway.key_config import (
     load_ed25519_public_key_map,
 )
 from gpu_gateway.provider_identity import GATEWAY_PROVIDER_ID_PATTERN
+from gpu_gateway.signing_key_identity import (
+    SIGNING_KEY_ID_LABEL_FIELD_PATTERN,
+    SIGNING_KEY_ID_LABEL_PATTERN,
+    is_signing_key_id_label,
+)
 
 
 @pytest.fixture
@@ -265,3 +270,60 @@ def test_key_config_is_the_only_trusted_key_ring_owner():
         and node.func.attr == "loads"
         for node in ast.walk(tree)
     )
+
+
+def test_ed25519_signing_key_id_labels_have_one_lexical_owner():
+    assert all(is_signing_key_id_label(value) for value in (
+        "worker-2026-01", "receipt.v2", "key_name", "x" * 64,
+    ))
+    assert all(not is_signing_key_id_label(value) for value in (
+        "", "-key", "key id", "x" * 65, "key\n",
+    ))
+    assert SIGNING_KEY_ID_LABEL_FIELD_PATTERN == (
+        rf"^(?:{SIGNING_KEY_ID_LABEL_PATTERN})$"
+    )
+
+    package = Path(__file__).parents[1] / "gpu_gateway"
+    consumers = {
+        "config.py": (
+            "SIGNING_KEY_ID_LABEL_PATTERN",
+            {"provider_evidence_trusted_keys", "candidate_receipt_trusted_keys"},
+        ),
+        "provider_evidence.py": ("SIGNING_KEY_ID_LABEL_FIELD_PATTERN", None),
+        "candidate_receipts.py": ("SIGNING_KEY_ID_LABEL_PATTERN", None),
+    }
+    duplicate_pattern = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}"
+    for filename, (owner_name, owned_methods) in consumers.items():
+        source = (package / filename).read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=filename)
+        assert any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "signing_key_identity"
+            and any(alias.name == owner_name for alias in node.names)
+            for node in tree.body
+        ), filename
+        assert any(
+            isinstance(node, ast.Name) and node.id == owner_name
+            for node in ast.walk(tree)
+        ), filename
+        if owned_methods is None:
+            assert duplicate_pattern not in source, filename
+        else:
+            settings = next(
+                node for node in tree.body
+                if isinstance(node, ast.ClassDef) and node.name == "Settings"
+            )
+            methods = {
+                node.name: node for node in settings.body
+                if isinstance(node, ast.FunctionDef) and node.name in owned_methods
+            }
+            assert set(methods) == owned_methods
+            assert all(
+                duplicate_pattern not in ast.get_source_segment(source, method)
+                for method in methods.values()
+            ), filename
+        assert not any(
+            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == "is_signing_key_id_label"
+            for node in tree.body
+        ), filename

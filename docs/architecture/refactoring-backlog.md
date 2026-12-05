@@ -837,6 +837,9 @@ this retired integration plan must not be resumed.
 - **A618 (completed in source):** route Gateway Hugging Face artifact/Space
   allowlist validation through the generated namespace matcher, preserving
   uniqueness and error behavior (ADR 0400).
+- **A619 (completed in source):** centralize the shared Ed25519 signing-key
+  label grammar across provider evidence, receipt suffixes, and Settings key
+  maps while retaining domain-specific scopes (ADR 0401).
 
 ## Open architecture decisions (documented, not a UI queue)
 

@@ -28,13 +28,14 @@ from gpu_control.signature_encoding import (
     encode_ed25519_signature,
 )
 from .provider_identity import is_gateway_provider_id
+from .signing_key_identity import SIGNING_KEY_ID_LABEL_FIELD_PATTERN
 
 
 MAX_OBSERVATION_TTL_SECONDS = 300
 MAX_ENVELOPE_BYTES = 1_048_576
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$")
 _SHA256 = re.compile(LOWERCASE_HEX_64_PATTERN)
-_KEY_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+_KEY_ID = re.compile(SIGNING_KEY_ID_LABEL_FIELD_PATTERN)
 _FIELDS = frozenset({
     "schema_version", "key_id", "provider", "source", "source_revision",
     "version", "observed_at", "expires_at", "payload_sha256", "payload",

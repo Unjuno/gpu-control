@@ -22,6 +22,7 @@ from .key_config import (
     load_ed25519_public_key_map,
 )
 from .provider_identity import GATEWAY_PROVIDER_ID_PATTERN
+from .signing_key_identity import SIGNING_KEY_ID_LABEL_PATTERN
 
 _UNINTEGRATED_AUTHORIZATION_ENV = (
     "GATEWAY_PAID_AUTHORIZATION_ISSUER",
@@ -139,7 +140,7 @@ class Settings:
         return load_ed25519_public_key_map(
             self.provider_evidence_public_keys_json,
             purpose="provider evidence",
-            key_id_pattern=r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}",
+            key_id_pattern=SIGNING_KEY_ID_LABEL_PATTERN,
         )
 
     @property
@@ -149,7 +150,7 @@ class Settings:
             purpose="candidate receipt",
             key_id_pattern=(
                 rf"(?:provider|adapter):(?:{GATEWAY_PROVIDER_ID_PATTERN}):"
-                r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}"
+                rf"(?:{SIGNING_KEY_ID_LABEL_PATTERN})"
             ),
         )
 

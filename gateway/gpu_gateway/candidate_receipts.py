@@ -23,6 +23,7 @@ from gpu_control.signature_encoding import (
 )
 from .contracts import PlanV2, plan_fingerprint
 from .provider_identity import GATEWAY_PROVIDER_ID_PATTERN
+from .signing_key_identity import SIGNING_KEY_ID_LABEL_PATTERN
 from gpu_control.hex import (
     LOWERCASE_HEX_64_FRAGMENT,
 )
@@ -38,7 +39,7 @@ _PAYLOAD_FIELDS = {
 }
 _KEY_ID = re.compile(
     rf"^(?:provider|adapter):(?:{GATEWAY_PROVIDER_ID_PATTERN}):"
-    r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+    rf"(?:{SIGNING_KEY_ID_LABEL_PATTERN})$"
 )
 
 
