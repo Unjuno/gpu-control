@@ -15155,3 +15155,26 @@ Validation: focused source/ownership tests pass (27 tests); the full repository
 suite passes with one opt-in skip, and `git diff --check` is clean. No GitHub
 access, provider, credential, budget, admission, deployment, database, or
 experiment state changed.
+
+### A571 verification follow-up — 2026-12-05 15:34 JST
+
+At exact source head `2d9b1e66665ac36810d359dea1acb84fcf2a8ed1`, all four GitHub
+workflows pass: CI, provider/Gateway contracts, Project bridge, and RunPod
+canary image build with `push: false`. The docs-only follow-up head
+`4e1c87017bf5e465a9eb709c96a956643569bfb4` also passes all four workflows.
+PR #74 remains open and unmerged with no submitted review. Its candidate is
+source-only and undeployed.
+
+## 2026-12-05 — A572: use the strict JSON owner for Gateway OIDC
+
+Moved bounded OIDC token/JWKS response decoding and encrypted-session JSON
+decoding from Gateway-local `json.loads` hooks to `gpu_control.json_object`.
+Kept HTTP streaming, content-encoding/content-length rules, response byte
+limits, JWK lifecycle, and Gateway error translation at their existing owners.
+Expanded the architecture consumer contract and added duplicate-key,
+non-finite-number, and overflow rejection coverage. ADR 0362 records the
+boundary.
+
+Validation: the complete Gateway suite and full root Python suite pass (one
+opt-in skip); focused Gateway auth, JSON-owner and import-graph contracts pass;
+`git diff --check` is clean. No operational or external state changed.

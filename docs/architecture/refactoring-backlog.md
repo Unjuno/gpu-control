@@ -709,6 +709,9 @@ this retired integration plan must not be resumed.
 - **A571:** route GitHub source API response bytes through the shared strict
   Python JSON owner while retaining the source byte limit, domain checks, and
   public error mapping (ADR 0361).
+- **A572:** remove Gateway OIDC's duplicate strict JSON parser while preserving
+  streaming bounds, response-shape validation, and sanitized OIDC errors
+  (ADR 0362).
 
 ### A11. Inventory and normalize configuration
 

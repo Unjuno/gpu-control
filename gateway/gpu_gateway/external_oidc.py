@@ -4,7 +4,6 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-import math
 import secrets
 from urllib.parse import urlencode
 
@@ -18,6 +17,7 @@ from jwt.exceptions import PyJWKClientConnectionError
 from .auth_cookies import OIDC_LOGIN_STATE, SESSION
 from .config import Settings
 from .errors import GatewayError
+from gpu_control.json_object import JsonObjectError, load_json_object
 from .service import Principal
 from .scopes import GATEWAY_SCOPES
 
@@ -45,33 +45,14 @@ def _read_bounded_oauth_json(response) -> dict:
             raise ValueError("OAuth response exceeds the byte limit")
         body.extend(chunk)
 
-    def unique_object(pairs):
-        value = {}
-        for key, item in pairs:
-            if key in value:
-                raise ValueError("duplicate OAuth JSON key")
-            value[key] = item
-        return value
-
-    def reject_constant(_value):
-        raise ValueError("non-finite OAuth JSON number")
-
-    def finite_float(value):
-        parsed = float(value)
-        if not math.isfinite(parsed):
-            raise ValueError("non-finite OAuth JSON number")
-        return parsed
-
     try:
-        result = json.loads(bytes(body).decode("utf-8"),
-                            object_pairs_hook=unique_object,
-                            parse_constant=reject_constant,
-                            parse_float=finite_float)
-    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+        return load_json_object(
+            bytes(body),
+            "OAuth response",
+            max_bytes=MAX_OIDC_TOKEN_RESPONSE_BYTES,
+        )
+    except JsonObjectError as exc:
         raise ValueError("invalid OAuth JSON response") from exc
-    if not isinstance(result, dict):
-        raise ValueError("OAuth response must be a JSON object")
-    return result
 
 
 class BoundedJWKClient(jwt.PyJWKClient):
@@ -140,7 +121,10 @@ class ExternalOIDC:
         try:
             if self.fernet is None:
                 raise ValueError()
-            return json.loads(self.fernet.decrypt(value.encode(), ttl=ttl))
+            return load_json_object(
+                self.fernet.decrypt(value.encode(), ttl=ttl),
+                "External OIDC session",
+            )
         except (InvalidToken, ValueError, TypeError, KeyError):
             raise GatewayError("invalid_session", "Sign in again", 401)
 

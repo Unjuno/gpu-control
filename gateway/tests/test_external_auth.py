@@ -141,3 +141,22 @@ def test_oidc_jwks_stops_reading_oversized_response(system, monkeypatch):
         auth.external_oidc.keys.fetch_data()
 
     assert stream.read_bytes < len(body)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'{"keys":[],"keys":[{}]}',
+        b'{"keys":[],"n":NaN}',
+        b'{"keys":[],"n":1e999}',
+    ],
+)
+def test_oidc_jwks_rejects_ambiguous_or_nonfinite_json(body):
+    class Response:
+        headers = {}
+
+        def iter_raw(self):
+            yield body
+
+    with pytest.raises(ValueError, match="invalid OAuth JSON response"):
+        oidc_module._read_bounded_oauth_json(Response())

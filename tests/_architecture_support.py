@@ -25,6 +25,7 @@ PRICING_OWNER = CORE_PACKAGE / "pricing.py"
 RUNPOD_PROVIDER_ROOT = CORE_PACKAGE / "providers"
 
 JSON_OBJECT_CONTRACT_MODULES = {
+    GATEWAY_PACKAGE / "external_oidc.py",
     GATEWAY_PACKAGE / "app.py",
     GATEWAY_PACKAGE / "auth.py",
     GATEWAY_PACKAGE / "local_backend.py",
