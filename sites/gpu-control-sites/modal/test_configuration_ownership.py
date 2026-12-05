@@ -6,6 +6,7 @@ from pathlib import Path
 from custom_training_plan import owner_training_adapter_environment
 from map_training_configuration import map_training_adapter_environment
 from test_configuration_support import (
+    CONFIGURATION_OWNERSHIP, PROCESS_ENVIRONMENT_HANDOFF_OWNERS, SETTING_OWNERS,
     dotted_name, environment_reads, process_environment_handoffs,
     scan_environment_accesses,
 )
@@ -13,75 +14,37 @@ from test_configuration_support import (
 
 MODAL_ROOT = Path(__file__).parent
 REPOSITORY_ROOT = MODAL_ROOT.parents[2]
-PROCESS_ENVIRONMENT_HANDOFF_OWNERS = {
-    "map_training_adapter_environment": {"provider_adapter.py"},
-    "owner_training_adapter_environment": {"provider_adapter.py"},
-    "owner_training_profile_settings": {"provider_adapter.py"},
-    "owner_training_admission_enabled": {"provider_adapter.py"},
-    "map_training_control_plane_sha": {"provider_adapter.py"},
-}
-SETTING_OWNERS = {
-    # Build-baked identity and deployment-owned MAP profile.
-    "MAP_IMAGE_SOURCE_SHA": "map_training_configuration.py",
-    "MAP_TRAINING_SOURCE_SHA": "map_training_configuration.py",
-    "MAP_TRAINING_MODAL_IMAGE_ID": "map_training_configuration.py",
-    "MAP_TRAINING_IMAGE_DIGEST": "map_training_configuration.py",
-    "MAP_TRAINING_RUNTIME_SECONDS": "map_training_configuration.py",
-    "MAP_TRAINING_HOURLY_MICROUSD": "map_training_configuration.py",
-    "MAP_TRAINING_QUOTE_EXPIRES_AT": "map_training_configuration.py",
-    "MAP_TRAINING_ADMISSION_ENABLED": "map_training_configuration.py",
-    "MAP_TRAINING_CONTROL_PLANE_SHA": "map_training_configuration.py",
-    # Deployment-owned owner-selected profile.
-    "OWNER_TRAINING_ADMISSION_ENABLED": "custom_training_plan.py",
-    "OWNER_TRAINING_RUNTIME_IMAGE_ID": "custom_training_plan.py",
-    "OWNER_TRAINING_HOURLY_MICROUSD": "custom_training_plan.py",
-    "OWNER_TRAINING_STAGING_HOURLY_MICROUSD": "custom_training_plan.py",
-    "OWNER_TRAINING_QUOTE_EXPIRES_AT": "custom_training_plan.py",
-    "OWNER_TRAINING_MAX_RUNTIME_SECONDS": "custom_training_plan.py",
-    "OWNER_TRAINING_MAX_COST_MICROUSD": "custom_training_plan.py",
-    "OWNER_TRAINING_MONTHLY_MICROUSD": "custom_training_plan.py",
-    # Adapter credential boundary. Kaggle is also projected to its isolated CLI.
-    "PROVIDER_ADAPTER_KEY_ID": "provider_adapter_auth.py",
-    "PROVIDER_ADAPTER_HMAC_KEY_B64": "provider_adapter_auth.py",
-    # One read decides route availability; the second projects only the token
-    # into the isolated Kaggle submission subprocess.
-    "KAGGLE_API_TOKEN": ("provider_adapter.py", "provider_runtime/kaggle_backend.py"),
-    "HF_ARTIFACT_WRITE_TOKEN": "provider_adapter.py",
-    "HF_SPACE_READ_TOKEN": "provider_adapter.py",
-    "RUNPOD_API_KEY": "provider_adapter.py",
-    # Trusted run-scoped staging and sandbox input contracts.
-    "GPU_CONTROL_REPOSITORY": "custom_training_stage_entrypoint.py",
-    "GPU_CONTROL_COMMIT": ("custom_training_stage_entrypoint.py", "custom_sandbox_entrypoint.py"),
-    "GPU_CONTROL_RUN_ID": ("custom_training_stage_entrypoint.py", "custom_sandbox_entrypoint.py"),
-    "GPU_CONTROL_SOURCE_TOKEN": "custom_training_stage_entrypoint.py",
-    "GPU_CONTROL_RUNTIME_SECONDS": "custom_sandbox_entrypoint.py",
-    "GPU_CONTROL_PYTHON_VERSION": "custom_sandbox_entrypoint.py",
-    "GPU_CONTROL_ENTRYPOINT": "custom_sandbox_entrypoint.py",
-    "GPU_CONTROL_MANIFEST_SHA256": "custom_sandbox_entrypoint.py",
-    "GPU_CONTROL_DEPENDENCIES_LOCK": "custom_sandbox_entrypoint.py",
-    "GPU_CONTROL_LOCK_SHA256": "custom_sandbox_entrypoint.py",
-    "GPU_CONTROL_GPU_PROFILE": "custom_sandbox_entrypoint.py",
-    "GPU_CONTROL_WHEELHOUSE": "custom_sandbox_entrypoint.py",
-    # Provider workload runtime inputs, separate from adapter configuration.
-    "GPU_CONTROL_HF_ARTIFACT_REPO": "provider_runtime/workloads/orbitune-zero-gpu-eval/app.py",
-    "HF_READ_TOKEN": "provider_runtime/workloads/orbitune-zero-gpu-eval/app.py",
-    "GPU_CONTROL_OUTPUT_DIR": "provider_runtime/workloads/orbitune-kaggle-100/train.py",
-    # Explicit inherited environment for the Kaggle CLI child process.
-    "PATH": "provider_runtime/kaggle_backend.py",
-    "TMPDIR": "provider_runtime/kaggle_backend.py",
-    "LANG": "provider_runtime/kaggle_backend.py",
-    "LC_ALL": "provider_runtime/kaggle_backend.py",
-    "TZ": "provider_runtime/kaggle_backend.py",
-    "SSL_CERT_FILE": "provider_runtime/kaggle_backend.py",
-    "SSL_CERT_DIR": "provider_runtime/kaggle_backend.py",
-    "REQUESTS_CA_BUNDLE": "provider_runtime/kaggle_backend.py",
-    "HTTP_PROXY": "provider_runtime/kaggle_backend.py",
-    "HTTPS_PROXY": "provider_runtime/kaggle_backend.py",
-    "NO_PROXY": "provider_runtime/kaggle_backend.py",
-    "http_proxy": "provider_runtime/kaggle_backend.py",
-    "https_proxy": "provider_runtime/kaggle_backend.py",
-    "no_proxy": "provider_runtime/kaggle_backend.py",
-}
+
+
+def test_modal_configuration_ownership_manifest_is_well_formed():
+    assert set(CONFIGURATION_OWNERSHIP) == {
+        "schema_version", "process_environment_handoffs", "settings",
+    }
+    assert type(CONFIGURATION_OWNERSHIP["schema_version"]) is int
+    assert CONFIGURATION_OWNERSHIP["schema_version"] == 1
+    settings = CONFIGURATION_OWNERSHIP["settings"]
+    handoffs = CONFIGURATION_OWNERSHIP["process_environment_handoffs"]
+    assert settings and handoffs
+    assert all(
+        isinstance(name, str) and name and
+        (isinstance(owner, str) and owner or
+         isinstance(owner, list) and owner and
+         all(isinstance(path, str) and path for path in owner) and
+         len(set(owner)) == len(owner))
+        for name, owner in settings.items()
+    )
+    assert all(
+        isinstance(name, str) and name and isinstance(paths, list) and paths and
+        all(isinstance(path, str) and path for path in paths) and
+        len(set(paths)) == len(paths)
+        for name, paths in handoffs.items()
+    )
+
+
+def test_ownership_manifest_is_not_included_in_the_modal_runtime_directory():
+    manifest = MODAL_ROOT.parents[0] / "contracts" / "modal-environment-ownership.json"
+    assert manifest.is_file()
+    assert MODAL_ROOT not in manifest.parents
 
 
 def test_all_modal_environment_names_are_listed_in_architecture_inventory():
@@ -107,7 +70,7 @@ def test_all_statically_named_environment_reads_have_declared_owners():
     for readers in observed.values():
         readers.sort()
     expected = {
-        setting: sorted(readers) if isinstance(readers, tuple) else [readers]
+        setting: readers if isinstance(readers, list) else [readers]
         for setting, readers in SETTING_OWNERS.items()
     }
     assert observed == expected

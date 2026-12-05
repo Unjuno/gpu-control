@@ -676,6 +676,9 @@ this retired integration plan must not be resumed.
   `configuration-ownership.md` and its executable contracts: statically named
   Worker settings, Modal runtime environment reads/projections, and all 59
   legacy Gateway environment names with defaults, validators, and consumers.
+  A554 moves the Modal setting-reader and process-environment-handoff owner
+  maps into `contracts/modal-environment-ownership.json`; the AST ownership and
+  packaging suites now load the same machine-readable contract (ADR 0344).
   Workflow permission grants and scopes have a separate source inventory
   under A313. These checks establish repository ownership and template
   coverage only; they do not establish installed host files, effective hosted

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass
+import json
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -191,3 +193,16 @@ def _process_environment_handoffs(tree, os_names, environ_names):
                 handoffs.append(dotted_name(node.func))
                 break
     return handoffs
+
+
+_CONFIGURATION_OWNERSHIP_PATH = (
+    Path(__file__).parents[1] / "contracts" / "modal-environment-ownership.json"
+)
+CONFIGURATION_OWNERSHIP = json.loads(
+    _CONFIGURATION_OWNERSHIP_PATH.read_text(encoding="utf-8")
+)
+SETTING_OWNERS = CONFIGURATION_OWNERSHIP["settings"]
+PROCESS_ENVIRONMENT_HANDOFF_OWNERS = {
+    name: set(modules)
+    for name, modules in CONFIGURATION_OWNERSHIP["process_environment_handoffs"].items()
+}

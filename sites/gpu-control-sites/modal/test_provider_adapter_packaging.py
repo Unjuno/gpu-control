@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from test_configuration_ownership import SETTING_OWNERS
+from test_configuration_support import SETTING_OWNERS
 
 
 ADAPTER = Path(__file__).with_name("provider_adapter.py")

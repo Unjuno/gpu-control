@@ -1,0 +1,83 @@
+{
+  "process_environment_handoffs": {
+    "map_training_adapter_environment": [
+      "provider_adapter.py"
+    ],
+    "map_training_control_plane_sha": [
+      "provider_adapter.py"
+    ],
+    "owner_training_adapter_environment": [
+      "provider_adapter.py"
+    ],
+    "owner_training_admission_enabled": [
+      "provider_adapter.py"
+    ],
+    "owner_training_profile_settings": [
+      "provider_adapter.py"
+    ]
+  },
+  "schema_version": 1,
+  "settings": {
+    "GPU_CONTROL_COMMIT": [
+      "custom_sandbox_entrypoint.py",
+      "custom_training_stage_entrypoint.py"
+    ],
+    "GPU_CONTROL_DEPENDENCIES_LOCK": "custom_sandbox_entrypoint.py",
+    "GPU_CONTROL_ENTRYPOINT": "custom_sandbox_entrypoint.py",
+    "GPU_CONTROL_GPU_PROFILE": "custom_sandbox_entrypoint.py",
+    "GPU_CONTROL_HF_ARTIFACT_REPO": "provider_runtime/workloads/orbitune-zero-gpu-eval/app.py",
+    "GPU_CONTROL_LOCK_SHA256": "custom_sandbox_entrypoint.py",
+    "GPU_CONTROL_MANIFEST_SHA256": "custom_sandbox_entrypoint.py",
+    "GPU_CONTROL_OUTPUT_DIR": "provider_runtime/workloads/orbitune-kaggle-100/train.py",
+    "GPU_CONTROL_PYTHON_VERSION": "custom_sandbox_entrypoint.py",
+    "GPU_CONTROL_REPOSITORY": "custom_training_stage_entrypoint.py",
+    "GPU_CONTROL_RUNTIME_SECONDS": "custom_sandbox_entrypoint.py",
+    "GPU_CONTROL_RUN_ID": [
+      "custom_sandbox_entrypoint.py",
+      "custom_training_stage_entrypoint.py"
+    ],
+    "GPU_CONTROL_SOURCE_TOKEN": "custom_training_stage_entrypoint.py",
+    "GPU_CONTROL_WHEELHOUSE": "custom_sandbox_entrypoint.py",
+    "HF_ARTIFACT_WRITE_TOKEN": "provider_adapter.py",
+    "HF_READ_TOKEN": "provider_runtime/workloads/orbitune-zero-gpu-eval/app.py",
+    "HF_SPACE_READ_TOKEN": "provider_adapter.py",
+    "HTTPS_PROXY": "provider_runtime/kaggle_backend.py",
+    "HTTP_PROXY": "provider_runtime/kaggle_backend.py",
+    "KAGGLE_API_TOKEN": [
+      "provider_adapter.py",
+      "provider_runtime/kaggle_backend.py"
+    ],
+    "LANG": "provider_runtime/kaggle_backend.py",
+    "LC_ALL": "provider_runtime/kaggle_backend.py",
+    "MAP_IMAGE_SOURCE_SHA": "map_training_configuration.py",
+    "MAP_TRAINING_ADMISSION_ENABLED": "map_training_configuration.py",
+    "MAP_TRAINING_CONTROL_PLANE_SHA": "map_training_configuration.py",
+    "MAP_TRAINING_HOURLY_MICROUSD": "map_training_configuration.py",
+    "MAP_TRAINING_IMAGE_DIGEST": "map_training_configuration.py",
+    "MAP_TRAINING_MODAL_IMAGE_ID": "map_training_configuration.py",
+    "MAP_TRAINING_QUOTE_EXPIRES_AT": "map_training_configuration.py",
+    "MAP_TRAINING_RUNTIME_SECONDS": "map_training_configuration.py",
+    "MAP_TRAINING_SOURCE_SHA": "map_training_configuration.py",
+    "NO_PROXY": "provider_runtime/kaggle_backend.py",
+    "OWNER_TRAINING_ADMISSION_ENABLED": "custom_training_plan.py",
+    "OWNER_TRAINING_HOURLY_MICROUSD": "custom_training_plan.py",
+    "OWNER_TRAINING_MAX_COST_MICROUSD": "custom_training_plan.py",
+    "OWNER_TRAINING_MAX_RUNTIME_SECONDS": "custom_training_plan.py",
+    "OWNER_TRAINING_MONTHLY_MICROUSD": "custom_training_plan.py",
+    "OWNER_TRAINING_QUOTE_EXPIRES_AT": "custom_training_plan.py",
+    "OWNER_TRAINING_RUNTIME_IMAGE_ID": "custom_training_plan.py",
+    "OWNER_TRAINING_STAGING_HOURLY_MICROUSD": "custom_training_plan.py",
+    "PATH": "provider_runtime/kaggle_backend.py",
+    "PROVIDER_ADAPTER_HMAC_KEY_B64": "provider_adapter_auth.py",
+    "PROVIDER_ADAPTER_KEY_ID": "provider_adapter_auth.py",
+    "REQUESTS_CA_BUNDLE": "provider_runtime/kaggle_backend.py",
+    "RUNPOD_API_KEY": "provider_adapter.py",
+    "SSL_CERT_DIR": "provider_runtime/kaggle_backend.py",
+    "SSL_CERT_FILE": "provider_runtime/kaggle_backend.py",
+    "TMPDIR": "provider_runtime/kaggle_backend.py",
+    "TZ": "provider_runtime/kaggle_backend.py",
+    "http_proxy": "provider_runtime/kaggle_backend.py",
+    "https_proxy": "provider_runtime/kaggle_backend.py",
+    "no_proxy": "provider_runtime/kaggle_backend.py"
+  }
+}

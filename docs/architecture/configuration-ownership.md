@@ -23,9 +23,9 @@ This inventory records names and ownership only. It never records values,
 credentials, account evidence, or generated secret material. Missing optional
 provider settings make their route unavailable; admission gates require the
 literal string `true` and therefore fail closed when absent or malformed.
-The Modal Python `SETTING_OWNERS` registry in
-`modal/test_configuration_ownership.py` is the test-time authority for every
-statically named runtime environment read: deployment profiles, credentials,
+The Modal-specific `contracts/modal-environment-ownership.json` contract is the
+authority for every statically named runtime environment read and
+whole-process-environment handoff: deployment profiles, credentials,
 run-scoped staging/sandbox inputs, and provider-workload inputs. It records
 exact relative module paths and permits the Kaggle token's two documented
 readers: adapter route-availability construction and the separate isolated
@@ -40,8 +40,9 @@ child-process dictionary. It does not claim data-flow coverage for dynamically
 computed keys or arbitrary copies of the environment.
 `modal/test_configuration_support.py` owns this AST scanning behavior. It
 resolves environment and `getenv` aliases once, then reports both named reads
-and whole-environment handoffs from the same parsed module. The ownership test
-retains the authoritative setting and allowed-handoff maps.
+and whole-environment handoffs from the same parsed module. Both ownership and
+adapter-packaging tests load the owner maps from the JSON contract; neither
+test module maintains a second registry.
 The MAP profile and security settings belong to
 `modal/map_training_configuration.py`; owner-selected profile settings belong
 to `modal/custom_training_plan.py`. `MAP_IMAGE_SOURCE_SHA` remains a distinct
@@ -442,7 +443,8 @@ decision is historical and superseded by
 ## Remaining inventory work
 
 - **Modal Python adapter:** every statically named environment read is guarded
-  by the `SETTING_OWNERS` registry. MAP and owner-selected adapter profile
+  by `sites/gpu-control-sites/contracts/modal-environment-ownership.json`.
+  MAP and owner-selected adapter profile
   projections now come from their domain owners. Passing the full process
   environment is restricted to five named domain readers in
   `provider_adapter.py`; `test_configuration_ownership.py` follows `os.environ`

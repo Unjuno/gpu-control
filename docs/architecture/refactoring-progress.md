@@ -1,3 +1,17 @@
+## 2026-12-05 — A554: make Modal environment ownership declarative
+
+Moved the exact Modal environment-reader and whole-environment-handoff maps
+from `test_configuration_ownership.py` into
+`sites/gpu-control-sites/contracts/modal-environment-ownership.json`. Both
+configuration ownership and adapter-packaging tests now consume that same
+manifest through `test_configuration_support.py`; contract checks validate its
+schema, reject empty or duplicate owners, and keep it outside the packaged
+Modal directory. Updated the architecture inventory, repository map, and A11
+backlog, and added ADR 0344 to supersede ADR 0324's map-placement choice. The
+focused ownership and packaging suites pass (28 tests), with architecture graph
+guards bringing the combined run to 31 passing tests. No runtime configuration,
+provider, credential, Site setting, deployment, or experiment changed.
+
 ## 2026-12-05 — A553: give delegated result/artifact tests a domain owner
 
 Moved five integration cases for terminal-result visibility, cleanup evidence,
