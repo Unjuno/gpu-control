@@ -1,3 +1,18 @@
+# 2026-12-06 — A697: share local CPU plan evaluation
+
+The capability read model and local CPU preparation separately constructed a
+registered-workload plan and evaluated the same policy. Added
+`admission.evaluate_local_cpu_plan` as the common construction/evaluation path
+and used it from both callers; worker submission retains its separate
+revalidation contract. Added an architecture guard for this ownership. ADR
+0462 records the decision. Source commit:
+`708b555487cce638e6cb8be64428996b751b3ba9`.
+
+Validation: focused local admission/capability/Gateway API tests and the full
+root Python suite pass with its existing single skip. No provider, credential,
+hosted setting, or deployment was accessed or changed. Exact-head PR CI is
+pending.
+
 # 2026-12-06 — A696: separate provider-specific preparation policies
 
 `prepare_experiment` combined common owner/idempotency/source checks with two

@@ -1600,3 +1600,11 @@ Keep common authentication, idempotent replay, source identity checks, and
 dispatch in `experiment_prepare.py`. Give GPU evidence and immutable-image
 admission to `experiment_gpu_prepare.py`, and local CPU policy/resource gates
 to `experiment_local_cpu_prepare.py`; preserve public contracts (ADR 0461).
+
+
+### A697 — Share local CPU plan construction and admission evaluation (completed in source)
+
+Make capabilities and requested local CPU preparation use the same
+`admission.evaluate_local_cpu_plan` authority. Keep readiness reporting,
+resource checks, and request persistence in their respective use cases (ADR
+0462).
