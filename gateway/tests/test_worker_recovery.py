@@ -13,6 +13,59 @@ from gpu_gateway.worker import Worker
 from local_admission_test_support import plan
 
 
+def test_mismatched_nested_provider_run_id_cannot_release_the_worker_slot(system):
+    candidate = plan()
+    now = int(system.clock())
+    created = system.service.prepare(system.owner, Prepare(
+        workload="demo", idempotency_key="mismatched-provider-run-id-0001"))
+    fingerprint = plan_fingerprint(candidate)
+    handle = {"container_id": "c" * 64}
+    with system.store.transaction() as connection:
+        connection.execute(update(control).where(control.c.id == 1).values(active_count=1))
+        connection.execute(update(runs).where(runs.c.id == created["id"]).values(
+            plan=candidate.model_dump(mode="json"), fingerprint=fingerprint,
+            state="running", handle=handle, lease_until=0,
+            started_at=now - 2, slot_reserved=True, record_version=2,
+            cleanup_state="pending"))
+
+    class MismatchedRunBackend:
+        cleanup_calls = 0
+
+        def start(self, _job):
+            raise AssertionError("recovery must reuse the existing handle")
+
+        def inspect(self, _handle):
+            raise AssertionError("lifecycle backend capture is required")
+
+        def capture(self, _handle):
+            return Observation("succeeded", {"run_id": "b" * 32})
+
+        def cleanup(self, _handle):
+            self.cleanup_calls += 1
+
+        def is_clean(self, _handle):
+            return True
+
+        def cancel(self, _handle):
+            pass
+
+        def reconcile(self, _run):
+            raise AssertionError("recovery must reuse the existing handle")
+
+    backend = MismatchedRunBackend()
+    worker = Worker(system.store, system.settings, {"local_cpu": backend}, system.clock)
+
+    assert worker.tick()
+    saved = system.store.read(created["id"])
+    with system.store.engine.connect() as connection:
+        active = connection.execute(select(control.c.active_count)).scalar_one()
+    assert saved["state"] == "running"
+    assert saved["cleanup_state"] == "pending"
+    assert saved["error"] == "provider_observation_or_cleanup_failed"
+    assert backend.cleanup_calls == 0
+    assert active == 1
+
+
 def test_missing_terminal_result_is_failed_and_cleaned_before_slot_release(system):
     candidate = plan()
     now = int(system.clock())

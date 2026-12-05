@@ -156,7 +156,9 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
         if cancelling and registration is not None and registration.supports_cancellation:
             backend.cancel(handle)
         observation = normalize_observation(
-            backend.capture(handle) if lifecycle_backend else backend.inspect(handle))
+            backend.capture(handle) if lifecycle_backend else backend.inspect(handle),
+            expected_run_id=job["id"],
+        )
         observed_at = int(worker.clock())
         if observation.state == "running":
             worker.update(job, state="running", lease_until=now + 3,

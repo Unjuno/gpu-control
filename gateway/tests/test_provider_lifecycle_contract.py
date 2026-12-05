@@ -12,6 +12,10 @@ CONTRACT_PATH = (
     Path(__file__).resolve().parents[2]
     / "sites/gpu-control-sites/contracts/provider-lifecycle-states.json"
 )
+OBSERVATION_CASES_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "sites/gpu-control-sites/contracts/provider-observation-cases.json"
+)
 
 
 def test_gateway_observation_states_match_canonical_lifecycle_contract() -> None:
@@ -78,4 +82,39 @@ def test_gateway_normalization_enforces_the_observation_contract(value: object, 
     from gpu_gateway.backend_contracts import normalize_observation
 
     with pytest.raises(ValueError, match=message):
-        normalize_observation(value)
+        normalize_observation(value, expected_run_id="a" * 32)
+
+
+def test_gateway_observation_consumes_shared_cross_runtime_cases() -> None:
+    from gpu_gateway.backend_contracts import normalize_observation
+
+    cases = json.loads(OBSERVATION_CASES_PATH.read_text(encoding="utf-8"))
+    expected_run_id = cases["expected_run_id"]
+
+    def value_for(example):
+        if "result" in example:
+            result = example["result"]
+        else:
+            result = {}
+            if example["cleanup_state"] is not None:
+                result["cleanup_state"] = example["cleanup_state"]
+            if example["result_run_id"] is not None:
+                result["run_id"] = example["result_run_id"]
+            result = result or None
+        return SimpleNamespace(state=example["state"], result=result)
+
+    for example in cases["valid"]:
+        normalized = normalize_observation(
+            value_for(example), expected_run_id=expected_run_id,
+        )
+        assert normalized.state == example["state"], example["name"]
+
+    failure_messages = {
+        "state": "unsupported state",
+        "result": "invalid result payload",
+        "cleanup": "invalid provider cleanup claim",
+        "run_id": "different run",
+    }
+    for example in cases["invalid"]:
+        with pytest.raises(ValueError, match=failure_messages[example["failure"]]):
+            normalize_observation(value_for(example), expected_run_id=expected_run_id)

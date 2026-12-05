@@ -9,7 +9,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
-from .provider_lifecycle_contract import PROVIDER_OBSERVATION_STATES
+from .provider_lifecycle_contract import (
+    PROVIDER_OBSERVATION_STATES, PUBLIC_CLEANUP_STATES,
+)
 
 
 @dataclass(frozen=True)
@@ -24,6 +26,9 @@ class Observation:
             raise ValueError("Backend returned an unsupported state")
         if self.result is not None and not isinstance(self.result, dict):
             raise ValueError("Backend returned an invalid result payload")
+        if (self.result is not None and "cleanup_state" in self.result and
+                self.result["cleanup_state"] not in PUBLIC_CLEANUP_STATES):
+            raise ValueError("Backend returned an invalid provider cleanup claim")
         if not isinstance(self.artifacts, tuple):
             raise ValueError("Backend returned invalid artifact payloads")
         if any(not isinstance(artifact, ArtifactPayload) for artifact in self.artifacts):
@@ -32,21 +37,25 @@ class Observation:
             raise ValueError("Backend returned an invalid candidate receipt")
 
 
-def normalize_observation(value: object) -> Observation:
+def normalize_observation(value: object, *, expected_run_id: str) -> Observation:
     """Convert provider-runtime observations into the Gateway-owned contract.
 
     Provider adapters are shared with Sites and intentionally avoid importing
     Gateway types. Normalize their structural result once at the worker boundary
     so Gateway-only fields such as inline artifact payloads have safe defaults.
     """
-    if isinstance(value, Observation):
-        return value
-    return Observation(
+    if not isinstance(expected_run_id, str) or not expected_run_id:
+        raise ValueError("Gateway run identity is required to normalize an observation")
+    observation = value if isinstance(value, Observation) else Observation(
         state=getattr(value, "state", None),
         result=getattr(value, "result", None),
         artifacts=getattr(value, "artifacts", ()),
         candidate_receipt=getattr(value, "candidate_receipt", None),
     )
+    if (observation.result is not None and "run_id" in observation.result and
+            observation.result["run_id"] != expected_run_id):
+        raise ValueError("Backend returned a result for a different run")
+    return observation
 
 
 @dataclass(frozen=True)

@@ -18,6 +18,8 @@ conversations a reliable front end for external compute.
   validation separate.
 - [ADR 0414](decisions/0414-require-exact-integer-provider-result-fields.md):
   reject booleans and integral floats as provider exit codes or fixed step counts.
+- [ADR 0415](decisions/0415-bind-gateway-observations-to-shared-provider-contract.md):
+  run the common observation cases at Gateway normalization and bind nested run IDs.
 - [ADR 0409](decisions/0409-share-provider-run-identity-contract.md): share
   owner-run identity validation while preserving provider-specific handles.
 - [ADR 0408](decisions/0408-centralize-runpod-rest-http-transport.md): centralize

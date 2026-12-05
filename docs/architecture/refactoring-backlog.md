@@ -680,7 +680,10 @@ this retired integration plan must not be resumed.
   Modal account evidence remains adapter-owned. A174 binds provider-runtime
   observation validation to the generated state authority. Full observation schemas,
   cross-provider cleanup-receipt, and richer capability conformance remain
-  open. A538 moves provider-adapter conformance cases out of the behavior-test
+  open. A636 extends the shared provider-observation fixture to the retained
+  Gateway normalizer and binds any nested result run ID to the active Gateway
+  job while preserving its separate artifact/receipt shape. A538 moves
+  provider-adapter conformance cases out of the behavior-test
   module, wires their dedicated suite into Gateway CI, and makes the shared
   `Observation` model own terminal-state interpretation; Kaggle and Hugging
   Face cleanup now use that generated state contract. A539 adds a packaging
@@ -1149,3 +1152,11 @@ payload-specific file sets with fixed vectors (ADR 0413).
 Reject booleans and integral floats where Kaggle reports its exit status and
 fixed step count, and where Hugging Face ZeroGPU reports its exit code. Keep
 provider-specific result schemas separate (ADR 0414).
+
+### A636 — Run shared provider observation cases through Gateway (completed in source)
+
+Validate provider cleanup claims in Gateway's provider-observation model and
+bind nested result run IDs at the worker normalization boundary. Run the same
+shared valid/invalid observation fixture through Gateway, while retaining its
+richer inline artifact/candidate-receipt shape and its distinct Gateway-owned
+run cleanup vocabulary (ADR 0415).
