@@ -29,17 +29,19 @@ the shared SQL expression owner. A712 gives shared prepare persistence an
 explicit `ExperimentService` API instead of an underscore-prefixed
 cross-module helper. A713 routes public run projection through one explicit
 service API so list and submission do not independently inject its security
-settings and clock. The module-size inventories keep their own dated source
-checkpoints.
+settings and clock. A714 exposes bounded provider-observation encoding as a
+named evidence contract used by its storage owner. The module-size inventories
+keep their own dated source checkpoints.
 At A707, the affected Modal modules are `provider_adapter_core.py` (222
 lines) and `provider_adapter_observation.py` (126 lines). At A710, Gateway
 `worker.py` is 216 lines, `worker_submission.py` is 296 lines,
 `worker_terminal_record.py` is 111 lines, and `store.py` is 186 lines. At A712,
 Gateway `service.py` is 346 lines and `experiment_plan_admission.py` is 119
 lines. At A713, `experiment_list.py` is 92 lines and
-`experiment_submission.py` is 102 lines.
-**Runtime graph snapshot:** measured against A713 source commit
-`ea20ac79b303166ee32477de18c0a71f17e5fc5c` on 2026-12-06.
+`experiment_submission.py` is 102 lines. At A714, `provider_evidence.py` is
+206 lines and `provider_observation_store.py` is 117 lines.
+**Runtime graph snapshot:** measured against A714 source commit
+`feb7904027240a69f32568ed48f58d1e85fb6e29` on 2026-12-06.
 These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.

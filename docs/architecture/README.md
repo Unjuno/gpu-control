@@ -18,6 +18,7 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0479](decisions/0479-name-provider-observation-encoding-contract.md): expose bounded provider-observation bytes as an explicit evidence contract.
 - [ADR 0478](decisions/0478-centralize-public-run-projection-service-api.md): route safe run projections through one explicit service boundary.
 - [ADR 0477](decisions/0477-expose-prepared-run-persistence-service-api.md): make the single prepared-run persistence seam an explicit service API.
 - [ADR 0476](decisions/0476-use-shared-sql-json-null-expression.md): reuse one SQL/JSON-null predicate across submission and recovery.

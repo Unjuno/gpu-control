@@ -1735,3 +1735,11 @@ Rename `_public_run` to `public_run`; migrate list and submission consumers to
 the service wrapper that injects settings and clock. Keep candidate-integrity
 verification in the existing `run_public_view` owner and enforce the single
 projection path (ADR 0478).
+
+
+### A714 — Name the provider-observation encoding contract (completed in source)
+
+Rename private `_canonical` in `provider_evidence.py` to
+`canonical_observation_bytes`; migrate signing, verification, storage reads and
+writes, and fixtures. Enforce that provider-observation storage uses the one
+bounded evidence encoder (ADR 0479).
