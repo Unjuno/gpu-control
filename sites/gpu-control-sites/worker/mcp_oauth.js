@@ -1,7 +1,8 @@
 import { githubAppOAuthClientSettings } from "./github_app_configuration.js";
 import { readGithubOAuthIdentity } from "./github_user_oauth.js";
-import { sha256Bytes, sha256Hex as sha256 } from "./sha256.js";
-import { encodeBase64Url, isCanonicalBase64Url } from "./base64url.js";
+import { sha256Hex as sha256 } from "./sha256.js";
+import { isCanonicalBase64Url } from "./base64url.js";
+import { createPkceS256Challenge } from "./oauth_pkce.js";
 import { secureRandomBase64Url, secureRandomHex } from "./secure_random.js";
 import { READ_SCOPE, EXECUTE_SCOPE, canonicalMcpOAuthResource as canonicalResource,
   validMcpOAuthClientId as validClientId, validMcpOAuthRedirectUri as validRedirectUri }
@@ -15,10 +16,6 @@ const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
 function isMcpOAuthToken(value, prefix) {
   return typeof value === "string" && value.startsWith(prefix) &&
     isCanonicalBase64Url(value.slice(prefix.length), 32);
-}
-
-async function pkceChallenge(verifier) {
-  return encodeBase64Url(await sha256Bytes(verifier));
 }
 
 function parseScopes(value) {
@@ -96,7 +93,7 @@ export async function beginMcpOAuthGitHubLogin(db, csrf, env, now = Math.floor(D
   const githubState = secureRandomBase64Url(32);
   const githubStateHash = await sha256(githubState);
   const verifier = secureRandomBase64Url(32);
-  const challenge = await pkceChallenge(verifier);
+  const challenge = await createPkceS256Challenge(verifier);
   const claimed = await db.prepare(`UPDATE mcp_oauth_authorization_requests SET github_state_hash=?
     WHERE consent_hash=? AND consumed_at IS NULL AND expires_at>? AND github_state_hash IS NULL RETURNING consent_hash`)
     .bind(githubStateHash, consentHash, now).first();
@@ -203,7 +200,7 @@ export async function exchangeMcpOAuthToken(db, params, origin, now = Math.floor
       return oauthJson({ error: "invalid_grant" }, 400);
     }
     const codeHash = await sha256(code);
-    const challenge = await pkceChallenge(verifier);
+    const challenge = await createPkceS256Challenge(verifier);
     const record = await db.prepare(`SELECT scope FROM mcp_oauth_authorization_codes
       WHERE code_hash=? AND client_id=? AND redirect_uri=? AND resource=? AND code_challenge=?
         AND consumed_at IS NULL AND expires_at>?`).bind(codeHash, clientId, redirectUri,

@@ -28,7 +28,7 @@ Modal counts, while the Sites Worker architecture check guards its graph row.
 | --- | ---: | ---: |
 | Python core | 58 | 241 |
 | Gateway | 77 | 233 |
-| Sites Worker | 112 | 452 |
+| Sites Worker | 113 | 455 |
 | Modal provider runtime | 53 | 93 |
 
 All four graphs are acyclic under their repository-owned guards. These counts
@@ -218,7 +218,10 @@ The GitHub App and external MCP OAuth share `worker/base64url.js` for byte
 encoding and decoding. Its canonical fixed-byte-count predicate also owns
 OAuth state, challenge, client-ID, and bearer-token encoding validity;
 protocol modules retain their own prefixes, authorization rules, input bounds,
-and domain error mapping. Retired Google Colab OAuth is not an active consumer.
+and domain error mapping. Both OAuth flows derive PKCE S256 challenges through
+`worker/oauth_pkce.js`, which composes the shared SHA-256 and Base64URL codecs
+and validates the RFC verifier text contract. Retired Google Colab OAuth is
+not an active consumer.
 Worker cryptographic random bytes and their hex/base64url encodings have one
 implementation in `worker/secure_random.js`. OAuth state, authorization
 challenges, provider nonces, idempotency keys, and AES-GCM IV generation use

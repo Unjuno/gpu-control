@@ -875,3 +875,12 @@ Python core, Gateway, and Modal counts tied to their source analyzers; extend
 the Sites Worker architecture check to validate its module and edge counts
 against the same table. Refresh the source checkpoint and remove the duplicate
 count list so architecture drift cannot hide between two documentation copies.
+
+### A585 — Give OAuth PKCE S256 derivation one owner (completed in source)
+
+Move the duplicated verifier-to-challenge operation out of GitHub App and MCP
+OAuth orchestration into `worker/oauth_pkce.js`. Compose the existing SHA-256
+and Base64URL owners, validate the RFC 7636 verifier alphabet/length at the
+shared boundary, and enforce the ownership rule in the Worker architecture
+check. Keep OAuth flow state, cookies, scopes, authorization, and domain errors
+with their current owners.

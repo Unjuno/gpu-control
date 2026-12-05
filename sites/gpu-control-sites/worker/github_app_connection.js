@@ -1,5 +1,5 @@
-import { sha256Bytes, sha256Hex as sha256 } from "./sha256.js";
-import { encodeBase64Url } from "./base64url.js";
+import { sha256Hex as sha256 } from "./sha256.js";
+import { createPkceS256Challenge } from "./oauth_pkce.js";
 import { secureRandomBase64Url, secureRandomHex } from "./secure_random.js";
 import { isValidOwnerId } from "./owner_identity.js";
 import {
@@ -16,16 +16,8 @@ import { GITHUB_APP_SETUP_GUIDE_URL, githubAppOAuthClientSettings } from "./gith
 import { assertGithubInstallationCapacity, disconnectGithubInstallation, getOwnedGithubInstallations,
   persistGithubInstallationOAuthCompletion } from "./github_app_installation_store.js";
 const INSTALL_STATE_TTL_SECONDS = 600;
-function utf8(value) {
-  return new TextEncoder().encode(value);
-}
-
 function validSlug(slug) {
   return typeof slug === "string" && /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(slug);
-}
-
-async function pkceChallenge(verifier) {
-  return encodeBase64Url(await sha256Bytes(utf8(verifier)));
 }
 
 export async function createGithubInstallationUrl(db, owner, appSlug, now = Math.floor(Date.now() / 1000)) {
@@ -65,7 +57,7 @@ export async function beginGithubInstallationOAuth(db, state, installationId, in
   url.searchParams.set("redirect_uri", oauth.callbackUrl);
   url.searchParams.set("state", oauthState);
   url.searchParams.set("scope", "offline_access");
-  url.searchParams.set("code_challenge", await pkceChallenge(verifier));
+  url.searchParams.set("code_challenge", await createPkceS256Challenge(verifier));
   url.searchParams.set("code_challenge_method", "S256");
   return { authorization_url: url.toString(),
     pkce_cookie: `__Host-gpu-control-oauth=${oauthState}.${verifier}; Max-Age=${INSTALL_STATE_TTL_SECONDS}; Path=/; Secure; HttpOnly; SameSite=Lax` };

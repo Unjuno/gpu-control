@@ -15468,3 +15468,15 @@ Validation: the full root Python suite passes (one expected skip), and the full
 Sites suite passes (356 tests). Worker architecture analysis reports an acyclic
 112-module graph; `git diff --check` is clean. No runtime behavior or external
 state changed.
+
+## 2026-12-05 — A585: give OAuth PKCE challenge derivation one owner
+
+Moved the duplicated GitHub App and MCP OAuth S256 derivation into
+`worker/oauth_pkce.js`, composing the existing SHA-256 and Base64URL codecs.
+The shared boundary validates RFC 7636 verifier length and alphabet; the two
+OAuth modules retain their flow policy and error mapping. Added the RFC 7636
+known-answer vector and a source guard against reintroducing local derivation.
+Validation: Sites suite passes (358 tests); the root Python suite passes with
+one expected skip; the Worker graph remains acyclic at 113 modules / 455
+static import edges; `git diff --check` is clean. Full OAuth flow tests pass
+without changes to their external request or storage contracts.
