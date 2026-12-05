@@ -905,3 +905,10 @@ Give the 8–128 character ordinary prepare key grammar one owner, shared by
 runtime validation for standard, registered, ZeroGPU, Gateway, and RunPod
 prepare plus the public MCP schema. Preserve the separately constrained
 owner-training key contract.
+
+### A589 — Generate MAP training label validation cross-runtime
+
+Give the MAP dataset and run-name lexical rule one contract source, generating
+Worker validators, MCP schema pattern, and Modal Python validation. Preserve
+the labels' separate semantic roles and existing path-containment check; ensure
+both runtimes reject trailing line terminators consistently.

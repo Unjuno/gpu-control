@@ -5,6 +5,7 @@ import modal
 import pytest
 
 from map_training_backend import MapTrainingBackend, dispatch_training_tool
+from map_training_label_contract import is_map_training_label
 from map_training_configuration import (
     MAP_CHECKPOINT_READER_FUNCTION_NAME, MAP_TRAINING_APP_NAME,
     MAP_TRAINING_FUNCTION_NAME, MAP_TRAINING_PROVIDER_RESOURCE_ID,
@@ -19,6 +20,13 @@ class Store(dict):
             return False
         self[key] = value
         return True
+
+
+def test_map_training_label_contract_rejects_noncanonical_names():
+    for value in ("a", "papers", "map44m-run_2", "x" * 64):
+        assert is_map_training_label(value)
+    for value in (None, "", "_papers", "-run", "../papers", "has space", "x" * 65, "papers\n"):
+        assert not is_map_training_label(value)
 
 
 @pytest.mark.parametrize("native_image", [False, True])

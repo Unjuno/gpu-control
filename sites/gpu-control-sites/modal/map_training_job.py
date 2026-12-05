@@ -6,6 +6,7 @@ import time
 
 from map_checkpoint import checkpoint_manifest
 from map_training_configuration import MAP_TRAINING_PROVIDER_RESOURCE_ID
+from map_training_label_contract import is_map_training_label
 
 
 MAX_PRICING_AGE_SECONDS = 30 * 24 * 60 * 60
@@ -25,8 +26,7 @@ def validate_map_plan(plan, *, source_sha, image_digest, hourly_microusd, quote_
             or plan.get("provider_resource_id") != MAP_TRAINING_PROVIDER_RESOURCE_ID):
         raise ValueError("training_profile_mismatch")
     dataset, run_name, steps = plan.get("dataset"), plan.get("run_name"), plan.get("steps")
-    if (not isinstance(dataset, str) or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", dataset) is None
-            or not isinstance(run_name, str) or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", run_name) is None
+    if (not is_map_training_label(dataset) or not is_map_training_label(run_name)
             or type(steps) is not int or not 1 <= steps <= 100000):
         raise ValueError("training_parameters_invalid")
     run_id = plan["run_id"]

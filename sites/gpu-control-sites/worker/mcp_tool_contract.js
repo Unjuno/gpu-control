@@ -8,6 +8,7 @@ import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.
 import { lowercaseHexFragment, lowercaseHexPattern } from "./hex.js";
 import { MCP_RESULT_OUTPUT_SCHEMA } from "./mcp_result_contract.js";
 import { EXPERIMENT_IDEMPOTENCY_KEY_PATTERN } from "./idempotency_key_contract.js";
+import { MAP_TRAINING_LABEL_SCHEMA_PATTERN } from "./map_training_label_contract.js";
 import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
 import {
   PROVIDER_ARTIFACT_PARAMETER_FIELDS, PROVIDER_ARTIFACT_PATH_PATTERN, PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN,
@@ -49,8 +50,8 @@ export const schemas = {
     type: "object", properties: {
       repository: { type: "string", maxLength: 159 },
       commit: { type: "string", pattern: lowercaseHexPattern(20) },
-      dataset: { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
-      run_name: { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
+      dataset: { type: "string", pattern: MAP_TRAINING_LABEL_SCHEMA_PATTERN },
+      run_name: { type: "string", pattern: MAP_TRAINING_LABEL_SCHEMA_PATTERN },
       steps: { type: "integer", minimum: 1, maximum: 100000 },
     }, required: ["repository"], additionalProperties: false,
   },

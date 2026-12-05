@@ -24,7 +24,7 @@ deployment_env = _PROFILE["runtime_environment"]
 app = modal.App(MAP_TRAINING_APP_NAME)
 base_image = (modal.Image.from_id(MODAL_IMAGE_ID) if MODAL_IMAGE_ID else
               modal.Image.from_registry(f"ghcr.io/unjuno/gpu-control-map-training@{IMAGE_DIGEST}"))
-image = base_image.add_local_python_source("map_training_job", "map_checkpoint")
+image = base_image.add_local_python_source("map_training_job", "map_checkpoint", "map_training_label_contract")
 corpus = modal.Volume.from_name(MAP_CORPUS_VOLUME_NAME, create_if_missing=False)
 checkpoints = modal.Volume.from_name(MAP_CHECKPOINT_VOLUME_NAME, create_if_missing=False)
 

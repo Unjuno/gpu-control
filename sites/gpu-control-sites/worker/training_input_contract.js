@@ -5,6 +5,7 @@ import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.js";
 import { secureRandomHex } from "./secure_random.js";
 import { isLowercaseHex } from "./hex.js";
+import { isMapTrainingLabel } from "./map_training_label_contract.js";
 
 /** Apply defaults that belong to a named training operation before validation. */
 export function normalizeTrainingArguments(name, input, env) {
@@ -79,10 +80,8 @@ export function validTrainingToolArguments(name, args, env) {
     return keys.includes("repository") && keys.every((key) => allowed.has(key)) &&
       typeof args.repository === "string" && args.repository.length <= 159 &&
       (args.commit === undefined || (typeof args.commit === "string" && isLowercaseHex(args.commit, 20)) || hasPinnedMapCommit) &&
-      (args.dataset === undefined || (typeof args.dataset === "string" &&
-        /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(args.dataset))) &&
-      (args.run_name === undefined || (typeof args.run_name === "string" &&
-        /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(args.run_name))) &&
+      (args.dataset === undefined || isMapTrainingLabel(args.dataset)) &&
+      (args.run_name === undefined || isMapTrainingLabel(args.run_name)) &&
       (args.steps === undefined || (Number.isSafeInteger(args.steps) && args.steps >= 1 && args.steps <= 100000));
   }
   if (["training_status", "training_cancel"].includes(name)) return Object.keys(args).join(",") === "run_id" &&

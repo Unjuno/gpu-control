@@ -18,9 +18,9 @@ specific commit and validation listed there; do not infer current hosted
 behavior from them.
 The stable product-code source `888c1ab4` is identified in project status; the
 graph snapshot below measures the consolidated architecture candidate at
-A588 source commit `9680e778`, not a hosted release.
+the A589 source commit, not a hosted release.
 **Runtime graph snapshot:** measured against the checked-out source on
-2026-12-05 at `9680e778`. These are the canonical structural measurements;
+2026-12-05 at the A589 source commit. These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
 
@@ -28,8 +28,8 @@ Modal counts, while the Sites Worker architecture check guards its graph row.
 | --- | ---: | ---: |
 | Python core | 58 | 241 |
 | Gateway | 77 | 233 |
-| Sites Worker | 115 | 464 |
-| Modal provider runtime | 53 | 93 |
+| Sites Worker | 116 | 467 |
+| Modal provider runtime | 54 | 94 |
 
 All four graphs are acyclic under their repository-owned guards. These counts
 describe source imports only; dynamic provider loading and hosted state remain
@@ -242,6 +242,10 @@ its separate broader persistence contract.
 `worker/idempotency_key_contract.js` owns the 8–128 character key grammar for
 ordinary experiment prepare, including the MCP schema and RunPod prepare.
 Training prepare keeps its separate restricted 16–128 character key contract.
+MAP training dataset and run-name labels use the cross-runtime source
+`contracts/map-training-label.json`, generating the Worker predicate, MCP
+schema pattern, and Modal Python `fullmatch` helper. This keeps exact-string
+semantics aligned across the control and execution boundaries.
 
 Python UTC timestamps use `src/gpu_control/utc_timestamp.py` for ISO parsing,
 UTC validation/normalization, and canonical `Z` formatting. Domain boundaries

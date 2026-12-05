@@ -15551,3 +15551,21 @@ Sites Worker and D1, Trusted reference container, Gateway, Gateway
 API/PostgreSQL contracts, Project bridge, and publish validation. The
 publish-image job is skipped by the PR condition. PR #74 remains open and
 unmerged; the candidate is undeployed.
+
+## 2026-12-05 — A589: generate MAP training label validation cross-runtime
+
+Consolidated the MAP `dataset` and `run_name` lexical rule into
+`contracts/map-training-label.json`. A generator now emits the Worker
+validator/schema pattern and the Modal Python `fullmatch` helper. Migrated MCP
+schema validation, training input validation, MAP plan validation, and the
+Modal job. Dataset containment and the distinct semantic roles remain at their
+existing owners. Added exact-value boundary vectors, generated-file freshness,
+architecture ownership checks, and Modal image packaging coverage.
+
+Validation: Sites suite passes (361 Worker tests plus 21 script tests); root
+Python suite passes with one expected skip; Modal focused backend and image
+packaging suite passes (36 tests). Worker graph is acyclic at 116 modules / 467
+static import edges; Modal runtime graph is 54 modules / 94 edges; `git diff
+--check` passes. Initial checks caught stale graph counts in this map; updated
+the canonical measurements before the passing runs. No provider jobs or live
+resources were used.

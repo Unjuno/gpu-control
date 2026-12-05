@@ -7,14 +7,14 @@ import { trainingControlPlaneSha } from "./training_security_configuration.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 import { MAP_TRAINING_PROVIDER_RESOURCE_ID } from "./map_training_identity.js";
 import { parseJsonText } from "./json_codec.js";
+import { isMapTrainingLabel } from "./map_training_label_contract.js";
 
 const MAX_PRICING_AGE_SECONDS = 30 * 24 * 60 * 60;
 
 function validMapExecution(value) {
   return value && typeof value === "object" && !Array.isArray(value) &&
     Object.keys(value).sort().join(",") === "dataset,run_name,steps" &&
-    typeof value.dataset === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(value.dataset) &&
-    typeof value.run_name === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(value.run_name) &&
+    isMapTrainingLabel(value.dataset) && isMapTrainingLabel(value.run_name) &&
     Number.isSafeInteger(value.steps) && value.steps >= 1 && value.steps <= 100000;
 }
 

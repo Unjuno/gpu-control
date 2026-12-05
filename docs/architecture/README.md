@@ -6,6 +6,8 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0378](decisions/0378-generated-map-training-label-contract.md): keep
+  MAP dataset/run-name validation identical in Worker schema, runtime, and Modal.
 - [ADR 0377](decisions/0377-one-experiment-idempotency-key-contract.md): share
   ordinary prepare idempotency syntax between runtime validators and MCP schema.
 - [ADR 0376](decisions/0376-one-runpod-provider-job-id-owner.md): keep the

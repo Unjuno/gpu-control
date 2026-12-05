@@ -75,6 +75,7 @@ def test_adapter_packages_sites_owned_provider_runtime() -> None:
     assert (runtime / "workloads" / "orbitune-kaggle-100" / "train.py").is_file()
     assert (runtime / "workloads" / "orbitune-zero-gpu-eval" / "app.py").is_file()
     map_app = ADAPTER.with_name("map_training_app.py").read_text(encoding="utf-8")
+    assert 'add_local_python_source("map_training_job", "map_checkpoint", "map_training_label_contract")' in map_app
     assert '"map_training_configuration", "map_training_identity", "provider_runtime.git_commit"' in map_app
 
 

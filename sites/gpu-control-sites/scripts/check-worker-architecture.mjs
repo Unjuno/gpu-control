@@ -292,6 +292,14 @@ assert.deepEqual(duplicateExperimentIdempotencyKeys, [],
 assert.match(readFileSync(join(workerRoot, "mcp_tool_contract.js"), "utf8"),
   /idempotency_key:\s*\{[^}]*pattern:\s*EXPERIMENT_IDEMPOTENCY_KEY_PATTERN/,
   "Experiment MCP schema must use the runtime idempotency key contract");
+const mapTrainingLabelContract = join(workerRoot, "map_training_label_contract.js");
+const duplicateMapTrainingLabels = workerFiles.filter((file) => file !== mapTrainingLabelContract &&
+  /\^\[A-Za-z0-9\]\[A-Za-z0-9_-\]\{0,63\}\$/.test(readFileSync(file, "utf8")));
+assert.deepEqual(duplicateMapTrainingLabels, [],
+  "MAP training labels must use the generated cross-runtime lexical contract");
+assert.match(readFileSync(join(workerRoot, "mcp_tool_contract.js"), "utf8"),
+  /dataset:\s*\{[^}]*pattern:\s*MAP_TRAINING_LABEL_SCHEMA_PATTERN/,
+  "MCP dataset schema must use the generated MAP training label contract");
 const fixedBase64UrlTextCopies = workerFiles.filter((file) => file !== base64UrlCodec &&
   /\[A-Za-z0-9_-\]\{(?:32|43)\}/.test(readFileSync(file, "utf8")));
 assert.deepEqual(fixedBase64UrlTextCopies, [],
