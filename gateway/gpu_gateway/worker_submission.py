@@ -5,12 +5,17 @@ import json
 import logging
 from typing import TYPE_CHECKING
 
+from jsonschema import SchemaError as InvalidSchema
 from sqlalchemy import update
 
-from .admission import evaluate_admission, load_local_cpu_policy
+from .admission import (
+    evaluate_admission,
+    load_local_cpu_policy,
+    matches_registered_local_workload,
+)
 from .artifacts import inspect_artifact_storage
 from .backend_contracts import Backend
-from .workload_config import load_workloads
+from .workload_config import load_workloads, workload_registry_source
 from .contracts import PlanV2, plan_fingerprint
 from .provider_selection import current_bound_candidate
 from .registry import candidate_plan_authorization_kind, supports_candidate_execution
@@ -23,6 +28,19 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger("gpu_gateway.worker")
+
+
+def _current_local_registry_status(plan: PlanV2) -> tuple[bool, str | None]:
+    source = workload_registry_source()
+    if not source.configured:
+        return False, "local_workload_registry_unavailable"
+    try:
+        current_workloads = load_workloads(source)
+    except (OSError, InvalidSchema, ValueError, TypeError, RecursionError):
+        return False, "local_workload_registry_unavailable"
+    if not matches_registered_local_workload(plan, current_workloads):
+        return False, "local_workload_changed_before_start"
+    return True, None
 
 
 def submit_queued_job(worker: Worker, job: dict, now: int,
@@ -52,7 +70,7 @@ def submit_queued_job(worker: Worker, job: dict, now: int,
         except (OSError, ValueError, TypeError):
             policy_valid = False
         registry_valid, registry_error = (
-            worker._current_local_registry_status(validated_plan)
+            _current_local_registry_status(validated_plan)
             if validated_plan is not None else
             (False, "local_workload_registry_unavailable")
         )

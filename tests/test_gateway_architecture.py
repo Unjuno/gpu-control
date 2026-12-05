@@ -273,6 +273,34 @@ def test_gateway_terminal_result_normalization_has_one_pure_owner() -> None:
     }
 
 
+def test_gateway_local_workload_revalidation_belongs_to_submission() -> None:
+    worker_tree = ast.parse((GATEWAY_PACKAGE / "worker.py").read_text(encoding="utf-8"))
+    submission_tree = ast.parse(
+        (GATEWAY_PACKAGE / "worker_submission.py").read_text(encoding="utf-8")
+    )
+    worker = next(
+        node for node in worker_tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "Worker"
+    )
+    methods = {node.name for node in worker.body if isinstance(node, ast.FunctionDef)}
+    assert "_current_local_registry_status" not in methods
+
+    owner = [
+        node for node in submission_tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "_current_local_registry_status"
+    ]
+    assert len(owner) == 1
+    submit = next(
+        node for node in submission_tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "submit_queued_job"
+    )
+    assert sum(
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and
+        node.func.id == "_current_local_registry_status"
+        for node in ast.walk(submit)
+    ) == 1
+
+
 def test_gateway_owner_identity_derivation_has_one_authority() -> None:
     owners = {
         "auth.py": {"verify", "authenticate"},

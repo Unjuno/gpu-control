@@ -8,13 +8,11 @@ import time
 import uuid
 from urllib.parse import quote
 
-from jsonschema import SchemaError as InvalidSchema
 from sqlalchemy import or_, select, update
 
 from .backend_contracts import Backend
 from .backend_factory import build_backends
 from .config import Settings
-from .workload_config import load_workloads, workload_registry_source
 from .registry import default_registry
 from .run_state import (
     PROVIDER_ACTIVE_RUN_STATES,
@@ -23,8 +21,6 @@ from .run_state import (
     TERMINAL_RUN_STATES,
 )
 from .store import Store, control, runs
-from .admission import matches_registered_local_workload
-from .contracts import PlanV2
 from .health import HEARTBEAT_STALE_SECONDS, heartbeat_is_stale
 from .worker_recovery import recover_claimed_job
 from .worker_submission import submit_queued_job
@@ -57,19 +53,6 @@ class Worker:
             store, settings, clock, role=role,
         )
         self.runpod_account_leases = RunPodAccountLeaseCoordinator(store.provider_account_leases, settings)
-
-    @staticmethod
-    def _current_local_registry_status(plan: PlanV2) -> tuple[bool, str | None]:
-        source = workload_registry_source()
-        if not source.configured:
-            return False, "local_workload_registry_unavailable"
-        try:
-            current_workloads = load_workloads(source)
-        except (OSError, InvalidSchema, ValueError, TypeError, RecursionError):
-            return False, "local_workload_registry_unavailable"
-        if not matches_registered_local_workload(plan, current_workloads):
-            return False, "local_workload_changed_before_start"
-        return True, None
 
     def claim(self):
         now = int(self.clock())
