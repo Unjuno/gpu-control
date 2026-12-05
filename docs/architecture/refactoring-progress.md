@@ -14955,3 +14955,13 @@ AST comparison confirms all 62 ACL queries and expected values and all 22
 Store-path assertions remain. `git diff --check` passes. Production role SQL,
 schema, migrations, credentials, provider state, and external contracts are
 unchanged. Exact-head CI is pending.
+
+## 2026-12-05 — A563 validation follow-up
+
+Pushed `262524ec3d7842467b0cc41a9fabd1dd9ad3cc12` to PR #74. GitHub reports
+the PR remains open and unmerged at this exact head, with all four workflows
+successful: CI, Gateway/provider contracts, Project bridge, and RunPod canary
+image build (`push: false`). The submitted-review list is empty. Gateway CI
+covers the PostgreSQL manifest; local PostgreSQL cases were skipped because no
+disposable database URL was configured. Refreshed `docs/STATUS.md` at 14:35 JST.
+No production or provider state changed.
