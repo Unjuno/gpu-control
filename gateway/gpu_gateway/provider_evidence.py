@@ -17,7 +17,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey,
     Ed25519PublicKey,
 )
-from gpu_control.canonical_json import canonical_json
+from gpu_control.canonical_json import canonical_json_bytes
 from gpu_control.hex import (
     LOWERCASE_HEX_64_PATTERN,
 )
@@ -49,7 +49,7 @@ class ProviderEvidenceError(ValueError):
 
 def _canonical(value: object) -> bytes:
     try:
-        encoded = canonical_json(value).encode("ascii")
+        encoded = canonical_json_bytes(value)
     except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
         raise ProviderEvidenceError("observation is not canonical finite JSON") from exc
     if len(encoded) > MAX_ENVELOPE_BYTES:

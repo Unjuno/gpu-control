@@ -9,7 +9,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from gpu_control.canonical_json import canonical_json
+from gpu_control.canonical_json import canonical_json_bytes
 from gpu_control.signature_encoding import (
     SignatureEncodingError,
     decode_ed25519_signature,
@@ -39,7 +39,7 @@ def canonical_authorization_bytes(value: object) -> bytes:
         elif item is not None and type(item) is not bool:
             raise SignedAuthorizationError("authorization fields must be scalar JSON values")
     try:
-        encoded = canonical_json(value).encode("ascii")
+        encoded = canonical_json_bytes(value)
     except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
         raise SignedAuthorizationError(
             "authorization is not canonical finite JSON") from exc

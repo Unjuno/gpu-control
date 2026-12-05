@@ -14,7 +14,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
-from gpu_control.canonical_json import canonical_json
+from gpu_control.canonical_json import canonical_json_bytes
 from gpu_control.object_contracts import require_schema_version
 from gpu_control.signature_encoding import (
     SignatureEncodingError,
@@ -49,7 +49,7 @@ class CandidateReceiptError(ValueError):
 
 def _canonical(value: object) -> bytes:
     try:
-        raw = canonical_json(value).encode("ascii")
+        raw = canonical_json_bytes(value)
     except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
         raise CandidateReceiptError("receipt is not canonical finite JSON") from exc
     if len(raw) > MAX_RECEIPT_BYTES:

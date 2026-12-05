@@ -11,7 +11,7 @@ from gpu_gateway.candidate_receipts import candidate_result_digest
 from gpu_gateway.contracts import CandidateBinding, PlanV2, ResultV2, plan_fingerprint
 from gpu_gateway.service import Prepare
 from gpu_gateway.run_schema import runs
-from canonical_payload_test_support import canonical_payload_bytes
+from gpu_control.canonical_json import canonical_json_bytes
 
 
 def _seed_candidate_result(system):
@@ -63,7 +63,7 @@ def _seed_candidate_result(system):
                 "key_id": "provider:demo:test-v1", "provider": "demo",
                 "issued_at": now - 2, "expires_at": now + 60, "payload": payload}
     receipt = unsigned | {"signature": base64.urlsafe_b64encode(
-        private.sign(canonical_payload_bytes(unsigned))).rstrip(b"=").decode("ascii")}
+        private.sign(canonical_json_bytes(unsigned))).rstrip(b"=").decode("ascii")}
     stored_result = result.model_dump(mode="json") | {"candidate_receipt": receipt}
     with system.store.transaction() as connection:
         connection.execute(update(runs).where(runs.c.id == run_id).values(

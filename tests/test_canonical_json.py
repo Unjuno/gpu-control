@@ -5,7 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from gpu_control.canonical_json import canonical_json, sha256_digest, sha256_fingerprint
+from gpu_control.canonical_json import (
+    canonical_json,
+    canonical_json_bytes,
+    sha256_digest,
+    sha256_fingerprint,
+)
 
 
 _CANONICAL_CONTRACT_MODULES = (
@@ -62,6 +67,8 @@ def test_canonical_json_is_stable_across_mapping_order_and_nested_values():
 
     expected = json.dumps(left, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
     assert canonical_json(left) == expected
+    assert canonical_json_bytes(left) == expected.encode("ascii")
+    assert canonical_json_bytes(left) == expected.encode("utf-8")
     assert canonical_json(left) == canonical_json(right)
     assert sha256_fingerprint(left) == sha256_fingerprint(right)
     expected_digest = hashlib.sha256(expected.encode()).hexdigest()
@@ -122,12 +129,12 @@ def test_signed_authorization_bridges_delegate_to_the_shared_bounded_codec():
     codec_imports_core_json = any(
         isinstance(node, ast.ImportFrom)
         and node.module == "gpu_control.canonical_json"
-        and any(alias.name == "canonical_json" for alias in node.names)
+        and any(alias.name == "canonical_json_bytes" for alias in node.names)
         for node in codec_tree.body
     )
     codec_owns_canonicalization = any(
         isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-        and node.func.id == "canonical_json" and len(node.args) == 1
+        and node.func.id == "canonical_json_bytes" and len(node.args) == 1
         and isinstance(node.args[0], ast.Name) and node.args[0].id == "value"
         for function in ast.walk(codec_tree)
         if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef))
@@ -277,23 +284,23 @@ def test_gateway_signed_evidence_uses_the_shared_core_json_encoder():
         imported_shared_encoder = any(
             isinstance(node, ast.ImportFrom)
             and node.module == "gpu_control.canonical_json"
-            and any(alias.name == "canonical_json" for alias in node.names)
+            and any(alias.name == "canonical_json_bytes" for alias in node.names)
             for node in tree.body
         )
         if not imported_shared_encoder:
-            duplicates.append(f"{path.name}: missing shared canonical_json import")
+            duplicates.append(f"{path.name}: missing shared canonical_json_bytes import")
         function = next((
             node for node in ast.walk(tree)
             if isinstance(node, ast.FunctionDef) and node.name == function_name
         ), None)
         calls_shared_encoder = function is not None and any(
             isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-            and node.func.id == "canonical_json" and len(node.args) == 1
+            and node.func.id == "canonical_json_bytes" and len(node.args) == 1
             and isinstance(node.args[0], ast.Name) and node.args[0].id == "value"
             for node in ast.walk(function)
         )
         if not calls_shared_encoder:
-            duplicates.append(f"{path.name}:{function_name} does not call canonical_json")
+            duplicates.append(f"{path.name}:{function_name} does not call canonical_json_bytes")
         if function is not None and any(
             isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
             and isinstance(node.func.value, ast.Name) and node.func.value.id == "json"
@@ -315,7 +322,7 @@ def test_gateway_opaque_cursors_use_the_shared_core_json_encoder():
         imported_encoder = any(
             isinstance(node, ast.ImportFrom)
             and node.module == "gpu_control.canonical_json"
-            and any(alias.name == "canonical_json" for alias in node.names)
+            and any(alias.name == "canonical_json_bytes" for alias in node.names)
             for node in tree.body
         )
         function = next((
@@ -324,7 +331,7 @@ def test_gateway_opaque_cursors_use_the_shared_core_json_encoder():
         ), None)
         calls_encoder = function is not None and any(
             isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-            and node.func.id == "canonical_json"
+            and node.func.id == "canonical_json_bytes"
             for node in ast.walk(function)
         )
         duplicates_json = function is not None and any(
@@ -349,11 +356,11 @@ def test_gateway_store_encoding_uses_the_shared_core_json_encoder():
         imports_shared_encoder = any(
             isinstance(node, ast.ImportFrom)
             and node.module == "gpu_control.canonical_json"
-            and any(alias.name == "canonical_json" for alias in node.names)
+            and any(alias.name == "canonical_json_bytes" for alias in node.names)
             for node in tree.body
         )
         if not imports_shared_encoder:
-            duplicates.append(f"{path.name}: missing shared canonical_json import")
+            duplicates.append(f"{path.name}: missing shared canonical_json_bytes import")
         for function_name in function_names:
             function = next((
                 node for node in ast.walk(tree)
@@ -365,11 +372,11 @@ def test_gateway_store_encoding_uses_the_shared_core_json_encoder():
                 continue
             calls_shared_encoder = any(
                 isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                and node.func.id == "canonical_json"
+                and node.func.id == "canonical_json_bytes"
                 for node in ast.walk(function)
             )
             if not calls_shared_encoder:
-                duplicates.append(f"{path.name}:{function_name} does not call canonical_json")
+                duplicates.append(f"{path.name}:{function_name} does not call canonical_json_bytes")
             if any(
                 isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                 and isinstance(node.func.value, ast.Name) and node.func.value.id == "json"

@@ -8,7 +8,7 @@ from typing import Callable
 
 from sqlalchemy import insert, select, update
 
-from gpu_control.canonical_json import canonical_json
+from gpu_control.canonical_json import canonical_json_bytes
 from gpu_control.hex import (
     LOWERCASE_HEX_32_64_FRAGMENT,
     LOWERCASE_HEX_32_FRAGMENT,
@@ -86,7 +86,7 @@ class PaidAuthorizationStore:
                 envelope.get("expires_at") != verified.valid_until):
             raise ValueError("verified paid authorization does not match persistence binding")
         try:
-            encoded = canonical_json(envelope).encode("ascii")
+            encoded = canonical_json_bytes(envelope)
         except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
             raise ValueError("paid authorization envelope is not finite JSON") from exc
         if len(encoded) > 16_384:
@@ -170,7 +170,7 @@ class PaidAuthorizationStore:
                 type(envelope.get("expires_at")) is not int or envelope["expires_at"] <= checked_at):
             return None
         try:
-            encoded = canonical_json(envelope).encode("ascii")
+            encoded = canonical_json_bytes(envelope)
         except (TypeError, ValueError, UnicodeEncodeError, RecursionError):
             return None
         if (len(encoded) > 16_384 or

@@ -825,9 +825,9 @@ this retired integration plan must not be resumed.
 - **A614 (completed in source):** separate local container security/image
   policy tests from backend lifecycle/result tests and assign both suites in
   Gateway API-contract CI (ADR 0396).
-- **A615 (completed in source):** replace four duplicate signed-test-payload
-  JSON encoders with a test-only byte adapter over `gpu_control.canonical_json`
-  and enforce that ownership (ADR 0397).
+- **A615 (completed in source, superseded by A620):** replace four duplicate
+  signed-test-payload JSON encoders with a shared adapter over
+  `gpu_control.canonical_json` and enforce that ownership (ADR 0397).
 - **A616 (completed in source):** centralize Docker daemon readiness for all
   four opt-in container integration modules, preserve timeout/error handling,
   and enforce the shared precondition contract (ADR 0398).
@@ -840,6 +840,10 @@ this retired integration plan must not be resumed.
 - **A619 (completed in source):** centralize the shared Ed25519 signing-key
   label grammar across provider evidence, receipt suffixes, and Settings key
   maps while retaining domain-specific scopes (ADR 0401).
+- **A620 (in progress):** make `gpu_control.canonical_json_bytes` the single
+  owner of canonical JSON byte encoding for fingerprints, signatures, opaque
+  cursors, and persisted authorization envelopes; migrate runtime and test
+  callers, and remove the obsolete test-only encoder adapter (ADR 0402).
 
 ## Open architecture decisions (documented, not a UI queue)
 

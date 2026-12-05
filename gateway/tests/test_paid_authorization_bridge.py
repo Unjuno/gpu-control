@@ -12,7 +12,7 @@ from gpu_gateway.paid_authorization_bridge import (
     PaidAuthorizationBridgeError,
     verify_paid_authorization,
 )
-from canonical_payload_test_support import canonical_payload_bytes
+from gpu_control.canonical_json import canonical_json_bytes
 
 
 def _build_bridge_case():
@@ -67,7 +67,7 @@ def _build_bridge_case():
         "expires_at": now + 300,
     }
     envelope = body | {"signature": base64.urlsafe_b64encode(
-        private.sign(canonical_payload_bytes(body))).rstrip(b"=").decode("ascii")}
+        private.sign(canonical_json_bytes(body))).rstrip(b"=").decode("ascii")}
     args = dict(
         trusted_keys={key_id: public}, expected_issuer="org-authority",
         now=now,
@@ -80,7 +80,7 @@ def _build_bridge_case():
     def resign(value):
         body = {key: item for key, item in value.items() if key != "signature"}
         return body | {"signature": base64.urlsafe_b64encode(
-            private.sign(canonical_payload_bytes(body))).rstrip(b"=").decode("ascii")}
+            private.sign(canonical_json_bytes(body))).rstrip(b"=").decode("ascii")}
 
     return envelope, args, resign
 

@@ -26,7 +26,7 @@ from .run_state import (
     TERMINAL_RUN_STATES,
 )
 from gpu_control.hex import LOWERCASE_SHA256_FRAGMENT
-from gpu_control.canonical_json import canonical_json
+from gpu_control.canonical_json import canonical_json_bytes
 from gpu_control.json_object import load_json_object
 
 
@@ -47,7 +47,7 @@ STATE_SUMMARY = {
 
 
 def _cursor_encode(owner: str, created_at: int, run_id: str) -> str:
-    raw = canonical_json({"owner": owner, "created_at": created_at, "id": run_id}).encode("utf-8")
+    raw = canonical_json_bytes({"owner": owner, "created_at": created_at, "id": run_id})
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
 

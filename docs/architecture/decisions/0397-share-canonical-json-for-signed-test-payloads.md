@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR 0402](0402-centralize-canonical-json-bytes.md)
 
 ## Context
 
@@ -13,13 +13,13 @@ that owner and from each other.
 
 ## Decision
 
-`canonical_payload_test_support.canonical_payload_bytes` adapts the production
-`canonical_json` result to ASCII bytes required by test signing calls. All four
-fixtures use it. The Gateway test-structure contract verifies equivalence and
-rejects a local `_canonical` implementation in those consumers.
+At the time, `canonical_payload_test_support.canonical_payload_bytes` adapted
+the production `canonical_json` result to ASCII bytes required by test signing
+calls. This test-only boundary was later generalized into the production
+canonical-byte helper in ADR 0402, and the adapter was removed.
 
 ## Consequences
 
-- Signed fixture bytes follow the same canonical JSON owner as production.
+- Signed fixture bytes followed the same canonical JSON owner as production.
 - Signature payloads and runtime contracts remain unchanged.
-- Test-only byte encoding stays isolated from application modules.
+- The historical test-only adapter is no longer present.

@@ -7,7 +7,7 @@ import re
 import secrets
 from typing import Any, Mapping
 
-from .canonical_json import canonical_json
+from .canonical_json import canonical_json_bytes
 from .object_contracts import require_schema_version
 from .hex import (
     LOWERCASE_HEX_12_FRAGMENT,
@@ -77,7 +77,7 @@ def _canonical_payload(
         "result_sha256": result_sha256,
         "source_sha": source_sha,
     }
-    return canonical_json(payload).encode("utf-8")
+    return canonical_json_bytes(payload)
 
 
 def _canonical_payload_v3(
@@ -101,7 +101,7 @@ def _canonical_payload_v3(
         "result_sha256": result_sha256,
         "source_sha": source_sha,
     }
-    return canonical_json(payload).encode("utf-8")
+    return canonical_json_bytes(payload)
 
 
 @dataclass(frozen=True)
