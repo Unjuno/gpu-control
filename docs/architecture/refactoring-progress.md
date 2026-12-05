@@ -11,8 +11,11 @@ Validation: the six directly affected adapter suites pass (45 tests). The exact
 Gateway CI provider-runtime invocation passes with one opt-in integration test
 skipped. The repository `.venv` alone lacks Gateway test dependencies, so the
 validation used `gateway/.venv` and the workflow's `PYTHONPATH`. Exact-head CI
-will be recorded after the commit is pushed. No credentials, provider,
-deployment, or experiment state changed.
+at source commit `0c0d2ee7` passes: Python 3.11–3.13, Sites Worker/D1,
+Gateway/API/PostgreSQL contracts, Project bridge, trusted reference container,
+and publish; `publish-image` was skipped under the PR condition. PR #74 remains
+open and review-required; no merge or deployment occurred. No credentials,
+provider, deployment, or experiment state changed.
 
 ## 2026-12-05 — A605: share Modal lifecycle test storage semantics
 
