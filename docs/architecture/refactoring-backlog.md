@@ -1662,3 +1662,11 @@ Use one Modal lifecycle helper to enforce success/output availability and
 retrieve checkpoint or artifact chunks for both newly observed and persisted
 terminal results. Keep evidence acquisition and cleanup validation in their
 current owners (ADR 0469).
+
+
+### A705 — Centralize confirmed owner-training terminal persistence (completed in source)
+
+Route cleanup-confirmed terminal writes from staging cancellation, provider
+cancellation, and provider inspection through one Modal lifecycle boundary.
+Require a generated terminal state and confirmed cleanup; constrain
+cancellation paths to `cancelled` (ADR 0470).
