@@ -1,3 +1,16 @@
+# 2026-12-06 — A644: give Gateway Worker result tests focused owners
+
+The Gateway API-contract suite had six Worker recovery tests in one module.
+Three exercised rejection of invalid or absent terminal provider results before
+slot release; three exercised durable result persistence, artifact-storage
+failure, and cleanup retry. Split the tests by those contracts and replaced
+the old CI manifest entry with both new module paths. No assertion, fixture,
+production behavior, or CI job changed.
+
+Validation: the two new suites and Gateway test-module/CI-manifest contracts pass
+(15 tests). The exact Gateway API-contract CI invocation passes with one skip;
+no run cases were removed or weakened.
+
 # 2026-12-06 — A643: separate RunPod submission and recovery test owners
 
 The 18 Sites RunPod integration tests were grouped in one file despite covering

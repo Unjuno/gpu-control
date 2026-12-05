@@ -581,6 +581,9 @@ this retired integration plan must not be resumed.
   from existing-run lifecycle, cleanup and recovery coverage (13 cases), using
   one test-only environment and provider fake. Both suites remain covered by
   the existing Worker test glob; runtime behavior and assertions are unchanged.
+  A644 separates Gateway Worker invalid/missing-result rejection from durable
+  result, artifact-storage, and cleanup recovery tests; the API-contract CI
+  manifest assigns both focused suites exactly once. Assertions are preserved.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic

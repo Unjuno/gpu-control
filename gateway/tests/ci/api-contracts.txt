@@ -50,7 +50,8 @@ gateway/tests/test_local_admission.py
 gateway/tests/test_local_admission_plans.py
 gateway/tests/test_local_admission_worker.py
 gateway/tests/test_local_admission_results.py
-gateway/tests/test_worker_recovery.py
+gateway/tests/test_worker_result_validation.py
+gateway/tests/test_worker_result_persistence.py
 gateway/tests/test_worker_recovery_fencing.py
 gateway/tests/test_worker_recovery_cancellation.py
 gateway/tests/test_worker_runpod_lease_cleanup.py
