@@ -14685,3 +14685,17 @@ Validation: the focused workflow suites pass (14 tests), all 14 original test
 function ASTs remain unchanged, and the complete root pytest suite passes with
 one expected skip. `git diff --check` passes. No workflow behavior, production
 code, or external contract changed.
+
+## 2026-12-05 — A550: refresh PR state after architecture batches
+
+Refreshed the compact Project Status snapshot after A548 and A549. At 12:29
+JST, GitHub reported PR #74 open, unmerged, mergeable, and not draft; exact-head
+CI jobs had passed and the review list was empty. The local worktree and remote
+PR branch matched. The report keeps mutable head SHA on GitHub and retains
+separate timestamps for the older owner-connection, Sites, environment, and
+GitHub App observations.
+
+No source behavior, deployment, owner connection, provider setting, credential,
+or experiment changed. The required independent review, release, and live
+acceptance gates remain open. The Project Status contract suite passes (5), and
+`git diff --check` passes.
