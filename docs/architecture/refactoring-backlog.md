@@ -593,6 +593,9 @@ this retired integration plan must not be resumed.
   A651 separates Gateway `ExperimentService` API contracts from Worker
   execution/recovery lifecycle cases, with only their stable setup helpers
   shared and both modules assigned once in API-contract CI (ADR 0421).
+  A676 separates Kaggle result-capture tests from provider submission and
+  lifecycle tests, sharing only stable runner/run/handle builders and assigning
+  both modules once in provider-runtime CI (ADR 0443).
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
@@ -1403,3 +1406,11 @@ Replace removed package-boundary test references in the architecture map with
 the current import-graph, Gateway architecture, graph-count suites, and shared
 AST graph builder. Add a documentation contract that rejects nonexistent
 pytest targets and stale builder references in the structural inventory guide.
+
+
+### A676 — Align Kaggle result-capture test ownership (completed in source)
+
+Move Kaggle result validation and private artifact publication cases into a
+focused test module matching `KaggleResultCapture`. Share only the runner and
+run/handle setup used by both test owners, and keep both modules assigned once
+in provider-runtime CI (ADR 0443).

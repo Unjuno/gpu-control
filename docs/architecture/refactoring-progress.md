@@ -1,3 +1,22 @@
+# 2026-12-06 — A676: align Kaggle result-capture test ownership
+
+`test_kaggle_backend.py` covered provider preparation, quota-checked submission,
+ambiguous-submit reconciliation, lifecycle observation, and output/artifact
+capture. Moved the capture contracts to `test_kaggle_result_capture.py` to
+mirror `KaggleResultCapture`. Shared only the scripted runner, command result,
+registered-run, settings, and immutable handle builders used by both tests.
+Both focused modules remain assigned exactly once to provider-runtime CI;
+runtime source and provider behavior are unchanged. ADR 0443 records the
+boundary.
+
+Validation: the Gateway provider-runtime CI manifest passes (179 passed, 1
+skipped). The focused Kaggle modules plus the CI ownership contract pass (34);
+architecture decision-link and backlog contracts pass (5). `git diff --check`
+is clean. The only test warning is the repository's existing Starlette
+`BlockingPortal` deprecation notice. Independent read-only Security Review
+found no security or behavior-regression findings. No provider or hosted
+resource was used.
+
 # 2026-12-06 — A668: derive the packaged provider runtime boundary
 
 The Modal and Gateway compatibility packaging paths copy the full

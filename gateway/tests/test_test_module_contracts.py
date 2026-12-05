@@ -212,6 +212,28 @@ def test_gateway_ci_manifests_assign_every_test_module_once():
         )
 
 
+def test_kaggle_result_capture_cases_have_a_separate_test_owner():
+    test_directory = Path(__file__).parent
+
+    def test_names(filename):
+        tree = ast.parse((test_directory / filename).read_text(encoding="utf-8"))
+        return {
+            node.name
+            for node in tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name.startswith("test_")
+        }
+
+    lifecycle_tests = test_names("test_kaggle_backend.py")
+    capture_tests = test_names("test_kaggle_result_capture.py")
+
+    assert not any(name.startswith("test_capture_") for name in lifecycle_tests)
+    assert {
+        "test_capture_requires_exact_integer_exit_and_step_fields",
+        "test_capture_publishes_a_deterministic_private_artifact_bundle",
+    } <= capture_tests
+
+
 def test_dedicated_artifact_filesystem_fixture_has_one_owner():
     test_directory = Path(__file__).parent
     support = test_directory / "dedicated_filesystem_test_support.py"
