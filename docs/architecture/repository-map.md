@@ -18,9 +18,9 @@ specific commit and validation listed there; do not infer current hosted
 behavior from them.
 The stable product-code source `888c1ab4` is identified in project status; the
 graph snapshot below measures the consolidated architecture candidate at
-source tree `d39d2677`, not a hosted release.
+source tree `e2796276`, not a hosted release.
 **Runtime graph snapshot:** measured against source commit
-`d39d2677` on
+`e2796276` on
 2026-12-06. These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
@@ -28,7 +28,7 @@ Modal counts, while the Sites Worker architecture check guards its graph row.
 | Graph | Modules | Static import edges |
 | --- | ---: | ---: |
 | Python core | 59 | 242 |
-| Gateway | 80 | 242 |
+| Gateway | 81 | 245 |
 | Sites Worker | 124 | 498 |
 | Modal provider runtime | 58 | 125 |
 
@@ -389,6 +389,7 @@ Sites Worker.
 | Python Gateway experiment run states | `gateway/gpu_gateway/run_state.py` | `ExperimentService`, experiment MCP facade/input schema, run-slot release, artifact pruning, delegated approval, provider-active query subset, provider-account lease completion, backup quiescence | One typed vocabulary and terminal-state membership for Gateway-owned run rows. Backup SQL renders from the owner; the static database function is contract-checked. Provider observations and Sites/Modal provider lifecycle contracts remain separate. See ADR 0209, ADR 0211 and ADR 0213. |
 | Python Gateway run cleanup state | `gateway/gpu_gateway/run_state.py` | Gateway result schema and run/lease/recovery lifecycle consumers | One typed vocabulary for Gateway-owned `unknown`/`pending`/`complete`/`not_required` cleanup state. Provider-facing cleanup claims remain in their separate lifecycle contract; immutable SQL migration history is not rewritten. See ADR 0357. |
 | Gateway experiment input field constraints | `gateway/gpu_gateway/experiment_input_fields.py` | Service-level `Prepare`, ChatGPT-facing `PrepareInput`/`ListInput`, `Workload`, and persisted `PlanV2` schemas | Shared max-cost syntax, idempotency-key bounds, workload-key length limits, and short-run input/configuration bounds. Defaults and distinct model responsibilities remain caller-owned; `PlanV2.runtime_seconds` keeps its separate 24-hour limit. See ADR 0210, ADR 0212 and ADR 0214. |
+| Gateway public run view and candidate-result integrity | `gateway/gpu_gateway/run_public_view.py` | `ExperimentService` after owner-scoped reads | One owner redacts internal run fields and revalidates persisted candidate GPU success evidence on every public read; owner authorization and queries stay in the service. See ADR 0420. |
 | Python control-plane trimmed text | `src/gpu_control/text_contract.py` | Domain exception types, caller-owned field limits and collection constraints | `require_control_text` owns nonempty, trimmed, ASCII-control-free validation; optional length limits stay with fields that already define one. Differing accepted languages remain local. |
 | Sites fixed workload identity/defaults and capability order | `sites/gpu-control-sites/workloads/registry.json` | Generated `worker/workload_registry.js`, `modal/workload_registry.py` | CI checks generated copies; update source JSON and regenerate, never hand-edit generated copies. Unique `capability_order` values are generator-validated. The legacy Gateway deploy fixture repeats selected immutable Kaggle/HF pins and has a focused contract test; its resource limits, transport, cleanup, and cost policy remain Gateway-owned. |
 | MCP artifact response chunk bound | `sites/gpu-control-sites/worker/artifact_transfer_policy.js` | MCP schema, experiment/training argument validators, artifact storage | One bounded maximum is enforced across advertised schema, both validators and historical Colab artifact reads by a static architecture check. |
