@@ -16428,3 +16428,11 @@ name. Updated the guard to require one shared reader and the two distinct
 allowed-state arguments. The failing check was an outdated implementation-name
 assertion; no runtime behavior failed. Exact-head PR checks will be rerun after
 this guard update is committed and pushed.
+
+### A628 verification follow-up — 2026-12-05
+
+After A630 changed the Worker runtime source, re-ran the architecture map graph
+count test and Worker graph guard. Recorded graph counts still match and the
+Worker graph remains acyclic across 120 runtime modules. Updated the map's
+measurement checkpoint to runtime-source commit `120f2fee`; the hosted release
+checkpoint remains separately owned by project status.
