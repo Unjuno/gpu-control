@@ -18,6 +18,12 @@ and source graph tests pass; `git diff --check` passes. No provider calls,
 credentials, live resources, or settings were accessed. Exact-head PR CI is
 pending after push.
 
+Post-push update: required PR checks passed at exact head `41c6320a` across
+Python 3.11–3.13, Sites Worker/D1, the trusted reference container, Gateway,
+Gateway API/Postgres contracts, Project bridge, and publish validation.
+`publish-image` was skipped by its workflow condition. PR #74 remains open and
+`REVIEW_REQUIRED`; no merge or deployment occurred.
+
 # 2026-12-05 — A626: centralize RunPod REST HTTP transport
 
 Source commit: `842a877c`.
