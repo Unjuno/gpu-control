@@ -1,6 +1,6 @@
 # 2026-12-06 — A635: require exact integer provider result fields
 
-Source commit: pending.
+Source commit: `605353a9f6c7d24c6599cc5f7e22806ac09f18d5`.
 
 Kaggle result parsing now rejects non-integer exit status and step count;
 Hugging Face ZeroGPU result parsing rejects non-integer exit code. Reproduced
@@ -10,6 +10,10 @@ fix, then verified all rejection cases and the valid integer-zero path. ADR
 
 Validation: the focused provider-runtime and Gateway backend tests pass. No
 provider calls, credentials, live resources, or settings were accessed.
+Architecture graph-count and ADR-link guards pass; the measured graph sizes
+remain 59/242 Python core, 79/241 Gateway, 120/490 Sites Worker, and 56/121
+Modal provider runtime. The map source checkpoint points to this runtime-source
+commit.
 
 # 2026-12-06 — A634: share staged Orbitune payload digest folding
 
