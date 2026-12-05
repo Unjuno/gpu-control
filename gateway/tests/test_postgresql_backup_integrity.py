@@ -14,6 +14,7 @@ import uuid
 import pytest
 from sqlalchemy import delete, insert, text
 
+from gpu_gateway.artifact_identity import artifact_blob_name, artifact_scope_name
 from gpu_gateway.run_schema import runs
 from gpu_gateway.store import Store
 
@@ -42,8 +43,8 @@ def test_postgres_artifact_manifest_and_paired_backup_integrity(tmp_path, monkey
         "media_type": "application/octet-stream",
         "expires_at": None,
     }
-    scope = hashlib.sha256((owner + "\0" + run_id).encode()).hexdigest()
-    blob_name = hashlib.sha256(artifact_id.encode()).hexdigest() + ".blob"
+    scope = artifact_scope_name(owner, run_id)
+    blob_name = artifact_blob_name(artifact_id)
     artifact_root = tmp_path / "artifacts"
     blob_dir = artifact_root / scope
     blob_dir.mkdir(parents=True)

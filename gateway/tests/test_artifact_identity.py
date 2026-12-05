@@ -5,6 +5,8 @@ from pathlib import Path
 
 from gpu_control.hex import LOWERCASE_HEX_64_FRAGMENT, LOWERCASE_HEX_64_PATTERN
 from gpu_gateway.artifact_identity import (
+    artifact_blob_name,
+    artifact_scope_name,
     ARTIFACT_BLOB_NAME_PATTERN,
     ARTIFACT_SCOPE_NAME_PATTERN,
     is_artifact_blob_name,
@@ -112,3 +114,24 @@ def test_artifact_sha256_validation_has_one_runtime_owner():
         source = path.read_text(encoding="utf-8")
         assert "is_artifact_sha256" in source
         assert "LOWERCASE_HEX_64_FRAGMENT" not in source
+
+
+def test_filesystem_path_derivation_has_stable_golden_values():
+    assert artifact_scope_name("owner", "0" * 32) == (
+        "5189d0c9eac15ce5d4c70dda7cd8408818192cb31aab916d9845a80518fc239b"
+    )
+    assert artifact_blob_name("checkpoint") == (
+        "47320987f9a49d5b00119b960f247a956773f57543982b8bfcb6da5bb3afd9ef.blob"
+    )
+
+    repository_root = Path(__file__).parents[2]
+    consumers = {
+        "gateway/gpu_gateway/artifacts.py": ("artifact_scope_name", "artifact_blob_name"),
+        "gateway/deploy/backup_generation.py": ("artifact_scope_name", "artifact_blob_name"),
+        "gateway/gpu_gateway/owner_migration.py": ("artifact_scope_name",),
+    }
+    for relative, owners in consumers.items():
+        source = (repository_root / relative).read_text(encoding="utf-8")
+        assert all(owner in source for owner in owners)
+        assert 'hashlib.sha256((owner + "\\0" + run_id).encode())' not in source
+        assert 'hashlib.sha256(artifact_id.encode()).hexdigest() + ".blob"' not in source

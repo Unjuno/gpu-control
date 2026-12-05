@@ -13,6 +13,8 @@ from collections.abc import Iterable
 from .contracts import ArtifactMetadata
 from .artifact_filesystem import available_bytes, dedicated_filesystem_issue
 from .artifact_identity import (
+    artifact_blob_name,
+    artifact_scope_name,
     is_artifact_id,
     is_artifact_scope_name,
     is_artifact_sha256,
@@ -132,12 +134,8 @@ class ArtifactStore:
     def __init__(self, root: str):
         self.root = Path(root).expanduser().absolute()
 
-    @staticmethod
-    def _scope(owner: str, run_id: str) -> str:
-        return hashlib.sha256((owner + "\0" + run_id).encode()).hexdigest()
-
     def _directory(self, owner: str, run_id: str, *, create: bool) -> Path:
-        directory = self.root / self._scope(owner, run_id)
+        directory = self.root / artifact_scope_name(owner, run_id)
         if create:
             self.root.mkdir(mode=0o2750, parents=True, exist_ok=True)
             directory.mkdir(mode=0o2750, exist_ok=True)
@@ -162,7 +160,7 @@ class ArtifactStore:
         directory = self._directory(owner, run_id, create=True)
         if len(list(directory.iterdir())) >= MAX_ARTIFACTS_PER_RUN:
             raise ValueError("artifact count limit exceeded")
-        destination = directory / (hashlib.sha256(artifact_id.encode()).hexdigest() + ".blob")
+        destination = directory / artifact_blob_name(artifact_id)
         temporary = directory / ("." + secrets.token_hex(16) + ".tmp")
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
         fd = os.open(temporary, flags, 0o600)
@@ -210,7 +208,7 @@ class ArtifactStore:
                 type(expected_size) is not int or not 0 <= expected_size <= MAX_ARTIFACT_BYTES):
             raise ValueError("invalid artifact range")
         directory = self._directory(owner, run_id, create=False)
-        path = directory / (hashlib.sha256(artifact_id.encode()).hexdigest() + ".blob")
+        path = directory / artifact_blob_name(artifact_id)
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
         fd = os.open(path, flags)
         try:
@@ -245,7 +243,7 @@ class ArtifactStore:
             owner, run_id = row.get("owner"), row.get("id")
             if not isinstance(owner, str) or not isinstance(run_id, str) or not re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_id):
                 continue
-            scope = self._scope(owner, run_id)
+            scope = artifact_scope_name(owner, run_id)
             if row.get("state") not in TERMINAL_RUN_STATES:
                 active_scopes.add(scope)
             result = row.get("result")
@@ -259,7 +257,7 @@ class ArtifactStore:
                 artifact_id, expiry = item.get("artifact_id"), item.get("expires_at")
                 if (is_artifact_id(artifact_id) and
                         (expiry is None or type(expiry) is int)):
-                    values[hashlib.sha256(artifact_id.encode()).hexdigest() + ".blob"] = expiry
+                    values[artifact_blob_name(artifact_id)] = expiry
 
         removed_expired = removed_orphan = removed_bytes = 0
         cutoff = now - orphan_grace_seconds

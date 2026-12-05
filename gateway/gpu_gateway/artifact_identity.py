@@ -1,6 +1,7 @@
 """Lexical identity contract for private Gateway artifacts."""
 from __future__ import annotations
 
+import hashlib
 import re
 
 from gpu_control.hex import LOWERCASE_HEX_64_FRAGMENT, LOWERCASE_HEX_64_PATTERN
@@ -13,6 +14,16 @@ ARTIFACT_BLOB_NAME_PATTERN = rf"^{LOWERCASE_HEX_64_FRAGMENT}\.blob$"
 _ARTIFACT_SHA256 = re.compile(LOWERCASE_HEX_64_PATTERN)
 _ARTIFACT_SCOPE_NAME = re.compile(ARTIFACT_SCOPE_NAME_PATTERN)
 _ARTIFACT_BLOB_NAME = re.compile(ARTIFACT_BLOB_NAME_PATTERN)
+
+
+def artifact_scope_name(owner: str, run_id: str) -> str:
+    """Return the stable filesystem scope name for an owner and run pair."""
+    return hashlib.sha256((owner + "\0" + run_id).encode()).hexdigest()
+
+
+def artifact_blob_name(artifact_id: str) -> str:
+    """Return the stable content-addressed filename for an artifact ID."""
+    return hashlib.sha256(artifact_id.encode()).hexdigest() + ".blob"
 
 
 def is_artifact_id(value: object) -> bool:

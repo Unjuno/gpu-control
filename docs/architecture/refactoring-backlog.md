@@ -814,6 +814,9 @@ this retired integration plan must not be resumed.
   (ADR 0393).
 - **A610 (completed in source):** refresh repository-map graph and module-size
   checkpoints against the current PR source tree and re-run graph guards.
+- **A611 (completed in source):** centralize hashed artifact scope and blob
+  filename derivation across runtime storage and backup verification, with
+  golden values preserving the on-disk layout (ADR 0394).
 
 ## Open architecture decisions (documented, not a UI queue)
 

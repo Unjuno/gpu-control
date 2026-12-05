@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from gpu_gateway.artifacts import ArtifactStore, inspect_artifact_storage
+from gpu_gateway.artifact_identity import artifact_blob_name
 from gpu_gateway.worker_artifact_lifecycle import WorkerArtifactLifecycle
 from dedicated_filesystem_test_support import (
     create_artifact_probe_directory,
@@ -142,7 +143,7 @@ def test_artifact_pruning_removes_expired_and_old_orphans_but_preserves_active_a
     recent_orphan = store.put("owner", "d" * 32, "recent.bin", b"recent",
                               media_type="application/octet-stream", expires_at=None)
     paths = {
-        run_id: store._directory("owner", run_id, create=False) / (hashlib.sha256(artifact_id.encode()).hexdigest() + ".blob")
+        run_id: store._directory("owner", run_id, create=False) / artifact_blob_name(artifact_id)
         for run_id, artifact_id in (("a" * 32, "expired.bin"), ("b" * 32, "active.bin"),
                                     ("c" * 32, "orphan.bin"), ("d" * 32, "recent.bin"))
     }

@@ -9,6 +9,7 @@ import tarfile
 
 import pytest
 from gpu_control.hex import LOWERCASE_HEX_32_PATTERN
+from gpu_gateway.artifact_identity import artifact_blob_name, artifact_scope_name
 
 DEPLOY = Path(__file__).resolve().parents[1] / "deploy"
 sys.path.insert(0, str(DEPLOY))
@@ -38,8 +39,8 @@ def test_backup_generation_rejects_invalid_run_id_syntax(tmp_path, run_id):
 
 def test_backup_verifies_live_artifact_files_against_database_manifest(tmp_path):
     owner, run_id, artifact_id, content = "owner", "a" * 32, "result.bin", b"verified result"
-    scope = hashlib.sha256((owner + "\0" + run_id).encode()).hexdigest()
-    filename = hashlib.sha256(artifact_id.encode()).hexdigest() + ".blob"
+    scope = artifact_scope_name(owner, run_id)
+    filename = artifact_blob_name(artifact_id)
     root = tmp_path / "artifacts"
     directory = root / scope
     directory.mkdir(parents=True)
@@ -59,8 +60,8 @@ def test_backup_verifies_live_artifact_files_against_database_manifest(tmp_path)
 
 def test_backup_verifies_archived_artifact_bytes_against_database_manifest(tmp_path):
     owner, run_id, artifact_id, content = "owner", "c" * 32, "metrics.json", b"{\"ok\":true}"
-    scope = hashlib.sha256((owner + "\0" + run_id).encode()).hexdigest()
-    filename = hashlib.sha256(artifact_id.encode()).hexdigest() + ".blob"
+    scope = artifact_scope_name(owner, run_id)
+    filename = artifact_blob_name(artifact_id)
     archive_path = tmp_path / "artifacts.tar"
     with tarfile.open(archive_path, "w") as archive:
         info = tarfile.TarInfo(f"./{scope}/{filename}")

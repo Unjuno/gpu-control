@@ -15,6 +15,7 @@ from pathlib import Path
 
 from sqlalchemy import delete, select, update
 
+from .artifact_identity import artifact_scope_name
 from .artifacts import ArtifactStore
 from .config import Settings
 from .oauth_schema import oauth_clients, oauth_codes, oauth_sessions, oauth_tokens
@@ -125,8 +126,8 @@ def migrate(database_url: str, artifact_dir: str, old_issuer: str, new_issuer: s
             if root.is_symlink() or not root.is_dir():
                 raise ValueError("artifact root must exist and be a real directory")
             for row in artifact_runs:
-                old_path = root / ArtifactStore._scope(old_owner, row["id"])
-                new_path = root / ArtifactStore._scope(new_owner, row["id"])
+                old_path = root / artifact_scope_name(old_owner, row["id"])
+                new_path = root / artifact_scope_name(new_owner, row["id"])
                 backup_path = root / f".owner-migration-backup-{old_owner[:12]}-{row['id']}"
                 if old_path.is_symlink() or not old_path.is_dir() or new_path.is_symlink():
                     raise ValueError("artifact source missing or a scope path is a symlink")

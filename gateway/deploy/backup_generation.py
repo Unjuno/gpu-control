@@ -21,6 +21,8 @@ import uuid
 from pathlib import Path
 from gpu_control.hex import LOWERCASE_HEX_32_PATTERN
 from gpu_gateway.artifact_identity import (
+    artifact_blob_name,
+    artifact_scope_name,
     is_artifact_blob_name,
     is_artifact_id,
     is_artifact_sha256,
@@ -198,7 +200,7 @@ def _verify_live_artifact_files(root: Path, records: list[dict], *, now: int | N
             raise ValueError("database artifact manifest identity is invalid")
         if not isinstance(artifacts, list):
             raise ValueError("database artifact manifest list is invalid")
-        scope = hashlib.sha256((owner + "\0" + run_id).encode()).hexdigest()
+        scope = artifact_scope_name(owner, run_id)
         for item in artifacts:
             if not isinstance(item, dict):
                 raise ValueError("database artifact manifest entry is invalid")
@@ -213,7 +215,7 @@ def _verify_live_artifact_files(root: Path, records: list[dict], *, now: int | N
                 raise ValueError("database artifact manifest entry is invalid")
             if expiry is not None and expiry <= observed_at:
                 continue
-            name = hashlib.sha256(artifact_id.encode()).hexdigest() + ".blob"
+            name = artifact_blob_name(artifact_id)
             path = root / scope / name
             try:
                 fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
@@ -252,7 +254,7 @@ def _verify_artifact_archive_manifests(
                     raise ValueError("database artifact manifest identity is invalid")
                 if not isinstance(artifacts, list):
                     raise ValueError("database artifact manifest list is invalid")
-                scope = hashlib.sha256((owner + "\0" + run_id).encode()).hexdigest()
+                scope = artifact_scope_name(owner, run_id)
                 for item in artifacts:
                     if not isinstance(item, dict):
                         raise ValueError("database artifact manifest entry is invalid")
@@ -265,7 +267,7 @@ def _verify_artifact_archive_manifests(
                         raise ValueError("database artifact manifest entry is invalid")
                     if expiry is not None and expiry <= observed_at:
                         continue
-                    name = hashlib.sha256(artifact_id.encode()).hexdigest() + ".blob"
+                    name = artifact_blob_name(artifact_id)
                     member = members.get(f"{scope}/{name}")
                     if member is None:
                         raise ValueError("live artifact referenced by database is missing from backup")

@@ -52,6 +52,28 @@ graph discovery tests pass (7 tests), and the Worker architecture check reports
 an acyclic graph across 118 runtime modules. No runtime, data, provider,
 credential, deployment, or experiment state changed.
 
+Exact-head CI at `3fcf922d` passes: Python 3.11–3.13, Sites Worker/D1,
+Gateway/API/PostgreSQL contracts, Project bridge, trusted reference container,
+and publish; `publish-image` is skipped under the PR condition. PR #74 remains
+open and review-required; no merge or deployment occurred.
+
+# 2026-12-05 — A611: centralize artifact filesystem path derivation
+
+The Gateway artifact store and live/archive backup verifiers independently
+derived the hashed run-scope directory and `.blob` filename. Added
+`artifact_scope_name` and `artifact_blob_name` to `gpu_gateway.artifact_identity`
+and migrated runtime, backup, and fixture consumers. Golden output vectors
+preserve the existing on-disk layout. ADR 0394 records the boundary; no file,
+database or backup format changes.
+
+Validation: artifact identity, storage, owner migration, backup artifact/
+archive, backup generation, and permission migration suites pass. The exact
+Gateway API-contract invocation plus test-module assignment, architecture-
+decision, backlog-link, and shared-hex suites pass (one existing opt-in test
+skipped); module compilation and `git diff --check` pass. Exact-head CI will be
+recorded after push. No filesystem, database, provider, credential, deployment,
+or experiment state changed.
+
 # 2026-12-05 — A607: use the canonical run-ID syntax in backup verification
 
 `gateway/deploy/backup_generation.py` independently compiled the same exact

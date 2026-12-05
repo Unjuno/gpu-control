@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import insert, select, update
 
 from gpu_gateway.artifacts import ArtifactStore
+from gpu_gateway.artifact_identity import artifact_scope_name
 from gpu_gateway.experiment_api import invoke
 from gpu_gateway.local_oauth import oauth_tokens
 from gpu_gateway.oauth_schema import oauth_sessions
@@ -142,8 +143,8 @@ def test_issuer_migration_resumes_after_destination_scope_install(tmp_path):
     metadata = ArtifactStore(str(root)).put(
         old, run_id, "report", content, media_type="application/json", expires_at=None)
     _run(store, old, run_id, result={"artifacts": [metadata]})
-    source = root / ArtifactStore._scope(old, run_id)
-    installed = root / ArtifactStore._scope(new, run_id)
+    source = root / artifact_scope_name(old, run_id)
+    installed = root / artifact_scope_name(new, run_id)
     shutil.copytree(source, installed)
 
     result = migrate(str(store.engine.url), str(root), "https://old.example", "https://new.example", "owner", apply=True)
@@ -184,7 +185,7 @@ def test_issuer_migration_refuses_run_result_change_during_artifact_copy(tmp_pat
 
     assert store.read(run_id)["owner"] == old
     assert store.read(run_id)["result"] == {"artifacts": [metadata | {"sha256": "f" * 64}]}
-    assert not (root / ArtifactStore._scope(new, run_id)).exists()
+    assert not (root / artifact_scope_name(new, run_id)).exists()
     store.engine.dispose()
 
 
