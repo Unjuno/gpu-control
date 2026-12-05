@@ -1576,3 +1576,12 @@ and atomic queue-slot reservation from `ExperimentService.submit` into
 `experiment_submission.py`. Preserve the `ExperimentService.submit` entry
 point, error vocabulary, idempotent queued behavior, and one-slot transition
 (ADR 0458).
+
+
+### A694 — Give selected-plan admission its validation owner (completed in source)
+
+Move candidate-bound GPU validation, private artifact ownership proof, and
+operator-local CPU admission validation into `experiment_plan_admission.py`.
+Keep shared idempotent row creation and capacity reservation in
+`ExperimentService._persist_prepared_run`; preserve the service entry points
+and public behavior (ADR 0459).

@@ -1,3 +1,18 @@
+# 2026-12-06 — A694: give selected-plan admission its validation owner
+
+Moved candidate-bound GPU validation, owner-bound private artifact proof for
+ZeroGPU, and operator-local CPU admission revalidation from `ExperimentService`
+into `experiment_plan_admission.py`. Kept the stable service methods as
+delegators and retained all row creation, idempotency, capacity and transaction
+locking in `ExperimentService._persist_prepared_run`. Updated the graph and
+module-size snapshot to A694 source commit
+`7c62daaed57ea3797fe486b08f865418bc912857`; ADR 0459 records the separation.
+
+Validation: Gateway API-contract CI manifest and full root Python suite pass;
+focused selected-plan, artifact ownership, local-policy, and service persistence
+tests pass. Exact-head PR CI is pending. No provider, credential, hosted
+setting, or deployment was accessed or changed.
+
 # 2026-12-06 — A693: give experiment submission its exact-plan gate owner
 
 Moved exact-plan submission from `ExperimentService.submit` into
