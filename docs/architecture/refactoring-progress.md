@@ -14280,3 +14280,21 @@ credential, budget, admission, deployment, or experiment changed.
 Validation: `tests/test_architecture_map_graph_counts.py` passes, the Worker
 architecture check passes, all named `wc -l` values match the refreshed map,
 and `git diff --check` passes.
+
+## 2026-12-05 — A526: separate backup quiescence and data-integrity tests
+
+`test_backup_generation.py` combined atomic database/artifact backup behavior
+with the independent precondition that every Gateway systemd unit is stopped
+and that this state is attested in the backup manifest. Moved the seven
+service-stop and legacy-attestation cases into
+`test_backup_service_quiescence.py`; generation, artifact, and checksum cases
+remain in `test_backup_generation.py`. Extracted the shared SQL/command fixture
+into `backup_generation_test_support.py` and registered the new suite in the
+Gateway API-contract CI manifest. All original test and fixture function bodies
+are byte-for-byte unchanged.
+
+Validation: the two backup suites and test-module-ownership suite pass (20
+tests); the module contract confirms both test files are assigned to Gateway
+CI; `git diff --check` passes. No backup data, database schema, runtime code,
+provider, credential, setting, budget, admission, deployment, or experiment
+changed.
