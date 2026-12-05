@@ -15531,6 +15531,8 @@ publish validation. The publish-image job is skipped by the PR condition. PR
 
 ## 2026-12-05 — A588: share ordinary experiment idempotency-key syntax
 
+Source commit: `9680e778`.
+
 Moved the ordinary 8–128 character idempotency grammar into
 `worker/idempotency_key_contract.js`. Standard, registered, ZeroGPU, Gateway,
 and RunPod prepare validators now use the shared predicate; the public MCP
