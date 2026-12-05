@@ -21,6 +21,11 @@ remain 59/242 Python core, 79/241 Gateway, 120/490 Sites Worker, and 56/121
 Modal provider runtime. The map source checkpoint points to this runtime-source
 commit.
 
+At PR head `1908ab3d`, all required GitHub checks passed; `publish-image` was
+skipped by its workflow condition. A read-only independent Security Review of
+the recovery hardening found no issues. The follow-up documentation checkpoint
+records these results without changing runtime code.
+
 # 2026-12-06 — A635: require exact integer provider result fields
 
 Source commit: `605353a9f6c7d24c6599cc5f7e22806ac09f18d5`.
