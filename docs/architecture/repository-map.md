@@ -17,10 +17,10 @@ The latest measured structural and test observations are dated entries in
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
 The stable product-code source `888c1ab4` is identified in Project Status.
-The graph and module-size snapshots below measure the A688 source candidate;
+The graph and module-size snapshots below measure the A690 source candidate;
 the exact source commit and validation are recorded in its progress entry.
-**Runtime graph snapshot:** measured against A688 source commit
-`9c280b8773b5a2abce284472bcd59e413cfeef8f` on 2026-12-06. These are the
+**Runtime graph snapshot:** measured against A690 source commit
+`PENDING` on 2026-12-06. These are the
 canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
@@ -35,7 +35,7 @@ and [ADR 0442](decisions/0442-isolate-kaggle-kernel-staging.md).
 | Graph | Modules | Static import edges |
 | --- | ---: | ---: |
 | Python core | 59 | 242 |
-| Gateway | 82 | 250 |
+| Gateway | 83 | 255 |
 | Sites Worker | 126 | 503 |
 | Modal provider runtime | 63 | 137 |
 
@@ -50,7 +50,8 @@ The Gateway separates strict experiment input contracts and response
 construction from its owner-scoped experiment API read model (ADR 0110).
 `experiment_prepare.py` owns registered-workload source/runtime/cost checks,
 provider evidence selection, CPU admission, worker and artifact readiness, and
-plan persistence; `experiment_api.invoke` remains the public tool dispatcher.
+plan persistence; `experiment_list.py` owns owner-scoped filters, ordering and
+opaque cursors; `experiment_api.invoke` remains the public tool dispatcher.
 The Gateway also separates its
 dedicated MCP HTTP transport (ADR 0118), readiness policy (ADR 0117),
 provider-observation persistence (ADR 0111), paid-authorization envelope
@@ -517,11 +518,12 @@ These are investigation targets, not automatic deletion instructions.
    the module-size measurements above are navigation evidence, not extraction
    thresholds.
 
-   **Python line counts measured at A688 source commit
-   `9c280b8773b5a2abce284472bcd59e413cfeef8f`, 2026-12-06:** substantial
+   **Python line counts measured at A690 source commit `PENDING`,
+   2026-12-06:** substantial
    modules include Gateway `service.py` (508),
-   `provider_account_lease_store.py` (691), `experiment_api.py` (221),
-   `experiment_prepare.py` (177), and `experiment_api_contracts.py` (97),
+   `provider_account_lease_store.py` (691), `experiment_api.py` (157),
+   `experiment_prepare.py` (177), `experiment_list.py` (78), and
+   `experiment_api_contracts.py` (99),
    `config.py` (424), `worker.py` (298), and `store.py` (193); artifact
    capacity parsing and read-only filesystem measurements now have focused
    owners in `artifact_capacity_config.py` (29) and `artifact_filesystem.py`

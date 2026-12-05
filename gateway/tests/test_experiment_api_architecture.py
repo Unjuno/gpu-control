@@ -71,6 +71,32 @@ def test_experiment_prepare_use_case_owns_registration_and_admission_resolution(
     assert "STATE_SUMMARY" in contract_assignments and len(summary_owners) == 1
 
 
+def test_experiment_list_read_model_owns_cursor_and_owner_scoped_query() -> None:
+    facade = gateway_module_tree("experiment_api.py")
+    listing = gateway_module_tree("experiment_list.py")
+
+    facade_imports = {
+        alias.name for node in facade.body
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    list_functions = {
+        node.name for node in listing.body if isinstance(node, ast.FunctionDef)
+    }
+    list_imports = {
+        alias.name for node in listing.body
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    facade_calls = {node.func.id for node in ast.walk(facade)
+                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
+
+    assert {"encode_cursor", "decode_cursor", "list_experiments"} <= list_functions
+    assert "list_experiments" in facade_imports & facade_calls
+    assert {"ListInput", "runs", "canonical_json_bytes"} <= list_imports
+    assert not {"ListInput", "decode_cursor", "encode_cursor"} & facade_imports
+
+
 def test_gateway_public_run_projection_owns_candidate_integrity_checks() -> None:
     service = gateway_module_tree("service.py")
     projection = gateway_module_tree("run_public_view.py")

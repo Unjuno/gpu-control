@@ -4,7 +4,8 @@ import base64
 import pytest
 from sqlalchemy import update
 
-from gpu_gateway.experiment_api import _cursor_decode, invoke
+from gpu_gateway.experiment_api import invoke
+from gpu_gateway.experiment_list import decode_cursor
 from gpu_gateway.service import GatewayError, Prepare
 from gpu_gateway.store import runs
 
@@ -98,4 +99,4 @@ def test_cursor_decoder_rejects_duplicate_json_keys():
     cursor = base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
     with pytest.raises(GatewayError, match="cursor"):
-        _cursor_decode(cursor, "owner")
+        decode_cursor(cursor, "owner")

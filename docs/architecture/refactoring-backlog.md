@@ -1540,3 +1540,12 @@ idempotent persistence checks out of the ChatGPT tool dispatcher into one
 preparation use case. Keep input/output models, the response summary
 vocabulary, and public tool dispatch contract stable; enforce the
 dispatcher-to-use-case boundary (ADR 0454).
+
+
+### A690 — Give the owner-scoped experiment list a read-model owner (completed in source)
+
+Move list input validation, owner-bound filtering, stable ordering, opaque
+cursor encoding/decoding, and page construction out of the general experiment
+tool dispatcher into one list read model. Preserve response fields, query
+semantics, and external tool names; enforce dispatcher-to-read-model ownership
+(ADR 0455).

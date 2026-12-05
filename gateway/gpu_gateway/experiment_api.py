@@ -2,92 +2,28 @@
 from __future__ import annotations
 
 import base64
-import binascii
 
 from pydantic import ValidationError
-from sqlalchemy import and_, or_, select
 
 from .errors import GatewayError
 from .experiment_api_contracts import (
-    ArtifactInput, EmptyInput, ListInput, RunInput, SubmitInput, STATE_SUMMARY, envelope as _envelope,
+    ArtifactInput, EmptyInput, RunInput, SubmitInput, STATE_SUMMARY,
+    envelope as _envelope,
 )
 from .artifacts import ArtifactStore
 from .experiment_capabilities import build_capabilities
 from .scopes import EXPERIMENTS_READ, EXPERIMENTS_RUN
 from .experiment_prepare import prepare_experiment
+from .experiment_list import list_experiments
 from .service import ExperimentService, Principal
-from .store import runs
 from .run_state import (
     RUN_CLEANUP_SETTLED_STATES,
     RUN_CLEANUP_STATE_UNKNOWN,
     TERMINAL_RUN_STATES,
 )
-from gpu_control.canonical_json import canonical_json_bytes
-from gpu_control.json_object import load_json_object
 
 
 STATUS_LOG_LIMIT = 4096
-
-
-def _cursor_encode(owner: str, created_at: int, run_id: str) -> str:
-    raw = canonical_json_bytes({"owner": owner, "created_at": created_at, "id": run_id})
-    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
-
-
-def _cursor_decode(value: str, owner: str) -> tuple[int, str]:
-    try:
-        if not isinstance(value, str) or len(value) > 512:
-            raise ValueError()
-        raw = base64.b64decode(value + "=" * (-len(value) % 4), altchars=b"-_", validate=True)
-        data = load_json_object(raw, "experiment cursor", max_bytes=512)
-        if (not isinstance(data, dict) or set(data) != {"owner", "created_at", "id"} or
-                data["owner"] != owner or type(data["created_at"]) is not int or
-                not isinstance(data["id"], str) or not data["id"]):
-            raise ValueError()
-        return data["created_at"], data["id"]
-    except (ValueError, TypeError, UnicodeDecodeError, binascii.Error):
-        raise GatewayError("invalid_cursor", "The experiment list cursor is invalid", 400) from None
-
-
-def _list(service: ExperimentService, principal: Principal, request: ListInput) -> dict:
-    principal.require(EXPERIMENTS_READ)
-    if request.created_after is not None and request.created_before is not None and request.created_after > request.created_before:
-        raise GatewayError("invalid_arguments", "created_after must not be later than created_before")
-    predicates = [runs.c.owner == principal.owner]
-    if request.state:
-        predicates.append(runs.c.state == request.state)
-    if request.created_after is not None:
-        predicates.append(runs.c.created_at >= request.created_after)
-    if request.created_before is not None:
-        predicates.append(runs.c.created_at <= request.created_before)
-    if request.workload:
-        predicates.append(runs.c.plan["workload"].as_string() == request.workload)
-    if request.repository:
-        predicates.append(runs.c.plan["repository"].as_string() == request.repository)
-    if request.cursor:
-        created_at, run_id = _cursor_decode(request.cursor, principal.owner)
-        predicates.append(or_(runs.c.created_at < created_at,
-                              and_(runs.c.created_at == created_at, runs.c.id < run_id)))
-    with service.store.engine.connect() as connection:
-        rows = connection.execute(
-            select(runs).where(*predicates).order_by(runs.c.created_at.desc(), runs.c.id.desc())
-            .limit(request.limit + 1)
-        ).mappings().all()
-    has_more = len(rows) > request.limit
-    page = rows[:request.limit]
-    values = [{"run_id": row["id"], "state": row["state"], "created_at": row["created_at"],
-               "last_observed_at": row["last_observed_at"],
-               "workload": row["plan"].get("workload"),
-               "repository": row["plan"].get("repository"),
-               "source_sha": row["plan"].get("source_sha"),
-               "provider": row["plan"].get("provider"),
-               "cleanup_state": row["cleanup_state"]}
-              for row in page]
-    next_cursor = _cursor_encode(principal.owner, page[-1]["created_at"], page[-1]["id"]) if has_more and page else None
-    return _envelope(status="ok", summary=f"{len(values)}件の実験を取得しました。",
-                     machine_state={"count": len(values)}, next_actions=[],
-                     experiments=values, next_cursor=next_cursor,
-                     worker_last_seen_at=service.list(principal)["worker_last_seen_at"])
 
 
 def invoke(service: ExperimentService, principal: Principal, name: str, arguments: dict) -> dict:
@@ -215,8 +151,7 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
                              blocker=payload["error_code"] if state == "failed" else None)
 
         if name == "experiment_list":
-            request = ListInput.model_validate(arguments)
-            return _list(service, principal, request)
+            return list_experiments(service, principal, arguments)
         raise GatewayError("unknown_tool", "Unknown ChatGPT experiment tool", 404)
     except ValidationError:
         raise GatewayError("invalid_arguments", "Tool arguments do not match the schema", 400) from None

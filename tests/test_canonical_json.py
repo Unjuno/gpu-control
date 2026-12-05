@@ -52,7 +52,7 @@ _GATEWAY_CANONICAL_BYTES_FUNCTIONS = {
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "provider_evidence.py": "_canonical",
 }
 _GATEWAY_CANONICAL_CURSOR_FUNCTIONS = {
-    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "experiment_api.py": "_cursor_encode",
+    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "experiment_list.py": "encode_cursor",
 }
 _GATEWAY_STORAGE_CANONICAL_JSON_FUNCTIONS = {
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "paid_authorization_store.py": (
