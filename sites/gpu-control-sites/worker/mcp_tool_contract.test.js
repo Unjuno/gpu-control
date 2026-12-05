@@ -95,6 +95,8 @@ test("advertises the bounded registered inference contract", async () => {
   const list = tools.find((tool) => tool.name === "experiment_list");
   assert.deepEqual(Object.keys(list.inputSchema.properties).sort(), ["cursor", "limit", "provider", "state", "workload"]);
   assert.match(list.description, /result_available, cleanup_state, stable terminal time/);
+  assert.match(list.description, /When page\.has_more is true, call experiment_list again with page\.next_cursor and the same filters/);
+  assert.match(list.description, /a page can contain no matching runs and still have a next cursor/);
 });
 
 test("published ZeroGPU artifact parameter schema uses the shared artifact contract", () => {
