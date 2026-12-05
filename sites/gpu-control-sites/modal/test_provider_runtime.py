@@ -1,6 +1,7 @@
-from pathlib import Path
+import ast
 import hashlib
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -8,6 +9,7 @@ import pytest
 from provider_runtime import (
     Observation, ProviderSettings, __all__ as provider_runtime_exports, bounded_text,
 )
+from provider_runtime.contracts import provider_run_identity
 from provider_runtime.provider_lifecycle_contract import (
     PROVIDER_OBSERVATION_STATES,
     PROVIDER_TERMINAL_STATES,
@@ -81,6 +83,57 @@ def test_contracts_are_bounded_and_reject_unknown_states() -> None:
         Observation("succeeded", {"cleanup_state": None})
     with pytest.raises(ValueError, match="invalid observation result"):
         Observation("succeeded", [])
+
+
+def test_provider_run_identity_is_shared_by_kaggle_and_huggingface_handles():
+    run = {
+        "id": "run-123", "fingerprint": "f" * 64, "started_at": 123,
+        "plan": {"image_digest": "sha256:" + "a" * 64},
+    }
+    assert provider_run_identity(run, "Provider") == {
+        "run_id": "run-123", "plan_fingerprint": "f" * 64,
+        "image_digest": "sha256:" + "a" * 64, "started_at": 123,
+    }
+    with pytest.raises(ValueError, match="Provider run plan is unavailable"):
+        provider_run_identity({"id": "run-123"}, "Provider")
+    with pytest.raises(ValueError, match="Provider run identity is incomplete"):
+        provider_run_identity({**run, "started_at": True}, "Provider")
+
+    contract_tree = ast.parse(
+        (Path(__file__).parent / "provider_runtime" / "contracts.py").read_text(encoding="utf-8")
+    )
+    assert sum(
+        isinstance(node, ast.FunctionDef) and node.name == "provider_run_identity"
+        for node in ast.walk(contract_tree)
+    ) == 1
+    assert KaggleBackend._handle(
+        {**run, "plan": {**run["plan"], "runtime_seconds": 60}},
+        owner="owner", slug="kernel", version=4, source_sha="c" * 40,
+    ) == {
+        "provider": "kaggle", "owner": "owner", "kernel_slug": "kernel",
+        "version": 4, "source_sha": "c" * 40, **provider_run_identity(run, "Kaggle"),
+        "runtime_seconds": 60,
+    }
+    assert HuggingFaceSpaceBackend._handle(
+        run, "owner/space", "request-1", "c" * 40,
+    ) == {
+        "provider": "huggingface_space", "space_id": "owner/space",
+        "request_id": "request-1", "source_sha": "c" * 40,
+        **provider_run_identity(run, "Hugging Face"),
+    }
+    for module in ("kaggle_backend.py", "huggingface_space_backend.py"):
+        tree = ast.parse(
+            (Path(__file__).parent / "provider_runtime" / module).read_text(encoding="utf-8")
+        )
+        method = next(
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.FunctionDef) and node.name == "_handle"
+        )
+        assert any(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id == "provider_run_identity"
+            for node in ast.walk(method)
+        )
 
 
 def test_training_reconciliation_order_matches_the_canonical_contract() -> None:

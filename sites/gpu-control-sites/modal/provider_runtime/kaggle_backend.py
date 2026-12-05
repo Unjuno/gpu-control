@@ -21,7 +21,7 @@ import time
 import zipfile
 from typing import Any, Callable, Mapping
 
-from .contracts import Observation, bounded_text
+from .contracts import Observation, bounded_text, provider_run_identity
 from .git_commit import is_git_commit_sha
 from .kaggle_quota import remaining_gpu_seconds
 from .settings import ProviderSettings
@@ -263,21 +263,14 @@ class KaggleBackend:
     @staticmethod
     def _handle(run: Mapping[str, Any], *, owner: str, slug: str, version: int,
                 source_sha: str) -> dict[str, Any]:
-        plan = run.get("plan")
-        if not isinstance(plan, Mapping):
-            raise ValueError("Kaggle run plan is unavailable")
+        identity = provider_run_identity(run, "Kaggle")
         values = {
             "provider": "kaggle", "owner": owner, "kernel_slug": slug,
             "version": version, "source_sha": source_sha,
-            "run_id": run.get("id"), "plan_fingerprint": run.get("fingerprint"),
-            "image_digest": plan.get("image_digest"), "started_at": run.get("started_at"),
-            "runtime_seconds": plan.get("runtime_seconds"),
+            **identity,
+            "runtime_seconds": run.get("plan", {}).get("runtime_seconds"),
         }
-        if (not isinstance(values["run_id"], str) or
-                not isinstance(values["plan_fingerprint"], str) or
-                not isinstance(values["image_digest"], str) or
-                type(values["started_at"]) is not int or
-                type(values["runtime_seconds"]) is not int or
+        if (type(values["runtime_seconds"]) is not int or
                 not 1 <= values["runtime_seconds"] <= 3600):
             raise ValueError("Kaggle run identity is incomplete")
         return values

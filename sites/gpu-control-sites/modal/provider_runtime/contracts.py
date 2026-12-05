@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any, Mapping
+
 from .provider_lifecycle_contract import (
     PROVIDER_OBSERVATION_STATES,
     PROVIDER_TERMINAL_STATES,
@@ -27,6 +29,26 @@ class Observation:
             if ("cleanup_state" in self.result and
                     self.result["cleanup_state"] not in PUBLIC_CLEANUP_STATES):
                 raise ValueError("Provider returned an unsupported cleanup state")
+
+
+def provider_run_identity(run: Mapping[str, Any], provider_name: str) -> dict[str, object]:
+    """Validate the run identity claims common to provider execution handles."""
+
+    plan = run.get("plan")
+    if not isinstance(plan, Mapping):
+        raise ValueError(f"{provider_name} run plan is unavailable")
+    identity: dict[str, object] = {
+        "run_id": run.get("id"),
+        "plan_fingerprint": run.get("fingerprint"),
+        "image_digest": plan.get("image_digest"),
+        "started_at": run.get("started_at"),
+    }
+    if (not isinstance(identity["run_id"], str) or
+            not isinstance(identity["plan_fingerprint"], str) or
+            not isinstance(identity["image_digest"], str) or
+            type(identity["started_at"]) is not int):
+        raise ValueError(f"{provider_name} run identity is incomplete")
+    return identity
 
 
 def bounded_text(chunks, maximum: int) -> tuple[str, bool]:

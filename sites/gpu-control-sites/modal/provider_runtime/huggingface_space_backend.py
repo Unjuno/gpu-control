@@ -10,7 +10,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from typing import Any, Callable, Mapping
 
-from .contracts import Observation
+from .contracts import Observation, provider_run_identity
 from .git_commit import is_git_commit_sha
 from .artifact_parameters import is_provider_artifact_parameters
 from .settings import ProviderSettings
@@ -287,21 +287,11 @@ class HuggingFaceSpaceBackend:
     @staticmethod
     def _handle(run: Mapping[str, Any], space_id: str, request_id: str,
                 source_sha: str) -> dict[str, Any]:
-        plan = run.get("plan")
-        if not isinstance(plan, Mapping):
-            raise ValueError("Hugging Face run plan is unavailable")
-        handle = {
+        return {
             "provider": "huggingface_space", "space_id": space_id,
             "request_id": request_id, "source_sha": source_sha,
-            "run_id": run.get("id"), "plan_fingerprint": run.get("fingerprint"),
-            "image_digest": plan.get("image_digest"), "started_at": run.get("started_at"),
+            **provider_run_identity(run, "Hugging Face"),
         }
-        if (not isinstance(handle["run_id"], str) or
-                not isinstance(handle["plan_fingerprint"], str) or
-                not isinstance(handle["image_digest"], str) or
-                type(handle["started_at"]) is not int):
-            raise ValueError("Hugging Face run identity is incomplete")
-        return handle
 
     def start_candidate_bound(self, run: dict) -> dict:
         space_id, _request_id, _source_sha, _parameters, _runtime = self._identity(run)
