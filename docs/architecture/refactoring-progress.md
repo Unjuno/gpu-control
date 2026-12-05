@@ -1,3 +1,19 @@
+# 2026-12-06 — A666: generate the cross-runtime artifact chunk limit
+
+The 24 KiB MCP artifact range limit was shared by convention: Worker owned a
+constant while four Modal Python readers repeated the value. Added
+`contracts/artifact-transfer-limit.json` and a generator for Worker and Modal
+constants; migrated the MCP schema, input validators, artifact route, Modal
+checkpoint, custom-training, MAP, and Hugging Face readers. Added a Worker
+architecture guard, a Python consumer-contract test, and the generated module
+to the explicit adapter package inventory. Unrelated 24 KiB-like limits remain
+owned by their own contracts.
+
+Validation: 53 focused cross-runtime, package, and reader tests pass. The full
+Sites suite passes (22 script tests and 382 Worker tests); the architecture
+map now records 126 Worker modules / 503 edges and 59 Modal runtime modules /
+129 edges for source commit `236745c46f73b991688212d1fc22d47bc756eb44`.
+
 # 2026-12-06 — A665: share owner-training artifact range reads
 
 Checkpoint and declared-artifact retrieval duplicated regular-file and exact

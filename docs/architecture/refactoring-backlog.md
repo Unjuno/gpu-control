@@ -1328,3 +1328,11 @@ invocation in the existing composite command; preserve all assertions (ADR 0433)
 Use one private file-range reader for Modal owner-training checkpoints and
 declared artifacts. Preserve distinct path, checksum, and response contracts;
 validate exact file size and bound each read (ADR 0434).
+
+
+### A666 — Generate the cross-runtime artifact chunk limit (completed in source)
+
+Give the MCP artifact byte-range maximum one JSON contract and generate the
+Worker and Modal Python constants. Migrate all consumers, retain distinct
+storage-object and provider payload limits, and enforce generated-output and
+consumer ownership in tests (ADR 0435).
