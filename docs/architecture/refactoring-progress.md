@@ -14853,3 +14853,23 @@ Gateway provider-runtime CI suite passes, and root pytest passes (893 passed,
 contracts pass (9 tests). All four PR workflow runs passed on exact source head
 `15361d8f`; GitHub showed PR #74 open/unmerged and no submitted review at
 13:51 JST. The RunPod canary PR job built without pushing an image.
+
+## 2026-12-05 — A560: reject contradictory cleanup claims before persistence
+
+`run_output_policy.js` already owned provider-response cleanup projection, but
+`provider_adapter_run_store.js` separately validated individual cleanup fields
+and could persist one response with conflicting outer/nested claims. Added one
+validator beside the projection and made the store call it before any state
+write. The shared parser now owns extraction and vocabulary validation. The
+read path still treats conflicting historical records as `unknown`, and
+cross-poll cleanup ranks remain unchanged. Added persistence regressions for
+all conflicting envelope pairs and extended the Worker architecture guard to
+require validation before storage. ADR 0350 and the repository map record the
+boundary.
+
+Validation: full Sites `npm test` passes (354 tests), including the Worker
+architecture guard and 112-module acyclicity check. Architecture decision,
+backlog, and Project Status contracts pass (9 tests); `git diff --check`
+passes. No D1 migration, external contract, provider configuration, credential,
+budget, admission, deployment, or experiment changed. Exact-head PR CI remains
+pending.

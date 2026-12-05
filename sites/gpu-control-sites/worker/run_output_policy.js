@@ -6,11 +6,23 @@ export function runCleanupConfirmedAfterTerminal({ state, cleanup_state: cleanup
   return TERMINAL_PROVIDER_STATES.has(state) && cleanupState === "confirmed";
 }
 
-/** Read cleanup evidence from the supported provider adapter envelope shapes. */
-export function providerResponseCleanupState(response, resultFallback = null) {
-  const envelopeValues = [response?.machine_state?.cleanup_state,
+function providerCleanupClaims(response) {
+  return [response?.machine_state?.cleanup_state,
     response?.machine_state?.result?.cleanup_state, response?.result?.cleanup_state]
     .filter((value) => value !== undefined);
+}
+
+export function assertProviderResponseCleanupClaims(response) {
+  const claims = providerCleanupClaims(response);
+  if (claims.some((value) => typeof value !== "string" || !PUBLIC_CLEANUP_STATES.includes(value)) ||
+      claims.some((value) => value !== claims[0])) {
+    throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
+  }
+}
+
+/** Read cleanup evidence from the supported provider adapter envelope shapes. */
+export function providerResponseCleanupState(response, resultFallback = null) {
+  const envelopeValues = providerCleanupClaims(response);
   if (envelopeValues.length > 0) {
     const value = envelopeValues[0];
     if (envelopeValues.some((candidate) => candidate !== value)) return "unknown";

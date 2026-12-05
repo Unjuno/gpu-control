@@ -61,6 +61,9 @@ for (const file of providerCleanupProjectionConsumers) {
   assert.doesNotMatch(source, /machine_state(?:\?\.|\.)(?:cleanup_state|result(?:\?\.|\.)cleanup_state)|\bcleanup_confirmed\s*===\s*true/,
     `${file}: provider cleanup envelope fields must not be parsed outside run_output_policy.js`);
 }
+assert.match(readFileSync(join(workerRoot, "provider_adapter_run_store.js"), "utf8"),
+  /assertProviderResponseCleanupClaims\(normalizedResponse\)/,
+  "Provider observations must reject contradictory cleanup claims before persistence");
 assert.ok(workerFiles.includes(runOutputPolicy), "Run-output policy must be a reachable Worker runtime module");
 const trainingPlanState = join(workerRoot, "training_plan_state.js");
 const trainingProviderObservations = join(workerRoot, "training_provider_observations.js");

@@ -156,6 +156,31 @@ test("provider observation identity and lifecycle states are bound before persis
   } finally { close(); }
 });
 
+test("conflicting cleanup claims in one provider response are rejected before persistence", async () => {
+  const responses = [
+    { machine_state: { run_id: "1".repeat(32), state: "succeeded", cleanup_state: "confirmed",
+      result: { cleanup_state: "pending" } } },
+    { machine_state: { run_id: "1".repeat(32), state: "succeeded",
+      result: { cleanup_state: "confirmed" } }, result: { cleanup_state: "pending" } },
+    { machine_state: { run_id: "1".repeat(32), state: "succeeded",
+      cleanup_state: "confirmed", result: { cleanup_state: "confirmed" } },
+      result: { cleanup_state: "unknown" } },
+  ];
+
+  for (const response of responses) {
+    const { db, close } = database();
+    try {
+      await assert.rejects(
+        persistProviderAdapterRunResponse({ DB: db }, "owner-a", "1".repeat(32), response),
+        { message: "GATEWAY_DELEGATION_INVALID_RESPONSE" },
+      );
+      const stored = await readDelegatedPlan({ DB: db }, "owner-a", "1".repeat(32));
+      assert.equal(stored.provider_state, null);
+      assert.equal(stored.provider_response_json, null);
+    } finally { close(); }
+  }
+});
+
 test("stale and conflicting delegated observations cannot regress terminal state or cleanup", async () => {
   const { db, close } = database();
   const owner = "owner-a";
