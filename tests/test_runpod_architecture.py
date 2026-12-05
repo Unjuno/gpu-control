@@ -3,6 +3,11 @@ from __future__ import annotations
 import ast
 
 from _architecture_support import CORE_PACKAGE, REPOSITORY_ROOT, RUNPOD_PROVIDER_ROOT
+from runpod_v2_test_support import (
+    completion_launch_v2,
+    completion_launch_v3,
+    make_plan,
+)
 
 
 def test_runpod_error_consumers_do_not_import_versioned_exception() -> None:
@@ -262,3 +267,83 @@ def test_runpod_v1_and_v2_inventory_probe_names_share_one_implementation() -> No
 
     assert RunPodV1InventoryProbe is RunPodV2InventoryProbe is RunPodInventoryProbe
     assert RunPodV1OccupancyProbe is RunPodV2OccupancyProbe is RunPodOccupancyProbe
+
+
+def test_runpod_v2_lifecycle_suites_have_one_shared_fixture_owner() -> None:
+    test_directory = REPOSITORY_ROOT / "tests"
+    support_path = test_directory / "runpod_v2_test_support.py"
+    shared_helpers = {
+        "DIGEST",
+        "published_image_for_plan",
+        "network_volume_evidence",
+        "unavailable_s3_transport",
+    }
+    completion_helpers = {
+        "test_runpod_adapter.py": "completion_launch_v3",
+        "test_runpod_compensating_reconciliation.py": "completion_launch_v3",
+        "test_runpod_reconciliation.py": "completion_launch_v2",
+    }
+
+    support_tree = ast.parse(
+        support_path.read_text(encoding="utf-8"), filename=str(support_path)
+    )
+    support_definitions = {
+        node.name
+        for node in support_tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+    }
+    support_constants = {
+        target.id
+        for node in support_tree.body
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    assert (
+        shared_helpers
+        | set(completion_helpers.values())
+        | {"TEST_COMPLETION_SECRET", "make_plan"}
+    ) <= (
+        support_definitions | support_constants
+    )
+
+    consumers = {
+        filename: shared_helpers | {completion_helper}
+        for filename, completion_helper in completion_helpers.items()
+    }
+    consumers["test_runpod_v2.py"] = {
+        "DIGEST",
+        "TEST_COMPLETION_SECRET",
+        "make_plan",
+    }
+
+    for filename, expected in consumers.items():
+        path = test_directory / filename
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imported = {
+            alias.name
+            for node in tree.body
+            if isinstance(node, ast.ImportFrom)
+            and node.module == "runpod_v2_test_support"
+            for alias in node.names
+        }
+        local_definitions = {
+            node.name
+            for node in tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        }
+        local_constants = {
+            target.id
+            for node in tree.body
+            if isinstance(node, ast.Assign)
+            for target in node.targets
+            if isinstance(target, ast.Name)
+        }
+        assert expected <= imported, f"{filename} must import shared fixture owners"
+        assert not (expected & (local_definitions | local_constants)), (
+            f"{filename} must not redefine shared RunPod v2 fixtures"
+        )
+
+    plan = make_plan()
+    assert completion_launch_v2(plan).challenge.key_id == "paid-runpod-v2"
+    assert completion_launch_v3(plan).challenge.key_id == "paid-runpod-v3"

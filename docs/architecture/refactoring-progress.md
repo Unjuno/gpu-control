@@ -1,3 +1,21 @@
+# 2026-12-06 — A678: give RunPod v2 lifecycle test builders one owner
+
+Three RunPod v2 lifecycle suites carried identical image evidence, network
+volume evidence, offline S3 transport builders, and digest constants. The v2
+protocol test also carried a duplicate completion-secret constant. Moved these
+fixtures to `runpod_v2_test_support.py`. The v2 and v3 completion launch
+builders remain separate because their key IDs are different contracts.
+RunPod v1 fixtures remain separate because they use distinct repository and
+volume identities. Added an architecture contract for single ownership and
+versioned completion identities. ADR 0444 records the boundary.
+Runtime/provider behavior is unchanged.
+
+Validation: the RunPod v2 protocol and lifecycle modules plus the RunPod
+architecture checks pass (65 tests). The full root Python suite passes (915
+passed, 1 skipped, 5 subtests passed). A read-use scan found and removed two
+imports made stale by the move. `git diff --check` is clean. No provider or
+hosted resource was used.
+
 # 2026-12-06 — A677: remove stale imports from split local-OAuth tests
 
 The local Gateway OAuth test files retained imports from before their

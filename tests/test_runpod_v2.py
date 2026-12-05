@@ -16,10 +16,7 @@ from gpu_control.providers.runpod_v2 import (
     validate_created_pod,
 )
 from gpu_control.providers.runpod_network_volume import RunPodNetworkVolumeEvidence
-from runpod_v2_test_support import DIGEST, make_plan
-
-
-SECRET = bytes(range(32))
+from runpod_v2_test_support import DIGEST, TEST_COMPLETION_SECRET, make_plan
 
 
 def make_image(plan: ApprovedExecutionPlan | None = None, **overrides) -> PublishedImageEvidence:  # type: ignore[no-untyped-def]
@@ -34,7 +31,11 @@ def make_image(plan: ApprovedExecutionPlan | None = None, **overrides) -> Publis
     return PublishedImageEvidence(**values)
 
 
-def make_completion(plan: ApprovedExecutionPlan | None = None, *, secret_key: bytes = SECRET) -> RunPodCompletionLaunch:
+def make_completion(
+    plan: ApprovedExecutionPlan | None = None,
+    *,
+    secret_key: bytes = TEST_COMPLETION_SECRET,
+) -> RunPodCompletionLaunch:
     plan = plan or make_plan()
     nonce = "b" * 64
     challenge = CompletionChallenge(
@@ -100,7 +101,7 @@ def test_authenticated_create_payload_injects_ephemeral_key_for_root_signer() ->
 def test_completion_launch_repr_does_not_expose_secret() -> None:
     completion = make_completion()
     rendered = repr(completion)
-    assert repr(SECRET) not in rendered
+    assert repr(TEST_COMPLETION_SECRET) not in rendered
     assert "secret_key=" not in rendered
     assert "CompletionChallenge" in rendered
 

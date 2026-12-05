@@ -597,7 +597,9 @@ this retired integration plan must not be resumed.
   lifecycle tests, sharing only stable runner/run/handle builders and assigning
   both modules once in provider-runtime CI (ADR 0443).
   A677 removes imports retained after the Gateway local-OAuth test splits;
-  these files now import only symbols used by their own contracts.
+  these files now import only symbols used by their own contracts. A678 gives
+  repeated RunPod v2 lifecycle evidence builders one shared test owner while
+  preserving the separate v2/v3 completion-key contracts (ADR 0444).
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
@@ -1423,3 +1425,13 @@ in provider-runtime CI (ADR 0443).
 Remove imports no longer used after OAuth refresh and registration coverage was
 split across focused test modules. Keep each module's concrete test dependencies
 local, and verify the three test owners still pass together.
+
+
+### A678 — Give RunPod v2 lifecycle test builders one owner (completed in source)
+
+Share the identical image, network-volume, offline S3 transport, digest, and
+completion-secret fixtures across the v2 protocol and lifecycle suites in
+`runpod_v2_test_support.py`. Keep completion launch builders separate where
+the v2 and v3 key IDs differ; leave RunPod v1 fixtures with their distinct
+repository and volume identities. Enforce fixture ownership and key-version
+identity in the RunPod architecture tests (ADR 0444).

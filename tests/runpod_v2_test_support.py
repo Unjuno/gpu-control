@@ -1,11 +1,19 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from urllib.error import URLError
 
+from gpu_control.completion import CompletionChallenge, execution_name_for
 from gpu_control.execution import ApprovedExecutionPlan
+from gpu_control.providers.runpod_contracts import (
+    PublishedImageEvidence,
+    RunPodCompletionLaunch,
+)
+from gpu_control.providers.runpod_network_volume import RunPodNetworkVolumeEvidence
 
 
 DIGEST = "sha256:" + "a" * 64
+TEST_COMPLETION_SECRET = bytes(range(32))
 
 
 def make_plan(**overrides) -> ApprovedExecutionPlan:  # type: ignore[no-untyped-def]
@@ -32,3 +40,54 @@ def make_plan(**overrides) -> ApprovedExecutionPlan:  # type: ignore[no-untyped-
     plan = ApprovedExecutionPlan(**values)
     plan.validate_shape()
     return plan
+
+
+def published_image_for_plan(value: ApprovedExecutionPlan) -> PublishedImageEvidence:
+    return PublishedImageEvidence(
+        plan_fingerprint=value.fingerprint(),
+        image_reference=f"ghcr.io/example/model@{DIGEST}",
+        image_digest=DIGEST,
+        verification_reference="registry-publish:100",
+    )
+
+
+def completion_launch_v3(value: ApprovedExecutionPlan) -> RunPodCompletionLaunch:
+    nonce = "b" * 64
+    return RunPodCompletionLaunch(
+        challenge=CompletionChallenge(
+            key_id="paid-runpod-v3",
+            nonce=nonce,
+            plan_fingerprint=value.fingerprint(),
+            execution_name=execution_name_for(value.fingerprint(), nonce),
+            source_sha=value.target_sha,
+            image_digest=value.image_digest,
+        ),
+        secret_key=TEST_COMPLETION_SECRET,
+    )
+
+
+def completion_launch_v2(value: ApprovedExecutionPlan) -> RunPodCompletionLaunch:
+    nonce = "b" * 64
+    return RunPodCompletionLaunch(
+        challenge=CompletionChallenge(
+            key_id="paid-runpod-v2",
+            nonce=nonce,
+            plan_fingerprint=value.fingerprint(),
+            execution_name=execution_name_for(value.fingerprint(), nonce),
+            source_sha=value.target_sha,
+            image_digest=value.image_digest,
+        ),
+        secret_key=TEST_COMPLETION_SECRET,
+    )
+
+
+def network_volume_evidence() -> RunPodNetworkVolumeEvidence:
+    return RunPodNetworkVolumeEvidence(
+        network_volume_id="volume-123",
+        data_center_id="US-KS-2",
+        verification_reference="runpod-volume:test",
+    )
+
+
+def unavailable_s3_transport(*_args, **_kwargs):  # type: ignore[no-untyped-def]
+    raise URLError("offline test transport")

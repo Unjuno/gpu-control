@@ -3,37 +3,38 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from urllib.error import URLError
-
 import pytest
 
-from gpu_control.completion import CompletionChallenge, execution_name_for
 from gpu_control.execution import ApprovedExecutionPlan
 from gpu_control.human_authorization import LiveExecutionPermit
 from gpu_control.lifecycle import CleanupState, JobObservation, JobState, build_submission_receipt
 from gpu_control.providers.controller import cleanup_provider_job, submit_approved_plan
 from gpu_control.providers.runpod_adapter import RunPodV2Adapter, RunPodV2AdapterError
+from gpu_control.providers.runpod_contracts import RunPodCompletionLaunch
 from gpu_control.providers.runpod_occupancy import build_account_occupancy_evidence
 from gpu_control.providers.runpod_network_volume import (
-    RunPodNetworkVolumeEvidence,
     RunPodNetworkVolumeS3Client,
     RunPodS3Credentials,
 )
 from gpu_control.providers.runpod_pricing import RunPodCatalogPricingEvidence
 from gpu_control.providers.runpod_reconciliation import (
     RunPodPodInventoryEntry,
-    RunPodPodInventoryEvidence,
     _inventory_digest,
     build_pod_inventory_evidence,
     cleanup_reconciled,
     reconcile_ambiguous_create,
 )
-from gpu_control.providers.runpod_v2 import PublishedImageEvidence, RunPodCompletionLaunch, RunPodV2Error
+from gpu_control.providers.runpod_v2 import RunPodV2Error
 from conftest import issue_live_permit_for_plan
+from runpod_v2_test_support import (
+    DIGEST,
+    completion_launch_v2,
+    network_volume_evidence,
+    published_image_for_plan,
+    unavailable_s3_transport,
+)
 
 
-DIGEST = "sha256:" + "a" * 64
-SECRET = bytes(range(32))
 NOW = datetime(2026, 8, 28, 1, 0, tzinfo=timezone.utc)
 
 
@@ -90,40 +91,6 @@ def permit(value: ApprovedExecutionPlan) -> LiveExecutionPermit:
     return issue_live_permit_for_plan(value, valid_until_utc="2026-08-28T01:10:00Z")
 
 
-def image(value: ApprovedExecutionPlan) -> PublishedImageEvidence:
-    return PublishedImageEvidence(
-        plan_fingerprint=value.fingerprint(),
-        image_reference=f"ghcr.io/example/model@{DIGEST}",
-        image_digest=DIGEST,
-        verification_reference="registry-publish:100",
-    )
-
-
-def completion(value: ApprovedExecutionPlan) -> RunPodCompletionLaunch:
-    nonce = "b" * 64
-    challenge = CompletionChallenge(
-        key_id="paid-runpod-v2",
-        nonce=nonce,
-        plan_fingerprint=value.fingerprint(),
-        execution_name=execution_name_for(value.fingerprint(), nonce),
-        source_sha=value.target_sha,
-        image_digest=value.image_digest,
-    )
-    return RunPodCompletionLaunch(challenge=challenge, secret_key=SECRET)
-
-
-def volume() -> RunPodNetworkVolumeEvidence:
-    return RunPodNetworkVolumeEvidence(
-        network_volume_id="volume-123",
-        data_center_id="US-KS-2",
-        verification_reference="runpod-volume:test",
-    )
-
-
-def unavailable_s3(*_args, **_kwargs):  # type: ignore[no-untyped-def]
-    raise URLError("offline test transport")
-
-
 def pod_payload(
     value: ApprovedExecutionPlan,
     launch: RunPodCompletionLaunch,
@@ -135,7 +102,7 @@ def pod_payload(
     return {
         "id": pod_id,
         "name": launch.challenge.execution_name,
-        "image": image(value).image_reference,
+        "image": published_image_for_plan(value).image_reference,
         "gpu": {"id": value.provider_resource_id, "count": 1},
         "cloud": "SECURE",
         "dataCenterId": "US-KS-2",
@@ -164,7 +131,7 @@ def test_inventory_builder_rejects_invalid_shared_evidence_ttl(ttl_seconds: obje
 
 def test_inventory_reconciliation_uses_exact_per_execution_name() -> None:
     value = plan()
-    launch = completion(value)
+    launch = completion_launch_v2(value)
     evidence = inventory(
         value,
         [
@@ -178,7 +145,7 @@ def test_inventory_reconciliation_uses_exact_per_execution_name() -> None:
 
 def test_inventory_rejects_zero_multiple_and_terminated_create_matches() -> None:
     value = plan()
-    launch = completion(value)
+    launch = completion_launch_v2(value)
 
     with pytest.raises(RunPodV2Error, match="no exact"):
         reconcile_ambiguous_create(inventory(value, []), value, launch.challenge, now_utc=NOW)
@@ -312,23 +279,23 @@ class InventoryProbe:
 
 def make_adapter(*, with_completion: bool = True):  # type: ignore[no-untyped-def]
     value = plan()
-    launch = completion(value)
+    launch = completion_launch_v2(value)
     client = FakeClient(value, launch)
     if not with_completion:
         client.expected_create_name = f"gpu-control-{value.fingerprint()[7:19]}"
     occupancy = OccupancyProbe(value)
     inventory_probe = InventoryProbe(value, launch)
-    network_volume = volume()
+    network_volume = network_volume_evidence()
     result_client = RunPodNetworkVolumeS3Client(
         network_volume,
         RunPodS3Credentials(access_key_id="test-access", secret_access_key="test-secret"),
-        opener=unavailable_s3,
+        opener=unavailable_s3_transport,
         clock=lambda: NOW,
     )
     adapter = RunPodV2Adapter(
         client=client,  # type: ignore[arg-type]
         approved_plan=value,
-        published_image=image(value),
+        published_image=published_image_for_plan(value),
         catalog_pricing=pricing(),
         occupancy_probe=occupancy,
         live_permit=permit(value),

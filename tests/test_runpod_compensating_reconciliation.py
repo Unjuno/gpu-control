@@ -2,29 +2,30 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from urllib.error import URLError
-
 import pytest
 
-from gpu_control.completion import CompletionChallenge, execution_name_for
 from gpu_control.execution import ApprovedExecutionPlan
 from gpu_control.human_authorization import LiveExecutionPermit
 from gpu_control.providers.runpod_adapter import RunPodV2Adapter, RunPodV2AdapterError
 from gpu_control.providers.runpod_occupancy import build_account_occupancy_evidence
 from gpu_control.providers.runpod_network_volume import (
-    RunPodNetworkVolumeEvidence,
     RunPodNetworkVolumeS3Client,
     RunPodS3Credentials,
 )
 from gpu_control.providers.runpod_pricing import RunPodCatalogPricingEvidence
 from gpu_control.providers.runpod_reconciliation import build_pod_inventory_evidence
-from gpu_control.providers.runpod_v2 import PublishedImageEvidence, RunPodCompletionLaunch, RunPodV2Error
+from gpu_control.providers.runpod_v2 import RunPodV2Error
 from conftest import issue_live_permit_for_plan
+from runpod_v2_test_support import (
+    DIGEST,
+    completion_launch_v3,
+    network_volume_evidence,
+    published_image_for_plan,
+    unavailable_s3_transport,
+)
 
 
 NOW = datetime(2026, 8, 28, 1, 30, tzinfo=timezone.utc)
-DIGEST = "sha256:" + "a" * 64
-SECRET = bytes(range(32))
 
 
 def pricing() -> RunPodCatalogPricingEvidence:
@@ -70,47 +71,11 @@ def permit(value: ApprovedExecutionPlan) -> LiveExecutionPermit:
     return issue_live_permit_for_plan(value, valid_until_utc="2026-08-28T01:40:00Z")
 
 
-def image(value: ApprovedExecutionPlan) -> PublishedImageEvidence:
-    return PublishedImageEvidence(
-        plan_fingerprint=value.fingerprint(),
-        image_reference=f"ghcr.io/example/model@{DIGEST}",
-        image_digest=DIGEST,
-        verification_reference="registry-publish:100",
-    )
-
-
-def completion(value: ApprovedExecutionPlan) -> RunPodCompletionLaunch:
-    nonce = "b" * 64
-    return RunPodCompletionLaunch(
-        challenge=CompletionChallenge(
-            key_id="paid-runpod-v3",
-            nonce=nonce,
-            plan_fingerprint=value.fingerprint(),
-            execution_name=execution_name_for(value.fingerprint(), nonce),
-            source_sha=value.target_sha,
-            image_digest=value.image_digest,
-        ),
-        secret_key=SECRET,
-    )
-
-
-def volume() -> RunPodNetworkVolumeEvidence:
-    return RunPodNetworkVolumeEvidence(
-        network_volume_id="volume-123",
-        data_center_id="US-KS-2",
-        verification_reference="runpod-volume:test",
-    )
-
-
-def unavailable_s3(*_args, **_kwargs):  # type: ignore[no-untyped-def]
-    raise URLError("offline test transport")
-
-
 def invalid_create_response(value: ApprovedExecutionPlan) -> dict[str, object]:
     return {
         "id": "pod-123",
-        "name": completion(value).challenge.execution_name,
-        "image": image(value).image_reference,
+        "name": completion_launch_v3(value).challenge.execution_name,
+        "image": published_image_for_plan(value).image_reference,
         "gpu": {"id": value.provider_resource_id, "count": 1},
         "cloud": "SECURE",
         "dataCenterId": "US-KS-2",
@@ -174,18 +139,18 @@ def adapter_with_inventory(pods: list[dict[str, object]]):  # type: ignore[no-un
     client = Client(value)
     occupancy = Occupancy(value)
     inventory = Inventory(value, pods)
-    launch = completion(value)
-    network_volume = volume()
+    launch = completion_launch_v3(value)
+    network_volume = network_volume_evidence()
     result_client = RunPodNetworkVolumeS3Client(
         network_volume,
         RunPodS3Credentials(access_key_id="test-access", secret_access_key="test-secret"),
-        opener=unavailable_s3,
+        opener=unavailable_s3_transport,
         clock=lambda: NOW,
     )
     adapter = RunPodV2Adapter(
         client=client,  # type: ignore[arg-type]
         approved_plan=value,
-        published_image=image(value),
+        published_image=published_image_for_plan(value),
         catalog_pricing=pricing(),
         occupancy_probe=occupancy,
         live_permit=permit(value),
