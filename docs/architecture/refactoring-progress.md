@@ -14871,5 +14871,7 @@ Validation: full Sites `npm test` passes (354 tests), including the Worker
 architecture guard and 112-module acyclicity check. Architecture decision,
 backlog, and Project Status contracts pass (9 tests); `git diff --check`
 passes. No D1 migration, external contract, provider configuration, credential,
-budget, admission, deployment, or experiment changed. Exact-head PR CI remains
-pending.
+budget, admission, deployment, or experiment changed. All four exact-head PR
+workflow runs passed on code head `70f953ae`; the RunPod canary PR build used
+`push: false`. The follow-up status-only head `c3e86bb7` also passed all four
+workflow runs.
