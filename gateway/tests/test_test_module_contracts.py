@@ -4,8 +4,10 @@ import ast
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import docker_test_support
 from canonical_payload_test_support import canonical_payload_bytes
 from gpu_control.canonical_json import canonical_json
+
 
 def test_gateway_test_modules_define_each_top_level_test_once():
     test_directory = Path(__file__).parent
@@ -232,3 +234,81 @@ def test_signed_payload_fixtures_share_the_production_canonical_json_owner():
             isinstance(node, ast.FunctionDef) and node.name == "_canonical"
             for node in tree.body
         ), f"{filename} must not define a local canonical JSON encoder"
+
+
+def test_docker_integration_tests_share_one_daemon_readiness_owner(monkeypatch):
+    test_directory = Path(__file__).parent
+    helper_owners = []
+    for path in test_directory.glob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        if any(
+            isinstance(node, ast.FunctionDef) and node.name == "docker_daemon_ready"
+            for node in tree.body
+        ):
+            helper_owners.append(path.name)
+    assert helper_owners == ["docker_test_support.py"]
+
+    consumers = (
+        "test_local_backend_integration.py",
+        "test_local_lifecycle_integration.py",
+        "test_local_mcp_integration.py",
+        "test_postgres_lifecycle_integration.py",
+    )
+    for filename in consumers:
+        source = (test_directory / filename).read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=filename)
+        assert any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "docker_test_support"
+            and any(
+                alias.name == "docker_daemon_ready" and alias.asname == "_docker_ready"
+                for alias in node.names
+            )
+            for node in tree.body
+        ), f"{filename} must use the shared Docker readiness helper"
+        assert not any(
+            isinstance(node, ast.FunctionDef) and node.name == "_docker_ready"
+            for node in tree.body
+        ), f"{filename} must not define local Docker readiness logic"
+
+    monkeypatch.setattr(docker_test_support.shutil, "which", lambda name: None)
+    assert docker_test_support.docker_daemon_ready() is False
+
+    calls = []
+
+    class Result:
+        returncode = 0
+
+    monkeypatch.setattr(docker_test_support.shutil, "which", lambda name: "/usr/bin/docker")
+    monkeypatch.setattr(
+        docker_test_support.subprocess,
+        "run",
+        lambda *args, **kwargs: calls.append((args, kwargs)) or Result(),
+    )
+    assert docker_test_support.docker_daemon_ready() is True
+    assert calls == [
+        (
+            (["/usr/bin/docker", "info"],),
+            {
+                "stdout": docker_test_support.subprocess.DEVNULL,
+                "stderr": docker_test_support.subprocess.DEVNULL,
+                "timeout": 5,
+            },
+        )
+    ]
+
+    class FailedResult:
+        returncode = 1
+
+    monkeypatch.setattr(
+        docker_test_support.subprocess,
+        "run",
+        lambda *args, **kwargs: FailedResult(),
+    )
+    assert docker_test_support.docker_daemon_ready() is False
+
+    def raise_timeout(*args, **kwargs):
+        raise docker_test_support.subprocess.TimeoutExpired("docker info", 5)
+
+    monkeypatch.setattr(docker_test_support.subprocess, "run", raise_timeout)
+    assert docker_test_support.docker_daemon_ready() is False

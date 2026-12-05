@@ -828,6 +828,9 @@ this retired integration plan must not be resumed.
 - **A615 (completed in source):** replace four duplicate signed-test-payload
   JSON encoders with a test-only byte adapter over `gpu_control.canonical_json`
   and enforce that ownership (ADR 0397).
+- **A616 (completed in source):** centralize Docker daemon readiness for all
+  four opt-in container integration modules, preserve timeout/error handling,
+  and enforce the shared precondition contract (ADR 0398).
 
 ## Open architecture decisions (documented, not a UI queue)
 

@@ -15,15 +15,10 @@ from gpu_gateway.backend_factory import build_backends
 from gpu_gateway.workload_config import Workload
 from gpu_gateway.worker import Worker
 from dedicated_filesystem_test_support import fake_dedicated_artifact_filesystem
+from docker_test_support import docker_daemon_ready as _docker_ready
 
 SOURCE_REPOSITORY = os.environ.get("GPU_CONTROL_CPU_SMOKE_SOURCE_REPOSITORY", "Unjuno/gpu-control")
 SOURCE_SHA = os.environ.get("GPU_CONTROL_CPU_SMOKE_SOURCE_SHA", "a" * 40)
-
-
-def _docker_ready():
-    docker = shutil.which("docker")
-    return bool(docker and subprocess.run([docker, "info"], stdout=subprocess.DEVNULL,
-                 stderr=subprocess.DEVNULL, timeout=5).returncode == 0)
 
 
 @pytest.mark.skipif(not _docker_ready(), reason="Docker/OrbStack daemon is unavailable")
