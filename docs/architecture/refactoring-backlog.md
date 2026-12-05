@@ -1719,3 +1719,11 @@ Remove the duplicate SQL NULL/JSON null predicate from `store.py`; use the
 shared `sql_expressions.is_sql_or_json_null` owner from submission and
 recovery. Preserve query behavior and enforce the unique owner/callers
 (ADR 0476).
+
+
+### A712 — Expose prepared-run persistence as an explicit service API (completed in source)
+
+Rename the sole prepared-run persistence method from private
+`_persist_prepared_run` to `persist_prepared_run` and migrate prepare routes.
+Keep idempotency, capacity locking, and insertion in the same owner; update
+the delegation architecture guard (ADR 0477).

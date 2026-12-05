@@ -1,3 +1,18 @@
+# 2026-12-06 — A712: expose prepared-run persistence as an explicit service API
+
+Renamed `ExperimentService._persist_prepared_run` to
+`ExperimentService.persist_prepared_run` and migrated the two external
+preparation use cases plus the service's own registered-workload route. This
+is the existing single owner of idempotency, open-run limits, atomic locking,
+and insertion; no second write path or behavior change was introduced. The
+architecture guard still requires use cases to delegate. Source commit:
+`30e1722035d8fae5689bafa37e971e3965de8be7`.
+
+Validation: complete Gateway and root Python suites pass; architecture and
+repository graph guards pass. Gateway graph remains 90 modules / 291 edges.
+`git diff --check` passes. Exact-head CI pending. No provider or hosted
+resource was used.
+
 # 2026-12-06 — A707: isolate provider observation lifecycle
 
 Moved fixed-provider status/result observation, cancellation, cleanup
@@ -17773,8 +17788,10 @@ schema are unchanged. Source commit:
 
 Validation: the full Gateway suite, full root Python suite, and architecture
 owner/graph guards pass; the root suite retains its existing skip. Gateway
-graph is 90 modules / 291 edges. `git diff --check` passes. Exact-head CI
-pending. No provider or hosted resource was used.
+graph is 90 modules / 291 edges. `git diff --check` passes. Exact-head PR #74
+CI passed on `64518e6aa258e50c317a947ac9058bb943014bad`: CI,
+provider/Gateway contracts, Gateway API/PostgreSQL contracts, Project bridge,
+and publish all succeeded. No provider or hosted resource was used.
 
 # 2026-12-06 — A710: keep local workload revalidation in submission
 

@@ -25,14 +25,18 @@ owner. A708 gives Gateway terminal result validation and bounding one pure
 owner; A709 adds construction of absent-backend failure records to that same
 owner. A710 keeps local workload admission revalidation in the submission
 use-case module. A711 removes a duplicate SQL/JSON-null expression and keeps
-the shared SQL expression owner. The module-size inventories keep their own
-dated source checkpoints.
+the shared SQL expression owner. A712 gives shared prepare persistence an
+explicit `ExperimentService` API instead of an underscore-prefixed
+cross-module helper. The module-size inventories keep their own dated source
+checkpoints.
 At A707, the affected Modal modules are `provider_adapter_core.py` (222
 lines) and `provider_adapter_observation.py` (126 lines). At A710, Gateway
 `worker.py` is 216 lines, `worker_submission.py` is 296 lines,
-`worker_terminal_record.py` is 111 lines, and `store.py` is 186 lines.
-**Runtime graph snapshot:** measured against A711 source commit
-`2c87404993cbb7d954540c976e801ad6fdfae355` on 2026-12-06.
+`worker_terminal_record.py` is 111 lines, and `store.py` is 186 lines. At A712,
+Gateway `service.py` is 346 lines and `experiment_plan_admission.py` is 119
+lines.
+**Runtime graph snapshot:** measured against A712 source commit
+`30e1722035d8fae5689bafa37e971e3965de8be7` on 2026-12-06.
 These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
