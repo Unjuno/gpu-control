@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from gpu_control.lifecycle import CleanupState, JobObservation, JobState, build_submission_receipt
+from gpu_control.lifecycle import CleanupState, JobObservation, JobState
 from gpu_control.results import (
     ArtifactDisposition,
     OutputArtifact,
@@ -16,21 +16,15 @@ from gpu_control.results import (
     load_result_policy,
     validate_manifest_against_lifecycle,
 )
-from runpod_approved_plan_test_support import approved_runpod_plan as make_plan
+from runpod_approved_plan_test_support import (
+    approved_runpod_plan as make_plan,
+    approved_runpod_receipt as make_receipt,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SUBMITTED_AT = datetime(2026, 8, 22, 16, 0, tzinfo=timezone.utc)
 FINAL_AT = "2026-08-22T16:02:00Z"
 COLLECTED_AT = datetime(2026, 8, 22, 16, 2, 5, tzinfo=timezone.utc)
-
-
-def make_receipt():  # type: ignore[no-untyped-def]
-    return build_submission_receipt(
-        make_plan(),
-        provider_job_id="job-123",
-        submitted_at_utc=SUBMITTED_AT,
-    )
 
 
 def make_final_observation():  # type: ignore[no-untyped-def]

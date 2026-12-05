@@ -1,3 +1,16 @@
+# 2026-12-06 — A685: complete RunPod lifecycle fixture ownership
+
+The source-wide fixture scan found a fourth consumer of the approved RunPod
+plan builder in the general lifecycle suite and an identical submission
+receipt builder in lifecycle and result suites. Migrated both suites to
+`runpod_approved_plan_test_support.py` and extended the architecture guard to
+cover all plan and receipt consumers. ADR 0451 records the fixture boundary.
+
+Validation: the lifecycle/result/plan/provider suites and RunPod architecture
+guard pass (94 passed); the full root Python suite passes (919 passed, 1
+skipped, 5 subtests passed). `git diff --check` is clean. No provider or
+hosted resource was used.
+
 # 2026-12-06 — A684: preserve stable product source in architecture map
 
 The PR #74 architecture snapshot and stable product-code source are separate
@@ -7,9 +20,11 @@ missing cross-reference. ADR 0450 records this distinction.
 
 Validation: the full root Python suite passes (919 passed, 1 skipped, 5
 subtests passed), including `test_worker_graph_snapshot_points_at_current_product_source`.
-The immediately preceding A683 CI correctly caught the missing stable-source
-pointer in all Python versions; this follow-up preserves it. `git diff --check`
-is clean.
+Exact-head PR CI passes on `869b668a` (Python 3.11–3.13, Sites, Gateway,
+Postgres contracts, Project bridge, and publish build; RunPod image publish
+skipped by workflow design). The immediately preceding A683 CI correctly
+caught the missing stable-source pointer in all Python versions; this
+follow-up preserves it. `git diff --check` is clean.
 
 # 2026-12-06 — A683: refresh architecture-map source provenance
 

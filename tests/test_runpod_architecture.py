@@ -533,7 +533,7 @@ def test_runpod_training_result_payload_has_one_cross_transport_owner() -> None:
     assert payload["workload_id"] == RUNPOD_TRAINING_TEST_WORKLOAD_ID
 
 
-def test_approved_runpod_plan_fixture_has_one_owner() -> None:
+def test_approved_runpod_execution_fixtures_have_one_owner() -> None:
     test_directory = REPOSITORY_ROOT / "tests"
     owner_path = test_directory / "runpod_approved_plan_test_support.py"
     owner_tree = ast.parse(owner_path.read_text(encoding="utf-8"), filename=str(owner_path))
@@ -543,9 +543,11 @@ def test_approved_runpod_plan_fixture_has_one_owner() -> None:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
     ]
     assert owner_definitions.count("approved_runpod_plan") == 1
+    assert owner_definitions.count("approved_runpod_receipt") == 1
 
     consumers = (
         "test_execution_plan_persistence.py",
+        "test_lifecycle.py",
         "test_provider_adapter_contract.py",
         "test_results.py",
     )
@@ -567,4 +569,24 @@ def test_approved_runpod_plan_fixture_has_one_owner() -> None:
         )
         assert uses_shared_fixture and not local_builder, (
             f"{filename} must use the one approved RunPod plan fixture owner"
+        )
+
+    for filename in ("test_lifecycle.py", "test_results.py"):
+        path = test_directory / filename
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        uses_shared_receipt = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "runpod_approved_plan_test_support"
+            and any(
+                alias.name == "approved_runpod_receipt" and alias.asname == "make_receipt"
+                for alias in node.names
+            )
+            for node in tree.body
+        )
+        local_builder = any(
+            isinstance(node, ast.FunctionDef) and node.name == "make_receipt"
+            for node in tree.body
+        )
+        assert uses_shared_receipt and not local_builder, (
+            f"{filename} must use the one approved RunPod receipt fixture owner"
         )

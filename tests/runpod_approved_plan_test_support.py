@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from gpu_control.execution import ApprovedExecutionPlan
+from gpu_control.lifecycle import SubmissionReceipt, build_submission_receipt
 
 
 def approved_runpod_plan() -> ApprovedExecutionPlan:
@@ -24,4 +26,12 @@ def approved_runpod_plan() -> ApprovedExecutionPlan:
         pricing_valid_until_utc="2026-08-22T16:05:00Z",
         worst_case_cost_usd=Decimal("0.09"),
         authorization_reference="workflow_dispatch:100",
+    )
+
+
+def approved_runpod_receipt() -> SubmissionReceipt:
+    return build_submission_receipt(
+        approved_runpod_plan(),
+        provider_job_id="job-123",
+        submitted_at_utc=datetime(2026, 8, 22, 16, 0, tzinfo=timezone.utc),
     )
