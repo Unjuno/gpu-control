@@ -15618,6 +15618,8 @@ or live resources were used.
 
 ## 2026-12-05 — A592: enforce GitHub token kind at the vault boundary
 
+Source commit: `195015a3`.
+
 The owner-selected source flow persists the same GitHub OAuth tokens that
 `github_user_token.js` validates, but the encryption boundary accepted a much
 broader generic token shape. Updated vault sealing to use the shared access or
