@@ -14402,3 +14402,18 @@ changed.
 Validation: focused Settings tests and Gateway test-module/manifest contracts
 pass; `git diff --check` passes. No runtime configuration, provider,
 credential, budget, admission, deployment, or experiment changed.
+
+## 2026-12-05 — A533: keep PostgreSQL OAuth rotation contracts single-owned
+
+`test_postgresql_oauth_rotation.py` repeated the exact concurrent refresh-token
+consumption and replacement-insert rollback tests already owned by
+`test_postgresql_oauth.py`. Removed those two duplicate definitions and their
+now-unused `ThreadPoolExecutor` and `GatewayError` imports. Kept the distinct
+grant-revocation and predecessor-revocation races in the rotation module; all
+four unique OAuth lifecycle cases remain in the PostgreSQL CI manifest.
+
+Validation: both PostgreSQL OAuth modules collect and their Gateway manifest
+contract passes; without `GATEWAY_TEST_DATABASE_URL`, the database integration
+cases are expected to skip. `git diff --check` passes. No database, runtime,
+provider, credential, setting, budget, admission, deployment, or experiment
+changed.
