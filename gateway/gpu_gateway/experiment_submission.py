@@ -31,7 +31,7 @@ def submit_experiment(service: ExperimentService, principal: Principal, run_id: 
         if row is None:
             raise GatewayError("not_found", "Experiment not found", 404)
         if row["state"] in {"queued", *PROVIDER_ACTIVE_RUN_STATES} | TERMINAL_RUN_STATES:
-            return service._public_run(dict(row))
+            return service.public_run(dict(row))
         if isinstance(row["plan"], dict) and row["plan"].get("selection_binding") is not None:
             try:
                 candidate_plan = PlanV2.model_validate_json(json.dumps(row["plan"], allow_nan=False))
@@ -99,4 +99,4 @@ def submit_experiment(service: ExperimentService, principal: Principal, run_id: 
             active_count=control.c.active_count + 1))
         connection.execute(update(runs).where(runs.c.id == run_id).values(
             state="queued", slot_reserved=True))
-    return service._public_run(service.owned(principal, run_id))
+    return service.public_run(service.owned(principal, run_id))

@@ -218,6 +218,8 @@ def test_service_submit_delegates_to_the_exact_plan_submission_gate() -> None:
 def test_gateway_public_run_projection_owns_candidate_integrity_checks() -> None:
     service = gateway_module_tree("service.py")
     projection = gateway_module_tree("run_public_view.py")
+    listing = gateway_module_tree("experiment_list.py")
+    submission = gateway_module_tree("experiment_submission.py")
 
     service_imports = {
         alias.name for node in service.body
@@ -240,3 +242,42 @@ def test_gateway_public_run_projection_owns_candidate_integrity_checks() -> None
     assert {
         "verify_candidate_receipt", "validate_candidate_gpu_success", "validate_result_binding",
     } <= projection_imports
+
+    service_class = next(
+        node for node in service.body
+        if isinstance(node, ast.ClassDef) and node.name == "ExperimentService"
+    )
+    service_methods = {
+        node.name: node for node in service_class.body
+        if isinstance(node, ast.FunctionDef)
+    }
+    assert "public_run" in service_methods
+    assert "_public_run" not in service_methods
+    assert sum(
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        and node.func.id == "project_public_run"
+        for node in ast.walk(service_methods["public_run"])
+    ) == 1
+
+    assert not any(
+        isinstance(node, ast.ImportFrom) and node.module == "run_public_view"
+        for node in listing.body
+    )
+    list_function = next(
+        node for node in listing.body
+        if isinstance(node, ast.FunctionDef) and node.name == "list_experiments"
+    )
+    assert sum(
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "public_run"
+        for node in ast.walk(list_function)
+    ) == 1
+    submit_function = next(
+        node for node in submission.body
+        if isinstance(node, ast.FunctionDef) and node.name == "submit_experiment"
+    )
+    assert sum(
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "public_run"
+        for node in ast.walk(submit_function)
+    ) == 2

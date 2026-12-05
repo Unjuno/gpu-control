@@ -9,7 +9,6 @@ from sqlalchemy import and_, or_, select
 from .errors import GatewayError
 from .experiment_api_contracts import ListInput, envelope as _envelope
 from .scopes import EXPERIMENTS_READ
-from .run_public_view import project_public_run
 from .service import ExperimentService, Principal
 from .store import runs
 from gpu_control.canonical_json import canonical_json_bytes
@@ -71,9 +70,7 @@ def list_experiments(service: ExperimentService, principal: Principal, arguments
     page = rows[:request.limit]
     values = []
     for row in page:
-        verified = project_public_run(
-            dict(row), settings=service.settings, clock=service.clock,
-        )
+        verified = service.public_run(dict(row))
         if request.state is not None and verified["state"] != request.state:
             continue
         values.append({"run_id": row["id"], "state": verified["state"],

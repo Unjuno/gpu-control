@@ -107,7 +107,7 @@ class ExperimentService:
             raise GatewayError("not_found", "Experiment not found", 404)
         return row
 
-    def _public_run(self, row: dict) -> dict:
+    def public_run(self, row: dict) -> dict:
         return project_public_run(row, settings=self.settings, clock=self.clock)
 
     def persist_prepared_run(self, *, principal: Principal, idempotency_key: str,
@@ -125,7 +125,7 @@ class ExperimentService:
             if old:
                 if old["request_hash"] != request_hash:
                     raise GatewayError("idempotency_conflict", "Use a new idempotency key for different inputs", 409)
-                return self._public_run(dict(old))
+                return self.public_run(dict(old))
             count = connection.execute(select(func.count()).select_from(runs).where(
                 runs.c.owner == principal.owner,
                 runs.c.state.not_in(list(TERMINAL_RUN_STATES)),
@@ -140,7 +140,7 @@ class ExperimentService:
                 approved_until=approved_until, approval_id=approval_id,
                 admission=admission,
             ))
-        return self._public_run(self.owned(principal, run_id))
+        return self.public_run(self.owned(principal, run_id))
 
     def prepare(self, principal: Principal, request: Prepare) -> dict:
         principal.require(EXPERIMENTS_RUN)
@@ -204,7 +204,7 @@ class ExperimentService:
                 "idempotency_conflict",
                 "Use a new idempotency key for different inputs", 409,
             )
-        return self._public_run(dict(row))
+        return self.public_run(dict(row))
 
     @staticmethod
     def _matches_prepared_request(plan: Any, request_payload: dict) -> bool:
@@ -259,7 +259,7 @@ class ExperimentService:
             if row["state"] not in {"awaiting_approval", "approved"}:
                 raise GatewayError("invalid_state", "This experiment cannot be approved", 409)
             connection.execute(update(runs).where(runs.c.id == run_id).values(state="approved", approval_id=uuid.uuid4().hex, approved_until=int(self.clock()) + self.settings.approval_ttl_seconds))
-        return self._public_run(self.owned(principal, run_id))
+        return self.public_run(self.owned(principal, run_id))
 
     def submit(self, principal: Principal, run_id: str) -> dict:
         return submit_experiment(self, principal, run_id)
@@ -272,7 +272,7 @@ class ExperimentService:
             if row is None:
                 raise GatewayError("not_found", "Experiment not found", 404)
             if row["state"] in TERMINAL_RUN_STATES:
-                return self._public_run(dict(row))
+                return self.public_run(dict(row))
             if row["state"] not in {"awaiting_approval", "approved", "authorized", "queued"}:
                 provider = row["plan"].get("provider") if isinstance(row["plan"], dict) else None
                 registration = self.registry.get(provider)
@@ -288,7 +288,7 @@ class ExperimentService:
                 connection.execute(update(runs).where(runs.c.id == run_id).values(state="cancelled", slot_reserved=False, cancel_requested=True))
             else:
                 connection.execute(update(runs).where(runs.c.id == run_id).values(cancel_requested=True))
-        return self._public_run(self.owned(principal, run_id))
+        return self.public_run(self.owned(principal, run_id))
 
     def cancellation_supported(self, run: dict) -> bool:
         if run.get("state") in TERMINAL_RUN_STATES:
@@ -302,7 +302,7 @@ class ExperimentService:
 
     def get(self, principal: Principal, run_id: str) -> dict:
         principal.require(EXPERIMENTS_READ)
-        return self._public_run(self.owned(principal, run_id))
+        return self.public_run(self.owned(principal, run_id))
 
     def list(self, principal: Principal) -> dict:
         principal.require(EXPERIMENTS_READ)
@@ -311,7 +311,7 @@ class ExperimentService:
             heartbeat = connection.execute(select(control.c.worker_seen_at).where(control.c.id == 1)).scalar_one()
             experiments = []
             for row in rows:
-                verified = self._public_run(dict(row))
+                verified = self.public_run(dict(row))
                 experiments.append({"id": row["id"], "state": verified["state"],
                                     "created_at": row["created_at"], "error": verified["error"],
                                     "last_observed_at": row["last_observed_at"],
