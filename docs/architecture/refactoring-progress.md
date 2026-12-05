@@ -1,3 +1,22 @@
+# 2026-12-06 — A640: share the canonical MCP output schema with Gateway
+
+Source commit: `1c5652da`.
+
+The canonical MCP result-envelope JSON now generates a Gateway Python module
+in addition to the existing Worker and Modal bindings. `gateway.protocol`
+imports the generated schema instead of maintaining the same output-shape
+literal; the Gateway tool-surface contract asserts it advertises that value.
+The public v2 schema and extension allowances are unchanged. ADR 0417 records
+that Gateway remains a local-compatibility service and that unknown fields are
+still permitted by this version; this batch does not claim strict validation.
+
+Validation: Sites `npm test` passes (21 script tests and 372 Worker tests),
+Gateway tool-surface and observation contract tests pass (25), and architecture
+map, ADR-link, and backlog checks pass (5). The Gateway graph guard caught the
+new generated module and edge; the map now records 80/242. `git diff --check`
+passes. Independent review found no issues. No provider calls, credentials,
+live resources, or settings were accessed.
+
 # 2026-12-06 — A639: pin the Gateway shared-observation fixture version
 
 The Gateway conformance test now asserts `schema_version == 1` for the shared
