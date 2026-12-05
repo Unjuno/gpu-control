@@ -1,3 +1,19 @@
+# 2026-12-06 — A693: give experiment submission its exact-plan gate owner
+
+Moved exact-plan submission from `ExperimentService.submit` into
+`experiment_submission.submit_experiment`. The dedicated use case owns the
+owner/scope check, locked run read, candidate and local-admission
+revalidation, provider capability and credit/paid gates, concurrency check,
+and atomic queued-state/slot reservation. Kept the service method as the
+stable entry point. Added an ownership contract and refreshed the measured
+Gateway graph and service hotspot sizes. ADR 0458 records the boundary. Source
+commit: `b188afbdd187a9eb89d59e80ab81e9a6985ee067`.
+
+Validation: Gateway API-contract CI manifest and full root Python suite pass;
+the exact-plan service, local-admission, owner, and PostgreSQL concurrency
+tests pass. Exact-head PR CI is pending. No provider, credential, hosted
+setting, or deployment was accessed or changed.
+
 # 2026-12-06 — A692: give artifact retrieval a use-case owner
 
 Moved artifact input validation, owner authorization, terminal and cleanup

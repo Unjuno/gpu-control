@@ -1566,3 +1566,13 @@ Move artifact input validation, owner authorization, terminal and cleanup
 gates, manifest and expiry checks, checksum-verified bounded reads, and response
 projection into `experiment_artifact_api.py`. Preserve the public tool and
 error contract; enforce the dispatcher boundary (ADR 0457).
+
+
+### A693 — Give experiment submission its exact-plan gate owner (completed in source)
+
+Move owner authorization, persisted-plan loading, current evidence and
+admission revalidation, provider capability gates, concurrency enforcement,
+and atomic queue-slot reservation from `ExperimentService.submit` into
+`experiment_submission.py`. Preserve the `ExperimentService.submit` entry
+point, error vocabulary, idempotent queued behavior, and one-slot transition
+(ADR 0458).
