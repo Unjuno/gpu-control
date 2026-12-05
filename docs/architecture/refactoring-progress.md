@@ -15049,3 +15049,13 @@ API-contract suite pass. The first full repository run found a stale Gateway
 graph edge count in `repository-map.md`; updated it from the executable graph
 guard. Full-suite rerun is in progress. No provider, credential, budget,
 admission, deployment, or experiment state changed.
+
+### A567 verification follow-up — 2026-12-05 15:10 JST
+
+The repository-wide `uv run --locked pytest -q` rerun passes (one opt-in test
+skipped); `git diff --check` is clean. At exact head
+`dd8ecc99c010854cd9cae28c10a6f3af5724975e`, GitHub reports all four PR
+workflows successful: CI, provider/Gateway contracts (including PostgreSQL
+contracts), Project bridge, and RunPod canary image build with `push: false`.
+PR #74 remains open, unmerged, and source-only. `docs/STATUS.md` was refreshed
+from these current PR and check facts.
