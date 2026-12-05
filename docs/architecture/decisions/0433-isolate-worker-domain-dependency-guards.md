@@ -1,4 +1,4 @@
-# Isolate Worker domain dependency guards
+# ADR 0433: Isolate Worker domain dependency guards
 
 The composite Worker architecture checker was the authority for provider
 journal write ownership, contract-to-use-case dependency direction, and the
