@@ -37,6 +37,21 @@ graph is now 60 modules / 132 edges and remains acyclic. No live provider or
 hosted resource was accessed. Full root Python suite: 913 passed, 1 skipped,
 5 subtests passed. Source commit: `694a556e8b4183988dc289768a6ac747873ab8ed`.
 
+# 2026-12-06 — A672: isolate ZeroGPU completion receipt delivery
+
+The Hugging Face Space lifecycle backend also owned the Sites completion
+callback protocol: owner/run/capability validation, fixed endpoint selection,
+canonical receipt encoding, transient retry, and redirect rejection. Moved
+that protocol to `zero_gpu_completion_receipt.py`; the lifecycle backend keeps
+its existing entry points and delegates from the same lifecycle stages. The
+fixed endpoint and redirect rejection prevent forwarding the short-lived
+capability to a caller-controlled destination.
+
+Validation: all Sites-owned provider-runtime CI tests pass (286 tests, one
+skipped); focused Hugging Face lifecycle, receipt, packaging, and
+architecture tests pass. Full runtime graph count is 61 modules / 134 edges
+and remains acyclic. No live provider or hosted resource was accessed.
+
 # 2026-12-06 — A671: refresh vulnerable filelock lock
 
 The exact `filelock` version in `uv.lock` was below the upstream fixed

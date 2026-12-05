@@ -68,9 +68,9 @@ def test_terminal_status_poll_publishes_completion_receipt(monkeypatch):
     }
     published = []
     monkeypatch.setattr(
-        space_module.HuggingFaceSpaceBackend, "_publish_completion_receipt",
-        staticmethod(lambda saved_run, saved_request_id, receipt:
-            published.append((saved_run, saved_request_id, receipt))),
+        space_module, "publish_zero_gpu_completion",
+        lambda saved_run, saved_request_id, receipt:
+            published.append((saved_run, saved_request_id, receipt)),
     )
 
     observation = backend.capture(handle, completion_capability=current["zero_gpu_completion"])

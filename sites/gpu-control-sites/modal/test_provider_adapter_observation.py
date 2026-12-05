@@ -145,50 +145,6 @@ def test_huggingface_completion_receipt_must_match_the_deterministic_request_id(
         })
 
 
-@pytest.mark.parametrize("redirect_status", [307, 308])
-def test_zero_gpu_completion_callback_rejects_redirects_without_forwarding_capability(
-        monkeypatch, redirect_status):
-    from http.server import BaseHTTPRequestHandler, HTTPServer
-    from threading import Thread
-    from urllib.request import build_opener
-    import provider_runtime.huggingface_space_backend as space_backend
-
-    target_calls = []
-    target = HTTPServer(("127.0.0.1", 0), type("TargetHandler", (BaseHTTPRequestHandler,), {
-        "do_POST": lambda self: (target_calls.append(1), self.send_response(204), self.end_headers()),
-        "log_message": lambda *_args: None,
-    }))
-    target_thread = Thread(target=target.serve_forever, daemon=True)
-    target_thread.start()
-    redirect = HTTPServer(("127.0.0.1", 0), type("RedirectHandler", (BaseHTTPRequestHandler,), {
-        "do_POST": lambda self: (self.send_response(redirect_status),
-            self.send_header("Location", f"http://127.0.0.1:{target.server_port}/collect"),
-            self.end_headers()),
-        "log_message": lambda *_args: None,
-    }))
-    redirect_thread = Thread(target=redirect.serve_forever, daemon=True)
-    redirect_thread.start()
-    try:
-        monkeypatch.setattr(space_backend, "_COMPLETION_CALLBACK_URL",
-            f"http://127.0.0.1:{redirect.server_port}/zerogpu/completion")
-        monkeypatch.setattr(space_backend, "_COMPLETION_OPENER",
-            build_opener(space_backend._RejectCompletionRedirects()))
-        request_id = f"{'a' * 32}-{'b' * 12}"
-        space_backend.HuggingFaceSpaceBackend._publish_completion_receipt({
-            "id": "a" * 32, "fingerprint": "c" * 64,
-            "zero_gpu_completion": {"request_id": request_id, "capability": "d" * 64,
-                "expires_at": 1000},
-        }, request_id, {"request_id": request_id, "state": "failed"})
-        assert target_calls == []
-    finally:
-        redirect.shutdown()
-        redirect.server_close()
-        redirect_thread.join(timeout=2)
-        target.shutdown()
-        target.server_close()
-        target_thread.join(timeout=2)
-
-
 def test_huggingface_missing_space_receipt_is_not_a_terminal_failure():
     from provider_runtime.huggingface_space_backend import (
         HuggingFaceSpaceBackend, ProviderStateUnavailable,

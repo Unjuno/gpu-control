@@ -6,8 +6,6 @@ import hashlib
 import json
 import math
 import re
-from urllib.error import HTTPError, URLError
-from urllib.request import HTTPRedirectHandler, Request, build_opener
 from typing import Any, Callable, Mapping
 
 from .contracts import Observation, is_successful_candidate_observation, provider_run_identity
@@ -16,18 +14,10 @@ from .artifact_parameters import is_provider_artifact_parameters
 from .settings import ProviderSettings
 from .namespace_name import is_namespace_name
 from .lowercase_hex import is_lowercase_hex
+from .zero_gpu_completion_receipt import publish_zero_gpu_completion
 
 
 _REQUEST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}-[0-9a-f]{12}$")
-_COMPLETION_CALLBACK_URL = "https://gpu-control-sites.unjuno.chatgpt.site/zerogpu/completion"
-
-
-class _RejectCompletionRedirects(HTTPRedirectHandler):
-    def redirect_request(self, _request, _response, _code, _message, _headers, _new_url):
-        return None
-
-
-_COMPLETION_OPENER = build_opener(_RejectCompletionRedirects())
 class ZeroGpuQuotaError(RuntimeError):
     pass
 
@@ -212,44 +202,6 @@ class HuggingFaceSpaceBackend:
             verified.add(space_id)
         return verified
 
-    @staticmethod
-    def _publish_completion_receipt(run: Mapping[str, Any], request_id: str,
-                                    response: Mapping[str, Any]) -> None:
-        completion = run.get("zero_gpu_completion")
-        run_id = run.get("id")
-        fingerprint = run.get("fingerprint")
-        if (not isinstance(completion, Mapping) or
-                completion.get("request_id") != request_id or
-                not isinstance(completion.get("capability"), str) or
-                not is_lowercase_hex(completion["capability"], 64) or
-                not is_lowercase_hex(fingerprint, 64) or
-                type(completion.get("expires_at")) is not int or
-                not is_lowercase_hex(run_id, 32) or
-                response.get("state") not in {"succeeded", "failed"}):
-            return
-        body = json.dumps({"run_id": run_id, "plan_fingerprint": fingerprint,
-                           "expires_at": completion["expires_at"],
-                           "capability": completion["capability"], "receipt": dict(response)},
-                          allow_nan=False, sort_keys=True,
-                          separators=(",", ":")).encode("utf-8")
-        request = Request(_COMPLETION_CALLBACK_URL, data=body, headers={
-            "Content-Type": "application/json", "Cache-Control": "no-store",
-        }, method="POST")
-        for attempt in range(3):
-            try:
-                with _COMPLETION_OPENER.open(request, timeout=8) as result:
-                    if result.status == 204 or result.status < 500:
-                        return
-            except HTTPError as exc:
-                retry = exc.code >= 500
-                exc.close()
-                if not retry:
-                    return
-            except (TimeoutError, URLError, OSError):
-                pass
-            if attempt < 2:
-                time.sleep(0.2 * (2 ** attempt))
-
     def start(self, run: dict) -> dict:
         if not self.settings.enable_huggingface_space:
             raise RuntimeError("Hugging Face Space submission is disabled")
@@ -276,7 +228,7 @@ class HuggingFaceSpaceBackend:
             ),
             request_id,
         )
-        self._publish_completion_receipt(run, request_id, response)
+        publish_zero_gpu_completion(run, request_id, response)
         self.verify_space(space_id, manifest["source_revision"])
         handle = self._handle(run, space_id, request_id, source_sha)
         handle["space_revision"] = manifest["source_revision"]
@@ -309,7 +261,7 @@ class HuggingFaceSpaceBackend:
             self._client(space_id).predict(request_id, api_name="/status"), request_id,
         )
         self.verify_space(space_id, manifest["source_revision"])
-        self._publish_completion_receipt(run, request_id, response)
+        publish_zero_gpu_completion(run, request_id, response)
         handle = self._handle(run, space_id, request_id, source_sha)
         handle["space_revision"] = manifest["source_revision"]
         handle["observation"] = response
@@ -337,7 +289,7 @@ class HuggingFaceSpaceBackend:
             )
             self.verify_space(space_id, revision)
             if completion_capability is not None:
-                self._publish_completion_receipt({
+                publish_zero_gpu_completion({
                     "id": handle.get("run_id"),
                     "fingerprint": handle.get("plan_fingerprint"),
                     "zero_gpu_completion": completion_capability,

@@ -1367,3 +1367,12 @@ architecture test and verify the deterministic private artifact bundle (ADR
 Update the exact locked `filelock` dependency to a release containing the
 upstream security fixes; keep the rest of the lock unchanged and rerun the
 repository dependency audit and Python tests.
+
+
+### A672 — Isolate ZeroGPU completion receipt delivery (completed in source)
+
+Move fixed-endpoint receipt validation, canonical request construction,
+bounded transient retry, and redirect rejection out of the Hugging Face Space
+lifecycle backend into one cohesive provider-runtime module. Preserve existing
+lifecycle entry points and callback ordering; cover the security boundary and
+packaged runtime in CI (ADR 0440).

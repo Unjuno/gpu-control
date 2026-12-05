@@ -114,6 +114,39 @@ def test_kaggle_backend_delegates_result_capture_to_its_domain_owner() -> None:
     )
 
 
+def test_zero_gpu_completion_transport_has_one_domain_owner() -> None:
+    runtime = ADAPTER.with_name("provider_runtime")
+    backend_tree = ast.parse(
+        (runtime / "huggingface_space_backend.py").read_text(encoding="utf-8")
+    )
+    backend = next(
+        node for node in backend_tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "HuggingFaceSpaceBackend"
+    )
+    assert not any(
+        isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and
+        node.name == "_publish_completion_receipt"
+        for node in ast.walk(backend)
+    )
+    assert sum(
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and
+        node.func.id == "publish_zero_gpu_completion"
+        for node in ast.walk(backend)
+    ) == 3
+
+    receipt_tree = ast.parse(
+        (runtime / "zero_gpu_completion_receipt.py").read_text(encoding="utf-8")
+    )
+    assert sum(
+        isinstance(node, ast.FunctionDef) and node.name == "publish_zero_gpu_completion"
+        for node in receipt_tree.body
+    ) == 1
+    assert any(
+        isinstance(node, ast.ClassDef) and node.name == "_RejectRedirects"
+        for node in receipt_tree.body
+    )
+
+
 def test_kaggle_quota_parser_has_one_provider_contract_owner() -> None:
     runtime = ADAPTER.with_name("provider_runtime")
     gateway_inventory = (ADAPTER.parents[3] / "gateway" / "gpu_gateway" / "free_provider_inventory.py")
