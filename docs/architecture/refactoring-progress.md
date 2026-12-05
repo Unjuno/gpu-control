@@ -14432,3 +14432,19 @@ Validation: the test-module contract suite and affected Settings/OAuth suites
 pass; `git diff --check` passes. The guard changes test structure only; no
 runtime behavior, provider, credential, setting, budget, admission,
 deployment, or experiment changed.
+
+## 2026-12-05 — A535: refresh the architecture graph and hotspot snapshot
+
+The repository map still labeled its current candidate graph and module-size
+measurements with `a4f75f10`, although the candidate had advanced. Re-ran the
+repository-owned graph checks against `feccc78b`: reusable core, Gateway and
+Modal counts match their source guards, and the Worker graph remains acyclic
+with 111 reachable modules and 419 static import edges. Recounted the named
+Sites, Gateway, core and Modal hotspots; every listed line count still matches.
+Updated the map's snapshot identity without changing the historical progress
+records. These are source-structure facts only, not deployment evidence.
+
+Validation: `tests/test_architecture_map_graph_counts.py` passes and the Worker
+graph analyzer reports 111/419; all 28 listed hotspot line counts match the
+checkout. `git diff --check` passes. No runtime, provider, credential,
+setting, budget, admission, deployment, or experiment changed.
