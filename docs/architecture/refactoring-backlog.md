@@ -955,9 +955,10 @@ and manifest shape between the trusted job's metrics producer and Modal
 backend's result validator. Keep duplicate-key JSON parsing, filesystem reads,
 and checksum calculation at their respective trust boundaries.
 
-### A596 — Give Modal lowercase hexadecimal syntax one owner (completed in source)
+### A596 — Give provider-runtime lowercase hexadecimal syntax one owner (completed in source)
 
-Centralize exact lowercase ASCII hexadecimal validation in the Modal runtime.
+Centralize exact lowercase ASCII hexadecimal validation in the provider-runtime
+package shared by Gateway and Modal.
 Keep length and meaning at each caller, including the Git SHA-1 semantic owner;
 preserve generated cross-runtime artifact schemas and the separately packaged
 ZeroGPU workload as independent contracts. Include the helper in every

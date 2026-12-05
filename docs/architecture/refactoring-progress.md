@@ -15706,11 +15706,11 @@ Gateway API/PostgreSQL contracts, Project bridge, and publish validation.
 `publish-image` is skipped by the PR condition. PR #74 remains open and
 unmerged; source is undeployed.
 
-## 2026-12-05 — A596: give Modal lowercase hexadecimal syntax one owner
+## 2026-12-05 — A596: give provider-runtime lowercase hexadecimal syntax one owner
 
-Source commit: `490c4913`.
+Source commit: `0ce4b4ac`.
 
-Added `lowercase_hex.py` as the Modal runtime's exact lowercase ASCII hex
+Added `provider_runtime/lowercase_hex.py` as the exact lowercase ASCII hex
 validator and SHA-256 predicate. Replaced repeated fixed-length run ID,
 fingerprint, nonce, capability, and digest expressions across the adapter,
 provider runtime, MAP and custom-training modules. Prefix-bearing sandbox
@@ -15719,19 +15719,25 @@ Git commit semantics remain owned by `provider_runtime.git_commit.py`.
 Generated artifact-contract patterns and the independently packaged ZeroGPU
 workload remain self-contained. Added the helper to explicit CPU API, MAP
 training, and MAP checkpoint-reader image source lists, with regression guards
-in both CI workflows.
+in both CI workflows. The initial placement outside `provider_runtime` failed
+the Gateway compatibility image test because that image copies the package as
+a unit; the helper was moved into the package in fix commit `0ce4b4ac`.
 
-Validation: the full Modal module suite passes; `git diff --check` passes.
-The first full repository run exposed stale architecture graph counts and one
-packaging expectation; these were updated in this batch.
+Validation: the full Modal module suite, exact Gateway provider-runtime CI
+command, and full root Python suite pass locally; `git diff --check` passes.
+The first PR CI run exposed the Gateway packaging boundary and the initial
+failure was corrected in `0ce4b4ac`.
 
 ### A596 verification follow-up — 2026-12-05
 
-The full Modal module suite passes, and the root Python suite passes
-(906 passed, 1 skipped, 5 subtests). The architecture map now records 56 Modal
-modules and 121 static import edges; the graph remains acyclic. `git diff
---check` passes. No provider jobs or live resources were used. The configured
-immutable custom GPU runtime image remains a separate release boundary; this
-source-only batch does not establish that the image contains the changed
-runner modules. Exact PR #74 checks remain to be observed after pushing this
-source and documentation candidate.
+The full Modal module suite passes, the Gateway compatibility/provider-runtime
+suite passes using its CI command, and the root Python suite passes (906
+passed, 1 skipped, 5 subtests). The architecture map records 56 Modal modules
+and 121 static import edges; the graph remains acyclic. No provider jobs or
+live resources were used. The configured immutable custom GPU runtime image
+remains a separate release boundary; this source-only batch does not establish
+that the image contains the changed runner modules. Exact PR #74 head
+`0ce4b4ac736d1d42f0ce317c638d927edd9a980c` passes CI, GPU Control provider and
+Gateway contracts, Project bridge tests, and the canary image build. The image
+build did not publish an image (`publish-image` skipped). PR #74 remains open
+and unmerged; source is undeployed.
