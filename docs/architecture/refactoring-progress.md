@@ -14624,3 +14624,19 @@ counts. Modal adapter contract/core/submission/backend/packaging tests pass
 (71 tests); architecture-map, decision-link, Project Status, and cleanup
 architecture tests pass (12 tests). `git diff --check` passes. No provider,
 credential, setting, budget, admission, deployment, or experiment state changed.
+## 2026-12-05 — A546: give RunPod v2 HTTP transport tests a focused owner
+
+`test_runpod_v2.py` mixed fixed execution-plan and payload contracts with HTTP
+request construction, bearer authentication, response parsing, authorization
+permits, and provider error handling. Moved the HTTP client cases to
+`test_runpod_v2_client.py` and placed the deterministic plan builder in the
+RunPod v2-specific `runpod_v2_test_support.py`. The offline gate fixture now
+recognizes the new suite. The root Python CI already runs the complete pytest
+suite, so no parallel manifest was added.
+
+Validation: the focused RunPod v2 suites pass (32 cases), and the full root
+pytest suite passes with one expected skip. The original test functions retain
+their ASTs except for the cloud-input case, whose HTTP-client assertion is now
+a separate focused test. `py_compile` and `git diff --check` pass. No production
+code, external contract, provider setting, credential, deployment, or experiment
+was changed.

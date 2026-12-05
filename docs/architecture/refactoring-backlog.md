@@ -553,7 +553,9 @@ this retired integration plan must not be resumed.
   runtime contracts and split only along a useful test owner. A544 separates
   provider observation, cleanup, cancellation, and artifact behavior from
   provider adapter plan/submission tests and moves deterministic plan builders
-  into a shared owner.
+  into a shared owner. A546 separates RunPod v2 HTTP transport, authentication,
+  response parsing, and provider-error behavior from fixed payload/plan
+  validation, with one shared plan-builder module for both suites.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
