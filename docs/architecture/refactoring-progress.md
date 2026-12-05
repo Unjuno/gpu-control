@@ -1,3 +1,16 @@
+# 2026-12-06 — A663: align lowercase-hex zero-length behavior
+
+Modal's packaged lowercase-hex helper accepted length zero while Worker and
+Python core reject zero-length encodings. No production caller uses that case.
+Modal now requires at least one byte, with explicit empty-string and zero
+length rejection tests. Focused Modal/core hex tests pass (20), all Sites tests
+pass (22 script and 382 Worker), and the repository map/backlog/status plus core
+hex contract tests pass (23). Full Modal suite collection is unavailable in
+this checkout because the optional `modal` SDK package is not installed; the
+focused contract modules do not require it.
+
+Source commit: `16869d6de807a166b64213b3e31d8d8dfd10f850`.
+
 # 2026-12-06 — A662: remove the unused MCP scope alias
 
 Removed the unreferenced `parseMcpScopes` export, a forwarding wrapper around
