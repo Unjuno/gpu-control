@@ -5,7 +5,7 @@ import hashlib
 import hmac
 import ipaddress
 
-from .service import GatewayError
+from .errors import GatewayError
 
 MAX_FORWARDED_FOR_BYTES = 512
 MAX_FORWARDED_HOPS = 8

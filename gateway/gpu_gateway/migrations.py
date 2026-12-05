@@ -317,7 +317,7 @@ def migrate(engine) -> int:
                 # token rows. Legacy state cannot prove an explicit consent
                 # POST, so require fresh authorization before any old client,
                 # code, or token grant can be used again.
-                from .local_oauth import oauth_clients, oauth_codes, oauth_tokens
+                from .oauth_schema import oauth_clients, oauth_codes, oauth_tokens
 
                 inferred_client_ids = connection.execute(select(
                     oauth_clients.c.client_id
@@ -351,7 +351,7 @@ def migrate(engine) -> int:
             # P1 v10 added global and per-source login admission tables, but
             # P5 previously used that version for provider reservation tables.
             # Install both OAuth tables additively for every converged lineage.
-            from .local_oauth import oauth_login_budget, oauth_login_source_buckets
+            from .oauth_schema import oauth_login_budget, oauth_login_source_buckets
             oauth_login_source_buckets.create(connection, checkfirst=True)
             oauth_login_budget.create(connection, checkfirst=True)
             budget = connection.execute(select(oauth_login_budget.c.id).where(

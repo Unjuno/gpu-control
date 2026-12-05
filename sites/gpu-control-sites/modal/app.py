@@ -18,6 +18,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from gpu_control_modal_bootstrap import normalize_exit_code, parse_workload_result, preflight_exit_code_map, sandbox_entrypoint
 from canonical_json import canonical_json_bytes
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 APP_NAME = "gpu-control-sites"
 REPOSITORY = "Unjuno/gpu-control"
@@ -34,9 +35,6 @@ SANDBOX_MEMORY_REQUEST_MIB = 512
 SANDBOX_MEMORY_LIMIT_MIB = 512
 MAX_STDOUT_BYTES = 4096
 MAX_STDERR_BYTES = 2048
-RUN_ID_RE = re.compile(r"^[0-9a-f]{32}$")
-SHA64_RE = re.compile(r"^[0-9a-f]{64}$")
-SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
 # Modal ignores Dockerfile USER and starts Sandbox commands as root.
 # Drop privileges in this fixed bootstrap before executing the pinned workload.
 SANDBOX_ENTRYPOINT = sandbox_entrypoint()
@@ -131,14 +129,14 @@ api_image = (
     .pip_install_from_requirements(str(SITE_ROOT / "modal" / "requirements.txt"))
     # This is followed by a copied local workload directory; keep both local
     # sources in image layers so Modal does not try to mutate a mounted image.
-    .add_local_python_source("gpu_control_modal_bootstrap", copy=True)
+    .add_local_python_source("gpu_control_modal_bootstrap", "provider_runtime.lowercase_hex", copy=True)
     .add_local_dir(str(SITE_ROOT / "workloads"), remote_path=str(REMOTE_SITE_ROOT / "workloads"), copy=True)
 )
 api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 
 def _validate_payload(run_id: str, payload: object) -> dict[str, Any]:
-    if not RUN_ID_RE.fullmatch(run_id) or not isinstance(payload, dict):
+    if not is_lowercase_hex(run_id, 32) or not isinstance(payload, dict):
         raise HTTPException(status_code=400, detail="INVALID_REQUEST")
     required = {"workload", "repository", "source_sha", "registered_image_digest",
                 "image_fingerprint", "plan_fingerprint", "parameters", "runtime_seconds"}
@@ -149,7 +147,7 @@ def _validate_payload(run_id: str, payload: object) -> dict[str, Any]:
             payload["registered_image_digest"] != REGISTERED_IMAGE_DIGEST or
             payload["image_fingerprint"] != WORKLOAD_IMAGE_FINGERPRINT or
             not isinstance(payload["plan_fingerprint"], str) or
-            not SHA64_RE.fullmatch(payload["plan_fingerprint"])):
+            not is_lowercase_hex(payload["plan_fingerprint"], 64)):
         raise HTTPException(status_code=409, detail="REGISTERED_WORKLOAD_MISMATCH")
     params = payload["parameters"]
     if (not isinstance(params, dict) or set(params) != {"max_new_tokens", "prompt", "seed"} or
@@ -290,7 +288,6 @@ async def submit(run_id: str, request: Request):
                 "GPU_CONTROL_PLAN_FINGERPRINT": payload["plan_fingerprint"],
                 "GPU_CONTROL_PARAMETERS_JSON": json.dumps(payload["parameters"], sort_keys=True, separators=(",", ":")),
                 "GPU_CONTROL_RUNTIME_SECONDS": str(payload["runtime_seconds"]),
-                "GPU_CONTROL_MODAL_IMAGE_FINGERPRINT": WORKLOAD_IMAGE_FINGERPRINT,
             },
         )
     except modal.exception.AlreadyExistsError:

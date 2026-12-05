@@ -1,16 +1,6 @@
-from pathlib import Path
-import re
-
 import yaml
 
-
-ROOT = Path(__file__).resolve().parents[1]
-WORKFLOWS = ROOT / ".github" / "workflows"
-FULL_SHA_ACTION = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40}$")
-
-
-def workflow_files() -> list[Path]:
-    return sorted([*WORKFLOWS.glob("*.yml"), *WORKFLOWS.glob("*.yaml")])
+from _workflow_security_support import FULL_SHA_ACTION, ROOT, WORKFLOWS, _env_inventory, workflow_files
 
 
 def test_every_third_party_action_is_pinned_to_full_commit_sha() -> None:
@@ -58,6 +48,60 @@ def test_dry_run_token_is_limited_to_main_source_verification_step() -> None:
     assert all("GITHUB_TOKEN" not in step.get("env", {}) for step in steps[:token_step_index])
 
 
+def test_github_token_is_only_env_scoped_to_source_verify_and_sanitized_issue_report() -> None:
+    env_token_scopes = []
+    docker_login_token_scopes = []
+    for path in workflow_files():
+        workflow = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+        for (job_name, scope_kind, scope_name), env in _env_inventory(workflow).items():
+            if "GITHUB_TOKEN" in env:
+                env_token_scopes.append((path.name, job_name, scope_kind, scope_name, env["GITHUB_TOKEN"]))
+        for job_name, job in workflow.get("jobs", {}).items():
+            for step in job.get("steps", []):
+                if step.get("uses", "").startswith("docker/login-action@"):
+                    docker_login_token_scopes.append((path.name, job_name, step.get("with", {}).get("password")))
+
+    assert env_token_scopes == [
+        ("dry-run.yml", "validate", "step", "Validate request and verify source (no GPU resources are created)", "${{ github.token }}"),
+        ("project-checks.yml", "report", "step", "Publish sanitized result from a separate runner", "${{ github.token }}"),
+    ]
+    assert docker_login_token_scopes == [
+        ("publish-map-training.yml", "publish", "${{ secrets.GITHUB_TOKEN }}"),
+        ("publish-runpod-canary.yml", "publish-image", "${{ secrets.GITHUB_TOKEN }}"),
+    ]
+
+
+def test_map_image_publish_is_manual_main_only_and_uses_package_scoped_token() -> None:
+    workflow = yaml.load(
+        (WORKFLOWS / "publish-map-training.yml").read_text(encoding="utf-8"),
+        Loader=yaml.BaseLoader,
+    )
+    assert "workflow_dispatch" in workflow["on"]
+    assert "push" not in workflow["on"]
+    publish = workflow["jobs"]["publish"]
+    assert publish["if"] == "github.ref == 'refs/heads/main'"
+    assert publish["permissions"] == {"contents": "read", "packages": "write"}
+    assert publish["env"]["MAP_SOURCE_REVISION"] == "d32ae5ba1df27f2c93915b68e78ce67a60254c64"
+    assert publish["env"]["MAP_PYTHON_BASE"].startswith("python@sha256:")
+    checkouts = [step for step in publish["steps"] if step.get("uses", "").startswith("actions/checkout@")]
+    assert checkouts and all(step["with"]["persist-credentials"] == "false" for step in checkouts)
+
+
+def test_project_check_report_token_is_separate_from_credential_free_execution() -> None:
+    workflow = yaml.load(
+        (WORKFLOWS / "project-checks.yml").read_text(encoding="utf-8"),
+        Loader=yaml.BaseLoader,
+    )
+    report = workflow["jobs"]["report"]
+    execute = workflow["jobs"]["execute"]
+    assert report["permissions"] == {"contents": "read", "issues": "write"}
+    assert not any("GITHUB_TOKEN" in step.get("env", {}) for step in execute["steps"])
+    assert not any("GITHUB_TOKEN" in step.get("env", {}) for step in workflow["jobs"]["authorize"]["steps"])
+    authorize_guard = workflow["jobs"]["authorize"]["if"]
+    assert "github.event.comment.user.id == 241447786" in authorize_guard
+    assert "github.event.issue.number == 48" in authorize_guard
+
+
 def test_runpod_image_publish_dispatch_is_main_only() -> None:
     workflow = yaml.load(
         (WORKFLOWS / "publish-runpod-canary.yml").read_text(encoding="utf-8"),
@@ -79,6 +123,20 @@ def test_runpod_image_publish_dispatch_is_main_only() -> None:
         if step.get("uses", "").startswith("docker/build-push-action@")
     )
     assert build["with"]["push"] == "false"
+
+
+def test_runpod_canary_checkouts_do_not_persist_github_credentials() -> None:
+    workflow = yaml.load(
+        (WORKFLOWS / "publish-runpod-canary.yml").read_text(encoding="utf-8"),
+        Loader=yaml.BaseLoader,
+    )
+    for job_name in ("publish", "publish-image"):
+        checkouts = [
+            step for step in workflow["jobs"][job_name]["steps"]
+            if step.get("uses", "").startswith("actions/checkout@")
+        ]
+        assert len(checkouts) == 1
+        assert checkouts[0]["with"]["persist-credentials"] == "false"
 
 
 def test_required_ci_checks_are_unique_and_report_for_pull_requests_and_merge_groups() -> None:

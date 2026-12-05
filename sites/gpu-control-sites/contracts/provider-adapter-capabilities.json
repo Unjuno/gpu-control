@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "machine_state_fields": [
+    "providers",
+    "workloads",
+    "owner_selected_training"
+  ],
+  "provider_fields": [
+    "id",
+    "configured",
+    "paid_fallback"
+  ]
+}

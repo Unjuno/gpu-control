@@ -11,12 +11,42 @@ import shutil
 import subprocess
 import zipfile
 
+from workload_registry import ORBITUNE_REPOSITORY, ORBITUNE_SOURCE_SHA
+from .git_commit import is_git_commit_sha
 
-ORBITUNE_REPOSITORY = "Unjuno/orbitune"
-ORBITUNE_SOURCE_SHA = "44a1b806160ab5bc721a370d034a6dfcb28f27a8"
 MAX_SOURCE_BYTES = 64 * 1024 * 1024
 _BUNDLE_MARKER = "__GPU_CONTROL_ORBITUNE_BUNDLE_B64__"
 _BUNDLE_SHA_MARKER = "__GPU_CONTROL_ORBITUNE_BUNDLE_SHA256__"
+_SOURCE_SHA_MARKER = "__GPU_CONTROL_ORBITUNE_SOURCE_SHA__"
+_SOURCE_REPOSITORY_MARKER = "__GPU_CONTROL_ORBITUNE_SOURCE_REPOSITORY__"
+
+
+def _require_registered_source_sha(expected_sha: str) -> str:
+    if (not isinstance(expected_sha, str) or expected_sha != ORBITUNE_SOURCE_SHA or
+            not is_git_commit_sha(expected_sha)):
+        raise ValueError("registered Orbitune source SHA is invalid")
+    return expected_sha
+
+
+def _pin_source_identity(template: str, expected_sha: str) -> str:
+    _require_registered_source_sha(expected_sha)
+    if (template.count(_SOURCE_SHA_MARKER) != 1 or
+            template.count(_SOURCE_REPOSITORY_MARKER) > 1):
+        raise ValueError("Orbitune source identity template is invalid")
+    rendered = template.replace(_SOURCE_SHA_MARKER, expected_sha)
+    return rendered.replace(_SOURCE_REPOSITORY_MARKER, ORBITUNE_REPOSITORY)
+
+
+def _staged_files_digest(root: Path, files: list[Path]) -> str:
+    digest = hashlib.sha256()
+    for path in files:
+        relative = path.relative_to(root).as_posix().encode("utf-8")
+        content = path.read_bytes()
+        digest.update(len(relative).to_bytes(4, "big"))
+        digest.update(relative)
+        digest.update(len(content).to_bytes(8, "big"))
+        digest.update(content)
+    return "sha256:" + digest.hexdigest()
 
 
 def staged_bundle_digest(target: str | Path) -> str:
@@ -28,15 +58,7 @@ def staged_bundle_digest(target: str | Path) -> str:
     staged_files = [entrypoint] + sorted(path for path in package.rglob("*") if path.is_file())
     if any(path.is_symlink() for path in staged_files):
         raise ValueError("staged Orbitune bundle contains a symlink")
-    digest = hashlib.sha256()
-    for path in staged_files:
-        relative = path.relative_to(root).as_posix().encode("utf-8")
-        content = path.read_bytes()
-        digest.update(len(relative).to_bytes(4, "big"))
-        digest.update(relative)
-        digest.update(len(content).to_bytes(8, "big"))
-        digest.update(content)
-    return "sha256:" + digest.hexdigest()
+    return _staged_files_digest(root, staged_files)
 
 
 def staged_space_payload_digest(target: str | Path) -> str:
@@ -55,15 +77,7 @@ def staged_space_payload_digest(target: str | Path) -> str:
     if any(path.is_symlink() for path in package_entries):
         raise ValueError("staged ZeroGPU Space payload contains a symlink")
     staged_files = list(required) + sorted(path for path in package_entries if path.is_file())
-    digest = hashlib.sha256()
-    for path in staged_files:
-        relative = path.relative_to(root).as_posix().encode("utf-8")
-        content = path.read_bytes()
-        digest.update(len(relative).to_bytes(4, "big"))
-        digest.update(relative)
-        digest.update(len(content).to_bytes(8, "big"))
-        digest.update(content)
-    return "sha256:" + digest.hexdigest()
+    return _staged_files_digest(root, staged_files)
 
 
 def _git(checkout: Path, *args: str) -> str:
@@ -127,8 +141,7 @@ def stage_orbitune_checkout(
     receives a clean checkout whose exact commit was fetched and reviewed by an
     operator-controlled source-cache process.
     """
-    if re.fullmatch(r"[0-9a-f]{40}", expected_sha or "") is None:
-        raise ValueError("expected Orbitune source SHA is invalid")
+    _require_registered_source_sha(expected_sha)
     source = Path(checkout).resolve()
     package = source / "orbitune"
     if not package.is_dir() or package.is_symlink():
@@ -155,7 +168,7 @@ def stage_orbitune_checkout(
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo"),
     )
     entrypoint = Path(__file__).parent / "workloads" / "orbitune-kaggle-100" / "train.py"
-    template = entrypoint.read_text(encoding="utf-8")
+    template = _pin_source_identity(entrypoint.read_text(encoding="utf-8"), expected_sha)
     if template.count(_BUNDLE_MARKER) != 1 or template.count(_BUNDLE_SHA_MARKER) != 1:
         raise ValueError("registered Orbitune entrypoint bundle markers are invalid")
     bundle = _package_bundle(package, files)
@@ -189,8 +202,7 @@ def stage_orbitune_zero_gpu_space(
     This function is offline and never creates or updates a Hub repository. The
     resulting directory can be reviewed before a separately authorized upload.
     """
-    if re.fullmatch(r"[0-9a-f]{40}", expected_sha or "") is None:
-        raise ValueError("expected Orbitune source SHA is invalid")
+    _require_registered_source_sha(expected_sha)
     source = Path(checkout).resolve()
     package = source / "orbitune"
     if not package.is_dir() or package.is_symlink():
@@ -221,7 +233,10 @@ def stage_orbitune_zero_gpu_space(
         template = template_root / name
         if not template.is_file() or template.is_symlink():
             raise ValueError("registered ZeroGPU Space template is incomplete")
-        (target / name).write_bytes(template.read_bytes())
+        content = template.read_bytes()
+        if name == "app.py":
+            content = _pin_source_identity(content.decode("utf-8"), expected_sha).encode("utf-8")
+        (target / name).write_bytes(content)
     provenance = {
         "schema_version": 1,
         "workload_id": "orbitune-zero-gpu-eval-v1",

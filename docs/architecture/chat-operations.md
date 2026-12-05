@@ -36,7 +36,7 @@ flowchart LR
 - **Artifact stores:** keep large bytes outside D1. Plans retain the immutable parent run, repo, revision, path, size, and digest needed to re-read and verify the exact artifact.
 
 The previous D1 ownership statement describes the fixed Sites provider routes.
-The PR #70 owner-selected Modal adapter uses a Modal Dict as a short-lived
+The owner-selected Modal adapter uses a Modal Dict as a short-lived
 atomic create journal. Sites D1 owns the owner-facing plan, reservation,
 bounded terminal result metadata, and cleanup confirmation. The run-scoped
 Modal Volume holds checkpoint/artifact bytes and a fixed-runner result receipt.
@@ -78,8 +78,8 @@ The release check must distinguish code merged to the GitHub PR, the Sites versi
 
 ## Owner-selected repository lifecycle
 
-The fixed workload lifecycle above is not the only user path. For a user-owned
-repository, the current candidate exposes a separate sequence:
+The fixed workload lifecycle above is not the only user path. The source also
+supports a separate sequence for a user-owned repository:
 
 1. Use owner readiness already returned by `experiment_capabilities`. If the
    GitHub App is not connected, start the one-time connection flow. If the user
@@ -100,21 +100,11 @@ repository, the current candidate exposes a separate sequence:
 5. Recover or monitor the same run, retrieve bounded result/artifact data and
    verify provider terminal state and cleanup before declaring completion.
 
-PR #70 also adds Google Colab owner-selected execution through the same
-`experiment_prepare` / `experiment_submit` / status / result / artifact / cancel
-contract. It uses Google's hosted Colab MCP, an owner-scoped Google OAuth
-connection, and a D1 operation journal; it is not a direct local CLI dispatch.
-Colab admission defaults closed, and submit requires an exact-call attestation
-that positive Compute Units are available because the hosted API cannot expose
-their balance or a dollar cap. Colab-managed runtime egress is unrestricted.
-
-The Modal `training_*` route and Colab `experiment_*` route remain separate
-provider implementations behind shared MCP ownership and run history; they do
-not share a misleading generic provider command. Both are source-only in the
-open, unmerged PR #70 and remain unavailable under parked admission until
-release gates pass. Direct `google-colab-cli` jobs are a separate local/CI
-workflow and do not appear in the shared ledger. Fixed RunPod/Kaggle/Hugging
-Face routes remain limited to their registered workloads. See [the
-selected-repository design](chatgpt-selected-repository-experiments.md), [Colab
-provider design](google-colab-provider.md), and [current source
-map](repository-map.md).
+Google Colab is retired from provider selection in the current source
+candidate. Historical Colab records remain in the shared ledger and are
+readable through compatibility code, while stale create/execute operations
+return `PROVIDER_RETIRED`. No direct Colab CLI job is a GPU Control run.
+Current release state is in [Project status](../STATUS.md). Fixed
+RunPod/Kaggle/Hugging Face routes remain limited to their registered
+workloads. See [the selected-repository design](chatgpt-selected-repository-experiments.md),
+[Colab historical design](google-colab-provider.md), and [current source map](repository-map.md).

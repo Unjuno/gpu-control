@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-import base64
 import hashlib
 import json
 
 import pytest
 
-from gpu_control.completion import CompletionChallenge, execution_name_for, sign_completion
+from gpu_control.completion import sign_completion
 from gpu_control.lifecycle import JobState
 from gpu_control.providers.runpod_log_results import (
     COMPLETION_MARKER,
@@ -17,75 +16,23 @@ from gpu_control.providers.runpod_log_results import (
     authenticate_runpod_log_result,
 )
 from gpu_control.providers.runpod_v2 import RunPodV2Error
-
-
-SECRET = bytes(range(32))
-PLAN = "sha256:" + "1" * 64
-IMAGE = "sha256:" + "2" * 64
-SOURCE = "d" * 40
-NONCE = "a" * 64
-WORKLOAD_ID = "orbitune-runpod-training-canary-v1"
-
-
-def challenge() -> CompletionChallenge:
-    return CompletionChallenge(
-        key_id="paid-runpod-v2",
-        nonce=NONCE,
-        plan_fingerprint=PLAN,
-        execution_name=execution_name_for(PLAN, NONCE),
-        source_sha=SOURCE,
-        image_digest=IMAGE,
-    )
-
-
-def marker(prefix: str, raw: bytes) -> str:
-    return prefix + base64.urlsafe_b64encode(raw).decode("ascii")
-
-
-def training_payload(**overrides: object) -> dict[str, object]:
-    payload: dict[str, object] = {
-        "schema_version": 1,
-        "workload_id": WORKLOAD_ID,
-        "source_sha": SOURCE,
-        "status": "pass",
-        "purpose": "GPU/container/training/checkpoint infrastructure canary; not a musical-quality benchmark",
-        "architecture": "orbitune-midi-gpt-v0",
-        "tokenizer": "theory-remi-v0",
-        "parameters": 10_200_960,
-        "device_type": "cpu",
-        "cuda_available": False,
-        "gpu_name": None,
-        "torch_version": "2.10.0",
-        "cuda_version": None,
-        "steps": 1,
-        "batch_size": 1,
-        "seq_len": 16,
-        "tokens_processed": 16,
-        "elapsed_seconds": 0.25,
-        "tokens_per_second": 64.0,
-        "first_training_loss": 5.0,
-        "final_training_loss": 4.0,
-        "validation_history": [{"step": 1, "loss": 3.5}],
-        "peak_vram_bytes": 0,
-        "artifacts": [
-            {
-                "name": "canary-base.pt",
-                "bytes": 1024,
-                "sha256": "sha256:" + "3" * 64,
-                "media_type": "application/x-pytorch-checkpoint",
-                "transport": "container-local-only",
-            }
-        ],
-    }
-    payload.update(overrides)
-    return payload
+from runpod_training_result_test_support import (
+    RUNPOD_TRAINING_TEST_SOURCE_SHA,
+    RUNPOD_TRAINING_TEST_WORKLOAD_ID,
+    training_result_payload,
+)
+from runpod_log_result_test_support import (
+    RUNPOD_LOG_TEST_SECRET,
+    encode_runpod_log_marker,
+    runpod_log_challenge,
+)
 
 
 def wrapper_failure_payload(**overrides: object) -> dict[str, object]:
     payload: dict[str, object] = {
         "schema_version": 1,
-        "workload_id": WORKLOAD_ID,
-        "source_sha": SOURCE,
+        "workload_id": RUNPOD_TRAINING_TEST_WORKLOAD_ID,
+        "source_sha": RUNPOD_TRAINING_TEST_SOURCE_SHA,
         "status": "fail",
         "failure_kind": "runner-exited-without-result",
         "runner_exit_code": 0,
@@ -95,7 +42,7 @@ def wrapper_failure_payload(**overrides: object) -> dict[str, object]:
 
 
 def authenticated_lines(payload: dict[str, object] | None = None):  # type: ignore[no-untyped-def]
-    result_payload = training_payload() if payload is None else payload
+    result_payload = training_result_payload() if payload is None else payload
     result_bytes = json.dumps(
         result_payload,
         ensure_ascii=True,
@@ -103,9 +50,9 @@ def authenticated_lines(payload: dict[str, object] | None = None):  # type: igno
         separators=(",", ":"),
     ).encode("utf-8")
     evidence = sign_completion(
-        challenge(),
+        runpod_log_challenge(),
         result_sha256="sha256:" + hashlib.sha256(result_bytes).hexdigest(),
-        secret_key=SECRET,
+        secret_key=RUNPOD_LOG_TEST_SECRET,
     )
     completion_bytes = json.dumps(
         evidence.to_dict(),
@@ -115,8 +62,8 @@ def authenticated_lines(payload: dict[str, object] | None = None):  # type: igno
     ).encode("utf-8")
     return (
         "ordinary log line",
-        marker(RESULT_MARKER, result_bytes),
-        marker(COMPLETION_MARKER, completion_bytes),
+        encode_runpod_log_marker(RESULT_MARKER, result_bytes),
+        encode_runpod_log_marker(COMPLETION_MARKER, completion_bytes),
     ), result_bytes, completion_bytes
 
 
@@ -124,12 +71,12 @@ def authenticate(
     lines,  # type: ignore[no-untyped-def]
     *,
     exit_code: int = 0,
-    expected_workload_id: str = WORKLOAD_ID,
+    expected_workload_id: str = RUNPOD_TRAINING_TEST_WORKLOAD_ID,
 ):
     return authenticate_runpod_log_result(
         lines,
-        challenge=challenge(),
-        secret_key=SECRET,
+        challenge=runpod_log_challenge(),
+        secret_key=RUNPOD_LOG_TEST_SECRET,
         process_exit_code=exit_code,
         expected_workload_id=expected_workload_id,
     )
@@ -144,12 +91,12 @@ def test_authenticated_pass_result_requires_zero_exit_and_maps_to_succeeded() ->
     assert value.result_bytes == result_bytes
     assert value.completion_bytes == completion_bytes
     assert value.result_payload["status"] == "pass"
-    assert value.result_payload["workload_id"] == WORKLOAD_ID
-    assert value.completion_evidence.execution_name == challenge().execution_name
+    assert value.result_payload["workload_id"] == RUNPOD_TRAINING_TEST_WORKLOAD_ID
+    assert value.completion_evidence.execution_name == runpod_log_challenge().execution_name
 
 
 def test_authenticated_full_fail_result_requires_nonzero_exit_and_maps_to_failed() -> None:
-    lines, _, _ = authenticated_lines(training_payload(status="fail"))
+    lines, _, _ = authenticated_lines(training_result_payload(status="fail"))
     value = authenticate(lines, exit_code=2)
     assert value.state is JobState.FAILED
     assert value.process_exit_code == 2
@@ -168,7 +115,7 @@ def test_authenticated_status_must_agree_with_process_exit_code() -> None:
     with pytest.raises(RunPodV2Error, match="pass result disagrees"):
         authenticate(pass_lines, exit_code=2)
 
-    fail_lines, _, _ = authenticated_lines(training_payload(status="fail"))
+    fail_lines, _, _ = authenticated_lines(training_result_payload(status="fail"))
     with pytest.raises(RunPodV2Error, match="fail result disagrees"):
         authenticate(fail_lines, exit_code=0)
 
@@ -179,10 +126,10 @@ def test_process_exit_code_must_be_bounded_integer(value: object) -> None:
     with pytest.raises(RunPodV2Error, match="process_exit_code"):
         authenticate_runpod_log_result(
             lines,
-            challenge=challenge(),
-            secret_key=SECRET,
+            challenge=runpod_log_challenge(),
+            secret_key=RUNPOD_LOG_TEST_SECRET,
             process_exit_code=value,  # type: ignore[arg-type]
-            expected_workload_id=WORKLOAD_ID,
+            expected_workload_id=RUNPOD_TRAINING_TEST_WORKLOAD_ID,
         )
 
 
@@ -191,7 +138,9 @@ def test_trusted_workload_id_is_required_and_result_must_match_it() -> None:
     with pytest.raises(RunPodV2Error, match="expected_workload_id"):
         authenticate(lines, expected_workload_id=" invalid ")
 
-    wrong_lines, _, _ = authenticated_lines(training_payload(workload_id="other-workload"))
+    wrong_lines, _, _ = authenticated_lines(
+        training_result_payload(workload_id="other-workload")
+    )
     with pytest.raises(RunPodV2Error, match="workload_id does not match"):
         authenticate(wrong_lines)
 
@@ -262,32 +211,36 @@ def test_invalid_base64url_is_rejected() -> None:
 
 def test_result_tampering_fails_hmac_verification() -> None:
     lines, _, _ = authenticated_lines()
-    tampered_payload = training_payload(status="fail")
+    tampered_payload = training_result_payload(status="fail")
     tampered = json.dumps(tampered_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     with pytest.raises(RunPodV2Error, match="result_sha256"):
-        authenticate((marker(RESULT_MARKER, tampered), lines[2]))
+        authenticate((encode_runpod_log_marker(RESULT_MARKER, tampered), lines[2]))
 
 
-def test_authenticated_result_source_must_match_challenge() -> None:
-    lines, _, _ = authenticated_lines(training_payload(source_sha="e" * 40))
+def test_authenticated_result_source_must_match_runpod_log_challenge() -> None:
+    lines, _, _ = authenticated_lines(
+        training_result_payload(source_sha="e" * 40)
+    )
     with pytest.raises(RunPodV2Error, match="source_sha"):
         authenticate(lines)
 
 
 @pytest.mark.parametrize("schema_version", [True, False, 1.0, "1", 2])
 def test_authenticated_result_requires_exact_integer_schema(schema_version: object) -> None:
-    lines, _, _ = authenticated_lines(training_payload(schema_version=schema_version))
+    lines, _, _ = authenticated_lines(
+        training_result_payload(schema_version=schema_version)
+    )
     with pytest.raises(RunPodV2Error, match="schema_version"):
         authenticate(lines)
 
 
 def test_result_schema_rejects_unknown_or_missing_top_level_fields() -> None:
-    extra = training_payload(untrusted_extension="do-not-consume")
+    extra = training_result_payload(untrusted_extension="do-not-consume")
     lines, _, _ = authenticated_lines(extra)
     with pytest.raises(RunPodV2Error, match="fields do not match"):
         authenticate(lines)
 
-    missing = training_payload()
+    missing = training_result_payload()
     del missing["architecture"]
     lines, _, _ = authenticated_lines(missing)
     with pytest.raises(RunPodV2Error, match="fields do not match"):
@@ -295,17 +248,19 @@ def test_result_schema_rejects_unknown_or_missing_top_level_fields() -> None:
 
 
 def test_nested_result_schema_is_strict_and_self_consistent() -> None:
-    bad_tokens = training_payload(tokens_processed=15)
+    bad_tokens = training_result_payload(tokens_processed=15)
     lines, _, _ = authenticated_lines(bad_tokens)
     with pytest.raises(RunPodV2Error, match="tokens_processed"):
         authenticate(lines)
 
-    bad_history = training_payload(validation_history=[{"step": 1, "loss": 3.5, "extra": 1}])
+    bad_history = training_result_payload(
+        validation_history=[{"step": 1, "loss": 3.5, "extra": 1}]
+    )
     lines, _, _ = authenticated_lines(bad_history)
     with pytest.raises(RunPodV2Error, match="validation_history entry fields"):
         authenticate(lines)
 
-    bad_artifact = training_payload()
+    bad_artifact = training_result_payload()
     artifact = dict(bad_artifact["artifacts"][0])  # type: ignore[index]
     artifact["transport"] = "collected"
     bad_artifact["artifacts"] = [artifact]
@@ -315,7 +270,9 @@ def test_nested_result_schema_is_strict_and_self_consistent() -> None:
 
 
 def test_nonfinite_numeric_result_fields_are_rejected() -> None:
-    lines, _, _ = authenticated_lines(training_payload(final_training_loss=float("nan")))
+    lines, _, _ = authenticated_lines(
+        training_result_payload(final_training_loss=float("nan"))
+    )
     with pytest.raises(RunPodV2Error, match="final_training_loss"):
         authenticate(lines)
 
@@ -325,21 +282,21 @@ def test_nonfinite_numeric_result_fields_are_rejected() -> None:
     ["elapsed_seconds", "tokens_per_second", "first_training_loss", "final_training_loss"],
 )
 def test_oversized_numeric_result_fields_fail_closed(field: str) -> None:
-    lines, _, _ = authenticated_lines(training_payload(**{field: 10**400}))
+    lines, _, _ = authenticated_lines(training_result_payload(**{field: 10**400}))
     with pytest.raises(RunPodV2Error, match=field):
         authenticate(lines)
 
 
 @pytest.mark.parametrize("status", [[], {}])
 def test_unhashable_status_is_rejected_as_schema_data(status: object) -> None:
-    lines, _, _ = authenticated_lines(training_payload(status=status))
+    lines, _, _ = authenticated_lines(training_result_payload(status=status))
     with pytest.raises(RunPodV2Error, match="status"):
         authenticate(lines)
 
 
 @pytest.mark.parametrize("device_type", [[], {}])
 def test_unhashable_device_type_is_rejected_as_schema_data(device_type: object) -> None:
-    lines, _, _ = authenticated_lines(training_payload(device_type=device_type))
+    lines, _, _ = authenticated_lines(training_result_payload(device_type=device_type))
     with pytest.raises(RunPodV2Error, match="device_type"):
         authenticate(lines)
 
@@ -370,15 +327,20 @@ def test_authenticated_result_payload_is_recursively_immutable() -> None:
 
 def test_duplicate_json_fields_are_rejected_before_schema_validation() -> None:
     raw = (
-        b'{"schema_version":1,"workload_id":"' + WORKLOAD_ID.encode("ascii")
-        + b'","source_sha":"' + SOURCE.encode("ascii")
+        b'{"schema_version":1,"workload_id":"' + RUNPOD_TRAINING_TEST_WORKLOAD_ID.encode("ascii")
+        + b'","source_sha":"' + RUNPOD_TRAINING_TEST_SOURCE_SHA.encode("ascii")
         + b'","status":"pass","status":"fail"}'
     )
     evidence = sign_completion(
-        challenge(),
+        runpod_log_challenge(),
         result_sha256="sha256:" + hashlib.sha256(raw).hexdigest(),
-        secret_key=SECRET,
+        secret_key=RUNPOD_LOG_TEST_SECRET,
     )
     completion_bytes = json.dumps(evidence.to_dict(), sort_keys=True, separators=(",", ":")).encode("utf-8")
     with pytest.raises(RunPodV2Error, match="duplicate field: status"):
-        authenticate((marker(RESULT_MARKER, raw), marker(COMPLETION_MARKER, completion_bytes)))
+        authenticate(
+            (
+                encode_runpod_log_marker(RESULT_MARKER, raw),
+                encode_runpod_log_marker(COMPLETION_MARKER, completion_bytes),
+            )
+        )

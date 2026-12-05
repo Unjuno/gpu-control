@@ -58,7 +58,7 @@ def test_stages_before_creation_and_observes_same_sandbox(tmp_path):
     assert [event[0] for event in events] == ["create"]
     observed = backend.inspect(handle, plan)
     assert observed["state"] == "succeeded" and observed["gpu_used"] is True
-    assert observed["cleanup"] == "confirmed" and observed["checkpoint"] == gpu_result["checkpoint"]
+    assert observed["cleanup_state"] == "confirmed" and observed["checkpoint"] == gpu_result["checkpoint"]
     assert observed["metrics"] == gpu_result["metrics"]
     assert sandbox_options[0]["env"]["GPU_CONTROL_PYTHON_VERSION"] == "3.12"
     assert [event[0] for event in events] == ["create", "terminate_stage", "commit_source",
@@ -89,7 +89,7 @@ def test_recovers_terminal_result_from_volume_after_adapter_journal_loss(tmp_pat
     handle = f"custom-training-{run_id}"
     assert backend.recover(plan) == handle
     result = backend.inspect(handle, plan)
-    assert result["state"] == "succeeded" and result["cleanup"] == "confirmed"
+    assert result["state"] == "succeeded" and result["cleanup_state"] == "confirmed"
     assert result["gpu_used"] is True and result["checkpoint"] == payload["checkpoint"]
     assert reloads == ["reload", "reload"]
     assert lookups == [handle, f"custom-training-stage-{run_id}", handle, f"custom-training-stage-{run_id}"]
@@ -152,6 +152,27 @@ def test_declared_artifact_chunk_is_owner_run_scoped_and_reverified(tmp_path):
         backend.artifact(run_id, artifact, 0, 5)
 
 
+def test_checkpoint_chunk_uses_exact_file_size_and_bounded_range(tmp_path):
+    run_id = "a" * 32
+    payload = b"checkpoint-data"
+    checkpoint_path = tmp_path / run_id / "checkpoint" / "checkpoint.pt"
+    checkpoint_path.parent.mkdir(parents=True)
+    checkpoint_path.write_bytes(payload)
+    backend = CustomTrainingBackend(app=None, image=None, source_volume=Volume(), checkpoint_volume=Volume(),
+        create=lambda *_args, **_kwargs: None, lookup=lambda *_: None, stage=lambda: None,
+        checkpoint_root=str(tmp_path))
+    manifest = {"filename": "checkpoint.pt", "size_bytes": len(payload),
+                "sha256": hashlib.sha256(payload).hexdigest()}
+
+    chunk = backend.checkpoint(run_id, manifest, 3, 5)
+    assert chunk == {"offset": 3, "data": "Y2twb2k=", "next_offset": 8,
+                     "eof": False, "size_bytes": len(payload), "sha256": manifest["sha256"]}
+
+    checkpoint_path.write_bytes(payload + b"changed")
+    with pytest.raises(ValueError, match="checkpoint_manifest_mismatch"):
+        backend.checkpoint(run_id, manifest, 3, 5)
+
+
 def test_reconcile_cancelled_stage_retries_cleanup_only_after_stage_is_absent():
     run_id = "a" * 32
     events = []
@@ -178,7 +199,7 @@ def test_reconcile_cancelled_stage_retries_cleanup_only_after_stage_is_absent():
     assert events[-2:] == [("lookup", f"custom-training-{run_id}"),
                            ("lookup", f"custom-training-stage-{run_id}")]
     assert backend.reconcile_cancelled_stage(run_id) == {
-        "state": "cancelled", "cleanup": "confirmed", "gpu_used": False}
+        "state": "cancelled", "cleanup_state": "confirmed", "gpu_used": False}
     assert events[-6:] == [
         ("lookup", f"custom-training-{run_id}"),
         ("lookup", f"custom-training-stage-{run_id}"),

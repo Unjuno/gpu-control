@@ -7,6 +7,7 @@ import re
 
 from .canonical_json import sha256_fingerprint
 from .pricing import PricingVerificationError, parse_utc_timestamp
+from .text_contract import require_control_text, require_nonempty_canonical_text
 from .workloads import AcceleratorKind, NetworkRequirement, ResultTransport, _json_value
 
 
@@ -90,13 +91,6 @@ class CostBreakdown:
         return cls(**parsed)
 
 
-def _require_text(value: object, field: str) -> str:
-    if (not isinstance(value, str) or not value or value != value.strip() or
-            any(ord(char) < 32 or ord(char) == 127 for char in value)):
-        raise ValueError(f"{field} must be nonempty canonical text")
-    return value
-
-
 def _optional_positive_int(value: int | None, field: str) -> None:
     if value is not None and (type(value) is not int or value <= 0):
         raise ValueError(f"{field} must be a positive integer or None")
@@ -124,7 +118,8 @@ class QuotaEvidence:
                 len(set(self.covered_components)) != len(self.covered_components) or
                 any(item not in known_components for item in self.covered_components)):
             raise ValueError("covered_components must be a nonempty tuple of unique cost component names")
-        _require_text(self.evidence_reference, "credit evidence_reference")
+        require_nonempty_canonical_text(self.evidence_reference, "credit evidence_reference",
+                                        error_type=ValueError)
         try:
             observed = parse_utc_timestamp(self.observed_at_utc, "credit observed_at_utc")
             valid_until = parse_utc_timestamp(self.valid_until_utc, "credit valid_until_utc")
@@ -221,7 +216,7 @@ class CapabilityEvidence:
         if not isinstance(self.provider, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", self.provider):
             raise ValueError("provider must be a canonical lowercase identifier")
         if self.resource_id is not None:
-            _require_text(self.resource_id, "resource_id")
+            require_nonempty_canonical_text(self.resource_id, "resource_id", error_type=ValueError)
         if not isinstance(self.availability, Availability):
             raise ValueError("availability is unsupported")
         if not isinstance(self.cost_classification, CostClassification):
@@ -236,8 +231,10 @@ class CapabilityEvidence:
             raise ValueError("hard_spend_cap_enforced must be boolean or None")
         if not isinstance(self.overage_behavior, OverageBehavior):
             raise ValueError("overage_behavior is unsupported")
-        _require_text(self.evidence_reference, "evidence_reference")
-        _require_text(self.evidence_source, "evidence_source")
+        require_nonempty_canonical_text(self.evidence_reference, "evidence_reference",
+                                        error_type=ValueError)
+        require_nonempty_canonical_text(self.evidence_source, "evidence_source",
+                                        error_type=ValueError)
         try:
             observed = parse_utc_timestamp(self.observed_at_utc, "observed_at_utc")
             valid_until = parse_utc_timestamp(self.valid_until_utc, "valid_until_utc")
@@ -287,10 +284,14 @@ class CapabilityEvidence:
                 raise ValueError("result_transports must contain supported ResultTransport values or None")
         if self.supported_runtime_requirements is not None:
             values = self.supported_runtime_requirements
-            if (not isinstance(values, tuple) or
-                    any(not isinstance(item, str) or not item or item != item.strip() or
-                        any(ord(char) < 32 or ord(char) == 127 for char in item)
-                        for item in values) or len(set(values)) != len(values)):
+            if not isinstance(values, tuple):
+                raise ValueError("supported_runtime_requirements must be unique canonical strings or None")
+            try:
+                for item in values:
+                    require_control_text(item, "supported_runtime_requirements", error_type=ValueError)
+            except ValueError as exc:
+                raise ValueError("supported_runtime_requirements must be unique canonical strings or None") from exc
+            if len(set(values)) != len(values):
                 raise ValueError("supported_runtime_requirements must be unique canonical strings or None")
         if (self.estimated_queue_wait_seconds is not None and
                 (type(self.estimated_queue_wait_seconds) is not int or

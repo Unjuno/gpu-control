@@ -1,8 +1,12 @@
 # ADR 0011: Integrate hosted Colab MCP as a Sites provider
 
-- Status: accepted for implementation
+- Status: superseded by ADR 0142; do not implement or reactivate
 - Date: 2026-11-28
 - Supersedes: ADR 0010
+
+> **Historical proposal only.** Colab is retired from GPU Control execution.
+> This ADR is retained as design history; its provider and OAuth guidance is
+> no longer current.
 
 ## Context
 
@@ -133,7 +137,7 @@ provider routes; that would fork authorization, retries, history, and cleanup.
 
 ## Current implementation status (2026-11-28)
 
-The PR #70 source candidate wires the owner-scoped OAuth connection and
+The source implementation wires the owner-scoped OAuth connection and
 fixed hosted MCP client into the shared provider lifecycle. It prepares
 owner-selected public GitHub sources, persists a Colab operation journal,
 recovers status against stable runtime/session/execution IDs, routes

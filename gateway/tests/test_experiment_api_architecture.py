@@ -1,0 +1,61 @@
+import ast
+
+from gateway_architecture_test_support import gateway_module_tree
+
+
+def test_experiment_input_contracts_have_one_owner() -> None:
+    facade = gateway_module_tree("experiment_api.py")
+    contracts = gateway_module_tree("experiment_api_contracts.py")
+    protocol = gateway_module_tree("protocol.py")
+
+    assert {node.name for node in contracts.body if isinstance(node, ast.ClassDef)} == {
+        "StrictInput", "EmptyInput", "PrepareInput", "RunInput", "ArtifactInput",
+        "SubmitInput", "ListInput",
+    }
+    assert not any(isinstance(node, ast.ClassDef) for node in facade.body)
+    protocol_contract_imports = {
+        alias.name for node in protocol.body
+        if isinstance(node, ast.ImportFrom) and node.module == "experiment_api_contracts"
+        for alias in node.names
+    }
+    assert {"EmptyInput", "PrepareInput", "RunInput", "ArtifactInput", "SubmitInput", "ListInput"} <= protocol_contract_imports
+
+
+def test_experiment_capabilities_are_owned_by_read_model() -> None:
+    facade = gateway_module_tree("experiment_api.py")
+    capability = gateway_module_tree("experiment_capabilities.py")
+
+    assert any(isinstance(node, ast.FunctionDef) and node.name == "build_capabilities"
+               for node in capability.body)
+    assert not any(isinstance(node, ast.FunctionDef) and node.name == "build_capabilities"
+                   for node in facade.body)
+    calls = {node.func.id for node in ast.walk(facade)
+             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
+    assert "build_capabilities" in calls
+
+
+def test_gateway_public_run_projection_owns_candidate_integrity_checks() -> None:
+    service = gateway_module_tree("service.py")
+    projection = gateway_module_tree("run_public_view.py")
+
+    service_imports = {
+        alias.name for node in service.body
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    projection_imports = {
+        alias.name for node in projection.body
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    projection_functions = {
+        node.name for node in projection.body if isinstance(node, ast.FunctionDef)
+    }
+    assert "project_public_run" in service_imports
+    assert not service_imports.intersection({
+        "verify_candidate_receipt", "validate_candidate_gpu_success", "validate_result_binding",
+    })
+    assert "project_public_run" in projection_functions
+    assert {
+        "verify_candidate_receipt", "validate_candidate_gpu_success", "validate_result_binding",
+    } <= projection_imports

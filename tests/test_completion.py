@@ -8,6 +8,7 @@ from gpu_control.completion import (
     CompletionEvidenceError,
     execution_name_for,
     sign_completion,
+    sign_completion_v3,
     verify_completion,
 )
 
@@ -38,6 +39,16 @@ def test_completion_evidence_round_trip() -> None:
     assert evidence.execution_name == EXECUTION_NAME
     assert "provider_job_id" not in evidence.to_dict()
     verify_completion(c, evidence, secret_key=SECRET, expected_result_sha256=RESULT)
+
+
+def test_completion_signatures_keep_the_canonical_v2_and_v3_byte_contract() -> None:
+    assert sign_completion(challenge(), result_sha256=RESULT, secret_key=SECRET).mac_sha256 == (
+        "59025b53b9a5a8106af354a8c41b8530fe5b3063153a34f98d8282c5764d3d18"
+    )
+    assert sign_completion_v3(challenge(), result_sha256=RESULT, process_exit_code=0,
+                              secret_key=SECRET).mac_sha256 == (
+        "c80719df9f4cd36350afaa688e9a0c33631f901cb3f745eaa58b97a041eea045"
+    )
 
 
 def test_completion_challenge_create_uses_pre_create_identity() -> None:

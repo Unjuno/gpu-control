@@ -1,18 +1,18 @@
 """Fetch only hash-pinned Python wheels; package code is never run here."""
 import hashlib
-import os
 import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
 MAX_LOCK_BYTES = 64 * 1024
 MAX_PACKAGES = 128
 MAX_WHEELHOUSE_BYTES = 1024 * 1024 * 1024
 PACKAGE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]{0,127})==([A-Za-z0-9][A-Za-z0-9.!+_-]{0,127})$")
-HASH = re.compile(r"^--hash=sha256:([0-9a-f]{64})$")
+HASH_PREFIX = "--hash=sha256:"
 
 
 def _sha256_file(path):
@@ -38,14 +38,16 @@ def validate_hashed_lock(path):
             continue
         fields = line.split()
         match = PACKAGE.fullmatch(fields[0]) if fields else None
-        hashes = [HASH.fullmatch(value) for value in fields[1:]]
-        if (match is None or not hashes or any(value is None for value in hashes) or
+        hashes = [value[len(HASH_PREFIX):] if value.startswith(HASH_PREFIX) else None
+                  for value in fields[1:]]
+        if (match is None or not hashes or
+                any(not is_lowercase_hex(value, 64) for value in hashes) or
                 len(fields) != 1 + len(hashes)):
             raise ValueError("training_lock_must_pin_wheel_hashes")
         name = re.sub(r"[-_.]+", "-", match.group(1)).lower()
         if name in packages:
             raise ValueError("training_lock_duplicate_package")
-        packages[name] = {value.group(1) for value in hashes}
+        packages[name] = set(hashes)
         if len(packages) > MAX_PACKAGES:
             raise ValueError("training_lock_package_limit")
     if not packages:
@@ -67,7 +69,7 @@ def download_locked_wheels(lock_path, destination, *, python_version, timeout=90
            "--abi", f"cp{python_version.replace('.', '')}", "--abi", "abi3", "--abi", "none",
            "--dest", str(destination), "--index-url", "https://pypi.org/simple",
            "-r", str(lock_path)]
-    env = {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+    env = {"PATH": "/usr/local/bin:/usr/bin:/bin",
            "HOME": "/dev/null", "PIP_CONFIG_FILE": "/dev/null", "PIP_NO_INPUT": "1",
            "PIP_DISABLE_PIP_VERSION_CHECK": "1", "PIP_NO_CACHE_DIR": "1",
            "PYTHONNOUSERSITE": "1", "LC_ALL": "C"}

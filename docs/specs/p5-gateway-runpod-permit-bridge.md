@@ -123,9 +123,9 @@ are independently selected and reviewed, `CREDIT_BACKED` remains blocked.
   accepting any `CREDIT_BACKED` plan. The present verifier's PAID-only rule is
   not permission to consume workspace credits and must remain fail-closed.
 
-2026-10-31 progress: `gateway/gpu_gateway/paid_authorization_bridge.py` now
-verifies a strict Ed25519 envelope from an independently configured key map.
-`Settings` accepts `GATEWAY_PAID_AUTHORIZATION_ISSUER`,
+2026-10-31 progress: `gateway/gpu_gateway/paid_authorization_bridge.py` then
+verified a strict Ed25519 envelope from an independently configured key map.
+At that time, `Settings` accepted `GATEWAY_PAID_AUTHORIZATION_ISSUER`,
 `GATEWAY_PAID_AUTHORIZATION_POLICY_VERSION`, and the namespaced Ed25519 public
 key map in `GATEWAY_PAID_AUTHORIZATION_PUBLIC_KEYS_JSON`; it requires all three
 to agree when configured. These settings are not yet consumed by worker
@@ -141,6 +141,20 @@ does not create `HumanAuthorizationEvidence`, `PaidAuthorizationEvidence`, or
 `LiveExecutionPermit`. Authority selection and independent review remain open;
 provider and paid flags stay disabled. Evidence:
 `docs/acceptance/2026-10-31-p5-paid-authorization-verifier.md`.
+
+### Current implementation status (2026-12-01)
+
+The PAID envelope verifier, CREDIT envelope verifier, paid persistence
+coordinator, and storage contract remain isolated utilities. None is composed
+into the production Gateway HTTP/MCP route, `Worker`, provider registry, or
+worker admission path. The utility APIs require trusted keys and decision
+context to be injected by a future authority owner; they do not authorize a
+provider operation on their own. The Gateway runtime now rejects the former
+`GATEWAY_PAID_AUTHORIZATION_*` and `GATEWAY_CREDIT_AUTHORIZATION_*`
+environment settings at startup so their presence cannot be mistaken for
+active authorization. Paid and credit-backed provider execution remain
+unavailable through this Gateway until all P5 authority, persistence, worker,
+provider pre-create, and restart gates above are implemented and accepted.
 
 ### P5.3 Durable worker integration
 

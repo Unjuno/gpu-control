@@ -23,12 +23,13 @@ def test_gpu_control_operator_skill_is_discoverable_and_bounded() -> None:
     assert "current release state in [`MCP_CLIENTS.md`]" in text
     assert "connected host's native confirmation" in text
     assert "current user instruction" in text
-    assert "Colab prepare/submit/status/result/artifact/cancel/reconcile" in text
-    assert "positive_compute_units_attested=true" in text
+    assert "Google Colab is retired from GPU Control" in text
+    assert "positive_compute_units_attested=true" not in text
     assert "does not require a ChatGPT-only browser" in text
     assert "The first `training_prepare` returns an `authorization_url`" not in text
     assert "Owner-selected Modal readiness is dynamic" in text
-    assert "Colab as unavailable for GPU Control submission" not in text
+    assert "Google Colab owner-selected source" not in text
+    assert "colab_capabilities" not in text
     assert "owner-selected Modal route remains unavailable" not in text
     assert "without asking" in text
     assert "do not submit a second run" in text
@@ -67,9 +68,10 @@ def test_skill_covers_the_live_mcp_lifecycle_and_registered_workloads() -> None:
     assert workloads <= set(re.findall(r"`([a-z0-9-]+-v1)`", skill))
 
 
-def test_first_verification_prompt_reports_current_colab_and_owner_training_gates() -> None:
+def test_chatgpt_setup_excludes_retired_colab_and_reports_owner_training_gates() -> None:
     setup = " ".join(CHATGPT_SETUP.read_text(encoding="utf-8").split())
-    assert "Google Colabについてはcolab_capabilitiesも呼び出して" in setup
+    assert "Google ColabはGPU Controlのproviderではないため、実行候補やfallbackに含めないでください" in setup
+    assert "colab_capabilities" not in setup
     assert "owner_selected_trainingのready_to_prepareとblocker" in setup
     assert "まだ実験は開始しないでください" in setup
     assert "GPU Controlの実行・結果・cleanupには" not in setup
@@ -77,13 +79,21 @@ def test_first_verification_prompt_reports_current_colab_and_owner_training_gate
     assert "This MAP-44M legacy lane" not in setup
 
 
-def test_mcp_client_guide_keeps_colab_cli_out_of_the_shared_run_ledger() -> None:
+def test_all_repository_installation_is_not_a_per_source_permission_allowlist() -> None:
+    setup = " ".join(CHATGPT_SETUP.read_text(encoding="utf-8").split())
+    assert "permanent GitHub permission allowlist" in setup
+    assert "registration ID is internal and should not be requested from the user" in setup
+    assert "the control-plane-owned Modal GPU runtime" in setup
+    assert "Connecting All repositories makes private-source discovery possible" in setup
+
+
+def test_mcp_client_guide_excludes_retired_colab_from_provider_routes() -> None:
     clients = " ".join((ROOT / "sites" / "gpu-control-sites" / "MCP_CLIENTS.md")
                        .read_text(encoding="utf-8").split())
-    assert "ephemeral Colab job with" in clients
-    assert "CI still needs a Colab identity" in clients
-    assert "owner-bound run record" in clients
-    assert "same owner-bound job/lease and exact-plan protocol" in clients
+    assert "Colab is retired from GPU Control and must not be offered as a route or fallback" in clients
+    assert "colab_capabilities" not in clients
+    assert "owner-bound run ledger" in clients
+    assert "provider IDs and retry keys are server-managed" in clients
     site_readme = " ".join((ROOT / "sites" / "gpu-control-sites" / "README.md")
                            .read_text(encoding="utf-8").split())
     assert "the exact MCP submit call is the per-run authorization checkpoint" in site_readme

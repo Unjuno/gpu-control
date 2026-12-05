@@ -1,4 +1,9 @@
-const SHA256_RE = /^[0-9a-f]{64}$/;
+import { secureRandomHex } from "./secure_random.js";
+import { decodePaddedBase64 } from "./base64.js";
+import { encodeHex, lowercaseHexPattern } from "./hex.js";
+import { PROVIDER_TERMINAL_STATES } from "./provider_lifecycle_contract.js";
+const SHA256_RE = new RegExp(lowercaseHexPattern(32));
+const PROVIDER_TERMINAL_STATE_PARAMETERS = PROVIDER_TERMINAL_STATES.map(() => "?").join(",");
 const PROVIDER_JOB_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const LEASE_STATES = new Set(["reserved", "submitting", "uncertain", "active", "cleanup_pending", "released"]);
 const TRANSITIONS = {
@@ -34,18 +39,12 @@ function requireTimestamp(value) {
   if (!Number.isSafeInteger(value) || value < 0) throw new ProviderAccountLeaseError("INVALID_TIMESTAMP");
 }
 
-function randomHex(bytes = 32) {
-  const raw = new Uint8Array(bytes);
-  crypto.getRandomValues(raw);
-  return Array.from(raw, (value) => value.toString(16).padStart(2, "0")).join("");
-}
-
 function fromBase64(value) {
-  if (typeof value !== "string" || !value || value.length > 8192 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+  if (typeof value !== "string" || !value || value.length > 8192) {
     throw new ProviderAccountLeaseError("INVALID_ACCOUNT_SCOPE_HMAC_KEY");
   }
-  const binary = atob(value);
-  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  const bytes = decodePaddedBase64(value);
+  if (!bytes) throw new ProviderAccountLeaseError("INVALID_ACCOUNT_SCOPE_HMAC_KEY");
   if (bytes.length < 32 || bytes.length > 4096) throw new ProviderAccountLeaseError("INVALID_ACCOUNT_SCOPE_HMAC_KEY");
   return bytes;
 }
@@ -57,7 +56,7 @@ export async function deriveProviderAccountScopeHash({ scopeId, hmacKeyB64 }) {
   const message = new TextEncoder().encode(`gpu-control/provider-account-scope/v1/runpod\0${scopeId}`);
   const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, message));
   keyBytes.fill(0);
-  return Array.from(digest, (value) => value.toString(16).padStart(2, "0")).join("");
+  return encodeHex(digest);
 }
 
 function leaseInput(input) {
@@ -77,8 +76,8 @@ function rowFromBatch(result) {
 
 export async function reserveProviderAccountLease(db, input) {
   leaseInput(input);
-  const leaseToken = randomHex();
-  const eventId = randomHex();
+  const leaseToken = secureRandomHex(32);
+  const eventId = secureRandomHex(32);
   const now = input.now;
   await db.batch([
     db.prepare(`INSERT INTO provider_account_leases (
@@ -183,7 +182,7 @@ export async function transitionProviderAccountLease(db, input) {
   }
   validateTransition(current.state, input.toState, input);
   const nextRevision = current.revision + 1;
-  const eventId = randomHex();
+  const eventId = secureRandomHex(32);
   const jobId = input.toState === "active" || input.toState === "cleanup_pending"
     ? input.providerJobId : current.provider_job_id;
   const released = input.toState === "released";
@@ -200,7 +199,7 @@ export async function transitionProviderAccountLease(db, input) {
           (? = 'cleanup_pending' AND ? = 'pod_termination_confirmed' AND EXISTS (
             SELECT 1 FROM runs r WHERE r.id=provider_account_leases.run_id
               AND r.owner_id=provider_account_leases.owner_id
-              AND r.state IN ('succeeded','failed','cancelled')
+              AND r.state IN (${PROVIDER_TERMINAL_STATE_PARAMETERS})
               AND r.cleanup_state='confirmed' AND r.cleanup_receipt_json IS NOT NULL
           ))
         ))
@@ -210,7 +209,7 @@ export async function transitionProviderAccountLease(db, input) {
       .bind(input.toState, jobId, nextRevision, input.now, evidenceType, evidenceSha256, released ? input.now : null,
         input.accountScopeSha256, input.leaseToken, input.generation, input.revision, current.state,
         input.toState, current.state, input.evidenceType, current.state, input.evidenceType,
-        current.state, input.evidenceType),
+        current.state, input.evidenceType, ...PROVIDER_TERMINAL_STATES),
     db.prepare(`INSERT INTO provider_account_lease_events (
         event_id, provider, account_scope_sha256, generation, revision, run_id,
         from_state, to_state, evidence_type, evidence_sha256, created_at

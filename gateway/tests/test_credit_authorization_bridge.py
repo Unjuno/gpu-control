@@ -1,7 +1,6 @@
 import base64
 from datetime import datetime, timezone
 from decimal import Decimal
-import json
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -17,11 +16,7 @@ from gpu_gateway.credit_authorization_bridge import (
     CREDIT_AUTHORIZATION_AUDIENCE, CreditAuthorizationError,
     verify_credit_authorization,
 )
-
-
-def _canonical(value):
-    return json.dumps(value, ensure_ascii=True, sort_keys=True,
-                      separators=(",", ":"), allow_nan=False).encode("ascii")
+from gpu_control.canonical_json import canonical_json_bytes
 
 
 @pytest.fixture
@@ -85,7 +80,7 @@ def credit_case():
     def resign(changed):
         unsigned = {k: v for k, v in changed.items() if k != "signature"}
         return unsigned | {"signature": base64.urlsafe_b64encode(
-            private.sign(_canonical(unsigned))).rstrip(b"=").decode("ascii")}
+            private.sign(canonical_json_bytes(unsigned))).rstrip(b"=").decode("ascii")}
     envelope = resign(body)
     args = dict(
         trusted_keys={key_id: public}, expected_issuer="org-authority",
@@ -103,6 +98,12 @@ def test_verifies_signed_exact_plan_credit_decision(credit_case):
     assert verified.authorization_id == "credit-authz-1"
     assert verified.max_gross_credit_debit_usd == Decimal("0.12")
     assert verified.quota_evidence_fingerprint == args["capability_evidence"].fingerprint()
+
+
+def test_credit_authorization_rejects_boolean_schema_version(credit_case):
+    envelope, args, resign = credit_case
+    with pytest.raises(CreditAuthorizationError, match="audience or schema"):
+        verify_credit_authorization(resign({**envelope, "schema_version": True}), **args)
 
 
 @pytest.mark.parametrize("field,value", [
@@ -163,23 +164,3 @@ def test_rejects_plan_cost_ceiling_below_gross_credit_debit(credit_case):
     low_ceiling = args["gateway_plan"].model_copy(update={"max_cost_usd": Decimal("0.11")})
     with pytest.raises(CreditAuthorizationError, match="quota evidence"):
         verify_credit_authorization(envelope, **(args | {"gateway_plan": low_ceiling}))
-
-
-def test_credit_trust_settings_are_namespaced_and_require_matching_policy(credit_case, monkeypatch):
-    envelope, args, _ = credit_case
-    key_pem = args["trusted_keys"][envelope["key_id"]].decode("ascii")
-    settings = __import__("gpu_gateway.config", fromlist=["Settings"]).Settings(
-        credit_authorization_issuer="org-authority",
-        credit_authorization_policy_version="credit-v1",
-        credit_authorization_public_keys_json=json.dumps({envelope["key_id"]: key_pem}),
-    )
-    settings.validate()
-    assert settings.credit_authorization_trusted_keys == args["trusted_keys"]
-
-    broken = settings.__class__(
-        credit_authorization_issuer="other-authority",
-        credit_authorization_policy_version="credit-v1",
-        credit_authorization_public_keys_json=json.dumps({envelope["key_id"]: key_pem}),
-    )
-    with pytest.raises(ValueError, match="matching trusted keys"):
-        broken.validate()

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { decodeBase64Url, encodeBase64Url } from "./base64url.js";
+import { decodeBase64Url, encodeBase64Url, isCanonicalBase64Url } from "./base64url.js";
 
 test("base64url uses the unpadded URL-safe alphabet and round-trips bytes", () => {
   for (const bytes of [
@@ -27,4 +27,14 @@ test("base64url decoder rejects padding, standard alphabet and malformed lengths
 
 test("base64url encoder accepts bytes only", () => {
   assert.throws(() => encodeBase64Url("token"), { name: "TypeError", message: "BASE64URL_INPUT_INVALID" });
+});
+
+test("canonical base64url validation checks byte count and unused padding bits", () => {
+  assert.equal(isCanonicalBase64Url("AA", 1), true);
+  assert.equal(isCanonicalBase64Url("AB", 1), false);
+  assert.deepEqual(decodeBase64Url("AB"), Uint8Array.of(0));
+  assert.equal(isCanonicalBase64Url("AA", 2), false);
+  assert.equal(isCanonicalBase64Url("AA=", 1), false);
+  assert.equal(isCanonicalBase64Url("", 0), true);
+  assert.equal(isCanonicalBase64Url("", 1), false);
 });

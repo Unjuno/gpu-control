@@ -74,7 +74,7 @@ test("source contract validates pinned inputs without imposing a provider runtim
   assert.equal("execution_available" in result, false);
 });
 
-test("uses a short-lived GitHub installation token only for the selected repository reads", async () => {
+test("uses a short-lived GitHub installation token only for the exact repository reads", async () => {
   const token = "installation-token-must-not-leak";
   const requests = [];
   const result = await readPublicTrainingContract(repository, commit, async (url, options) => {
@@ -112,4 +112,23 @@ test("bounds manifest size and reports a missing contract without treating it as
     new Response(JSON.stringify({ type: "file", path: ".gpu-control/experiment.json",
       encoding: "base64", size: oversized.length, content: oversized.toString("base64") }))),
   { message: "TRAINING_EXPERIMENT_MANIFEST_TOO_LARGE" });
+});
+
+test("maps malformed UTF-8 manifest bytes to the stable manifest error", async () => {
+  const bytes = Uint8Array.of(0xff, 0xfe);
+  const response = new Response(JSON.stringify({ type: "file", path: ".gpu-control/experiment.json",
+    encoding: "base64", size: bytes.byteLength, content: Buffer.from(bytes).toString("base64") }));
+  await assert.rejects(readTrainingSourceContract(repository, commit, async () => response),
+    { message: "TRAINING_EXPERIMENT_MANIFEST_INVALID" });
+});
+
+test("strictly decodes hash-locked dependency bytes before validating requirements", async () => {
+  const invalidLock = Uint8Array.of(0xff);
+  const result = await readTrainingSourceContract(repository, commit, async (url) =>
+    new URL(url).pathname.endsWith("requirements.lock")
+      ? fileResponse("requirements.lock", invalidLock) : responseFor(manifest));
+  assert.equal(result.source_readiness.ready, false);
+  assert.equal(result.source_readiness.checks.dependency_lock_present_at_commit, true);
+  assert.deepEqual(result.source_readiness.missing, ["dependency_lock_has_exact_versions_and_hashes"]);
+  assert.equal(result.dependency_lock.size_bytes, invalidLock.byteLength);
 });

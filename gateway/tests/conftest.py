@@ -12,11 +12,14 @@ from fastapi.testclient import TestClient
 
 from gpu_gateway.app import create_app
 from gpu_gateway.auth import Auth
-from gpu_gateway.config import Settings, Workload
+from gpu_gateway.auth_cookies import SESSION
+from gpu_gateway.config import Settings
+from gpu_gateway.workload_config import Workload
 from gpu_gateway.service import ExperimentService, Principal
 from gpu_gateway.store import Store
+from gpu_gateway.scopes import GATEWAY_SCOPES
 
-SCOPES = frozenset({"experiments:read", "experiments:run", "experiments:cancel"})
+SCOPES = frozenset(GATEWAY_SCOPES)
 
 
 class Clock:
@@ -54,7 +57,7 @@ def web(system):
     system.browser = replace(owner, browser=True)
     client = TestClient(create_app(system.settings, service=system.service, auth=auth))
     csrf = "test-csrf"
-    client.cookies.set("gpu_gateway_session", auth.seal({"access_token": access, "csrf": csrf}))
+    client.cookies.set(SESSION, auth.external_oidc.seal({"access_token": access, "csrf": csrf}))
     return SimpleNamespace(**vars(system), client=client, auth=auth, token=token,
         browser_headers={"Origin": system.settings.public_url, "X-CSRF-Token": csrf},
         headers={"Authorization": "Bearer " + access, "Accept": "application/json, text/event-stream"})

@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "cases": [
+    { "name": "canonical confirmed", "result": { "cleanup_state": "confirmed" }, "expected": "confirmed" },
+    { "name": "legacy confirmed", "result": { "cleanup": "confirmed" }, "expected": "confirmed" },
+    { "name": "canonical pending", "result": { "cleanup_state": "pending" }, "expected": "pending" },
+    { "name": "missing is unknown", "result": {}, "expected": "unknown" },
+    { "name": "conflicting aliases are rejected", "result": { "cleanup_state": "confirmed", "cleanup": "pending" }, "expected": null },
+    { "name": "unknown state is rejected", "result": { "cleanup_state": "provider_gone" }, "expected": null }
+  ]
+}

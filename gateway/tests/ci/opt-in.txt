@@ -1,0 +1,4 @@
+gateway/tests/test_local_backend_integration.py	Requires Docker and a pinned GPU_CONTROL_CPU_SMOKE_IMAGE_DIGEST.
+gateway/tests/test_local_lifecycle_integration.py	Requires Docker and a pinned GPU_CONTROL_CPU_SMOKE_IMAGE_DIGEST.
+gateway/tests/test_local_mcp_integration.py	Requires Docker and a pinned GPU_CONTROL_CPU_SMOKE_IMAGE_DIGEST.
+gateway/tests/test_postgres_lifecycle_integration.py	Stops and restarts a dedicated PostgreSQL container and requires a pinned CPU smoke image.

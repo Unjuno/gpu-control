@@ -1,12 +1,15 @@
 import { canonicalJson } from "./canonical_json.js";
+import { decodePaddedBase64 } from "./base64.js";
+import { encodeHex, lowercaseHexFragment, lowercaseHexPattern } from "./hex.js";
 import { sha256Hex } from "./sha256.js";
+import { decodeUtf8Bytes, parseJsonText } from "./json_codec.js";
 
 const RESULT_MARKER = "GPU_CONTROL_RESULT_JSON_V1:";
 const COMPLETION_MARKER = "GPU_CONTROL_COMPLETION_JSON_V3:";
-const HEX_32 = /^[0-9a-f]{32}$/;
-const HEX_64 = /^[0-9a-f]{64}$/;
-const SOURCE_SHA = /^[0-9a-f]{40}$/;
-const IMAGE_DIGEST = /^sha256:[0-9a-f]{64}$/;
+const HEX_32 = new RegExp(lowercaseHexPattern(16));
+const HEX_64 = new RegExp(lowercaseHexPattern(32));
+const SOURCE_SHA = new RegExp(lowercaseHexPattern(20));
+const IMAGE_DIGEST = new RegExp(`^sha256:${lowercaseHexFragment(32)}$`);
 
 export class RunpodCompletionError extends Error {
   constructor(code) { super(code); this.name = "RunpodCompletionError"; this.code = code; }
@@ -21,23 +24,22 @@ function decodeMarker(lines, marker) {
   const matches = lines.filter((line) => typeof line === "string" && line.startsWith(marker));
   if (matches.length !== 1) throw new RunpodCompletionError("RUNPOD_COMPLETION_MARKER_INVALID");
   const encoded = matches[0].slice(marker.length);
-  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded) || encoded.length > 24 * 1024) {
+  if (encoded.length > 24 * 1024) {
     throw new RunpodCompletionError("RUNPOD_COMPLETION_MARKER_INVALID");
   }
-  let bytes;
-  try { bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0)); }
-  catch { throw new RunpodCompletionError("RUNPOD_COMPLETION_MARKER_INVALID"); }
+  const bytes = decodePaddedBase64(encoded);
+  if (!bytes) throw new RunpodCompletionError("RUNPOD_COMPLETION_MARKER_INVALID");
+  let text;
   let value;
-  try { value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
+  try {
+    text = decodeUtf8Bytes(bytes);
+    value = parseJsonText(text);
+  }
   catch { throw new RunpodCompletionError("RUNPOD_COMPLETION_JSON_INVALID"); }
-  if (!value || typeof value !== "object" || Array.isArray(value) || canonical(value) !== new TextDecoder().decode(bytes)) {
+  if (!value || typeof value !== "object" || Array.isArray(value) || canonical(value) !== text) {
     throw new RunpodCompletionError("RUNPOD_COMPLETION_JSON_INVALID");
   }
   return { value, bytes };
-}
-
-function hex(bytes) {
-  return [...bytes].map((value) => value.toString(16).padStart(2, "0")).join("");
 }
 
 function validateResult(result, expected) {
@@ -62,7 +64,7 @@ export async function verifyRunpodCompletion(lines, completionKeyBytes, expected
       completionKeyBytes.length !== 32 || !expected || !HEX_32.test(expected.keyId) ||
       !HEX_64.test(expected.nonce) || !HEX_64.test(expected.planFingerprint) ||
       !SOURCE_SHA.test(expected.sourceSha) || !IMAGE_DIGEST.test(expected.imageDigest) ||
-      typeof expected.executionName !== "string" || !/^gpu-control-[0-9a-f]{12}$/.test(expected.executionName)) {
+      typeof expected.executionName !== "string" || !new RegExp(`^gpu-control-${lowercaseHexFragment(6)}$`).test(expected.executionName)) {
     throw new RunpodCompletionError("RUNPOD_COMPLETION_EXPECTATION_INVALID");
   }
   const resultMarker = decodeMarker(lines, RESULT_MARKER);
@@ -80,7 +82,8 @@ export async function verifyRunpodCompletion(lines, completionKeyBytes, expected
   }
   const { mac_sha256: suppliedMac, ...unsigned } = completion;
   const key = await crypto.subtle.importKey("raw", completionKeyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const actualMac = hex(new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical(unsigned)))));
+  const actualMac = encodeHex(new Uint8Array(
+    await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(canonical(unsigned)))));
   if (actualMac !== suppliedMac) throw new RunpodCompletionError("RUNPOD_COMPLETION_AUTHENTICATION_FAILED");
   validateResult(resultMarker.value, expected);
   return { result: resultMarker.value, completion, resultSha256: completion.result_sha256 };

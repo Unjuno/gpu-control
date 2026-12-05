@@ -7,15 +7,10 @@ commands, images, or credentials.
 from __future__ import annotations
 
 import asyncio
-import base64
-import binascii
-import hashlib
-import hmac
 import json
 import os
 import re
 import sys
-import time
 from pathlib import Path
 from typing import Any
 
@@ -23,19 +18,36 @@ import modal
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from canonical_json import canonical_json_bytes
+from modal_resource_identity import (
+    OWNER_TRAINING_APP_NAME,
+    OWNER_TRAINING_CHECKPOINT_VOLUME_NAME,
+    OWNER_TRAINING_SOURCE_VOLUME_NAME,
+    PROVIDER_ADAPTER_AUTH_SECRET_NAME,
+    PROVIDER_ADAPTER_DATA_VOLUME_NAME,
+    PROVIDER_ADAPTER_NONCE_STORE_NAME,
+    PROVIDER_ADAPTER_SUBMISSION_STORE_NAME,
+    PROVIDER_WORKER_SECRET_NAME,
+)
+from custom_training_plan import (
+    owner_training_adapter_environment,
+)
 from custom_training_tool_args import uses_custom_training_lane
+from map_training_configuration import map_training_adapter_environment
+from provider_adapter_auth import MAX_BODY_BYTES, authenticate_delegation
+from provider_adapter_core import adapter_exception_response
+from workload_registry import WORKLOADS
+from provider_adapter_submission import ProviderSubmissionLifecycle
+from provider_adapter_http_errors import PROVIDER_ADAPTER_HTTP_ERROR_STATUSES
+from provider_adapter_runpod import dispatch_runpod_operation
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
-APP_NAME = "gpu-control-provider-adapter"
-SOURCE_SHA = "44a1b806160ab5bc721a370d034a6dfcb28f27a8"
-MAX_BODY_BYTES = 64 * 1024
-MAX_CLOCK_SKEW_SECONDS = 60
-MAX_LIFETIME_SECONDS = 120
-TOOLS = re.compile(r"^(?:experiment_(?:capabilities|prepare|submit|status|result|artifact|cancel|list)|runpod_queue_request|training_(?:submit|status|cancel|checkpoint|artifact))$")
-OWNER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$")
-NONCE = re.compile(r"^[0-9a-f]{32}$")
-RUNPOD_ENDPOINT_ID = "wwlos460xbfw5q"
-
+APP_NAME = OWNER_TRAINING_APP_NAME
+SOURCE_SHA = WORKLOADS["kaggle_training"]["source_sha"]
+ADAPTER_ENVIRONMENT = {
+    **map_training_adapter_environment(os.environ),
+    **owner_training_adapter_environment(os.environ),
+}
 REPOSITORY_ROOT = next(
     (parent for parent in Path(__file__).resolve().parents if (parent / "sites" / "gpu-control-sites" / "modal").is_dir()),
     Path("/root"),
@@ -43,13 +55,13 @@ REPOSITORY_ROOT = next(
 MODAL_ROOT = REPOSITORY_ROOT / "sites" / "gpu-control-sites" / "modal"
 
 app = modal.App(APP_NAME)
-data_volume = modal.Volume.from_name("gpu-control-provider-adapter-data", create_if_missing=True)
-custom_source_volume = modal.Volume.from_name("gpu-control-owner-training-source", create_if_missing=True)
-custom_checkpoint_volume = modal.Volume.from_name("gpu-control-owner-training-checkpoints", create_if_missing=True)
-nonce_store = modal.Dict.from_name("gpu-control-provider-adapter-nonces", create_if_missing=True)
-submission_store = modal.Dict.from_name("gpu-control-provider-adapter-submissions", create_if_missing=True)
-provider_secret = modal.Secret.from_name("gpu-control-worker")
-adapter_auth_secret = modal.Secret.from_name("gpu-control-provider-adapter-auth")
+data_volume = modal.Volume.from_name(PROVIDER_ADAPTER_DATA_VOLUME_NAME, create_if_missing=True)
+custom_source_volume = modal.Volume.from_name(OWNER_TRAINING_SOURCE_VOLUME_NAME, create_if_missing=True)
+custom_checkpoint_volume = modal.Volume.from_name(OWNER_TRAINING_CHECKPOINT_VOLUME_NAME, create_if_missing=True)
+nonce_store = modal.Dict.from_name(PROVIDER_ADAPTER_NONCE_STORE_NAME, create_if_missing=True)
+submission_store = modal.Dict.from_name(PROVIDER_ADAPTER_SUBMISSION_STORE_NAME, create_if_missing=True)
+provider_secret = modal.Secret.from_name(PROVIDER_WORKER_SECRET_NAME)
+adapter_auth_secret = modal.Secret.from_name(PROVIDER_ADAPTER_AUTH_SECRET_NAME)
 
 adapter_image = (
     modal.Image.debian_slim(python_version="3.12")
@@ -74,65 +86,14 @@ adapter_image = (
 
 api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
-SAFE_PROVIDER_FAILURE_CODES = {
-    "Kaggle worker token is not configured": "kaggle_token_not_configured",
-    "Kaggle quota failed": "kaggle_quota_unavailable",
-    "Kaggle quota returned invalid JSON": "kaggle_quota_invalid",
-    "Kaggle quota returned an invalid object": "kaggle_quota_invalid",
-    "Kaggle GPU quota is unknown or insufficient": "kaggle_quota_insufficient",
-    "Kaggle latest snapshot failed": "kaggle_latest_snapshot_failed",
-    "Kaggle latest snapshot returned invalid JSON": "kaggle_latest_snapshot_invalid",
-    "Kaggle latest snapshot returned an invalid object": "kaggle_latest_snapshot_invalid",
-    "Kaggle submission outcome unknown": "kaggle_submission_unknown",
-}
-
-
 def _error(code: str, status: int) -> JSONResponse:
+    if status not in PROVIDER_ADAPTER_HTTP_ERROR_STATUSES.get(code, ()):
+        code, status = "provider_operation_failed", 503
     return JSONResponse({"code": code}, status_code=status)
 
 
-def _auth_key() -> tuple[str, bytes]:
-    key_id = os.environ.get("PROVIDER_ADAPTER_KEY_ID", "")
-    encoded = os.environ.get("PROVIDER_ADAPTER_HMAC_KEY_B64", "")
-    if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", key_id) is None:
-        raise RuntimeError("adapter auth is not configured")
-    try:
-        key = base64.b64decode(encoded, validate=True)
-    except (ValueError, binascii.Error) as exc:
-        raise RuntimeError("adapter auth is not configured") from exc
-    if not 32 <= len(key) <= 4096:
-        raise RuntimeError("adapter auth is not configured")
-    return key_id, key
-
-
 def _verify(raw: bytes, signature: str | None, expected_tool: str) -> tuple[str, str, dict[str, Any]]:
-    if not raw or len(raw) > MAX_BODY_BYTES or not isinstance(signature, str) or re.fullmatch(r"[0-9a-f]{64}", signature) is None:
-        raise ValueError("invalid_delegation")
-    try:
-        payload = json.loads(raw)
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ValueError("invalid_delegation") from exc
-    if not isinstance(payload, dict) or canonical_json_bytes(payload) != raw or set(payload) != {
-        "version", "key_id", "owner", "tool", "arguments", "nonce", "issued_at", "expires_at"
-    }:
-        raise ValueError("invalid_delegation")
-    key_id, key = _auth_key()
-    if payload["version"] != 1 or payload["key_id"] != key_id or not hmac.compare_digest(
-            hmac.new(key, raw, hashlib.sha256).hexdigest(), signature):
-        raise PermissionError("invalid_delegation")
-    owner, tool, arguments = payload["owner"], payload["tool"], payload["arguments"]
-    nonce, issued, expires = payload["nonce"], payload["issued_at"], payload["expires_at"]
-    now = int(time.time())
-    if (not isinstance(owner, str) or OWNER.fullmatch(owner) is None or
-            not isinstance(tool, str) or TOOLS.fullmatch(tool) is None or tool != expected_tool or
-            not isinstance(arguments, dict) or not isinstance(nonce, str) or NONCE.fullmatch(nonce) is None or
-            type(issued) is not int or type(expires) is not int or issued > now + MAX_CLOCK_SKEW_SECONDS or
-            expires < now or expires <= issued or expires - issued > MAX_LIFETIME_SECONDS or
-            issued < now - MAX_LIFETIME_SECONDS - MAX_CLOCK_SKEW_SECONDS):
-        raise ValueError("invalid_delegation")
-    if not nonce_store.put(nonce, expires, skip_if_exists=True):
-        raise FileExistsError("delegation_replayed")
-    return owner, tool, arguments
+    return authenticate_delegation(raw, signature, expected_tool, nonce_store)
 
 
 def _service():
@@ -149,6 +110,7 @@ def _service():
     from workload_registry import WORKLOADS
     from custom_training_plan import (owner_training_admission_enabled,
                                       owner_training_profile_settings, owner_training_profile_status)
+    from map_training_configuration import map_training_control_plane_sha
 
     kaggle_token = os.environ.get("KAGGLE_API_TOKEN", "")
     hf_write = os.environ.get("HF_ARTIFACT_WRITE_TOKEN", "")
@@ -166,8 +128,9 @@ def _service():
     settings.validate()
     artifact_store = HuggingFaceArtifactStore(settings) if hf_write else None
     kaggle = KaggleBackend(settings, artifact_store=artifact_store) if kaggle_token else None
-    huggingface = HuggingFaceSpaceBackend(settings) if hf_read else None
-    owner_training_config = owner_training_profile_settings(os.environ)
+    huggingface = HuggingFaceSpaceBackend(settings, require_zero_gpu_completion=True) if hf_read else None
+    owner_training_config = owner_training_profile_settings(
+        os.environ, control_plane_sha=map_training_control_plane_sha(os.environ))
     owner_training = owner_training_profile_status(owner_training_config,
         admission_enabled=owner_training_admission_enabled(os.environ))
     return ProviderAdapter(kaggle, huggingface,
@@ -177,7 +140,12 @@ def _service():
 
 def _custom_training_backend():
     """Build the owner-selected lane only from control-plane-pinned runtime config."""
-    image_id = os.environ.get("OWNER_TRAINING_RUNTIME_IMAGE_ID", "")
+    from custom_training_plan import owner_training_profile_settings
+    from map_training_configuration import map_training_control_plane_sha
+
+    profile = owner_training_profile_settings(
+        os.environ, control_plane_sha=map_training_control_plane_sha(os.environ))
+    image_id = profile["image_id"]
     image = modal.Image.from_id(image_id) if re.fullmatch(r"im-[A-Za-z0-9]{8,128}", image_id) else None
     if not Path("/source-store").is_dir() or not Path("/checkpoint-store").is_dir():
         raise ValueError("custom_training_source_volume_unavailable")
@@ -190,7 +158,7 @@ def _custom_training_backend():
             source_token=source_token)
 
     def cleanup_source(run_id):
-        if re.fullmatch(r"[a-f0-9]{32}", run_id or "") is None:
+        if not is_lowercase_hex(run_id or "", 32):
             return False
         root = Path("/source-store")
         target = root / run_id
@@ -205,7 +173,7 @@ def _custom_training_backend():
         return True
 
     def cleanup_checkpoint(run_id):
-        if re.fullmatch(r"[a-f0-9]{32}", run_id or "") is None:
+        if not is_lowercase_hex(run_id or "", 32):
             return False
         root = Path("/checkpoint-store")
         target = root / run_id
@@ -250,6 +218,7 @@ def _dispatch_custom_training(owner, tool, arguments):
     from custom_training_lifecycle import dispatch
     from custom_training_plan import (owner_training_admission_enabled,
                                       owner_training_profile_settings, validate_custom_plan)
+    from map_training_configuration import map_training_control_plane_sha
 
     run_id = arguments.get("run_id")
     record = submission_store.get(f"custom-training:{run_id}") if isinstance(run_id, str) else None
@@ -259,7 +228,8 @@ def _dispatch_custom_training(owner, tool, arguments):
         raise ValueError("custom_training_plan_missing")
 
     def validate(plan_owner, fingerprint, candidate):
-        profile = owner_training_profile_settings(os.environ)
+        profile = owner_training_profile_settings(
+            os.environ, control_plane_sha=map_training_control_plane_sha(os.environ))
         if candidate.get("execution_kind") != "owner_selected_python":
             raise ValueError("custom_training_execution_kind_invalid")
         validate_custom_plan(candidate, image_id=profile["image_id"],
@@ -279,37 +249,6 @@ def _dispatch_custom_training(owner, tool, arguments):
                     custom_args, validate=validate, admission_enabled=admission)
 
 
-def _submission_binding(owner: str) -> str:
-    return hashlib.sha256(owner.encode("utf-8")).hexdigest()
-
-
-def _queued_handle(run: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "provider": run["plan"]["provider"],
-        "run_id": run["id"],
-        "plan_fingerprint": run["fingerprint"],
-        "transport": "modal_spawn_v1",
-    }
-
-
-def _queued_response(run: dict[str, Any]) -> dict[str, Any]:
-    provider = run["plan"]["provider"]
-    return {
-        "schema_version": 2,
-        "status": "pending",
-        "human_summary": ("上限付きModal GPU実験を受け付けました。"
-                          if provider == "modal_gpu"
-                          else "登録済み無料providerへの投入を受け付けました。"),
-        "machine_state": {
-            "run_id": run["id"], "state": "queued",
-            "provider": provider,
-            "provider_handle": _queued_handle(run),
-        },
-        "next_allowed_actions": ["experiment_status", "experiment_cancel"],
-        "blocking_reason": None,
-    }
-
-
 @app.function(
     image=adapter_image, secrets=[provider_secret, adapter_auth_secret],
     volumes={"/data": data_volume}, timeout=120, cpu=1, memory=1024,
@@ -317,318 +256,12 @@ def _queued_response(run: dict[str, Any]) -> dict[str, Any]:
 )
 def provider_submit_worker(owner: str, arguments: dict[str, Any]) -> dict[str, Any]:
     """Run slow provider submission outside the bounded Sites HTTP request."""
-    run_id = arguments.get("run_id", "")
-    failure_stage = "service_initialization"
-    try:
-        service = _service()
-        failure_stage = "submission_validation"
-        run = service.validate_submission(owner, arguments)
-        failure_stage = "claim_verification"
-        record = submission_store.get(run_id)
-        expected = {
-            "owner_binding_sha256": _submission_binding(owner),
-            "plan_fingerprint": run["fingerprint"],
-        }
-        if not isinstance(record, dict) or any(record.get(key) != value for key, value in expected.items()):
-            raise RuntimeError("submission claim mismatch")
-        submission_store.put(run_id, {**record, "state": "running",
-                                     "worker_started_at": int(time.time())})
-        failure_stage = "provider_submission"
-        response = service.submit_validated(run)
-        failure_stage = "submission_persistence"
-        submission_store.put(run_id, {**record, "state": "submitted", "response": response})
-        data_volume.commit()
-        return response
-    except Exception as exc:
-        from provider_adapter_core import AdapterError, provider_submission_failure_state
-        code = exc.code if isinstance(exc, AdapterError) else SAFE_PROVIDER_FAILURE_CODES.get(
-            str(exc), "provider_operation_failed")
-        record = submission_store.get(run_id, {})
-        state = provider_submission_failure_state(failure_stage, code)
-        if failure_stage in {"provider_submission", "submission_persistence"}:
-            # KaggleBackend writes its exact source/version reconciliation
-            # journal to the mounted volume immediately before push. Commit
-            # even on an exception so a later status request can recover the
-            # same accepted version rather than treating it as absent.
-            try:
-                data_volume.commit()
-            except Exception:
-                pass
-        # Keep diagnostics private and non-sensitive: never persist provider
-        # stderr, exception text, credentials, paths, or request arguments.
-        # The stable stage and Python exception class are sufficient to
-        # distinguish adapter bugs from provider/quota failures.
-        submission_store.put(run_id, {
-            **record, "state": state, "error_code": code,
-            "failure_stage": failure_stage,
-            "exception_type": type(exc).__name__[:64],
-            **({"uncertain_at": int(time.time())} if state == "uncertain" else {}),
-        })
-        return {"schema_version": 2, "status": "error", "code": code}
+    return submission_lifecycle.execute_worker(owner, arguments)
 
 
-def _async_submit(owner: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    from provider_adapter_core import uncertain_submission_response
-
-    service = _service()
-    run = service.validate_submission(owner, arguments)
-    run_id = run["id"]
-    binding = _submission_binding(owner)
-    claim = {
-        "schema_version": 1, "state": "claimed", "run_id": run_id,
-        "provider": run["plan"]["provider"],
-        "plan_fingerprint": run["fingerprint"],
-        "owner_binding_sha256": binding, "claimed_at": int(time.time()), "run": run,
-    }
-    inserted = submission_store.put(run_id, claim, skip_if_exists=True)
-    record = claim if inserted else submission_store.get(run_id)
-    if (not isinstance(record, dict) or record.get("owner_binding_sha256") != binding or
-            record.get("plan_fingerprint") != run["fingerprint"] or
-            record.get("provider") != run["plan"]["provider"]):
-        from provider_adapter_core import AdapterError
-        raise AdapterError("submission_identity_conflict", 409)
-    if inserted:
-        try:
-            provider_submit_worker.spawn(owner, arguments)
-        except Exception:
-            submission_store.put(run_id, {**claim, "state": "uncertain",
-                "failure_stage": "worker_spawn", "error_code": "provider_submit_worker_spawn_unknown",
-                "uncertain_at": int(time.time())})
-            return uncertain_submission_response(run_id, run["plan"]["provider"])
-    if record.get("state") == "submitted" and isinstance(record.get("response"), dict):
-        return record["response"]
-    if record.get("state") == "failed":
-        from provider_adapter_core import AdapterError
-        raise AdapterError(str(record.get("error_code", "provider_operation_failed")), 503)
-    if record.get("state") == "uncertain":
-        return uncertain_submission_response(run_id, run["plan"]["provider"])
-    return _queued_response(run)
-
-
-def _async_observe(owner: str, tool: str, arguments: dict[str, Any]) -> dict[str, Any] | None:
-    from provider_adapter_core import provider_submission_failure_state, uncertain_submission_response
-
-    handle = arguments.get("provider_handle")
-    if not isinstance(handle, dict) or handle.get("transport") != "modal_spawn_v1":
-        return None
-    run_id = arguments.get("run_id")
-    record = submission_store.get(run_id)
-    if (not isinstance(record, dict) or record.get("owner_binding_sha256") != _submission_binding(owner) or
-            record.get("plan_fingerprint") != handle.get("plan_fingerprint") or
-            record.get("provider") != handle.get("provider")):
-        from provider_adapter_core import AdapterError
-        raise AdapterError("provider_handle_mismatch", 409)
-    if (record.get("state") == "failed" and
-            provider_submission_failure_state(record.get("failure_stage", ""),
-                                              record.get("error_code", "")) == "uncertain"):
-        # Upgrade legacy records written by the old broad exception handler:
-        # a submission-stage failure never proves that the provider created
-        # no resource, so do not expose its old false terminal/cleanup claim.
-        record = {**record, "state": "uncertain", "uncertain_at": int(time.time())}
-        submission_store.put(run_id, record)
-    now = int(time.time())
-    if (record.get("state") == "claimed" and
-            isinstance(record.get("claimed_at"), int) and
-            now - record["claimed_at"] > 125):
-        # Modal may accept a spawn while the worker never gets far enough to
-        # record its start (or fails during service initialization). A stale
-        # claim is therefore ambiguous; surface it for reconciliation instead
-        # of leaving it queued forever or submitting a replacement.
-        record = {**record, "state": "uncertain", "failure_stage": "worker_spawn",
-                  "error_code": "provider_submit_worker_start_unknown", "uncertain_at": now}
-        submission_store.put(run_id, record)
-    if (record.get("state") == "running" and
-            isinstance(record.get("worker_started_at"), int) and
-            now - record["worker_started_at"] > 125):
-        # provider_submit_worker has a 120-second platform timeout. Its
-        # disappearance is not evidence that the provider did not accept the
-        # request, so reconcile it as uncertain instead of failed.
-        record = {**record, "state": "uncertain", "failure_stage": "provider_submission",
-                  "error_code": "provider_submit_worker_timeout", "uncertain_at": now}
-        submission_store.put(run_id, record)
-    if record.get("state") == "uncertain":
-        run = record.get("run")
-        if (isinstance(run, dict) and run.get("id") == run_id and
-                run.get("fingerprint") == handle.get("plan_fingerprint") and
-                run.get("plan", {}).get("provider") == record.get("provider") and
-                record.get("owner_binding_sha256") == _submission_binding(owner)):
-            try:
-                recovered = _service().reconcile_submission(run)
-            except Exception:
-                recovered = None
-            if isinstance(recovered, dict):
-                record = {**record, "state": "submitted", "response": recovered,
-                          "reconciled_at": now}
-                submission_store.put(run_id, record)
-                try:
-                    data_volume.commit()
-                except Exception:
-                    pass
-        if record.get("state") == "uncertain":
-            if tool == "experiment_cancel":
-                return {
-                    "schema_version": 2, "status": "pending",
-                    "human_summary": "provider受付が未確定のため、二重投入や誤った取消を避けて同じrunを照合中です。",
-                    "machine_state": {"run_id": run_id, "state": "uncertain",
-                                      "provider": record.get("provider"),
-                                      "provider_resource_created": "unknown", "cleanup_state": "unknown"},
-                    "next_allowed_actions": ["experiment_status"],
-                    "blocking_reason": "SUBMISSION_OUTCOME_UNCONFIRMED",
-                }
-            return uncertain_submission_response(run_id, str(record.get("provider", "unknown")))
-    if record.get("state") == "failed":
-        return {
-            "schema_version": 2, "status": "error",
-            "human_summary": "providerへの投入に失敗しました。",
-            "machine_state": {"run_id": run_id, "state": "failed", "provider": record["provider"],
-                              "provider_resource_created": False, "cleanup_state": "confirmed"},
-            "next_allowed_actions": [],
-            "blocking_reason": str(record.get("error_code", "PROVIDER_OPERATION_FAILED")).upper(),
-        }
-    response = record.get("response")
-    actual = response.get("machine_state", {}).get("provider_handle") if isinstance(response, dict) else None
-    if isinstance(actual, dict):
-        if actual.get("provider") == "kaggle":
-            runtime_seconds = arguments.get("runtime_seconds")
-            if type(runtime_seconds) is not int or not 1 <= runtime_seconds <= 1800:
-                from provider_adapter_core import AdapterError
-                raise AdapterError("provider_handle_mismatch", 409)
-            recorded_runtime = actual.get("runtime_seconds")
-            if recorded_runtime is not None and recorded_runtime != runtime_seconds:
-                from provider_adapter_core import AdapterError
-                raise AdapterError("provider_handle_mismatch", 409)
-            actual = {**actual, "runtime_seconds": runtime_seconds}
-        return _service().observe(tool, {**arguments, "provider_handle": actual})
-    if tool == "experiment_cancel":
-        return {
-            "schema_version": 2, "status": "blocked",
-            "human_summary": "provider投入処理中のため、状態確定後に取消を再試行してください。",
-            "machine_state": {"run_id": run_id, "state": record.get("state", "queued"),
-                              "provider": record["provider"], "provider_handle": handle},
-            "next_allowed_actions": ["experiment_status"],
-            "blocking_reason": "SUBMISSION_IN_PROGRESS",
-        }
-    return {
-        "schema_version": 2, "status": "pending",
-        "human_summary": "provider投入処理中です。",
-        "machine_state": {"run_id": run_id, "state": record.get("state", "queued"),
-                          "provider": record["provider"], "provider_handle": handle},
-        "next_allowed_actions": ["experiment_status", "experiment_cancel"],
-        "blocking_reason": None,
-    }
-
-
-def _runpod_key() -> str:
-    key = os.environ.get("RUNPOD_API_KEY", "")
-    if not 20 <= len(key) <= 512 or re.search(r"[\s\x00-\x1f\x7f]", key):
-        raise ValueError("runpod_not_configured")
-    return key
-
-
-def _runpod_relay(owner: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    """Perform one fixed RunPod operation under the signed Sites envelope.
-
-    A create is claimed before network I/O and is never sent twice. Status and
-    cancellation must match the owner, plan, run and provider job recorded by
-    that claim. Read-only endpoint/catalog checks are also fixed operations;
-    callers cannot supply a URL, endpoint, method or authorization header.
-    """
-    from runpod_relay import relay, upstream_path
-
-    operation = arguments.get("operation")
-    if operation in {"endpoint", "catalog"}:
-        if set(arguments) != {"operation"}:
-            raise ValueError("invalid_request")
-        path = (f"/v2/serverless/{RUNPOD_ENDPOINT_ID}" if operation == "endpoint"
-                else "/v2/catalog/gpus")
-        status, body, _headers = relay("GET", path, f"Bearer {_runpod_key()}", b"")
-        return {"status": status, "body": json.loads(body)}
-
-    required = {"operation", "run_id", "plan_fingerprint"}
-    if operation == "run":
-        required.add("body")
-    elif operation == "receipt":
-        pass
-    elif operation in {"status", "cancel"}:
-        required.add("job_id")
-    else:
-        raise ValueError("invalid_operation")
-    if set(arguments) != required:
-        raise ValueError("invalid_request")
-    run_id = arguments.get("run_id")
-    fingerprint = arguments.get("plan_fingerprint")
-    if (not isinstance(run_id, str) or re.fullmatch(r"[0-9a-f]{32}", run_id) is None or
-            not isinstance(fingerprint, str) or re.fullmatch(r"[0-9a-f]{64}", fingerprint) is None):
-        raise ValueError("invalid_execution_binding")
-    binding = {
-        "owner_binding_sha256": _submission_binding(owner),
-        "plan_fingerprint": fingerprint,
-    }
-    claim_key = f"runpod:{run_id}"
-
-    if operation == "receipt":
-        record = submission_store.get(claim_key)
-        if not isinstance(record, dict) or any(record.get(k) != v for k, v in binding.items()):
-            raise ValueError("provider_handle_mismatch")
-        response = record.get("response")
-        if (record.get("state") == "completed" and isinstance(response, dict) and
-                isinstance(response.get("status"), int) and 200 <= response["status"] < 300 and
-                isinstance(response.get("body"), dict)):
-            return {"state": "completed", "response": response["body"]}
-        return {"state": "pending" if record.get("state") == "claimed" else "uncertain"}
-
-    if operation == "run":
-        request_body = arguments["body"]
-        expected_input = request_body.get("input") if isinstance(request_body, dict) else None
-        expected_policy = request_body.get("policy") if isinstance(request_body, dict) else None
-        if (not isinstance(request_body, dict) or set(request_body) != {"input", "policy"} or not isinstance(expected_input, dict) or
-                set(expected_input) != {"schema_version", "run_id", "plan_fingerprint", "nonce",
-                                        "completion_key_b64", "completion_key_id", "source_sha",
-                                        "image_digest", "execution_name"} or
-                expected_input.get("schema_version") != 1 or expected_input.get("run_id") != run_id or
-                expected_input.get("plan_fingerprint") != fingerprint or
-                expected_input.get("execution_name") != f"gpu-control-{run_id[:12]}" or
-                not isinstance(expected_policy, dict) or expected_policy != {
-                    "executionTimeout": 30_000, "ttl": 300_000}):
-            raise ValueError("invalid_execution_binding")
-        claim = {**binding, "state": "claimed", "claimed_at": int(time.time())}
-        inserted = submission_store.put(claim_key, claim, skip_if_exists=True)
-        record = claim if inserted else submission_store.get(claim_key)
-        if not isinstance(record, dict) or any(record.get(k) != v for k, v in binding.items()):
-            raise ValueError("submission_identity_conflict")
-        if not inserted:
-            if record.get("state") == "completed" and isinstance(record.get("response"), dict):
-                return record["response"]
-            raise FileExistsError("runpod_submission_already_claimed")
-        try:
-            status, body, _headers = relay(
-                "POST", upstream_path(RUNPOD_ENDPOINT_ID, "run", None),
-                f"Bearer {_runpod_key()}", canonical_json_bytes(request_body))
-            value = json.loads(body)
-            response = {"status": status, "body": value}
-            job_id = value.get("id") if 200 <= status < 300 and isinstance(value, dict) else None
-            if job_id is not None and (not isinstance(job_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{4,128}", job_id) is None):
-                raise ValueError("invalid_response")
-            submission_store.put(claim_key, {**claim, "state": "completed", "job_id": job_id,
-                                             "response": response})
-            return response
-        except Exception:
-            submission_store.put(claim_key, {**claim, "state": "uncertain"})
-            raise
-
-    record = submission_store.get(claim_key)
-    job_id = arguments.get("job_id")
-    if (not isinstance(record, dict) or any(record.get(k) != v for k, v in binding.items()) or
-            record.get("state") != "completed" or record.get("job_id") != job_id or
-            not isinstance(job_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{4,128}", job_id) is None):
-        raise ValueError("provider_handle_mismatch")
-    method = "GET" if operation == "status" else "POST"
-    status, body, _headers = relay(
-        method, upstream_path(RUNPOD_ENDPOINT_ID, operation, job_id),
-        f"Bearer {_runpod_key()}", b"")
-    return {"status": status, "body": json.loads(body)}
-
-
+submission_lifecycle = ProviderSubmissionLifecycle(
+    submission_store, _service, provider_submit_worker, data_volume,
+)
 @api.get("/v1/health")
 def health() -> dict[str, Any]:
     try:
@@ -646,11 +279,12 @@ async def invoke(tool: str, request: Request):
     if content_length is not None and (not content_length.isdigit() or int(content_length) > MAX_BODY_BYTES):
         return _error("request_too_large", 413)
     raw = await request.body()
+    verified_tool = None
     try:
         owner, verified_tool, arguments = _verify(
             raw, request.headers.get("x-gpu-control-sites-signature"), tool)
         if verified_tool == "runpod_queue_request":
-            result = _runpod_relay(owner, arguments)
+            result = dispatch_runpod_operation(owner, arguments, submission_store)
         elif verified_tool in {"training_submit", "training_status", "training_cancel", "training_checkpoint", "training_artifact"}:
             if "/root/site-modal" not in sys.path:
                 sys.path.insert(0, "/root/site-modal")
@@ -665,14 +299,15 @@ async def invoke(tool: str, request: Request):
                 if verified_tool == "training_artifact":
                     raise ValueError("artifact_not_available_for_registered_workload")
                 from map_training_backend import MapTrainingBackend, dispatch_training_tool
+                from map_training_configuration import map_training_admission_enabled
                 result = await asyncio.to_thread(
                     dispatch_training_tool, submission_store, MapTrainingBackend(), owner, verified_tool, arguments,
-                    admission_enabled=os.environ.get("MAP_TRAINING_ADMISSION_ENABLED") == "true",
+                    admission_enabled=map_training_admission_enabled(),
                 )
         elif verified_tool == "experiment_submit":
-            result = _async_submit(owner, arguments)
+            result = submission_lifecycle.submit(owner, arguments)
         elif verified_tool in {"experiment_status", "experiment_result", "experiment_cancel"}:
-            result = _async_observe(owner, verified_tool, arguments)
+            result = submission_lifecycle.observe(owner, verified_tool, arguments)
             if result is None:
                 result = _service().invoke(owner, verified_tool, arguments)
         else:
@@ -682,34 +317,23 @@ async def invoke(tool: str, request: Request):
         if not verified_tool.startswith("training_"):
             data_volume.commit()
         return result
-    except PermissionError:
-        return _error("invalid_delegation", 401)
-    except FileExistsError:
-        return _error("delegation_replayed", 409)
-    except ValueError:
-        return _error("invalid_delegation", 400)
     except Exception as exc:
-        from provider_adapter_core import AdapterError
-        if isinstance(exc, AdapterError):
-            return _error(exc.code, exc.status)
-        if tool in {"training_submit", "training_status", "training_cancel", "training_checkpoint", "training_artifact"}:
-            print(f"MAP adapter failure in {tool}: {type(exc).__module__}.{type(exc).__name__}")
-        return _error("provider_operation_failed", 503)
+        # Built-in exceptions only describe an invalid/replayed delegation
+        # while the signed envelope is being verified. Provider code may raise
+        # the same types and must not be reported as an authentication failure.
+        code, status = adapter_exception_response(exc, verified_tool)
+        if verified_tool is not None:
+            safe_code = (code if status in PROVIDER_ADAPTER_HTTP_ERROR_STATUSES.get(code, ())
+                         else "provider_operation_failed")
+            print(json.dumps({"event": "provider_adapter_operation_failed", "tool": verified_tool,
+                              "code": safe_code,
+                              "exception_type": f"{type(exc).__module__}.{type(exc).__name__}"[:128]}))
+        return _error(code, status)
 
 
 @app.function(
     image=adapter_image, secrets=[provider_secret, adapter_auth_secret],
-    env={key: os.environ[key] for key in (
-        "MAP_TRAINING_SOURCE_SHA", "MAP_TRAINING_MODAL_IMAGE_ID", "MAP_TRAINING_IMAGE_DIGEST",
-        "MAP_TRAINING_RUNTIME_SECONDS", "MAP_TRAINING_HOURLY_MICROUSD",
-        "MAP_TRAINING_QUOTE_EXPIRES_AT", "MAP_TRAINING_ADMISSION_ENABLED",
-        "MAP_TRAINING_CONTROL_PLANE_SHA", "OWNER_TRAINING_RUNTIME_IMAGE_ID",
-        "OWNER_TRAINING_HOURLY_MICROUSD", "OWNER_TRAINING_QUOTE_EXPIRES_AT",
-        "OWNER_TRAINING_STAGING_HOURLY_MICROUSD",
-        "OWNER_TRAINING_MAX_RUNTIME_SECONDS", "OWNER_TRAINING_MAX_COST_MICROUSD",
-        "OWNER_TRAINING_MONTHLY_MICROUSD",
-        "OWNER_TRAINING_ADMISSION_ENABLED",
-    ) if key in os.environ},
+    env=ADAPTER_ENVIRONMENT,
     volumes={"/data": data_volume, "/source-store": custom_source_volume,
              "/checkpoint-store": custom_checkpoint_volume}, timeout=120, cpu=1, memory=1024,
     max_containers=1,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 
 /** Discover the complete static import closure packaged from the Worker entrypoint. */
 export function discoverWorkerModules(workerRoot) {
@@ -27,6 +27,8 @@ export function discoverWorkerModules(workerRoot) {
       `${file}: use a static re-export declaration ending in a semicolon`);
     assert.doesNotMatch(source, /\bimport\s*\(/,
       `${file}: dynamic imports make the dependency graph incomplete`);
+    assert.doesNotMatch(source, /\brequire\s*\(|\bimportScripts\s*\(/,
+      `${file}: use static ESM imports; CommonJS or classic-script loading makes the dependency graph incomplete`);
 
     const dependencies = [];
     for (const statement of imports) {
@@ -43,6 +45,7 @@ export function discoverWorkerModules(workerRoot) {
 
   const entry = resolve(entrypoint);
   assert.ok(runtimeSet.has(entry), "Worker runtime is missing index.js");
+  assertWorkerGraphAcyclic(graph, root);
   const reachable = new Set();
   function visit(file) {
     if (reachable.has(file)) return;
@@ -51,4 +54,29 @@ export function discoverWorkerModules(workerRoot) {
   }
   visit(entry);
   return { entrypoint: entry, graph, runtimeFiles, reachableFiles: [...reachable].sort() };
+}
+
+function assertWorkerGraphAcyclic(graph, workerRoot) {
+  const visiting = new Set();
+  const visited = new Set();
+  function visit(file, chain = []) {
+    if (visiting.has(file)) {
+      const cycle = [...chain, file].map((item) => relative(workerRoot, item)).join(" -> ");
+      assert.fail(`Worker module cycle: ${cycle}`);
+    }
+    if (visited.has(file)) return;
+    visiting.add(file);
+    for (const dependency of graph.get(file) || []) visit(dependency, [...chain, file]);
+    visiting.delete(file);
+    visited.add(file);
+  }
+  for (const file of graph.keys()) visit(file);
+}
+
+/** Enforce the packaging invariant for every discovered production module. */
+export function assertWorkerRuntimeReachable({ entrypoint, runtimeFiles, reachableFiles }) {
+  const reachable = new Set(reachableFiles);
+  const unreachable = runtimeFiles.filter((file) => !reachable.has(file));
+  assert.deepEqual(unreachable, [],
+    `Unreachable Worker modules from ${basename(entrypoint)}: ${unreachable.map((file) => basename(file)).join(", ")}`);
 }

@@ -12,6 +12,7 @@ from gpu_control.policy import load_policy, validate_against_policy
 from gpu_control.pricing import PricingVerificationResult
 from gpu_control.source import SourceVerificationResult
 from gpu_control.validation import build_request
+from runpod_pricing_test_support import verified_runpod_pricing as make_pricing
 
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
@@ -60,22 +61,6 @@ def make_container(**overrides):  # type: ignore[no-untyped-def]
     return ContainerVerificationResult(**values)
 
 
-def make_pricing(**overrides):  # type: ignore[no-untyped-def]
-    values = {
-        "provider": "runpod",
-        "gpu_profile": "cheap-24gb",
-        "provider_resource_id": "synthetic-offer-3090",
-        "hourly_price_usd": Decimal("0.34"),
-        "verification_reference": "pricing-check:synthetic-123",
-        "verified_at_utc": "2026-08-22T16:00:00Z",
-        "valid_until_utc": "2026-08-22T16:15:00Z",
-        "price_verified": True,
-        "availability_verified": True,
-    }
-    values.update(overrides)
-    return PricingVerificationResult(**values)
-
-
 def make_policy(request):  # type: ignore[no-untyped-def]
     return validate_against_policy(request, load_policy())
 
@@ -98,6 +83,21 @@ def approve(request, **overrides):  # type: ignore[no-untyped-def]
         container,
         pricing,
         **arguments,
+    )
+
+
+def approve_with_policy(request, effective_policy):  # type: ignore[no-untyped-def]
+    return build_approved_execution_plan(
+        request,
+        effective_policy,
+        make_source(),
+        make_container(),
+        make_pricing(),
+        dry_run_succeeded=True,
+        cleanup_guaranteed=True,
+        explicit_human_authorization=True,
+        authorization_reference="workflow_dispatch:12345",
+        decision_time_utc=DECISION_TIME,
     )
 
 
@@ -139,6 +139,19 @@ def test_plan_serialization_is_canonical_and_json_compatible() -> None:
     assert payload["worst_case_cost_usd"] == "0.09"
     assert json.loads(canonical) == payload
     assert canonical == json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
+
+
+def test_plan_shape_rejects_boolean_schema_version() -> None:
+    plan = replace(approve(make_request()), schema_version=True)
+    with pytest.raises(ExecutionGateError, match="schema_version"):
+        plan.validate_shape()
+
+
+def test_plan_provider_uses_the_shared_canonical_identifier_grammar() -> None:
+    invalid = replace(approve(make_request()), provider="RunPod")
+
+    with pytest.raises(ExecutionGateError, match="lowercase provider identifier"):
+        invalid.validate_shape()
 
 
 def test_plan_fingerprint_is_stable_content_identity_not_authorization() -> None:
@@ -320,3 +333,38 @@ def test_rejects_policy_that_does_not_allow_exactly_one_gpu() -> None:
             authorization_reference="workflow_dispatch:12345",
             decision_time_utc=DECISION_TIME,
         )
+
+
+@pytest.mark.parametrize("value", [True, 1.0, "1", 0])
+def test_rejects_non_integer_effective_gpu_count(value: object) -> None:
+    request = make_request()
+    policy = make_policy(request)
+    policy["gpu_count"] = value
+
+    with pytest.raises(ExecutionGateError, match="gpu_count must be a positive integer"):
+        approve_with_policy(request, policy)
+
+
+@pytest.mark.parametrize("value", [True, 30.0, "30", 0])
+def test_rejects_non_integer_effective_runtime_limit(value: object) -> None:
+    request = make_request()
+    policy = make_policy(request)
+    policy["max_runtime_minutes"] = value
+
+    with pytest.raises(ExecutionGateError, match="max_runtime_minutes must be a positive integer"):
+        approve_with_policy(request, policy)
+
+
+@pytest.mark.parametrize("value", [True, 0.30, Decimal("0.30"), {"amount": "0.30"}])
+def test_rejects_non_string_effective_cost_limit(value: object) -> None:
+    request = make_request()
+    policy = make_policy(request)
+    policy["max_cost_usd"] = value
+
+    with pytest.raises(ExecutionGateError, match="max_cost_usd must be a decimal string"):
+        approve_with_policy(request, policy)
+
+
+def test_rejects_non_mapping_effective_policy() -> None:
+    with pytest.raises(ExecutionGateError, match="effective policy must be a mapping"):
+        approve_with_policy(make_request(), [])

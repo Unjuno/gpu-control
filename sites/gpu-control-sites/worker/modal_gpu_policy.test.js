@@ -1,35 +1,46 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import test from "node:test";
-import { canonicalJson } from "./canonical_json.js";
-import { modalGpuWorkloadAdmissionEnabled, readModalGpuProviderEvidence } from "./modal_gpu_policy.js";
 
-test("Modal GPU admission accepts only the literal enabled value", () => {
+import { modalGpuWorkloadAdmissionEnabled, readModalGpuWorkloadAdmission } from "./modal_gpu_policy.js";
+
+function database(admissionEnabled) {
+  return { prepare(sql) {
+    assert.match(sql, /FROM modal_gpu_admission_policy/);
+    return { first: async () => ({ admission_enabled: admissionEnabled }) };
+  } };
+}
+
+test("Modal GPU workload admission combines the runtime and workspace gates", async () => {
   assert.equal(modalGpuWorkloadAdmissionEnabled({ MODAL_GPU_WORKLOAD_ADMISSION_ENABLED: "true" }), true);
-  for (const value of [undefined, null, "", "TRUE", "1", "yes", true]) {
-    assert.equal(modalGpuWorkloadAdmissionEnabled({ MODAL_GPU_WORKLOAD_ADMISSION_ENABLED: value }), false);
-  }
-  assert.equal(modalGpuWorkloadAdmissionEnabled({}), false);
+  assert.equal(modalGpuWorkloadAdmissionEnabled({ MODAL_GPU_WORKLOAD_ADMISSION_ENABLED: "1" }), false);
+  assert.deepEqual(await readModalGpuWorkloadAdmission(database(1),
+    { MODAL_GPU_WORKLOAD_ADMISSION_ENABLED: "true" }), {
+    available: true, enabled: true, environment_enabled: true, workspace_enabled: true, blocker: null,
+  });
+  assert.deepEqual(await readModalGpuWorkloadAdmission(database(1),
+    { MODAL_GPU_WORKLOAD_ADMISSION_ENABLED: "false" }), {
+    available: true, enabled: false, environment_enabled: false, workspace_enabled: true,
+    blocker: "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED",
+  });
+  assert.deepEqual(await readModalGpuWorkloadAdmission(database(0),
+    { MODAL_GPU_WORKLOAD_ADMISSION_ENABLED: "true" }), {
+    available: true, enabled: false, environment_enabled: true, workspace_enabled: false,
+    blocker: "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED",
+  });
 });
 
-test("Modal GPU provider evidence policy binds the fixed T4 and workspace cap", async () => {
-  const body = { schema_version: 1, workspace: "unjuno", environment: "main",
-    usage_limit_usd: "30.00", credits_used_usd: "0.15", charges_usd: "0.00",
-    gpu: "T4", hourly_price_usd: "0.000164", price_source: "https://modal.com/pricing",
-    verified_at: 900, expires_at: 1200 };
-  const evidence = { ...body,
-    evidence_id: createHash("sha256").update(canonicalJson(body)).digest("hex") };
-  const env = { MODAL_GPU_ACCOUNT_EVIDENCE_JSON: JSON.stringify(evidence) };
-  assert.deepEqual(await readModalGpuProviderEvidence(env, 1000), evidence);
-  assert.equal(await readModalGpuProviderEvidence(env, 1201), null);
-  const wrongGpu = { ...body, gpu: "L4" };
-  wrongGpu.evidence_id = createHash("sha256").update(canonicalJson(wrongGpu)).digest("hex");
-  assert.equal(await readModalGpuProviderEvidence({
-    MODAL_GPU_ACCOUNT_EVIDENCE_JSON: JSON.stringify(wrongGpu),
-  }, 1000), null);
-  const wrongCap = { ...body, usage_limit_usd: "31.00" };
-  wrongCap.evidence_id = createHash("sha256").update(canonicalJson(wrongCap)).digest("hex");
-  assert.equal(await readModalGpuProviderEvidence({
-    MODAL_GPU_ACCOUNT_EVIDENCE_JSON: JSON.stringify(wrongCap),
-  }, 1000), null);
+test("missing or malformed workspace admission policy fails closed independently of budgets", async () => {
+  assert.deepEqual(await readModalGpuWorkloadAdmission(null,
+    { MODAL_GPU_WORKLOAD_ADMISSION_ENABLED: "true" }), {
+    available: false, enabled: false, environment_enabled: true, workspace_enabled: false,
+    blocker: "MODAL_GPU_WORKLOAD_ADMISSION_POLICY_UNAVAILABLE",
+  });
+  for (const row of [null, { admission_enabled: 2 }]) {
+    const db = { prepare() { return { first: async () => row }; } };
+    assert.deepEqual(await readModalGpuWorkloadAdmission(db,
+      { MODAL_GPU_WORKLOAD_ADMISSION_ENABLED: "true" }), {
+      available: false, enabled: false, environment_enabled: true, workspace_enabled: false,
+      blocker: "MODAL_GPU_WORKLOAD_ADMISSION_POLICY_UNAVAILABLE",
+    });
+  }
 });

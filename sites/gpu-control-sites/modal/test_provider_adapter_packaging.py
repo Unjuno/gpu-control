@@ -1,118 +1,10 @@
-"""Keep legacy Gateway services out of the deployed provider adapter image."""
+"""Provider adapter source/package boundaries owned by the packaging contract."""
 from __future__ import annotations
 
 import ast
 from pathlib import Path
 
-import pytest
-
-
 ADAPTER = Path(__file__).with_name("provider_adapter.py")
-PROVIDER_RUNTIME_MODULES = {
-    "contracts.py",
-    "huggingface_artifacts.py",
-    "huggingface_space_backend.py",
-    "kaggle_backend.py",
-    "kaggle_bridge.py",
-    "orbitune_workload.py",
-    "settings.py",
-}
-CONFIG_ENV_OWNERS = {
-    "OWNER_TRAINING_ADMISSION_ENABLED": "custom_training_plan.py",
-    "MAP_TRAINING_SOURCE_SHA": "map_training_configuration.py",
-    "MAP_TRAINING_MODAL_IMAGE_ID": "map_training_configuration.py",
-    "MAP_TRAINING_IMAGE_DIGEST": "map_training_configuration.py",
-    "MAP_TRAINING_RUNTIME_SECONDS": "map_training_configuration.py",
-    "MAP_TRAINING_HOURLY_MICROUSD": "map_training_configuration.py",
-    "MAP_TRAINING_QUOTE_EXPIRES_AT": "map_training_configuration.py",
-}
-
-
-def _os_environ_read(node: ast.AST) -> str | None:
-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get":
-        target = node.func.value
-        if (isinstance(target, ast.Attribute) and target.attr == "environ" and
-                isinstance(target.value, ast.Name) and target.value.id == "os" and
-                node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
-            return node.args[0].value
-    if isinstance(node, ast.Subscript):
-        target = node.value
-        key = node.slice
-        if (isinstance(target, ast.Attribute) and target.attr == "environ" and
-                isinstance(target.value, ast.Name) and target.value.id == "os" and
-                isinstance(key, ast.Constant) and isinstance(key.value, str)):
-            return key.value
-    return None
-
-
-def _assert_config_owner_reads(path: str, tree: ast.AST) -> None:
-    for node in ast.walk(tree):
-        name = _os_environ_read(node)
-        if name in CONFIG_ENV_OWNERS:
-            assert path == CONFIG_ENV_OWNERS[name], (
-                f"{name} is owned by {CONFIG_ENV_OWNERS[name]}, read found in {path}"
-            )
-
-
-def _modal_import_graph(modal_root: Path) -> dict[str, set[str]]:
-    sources = [path for path in modal_root.glob("*.py") if not path.name.startswith("test_")]
-    sources.extend(path for path in (modal_root / "provider_runtime").glob("*.py"))
-    modules = {}
-    for path in sources:
-        relative = path.relative_to(modal_root).with_suffix("")
-        name = ".".join(relative.parts).removesuffix(".__init__")
-        modules[name] = path
-    graph = {name: set() for name in modules}
-    for name, path in modules.items():
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                graph[name].update(alias.name for alias in node.names if alias.name in modules)
-            elif isinstance(node, ast.ImportFrom):
-                if node.level:
-                    package = name.rpartition(".")[0]
-                    parts = package.split(".") if package else []
-                    if node.level > 1:
-                        parts = parts[:-(node.level - 1)]
-                    base = ".".join([*parts, *(node.module.split(".") if node.module else [])])
-                else:
-                    base = node.module or ""
-                if base in modules:
-                    graph[name].add(base)
-                else:
-                    graph[name].update(
-                        f"{base}.{alias.name}" for alias in node.names
-                        if f"{base}.{alias.name}" in modules
-                    )
-            elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and
-                  isinstance(node.func.value, ast.Name) and node.func.value.id == "importlib" and
-                  node.func.attr == "import_module" and node.args and
-                  isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
-                imported = node.args[0].value
-                if imported in modules:
-                    graph[name].add(imported)
-    return graph
-
-
-def _assert_acyclic(graph: dict[str, set[str]]) -> None:
-    visiting: list[str] = []
-    visited: set[str] = set()
-
-    def visit(name: str) -> None:
-        if name in visiting:
-            start = visiting.index(name)
-            cycle = " -> ".join([*visiting[start:], name])
-            raise AssertionError(f"Modal runtime import cycle: {cycle}")
-        if name in visited:
-            return
-        visiting.append(name)
-        for dependency in sorted(graph.get(name, ())):
-            visit(dependency)
-        visiting.pop()
-        visited.add(name)
-
-    for name in sorted(graph):
-        visit(name)
 
 
 def test_adapter_packages_sites_owned_provider_runtime() -> None:
@@ -126,11 +18,33 @@ def test_adapter_packages_sites_owned_provider_runtime() -> None:
     assert "WORKLOAD_ROOT" not in source
     assert 'from workload_registry import WORKLOADS' in source
     assert (ADAPTER.with_name("workload_registry.py")).is_file()
+    assert not ADAPTER.with_name("provider_lifecycle_contract.py").exists()
+    core = ADAPTER.with_name("provider_adapter_core.py").read_text(encoding="utf-8")
+    assert "from provider_runtime.provider_lifecycle_contract import" in core
     registry = (ADAPTER.parents[1] / "workloads" / "registry.json").read_text(encoding="utf-8")
     assert "orbitune-zero-gpu-eval-v1" in registry
     runtime = ADAPTER.with_name("provider_runtime")
     assert (runtime / "workloads" / "orbitune-kaggle-100" / "train.py").is_file()
     assert (runtime / "workloads" / "orbitune-zero-gpu-eval" / "app.py").is_file()
+    map_app = ADAPTER.with_name("map_training_app.py").read_text(encoding="utf-8")
+    assert '"map_training_job", "map_checkpoint", "map_training_label_contract"' in map_app
+    assert '"provider_runtime.lowercase_hex"' in map_app
+    assert '"map_training_configuration", "map_training_identity", "provider_runtime.git_commit"' in map_app
+
+
+def test_gateway_ci_runs_separate_adapter_contract_and_behavior_suites() -> None:
+    repository_root = Path(__file__).resolve().parents[3]
+    workflow = (repository_root / ".github" / "workflows" / "gateway-ci.yml").read_text(
+        encoding="utf-8")
+    section = workflow.split(
+        "      - name: Sites-owned provider runtime and compatibility contracts\n", 1
+    )[1].split("      - name:", 1)[0]
+    assert "test_provider_adapter_contracts.py" in section
+    assert "test_provider_adapter_core.py" in section
+    assert "test_provider_adapter_runpod.py" in section
+    assert "test_architecture_graph.py" in section
+    assert "test_provider_adapter_architecture.py" in section
+    assert "test_provider_adapter_wiring.py" in section
 
 
 def test_packaged_modules_do_not_import_gateway_services_or_databases() -> None:
@@ -139,58 +53,17 @@ def test_packaged_modules_do_not_import_gateway_services_or_databases() -> None:
         "api", "auth", "database", "local_oauth", "migrations", "service",
         "store", "worker",
     }
-    assert {path.name for path in module_root.glob("*.py")} >= PROVIDER_RUNTIME_MODULES
-    for name in PROVIDER_RUNTIME_MODULES:
-        tree = ast.parse((module_root / name).read_text(encoding="utf-8"))
+    modules = sorted(module_root.glob("*.py"))
+    assert modules, "The packaged provider runtime must contain Python modules"
+    for path in modules:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
         imported = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module:
                 imported.add(node.module.rsplit(".", 1)[-1])
             elif isinstance(node, ast.Import):
                 imported.update(alias.name.rsplit(".", 1)[-1] for alias in node.names)
-        assert imported.isdisjoint(forbidden), f"{name} imports a legacy service module"
-
-
-def test_runtime_configuration_is_read_only_by_its_domain_owner() -> None:
-    modal_root = ADAPTER.parent
-    for path in modal_root.glob("*.py"):
-        if path.name.startswith("test_"):
-            continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        _assert_config_owner_reads(path.name, tree)
-
-
-def test_configuration_owner_guard_rejects_duplicate_interpretation() -> None:
-    tree = ast.parse('import os\nos.environ.get("MAP_TRAINING_SOURCE_SHA")')
-    with pytest.raises(AssertionError, match="owned by map_training_configuration.py"):
-        _assert_config_owner_reads("map_training_backend.py", tree)
-
-
-def test_modal_runtime_import_graph_is_acyclic() -> None:
-    graph = _modal_import_graph(ADAPTER.parent)
-    _assert_acyclic(graph)
-
-
-def test_modal_import_cycle_check_reports_the_dependency_path() -> None:
-    with pytest.raises(AssertionError, match=r"a -> b -> a"):
-        _assert_acyclic({"a": {"b"}, "b": {"a"}})
-
-
-def test_literal_dynamic_local_imports_are_included_but_external_imports_are_not(tmp_path: Path) -> None:
-    (tmp_path / "adapter.py").write_text(
-        'import importlib\nimportlib.import_module("runtime_config")\n'
-        'importlib.import_module("huggingface_hub")\n', encoding="utf-8",
-    )
-    (tmp_path / "runtime_config.py").write_text("VALUE = 1\n", encoding="utf-8")
-    graph = _modal_import_graph(tmp_path)
-    assert graph["adapter"] == {"runtime_config"}
-
-
-def test_modal_signed_payloads_share_one_canonical_byte_encoder() -> None:
-    assert ADAPTER.with_name("canonical_json.py").is_file()
-    for name in ("provider_adapter.py", "provider_adapter_core.py", "app.py"):
-        source = ADAPTER.with_name(name).read_text(encoding="utf-8")
-        assert "allow_nan=False" not in source, f"{name} duplicates the canonical JSON encoding policy"
+        assert imported.isdisjoint(forbidden), f"{path.name} imports a legacy service module"
 
 
 def test_legacy_gateway_compatibility_uses_a_private_fixed_package() -> None:
@@ -203,40 +76,3 @@ def test_legacy_gateway_compatibility_uses_a_private_fixed_package() -> None:
     for dockerfile in ("Dockerfile", "Dockerfile.worker"):
         source = (repository_root / "gateway" / dockerfile).read_text(encoding="utf-8")
         assert "COPY sites/gpu-control-sites/modal/provider_runtime ./provider_runtime" in source
-
-
-def test_slow_submission_uses_durable_idempotent_modal_spawn() -> None:
-    source = ADAPTER.read_text(encoding="utf-8")
-    core = ADAPTER.with_name("provider_adapter_core.py").read_text(encoding="utf-8")
-    assert 'modal.Dict.from_name("gpu-control-provider-adapter-submissions"' in source
-    assert "skip_if_exists=True" in source
-    assert "provider_submit_worker.spawn(owner, arguments)" in source
-    assert '"transport": "modal_spawn_v1"' in source
-    assert 'actual = {**actual, "runtime_seconds": runtime_seconds}' in source
-    assert "service.validate_submission(owner, arguments)" in source
-    assert '"state": "uncertain"' in source
-    assert 'reconcile_submission(run)' in source
-    assert 'record.get("state") == "claimed"' in source
-    assert 'provider_submit_worker_start_unknown' in source
-    assert 'provider_submit_worker_timeout' in source
-    assert "provider_submission_failure_state(failure_stage, code)" in source
-    assert "data_volume.commit()" in source
-    assert "def reconcile_submission(self, run" in core
-    assert 'blocker="SUBMISSION_OUTCOME_UNCONFIRMED"' in core
-
-
-def test_runpod_relay_uses_signed_tool_path_and_one_use_claim() -> None:
-    source = ADAPTER.read_text(encoding="utf-8")
-    assert '@api.post("/internal/runpod/v1/proxy")' not in source
-    assert 'verified_tool == "runpod_queue_request"' in source
-    assert 'claim_key = f"runpod:{run_id}"' in source
-    assert 'skip_if_exists=True' in source
-    assert 'record.get("job_id") != job_id' in source
-    assert '"owner_binding_sha256": _submission_binding(owner)' in source
-    assert 'operation == "receipt"' in source
-
-
-def test_custom_training_adapter_forwards_bounded_artifact_chunk_arguments() -> None:
-    source = ADAPTER.read_text(encoding="utf-8")
-    assert "from custom_training_tool_args import lifecycle_arguments" in source
-    assert "custom_args = lifecycle_arguments(tool, arguments, plan=plan)" in source

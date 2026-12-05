@@ -51,12 +51,29 @@
     "parameter_schema": {
       "type": "object",
       "properties": {
-        "artifact_repo_id": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"},
-        "artifact_revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
-        "artifact_path": {"type": "string", "pattern": "^runs/[0-9a-f]{32}/orbitune-output\\.zip$"},
-        "artifact_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        "artifact_repo_id": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?![\\s\\S])"
+        },
+        "artifact_revision": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40})(?![\\s\\S])"
+        },
+        "artifact_path": {
+          "type": "string",
+          "pattern": "^(?:runs/[0-9a-f]{32}/orbitune-output\\.zip)(?![\\s\\S])"
+        },
+        "artifact_sha256": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])"
+        }
       },
-      "required": ["artifact_repo_id", "artifact_revision", "artifact_path", "artifact_sha256"],
+      "required": [
+        "artifact_repo_id",
+        "artifact_revision",
+        "artifact_path",
+        "artifact_sha256"
+      ],
       "additionalProperties": false
     }
   }

@@ -8,11 +8,19 @@ from pathlib import Path, PurePosixPath
 import re
 from typing import Any, Callable
 
+from .artifact_contract import (
+    PROVIDER_ARTIFACT_ID, provider_artifact_path,
+)
+from .artifact_transfer_limit import MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES
+from .artifact_parameters import (
+    is_allowlisted_artifact_repository,
+    is_provider_artifact_parameters,
+)
+from .git_commit import is_git_commit_sha
 from .settings import ProviderSettings
+from .lowercase_hex import is_lowercase_hex
 
 
-_SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
-_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _MAX_MCP_ARTIFACT_BYTES = 8 * 1024 * 1024
 
 
@@ -83,12 +91,12 @@ class HuggingFaceArtifactStore:
     ) -> dict[str, object]:
         if not self.settings.hf_artifact_write_token:
             raise RuntimeError("Hugging Face worker token is not configured")
-        if (_REPO_RE.fullmatch(repo_id or "") is None or
-                repo_id not in self.settings.hf_artifact_repositories):
+        if not is_allowlisted_artifact_repository(
+                repo_id, allowed_repositories=self.settings.hf_artifact_repositories):
             raise ValueError("Hugging Face repository is not allowlisted")
         if not isinstance(run_id, str) or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", run_id) is None:
             raise ValueError("artifact run id is invalid")
-        if not isinstance(source_sha, str) or _SHA40_RE.fullmatch(source_sha) is None:
+        if not is_git_commit_sha(source_sha):
             raise ValueError("artifact source SHA is invalid")
         remote_path = self._remote_path(path_in_repo)
         local_path = Path(artifact_path)
@@ -111,7 +119,7 @@ class HuggingFaceArtifactStore:
             raise RuntimeError("Hugging Face file existence result is invalid")
         if exists:
             revision = getattr(info, "sha", None)
-            if not isinstance(revision, str) or _SHA40_RE.fullmatch(revision) is None:
+            if not is_git_commit_sha(revision):
                 raise RuntimeError("Hugging Face repository did not return an immutable revision")
             existing = Path(self.downloader(
                 repo_id=repo_id, filename=remote_path, repo_type="model",
@@ -129,8 +137,8 @@ class HuggingFaceArtifactStore:
                 commit_message=f"gpu-control artifact {run_id}",
             )
             revision = getattr(commit, "oid", None)
-        if not isinstance(revision, str) or _SHA40_RE.fullmatch(revision) is None:
-            raise RuntimeError("Hugging Face upload did not return an immutable revision")
+            if not is_git_commit_sha(revision):
+                raise RuntimeError("Hugging Face upload did not return an immutable revision")
         self._verify_private_revision(repo_id, revision)
         downloaded = Path(self.downloader(
             repo_id=repo_id,
@@ -170,18 +178,25 @@ class HuggingFaceArtifactStore:
         size = reference["size_bytes"]
         run_id = reference["run_id"]
         source_sha = reference["source_sha"]
+        artifact_parameters = {
+            "artifact_repo_id": repo_id,
+            "artifact_revision": revision,
+            "artifact_path": remote_path,
+            "artifact_sha256": checksum,
+        }
         if (reference["service"] != "huggingface_hub" or reference["repo_type"] != "model" or
-                reference["private"] is not True or repo_id not in self.settings.hf_artifact_repositories or
-                _REPO_RE.fullmatch(repo_id or "") is None or _SHA40_RE.fullmatch(revision or "") is None or
-                not isinstance(checksum, str) or re.fullmatch(r"[0-9a-f]{64}", checksum) is None or
-                not isinstance(run_id, str) or re.fullmatch(r"[0-9a-f]{32}", run_id) is None or
-                not isinstance(source_sha, str) or _SHA40_RE.fullmatch(source_sha) is None or
-                ("artifact_id" in reference and reference["artifact_id"] != "orbitune-output.zip") or
-                remote_path != f"runs/{run_id}/orbitune-output.zip" or
+                reference["private"] is not True or not is_provider_artifact_parameters(
+                    artifact_parameters,
+                    allowed_repositories=self.settings.hf_artifact_repositories) or
+                not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32) or
+                not is_git_commit_sha(source_sha) or
+                ("artifact_id" in reference and reference["artifact_id"] != PROVIDER_ARTIFACT_ID) or
+                remote_path != provider_artifact_path(run_id) or
                 not isinstance(size, int) or isinstance(size, bool) or size < 1 or
                 size > min(self.max_bytes, _MAX_MCP_ARTIFACT_BYTES) or
                 not isinstance(offset, int) or isinstance(offset, bool) or offset < 0 or offset > size or
-                not isinstance(max_bytes, int) or isinstance(max_bytes, bool) or not 1 <= max_bytes <= 24_576):
+                not isinstance(max_bytes, int) or isinstance(max_bytes, bool) or
+                not 1 <= max_bytes <= MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES):
             raise ValueError("Hugging Face artifact reference is invalid")
         self._verify_private_revision(repo_id, revision)
         downloaded = Path(self.downloader(
@@ -196,7 +211,7 @@ class HuggingFaceArtifactStore:
             chunk = stream.read(max_bytes)
         end = offset + len(chunk)
         return {
-            "artifact_id": "orbitune-output.zip", "sha256": checksum,
+            "artifact_id": PROVIDER_ARTIFACT_ID, "sha256": checksum,
             "size_bytes": size, "offset": offset, "next_offset": end,
             "eof": end == size, "encoding": "base64",
             "full_file_verified": True,

@@ -65,6 +65,18 @@ class Tests(unittest.TestCase):
             with self.subTest(values=values), self.assertRaises(r.Rejected):
                 r.parse_request("/gpu check\n" + json.dumps(dict(self.request, **values)), self.policy)
 
+    def test_shared_json_decoder_preserves_runner_rejection_codes(self):
+        cases = (
+            ('{"field":1,"field":2}', "duplicate_json_key"),
+            ('{"field":NaN}', "nonfinite_json"),
+            ('{"field":1e999}', "nonfinite_json"),
+            (b"\xff", "invalid_json"),
+            ("not-json", "invalid_json"),
+        )
+        for raw, expected in cases:
+            with self.subTest(raw=raw), self.assertRaisesRegex(r.Rejected, expected):
+                r.load_json(raw)
+
     def get_api(self, *, private=False, owner=241447786, sha=None, symlink=False, corrupt=False, payload=b"x = 1\n"):
         blob = hashlib.sha1(b"blob " + str(len(payload)).encode() + b"\0" + payload).hexdigest()
         def get(path):
@@ -131,6 +143,11 @@ class Tests(unittest.TestCase):
 
     def test_docker_contract(self):
         args = r.container_args("sha256:" + "a" * 64, "check-123")
+        from gpu_control.container_runtime import container_hardening_args
+        self.assertEqual(
+            args[4:4 + len(container_hardening_args())],
+            container_hardening_args(),
+        )
         for item in ("none", "--read-only", "ALL", "no-new-privileges", "10001:10001", "--pids-limit", "--memory", "--cpus"):
             self.assertIn(item, args)
         self.assertFalse(any("docker.sock" in a for a in args))
@@ -140,6 +157,7 @@ class Tests(unittest.TestCase):
         self.assertNotIn("--mount", args)
         self.assertNotIn("--volume", args)
         with self.assertRaises(r.Rejected): r.container_args("image:latest", "check-123")
+        with self.assertRaises(r.Rejected): r.container_args("sha256:" + "A" * 64, "check-123")
 
     def test_no_credential_forwarding(self):
         with patch.dict(os.environ, {"GITHUB_TOKEN": "sentinel", "RUNPOD_API_KEY": "sentinel", "MODAL_TOKEN_SECRET": "sentinel"}):

@@ -31,3 +31,14 @@ test("authenticates one exact Runpod GPU canary result", async () => {
   lines[1] = lines[1].replace(/.$/, lines[1].endsWith("A") ? "B" : "A");
   await assert.rejects(verifyRunpodCompletion(lines, key, expected));
 });
+
+test("rejects malformed UTF-8 in provider completion markers with a bounded error", async () => {
+  const key = new Uint8Array(32).fill(7);
+  const expected = { keyId: "a".repeat(32), nonce: "b".repeat(64), planFingerprint: "c".repeat(64),
+    sourceSha: "d".repeat(40), imageDigest: `sha256:${"e".repeat(64)}`,
+    executionName: `gpu-control-${"f".repeat(12)}` };
+  await assert.rejects(verifyRunpodCompletion([
+    "GPU_CONTROL_RESULT_JSON_V1:/w==",
+    "GPU_CONTROL_COMPLETION_JSON_V3:e30=",
+  ], key, expected), { code: "RUNPOD_COMPLETION_JSON_INVALID" });
+});

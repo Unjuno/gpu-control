@@ -3,8 +3,6 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from urllib.error import URLError
-
 import pytest
 import gpu_control.providers.runpod_adapter as runpod_adapter_module
 
@@ -14,7 +12,7 @@ from gpu_control.lifecycle import JobState
 from gpu_control.providers.controller import cleanup_provider_job, observe_provider_job, submit_approved_plan
 from gpu_control.providers.runpod_adapter import RunPodV2Adapter, RunPodV2AdapterError
 from gpu_control.providers.runpod_occupancy import build_account_occupancy_evidence
-from gpu_control.completion import CompletionChallenge, execution_name_for
+from gpu_control.providers.runpod_contracts import RunPodCompletionLaunch
 from gpu_control.providers.runpod_network_volume import (
     RunPodNetworkVolumeEvidence,
     RunPodNetworkVolumeS3Client,
@@ -22,13 +20,18 @@ from gpu_control.providers.runpod_network_volume import (
 )
 from gpu_control.providers.runpod_pricing import RunPodCatalogPricingEvidence
 from gpu_control.providers.runpod_reconciliation import build_pod_inventory_evidence
-from gpu_control.providers.runpod_v2 import PublishedImageEvidence, RunPodCompletionLaunch, RunPodV2Error
+from gpu_control.providers.runpod_v2 import RunPodV2Error
 from gpu_control.providers import runpod_live_gate
 from conftest import issue_live_permit_for_plan
+from runpod_v2_test_support import (
+    DIGEST,
+    completion_launch_v3,
+    network_volume_evidence,
+    published_image_for_plan,
+    unavailable_s3_transport,
+)
 
 
-DIGEST = "sha256:" + "a" * 64
-SECRET = bytes(range(32))
 SUBMITTED_AT = datetime(2026, 8, 22, 16, 1, tzinfo=timezone.utc)
 
 
@@ -75,48 +78,12 @@ def permit(value: ApprovedExecutionPlan, *, valid_until_utc: str = "2026-08-22T1
     return issue_live_permit_for_plan(value, valid_until_utc=valid_until_utc)
 
 
-def image(value: ApprovedExecutionPlan) -> PublishedImageEvidence:
-    return PublishedImageEvidence(
-        plan_fingerprint=value.fingerprint(),
-        image_reference=f"ghcr.io/example/model@{DIGEST}",
-        image_digest=DIGEST,
-        verification_reference="registry-publish:100",
-    )
-
-
-def completion(value: ApprovedExecutionPlan) -> RunPodCompletionLaunch:
-    nonce = "b" * 64
-    return RunPodCompletionLaunch(
-        challenge=CompletionChallenge(
-            key_id="paid-runpod-v3",
-            nonce=nonce,
-            plan_fingerprint=value.fingerprint(),
-            execution_name=execution_name_for(value.fingerprint(), nonce),
-            source_sha=value.target_sha,
-            image_digest=value.image_digest,
-        ),
-        secret_key=SECRET,
-    )
-
-
-def volume() -> RunPodNetworkVolumeEvidence:
-    return RunPodNetworkVolumeEvidence(
-        network_volume_id="volume-123",
-        data_center_id="US-KS-2",
-        verification_reference="runpod-volume:test",
-    )
-
-
-def unavailable_s3(*_args, **_kwargs):  # type: ignore[no-untyped-def]
-    raise URLError("offline test transport")
-
-
 def pod_payload(value: ApprovedExecutionPlan, *, status: str = "PROVISIONING", cost: float = 0.44):
-    launch = completion(value)
+    launch = completion_launch_v3(value)
     return {
         "id": "pod-123",
         "name": launch.challenge.execution_name,
-        "image": image(value).image_reference,
+        "image": published_image_for_plan(value).image_reference,
         "gpu": {"id": value.provider_resource_id, "count": 1},
         "cloud": "SECURE",
         "dataCenterId": "US-KS-2",
@@ -208,21 +175,21 @@ def adapter(
     network_volume: RunPodNetworkVolumeEvidence | None = None,
 ) -> tuple[RunPodV2Adapter, FakeClient, FakeOccupancyProbe]:
     value = value or plan()
-    network_volume = network_volume or volume()
-    launch = completion(value)
+    network_volume = network_volume or network_volume_evidence()
+    launch = completion_launch_v3(value)
     client = FakeClient(value)
     occupancy = FakeOccupancyProbe(value)
     s3_client = RunPodNetworkVolumeS3Client(
         network_volume,
         RunPodS3Credentials(access_key_id="test-access", secret_access_key="test-secret"),
-        opener=unavailable_s3,
+        opener=unavailable_s3_transport,
         clock=lambda: SUBMITTED_AT,
     )
     return (
         RunPodV2Adapter(
             client=client,  # type: ignore[arg-type]
             approved_plan=value,
-            published_image=image(value),
+            published_image=published_image_for_plan(value),
             catalog_pricing=pricing(),
             occupancy_probe=occupancy,
             live_permit=permit(value),
@@ -246,7 +213,7 @@ def test_adapter_requires_live_execution_permit_before_any_provider_work() -> No
         RunPodV2Adapter(
             client=client,  # type: ignore[arg-type]
             approved_plan=value,
-            published_image=image(value),
+            published_image=published_image_for_plan(value),
             catalog_pricing=pricing(),
             occupancy_probe=occupancy,
             live_permit=None,  # type: ignore[arg-type]
@@ -254,6 +221,13 @@ def test_adapter_requires_live_execution_permit_before_any_provider_work() -> No
         )
     assert occupancy.calls == 0
     assert client.create_calls == 0
+
+
+@pytest.mark.parametrize("disk_gb", [True, 0, 1.0])
+def test_adapter_rejects_invalid_disk_size(disk_gb: object) -> None:
+    value, _, _ = adapter()
+    with pytest.raises(RunPodV2AdapterError, match="RunPod adapter disk_gb must be a positive integer"):
+        replace(value, disk_gb=disk_gb)  # type: ignore[arg-type]
 
 
 def test_adapter_rejects_manually_forged_permit() -> None:

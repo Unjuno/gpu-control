@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "fields": [
+    "profile_configured",
+    "control_plane_configured",
+    "admission_enabled",
+    "profile_fingerprint",
+    "ready",
+    "blocker"
+  ],
+  "blockers": [
+    "OWNER_TRAINING_PROFILE_NOT_CONFIGURED",
+    "TRAINING_AUTHORIZATION_NOT_CONFIGURED",
+    "OWNER_TRAINING_ADMISSION_DISABLED"
+  ]
+}

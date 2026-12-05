@@ -6,9 +6,7 @@ cross-check its live provider object through ``validate_candidate_observation``.
 """
 from __future__ import annotations
 
-import base64
 import hashlib
-import json
 import re
 from collections.abc import Mapping
 
@@ -16,7 +14,20 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
+from gpu_control.canonical_json import canonical_json_bytes
+from gpu_control.object_contracts import require_schema_version
+from gpu_control.signature_encoding import (
+    SignatureEncodingError,
+    decode_ed25519_signature,
+    encode_ed25519_signature,
+)
 from .contracts import PlanV2, plan_fingerprint
+from .provider_identity import GATEWAY_PROVIDER_ID_PATTERN
+from .signing_key_identity import SIGNING_KEY_ID_LABEL_PATTERN
+from gpu_control.hex import (
+    LOWERCASE_HEX_64_FRAGMENT,
+)
+
 
 MAX_RECEIPT_BYTES = 16_384
 MAX_RECEIPT_TTL_SECONDS = 300
@@ -26,6 +37,10 @@ _PAYLOAD_FIELDS = {
     "provider_execution_id", "device_id", "device_model", "gpu_used", "exit_code",
     "result_sha256", "evidence_source", "provider_object_sha256",
 }
+_KEY_ID = re.compile(
+    rf"^(?:provider|adapter):(?:{GATEWAY_PROVIDER_ID_PATTERN}):"
+    rf"(?:{SIGNING_KEY_ID_LABEL_PATTERN})$"
+)
 
 
 class CandidateReceiptError(ValueError):
@@ -34,8 +49,7 @@ class CandidateReceiptError(ValueError):
 
 def _canonical(value: object) -> bytes:
     try:
-        raw = json.dumps(value, ensure_ascii=True, sort_keys=True,
-                         separators=(",", ":"), allow_nan=False).encode("ascii")
+        raw = canonical_json_bytes(value)
     except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
         raise CandidateReceiptError("receipt is not canonical finite JSON") from exc
     if len(raw) > MAX_RECEIPT_BYTES:
@@ -126,8 +140,8 @@ def sign_adapter_candidate_receipt(
         "expires_at": expires_at,
         "payload": payload,
     }
-    signature = base64.urlsafe_b64encode(private_key.sign(_canonical(unsigned)))
-    receipt = unsigned | {"signature": signature.rstrip(b"=").decode("ascii")}
+    signature = encode_ed25519_signature(private_key.sign(_canonical(unsigned)))
+    receipt = unsigned | {"signature": signature}
     public_key = private_key.public_key().public_bytes(
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo,
     )
@@ -163,19 +177,23 @@ def verify_candidate_receipt(receipt: Mapping, trusted_keys: Mapping[str, bytes]
     if not isinstance(signer, str) or signer not in {"provider", "gateway_adapter"}:
         raise CandidateReceiptError("receipt signer type is invalid")
     key_prefix = "provider" if signer == "provider" else "adapter"
-    if (not isinstance(key_id, str) or
-            not re.fullmatch(r"(?:provider|adapter):[a-z][a-z0-9_-]{0,31}:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", key_id) or
+    if (not isinstance(key_id, str) or not _KEY_ID.fullmatch(key_id) or
             not key_id.startswith(key_prefix + ":" + str(receipt["provider"]) + ":")):
         raise CandidateReceiptError("receipt key ID is invalid")
-    if not isinstance(signature_text, str) or not re.fullmatch(r"[A-Za-z0-9_-]{86}", signature_text):
-        raise CandidateReceiptError("receipt signature encoding is invalid")
+    try:
+        signature = decode_ed25519_signature(signature_text)
+    except SignatureEncodingError as exc:
+        raise CandidateReceiptError("receipt signature encoding is invalid") from exc
     issued, expires = receipt["issued_at"], receipt["expires_at"]
     if (type(issued) is not int or type(expires) is not int or issued > now or
             require_current and expires <= now or expires <= issued or
             expires - issued > MAX_RECEIPT_TTL_SECONDS):
         raise CandidateReceiptError("receipt is stale or outside its validity window")
-    if receipt["schema_version"] != 1 or type(receipt["schema_version"]) is not int:
-        raise CandidateReceiptError("receipt schema is unsupported")
+    require_schema_version(
+        receipt["schema_version"], 1, "receipt",
+        error_type=CandidateReceiptError,
+        error_message="receipt schema is unsupported",
+    )
     provider = receipt["provider"]
     if provider != plan.provider:
         raise CandidateReceiptError("receipt provider does not match plan")
@@ -210,7 +228,7 @@ def verify_candidate_receipt(receipt: Mapping, trusted_keys: Mapping[str, bytes]
     snapshot_digest = payload["provider_object_sha256"]
     if (not isinstance(source, str) or not source.startswith(provider + ".") or
             len(source) > 128 or any(ord(char) < 33 or ord(char) == 127 for char in source) or
-            not isinstance(snapshot_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", snapshot_digest)):
+            not isinstance(snapshot_digest, str) or not re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, snapshot_digest)):
         raise CandidateReceiptError("receipt provider evidence source is invalid")
     if type(payload["gpu_used"]) is not bool or type(payload["exit_code"]) is not int:
         raise CandidateReceiptError("receipt result claim types are invalid")
@@ -219,8 +237,7 @@ def verify_candidate_receipt(receipt: Mapping, trusted_keys: Mapping[str, bytes]
         raise CandidateReceiptError("receipt signing key is not trusted")
     try:
         public_key = serialization.load_pem_public_key(public_pem)
-        signature = base64.urlsafe_b64decode(signature_text + "==")
-    except (TypeError, ValueError, base64.binascii.Error) as exc:
+    except (TypeError, ValueError) as exc:
         raise CandidateReceiptError("receipt public key or signature is invalid") from exc
     if not isinstance(public_key, Ed25519PublicKey) or len(signature) != 64:
         raise CandidateReceiptError("receipt must use a trusted Ed25519 key")

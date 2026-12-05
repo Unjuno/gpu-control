@@ -2,23 +2,12 @@ from decimal import Decimal
 
 import pytest
 
-from gpu_control.pricing import PricingVerificationError, PricingVerificationResult
-
-
-def make_pricing(**overrides):  # type: ignore[no-untyped-def]
-    values = {
-        "provider": "runpod",
-        "gpu_profile": "cheap-24gb",
-        "provider_resource_id": "synthetic-offer-3090",
-        "hourly_price_usd": Decimal("0.34"),
-        "verification_reference": "pricing-check:synthetic-123",
-        "verified_at_utc": "2026-08-22T16:00:00Z",
-        "valid_until_utc": "2026-08-22T16:15:00Z",
-        "price_verified": True,
-        "availability_verified": True,
-    }
-    values.update(overrides)
-    return PricingVerificationResult(**values)
+from gpu_control.pricing import (
+    PricingVerificationError,
+    parse_positive_decimal,
+    parse_positive_decimal_string,
+)
+from runpod_pricing_test_support import verified_runpod_pricing as make_pricing
 
 
 def test_accepts_well_formed_pricing_evidence() -> None:
@@ -56,3 +45,18 @@ def test_rejects_non_decimal_price_even_if_numeric_text() -> None:
 
     with pytest.raises(PricingVerificationError, match="must be a Decimal"):
         pricing.validate_shape()
+
+
+def test_shared_positive_decimal_parser_rejects_invalid_values() -> None:
+    assert parse_positive_decimal("0.340", "hourly price") == Decimal("0.340")
+    for value, message in (("bad", "decimal number"), ("0", "finite and positive"),
+                           ("NaN", "finite and positive")):
+        with pytest.raises(PricingVerificationError, match=message):
+            parse_positive_decimal(value, "hourly price")
+
+
+def test_strict_positive_decimal_string_parser_preserves_text_only_contract() -> None:
+    assert parse_positive_decimal_string("0.340", "max cost") == Decimal("0.340")
+    for value in (1, "", "bad", "0", "NaN"):
+        with pytest.raises(PricingVerificationError):
+            parse_positive_decimal_string(value, "max cost")

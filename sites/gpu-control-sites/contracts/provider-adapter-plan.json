@@ -1,0 +1,21 @@
+{
+  "schema_version": 2,
+  "description": "Canonical top-level fields for the versioned owner-bound plan exchanged by the Sites Worker and Modal provider adapter.",
+  "fields": [
+    "schema_version",
+    "workload",
+    "provider",
+    "repository",
+    "source_sha",
+    "parameters",
+    "runtime_seconds",
+    "max_cost_usd",
+    "known_cost_usd",
+    "cost_classification",
+    "paid_fallback_allowed",
+    "image_digest",
+    "provider_evidence",
+    "workload_manifest",
+    "owner_binding_sha256"
+  ]
+}

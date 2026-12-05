@@ -6,43 +6,47 @@ persists.  It deliberately has no database or arbitrary execution API.
 """
 from __future__ import annotations
 
-import hashlib
-import re
 import time
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from workload_registry import WORKLOADS, KAGGLE_WORKLOAD, HF_WORKLOAD, MODAL_GPU_WORKLOAD
-from canonical_json import canonical_json_bytes
+from workload_registry import WORKLOADS
+from provider_catalog import PROVIDERS, PROVIDER_ROUTES
+from provider_adapter_contract import (
+    AdapterError, is_valid_run_id, result_envelope, validate_submission, prepare,
+)
+from provider_runtime.artifact_contract import PROVIDER_ARTIFACT_ID
+from provider_runtime.huggingface_space_backend import ProviderStateUnavailable
+from provider_runtime.provider_lifecycle_contract import PUBLIC_CLEANUP_STATES, PROVIDER_OBSERVATION_STATES
+from custom_training_plan import owner_training_profile_status
+from owner_training_readiness_contract import OWNER_TRAINING_READINESS_FIELDS
+from provider_adapter_capabilities_contract import (
+    PROVIDER_ADAPTER_CAPABILITY_PROVIDER_FIELDS,
+    PROVIDER_ADAPTER_CAPABILITY_STATE_FIELDS,
+)
 
+def provider_operation_failure_code(tool: str) -> str:
+    """Keep retrieval failures distinct from execution and delegation failures."""
+    if tool in {"experiment_artifact", "training_artifact", "training_checkpoint"}:
+        return "artifact_retrieval_failed"
+    return "provider_operation_failed"
 
-MODAL_GPU_PROVIDER_USAGE_LIMIT_USD = "30.00"
-MODAL_GPU_PROVIDER_USAGE_LIMIT_CENTS = 3000
-REPOSITORY = WORKLOADS["kaggle_training"]["repository"]
-SOURCE_SHA = WORKLOADS["kaggle_training"]["source_sha"]
-GPU_CONTROL_REPOSITORY = WORKLOADS["modal_gpu_canary"]["repository"]
-MODAL_GPU_SOURCE_SHA = WORKLOADS["modal_gpu_canary"]["source_sha"]
-MODAL_GPU_IMAGE_DIGEST = WORKLOADS["modal_gpu_canary"]["adapter_manifest"]["image_digest"]
-KAGGLE_IMAGE = WORKLOADS["kaggle_training"]["adapter_manifest"]["image_digest"]
-HF_IMAGE = WORKLOADS["huggingface_evaluation"]["adapter_manifest"]["image_digest"]
-HF_REVISION = WORKLOADS["huggingface_evaluation"]["source_revision"]
-KAGGLE_RESOURCE = WORKLOADS["kaggle_training"]["adapter_manifest"]["provider_resource_id"]
-HF_RESOURCE = WORKLOADS["huggingface_evaluation"]["adapter_manifest"]["provider_resource_id"]
-
-_RUN_ID = re.compile(r"^[0-9a-f]{32}$")
-_FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
-_IDEMPOTENCY = re.compile(r"^[A-Za-z0-9_.:-]{8,128}$")
-_ARTIFACT_PATH = re.compile(r"^runs/[0-9a-f]{32}/orbitune-output\.zip$")
-_REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
-HF_ARTIFACT_REPOSITORY = WORKLOADS["huggingface_evaluation"]["artifact_repository"]
-
-
-class AdapterError(RuntimeError):
-    def __init__(self, code: str, status: int = 400):
-        super().__init__(code)
-        self.code = code
-        self.status = status
-
+def adapter_exception_response(error: Exception, verified_tool: str | None) -> tuple[str, int]:
+    """Translate auth exceptions only before verification; bound provider errors."""
+    if verified_tool is None:
+        if isinstance(error, RuntimeError) and str(error) == "adapter auth is not configured":
+            return "provider_not_configured", 503
+        if isinstance(error, PermissionError):
+            return "invalid_delegation", 401
+        if isinstance(error, FileExistsError):
+            return "delegation_replayed", 409
+        if isinstance(error, ValueError):
+            return "invalid_delegation", 400
+    if isinstance(error, AdapterError):
+        return error.code, error.status
+    if isinstance(error, ProviderStateUnavailable):
+        return "provider_state_unavailable", 503
+    return provider_operation_failure_code(verified_tool or "unverified"), 503
 
 def provider_submission_failure_state(failure_stage: str, error_code: str) -> str:
     """Classify only proven pre-submit failures as terminal.
@@ -65,9 +69,8 @@ def provider_submission_failure_state(failure_stage: str, error_code: str) -> st
     }
     return "failed" if error_code in definitive else "uncertain"
 
-
 def uncertain_submission_response(run_id: str, provider: str) -> dict[str, Any]:
-    return _envelope(
+    return result_envelope(
         status="pending",
         summary="provider受付結果が未確定です。同じrunの状態照会で受付記録を照合します。",
         state={"run_id": run_id, "state": "uncertain", "provider": provider,
@@ -75,184 +78,6 @@ def uncertain_submission_response(run_id: str, provider: str) -> dict[str, Any]:
                "cleanup_state": "unknown"},
         next_actions=["experiment_status"], blocker="SUBMISSION_OUTCOME_UNCONFIRMED",
     )
-
-
-def canonical(value: Any) -> bytes:
-    try:
-        return canonical_json_bytes(value)
-    except (TypeError, ValueError, UnicodeEncodeError) as exc:
-        raise AdapterError("invalid_arguments") from exc
-
-
-def _fingerprint(value: Mapping[str, Any]) -> str:
-    return hashlib.sha256(canonical(value)).hexdigest()
-
-
-def _envelope(*, status: str, summary: str, state: Mapping[str, Any],
-              next_actions: list[str], blocker: str | None = None,
-              **extra: Any) -> dict[str, Any]:
-    return {
-        "schema_version": 2, "status": status, "human_summary": summary,
-        "machine_state": dict(state), "next_allowed_actions": next_actions,
-        "blocking_reason": blocker, **extra,
-    }
-
-
-def _validate_prepare(arguments: object) -> dict[str, Any]:
-    required = {"workload", "repository", "commit", "parameters",
-                "runtime_seconds", "max_cost_usd", "idempotency_key"}
-    if not isinstance(arguments, dict) or frozenset(arguments) not in {frozenset(required), frozenset(required | {"provider_evidence"})}:
-        raise AdapterError("invalid_arguments")
-    if (not isinstance(arguments["idempotency_key"], str) or
-            _IDEMPOTENCY.fullmatch(arguments["idempotency_key"]) is None or
-            type(arguments["runtime_seconds"]) is not int or
-            not isinstance(arguments["parameters"], dict)):
-        raise AdapterError("invalid_arguments")
-    workload = arguments["workload"]
-    if workload == KAGGLE_WORKLOAD:
-        if (arguments["repository"] != REPOSITORY or arguments["commit"] != SOURCE_SHA or
-                "provider_evidence" in arguments or
-                arguments["max_cost_usd"] not in {"0", "0.0", "0.00", "0.000", "0.0000", "0.00000", "0.000000"} or
-                arguments["parameters"] or not 1 <= arguments["runtime_seconds"] <= WORKLOADS["kaggle_training"]["runtime_seconds"]):
-            raise AdapterError("invalid_arguments")
-    elif workload == HF_WORKLOAD:
-        parameters = arguments["parameters"]
-        if (arguments["repository"] != REPOSITORY or arguments["commit"] != SOURCE_SHA or
-                "provider_evidence" in arguments or
-                arguments["max_cost_usd"] not in {"0", "0.0", "0.00", "0.000", "0.0000", "0.00000", "0.000000"} or
-                not 1 <= arguments["runtime_seconds"] <= WORKLOADS["huggingface_evaluation"]["runtime_seconds"] or
-                set(parameters) != {"artifact_repo_id", "artifact_revision", "artifact_path", "artifact_sha256"} or
-                not isinstance(parameters["artifact_repo_id"], str) or _REPO.fullmatch(parameters["artifact_repo_id"]) is None or
-                parameters["artifact_repo_id"] != HF_ARTIFACT_REPOSITORY or
-                not isinstance(parameters["artifact_revision"], str) or re.fullmatch(r"[0-9a-f]{40}", parameters["artifact_revision"]) is None or
-                not isinstance(parameters["artifact_path"], str) or _ARTIFACT_PATH.fullmatch(parameters["artifact_path"]) is None or
-                not isinstance(parameters["artifact_sha256"], str) or re.fullmatch(r"[0-9a-f]{64}", parameters["artifact_sha256"]) is None):
-            raise AdapterError("invalid_arguments")
-    elif workload == MODAL_GPU_WORKLOAD:
-        evidence = arguments.get("provider_evidence")
-        if (arguments["repository"] != GPU_CONTROL_REPOSITORY or
-                arguments["commit"] != MODAL_GPU_SOURCE_SHA or
-                arguments["max_cost_usd"] != WORKLOADS["modal_gpu_canary"]["cost_ceiling_usd"] or arguments["parameters"] or
-                arguments["runtime_seconds"] != WORKLOADS["modal_gpu_canary"]["runtime_seconds"] or
-                not isinstance(evidence, dict) or
-                set(evidence) != {"schema_version", "workspace", "environment", "usage_limit_usd",
-                                  "credits_used_usd", "charges_usd", "gpu", "hourly_price_usd",
-                                  "price_source", "verified_at", "expires_at", "evidence_id"} or
-                evidence["schema_version"] != 1 or evidence["workspace"] != "unjuno" or
-                evidence["environment"] != "main" or
-                evidence["usage_limit_usd"] != MODAL_GPU_PROVIDER_USAGE_LIMIT_USD or
-                not isinstance(evidence["credits_used_usd"], str) or
-                re.fullmatch(r"(?:0|[1-9][0-9]*)\.[0-9]{2}", evidence["credits_used_usd"]) is None or
-                not isinstance(evidence["charges_usd"], str) or
-                re.fullmatch(r"(?:0|[1-9][0-9]*)\.[0-9]{2}", evidence["charges_usd"]) is None or
-                evidence["gpu"] != "T4" or not isinstance(evidence["hourly_price_usd"], str) or
-                re.fullmatch(r"0\.[0-9]{6}", evidence["hourly_price_usd"]) is None or
-                float(evidence["hourly_price_usd"]) <= 0 or evidence["price_source"] != "https://modal.com/pricing" or
-                type(evidence["verified_at"]) is not int or type(evidence["expires_at"]) is not int or
-                evidence["verified_at"] < 0 or evidence["expires_at"] <= evidence["verified_at"] or
-                evidence["expires_at"] - evidence["verified_at"] > 3600 or
-                not isinstance(evidence["evidence_id"], str) or
-                re.fullmatch(r"[0-9a-f]{64}", evidence["evidence_id"]) is None):
-            raise AdapterError("invalid_arguments")
-        evidence_body = {key: value for key, value in evidence.items() if key != "evidence_id"}
-        if hashlib.sha256(canonical(evidence_body)).hexdigest() != evidence["evidence_id"]:
-            raise AdapterError("invalid_arguments")
-    else:
-        raise AdapterError("workload_not_registered", 404)
-    return arguments
-
-
-def _manifest(workload: str) -> dict[str, Any]:
-    for item in WORKLOADS.values():
-        if item["id"] == workload and isinstance(item.get("adapter_manifest"), dict):
-            return dict(item["adapter_manifest"])
-    raise AdapterError("workload_not_registered", 404)
-
-
-def prepare(owner: str, arguments: object) -> dict[str, Any]:
-    args = _validate_prepare(arguments)
-    manifest = _manifest(args["workload"])
-    plan = {
-        "schema_version": 2, "workload": args["workload"],
-        "provider": manifest["provider"], "repository": args["repository"],
-        "source_sha": args["commit"], "parameters": args["parameters"],
-        "runtime_seconds": args["runtime_seconds"], "max_cost_usd": args["max_cost_usd"],
-        "known_cost_usd": "0" if manifest["provider"] != "modal_gpu" else None,
-        "cost_classification": "FREE_QUOTA" if manifest["provider"] != "modal_gpu" else "PAID_BOUNDED",
-        "paid_fallback_allowed": False, "image_digest": manifest.get("image_digest"),
-        "provider_evidence": args.get("provider_evidence"),
-        "workload_manifest": manifest,
-        "owner_binding_sha256": hashlib.sha256(owner.encode("utf-8")).hexdigest(),
-    }
-    fingerprint = _fingerprint(plan)
-    run_id = hashlib.sha256(canonical({
-        "version": 1, "owner": owner, "idempotency_key": args["idempotency_key"],
-        "plan_fingerprint": fingerprint,
-    })).hexdigest()[:32]
-    return _envelope(
-        status="ok", summary=("上限付きModal GPU実験planを準備しました。" if manifest["provider"] == "modal_gpu"
-                              else "無料枠だけを使う登録済み実験planを準備しました。"),
-        state={"run_id": run_id, "state": "prepared", "plan_fingerprint": fingerprint},
-        next_actions=["experiment_submit"], approved_plan=plan,
-    )
-
-
-def _validated_run(owner: str, arguments: object, now: int) -> dict[str, Any]:
-    if not isinstance(arguments, dict):
-        raise AdapterError("invalid_arguments")
-    required = {"run_id", "plan_fingerprint", "approved_plan", "authorization"}
-    if set(arguments) != required:
-        raise AdapterError("invalid_arguments")
-    run_id, fingerprint = arguments["run_id"], arguments["plan_fingerprint"]
-    plan, authorization = arguments["approved_plan"], arguments["authorization"]
-    expected_keys = {"schema_version", "workload", "provider", "repository", "source_sha",
-                     "parameters", "runtime_seconds", "max_cost_usd", "known_cost_usd",
-                     "cost_classification", "paid_fallback_allowed", "image_digest",
-                     "provider_evidence", "workload_manifest", "owner_binding_sha256"}
-    if (not isinstance(run_id, str) or _RUN_ID.fullmatch(run_id) is None or
-            not isinstance(fingerprint, str) or _FINGERPRINT.fullmatch(fingerprint) is None or
-            not isinstance(plan, dict) or set(plan) != expected_keys or _fingerprint(plan) != fingerprint or
-            plan.get("workload") not in {KAGGLE_WORKLOAD, HF_WORKLOAD, MODAL_GPU_WORKLOAD} or
-            plan.get("workload_manifest") != _manifest(plan.get("workload")) or
-            plan.get("provider") != plan["workload_manifest"]["provider"] or
-            plan.get("image_digest") != plan["workload_manifest"].get("image_digest") or
-            plan.get("schema_version") != 2 or plan.get("paid_fallback_allowed") is not False or
-            ((plan.get("provider") == "modal_gpu" and (plan.get("max_cost_usd") != WORKLOADS["modal_gpu_canary"]["cost_ceiling_usd"] or
-              plan.get("known_cost_usd") is not None or plan.get("cost_classification") != "PAID_BOUNDED")) or
-             (plan.get("provider") != "modal_gpu" and (plan.get("max_cost_usd") != "0" or
-              plan.get("known_cost_usd") != "0" or plan.get("cost_classification") != "FREE_QUOTA"))) or
-            plan.get("owner_binding_sha256") != hashlib.sha256(owner.encode("utf-8")).hexdigest() or
-            not isinstance(authorization, dict) or
-            set(authorization) != {"authorization_id", "source", "authorized_at", "expires_at"} or
-            not isinstance(authorization["authorization_id"], str) or
-            re.fullmatch(r"[0-9a-f]{32}", authorization["authorization_id"]) is None or
-            authorization["source"] != "chatgpt_mcp_write_confirmation" or
-            type(authorization["authorized_at"]) is not int or
-            type(authorization["expires_at"]) is not int or
-            authorization["authorized_at"] > now or authorization["expires_at"] < now or
-            authorization["expires_at"] - authorization["authorized_at"] > 600):
-        raise AdapterError("plan_or_authorization_invalid", 409)
-    try:
-        _validate_prepare({
-            "workload": plan["workload"], "repository": plan["repository"],
-            "commit": plan["source_sha"], "parameters": plan["parameters"],
-            "runtime_seconds": plan["runtime_seconds"], "max_cost_usd": plan["max_cost_usd"],
-            **({"provider_evidence": plan["provider_evidence"]} if plan["provider"] == "modal_gpu" else {}),
-            "idempotency_key": "adapter-validation",
-        })
-    except AdapterError as exc:
-        raise AdapterError("plan_or_authorization_invalid", 409) from exc
-    if plan["provider"] == "modal_gpu":
-        evidence = plan["provider_evidence"]
-        if (evidence["verified_at"] > now or evidence["expires_at"] < now or
-                round((float(evidence["credits_used_usd"]) + float(evidence["charges_usd"]) + 0.01) * 100) >
-                MODAL_GPU_PROVIDER_USAGE_LIMIT_CENTS):
-            raise AdapterError("provider_evidence_expired_or_exhausted", 409)
-    return {
-        "id": run_id, "fingerprint": fingerprint, "plan": plan,
-        "registered_workload_manifest": plan["workload_manifest"], "started_at": now,
-    }
-
 
 @dataclass
 class ProviderAdapter:
@@ -263,26 +88,51 @@ class ProviderAdapter:
     artifact_store: Any = None
     owner_training: Mapping[str, Any] | None = None
 
+    def _backend(self, provider: str) -> Any:
+        """Resolve a catalog route to this adapter's explicitly wired backend."""
+        return {
+            "kaggle": self.kaggle,
+            "huggingface_space": self.huggingface,
+            "modal_gpu": self.modal_gpu,
+        }.get(provider)
+
     def capabilities(self) -> dict[str, Any]:
-        owner_training = dict(self.owner_training or {
-            "profile_configured": False, "admission_enabled": False,
-            "ready": False, "blocker": "OWNER_TRAINING_PROFILE_NOT_CONFIGURED",
-        })
-        return _envelope(
+        owner_training = dict(self.owner_training or
+            owner_training_profile_status({}, admission_enabled=False))
+        adapter_workloads = [workload for workload in WORKLOADS.values()
+            if workload.get("adapter_manifest") is not None and
+            PROVIDER_ROUTES[workload["provider"]]["adapter_hosted"]]
+        providers = []
+        seen_providers = set()
+        for workload in adapter_workloads:
+            route_id = workload["provider"]
+            if route_id in seen_providers:
+                continue
+            seen_providers.add(route_id)
+            provider = PROVIDERS[PROVIDER_ROUTES[route_id]["provider"]]
+            providers.append({
+                "id": route_id,
+                "configured": self._backend(route_id) is not None,
+                "paid_fallback": provider.get("paid_fallback_allowed", False),
+            })
+        state = {"providers": providers,
+            "workloads": [workload["id"] for workload in adapter_workloads],
+            "owner_selected_training": owner_training}
+        if (set(state) != set(PROVIDER_ADAPTER_CAPABILITY_STATE_FIELDS) or
+                any(set(provider) != set(PROVIDER_ADAPTER_CAPABILITY_PROVIDER_FIELDS)
+                    for provider in providers) or
+                set(owner_training) != set(OWNER_TRAINING_READINESS_FIELDS)):
+            raise AssertionError("provider adapter capabilities contract drift")
+        return result_envelope(
             status="ok", summary="KaggleとHugging Faceの登録済み無料経路を確認しました。",
-            state={"providers": [
-                {"id": "kaggle", "configured": self.kaggle is not None, "paid_fallback": False},
-                {"id": "huggingface_space", "configured": self.huggingface is not None, "paid_fallback": False},
-                {"id": "modal_gpu", "configured": self.modal_gpu is not None, "paid_fallback": False},
-            ], "workloads": [KAGGLE_WORKLOAD, HF_WORKLOAD, MODAL_GPU_WORKLOAD],
-                "owner_selected_training": owner_training},
+            state=state,
             next_actions=["experiment_prepare"],
         )
 
     def validate_submission(self, owner: str, arguments: object) -> dict[str, Any]:
         """Validate a submission without contacting an external provider."""
         now = int(self.clock())
-        return _validated_run(owner, arguments, now)
+        return validate_submission(owner, arguments, now)
 
     def submit_validated(self, run: Mapping[str, Any]) -> dict[str, Any]:
         """Perform the slow provider operation for an already validated run.
@@ -292,8 +142,7 @@ class ProviderAdapter:
         bounded queued handle before Kaggle or Hugging Face CLI work begins.
         """
         provider = run["plan"]["provider"]
-        backend = (self.kaggle if provider == "kaggle" else self.huggingface
-                   if provider == "huggingface_space" else self.modal_gpu if provider == "modal_gpu" else None)
+        backend = self._backend(provider)
         if backend is None:
             raise AdapterError("provider_not_configured", 503)
         handle = None
@@ -303,7 +152,7 @@ class ProviderAdapter:
             handle = backend.start(run)
         if not isinstance(handle, dict):
             raise AdapterError("provider_invalid_handle", 502)
-        return _envelope(
+        return result_envelope(
             status="pending", summary="登録済み無料providerへ投入しました。",
             state={"run_id": run["id"], "state": "running", "provider": provider,
                    "provider_handle": handle}, next_actions=["experiment_status", "experiment_cancel"],
@@ -317,9 +166,7 @@ class ProviderAdapter:
         cannot silently create a second provider job.
         """
         provider = run.get("plan", {}).get("provider")
-        backend = (self.kaggle if provider == "kaggle" else
-                   self.huggingface if provider == "huggingface_space" else
-                   self.modal_gpu if provider == "modal_gpu" else None)
+        backend = self._backend(provider)
         reconcile = getattr(backend, "reconcile", None)
         if not callable(reconcile):
             return None
@@ -330,7 +177,7 @@ class ProviderAdapter:
                 handle.get("run_id") != run.get("id") or
                 handle.get("plan_fingerprint") != run.get("fingerprint")):
             raise AdapterError("provider_reconciliation_handle_invalid", 502)
-        return _envelope(
+        return result_envelope(
             status="pending", summary="provider受付を同じrunへ復旧しました。",
             state={"run_id": run["id"], "state": "running", "provider": provider,
                    "provider_handle": handle},
@@ -341,14 +188,12 @@ class ProviderAdapter:
         return self.submit_validated(self.validate_submission(owner, arguments))
 
     def observe(self, tool: str, arguments: object) -> dict[str, Any]:
-        if (not isinstance(arguments, dict) or not isinstance(arguments.get("run_id"), str) or
-                _RUN_ID.fullmatch(arguments["run_id"]) is None or
+        if (not isinstance(arguments, dict) or not is_valid_run_id(arguments.get("run_id")) or
                 not isinstance(arguments.get("provider_handle"), dict)):
             raise AdapterError("invalid_arguments")
         handle = arguments["provider_handle"]
         provider = handle.get("provider")
-        backend = (self.kaggle if provider == "kaggle" else self.huggingface
-                   if provider == "huggingface_space" else self.modal_gpu if provider == "modal_gpu" else None)
+        backend = self._backend(provider)
         if backend is None:
             raise AdapterError("provider_not_configured", 503)
         if provider == "kaggle" and "runtime_seconds" in arguments:
@@ -362,19 +207,57 @@ class ProviderAdapter:
         if handle.get("run_id") != arguments["run_id"]:
             raise AdapterError("provider_handle_mismatch", 409)
         if tool == "experiment_cancel":
-            if provider == "kaggle":
-                return _envelope(status="blocked", summary="Kaggleは信頼できる取消APIを提供していません。",
+            if provider in {"kaggle", "huggingface_space"}:
+                message = ("Hugging Face ZeroGPUは実行中評価の取消を保証するAPIを提供していません。"
+                           if provider == "huggingface_space" else
+                           "Kaggleは信頼できる取消APIを提供していません。")
+                return result_envelope(status="blocked", summary=message,
                     state={"run_id": arguments["run_id"], "state": "running", "provider_handle": handle},
                     next_actions=["experiment_status"], blocker="CANCELLATION_UNSUPPORTED")
             backend.cancel(handle)
-            return _envelope(status="pending", summary="取消を要求しました。",
+            return result_envelope(status="pending", summary="取消を要求しました。",
                 state={"run_id": arguments["run_id"], "state": "running", "provider_handle": handle},
                 next_actions=["experiment_status"])
-        observation = backend.capture(handle)
+        completion_receipt = arguments.get("zero_gpu_receipt")
+        completion_capability = arguments.get("zero_gpu_completion")
+        if ((completion_receipt is not None or completion_capability is not None) and
+                provider != "huggingface_space"):
+            raise AdapterError("invalid_arguments")
+        if provider == "huggingface_space":
+            observation = backend.capture(handle, completion_receipt=completion_receipt,
+                completion_capability=completion_capability)
+        else:
+            observation = backend.capture(handle)
         state = observation.state
-        result = observation.result if isinstance(observation.result, dict) else None
+        if not isinstance(state, str) or state not in PROVIDER_OBSERVATION_STATES:
+            raise AdapterError("provider_observation_state_invalid", 502)
+        if observation.result is not None and not isinstance(observation.result, dict):
+            raise AdapterError("provider_observation_result_invalid", 502)
+        result = observation.result
+        if result is not None and "run_id" in result and result["run_id"] != arguments["run_id"]:
+            raise AdapterError("provider_result_run_id_invalid", 502)
+        if (result is not None and "cleanup_state" in result and
+                (not isinstance(result["cleanup_state"], str) or
+                 result["cleanup_state"] not in PUBLIC_CLEANUP_STATES)):
+            raise AdapterError("provider_cleanup_state_invalid", 502)
         stalled = (state == "running" and result is not None and
                    result.get("lifecycle_condition") == "provider_deadline_exceeded")
+        if state == "running":
+            cleanup_state = result.get("cleanup_state") if result is not None else None
+            state_fields = {"run_id": arguments["run_id"], "state": state, "provider": provider,
+                            "provider_handle": handle,
+                            "cleanup_state": cleanup_state if cleanup_state in PUBLIC_CLEANUP_STATES else "unknown"}
+            if stalled:
+                state_fields.update({"lifecycle_condition": "provider_deadline_exceeded",
+                                     "replacement_submission_allowed": False})
+            if tool == "experiment_result":
+                return result_envelope(status="blocked", summary="provider実行が終端状態になり、cleanupが確認されるまで確定結果は取得できません。",
+                    state={**state_fields, "result_available": False},
+                    next_actions=["experiment_status"], blocker="RESULT_NOT_READY")
+            return result_envelope(status="blocked" if stalled else "pending",
+                summary="provider状態を確認しました。終端状態とcleanup確認前の出力は返していません。",
+                state=state_fields, next_actions=["experiment_status"],
+                **({"blocker": "PROVIDER_DEADLINE_EXCEEDED_CLEANUP_UNCONFIRMED"} if stalled else {}))
         if state != "running":
             backend.cleanup(handle)
             if not backend.is_clean(handle):
@@ -384,7 +267,7 @@ class ProviderAdapter:
         status = ("blocked" if stalled else "ok" if state == "succeeded" else
                   "error" if state in {"failed", "cancelled"} else "pending")
         actions = ["experiment_result"] if state == "succeeded" else ["experiment_status"] if state == "running" else []
-        return _envelope(status=status, summary="provider状態を確認しました。",
+        return result_envelope(status=status, summary="provider状態を確認しました。",
             state={"run_id": arguments["run_id"], "state": state, "provider": provider,
                    "provider_handle": handle,
                    **({"cleanup_state": "confirmed"} if state != "running" else {}),
@@ -405,16 +288,16 @@ class ProviderAdapter:
         if tool in {"experiment_status", "experiment_result", "experiment_cancel"}:
             return self.observe(tool, arguments)
         if tool == "experiment_list":
-            return _envelope(status="ok", summary="永続run一覧はSites D1が管理します。",
+            return result_envelope(status="ok", summary="永続run一覧はSites D1が管理します。",
                 state={"count": 0}, next_actions=[], experiments=[])
         if tool == "experiment_artifact":
             if self.artifact_store is None:
-                return _envelope(status="blocked", summary="外部artifact取得経路が設定されていません。",
+                return result_envelope(status="blocked", summary="外部artifact取得経路が設定されていません。",
                     state={}, next_actions=["experiment_result"], blocker="ARTIFACT_RETRIEVAL_UNAVAILABLE")
             if (not isinstance(arguments, dict) or set(arguments) != {
                     "run_id", "artifact_id", "offset", "length", "provider_handle", "external_artifact"} or
-                    arguments["artifact_id"] != "orbitune-output.zip" or
-                    not isinstance(arguments["run_id"], str) or _RUN_ID.fullmatch(arguments["run_id"]) is None or
+                    arguments["artifact_id"] != PROVIDER_ARTIFACT_ID or
+                    not is_valid_run_id(arguments["run_id"]) or
                     not isinstance(arguments["provider_handle"], dict) or
                     arguments["provider_handle"].get("run_id") != arguments["run_id"]):
                 raise AdapterError("invalid_arguments")
@@ -423,6 +306,6 @@ class ProviderAdapter:
                 raise AdapterError("artifact_reference_mismatch", 409)
             chunk = self.artifact_store.read(
                 reference, offset=arguments["offset"], max_bytes=arguments["length"])
-            return _envelope(status="ok", summary="外部artifactを固定revisionから再取得し検証しました。",
+            return result_envelope(status="ok", summary="外部artifactを固定revisionから再取得し検証しました。",
                 state={"run_id": arguments["run_id"], **chunk}, next_actions=[])
         raise AdapterError("tool_not_supported", 404)

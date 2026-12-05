@@ -7,11 +7,33 @@ The store's put(skip_if_exists=True) must be an atomic create operation.
 import re
 import time
 
+from custom_training_handles import require_custom_training_handle
+from provider_runtime.provider_lifecycle_contract import PUBLIC_CLEANUP_STATES
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
-def _handle(value):
-    if not isinstance(value, str) or re.fullmatch(r"custom-training-[a-f0-9]{32}", value) is None:
-        raise ValueError("invalid_sandbox_handle")
-    return value
+
+def _cleanup_state(result):
+    if not isinstance(result, dict):
+        return None
+    has_canonical = "cleanup_state" in result
+    has_legacy = "cleanup" in result
+    canonical = result.get("cleanup_state")
+    legacy = result.get("cleanup")
+    if ((has_canonical and canonical not in PUBLIC_CLEANUP_STATES) or
+            (has_legacy and legacy not in PUBLIC_CLEANUP_STATES) or
+            (has_canonical and has_legacy and canonical != legacy)):
+        return None
+    return canonical if has_canonical else legacy if has_legacy else "unknown"
+
+
+def _canonical_cleanup_result(result):
+    cleanup_state = _cleanup_state(result)
+    if cleanup_state is None:
+        return None
+    normalized = dict(result)
+    normalized.pop("cleanup", None)
+    normalized["cleanup_state"] = cleanup_state
+    return normalized
 
 
 def dispatch(store, backend, owner, action, args, *, validate, admission_enabled):
@@ -20,8 +42,8 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
     if action in {"status", "cancel"} and fingerprint is None:
         raise ValueError("invalid_run_identity")
     if (not isinstance(owner, str) or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}", owner) is None or
-            not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None or
-            not isinstance(fingerprint, str) or re.fullmatch(r"[a-f0-9]{64}", fingerprint) is None):
+            not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32) or
+            not isinstance(fingerprint, str) or not is_lowercase_hex(fingerprint, 64)):
         raise ValueError("invalid_run_identity")
     key = f"custom-training:{run_id}"
     record = store.get(key)
@@ -52,7 +74,7 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
         if not isinstance(handle, str):
             return {"state": "uncertain"}
         recovered = {"owner": owner, "fingerprint": fingerprint, "plan": plan,
-                     "handle": _handle(handle),
+                     "handle": require_custom_training_handle(handle),
                      "state": "cancel_requested" if action == "cancel" else "running"}
         if store.put(key, recovered, skip_if_exists=True):
             record = recovered
@@ -82,8 +104,7 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
             # supplied only for trusted source staging. Never persist it in
             # the durable owner/run record or pass it to the Sandbox.
             handle = backend.start(plan, source_token=source_token)
-            if not isinstance(handle, str) or re.fullmatch(r"custom-training-[a-f0-9]{32}", handle) is None:
-                raise ValueError("invalid_sandbox_handle")
+            handle = require_custom_training_handle(handle)
             store.put(key, {**claim, "handle": handle, "state": "staging"})
             return {"state": "staging"}
         record = store.get(key)
@@ -113,16 +134,19 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
                 reconcile = getattr(backend, "reconcile_cancelled_stage", None)
                 cancelled = reconcile(run_id) if callable(reconcile) else None
                 if (isinstance(cancelled, dict) and cancelled.get("state") == "cancelled" and
-                        cancelled.get("cleanup") == "confirmed"):
+                        _cleanup_state(cancelled) == "confirmed"):
+                    cancelled = _canonical_cleanup_result(cancelled)
                     store.put(key, {**record, "state": "cancelled", "terminal": cancelled})
                     return cancelled
                 return {"state": "cancel_requested"}
             return {"state": "uncertain"}
-        record = {**record, "handle": _handle(handle),
+        record = {**record, "handle": require_custom_training_handle(handle),
                   "state": "cancel_requested" if record.get("state") == "cancel_requested" else "running"}
         store.put(key, record)
     if record.get("terminal") is not None:
-        result = record["terminal"]
+        result = _canonical_cleanup_result(record["terminal"])
+        if result is None or _cleanup_state(result) != "confirmed":
+            return {"state": "uncertain", "cleanup_state": "unknown"}
         if action == "checkpoint":
             checkpoint = result.get("checkpoint")
             if result.get("state") != "succeeded" or not isinstance(checkpoint, dict):
@@ -152,7 +176,8 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
         if isinstance(cancelled, dict) and cancelled.get("state") == "uncertain":
             return {"state": "cancel_requested"}
         if (isinstance(cancelled, dict) and cancelled.get("state") == "cancelled" and
-                cancelled.get("cleanup") == "confirmed"):
+                _cleanup_state(cancelled) == "confirmed"):
+            cancelled = _canonical_cleanup_result(cancelled)
             store.put(key, {**record, "state": "cancelled", "terminal": cancelled})
             return cancelled
     result = backend.inspect(record["handle"], record["plan"], record.get("state") == "cancel_requested")
@@ -170,8 +195,9 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
         # Provider exit is not cleanup evidence. Keep the run observable, but
         # do not turn execution completion into a terminal product state until
         # the backend proves the per-run Sandbox and source staging are cleaned.
-        if result.get("cleanup") != "confirmed":
+        if _cleanup_state(result) != "confirmed":
             return {"state": "cleanup_pending", "execution_state": result["state"]}
+        result = _canonical_cleanup_result(result)
         store.put(key, {**record, "state": result["state"], "terminal": result})
         record = {**record, "state": result["state"], "terminal": result}
     if action == "checkpoint":

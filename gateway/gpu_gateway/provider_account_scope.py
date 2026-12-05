@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import re
+from .provider_identity import is_gateway_provider_id
 
 
 def derive_provider_account_scope(provider: str, account_scope_id: str, hmac_key: bytes) -> str:
@@ -15,7 +15,7 @@ def derive_provider_account_scope(provider: str, account_scope_id: str, hmac_key
     while allocations may still exist. Provider credentials are intentionally
     excluded so rotating one cannot create a second lease namespace.
     """
-    if (not isinstance(provider, str) or re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", provider) is None or
+    if (not is_gateway_provider_id(provider) or
             not isinstance(account_scope_id, str) or not account_scope_id or len(account_scope_id) > 256 or
             any(character.isspace() for character in account_scope_id) or
             not isinstance(hmac_key, bytes) or len(hmac_key) < 32 or len(hmac_key) > 4096):

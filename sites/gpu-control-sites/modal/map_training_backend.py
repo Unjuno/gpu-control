@@ -1,16 +1,20 @@
 """Modal transport for the private, fixed MAP training function."""
-import os
 import re
 import time
 
 import modal
+from provider_runtime.artifact_transfer_limit import MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES
+from provider_runtime.git_commit import is_git_commit_sha
 
-from map_training_configuration import map_training_profile_settings
+from map_training_configuration import (
+    MAP_CHECKPOINT_READER_FUNCTION_NAME, MAP_CHECKPOINT_VOLUME_NAME,
+    MAP_TRAINING_APP_NAME, MAP_TRAINING_FUNCTION_NAME,
+    map_training_control_plane_sha, map_training_profile_settings,
+)
 from map_training_job import validate_map_plan
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
-APP_NAME = "gpu-control-map-training"
-FUNCTION_NAME = "train_map"
 CALL_ID = re.compile(r"^fc-[A-Za-z0-9]{8,128}$")
 
 
@@ -23,7 +27,7 @@ def _required_call_id(value):
 def _validate_training_authorization(value, owner, run_id, fingerprint, plan):
     """Require the exact one-use owner confirmation at the Sites boundary."""
     now = int(time.time())
-    control_plane_sha = os.environ.get("MAP_TRAINING_CONTROL_PLANE_SHA", "")
+    control_plane_sha = map_training_control_plane_sha()
     required = {
         "authorization_id", "authorization_source", "authorization_reference", "decision_record_id",
         "authorized_by", "control_plane_sha", "target_repository", "target_sha", "image_digest",
@@ -38,9 +42,9 @@ def _validate_training_authorization(value, owner, run_id, fingerprint, plan):
             or value.get("run_id") != run_id or value.get("plan_fingerprint") != fingerprint
             or value.get("decision_record_id") != f"training-plan:{run_id}:{fingerprint}"
             or value.get("control_plane_sha") != control_plane_sha
-            or re.fullmatch(r"[0-9a-f]{40}", control_plane_sha) is None
-            or re.fullmatch(r"[0-9a-f]{32}", str(value.get("authorization_id", ""))) is None
-            or re.fullmatch(r"[0-9a-f]{64}", str(value.get("authorization_reference", ""))) is None
+            or not is_git_commit_sha(control_plane_sha)
+            or not is_lowercase_hex(str(value.get("authorization_id", "")), 32)
+            or not is_lowercase_hex(str(value.get("authorization_reference", "")), 64)
             or value.get("target_repository") != plan.get("repository")
             or value.get("target_sha") != plan.get("commit")
             or value.get("image_digest") != plan.get("image_digest")
@@ -61,7 +65,8 @@ class MapTrainingBackend:
 
     def __init__(self, function_lookup=None, call_lookup=None):
         self._function_lookup = function_lookup or (
-            lambda: modal.Function.from_name(APP_NAME, FUNCTION_NAME, environment_name="main")
+            lambda: modal.Function.from_name(
+                MAP_TRAINING_APP_NAME, MAP_TRAINING_FUNCTION_NAME, environment_name="main")
         )
         self._call_lookup = call_lookup or modal.FunctionCall.from_id
 
@@ -111,7 +116,7 @@ class MapTrainingBackend:
         checkpoint = result.get("checkpoint")
         if (not isinstance(checkpoint, dict)
                 or not re.fullmatch(r"step-[0-9]{9}-[a-f0-9]{8}\.pt", str(checkpoint.get("filename", "")))
-                or not re.fullmatch(r"[a-f0-9]{64}", str(checkpoint.get("sha256", "")))
+                or not is_lowercase_hex(str(checkpoint.get("sha256", "")), 64)
                 or type(checkpoint.get("size_bytes")) is not int
                 or not 1 <= checkpoint["size_bytes"] <= 1024 ** 3):
             raise ValueError("training_checkpoint_manifest_invalid")
@@ -121,7 +126,7 @@ class MapTrainingBackend:
                 "checkpoint": {key: checkpoint[key] for key in ("filename", "sha256", "size_bytes")}}
 
     def checkpoint_download(self, run_id, manifest):
-        volume = modal.Volume.from_name("gpu-control-map-checkpoints", environment_name="main")
+        volume = modal.Volume.from_name(MAP_CHECKPOINT_VOLUME_NAME, environment_name="main")
         return {
             "url": volume.get_dashboard_url(),
             "path": f"/{run_id}/{manifest['filename']}",
@@ -129,14 +134,16 @@ class MapTrainingBackend:
         }
 
     def recover_checkpoint(self, run_id):
-        reader = modal.Function.from_name(APP_NAME, "read_map_checkpoint", environment_name="main")
+        reader = modal.Function.from_name(
+            MAP_TRAINING_APP_NAME, MAP_CHECKPOINT_READER_FUNCTION_NAME, environment_name="main")
         return reader.remote(run_id, None, 0, 0)
 
     def checkpoint(self, run_id, manifest, offset, max_bytes):
         if (type(offset) is not int or not 0 <= offset < manifest["size_bytes"]
-                or type(max_bytes) is not int or not 1 <= max_bytes <= 24576):
+                or type(max_bytes) is not int or not 1 <= max_bytes <= MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES):
             raise ValueError("invalid_checkpoint_range")
-        reader = modal.Function.from_name(APP_NAME, "read_map_checkpoint", environment_name="main")
+        reader = modal.Function.from_name(
+            MAP_TRAINING_APP_NAME, MAP_CHECKPOINT_READER_FUNCTION_NAME, environment_name="main")
         return reader.remote(run_id, manifest, offset, max_bytes)
 
     def cancel(self, call_id):
@@ -148,8 +155,8 @@ def dispatch_training_tool(store, backend, owner, tool, args, *, admission_enabl
     """Bind every provider interaction to the signed owner and saved run."""
     run_id = args.get("run_id")
     fingerprint = args.get("plan_fingerprint")
-    if (not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None
-            or not isinstance(fingerprint, str) or re.fullmatch(r"[a-f0-9]{64}", fingerprint) is None):
+    if (not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32)
+            or not isinstance(fingerprint, str) or not is_lowercase_hex(fingerprint, 64)):
         raise ValueError("training_run_identity_invalid")
     key = f"map-training:{run_id}"
     binding = {"owner": owner, "fingerprint": fingerprint}

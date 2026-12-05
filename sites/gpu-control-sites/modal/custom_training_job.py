@@ -5,7 +5,6 @@ runtime and credential boundaries. This module is not itself a sandbox.
 """
 import hashlib
 import json
-import math
 import os
 import re
 import shutil
@@ -19,6 +18,17 @@ from pathlib import Path
 from custom_training_process import run_command
 from custom_training_plan import validate_output_paths
 from custom_training_source import stage_commit
+from custom_training_output_contract import (
+    MAX_ARTIFACTS,
+    MAX_ARTIFACT_BYTES,
+    MAX_METRICS_BYTES,
+    artifact_id,
+    valid_artifact_manifests,
+    valid_artifact_path,
+    valid_metric_values,
+    valid_metrics_manifest,
+)
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
 def checkpoint_manifest(checkpoint_dir, *, max_bytes=1024 * 1024 * 1024):
@@ -44,7 +54,7 @@ def checkpoint_manifest(checkpoint_dir, *, max_bytes=1024 * 1024 * 1024):
     return {"filename": "checkpoint.pt", "size_bytes": total, "sha256": digest.hexdigest()}
 
 
-def metrics_manifest(output_dir, *, max_bytes=8 * 1024):
+def metrics_manifest(output_dir, *, max_bytes=MAX_METRICS_BYTES):
     """Read a small JSON metrics object as data; never execute or trust it."""
     path = Path(output_dir) / "metrics.json"
     try:
@@ -69,30 +79,25 @@ def metrics_manifest(output_dir, *, max_bytes=8 * 1024):
         value = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
     except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
         raise ValueError("invalid_metrics") from exc
-    if (not isinstance(value, dict) or not 1 <= len(value) <= 64 or
-            any(not isinstance(key, str) or re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,63}", key) is None
-                or not (type(item) in {int, float, bool} or
-                        isinstance(item, str) and len(item.encode("utf-8")) <= 256)
-                or type(item) is float and not math.isfinite(item)
-                for key, item in value.items())):
+    if not valid_metric_values(value):
         raise ValueError("invalid_metrics")
-    return {"filename": "metrics.json", "size_bytes": len(raw),
-            "sha256": hashlib.sha256(raw).hexdigest(), "values": value}
+    manifest = {"filename": "metrics.json", "size_bytes": len(raw),
+                "sha256": hashlib.sha256(raw).hexdigest(), "values": value}
+    if not valid_metrics_manifest(manifest):
+        raise ValueError("invalid_metrics")
+    return manifest
 
 
-def artifacts_manifest(output_dir, paths, *, max_file_bytes=256 * 1024 * 1024,
+def artifacts_manifest(output_dir, paths, *, max_file_bytes=MAX_ARTIFACT_BYTES,
                        max_total_bytes=512 * 1024 * 1024):
     """Hash explicitly declared regular files below the per-run artifacts directory."""
-    if not isinstance(paths, list) or len(paths) > 14:
+    if not isinstance(paths, list) or len(paths) > MAX_ARTIFACTS:
         raise ValueError("invalid_artifact_manifest")
     root = Path(output_dir)
     manifests, total = [], 0
     for relative in paths:
-        parts = Path(relative).parts if isinstance(relative, str) else ()
-        if (not isinstance(relative, str) or not relative.startswith("artifacts/") or
-                Path(relative).is_absolute() or len(parts) < 2 or
-                any(part in {"", ".", ".."} or re.fullmatch(r"[A-Za-z0-9_.-]+", part) is None
-                    for part in parts)):
+        parts = relative.split("/") if isinstance(relative, str) else ()
+        if not valid_artifact_path(relative):
             raise ValueError("invalid_artifact_path")
         current = root
         for part in parts[:-1]:
@@ -121,8 +126,10 @@ def artifacts_manifest(output_dir, paths, *, max_file_bytes=256 * 1024 * 1024,
                 digest.update(chunk)
             if size != info.st_size:
                 raise ValueError("artifact_changed")
-        manifests.append({"artifact_id": hashlib.sha256(relative.encode("utf-8")).hexdigest(),
+        manifests.append({"artifact_id": artifact_id(relative),
                           "path": relative, "size_bytes": size, "sha256": digest.hexdigest()})
+    if not valid_artifact_manifests(manifests):
+        raise ValueError("invalid_artifact_manifest")
     return manifests
 
 
@@ -218,7 +225,7 @@ def run_custom_training(repository, commit, entrypoint, runtime_seconds, checkpo
                         run_id, gpu_profile, wheelhouse="/source-store/wheelhouse",
                         cancelled=lambda: False, drop_privileges=True):
     """Execute a pinned source with a private, per-run checkpoint directory."""
-    if not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None:
+    if not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32):
         raise ValueError("invalid_run_id")
     checkpoint_dir = Path(checkpoint_dir)
     checkpoint_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -237,8 +244,8 @@ def run_custom_training(repository, commit, entrypoint, runtime_seconds, checkpo
         target = source / entrypoint
         if target.is_symlink() or not target.resolve(strict=True).is_relative_to(source.resolve()) or not target.is_file() or target.suffix != ".py":
             raise ValueError("invalid_entrypoint")
-        if (not isinstance(expected_manifest_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_manifest_sha256) or
-                not isinstance(expected_lock_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_lock_sha256) or
+        if (not isinstance(expected_manifest_sha256, str) or not is_lowercase_hex(expected_manifest_sha256, 64) or
+                not isinstance(expected_lock_sha256, str) or not is_lowercase_hex(expected_lock_sha256, 64) or
                 not isinstance(dependencies_lock, str) or Path(dependencies_lock).is_absolute() or
                 ".." in Path(dependencies_lock).parts):
             raise ValueError("invalid_source_binding")

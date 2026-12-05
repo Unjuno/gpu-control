@@ -1,19 +1,29 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
+from datetime import datetime
+from decimal import Decimal
 from enum import Enum
-import json
 import re
 from typing import Any, Mapping
 
 from .canonical_json import canonical_json as encode_canonical_json
 from .canonical_json import sha256_fingerprint
 from .execution import ApprovedExecutionPlan
+from .hex import (
+    LOWERCASE_SHA256_PATTERN,
+)
+from .json_object import JsonObjectError, load_json_object
+from .object_contracts import require_exact_keys, require_schema_version
+from .pricing import parse_positive_decimal_string
+from .utc_timestamp import (
+    UtcTimestampError,
+    format_utc_timestamp,
+    parse_utc_timestamp,
+)
 
 
-_FINGERPRINT_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+_FINGERPRINT_RE = re.compile(LOWERCASE_SHA256_PATTERN)
 _MAX_LIFECYCLE_JSON_BYTES = 64 * 1024
 _SUBMISSION_RECEIPT_KEYS = {
     "provider",
@@ -58,12 +68,18 @@ class CleanupState(str, Enum):
     FAILED = "failed"
 
 
-_TERMINAL_JOB_STATES = {
+_TERMINAL_JOB_STATES = frozenset({
     JobState.SUCCEEDED,
     JobState.FAILED,
     JobState.CANCELLED,
     JobState.TIMED_OUT,
-}
+})
+
+
+def is_terminal_job_state(state: object) -> bool:
+    """Return whether a value is a terminal provider-job state."""
+    return isinstance(state, JobState) and state in _TERMINAL_JOB_STATES
+
 
 _ALLOWED_JOB_TRANSITIONS = {
     JobState.SUBMITTED: {
@@ -109,26 +125,23 @@ _ALLOWED_CLEANUP_TRANSITIONS = {
 
 
 def _parse_utc(value: str, field: str) -> datetime:
-    if not isinstance(value, str) or not value.strip():
-        raise LifecycleError(f"{field} is required")
-    normalized = value.strip()
-    if normalized.endswith("Z"):
-        normalized = normalized[:-1] + "+00:00"
     try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError as exc:
+        return parse_utc_timestamp(value, strip_whitespace=True)
+    except UtcTimestampError as exc:
+        if exc.reason == "required":
+            raise LifecycleError(f"{field} is required") from exc
+        if exc.reason in {"not_aware", "not_utc"}:
+            raise LifecycleError(f"{field} must be timezone-aware UTC") from exc
         raise LifecycleError(f"{field} must be an ISO 8601 timestamp") from exc
-    if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
-        raise LifecycleError(f"{field} must be timezone-aware UTC")
-    return parsed
 
 
 def _format_utc(value: datetime, field: str) -> str:
-    if not isinstance(value, datetime):
-        raise LifecycleError(f"{field} must be a datetime")
-    if value.tzinfo is None or value.utcoffset() != timezone.utc.utcoffset(value):
+    try:
+        return format_utc_timestamp(value)
+    except UtcTimestampError as exc:
+        if exc.reason == "not_datetime":
+            raise LifecycleError(f"{field} must be a datetime") from exc
         raise LifecycleError(f"{field} must be timezone-aware UTC")
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def _validate_identity(provider: str, provider_job_id: str, plan_fingerprint: str) -> None:
@@ -140,59 +153,11 @@ def _validate_identity(provider: str, provider_job_id: str, plan_fingerprint: st
         raise LifecycleError("plan_fingerprint must be a lowercase sha256 fingerprint")
 
 
-def _require_exact_keys(payload: Mapping[str, Any], expected: set[str], label: str) -> None:
-    actual = set(payload)
-    missing = expected - actual
-    unknown = actual - expected
-    if missing:
-        raise LifecycleError(f"{label} is missing fields: {', '.join(sorted(missing))}")
-    if unknown:
-        raise LifecycleError(f"{label} contains unknown fields: {', '.join(sorted(unknown))}")
-
-
 def _load_json_object(value: str, label: str) -> dict[str, Any]:
-    if not isinstance(value, str) or not value.strip():
-        raise LifecycleError(f"{label} JSON is required")
-    if len(value) > _MAX_LIFECYCLE_JSON_BYTES or len(value.encode("utf-8")) > _MAX_LIFECYCLE_JSON_BYTES:
-        raise LifecycleError(f"{label} JSON exceeds maximum size {_MAX_LIFECYCLE_JSON_BYTES} bytes")
-
-    def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        result: dict[str, Any] = {}
-        for key, item in pairs:
-            if key in result:
-                raise LifecycleError(f"{label} contains duplicate field: {key}")
-            result[key] = item
-        return result
-
     try:
-        payload = json.loads(value, object_pairs_hook=reject_duplicate_keys)
-    except LifecycleError:
-        raise
-    except (json.JSONDecodeError, TypeError) as exc:
-        raise LifecycleError(f"{label} must be valid JSON") from exc
-    if not isinstance(payload, dict):
-        raise LifecycleError(f"{label} must be a JSON object")
-    return payload
-
-
-def _parse_decimal_string(value: object, field: str) -> Decimal:
-    if not isinstance(value, str) or not value.strip():
-        raise LifecycleError(f"{field} must be a decimal string")
-    try:
-        parsed = Decimal(value)
-    except InvalidOperation as exc:
-        raise LifecycleError(f"{field} must be a decimal string") from exc
-    if not parsed.is_finite() or parsed <= 0:
-        raise LifecycleError(f"{field} must be finite and positive")
-    return parsed
-
-
-def _parse_schema_version(value: object, label: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise LifecycleError(f"{label} schema_version must be an integer")
-    if value != 1:
-        raise LifecycleError(f"unsupported {label} schema_version")
-    return value
+        return load_json_object(value, label, max_bytes=_MAX_LIFECYCLE_JSON_BYTES)
+    except JsonObjectError as exc:
+        raise LifecycleError(str(exc)) from exc
 
 
 def validate_plan_for_submission(plan: ApprovedExecutionPlan, submission_time_utc: datetime) -> None:
@@ -232,8 +197,7 @@ class SubmissionReceipt:
     schema_version: int = 1
 
     def validate_shape(self) -> datetime:
-        if self.schema_version != 1:
-            raise LifecycleError("unsupported submission receipt schema_version")
+        require_schema_version(self.schema_version, 1, "submission receipt", error_type=LifecycleError)
         _validate_identity(self.provider, self.provider_job_id, self.plan_fingerprint)
         if not isinstance(self.provider_resource_id, str) or not self.provider_resource_id.strip():
             raise LifecycleError("provider_resource_id is required")
@@ -268,8 +232,16 @@ class SubmissionReceipt:
     def from_dict(cls, payload: Mapping[str, Any]) -> SubmissionReceipt:
         if not isinstance(payload, Mapping):
             raise LifecycleError("submission receipt must be an object")
-        _require_exact_keys(payload, _SUBMISSION_RECEIPT_KEYS, "submission receipt")
-        schema_version = _parse_schema_version(payload["schema_version"], "submission receipt")
+        require_exact_keys(
+            payload,
+            _SUBMISSION_RECEIPT_KEYS,
+            "submission receipt",
+            error_type=LifecycleError,
+        )
+        schema_version = require_schema_version(
+            payload["schema_version"], 1, "submission receipt", error_type=LifecycleError,
+            wrong_type_message="submission receipt schema_version must be an integer",
+        )
         max_runtime = payload["max_runtime_minutes"]
         if isinstance(max_runtime, bool) or not isinstance(max_runtime, int):
             raise LifecycleError("max_runtime_minutes must be a positive integer")
@@ -280,7 +252,11 @@ class SubmissionReceipt:
             plan_fingerprint=payload["plan_fingerprint"],  # type: ignore[arg-type]
             submitted_at_utc=payload["submitted_at_utc"],  # type: ignore[arg-type]
             max_runtime_minutes=max_runtime,
-            max_cost_usd=_parse_decimal_string(payload["max_cost_usd"], "max_cost_usd"),
+            max_cost_usd=parse_positive_decimal_string(
+                payload["max_cost_usd"],
+                "max_cost_usd",
+                error_type=LifecycleError,
+            ),
             image_digest=payload["image_digest"],  # type: ignore[arg-type]
             schema_version=schema_version,
         )
@@ -306,8 +282,7 @@ class JobObservation:
     schema_version: int = 1
 
     def validate_shape(self) -> datetime:
-        if self.schema_version != 1:
-            raise LifecycleError("unsupported job observation schema_version")
+        require_schema_version(self.schema_version, 1, "job observation", error_type=LifecycleError)
         _validate_identity(self.provider, self.provider_job_id, self.plan_fingerprint)
         if not isinstance(self.state, JobState):
             raise LifecycleError("state must be a JobState")
@@ -315,13 +290,13 @@ class JobObservation:
             raise LifecycleError("cleanup_state must be a CleanupState")
         if not isinstance(self.status_reference, str) or not self.status_reference.strip():
             raise LifecycleError("status_reference is required")
-        if self.state not in _TERMINAL_JOB_STATES and self.cleanup_state is not CleanupState.NOT_STARTED:
+        if not is_terminal_job_state(self.state) and self.cleanup_state is not CleanupState.NOT_STARTED:
             raise LifecycleError("cleanup cannot begin before the provider job is terminal")
         return _parse_utc(self.observed_at_utc, "observed_at_utc")
 
     @property
     def terminal(self) -> bool:
-        return self.state in _TERMINAL_JOB_STATES
+        return is_terminal_job_state(self.state)
 
     @property
     def finalized(self) -> bool:
@@ -349,8 +324,16 @@ class JobObservation:
     def from_dict(cls, payload: Mapping[str, Any]) -> JobObservation:
         if not isinstance(payload, Mapping):
             raise LifecycleError("job observation must be an object")
-        _require_exact_keys(payload, _JOB_OBSERVATION_KEYS, "job observation")
-        schema_version = _parse_schema_version(payload["schema_version"], "job observation")
+        require_exact_keys(
+            payload,
+            _JOB_OBSERVATION_KEYS,
+            "job observation",
+            error_type=LifecycleError,
+        )
+        schema_version = require_schema_version(
+            payload["schema_version"], 1, "job observation", error_type=LifecycleError,
+            wrong_type_message="job observation schema_version must be an integer",
+        )
         try:
             state = JobState(payload["state"])
         except (TypeError, ValueError) as exc:

@@ -1,5 +1,11 @@
 # First ChatGPT CPU Vertical Implementation Plan
 
+> **Historical implementation plan.** Its Gateway/PostgreSQL architecture,
+> task checkboxes, and acceptance state are from the initial CPU-vertical
+> phase. Do not resume unchecked items as current work. Current requirements
+> and tasks are in the [architecture backlog](../../architecture/refactoring-backlog.md);
+> current release facts are in [Project status](../../STATUS.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 実装担当Lunaは1タスクずつ完了させる。
 
 **Goal:** 実ChatGPTから登録済みCPU実験を追加provider料金0ドルで実行し、再起動・cancel・別会話での結果取得を成立させる。

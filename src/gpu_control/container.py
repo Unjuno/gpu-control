@@ -2,9 +2,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import re
+from .hex import (
+    LOWERCASE_SHA256_PATTERN,
+)
 
 
-_IMAGE_DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+_IMAGE_DIGEST_RE = re.compile(LOWERCASE_SHA256_PATTERN)
 
 
 @dataclass(frozen=True)

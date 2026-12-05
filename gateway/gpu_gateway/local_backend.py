@@ -9,24 +9,35 @@ import selectors
 import shutil
 import subprocess
 import time
-from datetime import datetime
 from decimal import Decimal
 
 from .artifacts import MAX_ARTIFACT_BYTES
-from .backends import ArtifactPayload, Observation
+from .backend_contracts import ArtifactPayload, Observation
 from .contracts import ResultV2, plan_fingerprint
-from .container_runtime import container_hardening_args
+from .run_state import RUN_CLEANUP_STATE_PENDING
+from gpu_control.container_runtime import container_hardening_args
+from gpu_control.hex import (
+    LOWERCASE_HEX_12_64_FRAGMENT,
+    LOWERCASE_HEX_32_PATTERN,
+    LOWERCASE_HEX_40_PATTERN,
+    LOWERCASE_HEX_64_PATTERN,
+    LOWERCASE_SHA256_FRAGMENT,
+)
+from gpu_control.json_object import JsonObjectError, load_json_object, load_json_value
+from gpu_control.object_contracts import require_schema_version
+from gpu_control.utc_timestamp import parse_iso_datetime
+
 
 MAX_OUTPUT = 65536
-HEX32 = re.compile(r"^[0-9a-f]{32}$")
-HEX40 = re.compile(r"^[0-9a-f]{40}$")
-HEX64 = re.compile(r"^[0-9a-f]{64}$")
+HEX32 = re.compile(LOWERCASE_HEX_32_PATTERN)
+HEX40 = re.compile(LOWERCASE_HEX_40_PATTERN)
+HEX64 = re.compile(LOWERCASE_HEX_64_PATTERN)
 
 
 def _labels(run_id: str, owner: str, fingerprint: str, image_digest: str, source_sha: str) -> dict[str, str]:
     if not HEX32.fullmatch(run_id) or not HEX64.fullmatch(fingerprint):
         raise ValueError("invalid run identity")
-    if not re.fullmatch(r"sha256:[0-9a-f]{64}", image_digest):
+    if not re.fullmatch(LOWERCASE_SHA256_FRAGMENT, image_digest):
         raise ValueError("immutable image digest required")
     if not HEX40.fullmatch(source_sha):
         raise ValueError("immutable source SHA required")
@@ -63,7 +74,7 @@ def validate_image_architecture(image: dict | None, host: dict, *, expected_dige
 
 def container_create_args(plan: dict, *, run_id: str, owner: str, fingerprint: str) -> list[str]:
     image = plan.get("image_digest")
-    if not isinstance(image, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
+    if not isinstance(image, str) or not re.fullmatch(LOWERCASE_SHA256_FRAGMENT, image):
         raise ValueError("immutable image digest required")
     if plan.get("provider") != "local_cpu" or plan.get("device_requirement", {}).get("requires_gpu") is not False:
         raise ValueError("local CPU backend refuses non-CPU plans")
@@ -94,23 +105,26 @@ def parse_smoke_result(raw: bytes, expected: dict, *, exit_code: int) -> dict:
         raise ValueError("result output limit exceeded")
     if exit_code != 0:
         raise ValueError("smoke workload exited unsuccessfully")
-    def pairs(items):
-        result = {}
-        for key, value in items:
-            if key in result:
-                raise ValueError("duplicate result key")
-            result[key] = value
-        return result
-    value = json.loads(raw, object_pairs_hook=pairs,
-                       parse_constant=lambda _: (_ for _ in ()).throw(ValueError("nonfinite JSON")))
+    try:
+        value = load_json_object(raw, "smoke result", max_bytes=MAX_OUTPUT)
+    except JsonObjectError as error:
+        if error.reason == "duplicate_field":
+            raise ValueError("duplicate result key") from error
+        if error.reason == "non_finite_number":
+            raise ValueError("nonfinite JSON") from error
+        raise ValueError("result JSON is invalid") from error
     required = {"schema_version", "run_id", "source_sha", "plan_fingerprint", "check",
                 "status", "gpu_used", "metrics", "checks", "checksum"}
     if not isinstance(value, dict) or set(value) != required:
         raise ValueError("result schema is invalid")
     if any(value.get(key) != expected.get(key) for key in ("run_id", "source_sha", "plan_fingerprint")):
         raise ValueError("result identity binding failed")
-    if (type(value["schema_version"]) is not int or value["schema_version"] != 1 or
-            value["check"] != "cpu-smoke-v1" or value["status"] != "passed"):
+    require_schema_version(
+        value["schema_version"], 1, "result",
+        error_type=ValueError,
+        error_message="result check is invalid",
+    )
+    if value["check"] != "cpu-smoke-v1" or value["status"] != "passed":
         raise ValueError("result check is invalid")
     if value["gpu_used"] is not False:
         raise ValueError("CPU smoke result contains a GPU claim")
@@ -129,10 +143,9 @@ def parse_smoke_result(raw: bytes, expected: dict, *, exit_code: int) -> dict:
 
 
 def _bounded_output(argv: list[str], timeout: int = 10, limit: int = MAX_OUTPUT,
-                    env: dict[str, str] | None = None) -> tuple[int, bytes, bool]:
+                    *, env: dict[str, str]) -> tuple[int, bytes, bool]:
     process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                               env=env or {"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-                                           "HOME": os.environ.get("HOME", "/tmp"), "LANG": "C"})
+                               env=env)
     selector = selectors.DefaultSelector()
     selector.register(process.stdout, selectors.EVENT_READ)
     selector.register(process.stderr, selectors.EVENT_READ)
@@ -165,7 +178,7 @@ def _bounded_output(argv: list[str], timeout: int = 10, limit: int = MAX_OUTPUT,
 def _timestamp(value: str | None) -> int | None:
     if not value or value.startswith("0001-"):
         return None
-    return int(datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp())
+    return int(parse_iso_datetime(value).timestamp())
 
 
 class LocalContainerBackend:
@@ -194,12 +207,12 @@ class LocalContainerBackend:
         labels = _labels(run["id"], run["owner"], run["fingerprint"], plan["image_digest"], plan["source_sha"])
         try:
             image_raw = self._run(["image", "inspect", "--format", "{{json .}}", plan["image_digest"]], timeout=10)
-            image = json.loads(image_raw.stdout)
+            image = load_json_value(image_raw.stdout, "Docker image inspect")
         except Exception as error:
             raise ValueError("prebuilt image is missing or unavailable") from error
         try:
             host_raw = self._run(["info", "--format", "{{json .}}"], timeout=10)
-            host = json.loads(host_raw.stdout)
+            host = load_json_value(host_raw.stdout, "Docker host information")
         except Exception as error:
             raise ValueError("Docker host information is unavailable") from error
         validate_image_architecture(
@@ -210,7 +223,7 @@ class LocalContainerBackend:
         created = self._run(container_create_args(plan, run_id=run["id"], owner=run["owner"],
                                                  fingerprint=run["fingerprint"]), timeout=20)
         container_id = created.stdout.decode().strip()
-        if not re.fullmatch(r"[0-9a-f]{12,64}", container_id):
+        if not re.fullmatch(LOWERCASE_HEX_12_64_FRAGMENT, container_id):
             raise RuntimeError("docker returned an invalid container id")
         self._run(["start", container_id], timeout=20)
         return {"container_id": container_id, "container_name": name, "run_id": run["id"],
@@ -234,7 +247,7 @@ class LocalContainerBackend:
         if not self._valid_handle(handle):
             raise ValueError("container handle binding failed")
         inspected = self._run(["inspect", handle["container_id"]], timeout=10)
-        value = json.loads(inspected.stdout)
+        value = load_json_value(inspected.stdout, "Docker container inspection")
         item = value[0]
         if not self._labels_match(item, handle):
             raise ValueError("container label binding failed")
@@ -256,7 +269,7 @@ class LocalContainerBackend:
             parsed = parse_smoke_result(raw, expected, exit_code=code)
             result_state = "succeeded"
             failure = None
-        except (ValueError, TypeError, json.JSONDecodeError):
+        except (ValueError, TypeError):
             parsed = {"simulation": False, "gpu_used": False, "checks": [], "checksum": "",
                       "metrics": {}, "failure_code": "output_truncated" if truncated else "invalid_or_missing_smoke_output"}
             result_state, failure = "failed", parsed["failure_code"]
@@ -277,7 +290,7 @@ class LocalContainerBackend:
                   "runtime_seconds": max(0, finished - started) if started and finished else None,
                   "metrics": parsed["metrics"], "checks": parsed["checks"], "checksum": parsed["checksum"] or None,
                   "artifacts": [], "known_cost_usd": Decimal("0"), "cost_classification": "LOCAL",
-                  "cleanup_state": "pending"}
+                  "cleanup_state": RUN_CLEANUP_STATE_PENDING}
         result = ResultV2.model_validate(result).model_dump(mode="json")
         result.update({"logs": raw.decode("utf-8", "replace"), "logs_truncated": truncated,
                        "failure_code": failure})
@@ -303,7 +316,7 @@ class LocalContainerBackend:
                                    capture_output=True, timeout=10, env=self._docker_env())
         if inspected.returncode == 0:
             try:
-                return json.loads(inspected.stdout) == []
+                return load_json_value(inspected.stdout, "Docker container inspection") == []
             except (ValueError, TypeError):
                 return False
         if b"no such object" in inspected.stderr.lower():
@@ -332,7 +345,7 @@ class LocalContainerBackend:
         if not self._valid_handle(handle):
             raise ValueError("recovered container handle is invalid")
         inspected = self._run(["inspect", handle["container_id"]], timeout=10)
-        items = json.loads(inspected.stdout)
+        items = load_json_value(inspected.stdout, "Docker container inspection")
         if len(items) == 1 and self._labels_match(items[0], handle):
             return handle
         if len(items) != 1:
@@ -342,12 +355,12 @@ class LocalContainerBackend:
     @staticmethod
     def _valid_handle(handle: dict) -> bool:
         return (isinstance(handle, dict) and HEX32.fullmatch(handle.get("run_id", "")) is not None and
-                re.fullmatch(r"[0-9a-f]{12,64}", handle.get("container_id", "")) is not None and
+                re.fullmatch(LOWERCASE_HEX_12_64_FRAGMENT, handle.get("container_id", "")) is not None and
                 handle.get("container_name") == "gpu-control-" + handle.get("run_id", "") and
                 HEX64.fullmatch(handle.get("owner_digest", "")) is not None and
                 HEX40.fullmatch(handle.get("source_sha", "")) is not None and
                 HEX64.fullmatch(handle.get("plan_fingerprint", "")) is not None and
-                re.fullmatch(r"sha256:[0-9a-f]{64}", handle.get("image_digest", "")) is not None)
+                re.fullmatch(LOWERCASE_SHA256_FRAGMENT, handle.get("image_digest", "")) is not None)
 
 
 def plan_fingerprint_from_run(run: dict) -> str:

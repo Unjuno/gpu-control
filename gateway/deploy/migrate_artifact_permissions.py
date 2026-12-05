@@ -10,13 +10,11 @@ import argparse
 import grp
 import os
 import pwd
-import re
 import stat
 import sys
 from pathlib import Path
+from gpu_gateway.artifact_identity import is_artifact_blob_name, is_artifact_scope_name
 
-SCOPE_NAME = re.compile(r"^[0-9a-f]{64}$")
-BLOB_NAME = re.compile(r"^[0-9a-f]{64}\.blob$")
 PROBE_NAME = ".gpu-control-probes"
 
 
@@ -61,7 +59,7 @@ def inspect_tree(root: Path) -> tuple[list[Path], list[Path], Path | None]:
                     "probe directory is not empty; inspect and remove stale probes after stopping services"
                 )
             continue
-        if not SCOPE_NAME.fullmatch(entry.name) or not stat.S_ISDIR(info.st_mode):
+        if not is_artifact_scope_name(entry.name) or not stat.S_ISDIR(info.st_mode):
             raise MigrationError(f"unexpected artifact-root entry: {entry.name!r}")
         scopes.append(path)
         try:
@@ -75,7 +73,7 @@ def inspect_tree(root: Path) -> tuple[list[Path], list[Path], Path | None]:
                 raise MigrationError(f"link, nested directory, or special file found: {child_path}")
             if child_info.st_nlink != 1:
                 raise MigrationError(f"hard-linked file found: {child_path}")
-            if not BLOB_NAME.fullmatch(child.name):
+            if not is_artifact_blob_name(child.name):
                 raise MigrationError(f"unexpected run-scope file name: {child_path}")
             files.append(child_path)
     return scopes, files, probe

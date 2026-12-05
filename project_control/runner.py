@@ -26,8 +26,14 @@ ROOT = Path(__file__).resolve().parent
 REPOSITORY_ROOT = ROOT.parent
 if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
-from project_control.container_runtime import container_hardening_args
-HEX40 = re.compile(r"[0-9a-f]{40}\Z")
+SOURCE_ROOT = REPOSITORY_ROOT / "src"
+if str(SOURCE_ROOT) not in sys.path:
+    sys.path.insert(0, str(SOURCE_ROOT))
+from gpu_control.container_runtime import container_hardening_args
+from gpu_control.hex import LOWERCASE_HEX_40_PATTERN, LOWERCASE_SHA256_PATTERN
+from gpu_control.json_object import JsonObjectError, load_json_value
+HEX40 = re.compile(LOWERCASE_HEX_40_PATTERN)
+SHA256 = re.compile(LOWERCASE_SHA256_PATTERN)
 MAX_COMMENT_AGE_SECONDS = 6 * 60 * 60  # tolerate hosted-runner queueing, still bound stale requests
 
 
@@ -41,16 +47,14 @@ def require(value, code):
 
 
 def load_json(raw):
-    def pairs(items):
-        value = {}
-        for k, v in items:
-            require(k not in value, "duplicate_json_key")
-            value[k] = v
-        return value
-    def invalid(_):
-        raise Rejected("nonfinite_json")
     try:
-        return json.loads(raw, object_pairs_hook=pairs, parse_constant=invalid)
+        return load_json_value(raw, "Project Control JSON")
+    except JsonObjectError as exc:
+        if exc.reason == "duplicate_field":
+            raise Rejected("duplicate_json_key") from None
+        if exc.reason in {"non_standard_constant", "non_finite_number"}:
+            raise Rejected("nonfinite_json") from None
+        raise Rejected("invalid_json") from None
     except (ValueError, TypeError, RecursionError, UnicodeError):
         raise Rejected("invalid_json") from None
 
@@ -162,7 +166,7 @@ def clean_environment():
 
 
 def container_args(image, name):
-    require(re.fullmatch(r"sha256:[a-f0-9]{64}", image), "resolved_image_required")
+    require(SHA256.fullmatch(image), "resolved_image_required")
     return ["docker", "create", "--name", name, *container_hardening_args(),
             "--log-driver", "none", "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=16m", image]
 
@@ -255,7 +259,7 @@ def public_receipt(report, base, policy):
     require(isinstance(blobs, dict) and set(blobs) == set(entry["files"]), "invalid_source_evidence")
     clean_blobs = {}
     for path, digest in blobs.items():
-        require(path in entry["files"] and isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{40}", digest),
+        require(path in entry["files"] and isinstance(digest, str) and HEX40.fullmatch(digest),
                 "invalid_source_evidence")
         clean_blobs[path] = digest
 
@@ -263,7 +267,7 @@ def public_receipt(report, base, policy):
     require(isinstance(metrics, dict) and set(metrics) == {"values", "image_id", "elapsed_seconds"},
             "invalid_metrics")
     image_id = metrics.get("image_id")
-    require(isinstance(image_id, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", image_id),
+    require(isinstance(image_id, str) and SHA256.fullmatch(image_id),
             "invalid_image_evidence")
     elapsed = metrics.get("elapsed_seconds")
     require(type(elapsed) in (int, float) and math.isfinite(elapsed) and 0 <= elapsed <= 300,

@@ -1,15 +1,19 @@
-import { normalizeTrainingArguments, validToolArguments } from "./experiment_input_contract.js";
+import { validToolArguments } from "./experiment_input_contract.js";
+import { normalizeTrainingArguments } from "./training_input_contract.js";
 import { HUMAN_AUTHORIZATION_TTL_SECONDS } from "./human_authorization_policy.js";
 import { estimateModalSandboxCostUsd, modalCpuAdmissionEnabled } from "./modal_cpu_policy.js";
 import { prepareModalComputeBudgetReservation, utcMonthKey } from "./provider_budget_policy.js";
 import { providerHealthDiagnosticForAuthorizedSubmit } from "./provider_health_diagnostic.js";
 import { modalConfigured } from "./modal_http_client.js";
 import { WORKLOADS } from "./workload_registry.js";
+import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
+import { parseJsonText } from "./json_codec.js";
 
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 
 export async function submitModalCpuRun(env, owner, args, request, services) {
   if (!validToolArguments("experiment_submit", args, env)) throw new Error("INVALID_ARGUMENTS");
+    const modalCpu = modalCpuConfiguration(env);
     const now = Math.floor(Date.now() / 1000);
     const existing = await env.DB.prepare("SELECT id, state, created_at FROM runs WHERE owner_id=? AND plan_id=?")
       .bind(owner, args.run_id).first();
@@ -19,9 +23,9 @@ export async function submitModalCpuRun(env, owner, args, request, services) {
         parameters_json, runtime_seconds, max_cost_usd, image_digest, state, expires_at
       FROM plans WHERE id=? AND owner_id=? AND fingerprint=?`).bind(args.run_id, owner, args.plan_fingerprint).first();
     let parameters;
-    try { parameters = plan ? JSON.parse(plan.parameters_json) : null; } catch { parameters = null; }
+    try { parameters = plan ? parseJsonText(plan.parameters_json) : null; } catch { parameters = null; }
     const approved = args.approved_plan;
-    if (!plan || plan.state !== "prepared" || plan.expires_at <= now || plan.image_digest !== env.CPU_WORKLOAD_IMAGE_DIGEST ||
+    if (!plan || plan.state !== "prepared" || plan.expires_at <= now || plan.image_digest !== modalCpu.image_digest ||
         !parameters || plan.workload !== approved.workload || plan.repository !== approved.repository || plan.source_sha !== approved.commit ||
         parameters.prompt !== approved.prompt || parameters.max_new_tokens !== approved.max_new_tokens || parameters.seed !== approved.seed ||
         plan.runtime_seconds !== approved.runtime_seconds || plan.max_cost_usd !== approved.max_cost_usd ||
@@ -50,7 +54,7 @@ export async function submitModalCpuRun(env, owner, args, request, services) {
           .bind(authorizationId, authorizationReference, now, now + HUMAN_AUTHORIZATION_TTL_SECONDS,
             args.run_id, owner, args.plan_fingerprint, approved.workload, approved.repository, approved.commit,
             approved.prompt, approved.max_new_tokens, approved.seed, approved.runtime_seconds,
-            approved.max_cost_usd, env.CPU_WORKLOAD_IMAGE_DIGEST, now).run();
+            approved.max_cost_usd, modalCpu.image_digest, now).run();
       } catch {
         return { schema_version: 2, status: "blocked", human_summary: "MCP実行認可をplanに安全に記録できませんでした。Sandboxは起動していません。",
           machine_state: { run_id: args.run_id, authorization_valid: false, sandbox_started: false },
@@ -132,12 +136,12 @@ export async function submitModalCpuRun(env, owner, args, request, services) {
             utcMonthKey(reservationAt)),
         env.DB.prepare(`UPDATE plans SET state = 'queued' WHERE id = ? AND owner_id = ? AND fingerprint = ? AND image_digest = ? AND state = 'prepared' AND expires_at >= ?
           AND EXISTS (SELECT 1 FROM human_authorizations a WHERE a.id=? AND a.owner_id=? AND a.plan_id=? AND a.fingerprint=? AND a.consumed_at=?)`)
-          .bind(args.run_id, owner, args.plan_fingerprint, env.CPU_WORKLOAD_IMAGE_DIGEST, reservationAt, authorization.id, owner, args.run_id, args.plan_fingerprint, reservationAt),
+          .bind(args.run_id, owner, args.plan_fingerprint, modalCpu.image_digest, reservationAt, authorization.id, owner, args.run_id, args.plan_fingerprint, reservationAt),
         env.DB.prepare(`INSERT INTO runs (id, owner_id, plan_id, state, created_at, updated_at)
           SELECT p.id, p.owner_id, p.id, 'queued', ?, ? FROM plans p
           WHERE p.id = ? AND p.owner_id = ? AND p.fingerprint = ? AND p.image_digest = ? AND p.state = 'queued' AND p.expires_at >= ?
             AND EXISTS (SELECT 1 FROM human_authorizations a WHERE a.id=? AND a.owner_id=? AND a.plan_id=? AND a.fingerprint=? AND a.consumed_at=?)`)
-          .bind(reservationAt, reservationAt, args.run_id, owner, args.plan_fingerprint, env.CPU_WORKLOAD_IMAGE_DIGEST, reservationAt, authorization.id, owner, args.run_id, args.plan_fingerprint, reservationAt),
+          .bind(reservationAt, reservationAt, args.run_id, owner, args.plan_fingerprint, modalCpu.image_digest, reservationAt, authorization.id, owner, args.run_id, args.plan_fingerprint, reservationAt),
         env.DB.prepare(`DELETE FROM modal_compute_budget_reservations WHERE run_id=? AND source='modal_cpu'
           AND plan_fingerprint=? AND period_key=? AND reserved_microusd=10000
           AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.plan_id=?)`)

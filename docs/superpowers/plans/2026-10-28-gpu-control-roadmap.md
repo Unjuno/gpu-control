@@ -1,5 +1,12 @@
 # ChatGPT-native gpu-control Implementation Plan
 
+> **Historical roadmap snapshot (2026-10-28 to 2026-10-31).** Its Gateway,
+> PostgreSQL, and provider sequencing assumptions and unchecked items do not
+> define current architecture or release state. Preserve it as historical
+> evidence; use the [architecture backlog](../../architecture/refactoring-backlog.md)
+> for current tasks and [Project status](../../STATUS.md) for changing release
+> facts.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. 実装担当はLuna。複数エージェントへの自動委譲は前提にしない。
 
 **Goal:** ChatGPTの会話から登録済み実験を依頼し、実計算・停止・復旧・後日の結果取得まで利用できる製品にする。

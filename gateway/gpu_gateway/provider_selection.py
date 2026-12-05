@@ -3,15 +3,17 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from decimal import Decimal
-import hashlib
-import json
 import re
+from typing import TYPE_CHECKING
 
-from .config import Settings, Workload
+from .config import Settings
+from .workload_config import Workload
 from .contracts import CandidateBinding, CostEvidence, PlanV2
 from .provider_evidence import ProviderEvidenceError
-from .store import Store
+if TYPE_CHECKING:
+    from .store import Store
 from gpu_control.capabilities import CapabilityEvidence
+from gpu_control.canonical_json import sha256_digest
 from gpu_control.selection import SelectionBlocker, SelectionResult, revalidate_approved_candidate, select_candidate
 from gpu_control.workloads import (
     AcceleratorKind,
@@ -20,6 +22,10 @@ from gpu_control.workloads import (
     WorkloadRequirements,
 )
 from gpu_control.pricing import PricingVerificationError, parse_utc_timestamp
+from gpu_control.utc_timestamp import format_utc_timestamp
+from gpu_control.hex import (
+    LOWERCASE_SHA256_FRAGMENT,
+)
 
 
 def gpu_requirements(name: str, workload: Workload) -> tuple[WorkloadRequirements | None, list[str]]:
@@ -74,7 +80,7 @@ def verified_provider_candidates(store: Store, settings: Settings, provider: str
         keys = settings.provider_evidence_trusted_keys
         if not keys:
             return [], False, "NOT_CONFIGURED"
-        envelope = store.read_verified_provider_observation(provider, keys, now=now)
+        envelope = store.provider_observations.read_verified(provider, keys, now=now)
     except (ProviderEvidenceError, ValueError, TypeError, KeyError, OverflowError):
         return [], False, "INVALID_OR_STALE"
     if envelope is None:
@@ -84,8 +90,8 @@ def verified_provider_candidates(store: Store, settings: Settings, provider: str
             type(payload["inventory_complete"]) is not bool or
             not isinstance(payload["candidates"], list) or len(payload["candidates"]) > 256):
         return [], False, "INVALID_OR_STALE"
-    observed = datetime.fromtimestamp(envelope["observed_at"], timezone.utc).isoformat().replace("+00:00", "Z")
-    expires = datetime.fromtimestamp(envelope["expires_at"], timezone.utc).isoformat().replace("+00:00", "Z")
+    observed = format_utc_timestamp(datetime.fromtimestamp(envelope["observed_at"], timezone.utc))
+    expires = format_utc_timestamp(datetime.fromtimestamp(envelope["expires_at"], timezone.utc))
     candidates = []
     try:
         for value in payload["candidates"]:
@@ -106,7 +112,7 @@ def select_registered_candidate(store: Store, settings: Settings, *, name: str,
         return requirements, None, missing, "NOT_EVALUATED", False
     candidates, inventory_complete, status = verified_provider_candidates(
         store, settings, workload.provider, now)
-    now_utc = datetime.fromtimestamp(now, timezone.utc).isoformat().replace("+00:00", "Z")
+    now_utc = format_utc_timestamp(datetime.fromtimestamp(now, timezone.utc))
     decision = select_candidate(
         requirements, candidates, now_utc=now_utc, max_cost_usd=max_cost_usd,
         free_first=True, inventory_complete=inventory_complete,
@@ -120,7 +126,7 @@ def plan_for_selected_gpu(*, name: str, workload: Workload,
                           source_sha: str, parameters: dict, runtime_seconds: int,
                           max_cost_usd: str) -> PlanV2:
     """Create an immutable browser-approved plan bound to one selected offer."""
-    if not re.fullmatch(r"sha256:[0-9a-f]{64}", workload.image_digest):
+    if not re.fullmatch(LOWERCASE_SHA256_FRAGMENT, workload.image_digest):
         raise ValueError("GPU workload must pin an immutable image digest")
     observed = int(parse_utc_timestamp(evidence.observed_at_utc, "observed_at_utc").timestamp())
     expires = int(parse_utc_timestamp(evidence.valid_until_utc, "valid_until_utc").timestamp())
@@ -129,10 +135,7 @@ def plan_for_selected_gpu(*, name: str, workload: Workload,
         repository=repository,
         source_sha=source_sha,
         workload=name,
-        workload_manifest_digest=hashlib.sha256(json.dumps(
-            workload.model_dump(mode="json"), sort_keys=True,
-            separators=(",", ":"), allow_nan=False,
-        ).encode()).hexdigest(),
+        workload_manifest_digest=sha256_digest(workload.model_dump(mode="json")),
         image_digest=workload.image_digest,
         parameters=parameters,
         provider=evidence.provider,
@@ -170,9 +173,7 @@ def current_bound_candidate(store: Store, settings: Settings, workloads: dict[st
     if requirements is None:
         return _stale_result(plan, binding, "APPROVED_WORKLOAD_REQUIREMENTS_INCOMPLETE")
     manifest = workload.model_dump(mode="json")
-    manifest_digest = hashlib.sha256(json.dumps(
-        manifest, sort_keys=True, separators=(",", ":"), allow_nan=False,
-    ).encode()).hexdigest()
+    manifest_digest = sha256_digest(manifest)
     if (requirements.fingerprint() != binding.workload_fingerprint or
             plan.workload_manifest_digest != manifest_digest or
             plan.provider != workload.provider or
@@ -189,7 +190,7 @@ def current_bound_candidate(store: Store, settings: Settings, workloads: dict[st
         keys = settings.provider_evidence_trusted_keys
         if not keys:
             raise ProviderEvidenceError("no trusted provider keys")
-        envelope = store.read_verified_provider_observation(
+        envelope = store.provider_observations.read_verified(
             binding.provider, keys, now=now, connection=connection,
             lock=lock_observation,
         )
@@ -202,8 +203,8 @@ def current_bound_candidate(store: Store, settings: Settings, workloads: dict[st
                 not isinstance(payload["candidates"], list) or
                 len(payload["candidates"]) > 256):
             raise ProviderEvidenceError("provider observation payload is invalid")
-        observed = datetime.fromtimestamp(envelope["observed_at"], timezone.utc).isoformat().replace("+00:00", "Z")
-        expires = datetime.fromtimestamp(envelope["expires_at"], timezone.utc).isoformat().replace("+00:00", "Z")
+        observed = format_utc_timestamp(datetime.fromtimestamp(envelope["observed_at"], timezone.utc))
+        expires = format_utc_timestamp(datetime.fromtimestamp(envelope["expires_at"], timezone.utc))
         candidates = []
         for item in payload["candidates"]:
             current = CapabilityEvidence.from_dict(item)
@@ -223,7 +224,7 @@ def current_bound_candidate(store: Store, settings: Settings, workloads: dict[st
             approved_resource_id=binding.resource_id,
             approved_evidence_fingerprint=binding.evidence_fingerprint,
             current_evidence=None,
-            now_utc=datetime.fromtimestamp(now, timezone.utc).isoformat().replace("+00:00", "Z"),
+            now_utc=format_utc_timestamp(datetime.fromtimestamp(now, timezone.utc)),
             max_cost_usd=plan.max_cost_usd,
         )
     decision = revalidate_approved_candidate(
@@ -233,7 +234,7 @@ def current_bound_candidate(store: Store, settings: Settings, workloads: dict[st
         approved_resource_id=binding.resource_id,
         approved_evidence_fingerprint=binding.evidence_fingerprint,
         current_evidence=exact[0],
-        now_utc=datetime.fromtimestamp(now, timezone.utc).isoformat().replace("+00:00", "Z"),
+        now_utc=format_utc_timestamp(datetime.fromtimestamp(now, timezone.utc)),
         max_cost_usd=plan.max_cost_usd,
     )
     evidence = exact[0]

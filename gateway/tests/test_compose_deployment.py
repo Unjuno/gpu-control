@@ -28,3 +28,20 @@ def test_compose_runs_independent_worker_and_recovery_supervisor():
     ]
     assert services["worker"]["restart"] == "unless-stopped"
     assert services["supervisor"]["restart"] == "unless-stopped"
+
+
+def test_compose_processes_share_one_gateway_runtime_environment():
+    services = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))["services"]
+    shared = services["api"]["environment"]
+    common_keys = {
+        "GATEWAY_DATABASE_URL", "GATEWAY_PUBLIC_URL", "GATEWAY_ENABLE_MODAL",
+        "GATEWAY_ENABLE_RUNPOD_BRIDGE", "GATEWAY_WORKLOADS_JSON",
+    }
+
+    assert set(shared) == common_keys | {"GATEWAY_ARTIFACT_DIR"}
+    for name in ("migrate", "worker", "supervisor"):
+        environment = services[name]["environment"]
+        assert {key: environment[key] for key in common_keys} == {
+            key: shared[key] for key in common_keys
+        }
+    assert "GATEWAY_ARTIFACT_DIR" not in services["migrate"]["environment"]

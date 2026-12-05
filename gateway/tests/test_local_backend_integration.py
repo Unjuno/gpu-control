@@ -1,7 +1,6 @@
 """Real Docker acceptance; requires a live isolated Docker/OrbStack worker."""
 import os
 import json
-import shutil
 import subprocess
 import time
 import uuid
@@ -12,20 +11,10 @@ import pytest
 from gpu_gateway.config import Settings
 from gpu_gateway.contracts import PlanV2, plan_fingerprint
 from gpu_gateway.local_backend import LocalContainerBackend
+from docker_test_support import docker_daemon_ready as _docker_ready
 
 CPU_SMOKE_SOURCE_REPOSITORY = os.environ.get("GPU_CONTROL_CPU_SMOKE_SOURCE_REPOSITORY", "Unjuno/gpu-control")
 CPU_SMOKE_SOURCE_SHA = os.environ.get("GPU_CONTROL_CPU_SMOKE_SOURCE_SHA", "a" * 40)
-
-
-def _docker_ready():
-    docker = shutil.which("docker")
-    if not docker:
-        return False
-    try:
-        return subprocess.run([docker, "info"], stdout=subprocess.DEVNULL,
-                              stderr=subprocess.DEVNULL, timeout=5).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
 
 
 @pytest.mark.skipif(not _docker_ready(), reason="Docker/OrbStack daemon is unavailable")

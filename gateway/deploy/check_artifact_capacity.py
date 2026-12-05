@@ -5,6 +5,9 @@ import json
 import os
 from pathlib import Path
 
+from gpu_gateway.artifact_capacity_config import ArtifactCapacitySettings
+from gpu_gateway.artifact_filesystem import available_bytes, dedicated_filesystem_issue
+
 
 def inspect_capacity(root: str, minimum_free_bytes: int) -> dict:
     if type(minimum_free_bytes) is not int or minimum_free_bytes <= 0:
@@ -12,15 +15,12 @@ def inspect_capacity(root: str, minimum_free_bytes: int) -> dict:
     if not isinstance(root, str) or not root or not Path(root).is_absolute():
         return {"available": False, "reason": "invalid_artifact_path"}
     path = Path(root)
+    issue = dedicated_filesystem_issue(path)
+    if issue is not None:
+        return {"available": False,
+                "reason": "probe_failed" if issue == "probe_failed" else issue}
     try:
-        if path.is_symlink():
-            return {"available": False, "reason": "symlink"}
-        if not path.is_dir():
-            return {"available": False, "reason": "not_directory"}
-        if path.stat().st_dev == path.parent.stat().st_dev:
-            return {"available": False, "reason": "not_dedicated_filesystem"}
-        values = os.statvfs(path)
-        free_bytes = values.f_bavail * values.f_frsize
+        free_bytes = available_bytes(path)
         return {"available": free_bytes >= minimum_free_bytes,
                 "reason": None if free_bytes >= minimum_free_bytes else "below_minimum_free_bytes",
                 "free_bytes": free_bytes,
@@ -30,13 +30,11 @@ def inspect_capacity(root: str, minimum_free_bytes: int) -> dict:
 
 
 def main() -> int:
-    root = os.environ.get("GATEWAY_ARTIFACT_DIR", "")
-    raw_minimum = os.environ.get("GATEWAY_ARTIFACT_MIN_FREE_BYTES", "")
     try:
-        minimum = int(raw_minimum)
-    except (TypeError, ValueError):
-        minimum = 0
-    result = inspect_capacity(root, minimum)
+        settings = ArtifactCapacitySettings.from_environment(os.environ)
+        result = inspect_capacity(settings.artifact_dir, settings.minimum_free_bytes)
+    except ValueError:
+        result = inspect_capacity("", 0)
     # Emit a stable state on every timer run so a journal/metrics bridge can
     # both raise and clear an alert. Delivery still belongs to the host sink.
     print(json.dumps({"check": "gpu-control-artifact-capacity",

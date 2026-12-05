@@ -129,8 +129,9 @@ def default_registry() -> dict[str, ProviderRegistration]:
     # Lazy imports keep provider SDKs out of the API process.
     from .backends import DemoBackend, ExistingRunPodBridge, ModalSandboxBackend
     from .local_backend import LocalContainerBackend
-    from .kaggle_backend import KaggleBackend
-    from .huggingface_space_backend import HuggingFaceSpaceBackend
+    from . import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
+    from gpu_gateway._provider_runtime.kaggle_backend import KaggleBackend
+    from gpu_gateway._provider_runtime.huggingface_space_backend import HuggingFaceSpaceBackend
     from .admission import local_cpu_policy_enabled
     entries = (
         ProviderRegistration("demo", "local_simulation_no_gpu", lambda s: True, lambda s: DemoBackend()),
@@ -164,7 +165,8 @@ def default_registry() -> dict[str, ProviderRegistration]:
 
 
 def default_artifact_registry() -> dict[str, ArtifactServiceRegistration]:
-    from .huggingface_artifacts import HuggingFaceArtifactStore
+    from . import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
+    from gpu_gateway._provider_runtime.huggingface_artifacts import HuggingFaceArtifactStore
     entries = (
         ArtifactServiceRegistration(
             "huggingface_hub",

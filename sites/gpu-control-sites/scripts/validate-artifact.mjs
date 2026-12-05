@@ -12,7 +12,18 @@ assert.deepEqual(
   readFileSync(sourceHostingManifest),
   "built artifact hosting manifest must match its source bytes",
 );
-JSON.parse(readFileSync(artifactHostingManifest, "utf8"));
+const hostingManifest = JSON.parse(readFileSync(artifactHostingManifest, "utf8"));
+assert.deepEqual(
+  Object.keys(hostingManifest).sort(),
+  ["capabilities", "d1", "project_id", "r2"],
+  "Sites hosting metadata must keep one explicit, minimal binding contract",
+);
+assert.match(hostingManifest.project_id, /^appgprj_[A-Za-z0-9_-]+$/,
+  "Sites hosting metadata must identify a ChatGPT Sites project");
+assert.equal(hostingManifest.d1, "DB", "D1 binding alias must match the Worker owner");
+assert.equal(hostingManifest.r2, "BUCKET", "R2 binding alias must match the artifact store");
+assert.deepEqual(hostingManifest.capabilities, ["mcp"],
+  "GPU Control's Sites deployment exposes the MCP capability");
 const sourceMigrationNames = readdirSync(sourceMigrations)
   .filter((name) => name.endsWith(".sql"))
   .sort();

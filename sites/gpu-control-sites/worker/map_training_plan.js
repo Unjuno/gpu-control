@@ -1,17 +1,20 @@
-import { readModalGpuAccountEvidence } from "./modal_account_evidence.js";
+import { MAP_TRAINING_ACCOUNT_EVIDENCE_KEY, readModalGpuAccountEvidence } from "./modal_account_evidence.js";
 import { MAP_TRAINING_REPOSITORY } from "./training_source.js";
 import { DEFAULT_MAP_EXECUTION, MAP_TRAINING_MAX_COST_MICROUSD, MAP_TRAINING_MAX_RUNTIME_SECONDS,
   MAP_TRAINING_WORKSPACE_USAGE_LIMIT_USD } from "./training_policy.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { trainingControlPlaneSha } from "./training_security_configuration.js";
+import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
+import { MAP_TRAINING_PROVIDER_RESOURCE_ID } from "./map_training_identity.js";
+import { parseJsonText } from "./json_codec.js";
+import { isMapTrainingLabel } from "./map_training_label_contract.js";
 
 const MAX_PRICING_AGE_SECONDS = 30 * 24 * 60 * 60;
 
 function validMapExecution(value) {
   return value && typeof value === "object" && !Array.isArray(value) &&
     Object.keys(value).sort().join(",") === "dataset,run_name,steps" &&
-    typeof value.dataset === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(value.dataset) &&
-    typeof value.run_name === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(value.run_name) &&
+    isMapTrainingLabel(value.dataset) && isMapTrainingLabel(value.run_name) &&
     Number.isSafeInteger(value.steps) && value.steps >= 1 && value.steps <= 100000;
 }
 
@@ -31,18 +34,18 @@ export async function previewMapTrainingPlan(env, owner, args, source) {
     if (results.length > 1) return { schema_version: 2, status: "blocked",
       human_summary: "このソースには複数の学習設定があります。training_listから実行設定を選んでください。",
       machine_state: { ...machine, execution_specs: results.map(({ execution_spec_id, spec_json }) => ({
-        execution_spec_id, ...JSON.parse(spec_json),
+        execution_spec_id, ...parseJsonText(spec_json),
       })) }, next_allowed_actions: [], blocking_reason: "TRAINING_CONFIGURATION_SELECTION_REQUIRED" };
     if (results.length === 1) {
       executionSpecId = results[0].execution_spec_id;
-      execution = JSON.parse(results[0].spec_json);
+      execution = parseJsonText(results[0].spec_json);
     }
   } else {
     const spec = await env.DB.prepare(`SELECT spec_json FROM training_execution_specs
       WHERE owner_id=? AND registration_id=? AND id=?`)
       .bind(owner, source.registration_id, executionSpecId).first();
     if (!spec) throw new Error("TRAINING_REGISTRATION_NOT_FOUND");
-    execution = JSON.parse(spec.spec_json);
+    execution = parseJsonText(spec.spec_json);
   }
   if (!validMapExecution(execution)) return { schema_version: 2, status: "blocked",
     human_summary: "MAP-44Mの学習設定が不正です。登録済み設定を確認してください。",
@@ -57,7 +60,7 @@ export async function previewMapTrainingPlan(env, owner, args, source) {
     next_allowed_actions: [], blocking_reason: "TRAINING_BUDGET_TOO_HIGH" };
   const imageId = mapConfig.image_id;
   const imageIdentity = imageId || mapConfig.image_digest;
-  const imagePattern = imageId ? /^im-[A-Za-z0-9]{8,128}$/ : /^sha256:[0-9a-f]{64}$/;
+  const imagePattern = imageId ? /^im-[A-Za-z0-9]{8,128}$/ : new RegExp(`^sha256:${lowercaseHexFragment(32)}$`);
   // These values are set by the operator after reviewing the commit and building
   // the image. A registration alone never gives a commit execution authority.
   if (source.repository !== MAP_TRAINING_REPOSITORY ||
@@ -92,7 +95,7 @@ export async function previewMapTrainingPlan(env, owner, args, source) {
       next_allowed_actions: [], blocking_reason: "TRAINING_BUDGET_TOO_LOW" };
   }
   const accountEvidence = await readModalGpuAccountEvidence(env, {
-    key: "MAP_TRAINING_ACCOUNT_EVIDENCE_JSON", gpu: "L4",
+    key: MAP_TRAINING_ACCOUNT_EVIDENCE_KEY, gpu: "L4",
     usageLimitUsd: MAP_TRAINING_WORKSPACE_USAGE_LIMIT_USD,
     expectedHourlyMicrousd: hourlyRate,
     requiredHeadroomMicrousd: args.max_cost_microusd + 10_000,
@@ -103,7 +106,7 @@ export async function previewMapTrainingPlan(env, owner, args, source) {
     machine_state: { ...machine, ...execution, account_evidence_valid: false, gpu_started: false },
     next_allowed_actions: [], blocking_reason: "MAP_TRAINING_ACCOUNT_EVIDENCE_REQUIRED" };
   const controlPlaneSha = trainingControlPlaneSha(env);
-  if (!/^[0-9a-f]{40}$/.test(controlPlaneSha || "")) return { schema_version: 2, status: "blocked",
+  if (!isLowercaseHex(controlPlaneSha || "", 20)) return { schema_version: 2, status: "blocked",
     human_summary: "学習planを現在のGPU Control commitへ固定できません。",
     machine_state: { ...machine, ...execution, ...(executionSpecId ? { execution_spec_id: executionSpecId } : {}) },
     next_allowed_actions: [], blocking_reason: "TRAINING_AUTHORIZATION_NOT_CONFIGURED" };
@@ -112,7 +115,7 @@ export async function previewMapTrainingPlan(env, owner, args, source) {
     machine_state: { ...machine, execution_kind: "map_training", control_plane_sha: controlPlaneSha,
       ...(executionSpecId ? { execution_spec_id: executionSpecId } : {}),
       ...execution, image_digest: imageIdentity, provider: "modal",
-      provider_resource_id: "gpu-control-map-training/train_map",
+      provider_resource_id: MAP_TRAINING_PROVIDER_RESOURCE_ID,
       gpu: "L4", gpu_count: 1, runtime_seconds: args.runtime_seconds,
       estimated_cost_microusd: estimatedCost, hourly_microusd: hourlyRate, quote_expires_at: quoteExpires,
       max_cost_microusd: args.max_cost_microusd, provider_evidence: accountEvidence,

@@ -5,6 +5,9 @@ import re
 import time
 
 from map_checkpoint import checkpoint_manifest
+from map_training_configuration import MAP_TRAINING_PROVIDER_RESOURCE_ID
+from map_training_label_contract import is_map_training_label
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
 MAX_PRICING_AGE_SECONDS = 30 * 24 * 60 * 60
@@ -21,15 +24,14 @@ def validate_map_plan(plan, *, source_sha, image_digest, hourly_microusd, quote_
             or plan["repository"] != "unjuno/model-as-a-paper"
             or plan["gpu"] != "L4" or plan["gpu_count"] != 1
             or plan.get("provider") != "modal"
-            or plan.get("provider_resource_id") != "gpu-control-map-training/train_map"):
+            or plan.get("provider_resource_id") != MAP_TRAINING_PROVIDER_RESOURCE_ID):
         raise ValueError("training_profile_mismatch")
     dataset, run_name, steps = plan.get("dataset"), plan.get("run_name"), plan.get("steps")
-    if (not isinstance(dataset, str) or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", dataset) is None
-            or not isinstance(run_name, str) or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", run_name) is None
+    if (not is_map_training_label(dataset) or not is_map_training_label(run_name)
             or type(steps) is not int or not 1 <= steps <= 100000):
         raise ValueError("training_parameters_invalid")
     run_id = plan["run_id"]
-    if not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None:
+    if not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32):
         raise ValueError("invalid_run_id")
     seconds = plan["runtime_seconds"]
     budget = plan["max_cost_microusd"]

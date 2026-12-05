@@ -19,15 +19,22 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
+from gpu_control.hex import LOWERCASE_HEX_32_PATTERN
+from gpu_gateway.artifact_identity import (
+    artifact_blob_name,
+    artifact_scope_name,
+    is_artifact_blob_name,
+    is_artifact_id,
+    is_artifact_sha256,
+    is_artifact_scope_name,
+)
+from gpu_gateway.run_state import TERMINAL_RUN_STATES_SQL
 
 
-TERMINAL_STATES = "'succeeded','failed','cancelled','expired'"
-_SCOPE_NAME = re.compile(r"^[0-9a-f]{64}$")
-_BLOB_NAME = re.compile(r"^[0-9a-f]{64}\.blob$")
 _MAX_ARTIFACT_BYTES = 1024 * 1024
 _MAX_RUN_ARTIFACT_BYTES = 10 * 1024 * 1024
 _MAX_ARTIFACTS_PER_RUN = 10
-_RUN_ID = re.compile(r"^[0-9a-f]{32}$")
+_RUN_ID = re.compile(LOWERCASE_HEX_32_PATTERN)
 _HAS_ARTIFACT_MANIFEST = (
     "CASE WHEN json_typeof(result->'artifacts')='array' "
     "THEN json_array_length(result->'artifacts') ELSE 0 END > 0"
@@ -90,10 +97,10 @@ def _validate_artifact_archive(path: Path) -> None:
                 if any(part in {"", ".", ".."} for part in parts) or name in seen:
                     raise ValueError("unsafe artifact archive member")
                 seen.add(name)
-                if len(parts) == 1 and _SCOPE_NAME.fullmatch(parts[0]) and member.isdir():
+                if len(parts) == 1 and is_artifact_scope_name(parts[0]) and member.isdir():
                     continue
-                if (len(parts) != 2 or not _SCOPE_NAME.fullmatch(parts[0]) or
-                        not _BLOB_NAME.fullmatch(parts[1]) or not member.isfile()):
+                if (len(parts) != 2 or not is_artifact_scope_name(parts[0]) or
+                        not is_artifact_blob_name(parts[1]) or not member.isfile()):
                     raise ValueError("unsafe artifact archive member")
                 if member.size < 0 or member.size > _MAX_ARTIFACT_BYTES:
                     raise ValueError("artifact archive object exceeds per-object size limit")
@@ -193,7 +200,7 @@ def _verify_live_artifact_files(root: Path, records: list[dict], *, now: int | N
             raise ValueError("database artifact manifest identity is invalid")
         if not isinstance(artifacts, list):
             raise ValueError("database artifact manifest list is invalid")
-        scope = hashlib.sha256((owner + "\0" + run_id).encode()).hexdigest()
+        scope = artifact_scope_name(owner, run_id)
         for item in artifacts:
             if not isinstance(item, dict):
                 raise ValueError("database artifact manifest entry is invalid")
@@ -201,14 +208,14 @@ def _verify_live_artifact_files(root: Path, records: list[dict], *, now: int | N
             digest = item.get("sha256")
             size = item.get("size_bytes")
             expiry = item.get("expires_at")
-            if (not isinstance(artifact_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", artifact_id) or
-                    not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) or
+            if (not is_artifact_id(artifact_id) or
+                    not is_artifact_sha256(digest) or
                     type(size) is not int or not 0 <= size <= _MAX_ARTIFACT_BYTES or
                     (expiry is not None and type(expiry) is not int)):
                 raise ValueError("database artifact manifest entry is invalid")
             if expiry is not None and expiry <= observed_at:
                 continue
-            name = hashlib.sha256(artifact_id.encode()).hexdigest() + ".blob"
+            name = artifact_blob_name(artifact_id)
             path = root / scope / name
             try:
                 fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
@@ -247,20 +254,20 @@ def _verify_artifact_archive_manifests(
                     raise ValueError("database artifact manifest identity is invalid")
                 if not isinstance(artifacts, list):
                     raise ValueError("database artifact manifest list is invalid")
-                scope = hashlib.sha256((owner + "\0" + run_id).encode()).hexdigest()
+                scope = artifact_scope_name(owner, run_id)
                 for item in artifacts:
                     if not isinstance(item, dict):
                         raise ValueError("database artifact manifest entry is invalid")
                     artifact_id, digest = item.get("artifact_id"), item.get("sha256")
                     size, expiry = item.get("size_bytes"), item.get("expires_at")
-                    if (not isinstance(artifact_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", artifact_id) or
-                            not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) or
+                    if (not is_artifact_id(artifact_id) or
+                            not is_artifact_sha256(digest) or
                             type(size) is not int or not 0 <= size <= _MAX_ARTIFACT_BYTES or
                             (expiry is not None and type(expiry) is not int)):
                         raise ValueError("database artifact manifest entry is invalid")
                     if expiry is not None and expiry <= observed_at:
                         continue
-                    name = hashlib.sha256(artifact_id.encode()).hexdigest() + ".blob"
+                    name = artifact_blob_name(artifact_id)
                     member = members.get(f"{scope}/{name}")
                     if member is None:
                         raise ValueError("live artifact referenced by database is missing from backup")
@@ -285,7 +292,7 @@ def _verify_artifact_archive_manifests(
 
 def _quiescence() -> dict:
     nonterminal = int(_sql(
-        f"SELECT count(*) FROM gateway_runs_v1 WHERE state NOT IN ({TERMINAL_STATES})"
+        f"SELECT count(*) FROM gateway_runs_v1 WHERE state NOT IN ({TERMINAL_RUN_STATES_SQL})"
     ))
     active_count = int(_sql(
         "SELECT COALESCE((SELECT active_count FROM gateway_control_v1 WHERE id=1), -1)"

@@ -6,12 +6,22 @@ import pytest
 from sqlalchemy import insert, select, update
 
 from gpu_gateway.artifacts import ArtifactStore
+from gpu_gateway.artifact_identity import artifact_scope_name
 from gpu_gateway.experiment_api import invoke
-from gpu_gateway.local_oauth import oauth_sessions, oauth_tokens
+from gpu_gateway.local_oauth import oauth_tokens
+from gpu_gateway.oauth_schema import oauth_sessions
 import gpu_gateway.owner_migration as owner_migration_module
 from gpu_gateway.owner_migration import migrate, owner_for
+from gpu_gateway.owner_identity import owner_identity_digest
 from gpu_gateway.service import GatewayError, Principal
-from gpu_gateway.store import Store, control, runs
+from gpu_gateway.run_schema import control, runs
+from gpu_gateway.store import Store
+
+
+def test_owner_identity_digest_preserves_persisted_hash_format():
+    expected = "7358ffb15e63c0bca31c0899621eb5c672f6fe1ed4cec46850c0b35cd9067b90"
+    assert owner_identity_digest("https://issuer.example", "sub-123") == expected
+    assert owner_for("https://issuer.example/", "sub-123") == expected
 
 
 def _run(store, owner, run_id, *, key="request-key", state="succeeded", cleanup="complete",
@@ -133,8 +143,8 @@ def test_issuer_migration_resumes_after_destination_scope_install(tmp_path):
     metadata = ArtifactStore(str(root)).put(
         old, run_id, "report", content, media_type="application/json", expires_at=None)
     _run(store, old, run_id, result={"artifacts": [metadata]})
-    source = root / ArtifactStore._scope(old, run_id)
-    installed = root / ArtifactStore._scope(new, run_id)
+    source = root / artifact_scope_name(old, run_id)
+    installed = root / artifact_scope_name(new, run_id)
     shutil.copytree(source, installed)
 
     result = migrate(str(store.engine.url), str(root), "https://old.example", "https://new.example", "owner", apply=True)
@@ -175,7 +185,7 @@ def test_issuer_migration_refuses_run_result_change_during_artifact_copy(tmp_pat
 
     assert store.read(run_id)["owner"] == old
     assert store.read(run_id)["result"] == {"artifacts": [metadata | {"sha256": "f" * 64}]}
-    assert not (root / ArtifactStore._scope(new, run_id)).exists()
+    assert not (root / artifact_scope_name(new, run_id)).exists()
     store.engine.dispose()
 
 

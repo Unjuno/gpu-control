@@ -24,7 +24,7 @@ import torch
 from orbitune.model import OrbituneGPT
 
 
-SOURCE_SHA = "44a1b806160ab5bc721a370d034a6dfcb28f27a8"
+SOURCE_SHA = "__GPU_CONTROL_ORBITUNE_SOURCE_SHA__"
 REQUEST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}-[0-9a-f]{12}$")
 REVISION_RE = re.compile(r"^[0-9a-f]{40}$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -141,18 +141,13 @@ def status(request_id: str) -> dict:
     if REQUEST_RE.fullmatch(request_id or "") is None:
         raise gr.Error("INVALID_REQUEST_IDENTITY")
     with _LOCK:
-        return _RESULTS.get(request_id, {"request_id": request_id, "state": "failed"})
+        return _RESULTS.get(request_id, {"request_id": request_id, "state": "unknown"})
 
 
 def cancel(request_id: str) -> dict:
     if REQUEST_RE.fullmatch(request_id or "") is None:
         raise gr.Error("INVALID_REQUEST_IDENTITY")
-    with _LOCK:
-        current = _RESULTS.get(request_id)
-        if current is None:
-            current = {"request_id": request_id, "state": "cancelled"}
-            _RESULTS[request_id] = current
-        return current
+    return {"request_id": request_id, "state": "unsupported"}
 
 
 with gr.Blocks() as demo:

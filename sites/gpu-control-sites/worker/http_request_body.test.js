@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readBoundedRequestText, readJsonRequest, readUrlEncodedFormRequest } from "./http_request_body.js";
+import { readBoundedRequestText, readJsonRequest, readUrlEncodedFormRequest, requestHasMediaType }
+  from "./http_request_body.js";
 
 function request(body, headers = {}) {
   return new Request("https://gpu-control.example/", { method: "POST", headers, body });
@@ -13,11 +14,24 @@ test("bounded request readers decode JSON and URL-encoded forms", async () => {
   assert.equal(form.get("scope"), "read:experiments");
 });
 
+test("request media type matching is case-insensitive and ignores parameters", () => {
+  assert.equal(requestHasMediaType(request("{}", { "content-type": "Application/JSON; charset=utf-8" }),
+    "application/json"), true);
+  assert.equal(requestHasMediaType(request("{}", { "content-type": "text/plain; charset=utf-8" }),
+    "application/json"), false);
+  assert.equal(requestHasMediaType(request("{}"), "application/json"), false);
+});
+
 test("bounded request readers preserve format-specific empty-body errors", async () => {
   await assert.rejects(readJsonRequest(new Request("https://gpu-control.example/", { method: "POST" })),
     { message: "INVALID_JSON" });
   await assert.rejects(readUrlEncodedFormRequest(new Request("https://gpu-control.example/", { method: "POST" })),
     { message: "INVALID_FORM" });
+});
+
+test("JSON request bodies reject duplicate keys instead of silently taking the last value", async () => {
+  await assert.rejects(readJsonRequest(request('{"jsonrpc":"2.0","method":"tools/list","method":"tools/call"}')),
+    /Duplicate JSON object key/);
 });
 
 test("declared and streamed overages preserve format-specific errors", async () => {

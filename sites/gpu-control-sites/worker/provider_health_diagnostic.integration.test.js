@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import worker from "./index.js";
 import { MODAL_HEALTH_CHECK_COOLDOWN_SECONDS } from "./provider_health_policy.js";
+import { callMcpTool } from "../test-support/mcp_tools_call.js";
 
 const imageDigest = `sha256:${"a".repeat(64)}`;
 const sourceSha = "b".repeat(40);
@@ -58,14 +59,6 @@ function authorizedHealthEnvironment({ admission = "true", alreadyChecked = fals
   return env;
 }
 
-async function toolCall(env, user, name, args) {
-  return worker.fetch(new Request("https://site.invalid/mcp", {
-    method: "POST",
-    headers: { "content-type": "application/json", "oai-authenticated-user-id": user },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 99, method: "tools/call", params: { name, arguments: args } }),
-  }), env);
-}
-
 test("Modal health diagnostic requires an exact, unconsumed plan confirmation", async () => {
   const env = authorizedHealthEnvironment({ authorization: false });
   env.MODAL_API_URL = modalApiUrl;
@@ -75,7 +68,7 @@ test("Modal health diagnostic requires an exact, unconsumed plan confirmation", 
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => { called = true; return Response.json({ ready: true }); };
   try {
-    const response = await toolCall(env, "test-owner", "experiment_provider_health", healthArgs);
+    const response = await callMcpTool(worker, env, "test-owner", "experiment_provider_health", healthArgs);
     const result = JSON.parse((await response.json()).result.content[0].text);
     assert.equal(result.blocking_reason, "HUMAN_AUTHORIZATION_REQUIRED");
     assert.equal(result.machine_state.sandbox_started, false);
@@ -94,7 +87,7 @@ test("Modal health diagnostic does not contact the provider while admission is c
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => { called = true; return Response.json({ ready: true }); };
   try {
-    const response = await toolCall(env, "test-owner", "experiment_provider_health", healthArgs);
+    const response = await callMcpTool(worker, env, "test-owner", "experiment_provider_health", healthArgs);
     const result = JSON.parse((await response.json()).result.content[0].text);
     assert.equal(result.blocking_reason, "CPU_WORKLOAD_ADMISSION_DISABLED");
     assert.equal(result.machine_state.sandbox_started, false);
@@ -111,7 +104,7 @@ test("Modal proxy credentials are never sent to an unregistered host", async () 
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => { called = true; return Response.json({ ready: true }); };
   try {
-    const response = await toolCall(env, "test-owner", "experiment_provider_health", healthArgs);
+    const response = await callMcpTool(worker, env, "test-owner", "experiment_provider_health", healthArgs);
     const result = JSON.parse((await response.json()).result.content[0].text);
     assert.equal(result.blocking_reason, "MODAL_PROVIDER_NOT_CONFIGURED");
     assert.equal(called, false);
@@ -129,7 +122,7 @@ test("Modal requests reject redirects before proxy credentials can be forwarded"
     return new Response(null, { status: 302, headers: { location: "https://attacker.example.test/collect" } });
   };
   try {
-    const response = await toolCall(env, "test-owner", "experiment_provider_health", healthArgs);
+    const response = await callMcpTool(worker, env, "test-owner", "experiment_provider_health", healthArgs);
     const result = JSON.parse((await response.json()).result.content[0].text);
     assert.equal(redirectMode, "manual");
     assert.equal(result.blocking_reason, "MODAL_PROVIDER_HEALTH_MISMATCH");
@@ -165,11 +158,11 @@ test("Modal health diagnostic is owner-scoped and performs one authenticated GET
     }), { status: 200, headers: { "content-type": "application/json" } });
   };
   try {
-    const denied = await toolCall(env, "other-owner", "experiment_provider_health", healthArgs);
+    const denied = await callMcpTool(worker, env, "other-owner", "experiment_provider_health", healthArgs);
     assert.equal(denied.status, 403);
     assert.equal(called, false, "unauthorized caller must not reach Modal");
 
-    const response = await toolCall(env, "test-owner", "experiment_provider_health", healthArgs);
+    const response = await callMcpTool(worker, env, "test-owner", "experiment_provider_health", healthArgs);
     const result = JSON.parse((await response.json()).result.content[0].text);
     assert.equal(result.status, "ok", JSON.stringify(result));
     assert.equal(result.machine_state.ready, true);
@@ -180,7 +173,7 @@ test("Modal health diagnostic is owner-scoped and performs one authenticated GET
     assert.equal(called, true);
     assert.equal(JSON.stringify(result).includes(env.MODAL_PROXY_TOKEN_SECRET), false);
 
-    const limitedResponse = await toolCall(env, "test-owner", "experiment_provider_health", healthArgs);
+    const limitedResponse = await callMcpTool(worker, env, "test-owner", "experiment_provider_health", healthArgs);
     const limited = JSON.parse((await limitedResponse.json()).result.content[0].text);
     assert.equal(limited.blocking_reason, "MODAL_HEALTH_CHECK_RATE_LIMITED");
     assert.equal(called, true, "rate limited repeat must not call Modal");
@@ -188,7 +181,7 @@ test("Modal health diagnostic is owner-scoped and performs one authenticated GET
     const originalNow = Date.now;
     Date.now = () => originalNow() + (MODAL_HEALTH_CHECK_COOLDOWN_SECONDS + 1) * 1000;
     try {
-      const duplicateResponse = await toolCall(env, "test-owner", "experiment_provider_health", healthArgs);
+      const duplicateResponse = await callMcpTool(worker, env, "test-owner", "experiment_provider_health", healthArgs);
       const duplicate = JSON.parse((await duplicateResponse.json()).result.content[0].text);
       assert.equal(duplicate.blocking_reason, "MODAL_PLAN_HEALTH_ALREADY_CHECKED");
       assert.equal(called, true, "a confirmed plan authorizes at most one billed health call");
@@ -210,7 +203,7 @@ test("Modal health diagnostic reports provider auth failure without starting a S
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response("credential detail must not escape", { status: 401 });
   try {
-    const response = await toolCall(env, "test-owner", "experiment_provider_health", healthArgs);
+    const response = await callMcpTool(worker, env, "test-owner", "experiment_provider_health", healthArgs);
     const result = JSON.parse((await response.json()).result.content[0].text);
     assert.equal(result.status, "blocked");
     assert.equal(result.machine_state.ready, false);
@@ -233,7 +226,7 @@ test("Modal health diagnostic fails closed when the reserved health row cannot b
     source_sha: sourceSha, registered_image_digest: imageDigest,
     image_fingerprint: "c".repeat(64), max_runtime_seconds: 30 });
   try {
-    const response = await toolCall(env, "test-owner", "experiment_provider_health", healthArgs);
+    const response = await callMcpTool(worker, env, "test-owner", "experiment_provider_health", healthArgs);
     const result = JSON.parse((await response.json()).result.content[0].text);
     assert.equal(result.status, "blocked");
     assert.equal(result.blocking_reason, "MODAL_HEALTH_RESULT_PERSISTENCE_FAILED");
@@ -250,7 +243,7 @@ test("Modal health diagnostic fails closed when the global call budget cannot be
   let called = false;
   globalThis.fetch = async () => { called = true; return Response.json({ ready: true }); };
   try {
-    const response = await toolCall(env, "test-owner", "experiment_provider_health", healthArgs);
+    const response = await callMcpTool(worker, env, "test-owner", "experiment_provider_health", healthArgs);
     const result = JSON.parse((await response.json()).result.content[0].text);
     assert.equal(result.blocking_reason, "MODAL_HEALTH_CHECK_LIMIT_UNAVAILABLE");
     assert.equal(result.machine_state.sandbox_started, false);
@@ -266,7 +259,7 @@ test("Modal health diagnostic requires the exact confirmed plan identity", async
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => { called = true; return Response.json({ ready: true }); };
   try {
-    const invalid = await toolCall(env, "test-owner", "experiment_provider_health", { ...healthArgs, plan_fingerprint: "d".repeat(64) });
+    const invalid = await callMcpTool(worker, env, "test-owner", "experiment_provider_health", { ...healthArgs, plan_fingerprint: "d".repeat(64) });
     const result = JSON.parse((await invalid.json()).result.content[0].text);
     assert.equal(result.blocking_reason, "HUMAN_AUTHORIZATION_REQUIRED");
     assert.equal(called, false);

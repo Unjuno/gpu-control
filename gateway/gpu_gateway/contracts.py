@@ -1,21 +1,40 @@
 """Strict, versioned persisted plans and experiment result envelopes."""
 from __future__ import annotations
 
-import hashlib
-import json
 import math
 import re
 from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from gpu_control.canonical_json import sha256_digest
+from gpu_control.hex import (
+    LOWERCASE_HEX_32_PATTERN,
+    LOWERCASE_HEX_40_PATTERN,
+    LOWERCASE_HEX_64_PATTERN,
+    LOWERCASE_SHA256_PATTERN,
+)
+from gpu_control.namespace_name import NAMESPACE_NAME_FIELD_PATTERN
+from .provider_identity import GATEWAY_PROVIDER_ID_FIELD_PATTERN
+from .artifact_identity import ARTIFACT_ID_FIELD_PATTERN, ARTIFACT_SHA256_FIELD_PATTERN
+from .experiment_input_fields import WORKLOAD_ID_MAX_LENGTH, WORKLOAD_ID_MIN_LENGTH
+from .run_state import (
+    RUN_CLEANUP_STATE_COMPLETE,
+    RunCleanupState,
+)
 
-SHA40 = re.compile(r"^[0-9a-f]{40}$")
-SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+SHA40 = re.compile(LOWERCASE_HEX_40_PATTERN)
+SHA256 = re.compile(LOWERCASE_HEX_64_PATTERN)
 CostClassification = Literal[
     "LOCAL", "FREE", "FREE_QUOTA", "CREDIT_BACKED", "PAID",
     "MANUAL_ONLY", "UNSUPPORTED", "UNKNOWN",
 ]
+
+
+def _is_nonnegative_finite_decimal(value: Decimal) -> bool:
+    """Own the shared numeric invariant for optional persisted USD amounts."""
+    return value.is_finite() and value >= 0
 
 
 class StrictContract(BaseModel):
@@ -32,7 +51,7 @@ class CostEvidence(StrictContract):
     @field_validator("additional_cost_usd")
     @classmethod
     def finite_cost(cls, value):
-        if value is not None and (not value.is_finite() or value < 0):
+        if value is not None and not _is_nonnegative_finite_decimal(value):
             raise ValueError("cost must be finite and nonnegative")
         return value
 
@@ -40,10 +59,10 @@ class CostEvidence(StrictContract):
 class CandidateBinding(StrictContract):
     """Exact read-only capability selection approved as part of a plan."""
 
-    workload_fingerprint: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
-    provider: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+    workload_fingerprint: str = Field(pattern=LOWERCASE_SHA256_PATTERN)
+    provider: str = Field(pattern=GATEWAY_PROVIDER_ID_FIELD_PATTERN)
     resource_id: str = Field(min_length=1, max_length=256)
-    evidence_fingerprint: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
+    evidence_fingerprint: str = Field(pattern=LOWERCASE_SHA256_PATTERN)
 
     @field_validator("resource_id")
     @classmethod
@@ -56,13 +75,14 @@ class CandidateBinding(StrictContract):
 
 class PlanV2(StrictContract):
     schema_version: Literal[2]
-    repository: str = Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
-    source_sha: str = Field(pattern=r"^[0-9a-f]{40}$")
-    workload: str = Field(min_length=1, max_length=100)
-    workload_manifest_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
-    image_digest: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
+    repository: str = Field(pattern=NAMESPACE_NAME_FIELD_PATTERN)
+    source_sha: str = Field(pattern=LOWERCASE_HEX_40_PATTERN)
+    workload: str = Field(min_length=WORKLOAD_ID_MIN_LENGTH,
+                          max_length=WORKLOAD_ID_MAX_LENGTH)
+    workload_manifest_digest: str = Field(pattern=LOWERCASE_HEX_64_PATTERN)
+    image_digest: str = Field(pattern=LOWERCASE_SHA256_PATTERN)
     parameters: dict
-    provider: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+    provider: str = Field(pattern=GATEWAY_PROVIDER_ID_FIELD_PATTERN)
     device_requirement: dict
     runtime_seconds: int = Field(ge=1, le=86400)
     max_cost_usd: Decimal = Field(ge=0, le=Decimal("100000"))
@@ -90,18 +110,10 @@ class PlanV2(StrictContract):
             raise ValueError("manifest digest must be lowercase canonical hex")
         return value
 
-    @field_validator("max_cost_usd")
-    @classmethod
-    def finite_max_cost(cls, value):
-        if not value.is_finite() or value < 0:
-            raise ValueError("maximum cost must be finite and nonnegative")
-        return value
-
-
 class ArtifactMetadata(StrictContract):
     artifact_id: str = Field(min_length=1, max_length=128,
-                             pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
-    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+                             pattern=ARTIFACT_ID_FIELD_PATTERN)
+    sha256: str = Field(pattern=ARTIFACT_SHA256_FIELD_PATTERN)
     size_bytes: int = Field(ge=0, le=1048576)
     media_type: str = Field(min_length=1, max_length=128,
                             pattern=r"^[a-zA-Z0-9!#$&^_.+-]+/[a-zA-Z0-9!#$&^_.+-]+$")
@@ -110,26 +122,26 @@ class ArtifactMetadata(StrictContract):
 
 class ExternalArtifactReference(StrictContract):
     service: Literal["huggingface_hub"]
-    repo_id: str = Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+    repo_id: str = Field(pattern=NAMESPACE_NAME_FIELD_PATTERN)
     repo_type: Literal["model"]
     path_in_repo: str = Field(min_length=1, max_length=512)
-    revision: str = Field(pattern=r"^[0-9a-f]{40}$")
-    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    revision: str = Field(pattern=LOWERCASE_HEX_40_PATTERN)
+    sha256: str = Field(pattern=LOWERCASE_HEX_64_PATTERN)
     size_bytes: int = Field(ge=1, le=20 * 1024 * 1024 * 1024)
     run_id: str = Field(min_length=1, max_length=128)
-    source_sha: str = Field(pattern=r"^[0-9a-f]{40}$")
+    source_sha: str = Field(pattern=LOWERCASE_HEX_40_PATTERN)
     private: Literal[True]
 
 
 class ResultV2(StrictContract):
     schema_version: Literal[2]
-    run_id: str = Field(pattern=r"^[0-9a-f]{32}$")
-    source_sha: str = Field(pattern=r"^[0-9a-f]{40}$")
-    plan_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
-    provider: str = Field(pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+    run_id: str = Field(pattern=LOWERCASE_HEX_32_PATTERN)
+    source_sha: str = Field(pattern=LOWERCASE_HEX_40_PATTERN)
+    plan_fingerprint: str = Field(pattern=LOWERCASE_HEX_64_PATTERN)
+    provider: str = Field(pattern=GATEWAY_PROVIDER_ID_FIELD_PATTERN)
     # Optional for already-persisted schema-v2 records; new local CPU results
     # must bind this value to the immutable image in the plan.
-    image_digest: str | None = Field(default=None, pattern=r"^sha256:[0-9a-f]{64}$")
+    image_digest: str | None = Field(default=None, pattern=LOWERCASE_SHA256_PATTERN)
     simulation: bool
     gpu_used: bool | None
     device: str | None
@@ -139,12 +151,12 @@ class ResultV2(StrictContract):
     runtime_seconds: float | None
     metrics: dict[str, int | float]
     checks: list[str] = Field(default_factory=list, max_length=32)
-    checksum: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    checksum: str | None = Field(default=None, pattern=LOWERCASE_HEX_64_PATTERN)
     artifacts: list[ArtifactMetadata] = Field(max_length=10)
     external_artifacts: list[ExternalArtifactReference] = Field(default_factory=list, max_length=10)
     known_cost_usd: Decimal | None
     cost_classification: CostClassification
-    cleanup_state: Literal["not_required", "pending", "complete", "unknown"]
+    cleanup_state: RunCleanupState
 
     @field_validator("metrics")
     @classmethod
@@ -165,7 +177,7 @@ class ResultV2(StrictContract):
     @field_validator("known_cost_usd")
     @classmethod
     def finite_known_cost(cls, value):
-        if value is not None and (not value.is_finite() or value < 0):
+        if value is not None and not _is_nonnegative_finite_decimal(value):
             raise ValueError("known cost must be finite and nonnegative")
         return value
 
@@ -182,9 +194,7 @@ def plan_payload(plan: PlanV2) -> dict:
 
 def plan_fingerprint(plan: PlanV2) -> str:
     """Hash a canonical JSON representation of the validated immutable plan."""
-    canonical = json.dumps(plan_payload(plan), sort_keys=True,
-                           separators=(",", ":"), allow_nan=False).encode()
-    return hashlib.sha256(canonical).hexdigest()
+    return sha256_digest(plan_payload(plan))
 
 
 def validate_result_binding(plan: PlanV2, fingerprint: str, result: ResultV2) -> None:
@@ -203,6 +213,6 @@ def validate_result_binding(plan: PlanV2, fingerprint: str, result: ResultV2) ->
 def validate_candidate_gpu_success(result: ResultV2) -> None:
     """Require normalized evidence from the trusted candidate adapter."""
     if (result.simulation or result.gpu_used is not True or not result.device or
-            result.exit_code != 0 or result.cleanup_state != "complete" or
+            result.exit_code != 0 or result.cleanup_state != RUN_CLEANUP_STATE_COMPLETE or
             not {"candidate_resource_verified", "device_identity_verified"}.issubset(result.checks)):
         raise ValueError("terminal result lacks verified GPU and cleanup evidence")

@@ -1,7 +1,8 @@
 # ADR 0015: Keep provider credentials behind one Sites owner
 
-- **Status:** accepted for the PR #70 source candidate; production still uses
-  the currently configured single-owner allowlist.
+- **Status:** accepted and implemented in source via PR #70; production uses
+  the single-owner allowlist, with current live readiness in
+  [Project status](../../STATUS.md).
 - **Date:** 2026-11-29
 - **Scope:** the shared Sites MCP control plane and every provider credential
   and budget configured on that deployment.

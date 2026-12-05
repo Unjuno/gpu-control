@@ -6,9 +6,19 @@ import pytest
 from jwt import jwks_client
 from jwt.exceptions import PyJWKClientConnectionError
 
-from gpu_gateway import auth as auth_module
-from gpu_gateway.auth import Auth, LOGIN_STATE
+from gpu_gateway import external_oidc as oidc_module
+from gpu_gateway.auth import Auth
+from gpu_gateway.auth_cookies import OIDC_LOGIN_STATE
+from gpu_gateway.owner_identity import owner_identity_digest
 from gpu_gateway.service import GatewayError
+
+
+def test_external_oidc_owner_uses_the_persisted_identity_digest(web):
+    principal = web.auth.verify(web.token())
+
+    assert principal.owner == owner_identity_digest(
+        web.settings.issuer, "owner"
+    )
 
 
 def test_oidc_callback_stops_reading_oversized_token_response(system, web, monkeypatch):
@@ -64,7 +74,7 @@ def test_oidc_callback_stops_reading_oversized_token_response(system, web, monke
         def stream(self, *_args, **_kwargs):
             return Response()
 
-    monkeypatch.setattr(auth_module.httpx, "Client", Client)
+    monkeypatch.setattr(oidc_module.httpx, "Client", Client)
     settings = replace(
         system.settings,
         cookie_key=web.settings.cookie_key,
@@ -72,9 +82,9 @@ def test_oidc_callback_stops_reading_oversized_token_response(system, web, monke
         authorization_endpoint="https://issuer.example/authorize",
         token_endpoint="https://issuer.example/token",
     )
-    auth = Auth(settings, keys=web.auth.keys)
+    auth = Auth(settings, keys=web.auth.external_oidc.keys)
     request = SimpleNamespace(cookies={
-        LOGIN_STATE: auth.seal({"state": "expected", "nonce": "nonce", "verifier": "verifier"}),
+        OIDC_LOGIN_STATE: auth.external_oidc.seal({"state": "expected", "nonce": "nonce", "verifier": "verifier"}),
     })
 
     with pytest.raises(GatewayError, match="OAuth exchange failed"):
@@ -130,13 +140,32 @@ def test_oidc_jwks_stops_reading_oversized_response(system, monkeypatch):
         def stream(self, *_args, **_kwargs):
             return Response()
 
-    monkeypatch.setattr(auth_module.httpx, "Client", Client)
+    monkeypatch.setattr(oidc_module.httpx, "Client", Client)
     monkeypatch.setattr(jwks_client.urllib.request, "urlopen",
                         lambda *_args, **_kwargs: Response())
     settings = replace(system.settings, jwks_url="https://issuer.example/jwks")
     auth = Auth(settings)
 
     with pytest.raises(PyJWKClientConnectionError):
-        auth.keys.fetch_data()
+        auth.external_oidc.keys.fetch_data()
 
     assert stream.read_bytes < len(body)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'{"keys":[],"keys":[{}]}',
+        b'{"keys":[],"n":NaN}',
+        b'{"keys":[],"n":1e999}',
+    ],
+)
+def test_oidc_jwks_rejects_ambiguous_or_nonfinite_json(body):
+    class Response:
+        headers = {}
+
+        def iter_raw(self):
+            yield body
+
+    with pytest.raises(ValueError, match="invalid OAuth JSON response"):
+        oidc_module._read_bounded_oauth_json(Response())

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from gpu_gateway.config import Workload
-from gpu_gateway import worker as worker_module
+from gpu_gateway.workload_config import Workload
+from gpu_gateway import worker_provider_evidence as evidence_module
 from gpu_gateway.runpod_inventory import SOURCE, collect_runpod_inventory
 from gpu_control.capabilities import Availability, CapabilityEvidence
 from gpu_gateway.config import Settings
@@ -114,12 +114,13 @@ def test_worker_collects_only_when_enabled_and_never_from_supervisor(tmp_path, m
     settings.validate()
     store = Store(f"sqlite:///{tmp_path / 'collector.db'}")
     store.initialize()
-    monkeypatch.setattr(worker_module, "load_workloads", lambda: {"registered": _workload()})
-    monkeypatch.setattr(worker_module, "runpod_evidence_client", lambda _key: FakeClient())
+    monkeypatch.setattr(evidence_module, "load_workloads",
+                        lambda _source=None: {"registered": _workload()})
+    monkeypatch.setattr(evidence_module, "runpod_evidence_client", lambda _key: FakeClient())
 
     worker = Worker(store, settings, {}, clock=lambda: 1_800_000_001, registry={})
-    worker._maybe_collect_runpod_evidence(1_800_000_000)
-    envelope = store.read_verified_provider_observation(
+    worker.provider_evidence.collect_due_runpod(1_800_000_000)
+    envelope = store.provider_observations.read_verified(
         "runpod", settings.provider_evidence_trusted_keys, now=1_800_000_001,
     )
     assert envelope["source"] == SOURCE
@@ -132,7 +133,7 @@ def test_worker_collects_only_when_enabled_and_never_from_supervisor(tmp_path, m
         def __init__(self, _key):
             raise AssertionError("provider client must not be created")
 
-    monkeypatch.setattr(worker_module, "runpod_evidence_client", ForbiddenClient)
+    monkeypatch.setattr(evidence_module, "runpod_evidence_client", ForbiddenClient)
     supervisor = Worker(store, settings, {}, clock=lambda: 1_800_000_120,
                         registry={}, role="supervisor")
-    supervisor._maybe_collect_runpod_evidence(1_800_000_120)
+    supervisor.provider_evidence.collect_due_runpod(1_800_000_120)

@@ -1,21 +1,20 @@
 import { sha256Hex } from "./sha256.js";
+import { isValidOwnerId } from "./owner_identity.js";
+import { secureRandomHex } from "./secure_random.js";
+import { isLowercaseHex } from "./hex.js";
+import { parseJsonText } from "./json_codec.js";
 
 const CHALLENGE_TTL_SECONDS = 600;
 const MCP_CONFIRMABLE_EXECUTION_KINDS = new Set(["owner_selected_python", "map_training"]);
 
-export function supportsMcpTrainingSubmit(plan) {
+export function supportsSitesNativeTrainingSubmit(plan) {
   return MCP_CONFIRMABLE_EXECUTION_KINDS.has(plan?.execution_kind);
-}
-
-function randomHex(bytes = 16) {
-  return [...crypto.getRandomValues(new Uint8Array(bytes))]
-    .map(byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
 async function challengeHash(token) { return sha256Hex(token); }
 
 export async function issueTrainingChallenge(db, owner, runId, fingerprint, controlPlaneSha, now) {
-  const token = randomHex(32);
+  const token = secureRandomHex(32);
   const row = await db.prepare(`INSERT INTO training_authorizations
       (plan_id, owner_id, fingerprint, control_plane_sha, challenge_hash, expires_at)
     SELECT id, owner_id, fingerprint, ?, ?, MIN(expires_at, ?)
@@ -41,11 +40,11 @@ export async function confirmTrainingChallenge(db, owner, runId, fingerprint, co
     WHERE p.id=? AND p.owner_id=? AND p.fingerprint=? AND p.expires_at>?
       AND p.cancelled_at IS NULL AND p.dispatch_claimed_at IS NULL`)
     .bind(runId, owner, fingerprint, now).first();
-  if (!plan || typeof controlPlaneSha !== "string" || !/^[0-9a-f]{40}$/.test(controlPlaneSha)) return false;
+  if (!plan || typeof controlPlaneSha !== "string" || !isLowercaseHex(controlPlaneSha, 20)) return false;
   let execution;
-  try { execution = JSON.parse(plan.plan_json); } catch { return false; }
-  const authorizationId = randomHex(16);
-  const authorizationReference = randomHex(32);
+  try { execution = parseJsonText(plan.plan_json); } catch { return false; }
+  const authorizationId = secureRandomHex(16);
+  const authorizationReference = secureRandomHex(32);
   const row = await db.prepare(`UPDATE training_authorizations SET authorized_at=?,
       authorization_id=?, authorization_source='site_owner_plan_confirmation',
       authorization_reference=?, decision_record_id=?, authorized_by=?,
@@ -66,19 +65,19 @@ export async function confirmTrainingChallenge(db, owner, runId, fingerprint, co
   return Boolean(row);
 }
 
-// A destructive MCP call is the client-facing confirmation surface for the
-// explicitly allowed training plan kinds. Bind that exact call to the
-// persisted plan; do not require a ChatGPT-only browser session from another
-// authenticated MCP client.
-// The persisted authorization_source value keeps its historical name because
-// it is part of the append-only migration contract; it applies to all MCP clients.
-export async function authorizeTrainingMcpSubmit(db, owner, runId, fingerprint, controlPlaneSha, now) {
-  if (!/^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$/.test(owner || "") ||
-      !/^[0-9a-f]{32}$/.test(runId || "") || !/^[0-9a-f]{64}$/.test(fingerprint || "") ||
-      !/^[0-9a-f]{40}$/.test(controlPlaneSha || "") || !Number.isSafeInteger(now)) return false;
-  const challenge = randomHex(32);
-  const authorizationId = randomHex(16);
-  const authorizationReference = randomHex(32);
+// Only the Sites-hosted ChatGPT transport has a product-defined native write
+// confirmation surface. Bind that exact call to the persisted plan. Generic
+// MCP OAuth clients must first use the owner-authenticated Sites confirmation
+// page; their tool call alone is not evidence of human confirmation.
+// The persisted authorization_source keeps its historical name because it is
+// part of the append-only migration contract.
+export async function authorizeSitesNativeTrainingSubmit(db, owner, runId, fingerprint, controlPlaneSha, now) {
+  if (!isValidOwnerId(owner) ||
+      !isLowercaseHex(runId || "", 16) || !isLowercaseHex(fingerprint || "", 32) ||
+      !isLowercaseHex(controlPlaneSha || "", 20) || !Number.isSafeInteger(now)) return false;
+  const challenge = secureRandomHex(32);
+  const authorizationId = secureRandomHex(16);
+  const authorizationReference = secureRandomHex(32);
   const row = await db.prepare(`INSERT INTO training_authorizations
       (plan_id, owner_id, fingerprint, control_plane_sha, challenge_hash, expires_at,
        authorized_at, authorization_id, authorization_source, authorization_reference,

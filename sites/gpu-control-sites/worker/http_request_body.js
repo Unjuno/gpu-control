@@ -1,3 +1,10 @@
+import { decodeUtf8Bytes, parseJsonText } from "./json_codec.js";
+
+/** Match a request media type while ignoring parameters and ASCII case. */
+export function requestHasMediaType(request, expected) {
+  return (request.headers.get("content-type") || "").split(";", 1)[0].trim().toLowerCase() === expected;
+}
+
 /** Read a request body once with a byte limit before decoding its format. */
 export async function readBoundedRequestText(request, limit, { tooLargeCode, missingBodyCode }) {
   const declared = Number(request.headers.get("content-length") || 0);
@@ -28,11 +35,11 @@ export async function readBoundedRequestText(request, limit, { tooLargeCode, mis
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  return decodeUtf8Bytes(bytes);
 }
 
 export async function readJsonRequest(request, limit = 16 * 1024) {
-  return JSON.parse(await readBoundedRequestText(request, limit, {
+  return parseJsonText(await readBoundedRequestText(request, limit, {
     tooLargeCode: "BODY_TOO_LARGE", missingBodyCode: "INVALID_JSON",
   }));
 }
