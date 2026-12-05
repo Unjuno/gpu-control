@@ -6,6 +6,9 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0373](decisions/0373-one-fixed-length-base64url-validator.md): validate
+  OAuth and MCP fixed-byte tokens through `base64url.js`, including canonical
+  unused pad bits, while keeping prefixes and protocol semantics local.
 - [ADR 0372](decisions/0372-one-sites-worker-hex-syntax-owner.md): route
   Worker lowercase-hex validation through `hex.js` and catch reordered local
   character classes in the architecture guard.

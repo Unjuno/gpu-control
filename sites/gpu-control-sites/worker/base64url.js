@@ -19,3 +19,14 @@ export function decodeBase64Url(value) {
     throw new TypeError("BASE64URL_INPUT_INVALID");
   }
 }
+
+/** Check that text is the canonical unpadded URL-safe encoding of a byte count. */
+export function isCanonicalBase64Url(value, byteLength) {
+  if (!Number.isSafeInteger(byteLength) || byteLength < 0 || byteLength > 4096) return false;
+  try {
+    const bytes = decodeBase64Url(value);
+    return bytes.byteLength === byteLength && encodeBase64Url(bytes) === value;
+  } catch {
+    return false;
+  }
+}

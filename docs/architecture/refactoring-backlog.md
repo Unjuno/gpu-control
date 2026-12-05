@@ -858,3 +858,12 @@ checkpoint filenames. Make the architecture guard detect both `[0-9a-f]` and
 `[a-f0-9]` spellings so character-class order cannot evade the owner check.
 Preserve each compound identifier's domain-specific structure and reject
 trailing-newline values consistently with the exact-value hex contract.
+
+### A583 — Centralize fixed-length OAuth base64url validation (completed in source)
+
+Extend `worker/base64url.js` with one canonical URL-safe token predicate bound
+to an expected byte length. Use it for 32-byte MCP OAuth state, PKCE challenges,
+authorization codes and access/refresh tokens, plus 24-byte public client IDs.
+Preserve protocol prefixes and domain errors at their existing owners. Reject
+noncanonical unused pad bits consistently and guard against reintroducing
+fixed-length base64url regexes in Worker consumers.

@@ -1,7 +1,7 @@
 import { githubAppOAuthClientSettings } from "./github_app_configuration.js";
 import { readGithubOAuthIdentity } from "./github_user_oauth.js";
 import { sha256Bytes, sha256Hex as sha256 } from "./sha256.js";
-import { encodeBase64Url } from "./base64url.js";
+import { encodeBase64Url, isCanonicalBase64Url } from "./base64url.js";
 import { secureRandomBase64Url, secureRandomHex } from "./secure_random.js";
 import { READ_SCOPE, EXECUTE_SCOPE, canonicalMcpOAuthResource as canonicalResource,
   validMcpOAuthClientId as validClientId, validMcpOAuthRedirectUri as validRedirectUri }
@@ -11,6 +11,11 @@ const AUTHORIZATION_TTL_SECONDS = 600;
 const CODE_TTL_SECONDS = 120;
 const ACCESS_TTL_SECONDS = 900;
 const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
+
+function isMcpOAuthToken(value, prefix) {
+  return typeof value === "string" && value.startsWith(prefix) &&
+    isCanonicalBase64Url(value.slice(prefix.length), 32);
+}
 
 async function pkceChallenge(verifier) {
   return encodeBase64Url(await sha256Bytes(verifier));
@@ -43,7 +48,7 @@ export async function createMcpOAuthConsent(db, params, origin, remoteAddress,
   if (!db || !Number.isSafeInteger(now) || params?.response_type !== "code" || !validClientId(params.client_id) ||
       typeof params.redirect_uri !== "string" || !validRedirectUri(params.redirect_uri) ||
       typeof params.state !== "string" || params.state.length < 1 || params.state.length > 512 ||
-      typeof params.code_challenge !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(params.code_challenge) ||
+      !isCanonicalBase64Url(params.code_challenge, 32) ||
       params.code_challenge_method !== "S256" || params.resource !== canonicalResource(origin)) {
     throw new Error("MCP_OAUTH_AUTHORIZATION_REQUEST_INVALID");
   }
@@ -81,7 +86,7 @@ export async function createMcpOAuthConsent(db, params, origin, remoteAddress,
 
 export async function beginMcpOAuthGitHubLogin(db, csrf, env, now = Math.floor(Date.now() / 1000)) {
   const githubOAuth = githubAppOAuthClientSettings(env);
-  if (!db || !githubOAuth || typeof csrf !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(csrf) ||
+  if (!db || !githubOAuth || !isCanonicalBase64Url(csrf, 32) ||
       !Number.isSafeInteger(now)) throw new Error("MCP_OAUTH_LOGIN_NOT_CONFIGURED");
   const consentHash = await sha256(csrf);
   const request = await db.prepare(`SELECT client_id, redirect_uri, client_state, code_challenge, scope, resource
@@ -107,7 +112,7 @@ export async function beginMcpOAuthGitHubLogin(db, csrf, env, now = Math.floor(D
 }
 
 export function isMcpOAuthGitHubState(db, state) {
-  if (typeof state !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(state)) return Promise.resolve(false);
+  if (!isCanonicalBase64Url(state, 32)) return Promise.resolve(false);
   return sha256(state).then(async (hash) => Boolean(await db.prepare(`SELECT consent_hash
     FROM mcp_oauth_authorization_requests WHERE github_state_hash=? AND consumed_at IS NULL`)
     .bind(hash).first()));
@@ -115,7 +120,7 @@ export function isMcpOAuthGitHubState(db, state) {
 
 export async function completeMcpOAuthGitHubLogin(db, state, userToken, fetchImpl = fetch,
   now = Math.floor(Date.now() / 1000), isOwnerAllowed = null) {
-  if (!db || typeof state !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(state) ||
+  if (!db || !isCanonicalBase64Url(state, 32) ||
       typeof userToken !== "string" || !Number.isSafeInteger(now)) throw new Error("MCP_OAUTH_LOGIN_INVALID");
   const githubStateHash = await sha256(state);
   const request = await db.prepare(`SELECT r.consent_hash, r.client_id, r.redirect_uri, r.client_state,
@@ -192,7 +197,7 @@ export async function exchangeMcpOAuthToken(db, params, origin, now = Math.floor
     const code = oneParameter(params, "code", { required: true, maxLength: 64 });
     const redirectUri = oneParameter(params, "redirect_uri", { required: true, maxLength: 2048 });
     const verifier = oneParameter(params, "code_verifier", { required: true, maxLength: 128 });
-    if (typeof code !== "string" || !/^gpc_code_[A-Za-z0-9_-]{43}$/.test(code) ||
+    if (!isMcpOAuthToken(code, "gpc_code_") ||
         typeof verifier !== "string" || !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) ||
         typeof redirectUri !== "string" || !validRedirectUri(redirectUri)) {
       return oauthJson({ error: "invalid_grant" }, 400);
@@ -230,7 +235,7 @@ export async function exchangeMcpOAuthToken(db, params, origin, now = Math.floor
   }
   if (grantType !== "refresh_token") return oauthJson({ error: "unsupported_grant_type" }, 400);
   const refreshToken = oneParameter(params, "refresh_token", { required: true, maxLength: 64 });
-  if (typeof refreshToken !== "string" || !/^gpc_rt_[A-Za-z0-9_-]{43}$/.test(refreshToken)) return invalidGrant();
+  if (!isMcpOAuthToken(refreshToken, "gpc_rt_")) return invalidGrant();
   const refreshHash = await sha256(refreshToken);
   const record = await db.prepare(`SELECT owner_id, client_id, scope, resource, family_id, expires_at, consumed_at, revoked_at
     FROM mcp_oauth_tokens WHERE token_hash=? AND token_type='refresh'`).bind(refreshHash).first();
@@ -288,7 +293,7 @@ export async function revokeMcpOAuthToken(db, params, now = Math.floor(Date.now(
 }
 
 export async function authenticateMcpAccessToken(db, token, resource, now = Math.floor(Date.now() / 1000)) {
-  if (!db || typeof token !== "string" || !/^gpc_at_[A-Za-z0-9_-]{43}$/.test(token) ||
+  if (!db || !isMcpOAuthToken(token, "gpc_at_") ||
       typeof resource !== "string" || !Number.isSafeInteger(now)) return null;
   const tokenHash = await sha256(token);
   const row = await db.prepare(`SELECT owner_id, client_id, scope, resource, expires_at

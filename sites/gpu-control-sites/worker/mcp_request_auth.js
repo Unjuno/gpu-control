@@ -1,4 +1,5 @@
 import { authenticateMcpAccessToken, EXECUTE_SCOPE, READ_SCOPE } from "./mcp_oauth.js";
+import { isCanonicalBase64Url } from "./base64url.js";
 
 export function sitesOwnerFromRequest(request, env) {
   const id = request.headers.get("oai-authenticated-user-id");
@@ -38,9 +39,11 @@ export function sitesPlatformIdentityPresent(request) {
 export async function authenticateMcpPrincipal(request, env) {
   const authorization = request.headers.get("authorization");
   if (authorization !== null) {
-    const match = authorization.match(/^Bearer (gpc_at_[A-Za-z0-9_-]{43})$/);
-    if (!match || !env.DB) return null;
-    const principal = await authenticateMcpAccessToken(env.DB, match[1], `${new URL(request.url).origin}/mcp`);
+    const prefix = "Bearer gpc_at_";
+    if (!authorization.startsWith(prefix) || !env.DB ||
+        !isCanonicalBase64Url(authorization.slice(prefix.length), 32)) return null;
+    const token = authorization.slice("Bearer ".length);
+    const principal = await authenticateMcpAccessToken(env.DB, token, `${new URL(request.url).origin}/mcp`);
     if (!principal) return null;
     return isMcpOwnerAllowed(principal.owner_id, env) ? principal : { denied: "forbidden" };
   }

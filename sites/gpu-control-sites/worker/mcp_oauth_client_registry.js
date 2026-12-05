@@ -1,5 +1,6 @@
 import { sha256Hex } from "./sha256.js";
 import { secureRandomBase64Url } from "./secure_random.js";
+import { isCanonicalBase64Url } from "./base64url.js";
 
 export const READ_SCOPE = "experiments:read";
 export const EXECUTE_SCOPE = "experiments:execute";
@@ -28,7 +29,9 @@ export function validMcpOAuthRedirectUri(value) {
 }
 
 export function validMcpOAuthClientId(value) {
-  return typeof value === "string" && /^gpc_client_[A-Za-z0-9_-]{32}$/.test(value);
+  const prefix = "gpc_client_";
+  return typeof value === "string" && value.startsWith(prefix) &&
+    isCanonicalBase64Url(value.slice(prefix.length), 24);
 }
 
 export function mcpProtectedResourceMetadata(origin) {

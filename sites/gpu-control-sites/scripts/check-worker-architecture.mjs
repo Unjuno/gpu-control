@@ -267,6 +267,10 @@ const duplicateBase64UrlCodecs = workerFiles.filter((file) => file !== base64Url
     .test(readFileSync(file, "utf8")));
 assert.deepEqual(duplicateBase64UrlCodecs, [],
   "Worker modules must use base64url.js instead of duplicating base64url alphabet conversion");
+const fixedBase64UrlTextCopies = workerFiles.filter((file) => file !== base64UrlCodec &&
+  /\[A-Za-z0-9_-\]\{(?:32|43)\}/.test(readFileSync(file, "utf8")));
+assert.deepEqual(fixedBase64UrlTextCopies, [],
+  "Worker modules must use base64url.js for fixed-byte-count URL-safe token validation");
 
 // Random bytes, token encodings, and AES-GCM IVs share one bounded Web Crypto
 // boundary so a future call site cannot quietly add a weaker local generator.

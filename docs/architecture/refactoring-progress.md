@@ -15426,3 +15426,21 @@ GitHub checks pass: Python 3.11–3.13, Sites Worker and D1, Trusted reference
 container, Gateway, Gateway API/PostgreSQL contracts, Project bridge, and
 publish validation. The publish-image job is skipped by the PR condition. PR
 #74 remains open and unmerged; the candidate is undeployed.
+
+## 2026-12-05 — A583: centralize fixed-length OAuth Base64URL validation
+
+Added `isCanonicalBase64Url(value, byteLength)` to the existing Worker
+Base64URL codec. OAuth state, S256 challenges, public client IDs, authorization
+codes, and access/refresh token suffixes now validate decoded byte length and
+canonical re-encoding through that one function. MCP and OAuth token prefixes
+remain with their domain owners. The general-purpose decoder retains its prior
+behavior. Added pad-bit and byte-count vectors plus a guard against duplicate
+32/43-character Base64URL checks. ADR 0373 records the contract.
+
+Validation: full Sites suite passes (356 tests), including the expanded
+architecture guard. The full root Python suite passes with one expected skip;
+`git diff --check` is clean. The initial full Sites run surfaced existing test
+fixtures whose repeated-character bearer tokens were not canonical Base64URL
+encodings; updated those fixtures to canonical 32-byte token text and reran the
+full suite successfully. No provider, credential, deployment, setting, or
+experiment state changed.

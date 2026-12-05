@@ -56,7 +56,7 @@ test("ChatGPT users outside the owner allowlist are rejected before touching D1"
 });
 
 test("MCP bearer authentication binds audience and separates read and execute scopes", async () => {
-  const token = `gpc_at_${"a".repeat(43)}`;
+  const token = `gpc_at_${"a".repeat(42)}Q`;
   const tokenHash = createHash("sha256").update(token).digest("hex");
   let grantedScope = "experiments:read";
   const env = { GPU_CONTROL_ALLOWED_USER_IDS: "external-owner", DB: { prepare(sql) {
@@ -88,13 +88,13 @@ test("MCP bearer authentication binds audience and separates read and execute sc
   const removedOwner = await send(token, "experiment_list");
   assert.equal(removedOwner.status, 403);
 
-  const wrongToken = await send(`gpc_at_${"b".repeat(43)}`, "experiment_list");
+  const wrongToken = await send(`gpc_at_${"b".repeat(42)}Q`, "experiment_list");
   assert.equal(wrongToken.status, 401);
   assert.match(wrongToken.headers.get("www-authenticate"), /error="invalid_token"/);
 });
 
 test("ChatGPT and external OAuth clients share the MCP tools and owner run ledger", async () => {
-  const token = `gpc_at_${"c".repeat(43)}`;
+  const token = `gpc_at_${"c".repeat(42)}Q`;
   const tokenHash = createHash("sha256").update(token).digest("hex");
   const ownerIdsReadFromLedger = [];
   const ownedRun = {

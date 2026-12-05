@@ -340,7 +340,7 @@ test("MCP OAuth rejects unregistered redirects, insecure remote redirects, dupli
     /MCP_OAUTH_OWNER_LINK_REQUIRED/);
 
     const duplicate = new URLSearchParams({ grant_type: "refresh_token", client_id: client.client_id,
-      refresh_token: "gpc_rt_" + "a".repeat(43), resource });
+      refresh_token: "gpc_rt_" + "a".repeat(42) + "Q", resource });
     duplicate.append("resource", resource);
     assert.equal((await exchangeMcpOAuthToken(db, duplicate, origin, now)).status, 400);
   } finally { db.close(); }
@@ -370,7 +370,7 @@ test("MCP OAuth revocation is client-bound and idempotent", async () => {
   const db = database();
   try {
     const client = await registerMcpOAuthClient(db, { client_name: "Example", redirect_uris: [callback] }, "192.0.2.3", now);
-    const token = "gpc_at_" + "z".repeat(43);
+    const token = "gpc_at_" + "z".repeat(42) + "Q";
     const hash = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))).toString("hex");
     db.sqlite.prepare(`INSERT INTO mcp_oauth_tokens VALUES (?, 'access', ?, 'owner-1', 'experiments:read', ?, ?, ?, ?, NULL, NULL, NULL)`)
       .run(hash, client.client_id, resource, "a".repeat(32), now, now + 100);

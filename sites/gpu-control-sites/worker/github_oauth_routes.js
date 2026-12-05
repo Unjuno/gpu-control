@@ -8,6 +8,7 @@ import { githubTokenStorageConfigured } from "./github_user_token_vault.js";
 import { completeMcpOAuthGitHubLogin, isMcpOAuthGitHubState } from "./mcp_oauth.js";
 import { isMcpOwnerAllowed } from "./mcp_request_auth.js";
 import { isLowercaseHex } from "./hex.js";
+import { isCanonicalBase64Url } from "./base64url.js";
 
 function finish(response, oauthKind = "github") {
   response.headers.append("set-cookie", "__Host-gpu-control-oauth=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax");
@@ -69,7 +70,7 @@ export function createGithubOAuthRoutes({ htmlPage, escapeHtml, fetchImpl = fetc
     const mcpOAuth = await isMcpOAuthGitHubState(env.DB, state);
     const [cookieState, codeVerifier, ...extra] = cookieValue(request,
       mcpOAuth ? "__Host-gpu-control-mcp-oauth" : "__Host-gpu-control-oauth").split(".");
-    if (!(mcpOAuth ? /^[A-Za-z0-9_-]{43}$/.test(state) : isLowercaseHex(state, 32)) ||
+    if (!(mcpOAuth ? isCanonicalBase64Url(state, 32) : isLowercaseHex(state, 32)) ||
         cookieState !== state || extra.length !== 0 || !/^[A-Za-z0-9._~-]{43,128}$/.test(codeVerifier || "")) {
       return finish(htmlPage("GitHub接続を完了できません",
         "<p>本人確認stateまたはPKCE verifierを確認できません。新しい接続linkを作成してください。</p>", 400));

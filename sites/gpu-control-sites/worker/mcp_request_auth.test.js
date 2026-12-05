@@ -29,7 +29,7 @@ test("owner allowlist status exposes only a count and scope, never identities", 
 });
 
 test("a multi-owner setting fails closed for both Sites identity and OAuth bearer", async () => {
-  const token = `gpc_at_${"a".repeat(43)}`;
+  const token = `gpc_at_${"a".repeat(42)}Q`;
   const DB = { prepare(sql) {
     assert.match(sql, /FROM mcp_oauth_tokens/);
     return { bind() { return { first: async () => ({ owner_id: "owner-a", client_id: "client",
@@ -52,7 +52,7 @@ test("ChatGPT Sites principal receives the existing read and execute scopes", as
 });
 
 test("an explicit OAuth bearer takes precedence over a conflicting Sites identity header", async () => {
-  const token = `gpc_at_${"b".repeat(43)}`;
+  const token = `gpc_at_${"b".repeat(42)}Q`;
   const tokenHash = createHash("sha256").update(token).digest("hex");
   const DB = { prepare(sql) {
     assert.match(sql, /FROM mcp_oauth_tokens/);
@@ -83,7 +83,7 @@ test("unallowlisted platform identity is denied and malformed bearer never touch
 });
 
 test("OAuth bearer access is revoked immediately when its owner leaves the current allowlist", async () => {
-  const token = `gpc_at_${"a".repeat(43)}`;
+  const token = `gpc_at_${"a".repeat(42)}Q`;
   const tokenHash = createHash("sha256").update(token).digest("hex");
   const DB = {
     prepare(sql) {

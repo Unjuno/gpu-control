@@ -222,8 +222,10 @@ reservation checks, while `modal_gpu_policy.js` owns the environment and
 workspace GPU workload-admission gates; and `github_tools.js` owns owner-scoped
 GitHub MCP operations.
 The GitHub App and external MCP OAuth share `worker/base64url.js` for byte
-encoding and decoding; protocol modules retain their own input bounds and
-domain error mapping. Retired Google Colab OAuth is not an active consumer.
+encoding and decoding. Its canonical fixed-byte-count predicate also owns
+OAuth state, challenge, client-ID, and bearer-token encoding validity;
+protocol modules retain their own prefixes, authorization rules, input bounds,
+and domain error mapping. Retired Google Colab OAuth is not an active consumer.
 Worker cryptographic random bytes and their hex/base64url encodings have one
 implementation in `worker/secure_random.js`. OAuth state, authorization
 challenges, provider nonces, idempotency keys, and AES-GCM IV generation use
