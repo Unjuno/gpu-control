@@ -1,3 +1,25 @@
+# 2026-12-05 — A621: separate RunPod submission from existing-run lifecycle
+
+Source commit: `ae972ec7`.
+
+Moved exact-plan validation, owner-bound authorization consumption, budget
+reservation and one provider-create attempt from `runpod_lifecycle.js` into
+`runpod_submission.js`. Existing-run status, cancellation, receipt recovery,
+terminal reconciliation and cleanup remain in `runpod_lifecycle.js`; the
+experiment dispatcher imports each operation from its owning module. Removed
+the test-only lifecycle re-export of the plan validator. Centralized the
+RunPod lease and completion-key environment reads in
+`runpod_configuration.js`, and extended the environment-owner and module-boundary
+guards. ADR 0403 records the boundary. The Worker graph now has 119 modules and
+485 static edges; the two modules are 232 and 154 lines. No D1 schema, provider
+behavior, admission setting, cost ceiling or public MCP contract changed.
+
+Validation: all 367 Worker tests and 21 Sites script contract tests pass;
+`npm run build`, the Worker architecture guard, and `git diff --check` pass.
+Independent read-only review found no actionable issues. No provider calls,
+GPU jobs, credentials, or live resources were used. Exact-head PR checks have
+not yet run for this source commit; PR #74 remains the release boundary.
+
 # 2026-12-05 — A620: centralize canonical JSON byte encoding
 
 Source commit: `078f738f`.
