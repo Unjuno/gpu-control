@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
+const repositoryRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const contract = JSON.parse(readFileSync(`${root}/contracts/provider-lifecycle-states.json`, "utf8"));
 const validStates = (states) => Array.isArray(states) && states.length > 0 &&
   states.every((state) => typeof state === "string" && /^[a-z][a-z_]*$/.test(state)) &&
@@ -110,7 +111,8 @@ const py = `# Generated from contracts/provider-lifecycle-states.json.\n` +
   `TRAINING_RECONCILIATION_ORDER = ${JSON.stringify(contract.training_reconciliation_order)}\n` +
   `TRAINING_CLEANUP_ORDER = ${JSON.stringify(contract.training_cleanup_order)}\n`;
 const outputs = [[`${root}/worker/provider_lifecycle_contract.js`, js],
-  [`${root}/modal/provider_runtime/provider_lifecycle_contract.py`, py]];
+  [`${root}/modal/provider_runtime/provider_lifecycle_contract.py`, py],
+  [`${repositoryRoot}/gateway/gpu_gateway/provider_lifecycle_contract.py`, py]];
 const check = process.argv.includes("--check");
 let stale = false;
 for (const [path, content] of outputs) {
@@ -124,4 +126,4 @@ for (const [path, content] of outputs) {
 if (check && stale) {
   console.error("Generated provider lifecycle contract is stale. Run npm run generate:provider-lifecycle-contract.");
   process.exitCode = 1;
-} else if (!check) console.log("Generated Worker and Modal provider lifecycle contract modules.");
+} else if (!check) console.log("Generated Worker, Modal, and Gateway provider lifecycle contract modules.");

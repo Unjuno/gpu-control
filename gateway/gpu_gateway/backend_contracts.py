@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
+from .provider_lifecycle_contract import PROVIDER_OBSERVATION_STATES
+
 
 @dataclass(frozen=True)
 class Observation:
@@ -18,7 +20,7 @@ class Observation:
     candidate_receipt: dict | None = None
 
     def __post_init__(self):
-        if self.state not in {"running", "succeeded", "failed", "cancelled"}:
+        if self.state not in PROVIDER_OBSERVATION_STATES:
             raise ValueError("Backend returned an unsupported state")
 
 

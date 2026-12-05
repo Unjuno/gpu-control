@@ -14965,3 +14965,21 @@ image build (`push: false`). The submitted-review list is empty. Gateway CI
 covers the PostgreSQL manifest; local PostgreSQL cases were skipped because no
 disposable database URL was configured. Refreshed `docs/STATUS.md` at 14:35 JST.
 No production or provider state changed.
+
+## 2026-12-05 — A564: generate Gateway provider observation states
+
+Gateway's stable provider `Observation` duplicated the four state names
+already owned by `provider-lifecycle-states.json` and generated for Worker and
+Modal. Extended the existing generator to emit the same Python lifecycle
+module into Gateway, and made `backend_contracts.Observation` use its generated
+state tuple. Kept Gateway's extra artifact and candidate-receipt fields local;
+the Gateway shape and the provider-runtime shape are not interchangeable. Added
+a conformance test to Gateway's API-contract suite. ADR 0354 records the
+boundary.
+
+Validation: the 12 focused Gateway observation/state and manifest tests pass.
+The full Gateway API-contract suite passes with one expected opt-in skip. Sites
+`npm test` passes (354 tests), including generated-file freshness and the
+112-module Worker acyclicity check. No database schema, migration, provider
+configuration, credentials, budgets, admission, deployment, or experiment
+changed. Exact-head GitHub CI is pending push and refresh.

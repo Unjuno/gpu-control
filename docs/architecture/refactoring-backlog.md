@@ -683,6 +683,9 @@ this retired integration plan must not be resumed.
   ACL and effective-Store suites; preserve deliberate over-grants before
   reapplying the privilege policy, and guard against test-local setup copies
   (ADR 0353).
+- **A564:** generate Gateway's provider-observation state tuple from the same
+  lifecycle JSON as Worker and Modal, while keeping Gateway's richer
+  artifact/receipt observation shape independently owned (ADR 0354).
 
 ### A11. Inventory and normalize configuration
 

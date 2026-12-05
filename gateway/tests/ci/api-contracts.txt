@@ -70,6 +70,7 @@ gateway/tests/test_protocol_validation.py
 gateway/tests/test_provider_account_scope.py
 gateway/tests/test_provider_identity.py
 gateway/tests/test_provider_observation_architecture.py
+gateway/tests/test_provider_lifecycle_contract.py
 gateway/tests/test_runpod_inventory.py
 gateway/tests/test_service.py
 gateway/tests/test_sites_delegation.py
