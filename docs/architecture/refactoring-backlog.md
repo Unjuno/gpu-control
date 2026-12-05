@@ -535,7 +535,9 @@ this retired integration plan must not be resumed.
   capability selection from artifact-storage readiness and A230 isolated
   owner-scoped read contracts without changing assertions. A438 separated
   Gateway artifact-read authorization/chunking/expiry from filesystem storage,
-  readiness and pruning. Preserve runtime contracts and split only along a
+  readiness and pruning. A523 separates provider-account lease lifecycle
+  contracts from persistence, migration and concurrency contracts, and assigns
+  both suites in Gateway CI. Preserve runtime contracts and split only along a
   useful test owner.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their

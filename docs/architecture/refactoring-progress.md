@@ -14224,3 +14224,23 @@ functions, the Worker architecture check passed, and `git diff --check` passed.
 The architecture-map pytest could not run because `pytest` is absent from both
 the system interpreter and repository `.venv`. No runtime behavior, credential,
 provider setting, budget, admission, deployment, or experiment changed.
+
+## 2026-12-05 — A523: separate Gateway lease lifecycle and persistence tests
+
+`gateway/tests/test_provider_account_leases.py` mixed lease identity binding
+and lifecycle transitions with schema migrations, persisted-owner boundaries,
+and cross-store persistence races. Moved the latter group unchanged into
+`test_provider_account_lease_persistence.py`; the original module now contains
+only identity/lifecycle behavior. Added the new file to the Gateway API-contract
+CI manifest. The two suites retain the same eight test functions and every
+function body is byte-for-byte unchanged.
+
+Validation: the lifecycle, persistence, and test-module-ownership suites pass
+(11 tests); the Gateway test module contract confirms both files are assigned
+to CI; `git diff --check` passes. No runtime behavior, database migration,
+provider state, credential, setting, budget, admission, deployment, or
+experiment changed.
+
+Correction to A522's pytest note: the default interpreter and root `.venv` lack
+pytest, but `gateway/.venv` has it. The architecture-map graph contract passed
+in the combined focused pytest run recorded above.
