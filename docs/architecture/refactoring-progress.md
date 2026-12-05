@@ -1,3 +1,14 @@
+# 2026-12-06 — A659: isolate Worker artifact ownership checks
+
+Moved the R2 binding and operation ownership assertions and artifact chunk
+limit ownership checks into `worker-artifact-architecture-check.mjs`. The main
+architecture entrypoint still invokes them. The Sites test command passes (22
+script tests and 382 Worker tests); the Worker graph remains acyclic across 125
+runtime modules. No runtime code, provider calls, or hosted configuration
+changed.
+
+Source commit: `cf9fafcd8884e5b6d0d9ccb1d2835a214123b9c8`.
+
 # 2026-12-06 — A658: isolate Worker cryptographic ownership checks
 
 Moved the Base64/base64url, GitHub user-token syntax and encrypted-token
