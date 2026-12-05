@@ -1,3 +1,15 @@
+# 2026-12-06 — A654: centralize request media-type matching
+
+`index.js` and MCP OAuth routes duplicated the same Content-Type parsing rule.
+Moved it to `http_request_body.js`, added case/parameter coverage, and extended
+the Worker architecture guard to reject local copies in those consumers. The
+route status/error behavior and accepted media-type semantics are unchanged.
+
+Source commit: `12aeab5d1c7d8e048153734ca6192710d3f593c9`. Focused HTTP/OAuth
+tests pass (9); all Sites script and Worker tests pass (21 + 382). The Worker
+graph remains acyclic at 125 modules / 502 static edges. No provider calls or
+hosted configuration changed.
+
 # 2026-12-06 — A653: centralize the Sites HTML response shell
 
 Moved the shared HTML document shell, escaping helper, and fixed security
