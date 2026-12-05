@@ -1,3 +1,14 @@
+# 2026-12-06 — A645: remove duplicate candidate cleanup assertion
+
+The candidate-result read test repeated the exact same persisted cleanup-state
+tampering and fail-closed assertion twice in one test. Removed the duplicate
+block; the remaining mutation still verifies that untrusted persisted cleanup
+evidence prevents successful result disclosure. No coverage case or runtime
+behavior changed.
+
+Validation: `test_candidate_result_read.py` and the architecture-backlog
+contract pass (4 tests); `git diff --check` passes.
+
 # 2026-12-06 — A644: give Gateway Worker result tests focused owners
 
 The Gateway API-contract suite had six Worker recovery tests in one module.

@@ -103,11 +103,3 @@ def test_tampered_persisted_candidate_result_is_not_reported_as_success(system):
     cleanup_tampered = system.service.get(system.owner, run_id)
     assert cleanup_tampered["state"] == "failed"
     assert cleanup_tampered["error"] == "result_integrity_failed"
-
-    result["metrics"] = row["result"]["metrics"]
-    result["cleanup_state"] = "unknown"
-    with system.store.transaction() as connection:
-        connection.execute(update(runs).where(runs.c.id == run_id).values(result=result))
-    cleanup_tampered = system.service.get(system.owner, run_id)
-    assert cleanup_tampered["state"] == "failed"
-    assert cleanup_tampered["error"] == "result_integrity_failed"
