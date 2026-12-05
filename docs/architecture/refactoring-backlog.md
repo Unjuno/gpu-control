@@ -947,3 +947,10 @@ Share path grammar, path-derived IDs, item/size limits, manifest shape and
 duplicate rejection between the trusted job's manifest producer and the Modal
 backend's result/artifact validator. Keep filesystem safety and checksum reads
 at their separate trust boundaries.
+
+### A595 — Give custom-training metrics one contract owner
+
+Share metrics key/value syntax, finite-number checks, value count, byte limit
+and manifest shape between the trusted job's metrics producer and Modal
+backend's result validator. Keep duplicate-key JSON parsing, filesystem reads,
+and checksum calculation at their respective trust boundaries.

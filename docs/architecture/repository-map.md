@@ -18,7 +18,7 @@ specific commit and validation listed there; do not infer current hosted
 behavior from them.
 The stable product-code source `888c1ab4` is identified in project status; the
 graph snapshot below measures the consolidated architecture candidate at
-A594 source commit `ea9fd335`, not a hosted release.
+A595 source commit `4b49e20a`, not a hosted release.
 **Runtime graph snapshot:** measured against the checked-out source on
 2026-12-05 at `9553843a`. These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
@@ -489,7 +489,7 @@ These are investigation targets, not automatic deletion instructions.
    `modal/provider_adapter_submission.py` (254),
    `modal/provider_adapter_runpod.py` (128),
    `modal/custom_training_backend.py` (374),
-   `modal/custom_training_artifact_contract.py` (47), and `modal/provider_adapter.py`
+   `modal/custom_training_output_contract.py` (73), and `modal/provider_adapter.py`
    (342). Investigate cohesive responsibilities and
    caller-facing interface cost before splitting these modules.
 

@@ -15651,7 +15651,7 @@ jobs or live resources were used.
 
 Source commit: `ea9fd335`.
 
-Added `custom_training_artifact_contract.py` as the authority for artifact
+Added `custom_training_output_contract.py` as the authority for artifact
 path syntax, path-derived IDs, manifest shape, size/count bounds and duplicate
 rejection. Both the trusted job that emits manifests and the Modal backend
 that validates result data now use it. Filesystem containment, regular-file
@@ -15679,3 +15679,20 @@ size constants in source commit `e849345f`; the affected 18 custom-training
 artifact/backend/job tests pass. All required PR checks also pass at exact head
 `e849345f4a945d60423a5faf1f63e755c9d8c059`, with `publish-image` skipped by
 the PR condition.
+
+## 2026-12-05 — A595: give custom-training metrics one contract owner
+
+Source commit: `4b49e20a`.
+
+Extended the shared custom-training output contract to metrics. The trusted
+producer and provider-side backend now use the same validators for metric key
+and value types, finite numbers, item count, payload size and manifest shape.
+The producer retains duplicate-key JSON rejection and bounded file reading;
+the backend retains independent validation of untrusted result data. Renamed
+the contract module to `custom_training_output_contract.py` so its name matches
+its full ownership. Added the metrics contract cases to the existing Modal CI
+suite without adding a parallel test harness.
+
+Validation: output-contract, backend, job and Modal architecture tests pass
+(22 tests); `git diff --check` passes. No provider jobs or live resources were
+used.
