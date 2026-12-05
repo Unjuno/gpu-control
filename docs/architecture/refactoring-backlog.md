@@ -706,6 +706,9 @@ this retired integration plan must not be resumed.
 - **A570:** route every Worker JSON text read through `json_codec.js`, preserve
   caller exception mapping, and enforce that no other runtime module calls
   native `JSON.parse` (ADR 0360).
+- **A571:** route GitHub source API response bytes through the shared strict
+  Python JSON owner while retaining the source byte limit, domain checks, and
+  public error mapping (ADR 0361).
 
 ### A11. Inventory and normalize configuration
 

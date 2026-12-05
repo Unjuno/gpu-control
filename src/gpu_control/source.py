@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import json
 import os
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -10,6 +9,7 @@ from urllib.request import Request
 
 from .http_security import NoRedirectHandler as _NoRedirectHandler
 from .http_security import open_no_redirect, read_bounded
+from .json_object import JsonObjectError, load_json_value
 from .validation import WorkloadRequest
 
 
@@ -52,14 +52,18 @@ def _get_json(url: str, *, token: str | None, timeout: float) -> Any:
                 raw = read_bounded(response, max_bytes=MAX_GITHUB_RESPONSE_BYTES)
             except ValueError as exc:
                 raise SourceVerificationError(f"GitHub API response {exc}") from exc
-            return json.loads(raw.decode("utf-8"))
+            return load_json_value(
+                raw,
+                "GitHub API response",
+                max_bytes=MAX_GITHUB_RESPONSE_BYTES,
+            )
     except HTTPError as exc:
         if exc.code == 404:
             raise SourceVerificationError("GitHub source object was not found") from exc
         raise SourceVerificationError(f"GitHub API returned HTTP {exc.code}") from exc
     except URLError as exc:
         raise SourceVerificationError("GitHub API could not be reached") from exc
-    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+    except JsonObjectError as exc:
         raise SourceVerificationError("GitHub API returned an invalid response") from exc
 
 

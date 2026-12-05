@@ -15140,3 +15140,18 @@ canary image build (`push: false`). PR #74 is open and unmerged with no
 submitted review. Refreshed Project Status from these current facts. This
 candidate remains source-only; no production deploy or provider operation
 occurred.
+
+## 2026-12-05 — A571: use the strict JSON owner for GitHub source responses
+
+`gpu_control.source` previously bounded GitHub API response reads but decoded
+them with native `json.loads`, allowing duplicate object keys and non-finite
+numeric values. Routed response bytes through `gpu_control.json_object` with
+the existing 2 MiB ceiling; source-specific response validation and public
+error mapping remain unchanged. Added duplicate-key/NaN/overflow rejection
+coverage and included `source.py` in the AST architecture guard. ADR 0361
+records the ownership boundary.
+
+Validation: focused source/ownership tests pass (27 tests); the full repository
+suite passes with one opt-in skip, and `git diff --check` is clean. No GitHub
+access, provider, credential, budget, admission, deployment, database, or
+experiment state changed.

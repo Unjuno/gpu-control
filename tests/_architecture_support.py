@@ -35,6 +35,7 @@ JSON_OBJECT_CONTRACT_MODULES = {
     CORE_PACKAGE / "providers" / "runpod_log_results.py",
     CORE_PACKAGE / "providers" / "runpod_v1.py",
     CORE_PACKAGE / "providers" / "runpod_v2.py",
+    CORE_PACKAGE / "source.py",
     CORE_PACKAGE / "workload_contracts" / "orbitune_canary.py",
 }
 
