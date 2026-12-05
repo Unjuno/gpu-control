@@ -13,32 +13,7 @@ from gpu_control.execution import (
     _PLAN_INTEGER_FIELDS,
     _PLAN_KEYS,
 )
-
-
-SHA = "0123456789abcdef0123456789abcdef01234567"
-IMAGE_DIGEST = "sha256:" + "a" * 64
-
-
-def make_plan() -> ApprovedExecutionPlan:
-    return ApprovedExecutionPlan(
-        provider="runpod",
-        provider_resource_id="synthetic-offer-3090",
-        target_repo="example/model",
-        target_sha=SHA,
-        dockerfile_path="Dockerfile",
-        image_digest=IMAGE_DIGEST,
-        container_verification_reference="actions-run:100/container",
-        gpu_profile="cheap-24gb",
-        gpu_count=1,
-        max_runtime_minutes=15,
-        max_cost_usd=Decimal("0.10"),
-        verified_hourly_price_usd=Decimal("0.34"),
-        pricing_verification_reference="pricing-check:100",
-        pricing_verified_at_utc="2026-08-22T15:55:00Z",
-        pricing_valid_until_utc="2026-08-22T16:05:00Z",
-        worst_case_cost_usd=Decimal("0.09"),
-        authorization_reference="workflow_dispatch:100",
-    )
+from runpod_approved_plan_test_support import approved_runpod_plan as make_plan
 
 
 def test_approved_plan_wire_keys_and_typed_fields_match_the_dataclass() -> None:

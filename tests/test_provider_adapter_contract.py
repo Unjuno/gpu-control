@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timezone
-from decimal import Decimal
 
 import pytest
 
@@ -27,10 +26,9 @@ from gpu_control.providers.controller import (
     submit_approved_plan,
 )
 from gpu_control.results import ArtifactDisposition, OutputArtifact, ResultContractError
+from runpod_approved_plan_test_support import approved_runpod_plan as make_plan
 
 
-SHA = "0123456789abcdef0123456789abcdef01234567"
-IMAGE_DIGEST = "sha256:" + "a" * 64
 SUBMIT_TIME = datetime(2026, 8, 22, 16, 0, tzinfo=timezone.utc)
 
 
@@ -40,28 +38,6 @@ def test_shared_provider_timestamp_formatter_preserves_contract_errors():
         format_provider_utc_timestamp(object(), "created_at")  # type: ignore[arg-type]
     with pytest.raises(ProviderContractError, match="created_at must be timezone-aware UTC"):
         format_provider_utc_timestamp(datetime(2026, 8, 22, 16), "created_at")
-
-
-def make_plan() -> ApprovedExecutionPlan:
-    return ApprovedExecutionPlan(
-        provider="runpod",
-        provider_resource_id="synthetic-offer-3090",
-        target_repo="example/model",
-        target_sha=SHA,
-        dockerfile_path="Dockerfile",
-        image_digest=IMAGE_DIGEST,
-        container_verification_reference="actions-run:100/container",
-        gpu_profile="cheap-24gb",
-        gpu_count=1,
-        max_runtime_minutes=15,
-        max_cost_usd=Decimal("0.10"),
-        verified_hourly_price_usd=Decimal("0.34"),
-        pricing_verification_reference="pricing-check:100",
-        pricing_verified_at_utc="2026-08-22T15:55:00Z",
-        pricing_valid_until_utc="2026-08-22T16:05:00Z",
-        worst_case_cost_usd=Decimal("0.09"),
-        authorization_reference="workflow_dispatch:100",
-    )
 
 
 def metric_artifact() -> OutputArtifact:

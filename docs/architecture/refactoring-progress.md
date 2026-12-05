@@ -1,3 +1,16 @@
+# 2026-12-06 — A682: share the approved RunPod plan test fixture
+
+The execution-plan persistence, provider-adapter contract, and result suites
+constructed the same synthetic approved RunPod plan. Moved that plan builder
+to `runpod_approved_plan_test_support.py` and imported it from all three test
+owners. The distinct result-capture plan fixture remains separate. Added an
+architecture contract for sole fixture ownership. ADR 0448 records the
+boundary. Production plan validation and provider behavior are unchanged.
+
+Validation: the three consumer suites plus RunPod architecture tests pass;
+the full root Python suite passes (919 passed, 1 skipped, 5 subtests passed).
+`git diff --check` is clean. No provider or hosted resource was used.
+
 # 2026-12-06 — A681: share RunPod training-result fixtures across transports
 
 RunPod log parsing and S3 network-volume artifact tests used identical

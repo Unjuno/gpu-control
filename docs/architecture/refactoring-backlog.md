@@ -605,7 +605,9 @@ this retired integration plan must not be resumed.
   the normal and malformed RunPod log-result suites one owner for their shared
   signed challenge, marker encoder, and log-specific identity values (ADR 0446).
   A681 gives the log and S3 result suites one source/workload identity and
-  training-result payload builder (ADR 0447).
+  training-result payload builder (ADR 0447). A682 gives the execution-plan,
+  provider-adapter, and result tests one approved RunPod plan fixture owner
+  while retaining the distinct result-capture fixture (ADR 0448).
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
@@ -1468,3 +1470,12 @@ identity one owner used by both RunPod log parsing and network-volume artifact
 retrieval tests. Keep transport-specific completion challenges, signatures,
 and malformed-input cases at their own test boundaries. Enforce the shared
 payload and identity owner in RunPod architecture tests (ADR 0447).
+
+
+### A682 — Share the approved RunPod plan test fixture (completed in source)
+
+Move the identical synthetic approved RunPod plan builder from execution-plan
+persistence, provider-adapter contract, and result tests into
+`runpod_approved_plan_test_support.py`. Preserve each suite's contract-specific
+assertions and keep the different result-capture plan fixture separate.
+Enforce one owner in RunPod architecture tests (ADR 0448).
