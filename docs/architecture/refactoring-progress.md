@@ -1,3 +1,16 @@
+# 2026-12-06 — A657: isolate Worker test-infrastructure checks
+
+Moved the shared SQLite/D1-fixture and canonical-JSON fixture ownership rules
+from `check-worker-architecture.mjs` into
+`worker-test-infrastructure-check.mjs`. The existing architecture-check
+entrypoint still runs both rules. The composite checker is now 463 lines; no
+runtime source, test setup, or persisted schema changed.
+
+Source commit: `eec64a780bfafa234482bd013a0cab365a997576`. The complete Sites
+test command passes (22 script tests and 382 Worker tests); the Worker graph
+remains acyclic at 125 modules / 502 static edges. No provider calls or hosted
+configuration changed.
+
 # 2026-12-06 — A656: isolate Worker GitHub architecture checks
 
 Moved the GitHub App, OAuth persistence, exact-repository source access, and
