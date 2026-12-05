@@ -13,9 +13,12 @@ Validation: artifact identity, permission migration, backup artifact/archive,
 backup generation, artifact storage/filesystem ownership, and shared-hex tests
 pass (57 tests); the exact Gateway API-contract CI invocation passes. Test
 assignment, architecture-decision, backlog-link, and shared-hex checks pass
-(22); module compilation and `git diff --check` pass. Exact-head CI will be
-recorded after push. No filesystem, database, provider, credential, deployment,
-or experiment state changed.
+(22); module compilation and `git diff --check` pass. Exact-head CI at
+`2734a2a0` passes: Python 3.11–3.13, Sites Worker/D1, Gateway/API/PostgreSQL
+contracts, Project bridge, trusted reference container, and publish;
+`publish-image` is skipped under the PR condition. PR #74 remains open and
+review-required; no merge or deployment occurred. No filesystem, database,
+provider, credential, deployment, or experiment state changed.
 
 # 2026-12-05 — A607: use the canonical run-ID syntax in backup verification
 
