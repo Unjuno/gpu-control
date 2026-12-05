@@ -11,8 +11,10 @@ unchanged. Source commit:
 Validation: the complete Gateway suite and root Python suite pass; focused
 provider evidence, observation storage, database runtime, canonical encoder,
 and architecture graph tests pass. Gateway graph remains 90 modules / 290
-edges. `git diff --check` passes. Exact-head CI pending. No provider or hosted
-resource was used.
+edges. `git diff --check` passes. Exact-head PR #74 CI passed on
+`4f0e33f7b4d4b68709859ea72125811e1ce8d04e`: CI, provider/Gateway contracts,
+Gateway API/PostgreSQL contracts, Project bridge, and publish all succeeded.
+No provider or hosted resource was used.
 
 # 2026-12-06 — A713: centralize public run projection behind the service API
 
@@ -26,8 +28,9 @@ all use-case callers. Source commit:
 
 Validation: complete Gateway and root Python suites pass; Gateway architecture
 and graph-count guards pass. Gateway graph is 90 modules / 290 edges.
-`git diff --check` passes. Exact-head CI pending. No provider or hosted
-resource was used.
+`git diff --check` passes. The A714 exact-head PR #74 CI on
+`4f0e33f7b4d4b68709859ea72125811e1ce8d04e` includes and passes this change.
+No provider or hosted resource was used.
 
 # 2026-12-06 — A712: expose prepared-run persistence as an explicit service API
 
@@ -41,10 +44,10 @@ architecture guard still requires use cases to delegate. Source commit:
 
 Validation: complete Gateway and root Python suites pass; architecture and
 repository graph guards pass. Gateway graph remains 90 modules / 291 edges.
-`git diff --check` passes. A714's full local suites include this change; its
-exact-head CI is pending. The earlier A712 commit did not retain a separate
-exact-head run after the branch advanced. No provider or hosted resource was
-used.
+`git diff --check` passes. A714's full local suites and exact-head PR #74 CI
+on `4f0e33f7b4d4b68709859ea72125811e1ce8d04e` include and pass this change.
+The earlier A712 commit did not retain a separate exact-head run after the
+branch advanced. No provider or hosted resource was used.
 
 # 2026-12-06 — A707: isolate provider observation lifecycle
 
