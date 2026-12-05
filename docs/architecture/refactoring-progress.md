@@ -1,19 +1,21 @@
 # 2026-12-06 — A636: bind Gateway observations to the shared provider contract
 
-Source commit: `4cf69f369c5871564b6e2f1be1f7c05103d8a441`.
+Source commit: `68dd064d`.
 
 Gateway now validates provider cleanup claims at its Observation boundary and
 requires `normalize_observation` to bind any nested result run ID to the active
 job. Worker recovery supplies the persisted ID. Gateway tests now consume the
 same provider-observation fixture as Sites Worker and the Modal adapter; the
 Gateway-specific artifact/receipt fields and `complete` cleanup state remain
-separate. Added a recovery regression proving mismatched identity cannot
-persist terminal evidence, invoke cleanup, or release the worker slot. ADR
-0415 records the boundary.
+separate. A malformed terminal result is discarded, then cleanup is attempted
+only for its canonical terminal state and persisted handle. A regression test
+proves the worker slot stays reserved through a cleanup failure and is released
+only after cleanup confirmation. ADR 0415 records the boundary.
 
-Validation: the shared-case Gateway contract tests and worker recovery
-regression pass. No provider calls, credentials, live resources, or settings
-were accessed.
+Validation: the full Gateway API-contract suite passes (one existing skip),
+the worker recovery suite passes, the architecture graph tests pass, and
+`git diff --check` is clean. No provider calls, credentials, live resources,
+or settings were accessed.
 Architecture graph-count and ADR-link guards pass; the measured graph sizes
 remain 59/242 Python core, 79/241 Gateway, 120/490 Sites Worker, and 56/121
 Modal provider runtime. The map source checkpoint points to this runtime-source
