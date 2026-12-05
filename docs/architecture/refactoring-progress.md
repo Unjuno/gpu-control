@@ -17,6 +17,13 @@ backlog, and repository-map checks pass (6 tests); `git diff --check` passes.
 Exact-head PR checks remain to be checked. No provider, credential, hosted
 setting, or deployment was accessed or changed.
 
+### A705 exact-head CI follow-up — 2026-12-06
+
+PR #74 head `642cb376a51953855bb725c202811d29ca4e48e0` passed Python
+3.11–3.13, Sites Worker/D1, Gateway, Gateway API/Postgres contracts, Project
+bridge, trusted reference, and publish. Image publication was skipped by
+workflow design.
+
 # 2026-12-06 — A704: share terminal owner-training output reads
 
 `custom_training_lifecycle.dispatch` duplicated checkpoint and artifact
