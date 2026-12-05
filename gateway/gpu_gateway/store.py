@@ -3,7 +3,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 import re
 
-from sqlalchemy import String, cast, create_engine, insert, or_, select, text, update
+from sqlalchemy import create_engine, insert, select, text, update
 from sqlalchemy.pool import NullPool
 from .migrations import migrate
 from .run_schema import metadata as _metadata, runs as _runs, control as _control
@@ -16,13 +16,6 @@ from gpu_control.hex import (
     LOWERCASE_HEX_32_FRAGMENT,
     LOWERCASE_HEX_64_FRAGMENT,
 )
-
-
-def _unset_json_value(column):
-    """Match both SQL NULL and JSON null on SQLite and PostgreSQL."""
-    return or_(column.is_(None), cast(column, String) == "null")
-
-
 
 
 class Store:

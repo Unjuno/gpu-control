@@ -301,6 +301,40 @@ def test_gateway_local_workload_revalidation_belongs_to_submission() -> None:
     ) == 1
 
 
+def test_gateway_sql_and_json_null_expression_has_one_owner() -> None:
+    store_tree = ast.parse((GATEWAY_PACKAGE / "store.py").read_text(encoding="utf-8"))
+    expression_tree = ast.parse(
+        (GATEWAY_PACKAGE / "sql_expressions.py").read_text(encoding="utf-8")
+    )
+    submission_tree = ast.parse(
+        (GATEWAY_PACKAGE / "worker_submission.py").read_text(encoding="utf-8")
+    )
+    recovery_tree = ast.parse(
+        (GATEWAY_PACKAGE / "worker_recovery.py").read_text(encoding="utf-8")
+    )
+    assert not any(
+        isinstance(node, ast.FunctionDef) and node.name == "_unset_json_value"
+        for node in store_tree.body
+    )
+    assert sum(
+        isinstance(node, ast.FunctionDef) and node.name == "is_sql_or_json_null"
+        for node in expression_tree.body
+    ) == 1
+    for tree, function_name, expected_calls in (
+        (submission_tree, "submit_queued_job", 2),
+        (recovery_tree, "recover_claimed_job", 1),
+    ):
+        function = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == function_name
+        )
+        assert sum(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and
+            node.func.id == "is_sql_or_json_null"
+            for node in ast.walk(function)
+        ) == expected_calls
+
+
 def test_gateway_owner_identity_derivation_has_one_authority() -> None:
     owners = {
         "auth.py": {"verify", "authenticate"},
