@@ -640,41 +640,19 @@ this retired integration plan must not be resumed.
 - **Done when:** every runtime setting has one owner and test; no undocumented
   magic fallback or stale configuration can advertise an unavailable route;
   architecture checks reject raw callback-setting reads in route modules.
-- **Current partial:** A251 gives the four Ed25519 public-key maps one bounded
-  parser while preserving their purpose-specific key-ID grammars. A252
-  centralizes Gateway signing-key PEM/algorithm parsing, and A253 centralizes
-  HMAC secret decoding and bounds. A255 guards the set of modules allowed to
-  read the process environment, including imported aliases. A257 removes
-  dormant paid/credit runtime settings and rejects their stale environment
-  variables while retaining the pure verifier utilities. A258 gives all eight
-  Gateway boolean settings one strict parser and a coverage contract. Broader
-  setting inventory and per-setting metadata remain open. Workflow-source
-  values and scopes are inventoried under A313;
-  this does not establish effective hosted grants. Modal's declared dynamic
-  profile projections and Kaggle subprocess allowlist are source-owned and
-  guarded (A330 / ADR 0060), while arbitrary computed-key dataflow remains
-  outside the AST check. A259 removes retired Colab credentials from the active
-  setting inventory and guards against their reintroduction in Worker modules.
-  Gateway deployment templates now have an exact file/key-set regression
-  contract (A351); this verifies checked-in examples and source owners only,
-  not hosted settings, grants, or deployed revisions. A354 removes the
-  duplicated artifact root/headroom assignments and makes `capacity.env` the
-  only template owner loaded by all Gateway Settings units and the monitor.
-  A355 centralizes read-only artifact mount identity/free-byte probes while
-  preserving the Gateway write probe and monitor's read-only boundary. These
-  batches add source contracts; installed host files and mount behavior remain
-  external verification. A356 gives the shared artifact-capacity environment
-  pair one parser consumed by both Gateway Settings and the capacity monitor;
-  malformed-value alert compatibility is tested. A358 makes the general
-  `Settings` parser accept an explicit environment snapshot, and A359 pins the
-  process-environment read to its wrapper while covering direct, imported,
-  aliased, function-local, and wildcard import forms. Reflection/dynamic import
-  behavior remains outside that static guard. The legacy Gateway's 59 runtime
-  environment names, parser defaults, validation owners, and source consumers
-  are now inventoried in `configuration-ownership.md`; an executable contract
-  rejects missing names. This closes the source-documentation coverage slice,
-  not the wider audit of per-stage use, hosted resource values, secret grants,
-  and deployed configuration.
+- **Current partial:** Source-level setting ownership is covered in
+  `configuration-ownership.md` and its executable contracts: statically named
+  Worker settings, Modal runtime environment reads/projections, and all 59
+  legacy Gateway environment names with defaults, validators, and consumers.
+  Workflow permission grants and scopes have a separate source inventory
+  under A313. These checks establish repository ownership and template
+  coverage only; they do not establish installed host files, effective hosted
+  settings, deployed revisions, secret grants, or provider-account state.
+  Remaining source-analysis limits include arbitrary computed-key/data-flow
+  behavior beyond the explicit Modal/Worker allowlists. A11 stays open for
+  deployment-stage inventories and external-state verification, not for the
+  already-covered name inventories. The history of parser, resource, and test
+  ownership changes remains in the append-only progress log.
 
 ### A12. Add architecture checks only after rules have an owner
 

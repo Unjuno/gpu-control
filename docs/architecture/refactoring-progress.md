@@ -14167,3 +14167,23 @@ No owner OAuth flow was started, no environment or secret value was inspected,
 and no repository was listed. No provider health call, experiment, credential,
 setting, deployment, budget, admission, or provider resource changed. No tests
 were run for this documentation-only refresh.
+## 2026-12-05 — A520: rebind architecture and configuration summaries to current evidence
+
+The repository map still labeled its measured import graph with source
+`68858836`, even though the isolated consolidated PR worktree had advanced to
+`76043cc7`. Re-ran the source graph guards against the current checkout: the
+Python-core, Gateway, and Modal graph-count contract passes, and the Sites
+Worker remains acyclic with 111 reachable modules and 419 static import edges.
+Updated the map snapshot label to the exact current candidate revision.
+
+The A11 summary also said that broad source-setting inventory remained open,
+then later in the same paragraph said the Gateway's 59-name inventory and
+several runtime owner maps were complete. Rewrote the summary to distinguish
+completed source ownership coverage from still-unverified deployment-stage
+values, hosted grants, and dynamic data flow. No configuration values or
+provider state were read or changed.
+
+Validation: `tests/test_architecture_map_graph_counts.py` passes; the Worker
+architecture check reports 111 reachable runtime modules and no cycles;
+`git diff --check` passes. No runtime behavior, credential, Site setting,
+provider, budget, admission, deployment, or experiment changed.
