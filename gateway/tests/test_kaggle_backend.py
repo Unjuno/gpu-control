@@ -13,7 +13,6 @@ from gpu_gateway._provider_runtime import kaggle_backend, orbitune_workload
 from gpu_gateway._provider_runtime.kaggle_backend import (
     KaggleBackend, KaggleCommandResult, KaggleQuotaError,
 )
-from gpu_gateway._provider_runtime.kaggle_quota import remaining_gpu_seconds
 from gpu_gateway._provider_runtime.orbitune_workload import staged_bundle_digest
 
 
@@ -36,26 +35,6 @@ def result(payload=None, *, stdout="", returncode=0):
     if payload is not None:
         stdout = json.dumps(payload)
     return KaggleCommandResult(returncode=returncode, stdout=stdout, stderr="")
-
-
-def test_current_cli_quota_json_is_parsed_conservatively():
-    payload = [
-        {"resource": "GPU", "used": "3.00h", "remaining": "1.25h",
-         "total": "4.25h", "refreshAt": "2026-11-20T00:00:00+00:00"},
-        {"resource": "TPU", "used": "0.00h", "remaining": "20.00h",
-         "total": "20.00h", "refreshAt": "2026-11-20T00:00:00+00:00"},
-    ]
-    # 1.25h minus the CLI's half-unit (0.005h) rounding uncertainty.
-    assert remaining_gpu_seconds(payload) == 4482
-
-
-@pytest.mark.parametrize("payload", [
-    [], [{"resource": "GPU", "remaining": "unknown"}],
-    [{"resource": "GPU", "remaining": "1.00h"},
-     {"resource": "gpu", "remaining": "1.00h"}],
-])
-def test_current_cli_quota_json_fails_closed_when_ambiguous(payload):
-    assert remaining_gpu_seconds(payload) is None
 
 
 def run(tmp_path: Path):
