@@ -4,6 +4,7 @@ gateway/tests/test_artifact_filesystem_ownership.py
 gateway/tests/test_artifact_read_contract.py
 gateway/tests/test_artifact_storage.py
 gateway/tests/test_experiment_api_admission.py
+gateway/tests/test_experiment_api_worker_gates.py
 gateway/tests/test_experiment_api_lifecycle.py
 gateway/tests/test_experiment_api_owner_reads.py
 gateway/tests/test_experiment_api_provider_cleanup.py

@@ -14298,3 +14298,19 @@ tests); the module contract confirms both test files are assigned to Gateway
 CI; `git diff --check` passes. No backup data, database schema, runtime code,
 provider, credential, setting, budget, admission, deployment, or experiment
 changed.
+
+## 2026-12-05 — A527: separate experiment plan admission from worker gates
+
+`test_experiment_api_admission.py` combined owner-facing plan binding,
+idempotent replay and submit authorization with worker-side paid authorization,
+dispatch-time evidence revalidation, and cancellation/lease/approval race
+fencing. Moved the five worker-start gate cases into
+`test_experiment_api_worker_gates.py`; the original module now focuses on plan
+preparation and submit eligibility. Added the worker suite to the Gateway
+API-contract CI manifest. All nine original test functions remain
+byte-for-byte unchanged.
+
+Validation: the plan, worker-gate, and test-module-ownership suites pass (12
+tests); the module contract confirms both files are assigned to Gateway CI;
+`git diff --check` passes. No runtime behavior, database schema, provider,
+credential, setting, budget, admission, deployment, or experiment changed.
