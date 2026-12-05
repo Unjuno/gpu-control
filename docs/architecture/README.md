@@ -6,6 +6,16 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0405](decisions/0405-delegated-operation-test-ownership.md): align
+  delegated provider tests with existing-run operations, reconciliation, and
+  the end-to-end prepare/submit journey.
+- [ADR 0404](decisions/0404-separate-delegated-plan-preparation-from-submission.md):
+  separate adapter-backed plan preparation and persistence from exact-plan
+  authorization, budget/lease reservation, and provider submission.
+- [ADR 0403](decisions/0403-separate-runpod-submission-from-lifecycle.md):
+  separate exact-plan RunPod submission from existing-run lifecycle operations.
+- [ADR 0402](decisions/0402-centralize-canonical-json-bytes.md): keep canonical
+  JSON byte encoding in one shared Python owner.
 - [ADR 0381](decisions/0381-modal-custom-training-artifact-contract-owner.md):
   share custom-training metric and artifact manifest rules between the trusted
   producer and provider-side result validator.

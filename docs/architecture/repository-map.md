@@ -485,10 +485,14 @@ These are investigation targets, not automatic deletion instructions.
    `google_colab_lifecycle.js` is absent after Colab retirement; retired history
    readers remain separate. Worker integration suites stay organized by use
    case: owner-selected source, plan authorization, experiment prepare,
-   delegated result/artifact retrieval (`delegated_result_artifacts.integration.test.js`),
-   training tools, execution tools, owner connections, capabilities/public
-   status, and registration. Test ownership follows those use cases; the
-   module-size measurements above are navigation evidence, not extraction
+   delegated existing-run operations (`delegated_experiment_operations.integration.test.js`),
+   reconciliation (`delegated_experiment_reconciliation.integration.test.js`),
+   and the delegated prepare/submit retry journey
+   (`delegated_experiment_submission.integration.test.js`), result/artifact
+   retrieval (`delegated_result_artifacts.integration.test.js`), training
+   tools, execution tools, owner connections, capabilities/public status, and
+   registration. Test ownership follows the operation owners and use cases;
+   the module-size measurements above are navigation evidence, not extraction
    thresholds.
 
    **Python line counts measured at PR #74 source tree `078f738f`,

@@ -573,7 +573,8 @@ this retired integration plan must not be resumed.
   entries, source commits, and exact-head CI evidence.
   A601 moves environment-template value and credential checks out of the
   systemd unit suite, leaving service secret-file access checks with the unit
-  owner.
+  owner. A623 aligns delegated MCP integration-test ownership with the A622
+  prepare, submit, existing-run operations, and reconciliation boundaries.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
@@ -852,6 +853,10 @@ this retired integration plan must not be resumed.
   and persistence from exact-plan authorization, budget/lease reservation, and
   provider submission; migrate their distinct dispatchers and enforce both
   operation owners in Worker architecture checks (ADR 0404).
+- **A623 (completed in source):** split delegated provider integration tests
+  into existing-run operations, reconciliation, and end-to-end preparation/
+  submission suites, preserving every assertion and automatic Sites CI coverage
+  (ADR 0405).
 
 ## Open architecture decisions (documented, not a UI queue)
 
