@@ -1,4 +1,5 @@
-import { safeJson, validGatewayApprovedPlan } from "./experiment_input_contract.js";
+import { parseJsonTextOrNull } from "./json_codec.js";
+import { validGatewayApprovedPlan } from "./experiment_input_contract.js";
 import { GOOGLE_COLAB_WORKLOAD, validGoogleColabApprovedPlan, decodeLegacyGoogleColabResult } from "./retired_colab_history.js";
 import { providerAdapterConfigured } from "./provider_adapter_client.js";
 import { executionOrigin } from "./execution_origin.js";
@@ -54,9 +55,9 @@ export async function listExperiments(env, owner, args) {
       ORDER BY created_at DESC, run_id DESC LIMIT ?`)
       .bind(now, ...delegatedBindings, args.state ?? null, args.state ?? null, limit + 1).all();
     delegatedExperiments = delegatedRows.flatMap((row) => {
-      const plan = safeJson(row.approved_plan_json);
+      const plan = parseJsonTextOrNull(row.approved_plan_json);
       if (!validGatewayApprovedPlan(plan) && !validGoogleColabApprovedPlan(plan)) return [];
-      const response = safeJson(row.provider_response_json);
+      const response = parseJsonTextOrNull(row.provider_response_json);
       const result = response?.result || response?.machine_state?.result ||
         decodeLegacyGoogleColabResult(response, row.run_id);
       const state = row.projected_state;

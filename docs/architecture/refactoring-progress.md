@@ -15059,3 +15059,21 @@ workflows successful: CI, provider/Gateway contracts (including PostgreSQL
 contracts), Project bridge, and RunPod canary image build with `push: false`.
 PR #74 remains open, unmerged, and source-only. `docs/STATUS.md` was refreshed
 from these current PR and check facts.
+
+## 2026-12-05 — A568: centralize optional persisted JSON decoding
+
+The generic nullable `safeJson` helper lived in the experiment tool argument
+contract and called native `JSON.parse`, bypassing the Worker's existing
+duplicate-key-rejecting JSON codec. Moved the behavior to
+`json_codec.parseJsonTextOrNull` and migrated registered prepare/artifact
+discovery and `experiment_list` persisted-plan/result reads. Invalid records
+retain the same null/skip behavior; duplicate-key records now fail closed.
+Caller-owned validation and domain errors remain local. ADR 0358 records the
+boundary and the repository map now names the additional consumers.
+
+Validation: Sites `npm test` passes (355 tests), including malformed, duplicate
+key, and non-text nullable-decoding cases. No schema, migration, provider,
+credential, budget, admission, deployment, or experiment state changed. The
+previous docs-only exact head `6eea570dae1e450070d4aed01aa7698a958fffbc` passed
+all four GitHub workflows; exact-head CI for this source batch is still to be
+run after commit.

@@ -696,6 +696,9 @@ this retired integration plan must not be resumed.
 - **A567:** give Gateway-owned cleanup state values one typed owner across
   results, API, workers, recovery and lease persistence; keep provider cleanup
   claims and immutable migration history distinct (ADR 0357).
+- **A568:** move nullable persisted JSON decoding to the shared strict JSON
+  codec and migrate registered-source/artifact discovery and run-list reads,
+  preserving caller fallbacks while rejecting duplicate keys (ADR 0358).
 
 ### A11. Inventory and normalize configuration
 

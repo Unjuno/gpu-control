@@ -99,6 +99,12 @@ export function parseJsonText(text) {
   return JSON.parse(text);
 }
 
+/** Parse stored JSON text, returning null for non-text or malformed/ambiguous values. */
+export function parseJsonTextOrNull(value) {
+  if (typeof value !== "string") return null;
+  try { return parseJsonText(value); } catch { return null; }
+}
+
 /** Decode UTF-8 strictly while preserving the platform decoder error. */
 export function decodeUtf8Bytes(bytes) {
   return new TextDecoder("utf-8", { fatal: true }).decode(bytes);

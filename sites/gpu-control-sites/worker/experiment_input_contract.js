@@ -66,10 +66,6 @@ export function validRegisteredZeroGpuPrepare(input) {
 
 
 
-export function safeJson(value) {
-  try { return typeof value === "string" ? JSON.parse(value) : null; } catch { return null; }
-}
-
 export function validGatewayPrepare(input) {
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       !["commit,idempotency_key,max_cost_usd,parameters,repository,runtime_seconds,workload",

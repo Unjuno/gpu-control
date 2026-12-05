@@ -1,4 +1,5 @@
-import { safeJson, validRegisteredPrepare, validRegisteredZeroGpuPrepare } from "./experiment_input_contract.js";
+import { parseJsonTextOrNull } from "./json_codec.js";
+import { validRegisteredPrepare, validRegisteredZeroGpuPrepare } from "./experiment_input_contract.js";
 import { RUNPOD_WORKLOAD, RUNPOD_REPOSITORY, RUNPOD_RUNTIME_SECONDS } from "./runpod_plan.js";
 import { readRunpodWorkloadSourceSha } from "./runpod_configuration.js";
 import { WORKLOADS } from "./workload_registry.js";
@@ -34,14 +35,14 @@ export async function resolveZeroGpuPrepare(env, owner, input) {
       FROM gateway_delegated_plans WHERE owner_id=? AND id=? AND workload=? AND provider_state='succeeded'
         AND state='submitted'`).bind(owner, input.source_run_id, KAGGLE_WORKLOAD).first();
     if (delegated) sources.push({ source_run_id: delegated.source_run_id, terminal_at: delegated.terminal_at,
-      source_sha: safeJson(delegated.approved_plan_json)?.source_sha, response: delegated.provider_response_json });
+      source_sha: parseJsonTextOrNull(delegated.approved_plan_json)?.source_sha, response: delegated.provider_response_json });
   } else {
     const delegated = await env.DB.prepare(`SELECT id AS source_run_id, COALESCE(terminal_at, updated_at, created_at) AS terminal_at,
         approved_plan_json, provider_response_json
       FROM gateway_delegated_plans WHERE owner_id=? AND workload=? AND provider_state='succeeded' AND state='submitted'
       ORDER BY COALESCE(terminal_at, updated_at, created_at) DESC, id DESC LIMIT 50`).bind(owner, KAGGLE_WORKLOAD).all();
     for (const row of delegated.results || []) sources.push({ source_run_id: row.source_run_id, terminal_at: row.terminal_at,
-      source_sha: safeJson(row.approved_plan_json)?.source_sha, response: row.provider_response_json });
+      source_sha: parseJsonTextOrNull(row.approved_plan_json)?.source_sha, response: row.provider_response_json });
     const local = await env.DB.prepare(`SELECT p.source_sha, r.result_json, r.id AS source_run_id,
         COALESCE(r.completed_at, r.updated_at, r.created_at) AS terminal_at FROM runs r
       JOIN plans p ON p.id=r.plan_id WHERE r.owner_id=? AND r.state='succeeded' AND r.cleanup_state='confirmed'
@@ -52,8 +53,8 @@ export async function resolveZeroGpuPrepare(env, owner, input) {
   sources.sort((a, b) => (b.terminal_at || 0) - (a.terminal_at || 0) || b.source_run_id.localeCompare(a.source_run_id));
   let selected = null;
   for (const source of sources) {
-    let response;
-    try { response = JSON.parse(source.response); } catch { continue; }
+    const response = parseJsonTextOrNull(source.response);
+    if (response === null) continue;
     const result = response?.result || response?.machine_state?.result || response;
     if (!source.cleanup_confirmed && response?.machine_state?.cleanup_state !== "confirmed" && !response?.cleanup_confirmed) continue;
     const reference = (Array.isArray(result?.external_artifacts) ? result.external_artifacts : [])

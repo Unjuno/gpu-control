@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decodeUtf8Bytes, parseJsonBytes, parseJsonText } from "./json_codec.js";
+import { decodeUtf8Bytes, parseJsonBytes, parseJsonText, parseJsonTextOrNull } from "./json_codec.js";
 
 test("shared JSON codec preserves JSON values across text and byte boundaries", () => {
   assert.deepEqual(parseJsonText('{"ok":true}'), { ok: true });
@@ -19,6 +19,13 @@ test("shared JSON codec rejects duplicate object keys at every nesting level", (
   }
   assert.deepEqual(parseJsonText('{"left":{"id":1},"right":{"id":2}}'),
     { left: { id: 1 }, right: { id: 2 } });
+});
+
+test("optional stored JSON parsing preserves null fallback and rejects ambiguous keys", () => {
+  assert.deepEqual(parseJsonTextOrNull('{"ok":true}'), { ok: true });
+  assert.equal(parseJsonTextOrNull("{"), null);
+  assert.equal(parseJsonTextOrNull('{"cleanup_state":"unknown","cleanup_state":"confirmed"}'), null);
+  assert.equal(parseJsonTextOrNull(null), null);
 });
 
 test("shared JSON codec scans deeply nested valid JSON without using the call stack", () => {
