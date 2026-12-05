@@ -44,3 +44,18 @@ def test_repository_map_graph_counts_match_source_architecture_guards() -> None:
         r"\| Modal provider runtime \| (\d+) \| (\d+) \|",
         _modal_import_graph(MODAL_ROOT),
     )
+
+
+def test_repository_map_tables_have_no_duplicate_data_rows() -> None:
+    snapshot = (REPOSITORY_ROOT / "docs" / "architecture" / "repository-map.md").read_text(
+        encoding="utf-8"
+    )
+    seen: set[str] = set()
+    for line in snapshot.splitlines():
+        if line.startswith("|") and line.endswith("|"):
+            if all(character in "|-: " for character in line):
+                continue
+            assert line not in seen, f"Repository map repeats a table row: {line}"
+            seen.add(line)
+        else:
+            seen.clear()

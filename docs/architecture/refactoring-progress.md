@@ -1,3 +1,14 @@
+# 2026-12-06 — A646: reject duplicate repository-map rows
+
+The architecture map contained two identical rows for the Modal adapter
+capabilities contract. Removed the duplicate and extended the existing map
+contract test to reject exact duplicate data rows within a table. The check
+keeps graph-count verification and now catches this copy/paste drift before it
+reaches the published architecture map.
+
+Validation: architecture-map graph/duplicate-row tests and backlog contract pass
+(4 tests); `git diff --check` passes.
+
 # 2026-12-06 — A645: remove duplicate candidate cleanup assertion
 
 The candidate-result read test repeated the exact same persisted cleanup-state

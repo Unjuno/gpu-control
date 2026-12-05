@@ -808,8 +808,9 @@ this retired integration plan must not be resumed.
   actionable message; avoid broad lint rules with no established invariant.
 - **Current coverage:** append-only migration history, generated contract and
   registry freshness, Worker dependency/configuration ownership, Python core and
-  Gateway package boundaries, duplicate Gateway test names, and the workload
-  import boundary have focused checks in CI. A545 adds a no-effectful-dependency
+  Gateway package boundaries, duplicate Gateway test names, duplicate repository
+  map table rows, and the workload import boundary have focused checks in CI.
+  A545 adds a no-effectful-dependency
   guard for the Modal provider plan contract. This list records only source-level
   invariants; it does not establish release or deployment readiness.
 - **A557:** keep the `GITHUB_CONNECTION_REQUIRED` explanation identical across
