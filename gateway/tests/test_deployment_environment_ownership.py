@@ -110,6 +110,16 @@ def _parse_deployment_template(template_name, content):
     return values
 
 
+def _active_environment_values(template_name):
+    values = {}
+    for line in (GATEWAY_DEPLOY_ROOT / template_name).read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            key, value = line.split("=", 1)
+            values[key] = value
+    return values
+
+
 def _is_secret_placeholder(key, value):
     if not value or value == "REDACTED":
         return True
@@ -198,6 +208,89 @@ def test_shared_deployment_environment_uses_public_https_and_persistent_artifact
     assert values["GATEWAY_TRUSTED_PROXY_CIDRS"] == "127.0.0.1/32,::1/128"
     assert "GATEWAY_COOKIE_KEY" not in values
     assert "GATEWAY_OIDC_CLIENT_SECRET" not in values
+
+
+def test_authentication_database_and_capacity_values_stay_in_their_templates():
+    api = _active_environment_values("api.env.example")
+    api_db = _active_environment_values("api-db.env.example")
+    worker_db = _active_environment_values("worker-db.env.example")
+    migrate_db = _active_environment_values("migrate-db.env.example")
+    capacity = _active_environment_values("capacity.env.example")
+    api_example = (GATEWAY_DEPLOY_ROOT / "api.env.example").read_text(encoding="utf-8")
+
+    assert "# GATEWAY_COOKIE_KEY=" in api_example
+    assert "does not use this" in api_example
+    assert "Fernet.generate_key()" in api_example
+    assert "GATEWAY_COOKIE_KEY" not in api
+    assert "GATEWAY_OIDC_CLIENT_SECRET" not in api
+    assert "GATEWAY_CLIENT_IP_HASH_KEY" not in api
+    assert all("GATEWAY_DATABASE_URL" in source
+               for source in (api_db, worker_db, migrate_db))
+    assert "gpu_control_api:" in api_db["GATEWAY_DATABASE_URL"]
+    assert "gpu_control_worker:" in worker_db["GATEWAY_DATABASE_URL"]
+    assert "gpu_control_migrate:" in migrate_db["GATEWAY_DATABASE_URL"]
+    assert all("sslmode=verify-full" in source["GATEWAY_DATABASE_URL"]
+               for source in (api_db, worker_db, migrate_db))
+    assert all("sslrootcert=/etc/ssl/certs/ca-certificates.crt" in source["GATEWAY_DATABASE_URL"]
+               for source in (api_db, worker_db, migrate_db))
+    assert "GATEWAY_CLIENT_IP_HASH_KEY=" in api_example
+    assert "GATEWAY_CLIENT_IP_HASH_KEY=" not in (
+        GATEWAY_DEPLOY_ROOT / "gateway.env.example").read_text(encoding="utf-8")
+    assert not (GATEWAY_DEPLOY_ROOT.parent / ".env.example").exists(), (
+        "The superseded mixed API template must not compete with the split deployment files")
+    assert not {"GATEWAY_DATABASE_URL", "GATEWAY_COOKIE_KEY",
+                "GATEWAY_OIDC_CLIENT_SECRET"} & capacity.keys()
+    assert set(capacity) == {"GATEWAY_ARTIFACT_DIR", "GATEWAY_ARTIFACT_MIN_FREE_BYTES"}
+    gateway = _active_environment_values("gateway.env.example")
+    assert not {"GATEWAY_ARTIFACT_DIR", "GATEWAY_ARTIFACT_MIN_FREE_BYTES"} & gateway.keys()
+    assert "--no-proxy-headers" in (
+        GATEWAY_DEPLOY_ROOT.parent / "Dockerfile").read_text(encoding="utf-8")
+
+
+def test_provider_signing_and_evidence_credentials_use_separate_templates():
+    api_example = (GATEWAY_DEPLOY_ROOT / "api.env.example").read_text(encoding="utf-8")
+    secret_example = (GATEWAY_DEPLOY_ROOT / "worker-secrets.env.example").read_text(encoding="utf-8")
+    assert "MODAL_TOKEN_ID" in secret_example and "MODAL_TOKEN_SECRET" in secret_example
+    assert "KAGGLE_API_TOKEN" in secret_example
+    assert "HF_ARTIFACT_WRITE_TOKEN" in secret_example
+    assert "HF_SPACE_READ_TOKEN" in secret_example
+    assert "HF_TOKEN" not in secret_example
+    assert "GATEWAY_PROVIDER_ACCOUNT_SCOPE_HMAC_KEY_B64" not in secret_example
+    assert "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64" not in secret_example
+    assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" not in secret_example
+
+    evidence_example = (GATEWAY_DEPLOY_ROOT / "provider-evidence.env.example").read_text(encoding="utf-8")
+    assert "root:root mode 0600" in evidence_example
+    assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" not in evidence_example
+    assert "RUNPOD_API_KEY" in evidence_example
+    assert "GATEWAY_ENABLE_RUNPOD_EVIDENCE" in evidence_example
+    assert "GATEWAY_ENABLE_KAGGLE_EVIDENCE" in evidence_example
+    assert "GATEWAY_ENABLE_HUGGINGFACE_SPACE_EVIDENCE" in evidence_example
+    assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" not in api_example
+    assert "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64" not in api_example
+
+    common_example = (GATEWAY_DEPLOY_ROOT / "gateway.env.example").read_text(encoding="utf-8")
+    assert "GATEWAY_RUNPOD_FACTORY" not in common_example
+    worker_provider_example = (
+        GATEWAY_DEPLOY_ROOT / "worker-provider.env.example").read_text(encoding="utf-8")
+    assert "GATEWAY_RUNPOD_FACTORY" in worker_provider_example
+    assert all(line.lstrip().startswith("#")
+               for line in worker_provider_example.splitlines() if line.strip())
+    assert "GATEWAY_PROVIDER_EVIDENCE_PUBLIC_KEYS_JSON" in common_example
+    assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" not in common_example
+    assert "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64" not in common_example
+    assert "GATEWAY_MAX_JOB_COST_USD=1" in common_example
+    assert "GATEWAY_MODAL_APP=gpu-control" in common_example
+
+    signing_example = (GATEWAY_DEPLOY_ROOT / "worker-crypto.env.example").read_text(encoding="utf-8")
+    assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" in signing_example
+    assert "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64" in signing_example
+    assert "GATEWAY_PROVIDER_ACCOUNT_SCOPE_HMAC_KEY_B64" in signing_example
+    assert "root:root mode 0600" in signing_example
+    assert all(line.lstrip().startswith("#")
+               for line in signing_example.splitlines() if line.strip())
+    assert all(line.lstrip().startswith("#")
+               for line in secret_example.splitlines() if line.strip())
 
 
 def test_deployment_template_parser_rejects_secret_values_without_echoing_them():

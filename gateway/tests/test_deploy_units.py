@@ -174,98 +174,26 @@ def test_gateway_ci_runs_systemd_verification_for_all_service_templates():
     assert "systemctl start" not in helper
 
 
-def test_authentication_and_capacity_settings_are_environment_isolated():
-    def values(name):
-        result = {}
-        for line in (DEPLOY / name).read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if line and not line.startswith("#"):
-                key, value = line.split("=", 1)
-                result[key] = value
-        return result
-
-    api = values("api.env.example")
-    api_db = values("api-db.env.example")
-    worker_db = values("worker-db.env.example")
-    migrate_db = values("migrate-db.env.example")
-    capacity = values("capacity.env.example")
-    api_example = (DEPLOY / "api.env.example").read_text(encoding="utf-8")
-    assert "# GATEWAY_COOKIE_KEY=" in api_example
-    assert "does not use this" in api_example
-    assert "Fernet.generate_key()" in api_example
-    assert "GATEWAY_COOKIE_KEY" not in api
-    assert "GATEWAY_OIDC_CLIENT_SECRET" not in api  # external OIDC is opt-in
-    assert "GATEWAY_CLIENT_IP_HASH_KEY" not in api
-    assert all("GATEWAY_DATABASE_URL" in source
-               for source in (api_db, worker_db, migrate_db))
-    assert "gpu_control_api:" in api_db["GATEWAY_DATABASE_URL"]
-    assert "gpu_control_worker:" in worker_db["GATEWAY_DATABASE_URL"]
-    assert "gpu_control_migrate:" in migrate_db["GATEWAY_DATABASE_URL"]
-    assert all("sslmode=verify-full" in source["GATEWAY_DATABASE_URL"]
-               for source in (api_db, worker_db, migrate_db))
-    assert all("sslrootcert=/etc/ssl/certs/ca-certificates.crt" in source["GATEWAY_DATABASE_URL"]
-               for source in (api_db, worker_db, migrate_db))
-    api_example = (DEPLOY / "api.env.example").read_text(encoding="utf-8")
-    assert "GATEWAY_CLIENT_IP_HASH_KEY=" in api_example
-    assert "GATEWAY_CLIENT_IP_HASH_KEY=" not in (
-        DEPLOY / "gateway.env.example").read_text(encoding="utf-8")
-    assert "--no-proxy-headers" in (DEPLOY.parent / "Dockerfile").read_text(encoding="utf-8")
-    assert not (DEPLOY.parent / ".env.example").exists(), (
-        "The superseded mixed API template must not compete with the split deployment files")
-    assert not {"GATEWAY_DATABASE_URL", "GATEWAY_COOKIE_KEY", "GATEWAY_OIDC_CLIENT_SECRET"} & capacity.keys()
-    assert set(capacity) == {"GATEWAY_ARTIFACT_DIR", "GATEWAY_ARTIFACT_MIN_FREE_BYTES"}
-    gateway = values("gateway.env.example")
-    assert not {"GATEWAY_ARTIFACT_DIR", "GATEWAY_ARTIFACT_MIN_FREE_BYTES"} & gateway.keys()
+def test_service_unit_secret_environment_isolation():
     for name in ("gpu-control-worker.service", "gpu-control-supervisor.service"):
         unit_text = (DEPLOY / name).read_text(encoding="utf-8")
         assert "/etc/gpu-control/api.env" not in unit_text
         assert "Environment=GRADIO_ANALYTICS_ENABLED=False" in unit_text
         assert "Environment=HF_HUB_DISABLE_TELEMETRY=1" in unit_text
+
     for name in ("gpu-control-api.service", "gpu-control-artifact-capacity.service",
                  "gpu-control-db-check.service", "gpu-control-db-migrate.service",
                  "gpu-control-capacity-bridge.service"):
-        assert "worker-secrets.env" not in (DEPLOY / name).read_text(encoding="utf-8")
-        assert "worker-provider.env" not in (DEPLOY / name).read_text(encoding="utf-8")
-    secret_example = (DEPLOY / "worker-secrets.env.example").read_text(encoding="utf-8")
-    assert "MODAL_TOKEN_ID" in secret_example and "MODAL_TOKEN_SECRET" in secret_example
-    assert "KAGGLE_API_TOKEN" in secret_example
-    assert "HF_ARTIFACT_WRITE_TOKEN" in secret_example
-    assert "HF_SPACE_READ_TOKEN" in secret_example
-    assert "HF_TOKEN" not in secret_example
-    assert "GATEWAY_PROVIDER_ACCOUNT_SCOPE_HMAC_KEY_B64" not in secret_example
-    assert "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64" not in secret_example
-    assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" not in secret_example
-    evidence_example = (DEPLOY / "provider-evidence.env.example").read_text(encoding="utf-8")
-    assert "root:root mode 0600" in evidence_example
-    assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" not in evidence_example
-    assert "RUNPOD_API_KEY" in evidence_example
-    assert "GATEWAY_ENABLE_RUNPOD_EVIDENCE" in evidence_example
-    assert "GATEWAY_ENABLE_KAGGLE_EVIDENCE" in evidence_example
-    assert "GATEWAY_ENABLE_HUGGINGFACE_SPACE_EVIDENCE" in evidence_example
-    assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" not in api_example
-    assert "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64" not in api_example
-    common_example = (DEPLOY / "gateway.env.example").read_text(encoding="utf-8")
-    assert "GATEWAY_RUNPOD_FACTORY" not in common_example
-    worker_provider_example = (DEPLOY / "worker-provider.env.example").read_text(encoding="utf-8")
-    assert "GATEWAY_RUNPOD_FACTORY" in worker_provider_example
-    assert all(line.lstrip().startswith("#") for line in worker_provider_example.splitlines() if line.strip())
-    assert "GATEWAY_PROVIDER_EVIDENCE_PUBLIC_KEYS_JSON" in common_example
-    assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" not in common_example
-    assert "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64" not in common_example
-    assert "GATEWAY_MAX_JOB_COST_USD=1" in common_example
-    assert "GATEWAY_MODAL_APP=gpu-control" in common_example
-    signing_example = (DEPLOY / "worker-crypto.env.example").read_text(encoding="utf-8")
-    assert "GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64" in signing_example
-    assert "GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64" in signing_example
-    assert "GATEWAY_PROVIDER_ACCOUNT_SCOPE_HMAC_KEY_B64" in signing_example
-    assert "root:root mode 0600" in signing_example
-    assert all(line.lstrip().startswith("#") for line in signing_example.splitlines() if line.strip())
+        unit_text = (DEPLOY / name).read_text(encoding="utf-8")
+        assert "worker-secrets.env" not in unit_text
+        assert "worker-provider.env" not in unit_text
+
     for name in ("gpu-control-api.service", "gpu-control-supervisor.service",
                  "gpu-control-db-migrate.service", "gpu-control-db-check.service"):
-        text = (DEPLOY / name).read_text(encoding="utf-8")
-        assert "worker-crypto.env" not in text
-    assert "/etc/gpu-control/provider-evidence.env" not in (DEPLOY / "gpu-control-supervisor.service").read_text(encoding="utf-8")
-    assert all(line.lstrip().startswith("#") for line in secret_example.splitlines() if line.strip())
+        unit_text = (DEPLOY / name).read_text(encoding="utf-8")
+        assert "worker-crypto.env" not in unit_text
+    assert "/etc/gpu-control/provider-evidence.env" not in (
+        DEPLOY / "gpu-control-supervisor.service").read_text(encoding="utf-8")
 
 
 def test_capacity_monitor_timer_is_installed_and_polling_unit_shares_deployment_env():
