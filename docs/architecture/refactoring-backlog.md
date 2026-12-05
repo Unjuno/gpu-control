@@ -564,6 +564,9 @@ this retired integration plan must not be resumed.
   A553 moves five delegated terminal-result and immutable-artifact retrieval
   integration cases into `delegated_result_artifacts.integration.test.js`, so
   lifecycle recovery and result disclosure have separate test owners.
+  A597 gives Gateway systemd, deployment environment, worker-image, and Caddy
+  contracts focused test owners, retaining one routine-CI assignment per
+  module and keeping the real Caddy container test opt-in.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
@@ -585,6 +588,8 @@ this retired integration plan must not be resumed.
   probe filesystem behavior, machine-readable CLI events, and the event schema
   have an independently runnable test owner. The systemd timer remains in the
   deployment module because it verifies installation and service wiring.
+- **A597:** completed in source; ADR 0383 records the deployment-test ownership
+  boundaries and CI assignment.
 - **Work:** partition tests by domain and lifecycle; extract only stable test
   builders. Preserve explicit failure cases and avoid generic fixture engines.
 - **Done when:** a contributor can run one domain's tests and understand its

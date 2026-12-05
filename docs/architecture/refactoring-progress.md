@@ -1,3 +1,21 @@
+## 2026-12-05 — A597: give Gateway deployment tests domain owners
+
+`gateway/tests/test_deploy_units.py` mixed systemd service boundaries with
+environment-template values, worker-image packaging, and Caddy proxy-template
+security. Kept systemd service identity, privilege, sandbox, timer, CI verify,
+and per-unit environment-file isolation assertions there. Moved the shared
+environment values to `test_deployment_environment_ownership.py`, worker image
+contents and provider dependencies to `test_provider_runtime_compat.py`, and
+Caddy template filtering/security checks to `test_caddy_proxy_integration.py`.
+The Caddy module now belongs to routine provider-runtime CI for its static
+contract; its real disposable-container integration remains opt-in. ADR 0383
+records the ownership boundary.
+
+Validation: the four focused suites pass (21 passed, one opt-in integration
+skipped), Gateway test-module assignment checks pass (5 tests), and
+`git diff --check` passes. Assertions and runtime behavior are unchanged. No
+provider, credential, configuration, deployment, or experiment state changed.
+
 ## 2026-12-05 — A558: unify Worker training cleanup-field interpretation
 
 Sites Worker training persistence, live reconciliation, and historical-result
