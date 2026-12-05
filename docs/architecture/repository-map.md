@@ -18,15 +18,15 @@ specific commit and validation listed there; do not infer current hosted
 behavior from them.
 The stable product-code source `888c1ab4` is identified in project status; the
 graph snapshot below measures the consolidated architecture candidate at
-`e821c978`, not a hosted release.
+`47e55930`, not a hosted release.
 **Runtime graph snapshot:** measured against the checked-out source on
-2026-12-05 at `e821c978`. Python core, Gateway and Modal graph counts are enforced by
+2026-12-05 at `47e55930`. Python core, Gateway and Modal graph counts are enforced by
 `tests/test_architecture_map_graph_counts.py`; the Worker graph builder is
 `sites/gpu-control-sites/scripts/worker-module-graph.mjs`. The reusable Python core has 57 modules/240
 explicit import edges; Gateway has
 77/229; the Sites Worker has 111 reachable runtime modules/419 static import
 edges; and the Modal adapter plus Sites-owned provider-runtime graph has
-51/86. All four graphs are acyclic under their repository-owned guards. These
+53/93. All four graphs are acyclic under their repository-owned guards. These
 counts describe source imports only; dynamic provider loading and hosted state
 remain separate.
 Historical graph deltas belong in
@@ -126,7 +126,7 @@ The executable AST inventories currently report:
 
 - reusable Python core graph contains 57 implementation modules and 240 explicit runtime import edges.
 - Gateway graph contains 77 modules and 229 edges.
-- Modal adapter plus Sites-owned provider-runtime graph contains 52 modules and 90 edges.
+- Modal adapter plus Sites-owned provider-runtime graph contains 53 modules and 93 edges.
 - Sites Worker graph contains 111 reachable runtime modules and 419 static import edges.
 
 `tests/test_architecture_map_graph_counts.py` keeps these recorded measurements
@@ -307,7 +307,7 @@ Sites Worker.
 | JSON-RPC request identity | Accepted string/safe-integral numeric ID shape and invalid-ID response behavior | `contracts/jsonrpc-identifier-cases.json`, `worker/mcp_protocol.js`, `gateway/gpu_gateway/protocol.py` | The fixture is the cross-runtime decision table; Sites and Gateway each own one runtime normalizer and consume the same valid/invalid cases. Numeric IDs are limited to JavaScript's exact integer range and integral numeric spellings normalize to an integer; protocol HTTP status and dispatch remain runtime-local (ADR 0333). |
 | Approved execution-plan field types | Immutable paid-compute plan shape and persisted JSON restoration | `src/gpu_control/execution.py`, `tests/test_execution_plan_persistence.py` | One field-group declaration feeds in-memory validation and JSON restoration; an invariant checks type groups, dataclass annotations, and exact wire keys (ADR 0335). |
 | Provider adapter HTTP errors | Stable adapter code/status pairs and public MCP error categories | `sites/gpu-control-sites/contracts/provider-adapter-http-errors.json`, `scripts/generate_provider_adapter_http_errors.mjs`, `worker/provider_adapter_http_errors.js`, `worker/mcp_tool_errors.js`, `modal/provider_adapter_http_errors.py`, `modal/provider_adapter_core.py`, `modal/provider_adapter_contract.py` | The JSON contract generates identical Worker/Modal HTTP allowlists. The Modal adapter maps signed-request failures only before verification, bounds authenticated operation failures, and emits a public artifact-retrieval category without exception text; the Worker maps only registered codes to MCP errors. See ADR 0153. |
-| Modal provider adapter | Verify signed Sites envelope; dispatch bounded provider/runtime operations | `modal/provider_adapter.py`, `modal/provider_adapter_auth.py`, `modal/provider_adapter_submission.py`, `modal/provider_adapter_core.py`, `modal/provider_adapter_contract.py`, `modal/map_training_configuration.py`, `modal/custom_training_plan.py`, `modal/custom_training_handles.py` | `provider_adapter.py` is the Modal/FastAPI composition root; `provider_adapter_auth.py` owns adapter-key parsing, canonical envelope validation, HMAC verification and replay claims; `provider_adapter_submission.py` owns idempotent async submission, ambiguous-outcome recovery, and observation transitions behind injected Modal resources, projecting its internal `claimed` record to public `queued`; `provider_adapter_contract.py` owns fixed workload plan construction, canonical fingerprinting, input and authorization validation, and result-envelope construction without provider or persistence effects; `provider_adapter_core.py` composes provider routes, lifecycle operations, and owner-training orchestration; `custom_training_handles.py` owns deterministic owner-selected Sandbox handle syntax. MAP runtime profile, admission, control-plane SHA, and baked image source SHA have one configuration owner, while owner-selected profile settings have their own normalized owner. `contracts/modal-environment-ownership.json` owns the declarative setting and process-environment-handoff map; `modal/test_configuration_support.py` owns the shared AST scanner, while app/resource/secret ownership checks live in `test_modal_resource_ownership.py`. The Modal AST contract also fixes selected provider credential-reader paths; the Kaggle availability/projection pair is an explicit exception. See ADR 0340 and ADR 0344. |
+| Modal provider adapter | Verify signed Sites envelope; dispatch bounded provider/runtime operations | `modal/provider_adapter.py`, `modal/provider_adapter_auth.py`, `modal/provider_adapter_submission.py`, `modal/provider_adapter_runpod.py`, `modal/provider_adapter_core.py`, `modal/provider_adapter_contract.py`, `modal/map_training_configuration.py`, `modal/custom_training_plan.py`, `modal/custom_training_handles.py` | `provider_adapter.py` is the Modal/FastAPI composition root; `provider_adapter_auth.py` owns adapter-key parsing, canonical envelope validation, HMAC verification and replay claims; `provider_adapter_submission.py` owns idempotent async submission, ambiguous-outcome recovery, and observation transitions behind injected Modal resources, projecting its internal `claimed` record to public `queued`; `provider_adapter_runpod.py` owns fixed RunPod operation validation, owner/plan/job binding, and the one-use create claim; `provider_adapter_contract.py` owns fixed workload plan construction, canonical fingerprinting, input and authorization validation, and result-envelope construction without provider or persistence effects; `provider_adapter_core.py` composes provider routes, lifecycle operations, and owner-training orchestration; `custom_training_handles.py` owns deterministic owner-selected Sandbox handle syntax. MAP runtime profile, admission, control-plane SHA, and baked image source SHA have one configuration owner, while owner-selected profile settings have their own normalized owner. `contracts/modal-environment-ownership.json` owns the declarative setting and process-environment-handoff map; `modal/test_configuration_support.py` owns the shared AST scanner, while app/resource/secret ownership checks live in `test_modal_resource_ownership.py`. The Modal AST contract also fixes selected provider credential-reader paths; the Kaggle availability/projection pair is an explicit exception. See ADR 0340, ADR 0344 and ADR 0346. |
 | Custom GPU staging/execution | Fetch pinned source, resolve hash-locked wheels for manifest Python, execute manifest entrypoint under CPU/memory hard limits, collect bounded outputs and cleanup | `modal/custom_training_*.py`, `modal/custom_sandbox_entrypoint.py` | Implemented in PR #70 source; admission and release acceptance are separate. Source fetch and job execution are separate sandboxes. |
 | Provider runtime shared with Gateway tests | Shared Kaggle/HF contracts, backends, artifacts, settings and canonical Orbitune payloads | `sites/gpu-control-sites/modal/provider_runtime/` | Packaged into the adapter and both Gateway images with the generated sibling `modal/workload_registry.py` module required by Orbitune source identity. Lifecycle observation states are generated here from the shared contract; the adapter core imports this same module, with no second Modal root copy. Gateway production modules import the canonical `gpu_gateway._provider_runtime` namespace. The five unreferenced top-level aliases were removed under ADR 0313. Gateway has no second Orbitune payload copy. |
 | Generic Python control library | Offline policy, source/container verification, execution plans, provider lifecycle, RunPod clients, shared object/result/pricing/text validation, and repository-owned CPU container hardening flags | `src/gpu_control/` | Root package; Gateway depends on it, and the directly invoked Project runner adds `src/` to its import path. Sites Worker does not import it. AST contracts keep `gpu_control` independent of `gpu_gateway` and the Sites provider runtime, give Python core/Gateway UTC syntax one owner in `utc_timestamp.py`, persisted plus authenticated byte-result JSON object decoding one owner in `json_object.py`, mapping-shape and exact object-key validation one owner in `object_contracts.py`, bounded trimmed text validation one owner in `text_contract.py` while callers retain domain errors, strict and provider-value finite positive decimal parsing one owner in `pricing.py`, both repository-owned CPU lanes one Docker isolation baseline in `container_runtime.py`, provider-boundary UTC error mapping one owner in `providers/base.py`, RunPod REST v1/v2 Pod ID validation/encoding one owner in `providers/runpod_pod_id.py`, and default RunPod wall-clock access one owner in `providers/runpod_clock.py`; pricing, occupancy, and reconciliation call the shared RunPod timestamp codec directly, retaining only provider-specific error adapters. Callers retain injectable clock parameters. This package is not automatically the live Sites policy engine. See [ADR 0084](decisions/0084-runpod-pod-id-owner.md), [ADR 0085](decisions/0085-runpod-clock-owner.md), [ADR 0086](decisions/0086-runpod-time-callers.md), and [ADR 0186](decisions/0186-bounded-text-contract-owner.md). |
@@ -417,7 +417,7 @@ These are investigation targets, not automatic deletion instructions.
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
 5. **Sites size and cohesion hotspots (line counts measured at PR #74 source
-   `e821c978`, 2026-12-05):** Sites `worker/index.js` (161) is the HTTP
+   `47e55930`, 2026-12-05):** Sites `worker/index.js` (161) is the HTTP
    composition root; `mcp_tool_dispatch.js` (29) routes tools, and the extracted
    `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
    Contract-heavy Worker modules include `mcp_tool_contract.js` (256),
@@ -452,7 +452,7 @@ These are investigation targets, not automatic deletion instructions.
    module-size measurements above are navigation evidence, not extraction
    thresholds.
 
-   **Python line counts measured at PR #74 source `e821c978`,
+   **Python line counts measured at PR #74 source `47e55930`,
    2026-12-05:** substantial modules include Gateway `service.py` (538),
    `provider_account_lease_store.py` (681), `experiment_api.py` (392),
    `config.py` (422), `worker.py` (292), and `store.py` (193); artifact
@@ -463,8 +463,9 @@ These are investigation targets, not automatic deletion instructions.
    `modal/provider_adapter_core.py` (301),
    `modal/provider_adapter_contract.py` (238),
    `modal/provider_adapter_submission.py` (254),
+   `modal/provider_adapter_runpod.py` (128),
    `modal/custom_training_backend.py` (389), and `modal/provider_adapter.py`
-   (459). Investigate cohesive responsibilities and
+   (342). Investigate cohesive responsibilities and
    caller-facing interface cost before splitting these modules.
 
    Gateway configuration ownership is covered by

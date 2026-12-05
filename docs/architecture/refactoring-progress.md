@@ -1,3 +1,20 @@
+## 2026-12-05 — A556: give RunPod adapter operations a domain owner
+
+Moved RunPod-only operation validation and dispatch (fixed route selection,
+owner/plan binding, exact request checks, and one-use create claims) from the
+Modal/FastAPI composition root into `provider_adapter_runpod.py`. The Sites
+adapter still authenticates the signed envelope and delegates only the verified
+owner and arguments. `RUNPOD_API_KEY` now has that domain module as its sole
+reader. Added offline behavioral coverage for idempotent create replay,
+pre-claim rejection, owner/job mismatch, and fixed catalog routing. Refreshed
+the Modal architecture graph measurement to 53 modules / 93 edges at
+`47e55930`. The SDK-free Modal ownership, packaging, architecture, submission,
+observation, contract, core, and RunPod suites pass (81 tests); repository graph,
+decision-link, and backlog checks pass (5 tests). Python compilation and
+`git diff --check` pass. Full Modal test discovery is unavailable locally
+because this environment lacks the Modal SDK. No provider call, credential
+change, deployment, or experiment was performed.
+
 ## 2026-12-05 — A555: make Sites Worker setting ownership declarative
 
 Moved the complete static Worker binding-to-reader map out of
