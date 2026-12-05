@@ -9,4 +9,6 @@ Keep setup that is genuinely shared by both test modules in
 `kaggle_backend_test_support.py`. Keep submission and lifecycle contracts in
 `test_kaggle_backend.py`; move output and artifact-capture contracts to
 `test_kaggle_result_capture.py`. Assign both focused modules exactly once in
-provider-runtime CI. This changes test ownership only and preserves behavior.
+provider-runtime CI. An AST contract keeps the capture cases in their named
+owner and the shared setup builders in one support module. This changes test
+ownership only and preserves behavior.
