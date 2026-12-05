@@ -14467,3 +14467,30 @@ exact-head workflows pass at the current candidate and the review list is
 empty. `git diff --check` passes. No capability, provider-health, prepare,
 experiment, credential, budget, setting, admission, deployment, or provider
 resource was changed or called.
+
+## 2026-12-05 — A537: reconcile current owner-link and admission evidence
+
+Refreshed the owner-scoped MCP reads at 10:50 JST. GitHub linkage remains
+`connected=false`; repository listing is blocked by
+`GITHUB_CONNECTION_REQUIRED`. The tool catalog still advertises selected-only
+GitHub linking and Colab operations, while the unmerged PR #74 source has the
+all-or-selected contract and retired Colab surface. A connection-start call
+returned a selected-only flow; it was not used because the owner requested All
+repositories. The GitHub App installation grant and GPU Control's separate
+owner OAuth link remain different states.
+
+The same capabilities response contained conflicting Modal GPU admission
+facts: the provider entry was disabled with
+`MODAL_GPU_WORKLOAD_ADMISSION_DISABLED`, the owner-selected lane was not
+admitted and had no runtime profile, but the Modal budget row reported
+`modal_gpu_admission_enabled=true`. The positive budget field is not evidence
+that the parked provider route is open. Updated Project Status to record the
+deployed/source mismatch and the inconsistent live projection without changing
+provider configuration.
+
+Validation: the canonical namespace contract generator check passes; the
+focused Project Status, architecture-map, backlog, Modal packaging, and
+namespace contract suites pass (28 tests); `git diff --check` passes. No
+installation scope, credential, budget, provider admission, deployment,
+experiment, or provider resource was changed; no provider health, prepare,
+submit, or status operation was called.
