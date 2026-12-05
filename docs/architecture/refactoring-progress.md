@@ -18,8 +18,12 @@ Validation: all 367 Worker tests and 21 Sites script contract tests pass;
 `npm run build`, the Worker architecture guard, and `git diff --check` pass.
 The focused backlog and architecture-decision link tests pass. Independent
 read-only review found no actionable issues. No provider calls, GPU jobs,
-credentials, or live resources were used. The source commit is local; exact-head
-PR CI has not yet run.
+credentials, or live resources were used. Exact-head PR checks pass at
+`14b690c27d00041a63957a3bde0ff95d03b1bb48`: Python 3.11–3.13, Sites Worker/D1,
+trusted reference container, Gateway, Gateway API/PostgreSQL contracts,
+Project bridge, and publish validation. `publish-image` is skipped by the PR
+condition. PR #74 remains open and undeployed; GitHub reports
+`REVIEW_REQUIRED` for one approval.
 
 # 2026-12-05 — A621: separate RunPod submission from existing-run lifecycle
 
