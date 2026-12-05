@@ -451,7 +451,7 @@ These are investigation targets, not automatic deletion instructions.
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
 5. **Sites size and cohesion hotspots (line counts measured at PR #74 source
-   tree `d94eaf04`, 2026-12-05):** Sites `worker/index.js` (161) is the HTTP
+   tree `078f738f`, 2026-12-05):** Sites `worker/index.js` (161) is the HTTP
    composition root; `mcp_tool_dispatch.js` (29) routes tools, and the extracted
    `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
    Contract-heavy Worker modules include `mcp_tool_contract.js` (258),
@@ -486,10 +486,10 @@ These are investigation targets, not automatic deletion instructions.
    module-size measurements above are navigation evidence, not extraction
    thresholds.
 
-   **Python line counts measured at PR #74 source tree `ba43118d`,
+   **Python line counts measured at PR #74 source tree `078f738f`,
    2026-12-05:** substantial modules include Gateway `service.py` (543),
    `provider_account_lease_store.py` (691), `experiment_api.py` (398),
-   `config.py` (422), `worker.py` (298), and `store.py` (193); artifact
+   `config.py` (424), `worker.py` (298), and `store.py` (193); artifact
    capacity parsing and read-only filesystem measurements now have focused
    owners in `artifact_capacity_config.py` (29) and `artifact_filesystem.py`
    (25). Reusable core

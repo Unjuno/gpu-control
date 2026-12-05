@@ -16,7 +16,9 @@ Validation: Python core full suite passes (907 passed, 1 skipped, 5 subtests);
 Gateway API-contract suite passes with one existing opt-in skip; focused
 receipt, candidate result, paid/credit authorization, test-module ownership,
 canonical JSON, backlog, and graph contracts pass; compilation and
-`git diff --check` pass. The checked-out Gateway graph remains 79 modules / 240
+`git diff --check` pass. Refreshed and rechecked the architecture-map module
+size snapshot against the same source commit (only `gateway/gpu_gateway/config.py`
+changed, from 422 to 424 lines). The Gateway graph remains 79 modules / 240
 edges. Independent Security Review found no issues. Exact source commit
 `078f738f` passes PR #74 CI, Project bridge, Sites provider/Gateway and
 PostgreSQL contracts; the canary image build passed with `push: false`, and
