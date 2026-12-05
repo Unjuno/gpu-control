@@ -1,3 +1,23 @@
+# 2026-12-05 — A626: centralize RunPod REST HTTP transport
+
+Source commit: `842a877c`.
+
+Moved fixed-origin request construction, Bearer authorization headers, bounded
+response reads, HTTP/network failure mapping, 204 handling, and bounded JSON
+decoding into `runpod_http_transport.py`. REST v1 and v2 retain their own
+create/action authorization, response shape, error-detail policy, and Pod
+normalization; v2 secret-bearing create requests continue to suppress reflected
+provider details. The existing `_request` boundaries remain. ADR 0408 records
+the ownership and compatibility contract. The Python core graph is now 59
+modules and 242 acyclic static edges.
+
+Validation: all Python tests pass (one existing skip); the focused RunPod
+clients, HTTP security, architecture ownership, and graph-count tests pass.
+`git diff --check` passes. Added explicit contract tests for v1 detail
+precedence/trimming, v2 disclosure policy, and single transport ownership. No
+provider requests, credentials, live resources, or settings were accessed.
+Exact-head PR CI is pending after push.
+
 # 2026-12-05 — A625: split owner-training lifecycle integration tests by state owner
 
 Source commit: `0db6976c`.

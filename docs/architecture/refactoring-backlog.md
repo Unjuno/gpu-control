@@ -1072,3 +1072,10 @@ terminal reconciliation, cleanup, and result persistence cases. Preserve every
 existing assertion, use the established integration-test discovery command,
 and keep the split aligned with `training_plan_state.js` and
 `training_provider_observations.js` ownership (ADR 0407).
+
+### A626 — Give RunPod REST clients one fixed-origin HTTP transport owner (completed in source)
+
+Share request construction, fixed-origin Bearer auth, bounded reads, HTTP/network
+error mapping, 204 handling, and JSON decoding between REST v1 and v2. Keep
+version-specific admission, response shape, error disclosure, and normalization
+at their existing client boundaries (ADR 0408).
