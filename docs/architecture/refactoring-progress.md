@@ -6,10 +6,12 @@ submitted reviews, and exact-head checks, then refreshed the current candidate
 and review snapshot in `docs/STATUS.md`. GitHub remains authoritative for
 mutable review/check state; this entry records only the observed checkpoint.
 
-Validation: PR #74 head `f799b9b1` is open and unmerged; required checks pass,
-`publish-image` is skipped by the PR condition, and no review has been
-submitted (`REVIEW_REQUIRED`). Project status and architecture backlog contract
-tests plus `git diff --check` are run for this documentation update.
+Validation: PR #74 head `f583ecee` is open and unmerged; GitHub had not yet
+reported checks for this new head at 02:10 JST. Its preceding `f799b9b1` head
+had all required checks pass, with `publish-image` skipped by the PR condition.
+No review has been submitted (`REVIEW_REQUIRED`). Project status and
+architecture backlog contract tests plus `git diff --check` passed for the
+status update.
 
 # 2026-12-06 — A649: give the local Gateway stack one shared environment map
 
