@@ -25,6 +25,65 @@ def test_terminal_observation_requires_cleanup_and_kaggle_cancel_is_blocked():
     assert cancelled["blocking_reason"] == "CANCELLATION_UNSUPPORTED"
 
 
+@pytest.mark.parametrize("provider", ["kaggle", "huggingface_space"])
+def test_candidate_backends_accept_only_matching_succeeded_observations(provider):
+    from provider_runtime.contracts import Observation
+    from provider_runtime.kaggle_backend import KaggleBackend
+    from provider_runtime.huggingface_space_backend import (
+        HuggingFaceSpaceBackend, space_contract_digest,
+    )
+
+    source_sha = "a" * 40
+    if provider == "kaggle":
+        backend = object.__new__(KaggleBackend)
+        backend.settings = SimpleNamespace(kaggle_username="owner")
+        run = {"plan": {"workload_manifest": {
+            "provider": "kaggle", "provider_resource_id": "owner/kernel",
+            "source_sha": source_sha, "gpu": "NvidiaTeslaT4",
+        }}}
+        result = {"provider": "kaggle", "source_sha": source_sha,
+            "gpu_used": True, "exit_code": 0, "checksum": "checkpoint"}
+    else:
+        backend = object.__new__(HuggingFaceSpaceBackend)
+        space_id, revision = "Unjuno/orbitune-zero-gpu", "b" * 40
+        artifact_repository = "Unjuno/gpu-control-orbitune-artifacts"
+        backend.settings = SimpleNamespace(
+            hf_space_allowlist={space_id}, hf_artifact_repositories={artifact_repository},
+        )
+        run = {"id": "c" * 32, "fingerprint": "d" * 64, "started_at": 100,
+            "plan": {"workload_manifest": {
+                "provider": "huggingface_space", "provider_resource_id": space_id,
+                "source_sha": source_sha, "source_revision": revision,
+                "image_digest": space_contract_digest(space_id, revision),
+            }, "parameters": {
+                "artifact_repo_id": artifact_repository,
+                "artifact_revision": "e" * 40,
+                "artifact_path": f"runs/{'c' * 32}/orbitune-output.zip",
+                "artifact_sha256": "f" * 64,
+            }, "runtime_seconds": 30}}
+        result = {"provider": "huggingface_space", "source_sha": source_sha,
+            "gpu_used": True, "exit_code": 0}
+
+    assert backend.validate_candidate_observation(run, Observation("succeeded", result))
+    for state in ("running", "failed", "cancelled"):
+        assert not backend.validate_candidate_observation(run, Observation(state, result))
+
+
+def test_kaggle_candidate_validation_keeps_its_checksum_requirement():
+    from provider_runtime.contracts import Observation
+    from provider_runtime.kaggle_backend import KaggleBackend
+
+    backend = object.__new__(KaggleBackend)
+    backend.settings = SimpleNamespace(kaggle_username="owner")
+    run = {"plan": {"workload_manifest": {
+        "provider": "kaggle", "provider_resource_id": "owner/kernel",
+        "source_sha": "a" * 40, "gpu": "NvidiaTeslaT4",
+    }}}
+    result = {"provider": "kaggle", "source_sha": "a" * 40,
+        "gpu_used": True, "exit_code": 0}
+    assert not backend.validate_candidate_observation(run, Observation("succeeded", result))
+
+
 def test_huggingface_zerogpu_cancel_is_blocked_without_calling_the_provider():
     backend = FakeBackend("huggingface_space")
     adapter = ProviderAdapter(FakeBackend("kaggle"), backend, clock=lambda: 1000)

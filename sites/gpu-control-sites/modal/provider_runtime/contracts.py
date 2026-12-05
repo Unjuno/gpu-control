@@ -31,6 +31,21 @@ class Observation:
                 raise ValueError("Provider returned an unsupported cleanup state")
 
 
+def is_successful_candidate_observation(
+    observation: Observation, provider: str, source_sha: str,
+) -> bool:
+    """Check the result claims common to successful provider candidates."""
+    if not isinstance(observation, Observation) or observation.state != "succeeded":
+        return False
+    result = observation.result
+    exit_code = result.get("exit_code") if isinstance(result, Mapping) else None
+    return (
+        isinstance(result, Mapping) and result.get("provider") == provider and
+        result.get("source_sha") == source_sha and result.get("gpu_used") is True and
+        type(exit_code) is int and exit_code == 0
+    )
+
+
 def provider_run_identity(run: Mapping[str, Any], provider_name: str) -> dict[str, object]:
     """Validate the run identity claims common to provider execution handles."""
 

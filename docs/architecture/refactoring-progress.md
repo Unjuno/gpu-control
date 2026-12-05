@@ -1,3 +1,23 @@
+# 2026-12-06 — A633: share exact candidate-success observation validation
+
+Source commit: pending.
+
+Moved the overlapping Kaggle and Hugging Face candidate-success checks into
+`provider_runtime.contracts.is_successful_candidate_observation`. The shared
+predicate now requires provider state exactly `succeeded`, matching provider
+and source, `gpu_used is True`, and exact integer `exit_code == 0`; booleans do
+not pass as exit codes. Kaggle's checksum requirement and Hugging Face's
+allowlisted Space/revision/artifact validation remain provider-owned. Added
+shared and backend-level regression cases for running, failed, cancelled,
+provider/source mismatches, malformed success claims, and the retained Kaggle
+checksum difference. ADR 0412 records the boundary.
+
+Validation: the exact provider-runtime CI test selection passes with one
+existing skip; the provider runtime compiles; root `uv run --locked pytest -q`
+passes with its existing single skip; `git diff --check` passes. Independent
+review found no concrete correctness or compatibility findings. No provider
+calls, credentials, live resources, or settings were accessed.
+
 # 2026-12-05 — A632: share bounded UTF-8 output truncation
 
 Source commit: `bde86d9b27bdac601844d02aa6c31920f0d387c7`.

@@ -10,7 +10,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from typing import Any, Callable, Mapping
 
-from .contracts import Observation, provider_run_identity
+from .contracts import Observation, is_successful_candidate_observation, provider_run_identity
 from .git_commit import is_git_commit_sha
 from .artifact_parameters import is_provider_artifact_parameters
 from .settings import ProviderSettings
@@ -384,13 +384,10 @@ class HuggingFaceSpaceBackend:
         return self.inspect(handle, completion_receipt, completion_capability)
 
     def validate_candidate_observation(self, run: dict, observation: Observation) -> bool:
-        if observation.state == "running" or not isinstance(observation.result, Mapping):
-            return False
-        space_id, request_id, source_sha, _parameters, _runtime = self._identity(run)
-        return (observation.result.get("provider") == "huggingface_space" and
-                observation.result.get("source_sha") == source_sha and
-                observation.result.get("gpu_used") is True and
-                observation.result.get("exit_code") == 0)
+        _space_id, _request_id, source_sha, _parameters, _runtime = self._identity(run)
+        return is_successful_candidate_observation(
+            observation, "huggingface_space", source_sha,
+        )
 
     def candidate_receipt_claims(self, handle: dict, observation: Observation) -> dict[str, Any]:
         response = handle.get("observation")

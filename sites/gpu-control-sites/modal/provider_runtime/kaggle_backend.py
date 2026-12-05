@@ -21,7 +21,9 @@ import time
 import zipfile
 from typing import Any, Callable, Mapping
 
-from .contracts import Observation, bounded_text, provider_run_identity
+from .contracts import (
+    Observation, bounded_text, is_successful_candidate_observation, provider_run_identity,
+)
 from .git_commit import is_git_commit_sha
 from .kaggle_quota import remaining_gpu_seconds
 from .settings import ProviderSettings
@@ -489,13 +491,8 @@ class KaggleBackend:
         return Observation("succeeded", result)
 
     def validate_candidate_observation(self, run: dict, observation: Observation) -> bool:
-        if observation.state == "running" or not isinstance(observation.result, Mapping):
-            return False
-        owner, slug, source_sha, _accelerator = self._manifest(run)
-        return (observation.result.get("provider") == "kaggle" and
-                observation.result.get("source_sha") == source_sha and
-                observation.result.get("gpu_used") is True and
-                observation.result.get("exit_code") == 0 and
+        _owner, _slug, source_sha, _accelerator = self._manifest(run)
+        return (is_successful_candidate_observation(observation, "kaggle", source_sha) and
                 isinstance(observation.result.get("checksum"), str))
 
     def candidate_receipt_claims(self, handle: dict, observation: Observation) -> dict[str, Any]:

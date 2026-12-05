@@ -11,6 +11,8 @@ conversations a reliable front end for external compute.
   while retaining legacy receipt compatibility.
 - [ADR 0411](decisions/0411-share-bounded-output-truncation.md): share the
   provider runtime's bounded UTF-8 output truncation with Gateway backends.
+- [ADR 0412](decisions/0412-common-candidate-success-observation.md): require
+  one exact successful-observation contract for Kaggle and Hugging Face.
 - [ADR 0409](decisions/0409-share-provider-run-identity-contract.md): share
   owner-run identity validation while preserving provider-specific handles.
 - [ADR 0408](decisions/0408-centralize-runpod-rest-http-transport.md): centralize

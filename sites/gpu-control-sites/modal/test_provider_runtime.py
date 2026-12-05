@@ -9,7 +9,9 @@ import pytest
 from provider_runtime import (
     Observation, ProviderSettings, __all__ as provider_runtime_exports, bounded_text,
 )
-from provider_runtime.contracts import provider_run_identity
+from provider_runtime.contracts import (
+    is_successful_candidate_observation, provider_run_identity,
+)
 from provider_runtime.provider_lifecycle_contract import (
     PROVIDER_OBSERVATION_STATES,
     PROVIDER_TERMINAL_STATES,
@@ -83,6 +85,21 @@ def test_contracts_are_bounded_and_reject_unknown_states() -> None:
         Observation("succeeded", {"cleanup_state": None})
     with pytest.raises(ValueError, match="invalid observation result"):
         Observation("succeeded", [])
+
+
+def test_successful_candidate_observation_requires_matching_success_evidence():
+    result = {"provider": "kaggle", "source_sha": "a" * 40,
+              "gpu_used": True, "exit_code": 0}
+    for state in ("running", "failed", "cancelled"):
+        assert not is_successful_candidate_observation(Observation(state, result), "kaggle", "a" * 40)
+    assert is_successful_candidate_observation(Observation("succeeded", result), "kaggle", "a" * 40)
+    for mutation in (
+        {"provider": "huggingface_space"}, {"source_sha": "b" * 40},
+        {"gpu_used": False}, {"exit_code": 1}, {"exit_code": False},
+    ):
+        assert not is_successful_candidate_observation(
+            Observation("succeeded", result | mutation), "kaggle", "a" * 40,
+        )
 
 
 def test_provider_run_identity_is_shared_by_kaggle_and_huggingface_handles():

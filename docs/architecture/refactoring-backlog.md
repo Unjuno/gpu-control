@@ -1128,3 +1128,11 @@ consume the provider runtime's established `bounded_text` owner. Keep the
 Gateway import name for its existing in-repository test consumer, and assert
 that both routes call the same function. Preserve byte limits, replacement
 decoding at a split UTF-8 character, and the truncation flag (ADR 0411).
+
+### A633 — Share exact candidate-success observation validation (completed in source)
+
+Move the identical provider/source/GPU/exit success predicate used by Kaggle
+and Hugging Face into `provider_runtime.contracts`. Require the observation
+state to be exactly `succeeded` and an integer zero exit code; retain Kaggle's
+checksum requirement and Hugging Face's own source/resource/artifact checks
+(ADR 0412).
