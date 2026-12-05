@@ -858,9 +858,10 @@ this retired integration plan must not be resumed.
 - **A657 (completed in source):** separate Worker SQLite migration-fixture and
   canonical-JSON test-infrastructure checks from runtime architecture rules
   while retaining them in the same CI entrypoint (ADR 0426).
-- **A557:** keep the `GITHUB_CONNECTION_REQUIRED` explanation identical across
-  owner connection status and repository listing; the integration contract
-  checks both tools return the same message (ADR 0347).
+- **A557 (completed in source):** keep the
+  `GITHUB_CONNECTION_REQUIRED` explanation identical across owner connection
+  status and repository listing; the integration contract checks both tools
+  return the same message (ADR 0347).
 - **A602 (completed in source):** refresh the repository architecture map's
   graph checkpoint and measured module sizes against the current PR source
   tree, and describe generated cross-runtime coverage without implying full
