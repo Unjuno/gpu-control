@@ -18,6 +18,7 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0433](decisions/0433-isolate-worker-domain-dependency-guards.md): isolate Worker domain dependency and provider journal ownership checks.
 - [ADR 0432](decisions/0432-reject-zero-length-canonical-hex.md): align Modal lowercase-hex validation at the zero-length boundary.
 - [ADR 0431](decisions/0431-remove-unused-mcp-scope-alias.md): remove the
   unused MCP scope-parsing forwarding API.

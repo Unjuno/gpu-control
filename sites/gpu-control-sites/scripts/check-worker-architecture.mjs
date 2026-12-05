@@ -9,6 +9,7 @@ import { checkWorkerCryptoArchitecture } from "./worker-crypto-architecture-chec
 import { checkWorkerArtifactArchitecture } from "./worker-artifact-architecture-check.mjs";
 import { checkWorkerHttpCodecArchitecture } from "./worker-http-codec-architecture-check.mjs";
 import { checkWorkerTestInfrastructure } from "./worker-test-infrastructure-check.mjs";
+import { checkWorkerDomainDependencyArchitecture } from "./worker-domain-dependency-architecture-check.mjs";
 import { hasDuplicateProviderTerminalStateSet, hasDuplicatePublicTerminalStateSet }
   from "./lifecycle-terminal-literal-guard.mjs";
 
@@ -316,36 +317,5 @@ const lowercaseHexPatternCopies = workerFiles.filter((file) => file !== lowercas
 assert.deepEqual(lowercaseHexPatternCopies, [],
   "Lowercase-hex character syntax and byte-length patterns must come from hex.js");
 
-const providerJournalOwners = new Map([
-  ["provider_account_leases", "provider_account_lease.js"],
-  ["modal_gpu_active_lease", "modal_gpu_active_lease.js"],
-]);
-for (const [table, owner] of providerJournalOwners) {
-  const ownerFile = join(workerRoot, owner);
-  const mutation = new RegExp(String.raw`\b(?:INSERT(?:\s+OR\s+(?:IGNORE|REPLACE))?\s+INTO|REPLACE\s+INTO|UPDATE|DELETE\s+FROM)\s+${table}\b`, "i");
-  const otherWriters = workerFiles.filter((file) => file !== ownerFile && mutation.test(readFileSync(file, "utf8")));
-  assert.deepEqual(otherWriters, [],
-    `${table} mutations must use its lifecycle owner ${owner}`);
-}
-
-const trainingUseCases = new Set(["training_preview.js", "training_prepare.js", "training_submit.js"]);
-const forbiddenTrainingDependencies = new Map([
-  ["training_preview.js", new Set(["training_prepare.js", "training_submit.js"])],
-  ["training_prepare.js", new Set(["training_submit.js"])],
-]);
-
-for (const [file, dependencies] of graph) {
-  assert.ok(workerFiles.includes(file));
-  assert.ok(!dependencies.includes(entrypoint), `${file}: domain modules must not import the Worker entrypoint`);
-  if (file.endsWith("_contract.js")) {
-    const useCases = dependencies.filter((dependency) => trainingUseCases.has(dependency.split("/").at(-1)));
-    assert.deepEqual(useCases, [], `${file}: contracts must consume training policy/contracts, not training use cases`);
-  }
-  const forbidden = forbiddenTrainingDependencies.get(file.split("/").at(-1));
-  if (forbidden) {
-    const dependenciesByUseCase = dependencies.map((dependency) => dependency.split("/").at(-1));
-    assert.deepEqual(dependenciesByUseCase.filter((dependency) => forbidden.has(dependency)), [],
-      `${file}: training use-case dependencies must flow from preview to prepare to submit`);
-  }
-}
+checkWorkerDomainDependencyArchitecture({ workerRoot, workerFiles, graph, entrypoint });
 console.log(`Worker architecture is acyclic across ${workerFiles.length} runtime modules.`);

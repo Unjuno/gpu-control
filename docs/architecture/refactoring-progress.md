@@ -1,3 +1,17 @@
+# 2026-12-06 — A664: isolate Worker domain dependency guards
+
+Moved provider journal mutation ownership and Worker domain dependency
+direction checks from the composite architecture script into
+`worker-domain-dependency-architecture-check.mjs`. The existing composite
+command still discovers the runtime graph and invokes the focused checker;
+the rules and accepted dependencies are unchanged. This reduces the composite
+checker by 32 lines and gives the related constraints one discoverable owner.
+
+Validation: the complete Sites test command passes (22 script tests, 382
+Worker tests, and the acyclic graph check across 125 runtime modules). The
+architecture-map, backlog-contract, and project-status Python checks pass (10).
+No runtime code, provider resource, secret, or hosted setting changed.
+
 # 2026-12-06 — A663: align lowercase-hex zero-length behavior
 
 Modal's packaged lowercase-hex helper accepted length zero while Worker and

@@ -1314,3 +1314,10 @@ private scope parser; keep OAuth behavior and the actual parsing owner intact
 Reject zero-length lowercase hex in the packaged Modal helper, matching the
 Worker and Python core contract. Keep the Modal implementation self-contained
 and cover empty input explicitly (ADR 0432).
+
+
+### A664 — Isolate Worker domain dependency guards (completed in source)
+
+Move provider journal mutation ownership and Worker domain dependency-direction
+assertions into a focused architecture checker. Keep graph discovery and
+invocation in the existing composite command; preserve all assertions (ADR 0433).
