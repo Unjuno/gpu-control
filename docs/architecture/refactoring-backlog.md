@@ -810,3 +810,11 @@ and local CPU policy. Preserve source precedence, schema validation, and
 fail-closed admission behavior. Architecture consumer enforcement and duplicate
 key regression tests are included. Exact-head CI is recorded in the progress
 log; PR #74 remains the review/release boundary.
+
+### A577 — Remove the unused provider challenge implementation (completed in source)
+
+Repository-wide call-site inspection found `provider_account_challenge.py` had
+no callers; active lease persistence uses `provider_challenge.py`. Removed the
+dead duplicate, its stale canonical-JSON contract entry, and marked ADR 0269
+superseded by ADR 0367. Challenge behavior and storage contracts remain owned by
+the active provider challenge module.

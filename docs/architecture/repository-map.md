@@ -125,7 +125,7 @@ listed source paths are active in the hosted product.
 The executable AST inventories currently report:
 
 - reusable Python core graph contains 57 implementation modules and 241 explicit runtime import edges.
-- Gateway graph contains 78 modules and 233 edges.
+- Gateway graph contains 77 modules and 233 edges.
 - Modal adapter plus Sites-owned provider-runtime graph contains 53 modules and 93 edges.
 - Sites Worker graph contains 111 reachable runtime modules and 419 static import edges.
 

@@ -53,9 +53,6 @@ _GATEWAY_STORAGE_CANONICAL_JSON_FUNCTIONS = {
     Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "paid_authorization_store.py": (
         "persist_verified", "read_current",
     ),
-    Path(__file__).parents[1] / "gateway" / "gpu_gateway" / "provider_account_challenge.py": (
-        "canonical_provider_account_challenge",
-    ),
 }
 
 

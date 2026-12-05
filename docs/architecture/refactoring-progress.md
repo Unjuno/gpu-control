@@ -15259,3 +15259,17 @@ At exact head `4d0dca73bb1d0b8aa4d2e18bf0f58e0307e8bde5`, all four GitHub
 workflows pass: CI, provider/Gateway contracts, Project bridge, and RunPod
 canary image build. The image build validated with publish disabled. PR #74
 remains open and unmerged; this source candidate is undeployed.
+
+## 2026-12-05 — A577: remove unused provider challenge implementation
+
+Deleted unreferenced `provider_account_challenge.py`. The live lease store,
+lease binding, and submission-intent contracts use
+`provider_challenge.bind_provider_challenge` as their single validation,
+canonicalization, and digest owner. Removed the stale canonical-JSON test
+contract, marked ADR 0269 superseded, and added ADR 0367. No runtime caller or
+external contract required the removed helper.
+
+Validation: focused provider lease, intent, configuration-ownership, test-structure,
+and canonical-JSON tests pass. The full root suite and architecture graph tests
+pass after updating the repository map from 78 to 77 Gateway modules (233 edges
+unchanged); `git diff --check` is clean. Exact-head CI is pending after push.

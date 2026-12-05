@@ -1,6 +1,6 @@
 # ADR 0269: Give provider account challenge validation one domain owner
 
-**Status:** Accepted in PR #82 source candidate
+**Status:** Superseded by [ADR 0367](0367-remove-unused-provider-challenge-implementation.md)
 **Date:** 2026-12-03
 
 ## Context
