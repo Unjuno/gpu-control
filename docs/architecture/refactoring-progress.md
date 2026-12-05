@@ -15634,6 +15634,8 @@ or live resources were used.
 
 ## 2026-12-05 — A593: validate GitHub token kind after decryption
 
+Source commit: `9553843a`.
+
 The vault now applies the shared access/refresh token predicate to decrypted
 plaintext before returning it to repository authorization or refresh callers.
 Invalid persisted token kind, malformed text, or non-UTF-8 plaintext fails with
