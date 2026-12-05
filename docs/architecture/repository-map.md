@@ -18,9 +18,9 @@ specific commit and validation listed there; do not infer current hosted
 behavior from them.
 The stable product-code source `888c1ab4` is identified in project status; the
 graph snapshot below measures the consolidated architecture candidate at
-A596 source commit `0ce4b4ac`, not a hosted release.
+source tree `ba43118d`, not a hosted release.
 **Runtime graph snapshot:** measured against the checked-out source on
-2026-12-05 at `0ce4b4ac`. These are the canonical structural measurements;
+2026-12-05 at `ba43118d`. These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
 
@@ -424,11 +424,14 @@ These are investigation targets, not automatic deletion instructions.
    callers. Its FastAPI/PostgreSQL runtime is not current production. Inventory
    the legacy runtime's tests and remaining callers before staged removal; do
    not keep advertising it as a production alternative.
-2. **Python/JavaScript parallel contracts:** `src/gpu_control` models policy,
-   execution plans and provider lifecycle; Sites Worker implements the live
-   user-facing contract independently in JavaScript. Some overlap is required
-   by separate runtimes, but there is no single generated cross-runtime schema
-   for plan/lifecycle/error semantics.
+2. **Python/JavaScript contract coverage is intentionally partial:**
+   `src/gpu_control` models policy, execution plans and provider lifecycle;
+   Sites Worker implements the live user-facing contract independently in
+   JavaScript. Generated subcontracts now cover common provider/workload
+   catalogs, version-2 adapter-plan fields, shared run/cleanup vocabularies,
+   adapter error/status pairs and selected artifact references. There is not
+   one complete cross-runtime schema for all plan, observation, cleanup receipt
+   and capability semantics; those remain explicit A10 follow-up areas.
 3. **Run state across D1 and provider-specific journals:** [ADR 0002](decisions/0002-run-state-authority.md)
    now inventories the RunPod lease/event tables, Colab operation journal,
    Modal GPU active lease and Modal custom-training Dict journal. D1 remains
@@ -441,13 +444,13 @@ These are investigation targets, not automatic deletion instructions.
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
 5. **Sites size and cohesion hotspots (line counts measured at PR #74 source
-   `47e55930`, 2026-12-05):** Sites `worker/index.js` (161) is the HTTP
+   tree `ba43118d`, 2026-12-05):** Sites `worker/index.js` (161) is the HTTP
    composition root; `mcp_tool_dispatch.js` (29) routes tools, and the extracted
    `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
-   Contract-heavy Worker modules include `mcp_tool_contract.js` (256),
-   `delegated_experiment_lifecycle.js` (265), and `runpod_lifecycle.js` (374).
+   Contract-heavy Worker modules include `mcp_tool_contract.js` (258),
+   `delegated_experiment_lifecycle.js` (265), and `runpod_lifecycle.js` (375).
    GitHub App lifecycle orchestration is concentrated in
-   `github_app_connection.js` (128), `github_app_repository_access.js` (161),
+   `github_app_connection.js` (121), `github_app_repository_access.js` (161),
    `github_app_configuration.js` (46), and
    `github_app_installation_store.js` (139) own connection, source
    authorization, readiness composition, and installation reads as separate
@@ -463,7 +466,7 @@ These are investigation targets, not automatic deletion instructions.
    and `provider_budget_policy.js` (196). Training-plan state, provider
    observations, and lifecycle reconciliation have separate owners in
    `training_plan_state.js` (105),
-   `training_provider_observations.js` (167), and
+   `training_provider_observations.js` (175), and
    `training_tool_reconciliation.js` (131); `training_tools.js` (82) routes to
    them. These sizes identify where to inspect responsibilities, not a mandate
    to split files.
@@ -476,21 +479,21 @@ These are investigation targets, not automatic deletion instructions.
    module-size measurements above are navigation evidence, not extraction
    thresholds.
 
-   **Python line counts measured at PR #74 source `47e55930`,
-   2026-12-05:** substantial modules include Gateway `service.py` (538),
-   `provider_account_lease_store.py` (681), `experiment_api.py` (392),
-   `config.py` (422), `worker.py` (292), and `store.py` (193); artifact
+   **Python line counts measured at PR #74 source tree `ba43118d`,
+   2026-12-05:** substantial modules include Gateway `service.py` (543),
+   `provider_account_lease_store.py` (691), `experiment_api.py` (398),
+   `config.py` (422), `worker.py` (298), and `store.py` (193); artifact
    capacity parsing and read-only filesystem measurements now have focused
    owners in `artifact_capacity_config.py` (29) and `artifact_filesystem.py`
    (25). Reusable core
    `execution.py` (485) and `results.py` (475); and Sites-owned Modal
    `modal/provider_adapter_core.py` (301),
-   `modal/provider_adapter_contract.py` (238),
+   `modal/provider_adapter_contract.py` (237),
    `modal/provider_adapter_submission.py` (254),
-   `modal/provider_adapter_runpod.py` (128),
-   `modal/custom_training_backend.py` (374),
-   `modal/custom_training_output_contract.py` (73), and `modal/provider_adapter.py`
-   (342). Investigate cohesive responsibilities and
+   `modal/provider_adapter_runpod.py` (129),
+   `modal/custom_training_backend.py` (366),
+   `modal/custom_training_output_contract.py` (74), and `modal/provider_adapter.py`
+   (343). Investigate cohesive responsibilities and
    caller-facing interface cost before splitting these modules.
 
    Gateway configuration ownership is covered by

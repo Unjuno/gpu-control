@@ -1,3 +1,20 @@
+## 2026-12-05 — A602: refresh the current architecture-map measurements
+
+The repository map still named A596/`0ce4b4ac` for its structural snapshot
+and A556/`47e55930` for module hotspots. Re-measured the guarded Python core,
+Gateway, Sites Worker, and Modal graphs at source tree `ba43118d`; graph counts
+are unchanged and the graph guards pass. Refreshed every listed Worker, Gateway,
+core, and Modal hotspot line count against that tree. Clarified that generated
+contracts now cover key shared subcontracts, while full plan/observation,
+cross-provider cleanup receipt, and capability schemas remain partial under
+A10. No runtime behavior or external state changed.
+
+Validation: the Sites `npm test` suite passes (366 tests), including generated
+contract freshness and the Worker graph guard. Python graph-count,
+decision-link, and backlog-contract tests pass; current-count measurements
+were cross-checked directly against each listed source file. `git diff --check`
+passes.
+
 ## 2026-12-05 — A601: separate environment and systemd test ownership
 
 The systemd test module contained one large test that mixed environment

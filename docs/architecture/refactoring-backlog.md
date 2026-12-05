@@ -787,6 +787,10 @@ this retired integration plan must not be resumed.
 - **A557:** keep the `GITHUB_CONNECTION_REQUIRED` explanation identical across
   owner connection status and repository listing; the integration contract
   checks both tools return the same message (ADR 0347).
+- **A602:** refresh the repository architecture map's graph checkpoint and
+  measured module sizes against the current PR source tree, and describe the
+  generated cross-runtime contract coverage without implying full-schema
+  parity.
 
 ## Open architecture decisions (documented, not a UI queue)
 
