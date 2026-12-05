@@ -34,6 +34,30 @@ def test_experiment_capabilities_are_owned_by_read_model() -> None:
     assert "build_capabilities" in calls
 
 
+def test_local_cpu_plan_build_and_policy_evaluation_have_one_owner() -> None:
+    admission = gateway_module_tree("admission.py")
+    capabilities = gateway_module_tree("experiment_capabilities.py")
+    prepare = gateway_module_tree("experiment_local_cpu_prepare.py")
+
+    admission_functions = {
+        node.name for node in admission.body if isinstance(node, ast.FunctionDef)
+    }
+    for consumer in (capabilities, prepare):
+        imports = {
+            alias.name for node in consumer.body
+            if isinstance(node, ast.ImportFrom) and node.module == "admission"
+            for alias in node.names
+        }
+        calls = {
+            node.func.id for node in ast.walk(consumer)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        }
+        assert "evaluate_local_cpu_plan" in imports
+        assert "evaluate_local_cpu_plan" in calls
+        assert not {"plan_for_workload", "evaluate_admission"} & imports
+    assert "evaluate_local_cpu_plan" in admission_functions
+
+
 def test_experiment_prepare_use_case_owns_registration_and_admission_resolution() -> None:
     facade = gateway_module_tree("experiment_api.py")
     prepare = gateway_module_tree("experiment_prepare.py")

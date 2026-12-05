@@ -1,7 +1,7 @@
 """Prepare operator-authorized local CPU experiments."""
 from __future__ import annotations
 
-from .admission import evaluate_admission, load_local_cpu_policy, plan_for_workload
+from .admission import evaluate_local_cpu_plan, load_local_cpu_policy
 from .artifacts import inspect_artifact_storage
 from .experiment_api_contracts import PrepareInput, STATE_SUMMARY, envelope
 from .service import ExperimentService, Principal
@@ -19,14 +19,12 @@ def prepare_local_cpu_experiment(
     try:
         policy = load_local_cpu_policy()
         now = int(service.clock())
-        plan = plan_for_workload(
-            workload_name=request.workload,
-            workload_manifest=workload.model_dump(mode="json"),
+        plan, decision = evaluate_local_cpu_plan(
+            workload_name=request.workload, workload=workload,
             repository=request.repository, source_sha=request.commit,
             parameters=request.parameters, runtime_seconds=request.runtime_seconds,
             max_cost_usd=request.max_cost_usd, now=now, policy=policy,
         )
-        decision = evaluate_admission(plan, policy, now)
     except (OSError, ValueError, TypeError):
         return envelope(
             status="blocked", summary="local CPU policyを安全に読み取れませんでした。",

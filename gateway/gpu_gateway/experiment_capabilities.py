@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
-from .admission import evaluate_admission, load_local_cpu_policy, plan_for_workload
+from .admission import evaluate_local_cpu_plan, load_local_cpu_policy
 from .artifacts import inspect_artifact_storage
 from .experiment_api_contracts import envelope
 from .health import heartbeat_age, heartbeat_is_fresh
@@ -86,15 +86,14 @@ def build_capabilities(service: ExperimentService, principal: Principal) -> dict
                 blockers.append(local_policy_error)
             elif local_policy is not None:
                 try:
-                    probe = plan_for_workload(
+                    _probe, decision = evaluate_local_cpu_plan(
                         workload_name=name,
-                        workload_manifest=workload.model_dump(mode="json"),
+                        workload=workload,
                         repository=workload.source_repository,
                         source_sha=workload.source_sha,
                         parameters={}, runtime_seconds=1,
                         max_cost_usd="0", now=now, policy=local_policy,
                     )
-                    decision = evaluate_admission(probe, local_policy, now)
                     if not decision.allowed:
                         blockers.append(decision.blocking_reason or "LOCAL_CPU_POLICY_INVALID")
                 except (KeyError, ValueError, TypeError):
