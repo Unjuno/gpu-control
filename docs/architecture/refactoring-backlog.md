@@ -1592,3 +1592,11 @@ and public behavior (ADR 0459).
 Give the paginated experiment read model a dedicated owner-scoped heartbeat
 read. Do not load or re-project the legacy latest-50 list merely to include
 `worker_last_seen_at`; preserve both list contracts (ADR 0460).
+
+
+### A696 — Give GPU and local CPU preparation distinct policy owners (completed in source)
+
+Keep common authentication, idempotent replay, source identity checks, and
+dispatch in `experiment_prepare.py`. Give GPU evidence and immutable-image
+admission to `experiment_gpu_prepare.py`, and local CPU policy/resource gates
+to `experiment_local_cpu_prepare.py`; preserve public contracts (ADR 0461).

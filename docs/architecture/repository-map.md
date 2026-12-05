@@ -17,10 +17,10 @@ The latest measured structural and test observations are dated entries in
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
 The stable product-code source `888c1ab4` is identified in Project Status.
-The graph and module-size snapshots below measure the A695 source candidate;
+The graph and module-size snapshots below measure the A696 source candidate;
 the exact source commit and validation are recorded in its progress entry.
-**Runtime graph snapshot:** measured against A695 source commit
-`84c7a3419fe905964d80e3166612606be3f8c338` on 2026-12-06. These are the
+**Runtime graph snapshot:** measured against A696 source commit
+`6d10c9581108612283791a2a94353f65443adfa4` on 2026-12-06. These are the
 canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
@@ -35,7 +35,7 @@ and [ADR 0442](decisions/0442-isolate-kaggle-kernel-staging.md).
 | Graph | Modules | Static import edges |
 | --- | ---: | ---: |
 | Python core | 59 | 242 |
-| Gateway | 87 | 279 |
+| Gateway | 89 | 287 |
 | Sites Worker | 126 | 503 |
 | Modal provider runtime | 63 | 137 |
 
@@ -518,9 +518,11 @@ These are investigation targets, not automatic deletion instructions.
    the module-size measurements above are navigation evidence, not extraction
    thresholds.
 
-   **Python line counts measured at A695 source commit `84c7a3419fe905964d80e3166612606be3f8c338`,
+   **Python line counts measured at A696 source commit `6d10c9581108612283791a2a94353f65443adfa4`,
    2026-12-06:** substantial
-   modules include Gateway `service.py` (346), `experiment_submission.py` (102),
+   modules include Gateway `service.py` (346), `experiment_prepare.py` (76),
+   `experiment_gpu_prepare.py` (87), `experiment_local_cpu_prepare.py` (74),
+   `experiment_submission.py` (102),
    `experiment_plan_admission.py` (119),
    `provider_account_lease_store.py` (691), `experiment_api.py` (54),
    `experiment_prepare.py` (177), `experiment_list.py` (78), and

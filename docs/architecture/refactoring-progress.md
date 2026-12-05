@@ -1,3 +1,28 @@
+# 2026-12-06 — A696: separate provider-specific preparation policies
+
+`prepare_experiment` combined common owner/idempotency/source checks with two
+distinct admission policies. Kept the common path and delegated the GPU
+provider-evidence/image/approval route to `experiment_gpu_prepare.py`, and the
+operator-policy/backend/artifact-storage route to
+`experiment_local_cpu_prepare.py`. `experiment_prepare.py` shrank from 177 to
+76 lines; both new modules have explicit provider-route responsibilities.
+Public inputs, response envelopes, service persistence, and provider execution
+remain unchanged. ADR 0461 records the boundary. Source commit:
+`6d10c9581108612283791a2a94353f65443adfa4`.
+
+Validation: the full set of Gateway experiment API tests passes. The full root
+Python suite found only a stale architecture-map Gateway graph count (89
+modules/287 edges versus recorded 87/279); the source graph remains acyclic.
+The map is updated in this batch and the full suite will be rerun. No provider,
+credential, hosted setting, or deployment was accessed or changed.
+
+### A696 verification follow-up — 2026-12-06
+
+Updated the repository-map Gateway graph to 89 modules / 287 import edges and
+the module-size checkpoint to this source commit. The full root Python suite
+then passed with its existing single skip, including the graph and acyclic
+architecture guards. Exact-head PR CI is pending.
+
 # 2026-12-06 — A695: separate worker heartbeat from legacy list projection
 
 The cursor-paginated `experiment_list` previously called the legacy
