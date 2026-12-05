@@ -51,7 +51,10 @@ Validation: all Sites-owned provider-runtime CI tests pass (286 tests, one
 skipped); focused Hugging Face lifecycle, receipt, packaging, and
 architecture tests pass. Full runtime graph count is 61 modules / 134 edges
 and remains acyclic. Source commit: `0a1a1ccae48d33235ec8fa88af0bb4fa3524d54e`.
-No live provider or hosted resource was accessed.
+Independent read-only Security Review of `ff08655b..0a1a1cca` found no
+actionable issues. Exact-head GitHub CI at PR #74 head
+`7c269e2c22c4756b953c5b3991c312d4957ba6d2` passed all required checks. No live
+provider or hosted resource was accessed.
 
 # 2026-12-06 — A671: refresh vulnerable filelock lock
 
