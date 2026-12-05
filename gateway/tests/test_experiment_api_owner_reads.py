@@ -82,11 +82,14 @@ def test_list_cursor_is_owner_bound_and_filters_are_applied(system):
     first = invoke(system.service, system.owner, "experiment_list", {"limit": 1})
     assert first["machine_state"]["count"] == 1
     assert first["next_cursor"]
+    assert first["next_allowed_actions"] == ["experiment_list"]
     second = invoke(
         system.service, system.owner, "experiment_list",
         {"limit": 1, "cursor": first["next_cursor"]},
     )
     assert second["experiments"][0]["run_id"] != first["experiments"][0]["run_id"]
+    assert second["next_cursor"] is None
+    assert second["next_allowed_actions"] == []
     with pytest.raises(GatewayError, match="cursor"):
         invoke(
             system.service, replace(system.owner, owner="other"),

@@ -21,6 +21,8 @@ def test_canonical_tool_surface_is_eight_tools_and_legacy_remains(system):
     descriptions = {tool["name"]: tool["description"] for tool in listed}
     assert "untrusted data" in descriptions["experiment_status"]
     assert "untrusted data" in descriptions["experiment_result"]
+    assert "next_cursor" in descriptions["experiment_list"]
+    assert "same filters" in descriptions["experiment_list"]
     # Existing clients can still call legacy names, but tools/list is canonical.
     response, status = dispatch(system.service, system.owner, {
         "jsonrpc": "2.0", "id": 1, "method": "tools/call",

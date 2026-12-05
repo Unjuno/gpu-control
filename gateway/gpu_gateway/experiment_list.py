@@ -85,7 +85,11 @@ def list_experiments(service: ExperimentService, principal: Principal, arguments
                        "provider": row["plan"].get("provider"),
                        "cleanup_state": row["cleanup_state"]})
     next_cursor = encode_cursor(principal.owner, page[-1]["created_at"], page[-1]["id"]) if has_more and page else None
-    return _envelope(status="ok", summary=f"{len(values)}件の実験を取得しました。",
-                     machine_state={"count": len(values)}, next_actions=[],
+    next_actions = ["experiment_list"] if next_cursor else []
+    summary = f"{len(values)}件の実験を取得しました。"
+    if not values and next_cursor:
+        summary = "このページに条件一致する実験はありません。next_cursorで続きを確認できます。"
+    return _envelope(status="ok", summary=summary,
+                     machine_state={"count": len(values)}, next_actions=next_actions,
                      experiments=values, next_cursor=next_cursor,
                      worker_last_seen_at=service.worker_heartbeat(principal))
