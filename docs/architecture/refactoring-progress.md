@@ -15339,3 +15339,10 @@ migrated too. ADR 0370 records the syntax owner.
 Validation: Project Control runner and hex-owner tests pass; the full root
 Python suite passes (one opt-in skip), and `git diff --check` is clean.
 Exact-head CI is pending.
+
+### A580 verification follow-up — 2026-12-05
+
+At exact head `25b835b8a83f428ea814360958431f8c91ec3b2b`, all four GitHub
+workflows pass: CI, provider/Gateway contracts, Project bridge, and RunPod
+canary image build. The image build validated with publishing disabled. PR #74
+remains open and unmerged; the source candidate is undeployed.
