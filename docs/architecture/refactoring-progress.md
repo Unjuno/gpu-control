@@ -14875,3 +14875,22 @@ budget, admission, deployment, or experiment changed. All four exact-head PR
 workflow runs passed on code head `70f953ae`; the RunPod canary PR build used
 `push: false`. The follow-up status-only head `c3e86bb7` also passed all four
 workflow runs.
+
+## 2026-12-05 — A561: split PostgreSQL runtime-role test contracts
+
+`test_database_runtime_roles.py` combined the complete ACL matrix, role and
+schema ownership, token-bound slot release, rollback atomicity, protected
+writes, and secret-table read denial in one test. Moved its shared disposable
+PostgreSQL setup into a module fixture and split these checks into five focused
+tests. Kept the existing PostgreSQL CI manifest entry unchanged. An AST
+comparison against the prior commit confirms all 62 privilege queries and all
+62 expected values are preserved exactly. ADR 0351 records the ownership
+boundary.
+
+Validation: Python compilation passes; the focused module collects all five
+tests and skips them as expected because this environment has no
+`GATEWAY_TEST_DATABASE_URL`; PostgreSQL execution remains covered by the
+existing service-backed CI job. `git diff --check` passes. No production code,
+schema, migration, provider configuration, credential, budget, admission,
+deployment, or experiment changed. Exact-head CI and PR state are pending push
+and refresh.

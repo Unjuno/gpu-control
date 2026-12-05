@@ -671,6 +671,10 @@ this retired integration plan must not be resumed.
 - **A560:** route all provider cleanup claim extraction and validation through
   the output-policy owner; reject within-response conflicts before persistence
   while preserving monotonic reconciliation across separate polls (ADR 0350).
+- **A561:** split PostgreSQL runtime-role ACL, role-hardening, slot-release,
+  and protected-access regressions into independent tests while retaining the
+  existing disposable PostgreSQL CI owner and all 62 privilege assertions
+  (ADR 0351).
 
 ### A11. Inventory and normalize configuration
 
