@@ -65,6 +65,7 @@ test("advertises the bounded registered inference contract", async () => {
   const githubRepositories = tools.find((tool) => tool.name === "github_repositories");
   assert.match(githubStart.description, /Repeat for each personal account or organization/);
   assert.match(githubStart.description, /choose all repositories to make current and future repositories available/);
+  assert.match(githubStart.description, /The link does not choose a repository scope/);
   assert.match(githubStart.description, /does not register a source or start compute/);
   assert.match(githubRepositories.description, /any of this owner's read-only GitHub App installations/);
   assert.match(githubRepositories.description, /An all-repository installation includes current and future repositories/);

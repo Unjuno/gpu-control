@@ -29,11 +29,11 @@ export async function handleGithubTool(name, env, owner) {
       next_allowed_actions: ["github_repositories", "github_connection_disconnect"],
       blocking_reason: "GITHUB_INSTALLATION_LIMIT_REACHED" };
     const link = await createGithubInstallationUrl(env.DB, owner, githubAppSlug(env));
-    return { schema_version: 2, status: "ok", human_summary: "GitHub Appの接続リンクを作成しました。All repositoriesを選ぶと、そのアカウント/Organizationの現在と今後のrepoを対象にできます。複数Organizationがある場合は接続linkを繰り返し作成してください。GitHub利用者本人の確認後、各repoには個別の短期読み取りtokenを使います。",
+    return { schema_version: 2, status: "ok", human_summary: "GitHub Appの接続リンクを作成しました。リンク自体はrepository scopeを選択しません。GitHub画面でAll repositoriesを選ぶと、そのアカウント/Organizationの現在と今後のrepoを対象にできます。scopeは接続完了後にGitHubから再確認します。複数Organizationがある場合は接続linkを繰り返し作成してください。GitHub利用者本人の確認後、各repoには個別の短期読み取りtokenを使います。",
       machine_state: { connected: installations.length > 0, installation_count: installations.length,
         authorization_url: link.authorization_url,
         expires_at: link.expires_at, requested_repository_permissions: GITHUB_APP_REPOSITORY_PERMISSIONS,
-        repository_selection: "all" }, next_allowed_actions: ["github_connection_status"], blocking_reason: null };
+        repository_selection: "pending_user_choice" }, next_allowed_actions: ["github_connection_status"], blocking_reason: null };
   }
   if (name === "github_connection_status") {
     if (!githubAppConfigured(env)) return { schema_version: 2, status: "blocked",

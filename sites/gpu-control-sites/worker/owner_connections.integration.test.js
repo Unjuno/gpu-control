@@ -81,6 +81,11 @@ test("GitHub connection status distinguishes GPU Control linkage from browser si
     assert.equal(repositories.blocking_reason, "GITHUB_CONNECTION_REQUIRED");
     assert.match(repositories.human_summary, /GitHub Appをインストール済みか/);
 
+    const start = await call("github_connection_start");
+    assert.equal(start.status, "ok");
+    assert.equal(start.machine_state.repository_selection, "pending_user_choice");
+    assert.match(start.human_summary, /リンク自体はrepository scopeを選択しません/);
+
     const listed = await worker.fetch(new Request("https://site.invalid/mcp", { method: "POST",
       headers: { "content-type": "application/json", "oai-authenticated-user-id": "test-owner" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }) }), env);
@@ -88,6 +93,8 @@ test("GitHub connection status distinguishes GPU Control linkage from browser si
     const byName = new Map(body.result.tools.map((tool) => [tool.name, tool]));
     assert.match(byName.get("github_connection_status").description, /does not report browser sign-in state/);
     assert.match(byName.get("github_repositories").description, /does not mean ChatGPT or the browser is signed out/);
+    assert.match(byName.get("github_connection_start").description, /link does not choose a repository scope/);
+    assert.match(byName.get("github_connection_start").description, /actual scope is verified and returned only after GitHub completes installation and user authorization/);
   } finally { close(); }
 });
 

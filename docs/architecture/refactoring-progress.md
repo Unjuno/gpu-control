@@ -14557,3 +14557,23 @@ same observation window as the activation summary.
 
 Validation: the Project Status contract tests pass (5 tests) and
 `git diff --check` passes. No external state or deployment was changed.
+
+## 2026-12-05 — A542: report GitHub installation scope only after callback
+
+A fresh owner-scoped `github_connection_start` call returned
+`repository_selection="selected"` even though the owner had already saved the
+GitHub App's **All repositories** setting. The start endpoint creates an
+installation link; GitHub's installation callback is the first authoritative
+source for the actual selection. Reporting `all` or `selected` before that
+callback can mislead an owner into changing a correctly saved installation.
+
+Changed the source response to `pending_user_choice`, clarified in the MCP
+description that the link does not choose scope and that callback verifies the
+actual selection, and added owner-connection contract assertions. Refreshed the
+Project Status snapshot with the live mismatch. The previously generated
+one-time link was not opened or used; no owner setting was changed.
+
+Validation: the owner-connection integration and MCP tool contract suites pass
+(9 tests); `git diff --check` passes. The fix is source-only in PR #74 and is
+not live until the candidate is released. No provider, credential, setting,
+budget, admission, deployment, or experiment was changed or invoked.
