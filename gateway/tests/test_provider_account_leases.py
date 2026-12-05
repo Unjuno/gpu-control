@@ -1,12 +1,10 @@
 """Lease exclusivity, transitions, and migration contracts."""
 
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from uuid import uuid4
 
 from sqlalchemy import select
 
-from gpu_gateway.authorization_id import is_authorization_id
 from gpu_gateway.provider_account_lease_binding import (
     ProviderLeaseIdentity,
     submission_intent_matches_lease,
@@ -17,26 +15,6 @@ from gpu_gateway.migrations import (
     SCHEMA_VERSION, migration_status, provider_account_leases,
 )
 from gpu_gateway.store import Store
-
-
-def test_gateway_authorization_id_grammar_has_one_owner_and_exact_bounds():
-    assert all(is_authorization_id(value) for value in (
-        "authorization-1", "A_2:approved", "x" * 128,
-    ))
-    assert all(not is_authorization_id(value) for value in (
-        "", "-authorization", "authorization id", "x" * 129,
-    ))
-    gateway_package = Path(__file__).parents[1] / "gpu_gateway"
-    consumers = (
-        "paid_authorization_store.py",
-        "provider_account_lease_store.py",
-        "runpod_account_lease_coordinator.py",
-    )
-    duplicated_pattern = r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}"
-    for filename in consumers:
-        source = (gateway_package / filename).read_text(encoding="utf-8")
-        assert "is_authorization_id" in source
-        assert duplicated_pattern not in source
 
 
 def test_submission_intent_binding_rejects_identity_and_state_drift():

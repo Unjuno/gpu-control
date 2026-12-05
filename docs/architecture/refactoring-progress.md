@@ -14167,6 +14167,7 @@ No owner OAuth flow was started, no environment or secret value was inspected,
 and no repository was listed. No provider health call, experiment, credential,
 setting, deployment, budget, admission, or provider resource changed. No tests
 were run for this documentation-only refresh.
+
 ## 2026-12-05 — A520: rebind architecture and configuration summaries to current evidence
 
 The repository map still labeled its measured import graph with source
@@ -14187,3 +14188,16 @@ Validation: `tests/test_architecture_map_graph_counts.py` passes; the Worker
 architecture check reports 111 reachable runtime modules and no cycles;
 `git diff --check` passes. No runtime behavior, credential, Site setting,
 provider, budget, admission, deployment, or experiment changed.
+
+## 2026-12-05 — A521: keep Gateway authorization grammar coverage single-owned
+
+`gateway/tests/test_provider_account_leases.py` duplicated the bounded
+authorization-ID grammar and consumer-ownership assertions already covered by
+`gateway/tests/test_authorization_lexical_contract.py`. Removed the duplicate
+test and its now-unused imports, leaving authorization grammar ownership with
+the dedicated authorization contract while the lease suite focuses on lease
+identity binding, persistence, transitions, migration, and concurrency.
+
+Validation: the two focused Gateway suites pass (12 tests); `git diff --check`
+passes. No runtime behavior, provider state, credential, setting, budget,
+admission, deployment, or experiment changed.
