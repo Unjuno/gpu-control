@@ -18,7 +18,10 @@ existing skip; repository-map graph counts match at 64 Modal modules / 140
 edges; `git diff --check` passes. An AST comparison confirms the extracted
 observation body is unchanged apart from injecting backend resolution. No
 provider, credential, hosted setting, or deployment was accessed or changed.
-Exact-head PR CI is pending.
+Follow-up: exact-head PR #74 CI passed on `cb0491b35f3fa0de5f81f6869a73aee7ed0ce39e`;
+Python 3.11–3.13, Sites Worker/D1, Gateway, Gateway API/Postgres, Project
+bridge, and publish checks passed, with image publication skipped by workflow
+design. This evidence applies to A707, before A708.
 
 # 2026-12-06 — A706: unify owner-training profile integer parsing
 
@@ -17758,6 +17761,24 @@ Validation: focused receipt and RunPod lifecycle suites pass (24 tests); full
 Sites tests pass (21 script tests, 372 Worker tests, graph acyclic at 120
 modules / 490 edges); root Python suite passes with its existing single skip;
 `git diff --check` passes. No provider or hosted resources were used.
+# 2026-12-06 — A708: isolate Gateway terminal result normalization
+
+Moved pure terminal-state validation, schema-v2 result normalization and run
+binding, success-evidence checks, and result-size bounding from `Worker` to
+`worker_terminal_record.normalize_terminal_record`. `Worker` still owns
+durable terminal persistence and provider lease lifecycle; recovery calls the
+same pure normalizer rather than a private Worker method. Added an architecture
+guard for the owner and three call sites. No contract, migration, or provider
+behavior was intentionally changed.
+
+Source commit: `93d79ec0c2a4fd651d726fb99d2c76b66fea0860`.
+
+Validation: Gateway's complete pytest suite passes using the CI import path;
+the Gateway architecture and graph-count guards pass (14 tests). Updated the
+guarded Gateway graph to 90 modules / 292 import edges from 89 / 288.
+Exact-head CI pending. No provider execution or hosted resource changes were
+performed.
+
 # 2026-12-06 — A689: record exact-head validation for A688
 
 This is an append-only evidence follow-up; it does not change source behavior.

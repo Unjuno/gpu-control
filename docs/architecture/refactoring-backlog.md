@@ -1686,3 +1686,12 @@ and public response projection out of `ProviderAdapter` into
 `provider_adapter_observation.py`. Keep tool dispatch in `ProviderAdapter`
 and preserve the existing backend, cleanup, and MCP envelope contracts. Guard
 the single owner with an architecture test (ADR 0472).
+
+
+### A708 — Give Gateway terminal result normalization one pure owner (completed in source)
+
+Move terminal result schema validation, run identity binding, success evidence
+checks, and output-size bounding out of `Worker` into
+`worker_terminal_record.normalize_terminal_record`. Keep persistence and
+provider lease cleanup in their current owners; have recovery call the same
+normalizer directly. Guard the single owner and call sites (ADR 0473).

@@ -18,6 +18,7 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0473](decisions/0473-isolate-gateway-terminal-record-normalization.md): isolate pure Gateway terminal result validation and bounding from persistence and recovery orchestration.
 - [ADR 0472](decisions/0472-isolate-modal-provider-observation.md): give fixed-provider observation, cancellation, cleanup, and public result projection one Modal adapter owner.
 - [ADR 0471](decisions/0471-unify-owner-profile-integer-parsing.md): share bounded owner-training profile integer parsing while preserving input-type boundaries.
 - [ADR 0437](decisions/0437-derive-provider-runtime-package-boundary.md): derive the packaging architecture check from the copied runtime directory.
