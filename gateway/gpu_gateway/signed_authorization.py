@@ -5,18 +5,18 @@ module owns the common scalar-envelope encoding and Ed25519 signature contract.
 """
 from __future__ import annotations
 
-import base64
-import re
-
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from gpu_control.canonical_json import canonical_json
+from gpu_control.signature_encoding import (
+    SignatureEncodingError,
+    decode_ed25519_signature,
+)
 
 
 MAX_SIGNED_AUTHORIZATION_BYTES = 16_384
-_SIGNATURE = re.compile(r"^[A-Za-z0-9_-]{86}$")
 
 
 class SignedAuthorizationError(ValueError):
@@ -66,15 +66,10 @@ def verify_ed25519_authorization_signature(
     if not isinstance(public_key, Ed25519PublicKey):
         raise SignedAuthorizationError("authorization public key must be Ed25519")
 
-    if not isinstance(signature_value, str) or not _SIGNATURE.fullmatch(signature_value):
-        raise SignedAuthorizationError("authorization signature encoding is invalid")
     try:
-        signature = base64.urlsafe_b64decode(signature_value + "==")
-    except (ValueError, TypeError) as exc:
+        signature = decode_ed25519_signature(signature_value)
+    except SignatureEncodingError as exc:
         raise SignedAuthorizationError("authorization signature encoding is invalid") from exc
-    if (len(signature) != 64 or
-            base64.urlsafe_b64encode(signature).rstrip(b"=").decode("ascii") != signature_value):
-        raise SignedAuthorizationError("authorization signature encoding is invalid")
     try:
         public_key.verify(signature, message)
     except InvalidSignature as exc:

@@ -14,6 +14,8 @@ GATEWAY_PACKAGE = REPOSITORY_ROOT / "gateway" / "gpu_gateway"
 
 HEX_SYNTAX_OWNER = CORE_PACKAGE / "hex.py"
 
+SIGNATURE_ENCODING_OWNER = CORE_PACKAGE / "signature_encoding.py"
+
 UTC_TIMESTAMP_OWNER = CORE_PACKAGE / "utc_timestamp.py"
 
 JSON_OBJECT_OWNER = CORE_PACKAGE / "json_object.py"

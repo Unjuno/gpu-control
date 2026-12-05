@@ -15364,3 +15364,30 @@ existing `SHA256` compiled from `gpu_control.hex`, extended the guard to catch
 both lowercase-hex character-class orderings, and added an uppercase digest
 rejection case. This correction makes the stated A580 ownership invariant
 true in the source candidate; CI verification follows on the new head.
+
+### A580 verification follow-up — 2026-12-05
+
+After the correction, exact PR head `5a793d03e540e36e4cfc5d90bc233f093324d62b`
+passes all required GitHub checks: Python 3.11–3.13, Sites Worker and D1,
+Trusted reference container, Gateway, Gateway API/PostgreSQL contracts,
+Project bridge, and publish validation. The publish-image job is skipped by
+the PR condition. PR #74 remains open and unmerged; the candidate is
+undeployed.
+
+## 2026-12-05 — A581: give Ed25519 signature text one wire-format owner
+
+Moved the repeated 64-byte Ed25519 signature URL-safe Base64 alphabet, length,
+canonical-pad-bit validation, and encode/decode implementation into
+`gpu_control.signature_encoding`. Provider observations, signed
+authorizations, and candidate receipts retain their domain claims, cryptographic
+verification and public error classes, translating only the narrow codec
+errors. This also makes the three domains consistently reject noncanonical
+unused Base64 bits. Added round-trip, invalid alphabet/length, canonical-bit,
+and architecture-ownership checks; recorded ADR 0371 and refreshed the module
+map and backlog.
+
+Validation: core signature codec and architecture-ownership suites pass (26
+tests); Gateway signed-authorization, candidate-receipt, and provider-evidence
+suites pass (34 tests). Python compilation and `git diff --check` pass. No
+external provider, credential, setting, deployment, or experiment state
+changed. Exact-head GitHub CI remains the cross-project integration gate.

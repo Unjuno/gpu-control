@@ -6,7 +6,6 @@ cross-check its live provider object through ``validate_candidate_observation``.
 """
 from __future__ import annotations
 
-import base64
 import hashlib
 import re
 from collections.abc import Mapping
@@ -17,6 +16,11 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 
 from gpu_control.canonical_json import canonical_json
 from gpu_control.object_contracts import require_schema_version
+from gpu_control.signature_encoding import (
+    SignatureEncodingError,
+    decode_ed25519_signature,
+    encode_ed25519_signature,
+)
 from .contracts import PlanV2, plan_fingerprint
 from .provider_identity import GATEWAY_PROVIDER_ID_PATTERN
 from gpu_control.hex import (
@@ -135,8 +139,8 @@ def sign_adapter_candidate_receipt(
         "expires_at": expires_at,
         "payload": payload,
     }
-    signature = base64.urlsafe_b64encode(private_key.sign(_canonical(unsigned)))
-    receipt = unsigned | {"signature": signature.rstrip(b"=").decode("ascii")}
+    signature = encode_ed25519_signature(private_key.sign(_canonical(unsigned)))
+    receipt = unsigned | {"signature": signature}
     public_key = private_key.public_key().public_bytes(
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo,
     )
@@ -175,8 +179,10 @@ def verify_candidate_receipt(receipt: Mapping, trusted_keys: Mapping[str, bytes]
     if (not isinstance(key_id, str) or not _KEY_ID.fullmatch(key_id) or
             not key_id.startswith(key_prefix + ":" + str(receipt["provider"]) + ":")):
         raise CandidateReceiptError("receipt key ID is invalid")
-    if not isinstance(signature_text, str) or not re.fullmatch(r"[A-Za-z0-9_-]{86}", signature_text):
-        raise CandidateReceiptError("receipt signature encoding is invalid")
+    try:
+        signature = decode_ed25519_signature(signature_text)
+    except SignatureEncodingError as exc:
+        raise CandidateReceiptError("receipt signature encoding is invalid") from exc
     issued, expires = receipt["issued_at"], receipt["expires_at"]
     if (type(issued) is not int or type(expires) is not int or issued > now or
             require_current and expires <= now or expires <= issued or
@@ -230,8 +236,7 @@ def verify_candidate_receipt(receipt: Mapping, trusted_keys: Mapping[str, bytes]
         raise CandidateReceiptError("receipt signing key is not trusted")
     try:
         public_key = serialization.load_pem_public_key(public_pem)
-        signature = base64.urlsafe_b64decode(signature_text + "==")
-    except (TypeError, ValueError, base64.binascii.Error) as exc:
+    except (TypeError, ValueError) as exc:
         raise CandidateReceiptError("receipt public key or signature is invalid") from exc
     if not isinstance(public_key, Ed25519PublicKey) or len(signature) != 64:
         raise CandidateReceiptError("receipt must use a trusted Ed25519 key")

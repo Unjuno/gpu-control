@@ -6,6 +6,9 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0371](decisions/0371-one-ed25519-signature-wire-encoding.md): keep the
+  Ed25519 signature byte/text wire format in one small dependency-free codec,
+  while domain boundaries retain signature policy and errors.
 - [ADR 0336](decisions/0336-distinguish-github-browser-and-gpu-control-link.md):
   `connected` reports the persisted owner-bound GitHub authorization callback,
   not the user's browser sign-in or GitHub App installation state.

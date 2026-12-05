@@ -8,7 +8,7 @@ from gpu_control.object_contracts import require_schema_version
 from _architecture_support import (
     CONTAINER_RUNTIME_OWNER, CORE_PACKAGE, GATEWAY_PACKAGE, HEX_SYNTAX_OWNER,
     JSON_OBJECT_CONTRACT_MODULES, JSON_OBJECT_OWNER, PRICING_OWNER,
-    REPOSITORY_ROOT, UTC_TIMESTAMP_OWNER,
+    REPOSITORY_ROOT, SIGNATURE_ENCODING_OWNER, UTC_TIMESTAMP_OWNER,
 )
 
 
@@ -31,6 +31,45 @@ def test_control_plane_hex_syntax_has_one_python_owner() -> None:
     assert duplicates == [], (
         "Python control-plane lowercase-hex syntax must come from gpu_control.hex:\n"
         + "\n".join(duplicates)
+    )
+
+
+def test_ed25519_base64_signature_encoding_has_one_python_owner() -> None:
+    consumers = {
+        GATEWAY_PACKAGE / "provider_evidence.py",
+        GATEWAY_PACKAGE / "signed_authorization.py",
+        GATEWAY_PACKAGE / "candidate_receipts.py",
+    }
+    duplicate_owners = []
+    signature_pattern = r"[A-Za-z0-9_-]{86}"
+    for path in consumers:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and node.value == signature_pattern:
+                duplicate_owners.append(path.relative_to(REPOSITORY_ROOT))
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+                continue
+            if (
+                isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "base64"
+                and node.func.attr in {
+                    "b64encode", "b64decode", "urlsafe_b64encode", "urlsafe_b64decode",
+                }
+            ):
+                duplicate_owners.append(path.relative_to(REPOSITORY_ROOT))
+
+    owner_tree = ast.parse(SIGNATURE_ENCODING_OWNER.read_text(encoding="utf-8"))
+    owner_functions = {
+        node.name
+        for node in ast.walk(owner_tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    owner_source = SIGNATURE_ENCODING_OWNER.read_text(encoding="utf-8")
+    assert {"encode_ed25519_signature", "decode_ed25519_signature"} <= owner_functions
+    assert signature_pattern in owner_source
+    assert duplicate_owners == [], (
+        "Ed25519 signature Base64 syntax and codec must use "
+        "gpu_control.signature_encoding:\n" + "\n".join(map(str, duplicate_owners))
     )
 
 def test_utc_timestamp_parsing_and_formatting_have_one_owner() -> None:

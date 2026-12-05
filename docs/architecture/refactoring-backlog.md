@@ -840,3 +840,12 @@ Project Control commit SHA and image digest checks now consume the canonical
 patterns from `gpu_control.hex`. Expanded the AST/source ownership guard to
 cover Project Control runtime modules, preventing local lowercase-hex grammar
 from reappearing.
+
+### A581 — Give Ed25519 signature text one wire-format owner (completed in source)
+
+`gpu_control.signature_encoding` owns the strict, canonical unpadded URL-safe
+Base64 representation of 64-byte Ed25519 signatures. Gateway observation,
+authorization, and candidate-receipt domains keep their signing claims,
+verification policy, and public errors while translating this codec's narrow
+encoding failures. A source-ownership guard prevents these consumers from
+reintroducing a private alphabet, length check, or Base64 codec.

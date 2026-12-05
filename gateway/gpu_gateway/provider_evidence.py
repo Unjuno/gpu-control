@@ -7,7 +7,6 @@ an API-pinned public-key set. It performs no provider or database I/O.
 """
 from __future__ import annotations
 
-import base64
 import hashlib
 import re
 from typing import Any, Mapping
@@ -23,6 +22,11 @@ from gpu_control.hex import (
     LOWERCASE_HEX_64_PATTERN,
 )
 from gpu_control.object_contracts import require_schema_version
+from gpu_control.signature_encoding import (
+    SignatureEncodingError,
+    decode_ed25519_signature,
+    encode_ed25519_signature,
+)
 from .provider_identity import is_gateway_provider_id
 
 
@@ -53,19 +57,19 @@ def _canonical(value: object) -> bytes:
 
 
 def _b64url_encode(value: bytes) -> str:
-    return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
+    try:
+        return encode_ed25519_signature(value)
+    except SignatureEncodingError as exc:
+        raise ProviderEvidenceError("observation signature length is invalid") from exc
 
 
 def _b64url_decode(value: object) -> bytes:
-    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{86}", value):
-        raise ProviderEvidenceError("observation signature encoding is invalid")
     try:
-        decoded = base64.urlsafe_b64decode(value + "==")
-    except (ValueError, base64.binascii.Error) as exc:
-        raise ProviderEvidenceError("observation signature encoding is invalid") from exc
-    if len(decoded) != 64:
-        raise ProviderEvidenceError("observation signature length is invalid")
-    return decoded
+        return decode_ed25519_signature(value)
+    except SignatureEncodingError as exc:
+        reason = "length" if exc.reason == "length" else "encoding"
+        raise ProviderEvidenceError(
+            f"observation signature {reason} is invalid") from exc
 
 
 def _timestamp(value: object, field: str) -> int:

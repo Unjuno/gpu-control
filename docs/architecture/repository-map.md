@@ -260,6 +260,11 @@ also use the core JSON encoder after enforcing their own domain-specific
 flat-scalar and size constraints. `gateway/gpu_gateway/signed_authorization.py`
 owns their common bounded envelope codec and Ed25519 key/signature verification;
 each bridge retains its claims, authorization policy, and public error type.
+The byte/text wire encoding for 64-byte Ed25519 signatures is owned by
+`src/gpu_control/signature_encoding.py`; provider observations, authorization
+envelopes, and candidate receipts translate its narrow errors into their own
+domain error types. An architecture guard keeps their Base64 grammar and codec
+calls out of those consumers.
 The Sites Worker and Modal adapter keep
 runtime-local canonical encoders but share byte-for-byte vectors for their
 signed HTTP contract. Object keys use Unicode code-point order in both
