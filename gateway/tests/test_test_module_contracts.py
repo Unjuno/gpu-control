@@ -60,6 +60,43 @@ def test_gateway_test_modules_do_not_repeat_identical_test_implementations():
     )
 
 
+def test_service_and_worker_lifecycle_tests_share_setup_helper_owner():
+    test_directory = Path(__file__).parent
+    expected_imports = {
+        "test_service.py": {"prepare", "slots"},
+        "test_service_worker_lifecycle.py": {"queue", "slots"},
+    }
+    helper_names = {"prepare", "queue", "slots"}
+
+    for filename, expected in expected_imports.items():
+        tree = ast.parse((test_directory / filename).read_text(encoding="utf-8"))
+        imports = {
+            alias.name
+            for node in tree.body
+            if isinstance(node, ast.ImportFrom)
+            and node.module == "service_test_support"
+            for alias in node.names
+        }
+        local_helpers = {
+            node.name
+            for node in tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name in helper_names
+        }
+        assert imports == expected, filename
+        assert local_helpers == set(), f"{filename} must use the shared helper owner"
+
+    support_tree = ast.parse(
+        (test_directory / "service_test_support.py").read_text(encoding="utf-8")
+    )
+    owned_helpers = {
+        node.name
+        for node in support_tree.body
+        if isinstance(node, ast.FunctionDef) and node.name in helper_names
+    }
+    assert owned_helpers == helper_names
+
+
 def test_runtime_role_modules_share_one_postgresql_setup_owner():
     test_directory = Path(__file__).parent
     support = ast.parse(

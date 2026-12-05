@@ -525,7 +525,10 @@ These are investigation targets, not automatic deletion instructions.
    `configuration_environment_test_support.py`. Experiment API contracts are
    split by admission, architecture, artifact readiness, capabilities,
    lifecycle, owner reads, provider cleanup, and RunPod authorization, with
-   shared setup in `experiment_api_test_support.py`. PostgreSQL/database
+   shared setup in `experiment_api_test_support.py`. The former combined
+   `test_service.py` is split between direct service contracts and
+   `test_service_worker_lifecycle.py`, with stable setup in
+   `service_test_support.py` (ADR 0421). PostgreSQL/database
    runtime contracts are split across coordination, migrations, OAuth and
    rotation, backup integrity, runtime roles, Store paths, and read-only
    behavior. The `gateway/tests/ci/*.txt` manifests own suite membership and

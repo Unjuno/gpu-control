@@ -1,3 +1,17 @@
+# 2026-12-06 — A651: give Gateway service and Worker tests separate owners
+
+`gateway/tests/test_service.py` mixed direct `ExperimentService` behavior with
+Worker execution, timeout recovery, lease fencing, cancellation, and cleanup.
+Moved the Worker lifecycle cases to `test_service_worker_lifecycle.py` and
+placed only the shared prepare/queue/slot helpers in
+`service_test_support.py`. Both test owners are listed in Gateway API-contract
+CI. The test fixture and runtime contracts did not change; ADR 0421 records the
+module boundary.
+
+Validation: the two focused suites and the Gateway test-module ownership guard
+pass (27 tests total). The full Gateway API-contract CI manifest passes with its
+existing single skip, and `git diff --check` passes.
+
 # 2026-12-06 — A650: refresh the consolidated PR release snapshot
 
 The compact project status still pointed at an older PR #74 head after the

@@ -590,6 +590,9 @@ this retired integration plan must not be resumed.
   A645 removes a duplicated cleanup-tampering read assertion from the
   candidate-result test; the retained case still mutates persisted cleanup
   evidence and verifies fail-closed reads.
+  A651 separates Gateway `ExperimentService` API contracts from Worker
+  execution/recovery lifecycle cases, with only their stable setup helpers
+  shared and both modules assigned once in API-contract CI (ADR 0421).
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
