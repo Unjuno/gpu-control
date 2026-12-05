@@ -118,8 +118,11 @@ the boundary. Assertions are retained; runtime code is unchanged.
 
 Validation: both test modules and the assignment guard pass (18 tests); the
 exact Gateway API-contract suite passes with one existing opt-in test skipped;
-`git diff --check` passes. Exact-head CI will be recorded after push. No
-provider, credential, deployment, or experiment state changed.
+`git diff --check` passes. Exact-head CI at `c6549184` passes: Python 3.11–3.13,
+Sites Worker/D1, Gateway/API/PostgreSQL contracts, Project bridge, trusted
+reference container, and publish; `publish-image` is skipped under the PR
+condition. PR #74 remains open and review-required. No provider, credential,
+deployment, or experiment state changed.
 
 # 2026-12-05 — A607: use the canonical run-ID syntax in backup verification
 
