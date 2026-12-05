@@ -561,6 +561,9 @@ this retired integration plan must not be resumed.
   suite explicitly in provider CI. A549 divides workflow environment and
   token-scope inventory contracts from workflow permission and release-policy
   contracts; both suites consume a single test-specific workflow inventory.
+  A553 moves five delegated terminal-result and immutable-artifact retrieval
+  integration cases into `delegated_result_artifacts.integration.test.js`, so
+  lifecycle recovery and result disclosure have separate test owners.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic

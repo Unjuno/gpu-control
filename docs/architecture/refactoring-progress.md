@@ -1,3 +1,14 @@
+## 2026-12-05 — A553: give delegated result/artifact tests a domain owner
+
+Moved five integration cases for terminal-result visibility, cleanup evidence,
+and immutable artifact retrieval from the 768-line delegated lifecycle suite
+into `delegated_result_artifacts.integration.test.js`. The lifecycle suite is
+now 531 lines and the new domain suite is 242 lines; runtime imports and
+behavior are unchanged. All 14 tests across both files pass, and the complete
+Sites suite passes (350 tests). The repository map and A8 backlog now name the
+new test owner. No provider, credential, Site setting, deployment, or
+experiment changed.
+
 ## 2026-12-05 — A552: refresh repository architecture measurements
 
 Refreshed `repository-map.md` against candidate `e821c978` after verifying the
