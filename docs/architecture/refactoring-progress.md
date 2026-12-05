@@ -20,6 +20,11 @@ to require named fixture profiles. No production behavior, provider,
 credential, account, or deployed setting changed. Exact-head PR CI is pending
 after push.
 
+Post-push update: exact-head checks passed at `a1f68370`; all required checks
+completed successfully, while `publish-image` was skipped by its workflow
+condition. PR #74 remains open with `REVIEW_REQUIRED`; no merge or deployment
+occurred.
+
 # 2026-12-05 — A623: align delegated integration tests with operation owners
 
 Source commit: `75c6a44e`.
