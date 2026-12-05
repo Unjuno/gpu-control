@@ -1,3 +1,17 @@
+## 2026-12-05 — A601: separate environment and systemd test ownership
+
+The systemd test module contained one large test that mixed environment
+template values, database roles, provider/signing credential templates, and
+which services could read those files. Moved template content and value checks
+to `test_deployment_environment_ownership.py`, adding one active-value parser
+there. Kept only service-to-secret-file isolation assertions in
+`test_deploy_units.py`. ADR 0386 records the separation; both modules remain in
+their existing Gateway CI suites.
+
+Validation: deployment-unit, environment-ownership, and Gateway test-module
+assignment suites pass (24 tests); `git diff --check` passes. Exact-head CI is
+pending after push. No runtime or external state changed.
+
 ## 2026-12-05 — A600: separate Hugging Face Space preflight and lifecycle tests
 
 `test_huggingface_space_backend.py` mixed remote-call preflight checks with

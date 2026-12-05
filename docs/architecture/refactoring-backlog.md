@@ -571,6 +571,9 @@ this retired integration plan must not be resumed.
   suite while retaining backend-level fail-closed submission assertions.
   A599 marks A589–A595 completed in source after reconciling their progress
   entries, source commits, and exact-head CI evidence.
+  A601 moves environment-template value and credential checks out of the
+  systemd unit suite, leaving service secret-file access checks with the unit
+  owner.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
@@ -599,6 +602,9 @@ this retired integration plan must not be resumed.
 - **A600:** preflight and provider lifecycle contracts are now separate,
   share one focused fixture owner, and both run in provider-runtime CI (ADR
   0385).
+- **A601:** completed in source; ADR 0386 assigns environment-template values
+  to the environment ownership suite and per-service secret-file access to
+  systemd unit tests.
 - **Work:** partition tests by domain and lifecycle; extract only stable test
   builders. Preserve explicit failure cases and avoid generic fixture engines.
 - **Done when:** a contributor can run one domain's tests and understand its
