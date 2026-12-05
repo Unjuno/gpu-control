@@ -16,7 +16,12 @@ tests); the full Gateway architecture guard passes (10 tests); the architecture
 map, decision-link and backlog-contract checks pass; `git diff --check` passes.
 PR #74 exact-head CI for the previous map-only commit `147b92dd` passed,
 including the PostgreSQL-backed Gateway contracts and the RunPod image build.
-The new source commit is not yet pushed or CI-verified.
+The A603 source commit `8c0ac737` and its ADR/map record at exact PR head
+`30a7c092` are pushed. Exact-head CI passed: Python 3.11–3.13, Sites Worker
+and D1, Gateway, Gateway API and PostgreSQL contracts, Project bridge, trusted
+reference container, and publish. `publish-image` was skipped by its PR
+condition. PR #74 remains open and blocked on review; nothing was merged or
+deployed.
 
 ## 2026-12-05 — A602: refresh the current architecture-map measurements
 
