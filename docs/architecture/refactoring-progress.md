@@ -14547,3 +14547,13 @@ Validation: the focused text/capability suites pass (35 tests), the complete
 root Python suite passes (one expected skip), and `git diff --check` passes.
 The worktree remains source-only; no provider, credential, setting, budget,
 admission, deployment, or experiment was changed.
+
+## 2026-12-05 — A541: refresh component-state timestamps from current evidence
+
+Updated the Project Status component table to use the 11:16 JST owner-scoped
+MCP and Sites reads already recorded in A540. The Colab-tool catalog,
+owner-selected training blocker, and deployment/source mismatch now carry the
+same observation window as the activation summary.
+
+Validation: the Project Status contract tests pass (5 tests) and
+`git diff --check` passes. No external state or deployment was changed.
