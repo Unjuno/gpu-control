@@ -14655,3 +14655,19 @@ No deployment, owner connection, provider setting, credential, or experiment
 was changed. This documentation refresh does not close the PR's review,
 release, or live-acceptance gates. Project Status contract tests pass (5), and
 `git diff --check` passes.
+
+## 2026-12-05 — A548: give Modal import-graph checks a focused owner
+
+`test_architecture_graph.py` owned the Modal adapter graph builder, but the
+acyclicity verifier and its real-graph, cycle-diagnostic, and dynamic-import
+tests were in `test_provider_adapter_packaging.py`. That packaging suite
+imported its graph helper from a separate test module, and the graph module had
+no test cases. Moved those checks and the verifier beside the graph builder,
+removed the cross-suite helper import, and added the new suite to provider CI.
+The packaging suite now guards its own CI registration and the graph suite's
+registration.
+
+Validation: the Modal graph and packaging suites pass (22 tests) using the same
+module inputs used by provider CI. The new suite is registered explicitly, and
+the packaging guard confirms that registration. `py_compile` and
+`git diff --check` pass. No production code or external contract changed.

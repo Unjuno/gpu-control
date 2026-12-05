@@ -1,9 +1,11 @@
-"""Static graph builder for Modal adapter packaging and repository-map checks."""
+"""Build and verify the Modal adapter import graph."""
 
 from __future__ import annotations
 
 import ast
 from pathlib import Path
+
+import pytest
 
 
 def _modal_import_graph(modal_root: Path) -> dict[str, set[str]]:
@@ -45,3 +47,43 @@ def _modal_import_graph(modal_root: Path) -> dict[str, set[str]]:
                 if imported in modules:
                     graph[name].add(imported)
     return graph
+
+
+def _assert_acyclic(graph: dict[str, set[str]]) -> None:
+    visiting: list[str] = []
+    visited: set[str] = set()
+
+    def visit(name: str) -> None:
+        if name in visiting:
+            start = visiting.index(name)
+            cycle = " -> ".join([*visiting[start:], name])
+            raise AssertionError(f"Modal runtime import cycle: {cycle}")
+        if name in visited:
+            return
+        visiting.append(name)
+        for dependency in sorted(graph.get(name, ())):
+            visit(dependency)
+        visiting.pop()
+        visited.add(name)
+
+    for name in sorted(graph):
+        visit(name)
+
+
+def test_modal_runtime_import_graph_is_acyclic() -> None:
+    _assert_acyclic(_modal_import_graph(Path(__file__).parent))
+
+
+def test_modal_import_cycle_check_reports_the_dependency_path() -> None:
+    with pytest.raises(AssertionError, match=r"a -> b -> a"):
+        _assert_acyclic({"a": {"b"}, "b": {"a"}})
+
+
+def test_literal_dynamic_local_imports_are_included_but_external_imports_are_not(tmp_path: Path) -> None:
+    (tmp_path / "adapter.py").write_text(
+        'import importlib\nimportlib.import_module("runtime_config")\n'
+        'importlib.import_module("huggingface_hub")\n', encoding="utf-8",
+    )
+    (tmp_path / "runtime_config.py").write_text("VALUE = 1\n", encoding="utf-8")
+    graph = _modal_import_graph(tmp_path)
+    assert graph["adapter"] == {"runtime_config"}

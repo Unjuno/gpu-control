@@ -40,6 +40,7 @@ jobs:
           sites/gpu-control-sites/modal/test_custom_training_handles.py
           sites/gpu-control-sites/modal/test_provider_runtime.py
           sites/gpu-control-sites/modal/test_provider_adapter_packaging.py
+          sites/gpu-control-sites/modal/test_architecture_graph.py
           sites/gpu-control-sites/modal/test_provider_adapter_contracts.py
           sites/gpu-control-sites/modal/test_provider_adapter_core.py
           sites/gpu-control-sites/modal/test_provider_adapter_observation.py

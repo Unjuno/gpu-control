@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 
 from test_configuration_ownership import SETTING_OWNERS
-from test_architecture_graph import _modal_import_graph
 
 
 ADAPTER = Path(__file__).with_name("provider_adapter.py")
@@ -56,27 +55,6 @@ def _assert_config_owner_reads(path: str, tree: ast.AST) -> None:
             )
 
 
-def _assert_acyclic(graph: dict[str, set[str]]) -> None:
-    visiting: list[str] = []
-    visited: set[str] = set()
-
-    def visit(name: str) -> None:
-        if name in visiting:
-            start = visiting.index(name)
-            cycle = " -> ".join([*visiting[start:], name])
-            raise AssertionError(f"Modal runtime import cycle: {cycle}")
-        if name in visited:
-            return
-        visiting.append(name)
-        for dependency in sorted(graph.get(name, ())):
-            visit(dependency)
-        visiting.pop()
-        visited.add(name)
-
-    for name in sorted(graph):
-        visit(name)
-
-
 def test_adapter_packages_sites_owned_provider_runtime() -> None:
     source = ADAPTER.read_text(encoding="utf-8")
     assert "PROVIDER_MODULES" not in source
@@ -109,6 +87,7 @@ def test_gateway_ci_runs_separate_adapter_contract_and_behavior_suites() -> None
     )[1].split("      - name:", 1)[0]
     assert "test_provider_adapter_contracts.py" in section
     assert "test_provider_adapter_core.py" in section
+    assert "test_architecture_graph.py" in section
 
 
 def test_packaged_modules_do_not_import_gateway_services_or_databases() -> None:
@@ -165,11 +144,6 @@ def test_configuration_owner_guard_accepts_only_declared_kaggle_token_readers() 
     _assert_config_owner_reads("provider_runtime/kaggle_backend.py", tree)
     with pytest.raises(AssertionError, match="provider_adapter.py, provider_runtime/kaggle_backend.py"):
         _assert_config_owner_reads("provider_runtime/other_backend.py", tree)
-
-
-def test_modal_runtime_import_graph_is_acyclic() -> None:
-    graph = _modal_import_graph(ADAPTER.parent)
-    _assert_acyclic(graph)
 
 
 def test_kaggle_quota_parser_has_one_provider_contract_owner() -> None:
@@ -261,21 +235,6 @@ def test_static_adapter_http_errors_match_the_shared_code_status_contract() -> N
             assert status in allowed.get(code, ()), (
                 f"{filename}:{node.lineno} emits undocumented HTTP error {code}/{status}"
             )
-
-
-def test_modal_import_cycle_check_reports_the_dependency_path() -> None:
-    with pytest.raises(AssertionError, match=r"a -> b -> a"):
-        _assert_acyclic({"a": {"b"}, "b": {"a"}})
-
-
-def test_literal_dynamic_local_imports_are_included_but_external_imports_are_not(tmp_path: Path) -> None:
-    (tmp_path / "adapter.py").write_text(
-        'import importlib\nimportlib.import_module("runtime_config")\n'
-        'importlib.import_module("huggingface_hub")\n', encoding="utf-8",
-    )
-    (tmp_path / "runtime_config.py").write_text("VALUE = 1\n", encoding="utf-8")
-    graph = _modal_import_graph(tmp_path)
-    assert graph["adapter"] == {"runtime_config"}
 
 
 def test_modal_signed_payloads_share_one_canonical_byte_encoder() -> None:
