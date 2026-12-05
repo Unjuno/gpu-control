@@ -19,6 +19,7 @@ from pathlib import Path
 from custom_training_process import run_command
 from custom_training_plan import validate_output_paths
 from custom_training_source import stage_commit
+from custom_training_artifact_contract import artifact_id, valid_artifact_manifests, valid_artifact_path
 
 
 def checkpoint_manifest(checkpoint_dir, *, max_bytes=1024 * 1024 * 1024):
@@ -88,11 +89,8 @@ def artifacts_manifest(output_dir, paths, *, max_file_bytes=256 * 1024 * 1024,
     root = Path(output_dir)
     manifests, total = [], 0
     for relative in paths:
-        parts = Path(relative).parts if isinstance(relative, str) else ()
-        if (not isinstance(relative, str) or not relative.startswith("artifacts/") or
-                Path(relative).is_absolute() or len(parts) < 2 or
-                any(part in {"", ".", ".."} or re.fullmatch(r"[A-Za-z0-9_.-]+", part) is None
-                    for part in parts)):
+        parts = relative.split("/") if isinstance(relative, str) else ()
+        if not valid_artifact_path(relative):
             raise ValueError("invalid_artifact_path")
         current = root
         for part in parts[:-1]:
@@ -121,8 +119,10 @@ def artifacts_manifest(output_dir, paths, *, max_file_bytes=256 * 1024 * 1024,
                 digest.update(chunk)
             if size != info.st_size:
                 raise ValueError("artifact_changed")
-        manifests.append({"artifact_id": hashlib.sha256(relative.encode("utf-8")).hexdigest(),
+        manifests.append({"artifact_id": artifact_id(relative),
                           "path": relative, "size_bytes": size, "sha256": digest.hexdigest()})
+    if not valid_artifact_manifests(manifests):
+        raise ValueError("invalid_artifact_manifest")
     return manifests
 
 

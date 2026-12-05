@@ -7,6 +7,7 @@ import os
 import re
 import stat
 
+from custom_training_artifact_contract import valid_artifact_manifest, valid_artifact_manifests
 from custom_training_handles import require_custom_training_handle
 from custom_training_sandbox import create_training_sandbox, create_training_stage_sandbox
 
@@ -64,22 +65,7 @@ class CustomTrainingBackend:
 
     @staticmethod
     def _valid_artifacts(value):
-        if not isinstance(value, list) or len(value) > 14:
-            return False
-        seen = set()
-        for item in value:
-            if (not isinstance(item, dict) or set(item) != {"artifact_id", "path", "size_bytes", "sha256"} or
-                    not isinstance(item.get("path"), str) or not item["path"].startswith("artifacts/") or
-                    "*" in item["path"] or any(not part or part in {".", ".."} or
-                        re.fullmatch(r"[A-Za-z0-9_.-]+", part) is None for part in item["path"].split("/")) or
-                    not isinstance(item.get("artifact_id"), str) or
-                    item["artifact_id"] != hashlib.sha256(item["path"].encode()).hexdigest() or
-                    type(item.get("size_bytes")) is not int or not 1 <= item["size_bytes"] <= 256 * 1024 * 1024 or
-                    not isinstance(item.get("sha256"), str) or re.fullmatch(r"[0-9a-f]{64}", item["sha256"]) is None or
-                    item["artifact_id"] in seen):
-                return False
-            seen.add(item["artifact_id"])
-        return True
+        return valid_artifact_manifests(value)
 
     def _start_gpu_from_stage(self, stage, plan, handle, cancel_requested=False):
         code = stage.poll()
@@ -357,9 +343,8 @@ class CustomTrainingBackend:
     def artifact(self, run_id, manifest, offset, max_bytes):
         path_value = manifest.get("path") if isinstance(manifest, dict) else None
         parts = path_value.split("/") if isinstance(path_value, str) else []
-        artifact_id = hashlib.sha256(path_value.encode("utf-8")).hexdigest() if path_value else ""
         if (self.checkpoint_root is None or not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None or
-                not self._valid_artifacts([manifest]) or manifest.get("artifact_id") != artifact_id or
+                not valid_artifact_manifest(manifest) or
                 any(part in {"", ".", ".."} for part in parts) or
                 type(offset) is not int or not 0 <= offset < manifest["size_bytes"] or
                 type(max_bytes) is not int or not 1 <= max_bytes <= 24576):
