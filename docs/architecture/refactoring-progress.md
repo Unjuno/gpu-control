@@ -14448,3 +14448,22 @@ Validation: `tests/test_architecture_map_graph_counts.py` passes and the Worker
 graph analyzer reports 111/419; all 28 listed hotspot line counts match the
 checkout. `git diff --check` passes. No runtime, provider, credential,
 setting, budget, admission, deployment, or experiment changed.
+
+## 2026-12-05 — A536: refresh live GitHub owner-link evidence
+
+The status record's owner-link and MCP-tool observations were from 09:59 JST.
+At 10:40 JST, read-only owner-scoped calls still returned
+`configured=true`, `setup_configured=true`, `connected=false`, and blocked
+repository listing with `GITHUB_CONNECTION_REQUIRED`. The current ChatGPT MCP
+descriptions still say selected-only and still expose Colab connection and
+capability tools, while source PR #74 supports all-or-selected installation
+coverage and removes Colab from the product tool surface. Refreshed
+`docs/STATUS.md` with this release mismatch and the separate 09:15 JST App UI
+observation. No install flow was started because its live description is still
+selected-only, contrary to the owner's requested all-repository scope.
+
+Validation: GitHub reports PR #74 open, unmerged and mergeable; all four
+exact-head workflows pass at the current candidate and the review list is
+empty. `git diff --check` passes. No capability, provider-health, prepare,
+experiment, credential, budget, setting, admission, deployment, or provider
+resource was changed or called.
