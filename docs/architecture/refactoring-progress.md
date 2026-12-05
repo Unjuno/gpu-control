@@ -8,9 +8,11 @@ and successful-connection messages remain distinct. ADR 0347 records the
 boundary.
 
 Validation: the focused owner-connections integration suite and architecture
-decision-link/backlog-ID contracts pass; `git diff --check` passes. This is a
-source-only candidate change: no MCP schema, persisted state, owner
-connection, provider setting, credential, deployment, or experiment changed.
+decision-link/backlog-ID contracts pass; `git diff --check` passes. After push,
+all required exact-head PR checks passed and the image-publication job was
+skipped; GitHub reports `REVIEW_REQUIRED`. This is a source-only candidate
+change: no MCP schema, persisted state, owner connection, provider setting,
+credential, deployment, or experiment changed.
 
 ## 2026-12-05 — A556: give RunPod adapter operations a domain owner
 
