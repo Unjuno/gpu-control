@@ -3,6 +3,7 @@ import re
 import time
 
 import modal
+from provider_runtime.artifact_transfer_limit import MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES
 from provider_runtime.git_commit import is_git_commit_sha
 
 from map_training_configuration import (
@@ -139,7 +140,7 @@ class MapTrainingBackend:
 
     def checkpoint(self, run_id, manifest, offset, max_bytes):
         if (type(offset) is not int or not 0 <= offset < manifest["size_bytes"]
-                or type(max_bytes) is not int or not 1 <= max_bytes <= 24576):
+                or type(max_bytes) is not int or not 1 <= max_bytes <= MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES):
             raise ValueError("invalid_checkpoint_range")
         reader = modal.Function.from_name(
             MAP_TRAINING_APP_NAME, MAP_CHECKPOINT_READER_FUNCTION_NAME, environment_name="main")

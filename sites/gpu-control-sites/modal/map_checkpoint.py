@@ -5,6 +5,7 @@ import os
 import re
 import stat
 from pathlib import Path
+from provider_runtime.artifact_transfer_limit import MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES
 from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
@@ -59,7 +60,7 @@ def read_checkpoint_chunk(runs_dir: Path, run_id: str, manifest: dict,
 
     if (not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32)
             or type(offset) is not int or offset < 0
-            or type(max_bytes) is not int or not 1 <= max_bytes <= 24576):
+            or type(max_bytes) is not int or not 1 <= max_bytes <= MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES):
         raise ValueError("invalid_checkpoint_range")
     filename = manifest.get("filename")
     size = manifest.get("size_bytes")

@@ -13,6 +13,7 @@ from custom_training_output_contract import (
 )
 from custom_training_handles import require_custom_training_handle
 from custom_training_sandbox import create_training_sandbox, create_training_stage_sandbox
+from provider_runtime.artifact_transfer_limit import MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES
 from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
@@ -327,7 +328,7 @@ class CustomTrainingBackend:
                 not isinstance(manifest.get("sha256"), str) or
                 not is_lowercase_hex(manifest["sha256"], 64) or
                 type(offset) is not int or not 0 <= offset < manifest["size_bytes"] or
-                type(max_bytes) is not int or not 1 <= max_bytes <= 24576):
+                type(max_bytes) is not int or not 1 <= max_bytes <= MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES):
             raise ValueError("invalid_checkpoint_range")
         path = os.path.join(self.checkpoint_root, run_id, "checkpoint", "checkpoint.pt")
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -347,7 +348,7 @@ class CustomTrainingBackend:
                 not valid_artifact_manifest(manifest) or
                 any(part in {"", ".", ".."} for part in parts) or
                 type(offset) is not int or not 0 <= offset < manifest["size_bytes"] or
-                type(max_bytes) is not int or not 1 <= max_bytes <= 24576):
+                type(max_bytes) is not int or not 1 <= max_bytes <= MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES):
             raise ValueError("invalid_artifact_range")
         root = os.path.join(self.checkpoint_root, run_id, "checkpoint")
         current = root

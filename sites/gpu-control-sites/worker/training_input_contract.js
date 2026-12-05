@@ -2,7 +2,7 @@ import { MAP_TRAINING_MAX_COST_MICROUSD, MAP_TRAINING_MAX_RUNTIME_SECONDS,
   OWNER_TRAINING_MAX_COST_MICROUSD } from "./training_policy.js";
 import { MAP_TRAINING_REPOSITORY } from "./training_source.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
-import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.js";
+import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_limit.js";
 import { secureRandomHex } from "./secure_random.js";
 import { isLowercaseHex } from "./hex.js";
 import { isMapTrainingLabel } from "./map_training_label_contract.js";

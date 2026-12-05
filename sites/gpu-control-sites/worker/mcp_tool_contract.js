@@ -4,7 +4,7 @@ import { GITHUB_APP_REPOSITORY_PERMISSION_SUMMARY } from "./github_app_configura
 import { RUNPOD_WORKLOAD } from "./runpod_plan.js";
 import { WORKLOADS, WORKLOAD_IDS } from "./workload_registry.js";
 import { PROVIDER_ROUTE_IDS, PROVIDERS } from "./provider_catalog.js";
-import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.js";
+import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_limit.js";
 import { lowercaseHexFragment, lowercaseHexPattern } from "./hex.js";
 import { MCP_RESULT_OUTPUT_SCHEMA } from "./mcp_result_contract.js";
 import { EXPERIMENT_IDEMPOTENCY_KEY_PATTERN } from "./idempotency_key_contract.js";

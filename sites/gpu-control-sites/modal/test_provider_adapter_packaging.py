@@ -8,7 +8,7 @@ ADAPTER = Path(__file__).with_name("provider_adapter.py")
 PROVIDER_RUNTIME_MODULES = {
     "artifact_contract.py", "artifact_parameters.py", "contracts.py",
     "huggingface_artifacts.py", "huggingface_space_backend.py", "git_commit.py",
-    "lowercase_hex.py", "kaggle_backend.py", "kaggle_bridge.py", "kaggle_quota.py",
+    "artifact_transfer_limit.py", "lowercase_hex.py", "kaggle_backend.py", "kaggle_bridge.py", "kaggle_quota.py",
     "orbitune_workload.py", "provider_lifecycle_contract.py", "settings.py",
 }
 

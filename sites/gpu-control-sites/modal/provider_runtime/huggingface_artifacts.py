@@ -11,6 +11,7 @@ from typing import Any, Callable
 from .artifact_contract import (
     PROVIDER_ARTIFACT_ID, provider_artifact_path,
 )
+from .artifact_transfer_limit import MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES
 from .artifact_parameters import (
     is_allowlisted_artifact_repository,
     is_provider_artifact_parameters,
@@ -194,7 +195,8 @@ class HuggingFaceArtifactStore:
                 not isinstance(size, int) or isinstance(size, bool) or size < 1 or
                 size > min(self.max_bytes, _MAX_MCP_ARTIFACT_BYTES) or
                 not isinstance(offset, int) or isinstance(offset, bool) or offset < 0 or offset > size or
-                not isinstance(max_bytes, int) or isinstance(max_bytes, bool) or not 1 <= max_bytes <= 24_576):
+                not isinstance(max_bytes, int) or isinstance(max_bytes, bool) or
+                not 1 <= max_bytes <= MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES):
             raise ValueError("Hugging Face artifact reference is invalid")
         self._verify_private_revision(repo_id, revision)
         downloaded = Path(self.downloader(

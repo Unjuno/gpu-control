@@ -1,5 +1,6 @@
 import { sha256Hex } from "./sha256.js";
-import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES, MAX_RUN_ARTIFACT_BYTES } from "./artifact_transfer_policy.js";
+import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_limit.js";
+import { MAX_RUN_ARTIFACT_BYTES } from "./artifact_transfer_policy.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 import { successfulRunOutputAvailable } from "./run_output_policy.js";
 
