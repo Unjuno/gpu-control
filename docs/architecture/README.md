@@ -6,6 +6,8 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0379](decisions/0379-worker-padded-base64-decoder.md): keep standard
+  padded Base64 parsing in one Worker codec, separate from Base64URL.
 - [ADR 0378](decisions/0378-generated-map-training-label-contract.md): keep
   MAP dataset/run-name validation identical in Worker schema, runtime, and Modal.
 - [ADR 0377](decisions/0377-one-experiment-idempotency-key-contract.md): share

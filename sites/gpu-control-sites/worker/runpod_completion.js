@@ -1,4 +1,5 @@
 import { canonicalJson } from "./canonical_json.js";
+import { decodePaddedBase64 } from "./base64.js";
 import { encodeHex, lowercaseHexFragment, lowercaseHexPattern } from "./hex.js";
 import { sha256Hex } from "./sha256.js";
 import { decodeUtf8Bytes, parseJsonText } from "./json_codec.js";
@@ -23,12 +24,11 @@ function decodeMarker(lines, marker) {
   const matches = lines.filter((line) => typeof line === "string" && line.startsWith(marker));
   if (matches.length !== 1) throw new RunpodCompletionError("RUNPOD_COMPLETION_MARKER_INVALID");
   const encoded = matches[0].slice(marker.length);
-  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded) || encoded.length > 24 * 1024) {
+  if (encoded.length > 24 * 1024) {
     throw new RunpodCompletionError("RUNPOD_COMPLETION_MARKER_INVALID");
   }
-  let bytes;
-  try { bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0)); }
-  catch { throw new RunpodCompletionError("RUNPOD_COMPLETION_MARKER_INVALID"); }
+  const bytes = decodePaddedBase64(encoded);
+  if (!bytes) throw new RunpodCompletionError("RUNPOD_COMPLETION_MARKER_INVALID");
   let text;
   let value;
   try {

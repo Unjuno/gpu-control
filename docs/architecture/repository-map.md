@@ -28,7 +28,7 @@ Modal counts, while the Sites Worker architecture check guards its graph row.
 | --- | ---: | ---: |
 | Python core | 58 | 241 |
 | Gateway | 77 | 233 |
-| Sites Worker | 116 | 467 |
+| Sites Worker | 117 | 473 |
 | Modal provider runtime | 54 | 94 |
 
 All four graphs are acyclic under their repository-owned guards. These counts
@@ -246,6 +246,9 @@ MAP training dataset and run-name labels use the cross-runtime source
 `contracts/map-training-label.json`, generating the Worker predicate, MCP
 schema pattern, and Modal Python `fullmatch` helper. This keeps exact-string
 semantics aligned across the control and execution boundaries.
+`worker/base64.js` owns padded standard Base64 validation and decoding for
+Worker key, PEM, completion, and source-file boundaries; each caller retains
+its own size and decoded-key constraints (ADR 0379).
 
 Python UTC timestamps use `src/gpu_control/utc_timestamp.py` for ISO parsing,
 UTC validation/normalization, and canonical `Z` formatting. Domain boundaries

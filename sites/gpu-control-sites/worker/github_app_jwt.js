@@ -1,4 +1,5 @@
 import { encodeBase64Url } from "./base64url.js";
+import { decodePaddedBase64 } from "./base64.js";
 
 function utf8(value) {
   return new TextEncoder().encode(value);
@@ -35,10 +36,8 @@ function pemBytes(pem) {
     throw new Error("GITHUB_APP_NOT_CONFIGURED");
   }
   const encoded = match[2].replace(/\s/g, "");
-  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
-    throw new Error("GITHUB_APP_NOT_CONFIGURED");
-  }
-  const keyBytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+  const keyBytes = decodePaddedBase64(encoded);
+  if (!keyBytes) throw new Error("GITHUB_APP_NOT_CONFIGURED");
   if (match[1] === "PRIVATE KEY") return keyBytes;
   const algorithm = der(0x30, Uint8Array.of(0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00));
   return der(0x30, concat(Uint8Array.of(0x02, 0x01, 0x00), algorithm, der(0x04, keyBytes)));

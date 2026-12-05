@@ -1,4 +1,5 @@
 import { secureRandomBytes } from "./secure_random.js";
+import { decodePaddedBase64 } from "./base64.js";
 import { isLowercaseHex, lowercaseHexPattern } from "./hex.js";
 
 const HEX_32_RE = new RegExp(lowercaseHexPattern(16));
@@ -13,11 +14,11 @@ export class RunpodSecretError extends Error {
 }
 
 function fromBase64(value, code, expectedLength = null) {
-  if (typeof value !== "string" || value.length < 4 || value.length > 512 ||
-      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+  if (typeof value !== "string" || value.length < 4 || value.length > 512) {
     throw new RunpodSecretError(code);
   }
-  const bytes = Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
+  const bytes = decodePaddedBase64(value);
+  if (!bytes) throw new RunpodSecretError(code);
   if (expectedLength !== null && bytes.length !== expectedLength) throw new RunpodSecretError(code);
   return bytes;
 }

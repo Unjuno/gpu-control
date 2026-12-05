@@ -1,4 +1,5 @@
 import { secureRandomHex } from "./secure_random.js";
+import { decodePaddedBase64 } from "./base64.js";
 import { encodeHex, lowercaseHexPattern } from "./hex.js";
 import { PROVIDER_TERMINAL_STATES } from "./provider_lifecycle_contract.js";
 const SHA256_RE = new RegExp(lowercaseHexPattern(32));
@@ -39,11 +40,11 @@ function requireTimestamp(value) {
 }
 
 function fromBase64(value) {
-  if (typeof value !== "string" || !value || value.length > 8192 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+  if (typeof value !== "string" || !value || value.length > 8192) {
     throw new ProviderAccountLeaseError("INVALID_ACCOUNT_SCOPE_HMAC_KEY");
   }
-  const binary = atob(value);
-  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  const bytes = decodePaddedBase64(value);
+  if (!bytes) throw new ProviderAccountLeaseError("INVALID_ACCOUNT_SCOPE_HMAC_KEY");
   if (bytes.length < 32 || bytes.length > 4096) throw new ProviderAccountLeaseError("INVALID_ACCOUNT_SCOPE_HMAC_KEY");
   return bytes;
 }

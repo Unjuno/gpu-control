@@ -1,4 +1,5 @@
 import { canonicalJson } from "./canonical_json.js";
+import { decodePaddedBase64 } from "./base64.js";
 import { readBoundedJsonObject } from "./http_response_body.js";
 import { secureRandomHex } from "./secure_random.js";
 import { encodeHex, isLowercaseHex, lowercaseHexFragment } from "./hex.js";
@@ -30,12 +31,11 @@ export function canonical(value) {
 }
 
 function decodeBase64(value) {
-  if (typeof value !== "string" || value.length > 8192 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
+  if (typeof value !== "string" || value.length > 8192) {
     throw new Error("GATEWAY_DELEGATION_NOT_CONFIGURED");
   }
-  let raw;
-  try { raw = atob(value); } catch { throw new Error("GATEWAY_DELEGATION_NOT_CONFIGURED"); }
-  const bytes = Uint8Array.from(raw, (character) => character.charCodeAt(0));
+  const bytes = decodePaddedBase64(value);
+  if (!bytes) throw new Error("GATEWAY_DELEGATION_NOT_CONFIGURED");
   if (bytes.byteLength < 32 || bytes.byteLength > 4096) throw new Error("GATEWAY_DELEGATION_NOT_CONFIGURED");
   return bytes;
 }

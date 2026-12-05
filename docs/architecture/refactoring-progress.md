@@ -15571,3 +15571,20 @@ static import edges; Modal runtime graph is 54 modules / 94 edges; `git diff
 --check` passes. Initial checks caught stale graph counts in this map; updated
 the canonical measurements before the passing runs. No provider jobs or live
 resources were used.
+
+## 2026-12-05 — A590: give padded standard Base64 decoding one Worker owner
+
+Added `worker/base64.js` as the single exact-value padded standard Base64
+validator/decoder. Migrated PEM parsing, account-scope keys, provider-adapter
+HMAC configuration, RunPod completion markers and secret keys, and GitHub
+training source contents. Each caller keeps its own encoded/decoded bounds,
+key-length requirements, source whitespace normalization, and public error
+code. The provider-adapter text contract now matches Python's strict standard
+Base64 decoder. Base64URL remains a separate codec. Added malformed/padding/
+line-terminator vectors, adapter configuration regressions, and an architecture
+guard against duplicate grammar implementations.
+
+Validation: Sites suite passes (363 Worker tests plus 21 script tests); root
+Python suite passes with one expected skip; Worker graph is acyclic at 117
+modules / 473 static import edges; `git diff --check` passes. No provider jobs
+or live resources were used.

@@ -53,6 +53,8 @@ test("configuration pins the adapter to a standard-port Modal origin", () => {
   assert.equal(providerAdapterConfigured({ ...env, PROVIDER_ADAPTER_URL: "https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run:444" }), false);
   assert.equal(providerAdapterConfigured({ ...env, PROVIDER_ADAPTER_URL: "https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run/path" }), false);
   assert.equal(providerAdapterConfigured({ ...env, PROVIDER_ADAPTER_HMAC_KEY_B64: Buffer.from("weak").toString("base64") }), false);
+  assert.equal(providerAdapterConfigured({ ...env, PROVIDER_ADAPTER_HMAC_KEY_B64: key.toString("base64").replace(/=+$/, "") }), false);
+  assert.equal(providerAdapterConfigured({ ...env, PROVIDER_ADAPTER_HMAC_KEY_B64: `${key.toString("base64")}\n` }), false);
   assert.equal(providerAdapterConfigured({ ...env, PROVIDER_ADAPTER_PROXY_TOKEN_SECRET: "bad" }), false);
 });
 

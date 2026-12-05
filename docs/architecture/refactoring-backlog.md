@@ -912,3 +912,10 @@ Give the MAP dataset and run-name lexical rule one contract source, generating
 Worker validators, MCP schema pattern, and Modal Python validation. Preserve
 the labels' separate semantic roles and existing path-containment check; ensure
 both runtimes reject trailing line terminators consistently.
+
+### A590 — Give padded standard Base64 decoding one Worker owner
+
+Use one strict, exact-value standard Base64 decoder for PEM, provider keys,
+RunPod completion markers, GitHub source file contents, and adapter HMAC
+configuration. Preserve each boundary's encoded-size, decoded-size, key-size,
+and stable error policies. Keep URL-safe Base64 as a distinct encoding owner.

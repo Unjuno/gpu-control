@@ -4,6 +4,7 @@ import { readGithubApiJson } from "./github_api_read.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 import { OWNER_TRAINING_MAX_COST_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
 import { decodeUtf8Bytes, parseJsonBytes } from "./json_codec.js";
+import { decodePaddedBase64 } from "./base64.js";
 
 export const TRAINING_MANIFEST_PATH = ".gpu-control/experiment.json";
 const MANIFEST_PATH = TRAINING_MANIFEST_PATH;
@@ -132,12 +133,8 @@ async function readPublicFile(repository, path, commit, maxBytes, fetchImpl, ins
       !Number.isSafeInteger(value.size) || value.size < 1 || value.size > maxBytes ||
       typeof value.content !== "string") throw new Error("TRAINING_SOURCE_FILE_INVALID");
   const encoded = value.content.replace(/\s/g, "");
-  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
-    throw new Error("TRAINING_SOURCE_FILE_INVALID");
-  }
-  let bytes;
-  try { bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0)); }
-  catch { throw new Error("TRAINING_SOURCE_FILE_INVALID"); }
+  const bytes = decodePaddedBase64(encoded);
+  if (!bytes) throw new Error("TRAINING_SOURCE_FILE_INVALID");
   if (bytes.byteLength !== value.size || bytes.byteLength > maxBytes) throw new Error("TRAINING_SOURCE_FILE_INVALID");
   return bytes;
 }
@@ -162,12 +159,8 @@ export async function readTrainingSourceContract(repository, commit, fetchImpl =
       value.encoding !== "base64" || value.size < 2 || value.size > MAX_MANIFEST_BYTES ||
       typeof value.content !== "string") throw new Error("TRAINING_EXPERIMENT_MANIFEST_INVALID");
   const encoded = value.content.replace(/\s/g, "");
-  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
-    throw new Error("TRAINING_EXPERIMENT_MANIFEST_INVALID");
-  }
-  let manifestBytes;
-  try { manifestBytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0)); }
-  catch { throw new Error("TRAINING_EXPERIMENT_MANIFEST_INVALID"); }
+  const manifestBytes = decodePaddedBase64(encoded);
+  if (!manifestBytes) throw new Error("TRAINING_EXPERIMENT_MANIFEST_INVALID");
   if (manifestBytes.byteLength !== value.size || manifestBytes.byteLength > MAX_MANIFEST_BYTES) {
     throw new Error("TRAINING_EXPERIMENT_MANIFEST_INVALID");
   }
