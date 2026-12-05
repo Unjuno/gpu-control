@@ -1,6 +1,7 @@
 import { githubJson } from "./github_json.js";
 import { isValidGithubOwnerLogin, parseGithubRepositoryApiPath } from "./github_repository_identity.js";
 import { isValidPkceVerifier } from "./oauth_pkce.js";
+import { isGithubUserAccessToken, isGithubUserRefreshToken } from "./github_user_token.js";
 
 const API_ORIGIN = "https://api.github.com";
 const API_VERSION = "2022-11-28";
@@ -27,8 +28,7 @@ export async function githubApiWithUserToken(path, token, fetchImpl, { notFoundC
   const allowedUserPath = typeof path === "string" && (path === "/user" || path.startsWith("/user/"));
   const allowedRepositoryPath = parseGithubRepositoryApiPath(path) !== null;
   if (!(allowedUserPath || allowedRepositoryPath) || (allowedUserPath && path.includes("..")) ||
-      typeof token !== "string" ||
-      token.length > 512 || !/^ghu_[A-Za-z0-9_]{16,508}$/.test(token)) {
+      !isGithubUserAccessToken(token)) {
     throw new Error("GITHUB_USER_AUTHORIZATION_INVALID");
   }
   let response;
@@ -67,8 +67,7 @@ export async function exchangeGithubOAuthCode(env, code, codeVerifier, options =
       signal: AbortSignal.timeout(5_000) });
   } catch { throw new Error("GITHUB_USER_AUTHORIZATION_FAILED"); }
   const result = await githubJson(response);
-  if (typeof result.access_token !== "string" || !/^ghu_[A-Za-z0-9_]{16,508}$/.test(result.access_token) ||
-      typeof result.refresh_token !== "string" || !/^ghr_[A-Za-z0-9_]{16,508}$/.test(result.refresh_token) ||
+  if (!isGithubUserAccessToken(result.access_token) || !isGithubUserRefreshToken(result.refresh_token) ||
       result.token_type !== "bearer" || result.scope !== "" ||
       !Number.isSafeInteger(result.expires_in) || result.expires_in < 60 || result.expires_in > 28_800 ||
       !Number.isSafeInteger(result.refresh_token_expires_in) || result.refresh_token_expires_in < 60 ||
@@ -93,8 +92,7 @@ export async function refreshGithubOAuthToken(env, refreshToken, fetchImpl) {
     requestFailedCode: "GITHUB_USER_AUTHORIZATION_REQUIRED",
     responseInvalidCode: "GITHUB_USER_AUTHORIZATION_REQUIRED",
   });
-  if (typeof result.access_token !== "string" || !/^ghu_[A-Za-z0-9_]{16,508}$/.test(result.access_token) ||
-      typeof result.refresh_token !== "string" || !/^ghr_[A-Za-z0-9_]{16,508}$/.test(result.refresh_token) ||
+  if (!isGithubUserAccessToken(result.access_token) || !isGithubUserRefreshToken(result.refresh_token) ||
       result.token_type !== "bearer" || !Number.isSafeInteger(result.expires_in) ||
       result.expires_in < 60 || result.expires_in > 28_800 ||
       !Number.isSafeInteger(result.refresh_token_expires_in) || result.refresh_token_expires_in < 60 ||

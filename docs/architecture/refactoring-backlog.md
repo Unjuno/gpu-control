@@ -919,3 +919,10 @@ Use one strict, exact-value standard Base64 decoder for PEM, provider keys,
 RunPod completion markers, GitHub source file contents, and adapter HMAC
 configuration. Preserve each boundary's encoded-size, decoded-size, key-size,
 and stable error policies. Keep URL-safe Base64 as a distinct encoding owner.
+
+### A591 — Give GitHub user access and refresh tokens one syntax owner
+
+Share the exact `ghu_` access-token and `ghr_` refresh-token grammar across
+GitHub App installation binding and GitHub user OAuth exchange/refresh. Keep
+token lifecycle, scopes, expiry, storage, and boundary errors with their flow
+owners; reject trailing line terminators exactly.

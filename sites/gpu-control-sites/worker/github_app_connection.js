@@ -1,5 +1,6 @@
 import { sha256Hex as sha256 } from "./sha256.js";
 import { createPkceS256Challenge } from "./oauth_pkce.js";
+import { isGithubUserAccessToken, isGithubUserRefreshToken } from "./github_user_token.js";
 import { secureRandomBase64Url, secureRandomHex } from "./secure_random.js";
 import { isValidOwnerId } from "./owner_identity.js";
 import {
@@ -66,8 +67,7 @@ export async function beginGithubInstallationOAuth(db, state, installationId, in
 export async function completeGithubInstallationOAuth(env, db, oauthState, tokens, fetchImpl = fetch,
   now = Math.floor(Date.now() / 1000)) {
   if (!isLowercaseHex(oauthState, 32) ||
-      !tokens || typeof tokens.access_token !== "string" || !/^ghu_[A-Za-z0-9_]{16,508}$/.test(tokens.access_token) ||
-      typeof tokens.refresh_token !== "string" || !/^ghr_[A-Za-z0-9_]{16,508}$/.test(tokens.refresh_token) ||
+      !tokens || !isGithubUserAccessToken(tokens.access_token) || !isGithubUserRefreshToken(tokens.refresh_token) ||
       !Number.isSafeInteger(tokens.access_expires_in) || tokens.access_expires_in < 60 || tokens.access_expires_in > 28_800 ||
       !Number.isSafeInteger(tokens.refresh_expires_in) || tokens.refresh_expires_in < 60 ||
       tokens.refresh_expires_in > 15_897_600 ||

@@ -15599,3 +15599,17 @@ Trusted reference container, Gateway, Gateway API/PostgreSQL contracts,
 Project bridge, and publish validation. The publish-image job is skipped by
 the PR condition. PR #74 remains open and unmerged; the candidate is
 undeployed.
+
+## 2026-12-05 — A591: give GitHub user-token syntax one owner
+
+Moved the duplicate `ghu_` access-token and `ghr_` refresh-token checks from
+GitHub App installation binding and OAuth exchange/refresh into
+`worker/github_user_token.js`. OAuth flow policy, expiry limits, identity
+binding, storage, and stable errors remain at their existing owners. The shared
+predicates reject trailing line terminators exactly, and the Worker architecture
+guard prevents the duplicated grammar from returning.
+
+Validation: Sites suite passes (365 Worker tests plus 21 script tests); root
+Python suite passes with one expected skip; Worker graph is acyclic at 118
+modules / 475 static import edges; `git diff --check` passes. No provider jobs
+or live resources were used.

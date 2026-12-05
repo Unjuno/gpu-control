@@ -6,6 +6,8 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0380](decisions/0380-github-user-token-syntax-owner.md): share GitHub
+  OAuth access/refresh token syntax without merging their lifecycle policies.
 - [ADR 0379](decisions/0379-worker-padded-base64-decoder.md): keep standard
   padded Base64 parsing in one Worker codec, separate from Base64URL.
 - [ADR 0378](decisions/0378-generated-map-training-label-contract.md): keep

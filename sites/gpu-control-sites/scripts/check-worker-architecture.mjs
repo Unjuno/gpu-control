@@ -280,6 +280,12 @@ const duplicateStandardBase64Codecs = workerFiles.filter((file) => file !== stan
 assert.deepEqual(duplicateStandardBase64Codecs, [],
   "Worker modules must use base64.js instead of duplicating padded standard-Base64 validation");
 assert.ok(workerFiles.includes(standardBase64Codec), "Standard Base64 codec must be a reachable Worker runtime module");
+const githubUserTokenOwner = join(workerRoot, "github_user_token.js");
+const duplicateGithubUserTokenPatterns = workerFiles.filter((file) => file !== githubUserTokenOwner &&
+  /\^gh[ur]_\[A-Za-z0-9_\]\{16,508\}\$/.test(readFileSync(file, "utf8")));
+assert.deepEqual(duplicateGithubUserTokenPatterns, [],
+  "GitHub OAuth flows must use github_user_token.js for access and refresh token syntax");
+assert.ok(workerFiles.includes(githubUserTokenOwner), "GitHub user-token contract must be a reachable Worker runtime module");
 const pkceChallengeOwners = workerFiles.filter((file) => file !== join(workerRoot, "oauth_pkce.js") &&
   (/function\s+pkceChallenge\s*\(/.test(readFileSync(file, "utf8")) ||
    /\^\[A-Za-z0-9\._~-\]\{43,128\}\$/.test(readFileSync(file, "utf8"))));
