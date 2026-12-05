@@ -102,29 +102,6 @@ def test_prepare_recomputes_staged_bundle_digest_and_rejects_tampering(tmp_path)
         backend.prepare(submitted)
 
 
-def test_reconciliation_metadata_projection_covers_security_controls():
-    approved = {
-        "id": "owner/orbitune-100-step", "title": "orbitune-100-step",
-        "code_file": "train.py", "language": "python", "kernel_type": "script",
-        "machine_shape": "NvidiaTeslaT4", "is_private": True,
-        "enable_gpu": True, "enable_tpu": False, "enable_internet": False,
-        "docker_image": "", "dataset_sources": [],
-        "competition_sources": [], "kernel_sources": [], "model_sources": [],
-    }
-    remote = approved | {"is_private": "true", "enable_gpu": "true",
-                         "enable_internet": "true"}
-
-    approved_projection = KaggleBackend._metadata_projection(approved)
-    remote_projection = KaggleBackend._metadata_projection(remote)
-
-    assert approved_projection["enable_internet"] is False
-    assert remote_projection["enable_internet"] is True
-    assert remote_projection != approved_projection
-
-    with pytest.raises(RuntimeError, match="custom image"):
-        KaggleBackend._metadata_projection(approved | {"docker_image": "custom:latest"})
-
-
 def test_start_checks_quota_and_persists_exact_new_version(tmp_path):
     runner = ScriptedRunner([
         result([{"resource": "GPU", "remaining": "1.00h"}]),

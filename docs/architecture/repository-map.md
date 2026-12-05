@@ -25,12 +25,17 @@ source tree `0a1a1cca`, not a hosted release.
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
 
+Within the shared Kaggle runtime, `kaggle_source_reconciliation.py` owns
+source and security-sensitive metadata proof for an ambiguously submitted
+Kernel version; `kaggle_backend.py` retains provider lifecycle orchestration.
+See [ADR 0441](decisions/0441-isolate-kaggle-source-reconciliation.md).
+
 | Graph | Modules | Static import edges |
 | --- | ---: | ---: |
 | Python core | 59 | 242 |
 | Gateway | 81 | 245 |
 | Sites Worker | 126 | 503 |
-| Modal provider runtime | 61 | 134 |
+| Modal provider runtime | 62 | 135 |
 
 All four graphs are acyclic under their repository-owned guards. These counts
 describe source imports only; dynamic provider loading and hosted state remain
@@ -518,8 +523,10 @@ These are investigation targets, not automatic deletion instructions.
    `modal/custom_training_backend.py` (377),
    `modal/custom_training_output_contract.py` (74), and `modal/provider_adapter.py`
    (343). Kaggle submission and lifecycle remain in
-   `modal/provider_runtime/kaggle_backend.py` (453), while output capture,
-   result validation, and optional artifact publication live in
+   `modal/provider_runtime/kaggle_backend.py` (390). Exact staged source and
+   security-sensitive metadata proof for ambiguous submissions live in
+   `modal/provider_runtime/kaggle_source_reconciliation.py` (73; ADR 0441);
+   output capture, result validation, and optional artifact publication live in
    `modal/provider_runtime/kaggle_result_capture.py` (118; ADR 0439).
    Investigate cohesive responsibilities and
    caller-facing interface cost before splitting these modules.

@@ -50,6 +50,7 @@ jobs:
           sites/gpu-control-sites/modal/test_provider_adapter_core.py
           sites/gpu-control-sites/modal/test_provider_adapter_observation.py
           sites/gpu-control-sites/modal/test_zero_gpu_completion_receipt.py
+          sites/gpu-control-sites/modal/test_kaggle_source_reconciliation.py
           sites/gpu-control-sites/modal/test_modal_gpu_backend.py
           $(cat gateway/tests/ci/provider-runtime.txt)
       - name: Install systemd analyzer

@@ -114,6 +114,36 @@ def test_kaggle_backend_delegates_result_capture_to_its_domain_owner() -> None:
     )
 
 
+def test_kaggle_source_reconciliation_has_one_owner() -> None:
+    runtime = ADAPTER.with_name("provider_runtime")
+    backend_tree = ast.parse(
+        (runtime / "kaggle_backend.py").read_text(encoding="utf-8")
+    )
+    backend = next(
+        node for node in backend_tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "KaggleBackend"
+    )
+    backend_methods = {
+        node.name for node in backend.body if isinstance(node, ast.FunctionDef)
+    }
+    assert "_verify_provider_source" not in backend_methods
+    assert "_metadata_projection" not in backend_methods
+    assert sum(
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and
+        node.func.id == "verify_kaggle_provider_source"
+        for node in ast.walk(backend)
+    ) == 1
+
+    reconciliation_tree = ast.parse(
+        (runtime / "kaggle_source_reconciliation.py").read_text(encoding="utf-8")
+    )
+    assert sum(
+        isinstance(node, ast.FunctionDef) and
+        node.name == "verify_kaggle_provider_source"
+        for node in reconciliation_tree.body
+    ) == 1
+
+
 def test_zero_gpu_completion_transport_has_one_domain_owner() -> None:
     runtime = ADAPTER.with_name("provider_runtime")
     backend_tree = ast.parse(

@@ -1376,3 +1376,12 @@ bounded transient retry, and redirect rejection out of the Hugging Face Space
 lifecycle backend into one cohesive provider-runtime module. Preserve existing
 lifecycle entry points and callback ordering; cover the security boundary and
 packaged runtime in CI (ADR 0440).
+
+
+### A673 — Isolate Kaggle source reconciliation (completed in source)
+
+Move exact provider-version download, temporary-tree validation, staged-source
+comparison, and security-sensitive metadata projection out of
+`KaggleBackend`. Preserve the no-resubmit lifecycle and existing reconciliation
+entry point; test drift rejection and temporary cleanup, and enforce the
+delegation boundary (ADR 0441).
