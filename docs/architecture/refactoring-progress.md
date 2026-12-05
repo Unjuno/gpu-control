@@ -53,7 +53,9 @@ Validation: all Sites-owned provider-runtime CI tests pass (345 collected, one
 skipped); architecture-map graph tests pass. The Modal provider runtime is 63
 modules / 137 static import edges and acyclic. Independent read-only review of
 the A674 source diff found no actionable issues. Source commit:
-`cdaf88e04cd0384f6630862874121470b4dff9ee`. No live provider was used.
+`cdaf88e04cd0384f6630862874121470b4dff9ee`. Exact-head GitHub CI at PR #74
+head `7e982b0d25fbfc415ce787e24339074db6497fe6` passed all required checks.
+No live provider was used.
 
 # 2026-12-06 — A673: isolate Kaggle source reconciliation
 
