@@ -273,7 +273,6 @@ def test_docker_integration_tests_share_one_daemon_readiness_owner(monkeypatch):
 
     monkeypatch.setattr(docker_test_support.shutil, "which", lambda name: None)
     assert docker_test_support.docker_daemon_ready() is False
-
     calls = []
 
     class Result:
@@ -312,3 +311,34 @@ def test_docker_integration_tests_share_one_daemon_readiness_owner(monkeypatch):
 
     monkeypatch.setattr(docker_test_support.subprocess, "run", raise_timeout)
     assert docker_test_support.docker_daemon_ready() is False
+
+
+def test_gateway_architecture_tests_share_one_source_loader():
+    test_directory = Path(__file__).parent
+    consumers = (
+        "test_experiment_api_architecture.py",
+        "test_provider_observation_architecture.py",
+    )
+    helper_owners = []
+    for path in test_directory.glob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        if any(
+            isinstance(node, ast.FunctionDef) and node.name == "gateway_module_tree"
+            for node in tree.body
+        ):
+            helper_owners.append(path.name)
+    assert helper_owners == ["gateway_architecture_test_support.py"]
+
+    for filename in consumers:
+        source = (test_directory / filename).read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=filename)
+        assert any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "gateway_architecture_test_support"
+            and any(alias.name == "gateway_module_tree" for alias in node.names)
+            for node in tree.body
+        ), f"{filename} must use the shared Gateway source loader"
+        assert not any(
+            isinstance(node, ast.FunctionDef) and node.name == "_tree"
+            for node in tree.body
+        ), f"{filename} must not define a local Gateway source loader"

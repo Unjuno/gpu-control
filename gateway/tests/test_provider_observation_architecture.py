@@ -1,18 +1,11 @@
 import ast
-from pathlib import Path
 
-
-PACKAGE = Path(__file__).resolve().parents[1] / "gpu_gateway"
-
-
-def _tree(name: str) -> ast.Module:
-    path = PACKAGE / name
-    return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+from gateway_architecture_test_support import gateway_module_tree
 
 
 def test_provider_observation_persistence_has_one_owner() -> None:
-    store = _tree("store.py")
-    observations = _tree("provider_observation_store.py")
+    store = gateway_module_tree("store.py")
+    observations = gateway_module_tree("provider_observation_store.py")
 
     store_methods = {
         node.name for node in ast.walk(store)

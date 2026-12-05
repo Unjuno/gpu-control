@@ -1,19 +1,12 @@
 import ast
-from pathlib import Path
 
-
-PACKAGE = Path(__file__).resolve().parents[1] / "gpu_gateway"
-
-
-def _tree(name: str) -> ast.Module:
-    path = PACKAGE / name
-    return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+from gateway_architecture_test_support import gateway_module_tree
 
 
 def test_experiment_input_contracts_have_one_owner() -> None:
-    facade = _tree("experiment_api.py")
-    contracts = _tree("experiment_api_contracts.py")
-    protocol = _tree("protocol.py")
+    facade = gateway_module_tree("experiment_api.py")
+    contracts = gateway_module_tree("experiment_api_contracts.py")
+    protocol = gateway_module_tree("protocol.py")
 
     assert {node.name for node in contracts.body if isinstance(node, ast.ClassDef)} == {
         "StrictInput", "EmptyInput", "PrepareInput", "RunInput", "ArtifactInput",
@@ -29,8 +22,8 @@ def test_experiment_input_contracts_have_one_owner() -> None:
 
 
 def test_experiment_capabilities_are_owned_by_read_model() -> None:
-    facade = _tree("experiment_api.py")
-    capability = _tree("experiment_capabilities.py")
+    facade = gateway_module_tree("experiment_api.py")
+    capability = gateway_module_tree("experiment_capabilities.py")
 
     assert any(isinstance(node, ast.FunctionDef) and node.name == "build_capabilities"
                for node in capability.body)

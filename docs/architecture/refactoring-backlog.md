@@ -831,6 +831,9 @@ this retired integration plan must not be resumed.
 - **A616 (completed in source):** centralize Docker daemon readiness for all
   four opt-in container integration modules, preserve timeout/error handling,
   and enforce the shared precondition contract (ADR 0398).
+- **A617 (completed in source):** centralize source loading for Gateway AST
+  architecture tests and enforce unique ownership and migrated callers
+  (ADR 0399).
 
 ## Open architecture decisions (documented, not a UI queue)
 
