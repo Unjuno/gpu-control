@@ -15444,3 +15444,11 @@ fixtures whose repeated-character bearer tokens were not canonical Base64URL
 encodings; updated those fixtures to canonical 32-byte token text and reran the
 full suite successfully. No provider, credential, deployment, setting, or
 experiment state changed.
+
+### A583 verification follow-up — 2026-12-05
+
+At exact PR head `071c828d0abd74ee2eb8d1e46c66c93ae5da221d`, all required
+GitHub checks pass: Python 3.11–3.13, Sites Worker and D1, Trusted reference
+container, Gateway, Gateway API/PostgreSQL contracts, Project bridge, and
+publish validation. The publish-image job is skipped by the PR condition. PR
+#74 remains open and unmerged; the source candidate is undeployed.
