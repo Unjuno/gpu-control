@@ -14847,5 +14847,9 @@ boundary.
 
 Validation: the two focused contract suites plus Gateway test-manifest/unique
 ownership contracts pass (31 tests). No production schema, persistence,
-migration, provider behavior, or external contract changed. Full Gateway CI
-and exact-head PR checks remain to be run for this batch.
+migration, provider behavior, or external contract changed. The complete
+Gateway provider-runtime CI suite passes, and root pytest passes (893 passed,
+1 skipped, 5 subtests). The architecture decision/backlog and Project Status
+contracts pass (9 tests). All four PR workflow runs passed on exact source head
+`15361d8f`; GitHub showed PR #74 open/unmerged and no submitted review at
+13:51 JST. The RunPod canary PR job built without pushing an image.
