@@ -172,6 +172,34 @@ def test_artifact_capacity_has_one_deployment_template_owner():
     assert templates["capacity.env.example"] == capacity_keys
 
 
+def test_shared_deployment_environment_uses_public_https_and_persistent_artifacts():
+    values = _parse_deployment_template(
+        "gateway.env.example",
+        (GATEWAY_DEPLOY_ROOT / "gateway.env.example").read_text(encoding="utf-8"),
+    )
+    capacity = _parse_deployment_template(
+        "capacity.env.example",
+        (GATEWAY_DEPLOY_ROOT / "capacity.env.example").read_text(encoding="utf-8"),
+    )
+    assert values["GATEWAY_PUBLIC_URL"].startswith("https://")
+    assert capacity["GATEWAY_ARTIFACT_DIR"] == "/var/lib/gpu-control/artifacts"
+    assert int(capacity["GATEWAY_ARTIFACT_MIN_FREE_BYTES"]) > 0
+    assert values["GATEWAY_ENABLE_MODAL"] == "false"
+    assert values["GATEWAY_ENABLE_RUNPOD_BRIDGE"] == "false"
+    assert values["GATEWAY_ENABLE_KAGGLE"] == "false"
+    assert values["GATEWAY_ENABLE_HUGGINGFACE_SPACE"] == "false"
+    assert values["GATEWAY_KAGGLE_STAGING_ROOT"] == "/var/lib/gpu-control/kaggle-stage"
+    assert values["GATEWAY_KAGGLE_SOURCE_CACHE_ROOT"] == "/opt/gpu-control/source-cache/orbitune"
+    assert values["GATEWAY_HF_ARTIFACT_REPOSITORIES"].count("/") == 1
+    assert values["GATEWAY_HF_SPACE_ALLOWLIST"].count("/") == 1
+    assert values["GATEWAY_HOSTED"] == "true"
+    assert "GATEWAY_DATABASE_URL" not in values
+    assert values["GATEWAY_CLIENT_IP_MODE"] == "trusted_proxy"
+    assert values["GATEWAY_TRUSTED_PROXY_CIDRS"] == "127.0.0.1/32,::1/128"
+    assert "GATEWAY_COOKIE_KEY" not in values
+    assert "GATEWAY_OIDC_CLIENT_SECRET" not in values
+
+
 def test_deployment_template_parser_rejects_secret_values_without_echoing_them():
     sentinel = "synthetic-private-token-value"
     with pytest.raises(AssertionError) as error:

@@ -174,68 +174,6 @@ def test_gateway_ci_runs_systemd_verification_for_all_service_templates():
     assert "systemctl start" not in helper
 
 
-def test_shared_deployment_environment_uses_public_https_and_persistent_artifacts():
-    values = {}
-    for line in (DEPLOY / "gateway.env.example").read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line and not line.startswith("#"):
-            key, value = line.split("=", 1)
-            values[key] = value
-    assert values["GATEWAY_PUBLIC_URL"].startswith("https://")
-    capacity = {}
-    for line in (DEPLOY / "capacity.env.example").read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line and not line.startswith("#"):
-            key, value = line.split("=", 1)
-            capacity[key] = value
-    assert capacity["GATEWAY_ARTIFACT_DIR"] == "/var/lib/gpu-control/artifacts"
-    assert int(capacity["GATEWAY_ARTIFACT_MIN_FREE_BYTES"]) > 0
-    assert values["GATEWAY_ENABLE_MODAL"] == "false"
-    assert values["GATEWAY_ENABLE_RUNPOD_BRIDGE"] == "false"
-    assert values["GATEWAY_ENABLE_KAGGLE"] == "false"
-    assert values["GATEWAY_ENABLE_HUGGINGFACE_SPACE"] == "false"
-    assert values["GATEWAY_KAGGLE_STAGING_ROOT"] == "/var/lib/gpu-control/kaggle-stage"
-    assert values["GATEWAY_KAGGLE_SOURCE_CACHE_ROOT"] == "/opt/gpu-control/source-cache/orbitune"
-    assert values["GATEWAY_HF_ARTIFACT_REPOSITORIES"].count("/") == 1
-    assert values["GATEWAY_HF_SPACE_ALLOWLIST"].count("/") == 1
-    assert values["GATEWAY_HOSTED"] == "true"
-    assert "GATEWAY_DATABASE_URL" not in values
-    assert values["GATEWAY_CLIENT_IP_MODE"] == "trusted_proxy"
-    assert values["GATEWAY_TRUSTED_PROXY_CIDRS"] == "127.0.0.1/32,::1/128"
-    assert "GATEWAY_COOKIE_KEY" not in values
-    assert "GATEWAY_OIDC_CLIENT_SECRET" not in values
-
-
-def test_worker_image_contains_exact_source_verifier_and_provider_clients():
-    dockerfile = (DEPLOY.parent / "Dockerfile.worker").read_text(encoding="utf-8")
-    requirements = (DEPLOY.parent / "requirements-worker.txt").read_text(encoding="utf-8")
-    assert "apt-get install -y --no-install-recommends git" in dockerfile
-    assert "rm -rf /var/lib/apt/lists/*" in dockerfile
-    assert "COPY sites/gpu-control-sites/modal/provider_runtime ./provider_runtime" in dockerfile
-    assert "COPY gateway/workloads ./workloads" not in dockerfile
-    assert "kaggle==" in requirements
-    assert "six==" in requirements
-    assert "huggingface_hub==" in requirements
-    assert "gradio_client==" in requirements
-
-
-def test_caddy_example_filters_request_secrets_and_uses_local_admin_and_gateway():
-    caddy = (DEPLOY / "Caddyfile.example").read_text(encoding="utf-8")
-    assert "admin 127.0.0.1:2019" in caddy
-    assert "mcp.example.com" in caddy
-    assert "reverse_proxy 127.0.0.1:8000" in caddy
-    assert "Strict-Transport-Security \"max-age=15552000\"" in caddy
-    assert "X-Content-Type-Options \"nosniff\"" in caddy
-    assert "X-Frame-Options \"DENY\"" in caddy
-    assert "Referrer-Policy \"no-referrer\"" in caddy
-    assert "log default {" in caddy.lower()
-    assert "request>uri delete" in caddy
-    for header in ("Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie"):
-        assert f"request>headers>{header} delete" in caddy
-    assert "\n\tlog {" not in caddy.lower()
-    assert ":8000 {" not in caddy
-
-
 def test_authentication_and_capacity_settings_are_environment_isolated():
     def values(name):
         result = {}

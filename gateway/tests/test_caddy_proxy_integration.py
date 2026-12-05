@@ -36,6 +36,23 @@ CADDY_DIGESTS = {
 }
 
 
+def test_caddy_example_filters_request_secrets_and_uses_local_admin_and_gateway():
+    caddy = (ROOT / "gateway/deploy/Caddyfile.example").read_text(encoding="utf-8")
+    assert "admin 127.0.0.1:2019" in caddy
+    assert "mcp.example.com" in caddy
+    assert "reverse_proxy 127.0.0.1:8000" in caddy
+    assert "Strict-Transport-Security \"max-age=15552000\"" in caddy
+    assert "X-Content-Type-Options \"nosniff\"" in caddy
+    assert "X-Frame-Options \"DENY\"" in caddy
+    assert "Referrer-Policy \"no-referrer\"" in caddy
+    assert "log default {" in caddy.lower()
+    assert "request>uri delete" in caddy
+    for header in ("Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie"):
+        assert f"request>headers>{header} delete" in caddy
+    assert "\n\tlog {" not in caddy.lower()
+    assert ":8000 {" not in caddy
+
+
 def _run(command: list[str], *, timeout: int = 120, check: bool = True) -> subprocess.CompletedProcess:
     result = subprocess.run(command, cwd=ROOT, text=True, capture_output=True,
                             timeout=timeout, check=False)

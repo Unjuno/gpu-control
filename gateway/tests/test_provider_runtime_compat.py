@@ -64,3 +64,17 @@ def test_gateway_image_packages_and_loads_the_canonical_provider_runtime(tmp_pat
         capture_output=True, text=True, timeout=10, check=False,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_worker_image_contains_source_verifier_and_provider_clients() -> None:
+    gateway = Path(__file__).parents[1]
+    dockerfile = (gateway / "Dockerfile.worker").read_text(encoding="utf-8")
+    requirements = (gateway / "requirements-worker.txt").read_text(encoding="utf-8")
+    assert "apt-get install -y --no-install-recommends git" in dockerfile
+    assert "rm -rf /var/lib/apt/lists/*" in dockerfile
+    assert "COPY sites/gpu-control-sites/modal/provider_runtime ./provider_runtime" in dockerfile
+    assert "COPY gateway/workloads ./workloads" not in dockerfile
+    assert "kaggle==" in requirements
+    assert "six==" in requirements
+    assert "huggingface_hub==" in requirements
+    assert "gradio_client==" in requirements
