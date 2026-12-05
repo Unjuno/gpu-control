@@ -17,6 +17,12 @@ normalization alongside Sites and Modal. Gateway-owned run cleanup values
 remain a separate lifecycle and retain `complete`, rather than adopting the
 provider claim `confirmed`.
 
-Malformed observations fail before result persistence or cleanup can release
-the Gateway worker slot. No provider-specific artifact or receipt semantics
-are merged into the shared observation contract.
+Malformed observations are never persisted as provider results. If the raw
+observation still carries a recognized canonical terminal state, recovery may
+attempt cleanup using the already-bound persisted provider handle, but it
+discards the malformed result and records a Gateway failure. The worker slot
+remains reserved until cleanup is independently confirmed; an invalid or
+unknown state cannot authorize cleanup. This keeps untrusted result data from
+being accepted without allowing a malformed terminal payload to strand a
+billable resource. No provider-specific artifact or receipt semantics are
+merged into the shared observation contract.

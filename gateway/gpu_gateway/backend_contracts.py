@@ -10,8 +10,17 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from .provider_lifecycle_contract import (
-    PROVIDER_OBSERVATION_STATES, PUBLIC_CLEANUP_STATES,
+    PROVIDER_OBSERVATION_STATES, PROVIDER_TERMINAL_STATES,
+    PUBLIC_CLEANUP_STATES,
 )
+
+
+class InvalidProviderObservation(ValueError):
+    """Malformed observation with any independently validated terminal state."""
+
+    def __init__(self, message: str, *, terminal_state: str | None = None) -> None:
+        super().__init__(message)
+        self.terminal_state = terminal_state
 
 
 @dataclass(frozen=True)
@@ -44,17 +53,29 @@ def normalize_observation(value: object, *, expected_run_id: str) -> Observation
     Gateway types. Normalize their structural result once at the worker boundary
     so Gateway-only fields such as inline artifact payloads have safe defaults.
     """
+    state = getattr(value, "state", None)
+    terminal_state = (state if isinstance(state, str) and state in PROVIDER_TERMINAL_STATES
+                      else None)
     if not isinstance(expected_run_id, str) or not expected_run_id:
-        raise ValueError("Gateway run identity is required to normalize an observation")
-    observation = value if isinstance(value, Observation) else Observation(
-        state=getattr(value, "state", None),
-        result=getattr(value, "result", None),
-        artifacts=getattr(value, "artifacts", ()),
-        candidate_receipt=getattr(value, "candidate_receipt", None),
-    )
+        raise InvalidProviderObservation(
+            "Gateway run identity is required to normalize an observation",
+            terminal_state=terminal_state,
+        )
+    try:
+        observation = Observation(
+            state=state,
+            result=getattr(value, "result", None),
+            artifacts=getattr(value, "artifacts", ()),
+            candidate_receipt=getattr(value, "candidate_receipt", None),
+        )
+    except ValueError as exc:
+        raise InvalidProviderObservation(str(exc), terminal_state=terminal_state) from exc
     if (observation.result is not None and "run_id" in observation.result and
             observation.result["run_id"] != expected_run_id):
-        raise ValueError("Backend returned a result for a different run")
+        raise InvalidProviderObservation(
+            "Backend returned a result for a different run",
+            terminal_state=terminal_state,
+        )
     return observation
 
 

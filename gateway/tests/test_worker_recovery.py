@@ -1,7 +1,9 @@
 """Worker result persistence and cleanup recovery contracts."""
 
 from dataclasses import replace
+from types import SimpleNamespace
 
+import pytest
 from sqlalchemy import select, update
 
 from gpu_gateway.artifacts import ArtifactStore
@@ -13,11 +15,17 @@ from gpu_gateway.worker import Worker
 from local_admission_test_support import plan
 
 
-def test_mismatched_nested_provider_run_id_cannot_release_the_worker_slot(system):
+@pytest.mark.parametrize(
+    "invalid_result",
+    [{"run_id": "b" * 32}, {"cleanup_state": "provider_gone"}],
+)
+def test_invalid_terminal_provider_result_is_rejected_before_cleanup_releases_slot(
+    system, invalid_result,
+):
     candidate = plan()
     now = int(system.clock())
     created = system.service.prepare(system.owner, Prepare(
-        workload="demo", idempotency_key="mismatched-provider-run-id-0001"))
+        workload="demo", idempotency_key="invalid-terminal-provider-result-0001"))
     fingerprint = plan_fingerprint(candidate)
     handle = {"container_id": "c" * 64}
     with system.store.transaction() as connection:
@@ -38,13 +46,15 @@ def test_mismatched_nested_provider_run_id_cannot_release_the_worker_slot(system
             raise AssertionError("lifecycle backend capture is required")
 
         def capture(self, _handle):
-            return Observation("succeeded", {"run_id": "b" * 32})
+            return SimpleNamespace(state="succeeded", result=invalid_result)
 
         def cleanup(self, _handle):
             self.cleanup_calls += 1
+            if self.cleanup_calls == 1:
+                raise RuntimeError("temporary provider cleanup failure")
 
         def is_clean(self, _handle):
-            return True
+            return self.cleanup_calls > 1
 
         def cancel(self, _handle):
             pass
@@ -56,14 +66,26 @@ def test_mismatched_nested_provider_run_id_cannot_release_the_worker_slot(system
     worker = Worker(system.store, system.settings, {"local_cpu": backend}, system.clock)
 
     assert worker.tick()
-    saved = system.store.read(created["id"])
+    pending = system.store.read(created["id"])
     with system.store.engine.connect() as connection:
         active = connection.execute(select(control.c.active_count)).scalar_one()
-    assert saved["state"] == "running"
-    assert saved["cleanup_state"] == "pending"
-    assert saved["error"] == "provider_observation_or_cleanup_failed"
-    assert backend.cleanup_calls == 0
+    assert pending["state"] == "running"
+    assert pending["cleanup_state"] == "pending"
+    assert pending["result"]["failure_code"] == "provider_observation_invalid"
+    assert pending["error"] == "cleanup_pending:failed"
+    assert backend.cleanup_calls == 1
     assert active == 1
+
+    system.clock.advance(11)
+    assert Worker(system.store, system.settings, {"local_cpu": backend}, system.clock).tick()
+    final = system.store.read(created["id"])
+    with system.store.engine.connect() as connection:
+        active = connection.execute(select(control.c.active_count)).scalar_one()
+    assert final["state"] == "failed"
+    assert final["cleanup_state"] == "complete"
+    assert final["result"]["failure_code"] == "provider_observation_invalid"
+    assert backend.cleanup_calls == 2
+    assert active == 0
 
 
 def test_missing_terminal_result_is_failed_and_cleaned_before_slot_release(system):
