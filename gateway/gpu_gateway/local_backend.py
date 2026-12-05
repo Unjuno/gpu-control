@@ -14,6 +14,7 @@ from decimal import Decimal
 from .artifacts import MAX_ARTIFACT_BYTES
 from .backend_contracts import ArtifactPayload, Observation
 from .contracts import ResultV2, plan_fingerprint
+from .run_state import RUN_CLEANUP_STATE_PENDING
 from gpu_control.container_runtime import container_hardening_args
 from gpu_control.hex import (
     LOWERCASE_HEX_12_64_FRAGMENT,
@@ -289,7 +290,7 @@ class LocalContainerBackend:
                   "runtime_seconds": max(0, finished - started) if started and finished else None,
                   "metrics": parsed["metrics"], "checks": parsed["checks"], "checksum": parsed["checksum"] or None,
                   "artifacts": [], "known_cost_usd": Decimal("0"), "cost_classification": "LOCAL",
-                  "cleanup_state": "pending"}
+                  "cleanup_state": RUN_CLEANUP_STATE_PENDING}
         result = ResultV2.model_validate(result).model_dump(mode="json")
         result.update({"logs": raw.decode("utf-8", "replace"), "logs_truncated": truncated,
                        "failure_code": failure})

@@ -21,7 +21,11 @@ from .store import runs
 from .admission import evaluate_admission, load_local_cpu_policy, plan_for_workload
 from .artifacts import ArtifactStore, inspect_artifact_storage
 from .provider_selection import plan_for_selected_gpu, select_registered_candidate
-from .run_state import TERMINAL_RUN_STATES
+from .run_state import (
+    RUN_CLEANUP_SETTLED_STATES,
+    RUN_CLEANUP_STATE_UNKNOWN,
+    TERMINAL_RUN_STATES,
+)
 from gpu_control.hex import LOWERCASE_SHA256_FRAGMENT
 from gpu_control.canonical_json import canonical_json
 
@@ -295,7 +299,7 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
                                  machine_state={"run_id": request.run_id},
                                  next_actions=["experiment_status"], blocker="ARTIFACT_NOT_READY")
             stored = service.store.read(request.run_id)
-            if stored is None or stored["cleanup_state"] not in {"complete", "not_required"}:
+            if stored is None or stored["cleanup_state"] not in RUN_CLEANUP_SETTLED_STATES:
                 raise GatewayError("artifact_unavailable", "Experiment cleanup is not confirmed", 409)
             result = run.get("result")
             manifests = result.get("artifacts", []) if isinstance(result, dict) else []
@@ -331,7 +335,9 @@ def invoke(service: ExperimentService, principal: Principal, name: str, argument
             else:
                 result = service.get(principal, request.run_id)
             state = result["state"]
-            cleanup = (service.store.read(request.run_id) or {}).get("cleanup_state", "unknown")
+            cleanup = (service.store.read(request.run_id) or {}).get(
+                "cleanup_state", RUN_CLEANUP_STATE_UNKNOWN,
+            )
             if name == "experiment_result" and state not in TERMINAL_RUN_STATES:
                 return _envelope(status="pending", summary="実験はまだ終了していません。",
                                  machine_state={"run_id": result["id"], "state": state,

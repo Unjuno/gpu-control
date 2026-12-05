@@ -26,7 +26,11 @@ from .candidate_receipts import verify_candidate_receipt
 from .admission import (evaluate_admission, load_local_cpu_policy,
                         matches_registered_local_workload)
 from .provider_selection import current_bound_candidate
-from .run_state import PROVIDER_ACTIVE_RUN_STATES, TERMINAL_RUN_STATES
+from .run_state import (
+    PROVIDER_ACTIVE_RUN_STATES,
+    RUN_CLEANUP_STATE_COMPLETE,
+    TERMINAL_RUN_STATES,
+)
 from .experiment_input_fields import (
     IDEMPOTENCY_KEY_MAX_LENGTH,
     IDEMPOTENCY_KEY_MIN_LENGTH,
@@ -326,7 +330,8 @@ class ExperimentService:
             for row in rows:
                 result = row.get("result")
                 references = result.get("external_artifacts") if isinstance(result, dict) else None
-                if not isinstance(references, list) or result.get("cleanup_state") != "complete":
+                if (not isinstance(references, list) or
+                        result.get("cleanup_state") != RUN_CLEANUP_STATE_COMPLETE):
                     continue
                 for reference in references:
                     if (isinstance(reference, dict) and

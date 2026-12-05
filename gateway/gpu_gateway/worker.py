@@ -17,7 +17,14 @@ from .backend_factory import build_backends
 from .config import Settings
 from .workload_config import load_workloads, workload_registry_source
 from .registry import default_registry
-from .run_state import TERMINAL_RUN_STATES
+from .run_state import (
+    PROVIDER_ACTIVE_RUN_STATES,
+    RUN_CLEANUP_STATE_NOT_REQUIRED,
+    RUN_CLEANUP_STATE_PENDING,
+    RUN_CLEANUP_STATE_UNKNOWN,
+    RUN_CLEANUP_STATE_VALUES,
+    TERMINAL_RUN_STATES,
+)
 from .store import Store, control, runs
 from .admission import matches_registered_local_workload
 from .contracts import PlanV2, ResultV2, validate_candidate_gpu_success, validate_result_binding
@@ -27,7 +34,6 @@ from .worker_submission import submit_queued_job
 from .worker_provider_evidence import ProviderEvidenceCollector
 from .runpod_account_lease_coordinator import RunPodAccountLeaseCoordinator
 from .worker_artifact_lifecycle import WorkerArtifactLifecycle
-from .run_state import PROVIDER_ACTIVE_RUN_STATES
 from . import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
 
 
@@ -71,7 +77,7 @@ class Worker:
     def _missing_backend_result(job: dict, *, cleanup_pending: bool) -> dict:
         """Persist an explicit failure envelope so lifecycle cleanup can recover."""
         plan = job["plan"]
-        cleanup_state = "pending" if cleanup_pending else "not_required"
+        cleanup_state = RUN_CLEANUP_STATE_PENDING if cleanup_pending else RUN_CLEANUP_STATE_NOT_REQUIRED
         try:
             require_schema_version(
                 plan.get("schema_version"), 2, "prepared run plan", error_type=ValueError,
@@ -181,10 +187,10 @@ class Worker:
             ).with_for_update()).mappings().one()
             if row["lease_token"] != job["lease_token"] or row["state"] in TERMINAL_RUN_STATES:
                 return
-            cleanup_state = ((result or {}).get("cleanup_state", "unknown") if isinstance(result, dict)
-                             else "unknown")
-            if cleanup_state not in {"not_required", "pending", "complete", "unknown"}:
-                cleanup_state = "unknown"
+            cleanup_state = ((result or {}).get("cleanup_state", RUN_CLEANUP_STATE_UNKNOWN)
+                             if isinstance(result, dict) else RUN_CLEANUP_STATE_UNKNOWN)
+            if cleanup_state not in RUN_CLEANUP_STATE_VALUES:
+                cleanup_state = RUN_CLEANUP_STATE_UNKNOWN
             values = dict(state=state, result=result, error=error,
                           finished_at=int(self.clock()),
                           cleanup_state=cleanup_state, record_version=record_version)

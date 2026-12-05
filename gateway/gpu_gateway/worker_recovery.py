@@ -9,7 +9,11 @@ from sqlalchemy import update
 from .backend_contracts import Backend, Observation, normalize_observation
 from .candidate_receipts import sign_adapter_candidate_receipt, verify_candidate_receipt
 from .contracts import PlanV2
-from .run_state import TERMINAL_RUN_STATES
+from .run_state import (
+    RUN_CLEANUP_STATE_COMPLETE,
+    RUN_CLEANUP_STATE_PENDING,
+    TERMINAL_RUN_STATES,
+)
 from .sql_expressions import is_sql_or_json_null
 from .run_schema import runs
 
@@ -127,14 +131,15 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
         latest = worker.store.read(job["id"])
         lifecycle_backend = all(callable(getattr(backend, name, None))
                                 for name in ("capture", "cleanup", "is_clean"))
-        if lifecycle_backend and latest.get("result") is not None and latest.get("cleanup_state") == "pending":
+        if (lifecycle_backend and latest.get("result") is not None and
+                latest.get("cleanup_state") == RUN_CLEANUP_STATE_PENDING):
             lease_context = worker.runpod_account_leases.cleanup_context(
                 job, backend, handle, now=int(worker.clock()))
             backend.cleanup(handle)
             if backend.is_clean(handle) is not True:
                 raise RuntimeError("cleanup receipt not confirmed")
             saved = dict(latest["result"])
-            saved["cleanup_state"] = "complete"
+            saved["cleanup_state"] = RUN_CLEANUP_STATE_COMPLETE
             intended = (latest.get("error", "").removeprefix("cleanup_pending:")
                         if isinstance(latest.get("error"), str) else "")
             if intended not in TERMINAL_RUN_STATES:
@@ -235,7 +240,8 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
                     terminal_error = "artifact_persistence_failed"
             if lifecycle_backend and observation_result is not None:
                 # Persist the terminal evidence before deleting the container.
-                if not worker.update(job, result=observation_result, cleanup_state="pending",
+                if not worker.update(job, result=observation_result,
+                                     cleanup_state=RUN_CLEANUP_STATE_PENDING,
                                    lease_until=now + 1, error="cleanup_pending:" + state,
                                    last_observed_at=observed_at):
                     raise RuntimeError("worker lease lost before result persistence")
@@ -245,7 +251,7 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
                 if backend.is_clean(handle) is not True:
                     raise RuntimeError("cleanup receipt not confirmed")
                 result = dict(observation_result)
-                result["cleanup_state"] = "complete"
+                result["cleanup_state"] = RUN_CLEANUP_STATE_COMPLETE
                 if not worker.finish_after_provider_cleanup(
                         job, state, result, terminal_error, lease_context):
                     raise RuntimeError("provider lease and run cleanup commit failed")
@@ -261,7 +267,7 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
         # cancellation does not set cancel_requested in the database, so
         # recovery cannot safely infer "cancelled" from that flag alone.
         cleanup_intent = (latest.get("error") if latest and
-                          latest.get("cleanup_state") == "pending" and
+                          latest.get("cleanup_state") == RUN_CLEANUP_STATE_PENDING and
                           isinstance(latest.get("result"), dict) and
                           isinstance(latest.get("error"), str) and
                           latest["error"].startswith("cleanup_pending:") else None)

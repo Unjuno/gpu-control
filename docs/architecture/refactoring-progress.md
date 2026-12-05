@@ -15031,3 +15031,21 @@ CI, provider/Gateway contracts, Project bridge, and RunPod canary build
 review. No database, provider, credential, budget, admission, deployment, or
 experiment state changed. Refreshed Project Status; the candidate remains
 source-only.
+
+## 2026-12-05 — A567: give Gateway run cleanup state one owner
+
+Gateway-owned cleanup values were repeated across result validation, API
+projection, worker execution/recovery, and provider-account lease persistence.
+Centralized the four-value Gateway vocabulary and typed alias in
+`gpu_gateway.run_state`, migrated runtime consumers, and added an architecture
+contract test. Provider lifecycle cleanup claims remain separate because their
+states describe external evidence, not Gateway-owned run bookkeeping. Applied
+SQL migrations remain unchanged. ADR 0357 records the boundary. The backlog
+heading now explicitly says its open-decision list is documentation, not a
+ChatGPT UI or approval queue; no user action is pending there.
+
+Validation: focused Gateway lifecycle/artifact tests and the full Gateway
+API-contract suite pass. The first full repository run found a stale Gateway
+graph edge count in `repository-map.md`; updated it from the executable graph
+guard. Full-suite rerun is in progress. No provider, credential, budget,
+admission, deployment, or experiment state changed.

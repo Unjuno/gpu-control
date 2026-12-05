@@ -10,7 +10,13 @@ from sqlalchemy import select, update
 
 from .authorization_id import is_authorization_id
 from .provider_identity import is_gateway_provider_id
-from .run_state import PROVIDER_ACTIVE_RUN_STATES, TERMINAL_RUN_STATES
+from .run_state import (
+    PROVIDER_ACTIVE_RUN_STATES,
+    RUN_CLEANUP_STATE_COMPLETE,
+    RUN_CLEANUP_STATE_NOT_REQUIRED,
+    RUN_CLEANUP_STATE_PENDING,
+    TERMINAL_RUN_STATES,
+)
 from .provider_account_lease_binding import (
     ProviderLeaseIdentity,
     submission_intent_matches_lease,
@@ -474,7 +480,8 @@ class ProviderAccountLeaseStore:
                 not isinstance(run_lease_token, str) or re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_lease_token) is None or
                 not isinstance(provider_job_id, str) or not provider_job_id or len(provider_job_id) > 512 or
                 cleanup_confirmed is not True or state not in TERMINAL_RUN_STATES or
-                not isinstance(result, dict) or result.get("cleanup_state") != "complete" or
+                not isinstance(result, dict) or
+                result.get("cleanup_state") != RUN_CLEANUP_STATE_COMPLETE or
                 not isinstance(error, str) or len(error) > 4096 or
                 type(record_version) is not int or record_version not in {1, 2} or
                 type(now) is not int or now < 0):
@@ -510,7 +517,8 @@ class ProviderAccountLeaseStore:
                         allowed_phases=frozenset({"handle_persisted"}),
                         allowed_lease_states=frozenset({"cleanup_pending"}), lease_token=lease_token) or
                         lease_row["provider_job_id"] != provider_job_id or
-                        run_row["cleanup_state"] != "pending" or run_row["slot_reserved"] is not True or
+                        run_row["cleanup_state"] != RUN_CLEANUP_STATE_PENDING or
+                        run_row["slot_reserved"] is not True or
                         not isinstance(run_row["result"], dict) or
                         type(control_row["active_count"]) is not int or control_row["active_count"] < 1):
                     raise _AbortProviderCleanupFinish()
@@ -532,11 +540,12 @@ class ProviderAccountLeaseStore:
                 finished = connection.execute(update(self.run_table).where(
                     self.run_table.c.id == run_id, self.run_table.c.lease_token == run_lease_token,
                     self.run_table.c.state.in_(PROVIDER_ACTIVE_RUN_STATES),
-                    self.run_table.c.cleanup_state == "pending", self.run_table.c.slot_reserved.is_(True),
+                    self.run_table.c.cleanup_state == RUN_CLEANUP_STATE_PENDING,
+                    self.run_table.c.slot_reserved.is_(True),
                 ).values(
                     state=state, result=result, error=error,
                     finished_at=now,
-                    cleanup_state="complete", record_version=record_version,
+                    cleanup_state=RUN_CLEANUP_STATE_COMPLETE, record_version=record_version,
                 ))
                 if released.rowcount != 1 or finished.rowcount != 1:
                     raise _AbortProviderCleanupFinish()
@@ -574,7 +583,8 @@ class ProviderAccountLeaseStore:
                 not isinstance(run_lease_token, str) or re.fullmatch(LOWERCASE_HEX_32_FRAGMENT, run_lease_token) is None or
                 type(now) is not int or now < 0 or
                 state not in {"failed", "cancelled"} or
-                not isinstance(result, dict) or result.get("cleanup_state") != "not_required" or
+                not isinstance(result, dict) or
+                result.get("cleanup_state") != RUN_CLEANUP_STATE_NOT_REQUIRED or
                 not isinstance(error, str) or len(error) > 4096 or
                 type(record_version) is not int or record_version not in {1, 2}):
             return False
@@ -637,7 +647,7 @@ class ProviderAccountLeaseStore:
                     self.run_table.c.slot_reserved.is_(True),
                 ).values(
                     state=state, result=result, error=error, finished_at=now,
-                    cleanup_state="not_required", record_version=record_version,
+                    cleanup_state=RUN_CLEANUP_STATE_NOT_REQUIRED, record_version=record_version,
                 ))
                 if released.rowcount != 1 or finished.rowcount != 1:
                     raise _AbortPreSubmissionFinish()

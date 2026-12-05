@@ -693,6 +693,9 @@ this retired integration plan must not be resumed.
 - **A566:** validate each inline artifact member and the field types owned by
   `ArtifactPayload`, so malformed tuple entries fail at the backend contract
   rather than during persistence (ADR 0356).
+- **A567:** give Gateway-owned cleanup state values one typed owner across
+  results, API, workers, recovery and lease persistence; keep provider cleanup
+  claims and immutable migration history distinct (ADR 0357).
 
 ### A11. Inventory and normalize configuration
 
@@ -743,7 +746,11 @@ this retired integration plan must not be resumed.
   owner connection status and repository listing; the integration contract
   checks both tools return the same message (ADR 0347).
 
-## Decision queue
+## Open architecture decisions (documented, not a UI queue)
+
+This section is a repository note for decisions that need evidence or a product
+choice. It is not a ChatGPT confirmation screen, approval workflow, or pending
+action in the product. No user action is waiting here.
 
 1. Can the legacy Gateway package and Compose/systemd deployment contract be
    retired without breaking an external operator? Repository CI and current

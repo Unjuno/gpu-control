@@ -19,7 +19,7 @@ from .artifacts import ArtifactStore
 from .config import Settings
 from .oauth_schema import oauth_clients, oauth_codes, oauth_sessions, oauth_tokens
 from .owner_identity import owner_identity_digest
-from .run_state import TERMINAL_RUN_STATES
+from .run_state import RUN_CLEANUP_SETTLED_STATES, TERMINAL_RUN_STATES
 from .run_schema import control, runs
 from .store import Store
 
@@ -100,7 +100,7 @@ def migrate(database_url: str, artifact_dir: str, old_issuer: str, new_issuer: s
         if collisions:
             raise ValueError("destination owner has colliding idempotency keys")
         unsettled = [row["id"] for row in source if row["state"] not in TERMINAL_RUN_STATES or
-                     row["cleanup_state"] not in {"complete", "not_required"} or row["slot_reserved"]]
+                     row["cleanup_state"] not in RUN_CLEANUP_SETTLED_STATES or row["slot_reserved"]]
         if unsettled:
             raise ValueError("all source runs must be terminal, cleaned, and have no reserved slot")
         artifact_store = ArtifactStore(artifact_dir) if artifact_dir else None
@@ -196,7 +196,7 @@ def migrate(database_url: str, artifact_dir: str, old_issuer: str, new_issuer: s
                 if current_by_id != source_by_id:
                     raise ValueError("source run records changed during migration")
                 if any(row["state"] not in TERMINAL_RUN_STATES or
-                       row["cleanup_state"] not in {"complete", "not_required"} or
+                       row["cleanup_state"] not in RUN_CLEANUP_SETTLED_STATES or
                        row["slot_reserved"] for row in current):
                     raise ValueError("source runs are no longer settled")
                 keys = [row["idempotency_key"] for row in current]

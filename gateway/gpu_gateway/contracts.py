@@ -18,6 +18,10 @@ from gpu_control.namespace_name import NAMESPACE_NAME_FIELD_PATTERN
 from .provider_identity import GATEWAY_PROVIDER_ID_FIELD_PATTERN
 from .artifact_identity import ARTIFACT_ID_FIELD_PATTERN
 from .experiment_input_fields import WORKLOAD_ID_MAX_LENGTH, WORKLOAD_ID_MIN_LENGTH
+from .run_state import (
+    RUN_CLEANUP_STATE_COMPLETE,
+    RunCleanupState,
+)
 
 
 SHA40 = re.compile(LOWERCASE_HEX_40_PATTERN)
@@ -152,7 +156,7 @@ class ResultV2(StrictContract):
     external_artifacts: list[ExternalArtifactReference] = Field(default_factory=list, max_length=10)
     known_cost_usd: Decimal | None
     cost_classification: CostClassification
-    cleanup_state: Literal["not_required", "pending", "complete", "unknown"]
+    cleanup_state: RunCleanupState
 
     @field_validator("metrics")
     @classmethod
@@ -209,6 +213,6 @@ def validate_result_binding(plan: PlanV2, fingerprint: str, result: ResultV2) ->
 def validate_candidate_gpu_success(result: ResultV2) -> None:
     """Require normalized evidence from the trusted candidate adapter."""
     if (result.simulation or result.gpu_used is not True or not result.device or
-            result.exit_code != 0 or result.cleanup_state != "complete" or
+            result.exit_code != 0 or result.cleanup_state != RUN_CLEANUP_STATE_COMPLETE or
             not {"candidate_resource_verified", "device_identity_verified"}.issubset(result.checks)):
         raise ValueError("terminal result lacks verified GPU and cleanup evidence")

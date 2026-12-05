@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from sqlalchemy import (JSON, Boolean, Column, Integer, MetaData, String, Table,
                         Text, UniqueConstraint)
+from .run_state import RUN_CLEANUP_STATE_UNKNOWN
 
 metadata = MetaData()
 runs = Table(
@@ -28,7 +29,8 @@ runs = Table(
     # Additive v2 lifecycle fields. Existing v1 rows receive conservative values
     # through migrations; unknown historical cleanup is never promoted to complete.
     Column("record_version", Integer, nullable=False, default=1, server_default="1"),
-    Column("cleanup_state", String(16), nullable=False, default="unknown", server_default="unknown"),
+    Column("cleanup_state", String(16), nullable=False,
+           default=RUN_CLEANUP_STATE_UNKNOWN, server_default=RUN_CLEANUP_STATE_UNKNOWN),
     Column("finished_at", Integer, nullable=True),
     Column("result_manifest", JSON, nullable=True),
     Column("admission", JSON, nullable=True),
