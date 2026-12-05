@@ -12,8 +12,8 @@ provider, or used to unlock a historical terminal result. ADR 0348 records the
 contract.
 
 The Worker graph now measures 112 reachable runtime modules / 423 static
-import edges; the architecture map will be rebound to the committed source
-snapshot after this code batch. Validation: the complete Sites `npm test`
+import edges at code candidate `13fb8dd8`; the architecture map records that
+source snapshot. Validation: the complete Sites `npm test`
 suite passes (353 tests), the Modal cleanup lifecycle suite passes, the
 decision-link/backlog/status contracts pass (9 tests), the Worker architecture
 guard reports an acyclic graph, and `git diff --check` passes. This source-only
