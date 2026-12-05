@@ -20,7 +20,7 @@ The stable product-code source `888c1ab4` is identified in Project Status.
 The graph and module-size snapshots below measure the A690 source candidate;
 the exact source commit and validation are recorded in its progress entry.
 **Runtime graph snapshot:** measured against A690 source commit
-`PENDING` on 2026-12-06. These are the
+`0b9d86f4fc89d3af877fe397ce7fe00e51b3404c` on 2026-12-06. These are the
 canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
@@ -518,7 +518,7 @@ These are investigation targets, not automatic deletion instructions.
    the module-size measurements above are navigation evidence, not extraction
    thresholds.
 
-   **Python line counts measured at A690 source commit `PENDING`,
+   **Python line counts measured at A690 source commit `0b9d86f4fc89d3af877fe397ce7fe00e51b3404c`,
    2026-12-06:** substantial
    modules include Gateway `service.py` (508),
    `provider_account_lease_store.py` (691), `experiment_api.py` (157),

@@ -1,3 +1,17 @@
+# 2026-12-06 — A690: give experiment listing a read-model owner
+
+Moved list input validation, owner-bound filtering, stable ordering, cursor
+encoding/decoding, and row projection from `experiment_api.invoke` into
+`experiment_list.py`. The tool name and response fields are unchanged; cursor
+tests now live against the owning module, and an architecture contract keeps
+SQL/cursor implementation out of the facade. Updated the Gateway graph and
+hotspot inventory. ADR 0455 records the boundary. No provider or hosted
+resource was used. Source commit: `0b9d86f4fc89d3af877fe397ce7fe00e51b3404c`.
+
+Validation: the complete Gateway API-contract manifest and full root Python
+suite pass; the graph guard reproduces 83 Gateway modules and 255 edges; the
+canonical cursor encoder ownership check passes. Exact-head PR CI is pending. Codex Security setup validation recognized the local clone, but scan startup failed with `Review changes requires a non-bare Git worktree with a resolvable HEAD`; no independent review result is claimed.
+
 # 2026-12-06 — A688: give experiment preparation a use-case owner
 
 Moved registered-workload validation, source/runtime/cost bounds, provider
@@ -28,19 +42,6 @@ Validation: focused import-graph and graph-count checks pass (11 passed); the
 full root Python suite passes (921 passed, 1 skipped, 5 subtests passed).
 `git diff --check` is clean. No provider or hosted resource was used.
 
-# 2026-12-06 — A690: give experiment listing a read-model owner
-
-Moved list input validation, owner-bound filtering, stable ordering, cursor
-encoding/decoding, and row projection from `experiment_api.invoke` into
-`experiment_list.py`. The tool name and response fields are unchanged; cursor
-tests now live against the owning module, and an architecture contract keeps
-SQL/cursor implementation out of the facade. Updated the Gateway graph and
-hotspot inventory. ADR 0455 records the boundary. No provider or hosted
-resource was used.
-
-Validation: the complete Gateway API-contract manifest and full root Python
-suite pass; the graph guard reproduces 83 Gateway modules and 255 edges; the
-canonical cursor encoder ownership check passes. Exact-head PR CI is pending.
 
 # 2026-12-06 — A686: share RunPod pricing evidence fixture
 
