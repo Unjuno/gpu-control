@@ -15,6 +15,13 @@ still requires the missing Modal SDK. The repository-wide Python suite passes
 with its existing single skip; `git diff --check` passes. No provider,
 credential, hosted setting, or deployment was accessed or changed.
 
+### A704 exact-head CI follow-up — 2026-12-06
+
+PR #74 head `d452534bbba093835d2c633003c05f95417ab5ac` passed Python
+3.11–3.13, Sites Worker/D1, Gateway, Gateway API/Postgres contracts, Project
+bridge, trusted reference, and publish. Image publication was skipped by
+workflow design.
+
 # 2026-12-06 — A703: use literal Modal profile-setting reads
 
 `owner_training_profile_settings` previously routed setting names through a
