@@ -21,6 +21,21 @@ Validation: full Sites tests pass (22 script tests and 383 Worker tests;
 Worker graph acyclic across 126 runtime modules). `git diff --check` passes.
 No provider or hosted resources were accessed.
 
+# 2026-12-06 — A670: separate Kaggle output capture from lifecycle
+
+`KaggleBackend` mixed submission/reconciliation/lifecycle with output download,
+file bounds, checkpoint checksum and result validation, fixed result projection,
+and optional Hugging Face publication. Moved output ownership into
+`KaggleResultCapture`; the existing `KaggleBackend.capture(handle)` remains the
+stable entry point and delegates to the dedicated module. Added an architecture
+contract for the boundary and an integration test for the deterministic,
+run-scoped private artifact bundle. No provider command semantics changed.
+
+Validation: Kaggle Gateway integration and provider architecture tests pass
+(32); full Sites tests pass (22 script and 383 Worker tests). The Modal runtime
+graph is now 60 modules / 132 edges and remains acyclic. No live provider or
+hosted resource was accessed.
+
 # 2026-12-06 — A667: bind RunPod plans to one configuration snapshot
 
 `prepareRunpodExperiment` previously normalized RunPod environment settings

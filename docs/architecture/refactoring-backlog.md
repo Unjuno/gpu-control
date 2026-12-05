@@ -1350,3 +1350,13 @@ environment-based validation helper as the shared input boundary (ADR 0436).
 Use the actual copied `provider_runtime/` directory as the packaging test's
 module inventory. Apply the forbidden-service dependency guard to every Python
 module and remove the manually maintained partial module list (ADR 0437).
+
+
+### A670 — Separate Kaggle output capture from lifecycle (completed in source)
+
+Move bounded output retrieval, checkpoint/result validation, result projection,
+and optional Hugging Face artifact publication into one cohesive
+`KaggleResultCapture` module. Preserve `KaggleBackend.capture(handle)` and its
+provider lifecycle semantics; enforce the delegation boundary in an
+architecture test and verify the deterministic private artifact bundle (ADR
+0439).

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 import shutil
 import sys
+import zipfile
 
 import pytest
 
@@ -65,12 +67,13 @@ def run(tmp_path: Path):
     }
 
 
-def settings(tmp_path: Path):
+def settings(tmp_path: Path, **overrides):
     return Settings(
         enable_kaggle=True,
         kaggle_api_token="kaggle-token",
         kaggle_username="owner",
         kaggle_staging_root=str(tmp_path),
+        **overrides,
     )
 
 
@@ -319,3 +322,79 @@ def test_capture_requires_exact_integer_exit_and_step_fields(
         "kaggle", "kernels", "output", "owner/orbitune-100-step/8",
         "-p", str(tmp_path / "run-1" / "output-v8"), "--force",
     )
+
+
+def test_capture_publishes_a_deterministic_private_artifact_bundle(tmp_path):
+    output = tmp_path / "run-1" / "output-v8" / "gpu-control-output"
+    checkpoint_bytes = b"checkpoint"
+    artifact_reference = {
+        "artifact_repo_id": "owner/private-artifacts",
+        "artifact_revision": "a" * 40,
+        "artifact_path": "runs/run-1/orbitune-output.zip",
+        "artifact_sha256": "b" * 64,
+    }
+
+    class RecordingArtifactStore:
+        def __init__(self):
+            self.calls = []
+
+        def publish(self, path, **kwargs):
+            self.calls.append((Path(path), kwargs))
+            return artifact_reference
+
+    class OutputRunner(ScriptedRunner):
+        def __call__(self, argv):
+            self.calls.append(tuple(argv))
+            if argv[0] == sys.executable:
+                return result({"status": "complete", "versionNumber": 8})
+            if tuple(argv[1:3]) == ("kernels", "logs"):
+                return result(stdout="finished")
+            if tuple(argv[1:3]) == ("kernels", "output"):
+                output.mkdir(parents=True)
+                raw = {
+                    "status": "succeeded", "exit_status": 0, "source_sha": SOURCE_SHA,
+                    "gpu_name": "Tesla T4", "elapsed_seconds": 12.5, "steps": 100,
+                    "first_loss": 4.0, "final_loss": 2.0,
+                    "checkpoint_sha256": hashlib.sha256(checkpoint_bytes).hexdigest(),
+                    "evaluation": {"validation_loss": 2.25},
+                }
+                (output / "result.json").write_text(json.dumps(raw), encoding="utf-8")
+                (output / "training-config.json").write_text("{}", encoding="utf-8")
+                (output / "evaluation.json").write_text("{}", encoding="utf-8")
+                (output / "checkpoint.pt").write_bytes(checkpoint_bytes)
+                return result(stdout="downloaded")
+            raise AssertionError(f"unexpected Kaggle command: {argv}")
+
+    store = RecordingArtifactStore()
+    backend = KaggleBackend(
+        settings(tmp_path, hf_artifact_repositories=("owner/private-artifacts",)),
+        runner=OutputRunner([]), artifact_store=store,
+    )
+    handle = {
+        "provider": "kaggle", "owner": "owner", "kernel_slug": "orbitune-100-step",
+        "version": 8, "source_sha": SOURCE_SHA, "run_id": "run-1",
+        "plan_fingerprint": "b" * 64, "image_digest": "sha256:" + "c" * 64,
+        "started_at": 1000, "runtime_seconds": 120,
+    }
+
+    observation = backend.capture(handle)
+
+    assert observation.result["external_artifacts"] == [artifact_reference]
+    assert store.calls[0][1] == {
+        "repo_id": "owner/private-artifacts",
+        "path_in_repo": "runs/run-1/orbitune-output.zip",
+        "run_id": "run-1",
+        "source_sha": SOURCE_SHA,
+    }
+    first_bundle = store.calls[0][0].read_bytes()
+    backend.capture(handle)
+    assert store.calls[1][0].read_bytes() == first_bundle
+    with zipfile.ZipFile(store.calls[0][0]) as archive:
+        assert archive.namelist() == [
+            "gpu-control-output/checkpoint.pt",
+            "gpu-control-output/evaluation.json",
+            "gpu-control-output/result.json",
+            "gpu-control-output/training-config.json",
+        ]
+        assert all(info.date_time == (1980, 1, 1, 0, 0, 0) for info in archive.infolist())
+        assert archive.read("gpu-control-output/checkpoint.pt") == checkpoint_bytes

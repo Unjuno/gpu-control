@@ -81,6 +81,39 @@ def test_configuration_owner_guard_accepts_only_declared_kaggle_token_readers() 
         _assert_config_owner_reads("provider_runtime/other_backend.py", tree)
 
 
+def test_kaggle_backend_delegates_result_capture_to_its_domain_owner() -> None:
+    runtime = ADAPTER.with_name("provider_runtime")
+    backend_tree = ast.parse(
+        (runtime / "kaggle_backend.py").read_text(encoding="utf-8")
+    )
+    backend = next(
+        node for node in backend_tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "KaggleBackend"
+    )
+    method = next(
+        node for node in backend.body
+        if isinstance(node, ast.FunctionDef) and node.name == "capture"
+    )
+    assert len(method.body) == 1
+    statement = method.body[0]
+    assert isinstance(statement, ast.Return)
+    call = statement.value
+    assert isinstance(call, ast.Call)
+    assert isinstance(call.func, ast.Attribute) and call.func.attr == "capture"
+    assert isinstance(call.func.value, ast.Attribute)
+    assert call.func.value.attr == "_result_capture"
+    assert len(call.args) == 1 and isinstance(call.args[0], ast.Name)
+    assert call.args[0].id == "handle"
+
+    capture_tree = ast.parse(
+        (runtime / "kaggle_result_capture.py").read_text(encoding="utf-8")
+    )
+    assert any(
+        isinstance(node, ast.FunctionDef) and node.name == "capture"
+        for node in ast.walk(capture_tree)
+    )
+
+
 def test_kaggle_quota_parser_has_one_provider_contract_owner() -> None:
     runtime = ADAPTER.with_name("provider_runtime")
     gateway_inventory = (ADAPTER.parents[3] / "gateway" / "gpu_gateway" / "free_provider_inventory.py")
