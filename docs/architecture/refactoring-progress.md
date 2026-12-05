@@ -10,8 +10,11 @@ references. Updated the graph and module-size snapshot to A692 source commit
 
 Validation: Gateway API-contract CI manifest and full root Python suite pass;
 architecture decision links, backlog contract, and measured graph checks pass.
-`git diff --check` is clean. Exact-head PR CI is pending. No provider,
-credential, hosted setting, or deployment was accessed or changed.
+`git diff --check` is clean. Exact-head PR CI passes on
+`9b65270bbc0b1c14a4a487ef8abe270be33ba17f` across Python 3.11–3.13, Sites,
+Gateway, Gateway API/Postgres contracts, Project bridge, and publish build;
+image publication is skipped by workflow design. No provider, credential,
+hosted setting, or deployment was accessed or changed.
 
 # 2026-12-06 — A691: give run lifecycle tool responses a use-case owner
 
