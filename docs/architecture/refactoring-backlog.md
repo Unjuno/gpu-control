@@ -1645,3 +1645,12 @@ Use the shared persisted-run projection when `training_prepare` replays an
 existing idempotency key. Return the actual terminal/cleanup state, avoid stale
 dispatching claims and authorization guidance, and enforce this consumer in
 the projection ownership guard (ADR 0467).
+
+
+### A703 — Remove the Modal environment scanner's parser-specific exception (completed in source)
+
+Read owner-training numeric settings directly by their literal environment
+names, with numeric parsing operating on values rather than setting names.
+Remove the AST scanner's special-case knowledge of the local `integer()`
+helper so the declarative ownership contract is enforced through the same
+literal-read path as other Modal settings (ADR 0468).

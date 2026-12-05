@@ -1,3 +1,23 @@
+# 2026-12-06 — A703: use literal Modal profile-setting reads
+
+`owner_training_profile_settings` previously routed setting names through a
+local `integer(name)` helper. The AST ownership scanner needed a special case
+for that helper, duplicating knowledge of parser internals. Changed the helper
+to parse values and made each owner-training environment read directly with
+its literal name. Removed the scanner special case; declarative ownership is
+now checked through the regular literal-read path. Numeric parsing behavior is
+unchanged. ADR 0468 records the decision.
+
+Validation: focused Modal configuration-ownership and owner-training profile
+suites pass (16 tests). The Modal suite excluding
+`test_map_training_backend.py` passes (254 tests); full collection cannot run
+because the environment lacks the `modal` SDK required by that module. The
+repository-wide Python suite passes with its existing single skip. The system
+Python lacks pytest, so the repository `.venv` interpreter was used. Fixed-key
+profile projections remain covered by exact manifest comparison tests. No
+provider, credential, hosted setting, or deployment was accessed or changed;
+exact-head CI remains to be checked.
+
 # 2026-12-06 — A702: reuse the canonical lifecycle projection for prepare replay
 
 An integration test reproduced a successful persisted run being returned as
