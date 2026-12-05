@@ -15114,3 +15114,20 @@ pass: CI, provider/Gateway contracts, Project bridge, and RunPod canary image
 build (`push: false`). PR #74 remains open and unmerged with no submitted
 review. Refreshed Project Status from these live PR facts. The branch remains
 source-only and undeployed.
+
+## 2026-12-05 — A570: give Worker JSON text one parser
+
+Replaced the remaining Worker runtime calls to native `JSON.parse` with
+`parseJsonText` or `parseJsonTextOrNull` from `json_codec.js`, including
+training plans/results, RunPod receipts, execution specs, and persisted
+parameters. Kept each existing error-catching boundary and size/shape check.
+Extended the architecture guard so the codec is the only Worker runtime file
+permitted to invoke native `JSON.parse`. ADR 0360 and the repository map record
+the now-complete parser boundary.
+
+Validation: Sites `npm test` passes (355 tests; no skips); the repository
+architecture/ADR/backlog/status contract tests pass; `git diff --check` is
+clean. A source scan confirms the only remaining Worker runtime calls to
+native `JSON.parse` are inside `json_codec.js`. Exact-head GitHub CI will run
+after commit. No database schema, migration, provider, credential, budget,
+admission, deployment, or experiment state changed.

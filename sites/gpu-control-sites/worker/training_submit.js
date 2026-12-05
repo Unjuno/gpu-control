@@ -10,6 +10,7 @@ import { MAP_TRAINING_MAX_MONTHLY_MICROUSD, MAP_TRAINING_WORKSPACE_USAGE_LIMIT_U
   OWNER_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
 import { ownerTrainingAdmissionEnabled, ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
+import { parseJsonText } from "./json_codec.js";
 import { trainingControlPlaneSha } from "./training_security_configuration.js";
 import { canonicalJson as canonical } from "./canonical_json.js";
 import { previewTrainingPlan } from "./training_preview.js";
@@ -22,7 +23,7 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
   const row = await env.DB.prepare(`SELECT plan_json, dispatch_claimed_at, expires_at FROM training_plans
     WHERE owner_id=? AND id=? AND fingerprint=?`).bind(owner, runId, fingerprint).first();
   if (!row) throw new Error("RUN_NOT_FOUND");
-  const plan = JSON.parse(row.plan_json);
+  const plan = parseJsonText(row.plan_json);
   // The Sites-hosted ChatGPT transport is the only MCP surface whose native
   // destructive-action confirmation is part of the supported product path.
   // Generic public OAuth clients may call the same tool without such a UI, so

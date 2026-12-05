@@ -3,6 +3,7 @@ import { MODAL_MAX_RUNTIME_SECONDS } from "./modal_cpu_policy.js";
 import { readBoundedJsonObject } from "./http_response_body.js";
 import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
 import { runArtifactStorageAvailable } from "./run_artifacts.js";
+import { parseJsonText } from "./json_codec.js";
 
 // Modal control functions cold-started for ~6.3s in production; retain room
 // for that startup plus normal request latency while keeping calls bounded.
@@ -69,7 +70,7 @@ export function modalPayload(plan, env) {
     registered_image_digest: plan.image_digest,
     image_fingerprint: modalCpu.image_fingerprint,
     plan_fingerprint: plan.fingerprint,
-    parameters: JSON.parse(plan.parameters_json),
+    parameters: parseJsonText(plan.parameters_json),
     runtime_seconds: plan.runtime_seconds,
   };
 }

@@ -1,6 +1,7 @@
 import { transitionProviderAccountLease } from "./provider_account_lease.js";
 import { canonicalJson } from "./canonical_json.js";
 import { sha256Hex } from "./sha256.js";
+import { parseJsonText } from "./json_codec.js";
 
 const JOB_ID = /^[A-Za-z0-9_-]{4,128}$/;
 
@@ -30,7 +31,7 @@ export async function finalizeRunpodTerminalLease(env, { row, lease, terminal, r
 
 function cleanupReceipt(row) {
   try {
-    const receipt = JSON.parse(row.cleanup_receipt_json);
+    const receipt = parseJsonText(row.cleanup_receipt_json);
     return receipt?.provider === "runpod_gpu" ? receipt : null;
   } catch { return null; }
 }

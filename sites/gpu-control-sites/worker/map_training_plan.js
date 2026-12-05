@@ -6,6 +6,7 @@ import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { trainingControlPlaneSha } from "./training_security_configuration.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 import { MAP_TRAINING_PROVIDER_RESOURCE_ID } from "./map_training_identity.js";
+import { parseJsonText } from "./json_codec.js";
 
 const MAX_PRICING_AGE_SECONDS = 30 * 24 * 60 * 60;
 
@@ -33,18 +34,18 @@ export async function previewMapTrainingPlan(env, owner, args, source) {
     if (results.length > 1) return { schema_version: 2, status: "blocked",
       human_summary: "このソースには複数の学習設定があります。training_listから実行設定を選んでください。",
       machine_state: { ...machine, execution_specs: results.map(({ execution_spec_id, spec_json }) => ({
-        execution_spec_id, ...JSON.parse(spec_json),
+        execution_spec_id, ...parseJsonText(spec_json),
       })) }, next_allowed_actions: [], blocking_reason: "TRAINING_CONFIGURATION_SELECTION_REQUIRED" };
     if (results.length === 1) {
       executionSpecId = results[0].execution_spec_id;
-      execution = JSON.parse(results[0].spec_json);
+      execution = parseJsonText(results[0].spec_json);
     }
   } else {
     const spec = await env.DB.prepare(`SELECT spec_json FROM training_execution_specs
       WHERE owner_id=? AND registration_id=? AND id=?`)
       .bind(owner, source.registration_id, executionSpecId).first();
     if (!spec) throw new Error("TRAINING_REGISTRATION_NOT_FOUND");
-    execution = JSON.parse(spec.spec_json);
+    execution = parseJsonText(spec.spec_json);
   }
   if (!validMapExecution(execution)) return { schema_version: 2, status: "blocked",
     human_summary: "MAP-44Mの学習設定が不正です。登録済み設定を確認してください。",

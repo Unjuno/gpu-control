@@ -74,6 +74,11 @@ for (const name of nullableJsonConsumers) {
   assert.match(source, /parseJsonTextOrNull/,
     `${name}: optional JSON text must use the strict shared codec`);
 }
+const jsonCodec = join(workerRoot, "json_codec.js");
+for (const file of workerFiles.filter((candidate) => candidate !== jsonCodec)) {
+  assert.doesNotMatch(readFileSync(file, "utf8"), /\bJSON\.parse\s*\(/,
+    `${file}: JSON text decoding must use the strict shared codec`);
+}
 assert.doesNotMatch(readFileSync(join(workerRoot, "experiment_input_contract.js"), "utf8"),
   /\bsafeJson\b/, "Tool argument validation must not own a generic JSON decoder");
 const trainingPlanState = join(workerRoot, "training_plan_state.js");

@@ -2,6 +2,7 @@ import { readRunpodConfiguration } from "./runpod_configuration.js";
 import { canonicalJson } from "./canonical_json.js";
 import { sha256Hex as sha256 } from "./sha256.js";
 import { runpodAdmissionBlocker } from "./runpod_admission.js";
+import { parseJsonText } from "./json_codec.js";
 import {
   RUNPOD_COST_ESTIMATE_ASSUMPTIONS,
   RUNPOD_DEFAULT_INITIALIZATION_SECONDS,
@@ -97,7 +98,7 @@ export async function prepareRunpodExperiment(env, owner, args, { client = null,
     FROM plans WHERE owner_id=? AND idempotency_key=?`).bind(owner, args.idempotency_key).first();
   if (existing) {
     let plan;
-    try { plan = JSON.parse(existing.provider_plan_json); } catch { throw new Error("IDEMPOTENCY_RECORD_INVALID"); }
+    try { plan = parseJsonText(existing.provider_plan_json); } catch { throw new Error("IDEMPOTENCY_RECORD_INVALID"); }
     if (!plan || plan.workload !== RUNPOD_WORKLOAD || plan.repository !== RUNPOD_REPOSITORY ||
         plan.source_sha !== configuration.sourceSha || plan.image_digest !== imageDigest(configuration.image) ||
         plan.owner_binding_sha256 !== await sha256(owner) ||

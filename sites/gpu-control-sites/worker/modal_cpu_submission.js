@@ -7,6 +7,7 @@ import { providerHealthDiagnosticForAuthorizedSubmit } from "./provider_health_d
 import { modalConfigured } from "./modal_http_client.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
+import { parseJsonText } from "./json_codec.js";
 
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 
@@ -22,7 +23,7 @@ export async function submitModalCpuRun(env, owner, args, request, services) {
         parameters_json, runtime_seconds, max_cost_usd, image_digest, state, expires_at
       FROM plans WHERE id=? AND owner_id=? AND fingerprint=?`).bind(args.run_id, owner, args.plan_fingerprint).first();
     let parameters;
-    try { parameters = plan ? JSON.parse(plan.parameters_json) : null; } catch { parameters = null; }
+    try { parameters = plan ? parseJsonText(plan.parameters_json) : null; } catch { parameters = null; }
     const approved = args.approved_plan;
     if (!plan || plan.state !== "prepared" || plan.expires_at <= now || plan.image_digest !== modalCpu.image_digest ||
         !parameters || plan.workload !== approved.workload || plan.repository !== approved.repository || plan.source_sha !== approved.commit ||

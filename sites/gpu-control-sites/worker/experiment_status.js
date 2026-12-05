@@ -1,5 +1,6 @@
 import { executionOrigin } from "./execution_origin.js";
 import { runCleanupConfirmedAfterTerminal, successfulRunOutputAvailable } from "./run_output_policy.js";
+import { parseJsonText } from "./json_codec.js";
 
 const RUN_STATUS_QUERY = `SELECT r.id, r.state, r.created_at, r.updated_at, r.result_json,
     r.failure_code, r.cleanup_state, r.cleanup_receipt_json, r.cancel_requested,
@@ -44,7 +45,7 @@ export async function readExperimentStatus(env, owner, name, args, providers) {
   const cleanupConfirmed = row.cleanup_state === "confirmed";
   const terminalCleanupConfirmed = runCleanupConfirmedAfterTerminal(row);
   const successfulOutputAvailable = successfulRunOutputAvailable(row);
-  const result = terminalCleanupConfirmed && row.result_json ? JSON.parse(row.result_json) : null;
+  const result = terminalCleanupConfirmed && row.result_json ? parseJsonText(row.result_json) : null;
   if (result && typeof result.logs === "string") {
     result.logs_truncated = result.logs.length > 4096;
     result.logs = result.logs.slice(-4096);
@@ -52,7 +53,7 @@ export async function readExperimentStatus(env, owner, name, args, providers) {
   const machine = { run_id: row.id, state: row.state, created_at: row.created_at, updated_at: row.updated_at,
     workload: row.workload, repository: row.repository, source_sha: row.source_sha,
     execution_origin: executionOrigin(row), image_digest: row.image_digest,
-    parameters: JSON.parse(row.parameters_json), result, failure_code: row.failure_code,
+    parameters: parseJsonText(row.parameters_json), result, failure_code: row.failure_code,
     cleanup_state: row.cleanup_state, cancellation_requested: row.cancel_requested === 1,
     ...(providerSyncSkipped ? { provider_sync_skipped: providerSyncSkipped } : {}),
     result_artifact: successfulOutputAvailable && row.result_artifact_id ? { artifact_id: row.result_artifact_id,

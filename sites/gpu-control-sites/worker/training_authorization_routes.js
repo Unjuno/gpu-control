@@ -7,6 +7,7 @@ import { trainingControlPlaneSha } from "./training_security_configuration.js";
 import { readUrlEncodedFormRequest } from "./http_request_body.js";
 import { secureRandomHex } from "./secure_random.js";
 import { isLowercaseHex } from "./hex.js";
+import { parseJsonText } from "./json_codec.js";
 
 export function createTrainingAuthorizationRoutes({ htmlPage, escapeHtml, sitePublicOrigin, authorizationUrl }) {
   function chatGPTSignInPath(returnTo) {
@@ -67,7 +68,7 @@ export function createTrainingAuthorizationRoutes({ htmlPage, escapeHtml, sitePu
       VALUES (?, ?, ?, ?, ?, ?, ?, NULL)`)
       .bind(challengeId, owner, runId, fingerprint, await sha256(token), now, challengeExpiry).run();
     let parameters;
-    try { parameters = JSON.parse(plan.parameters_json); } catch { return htmlPage("planの形式が無効です", "<p>チャットで新しいplanを準備してください。</p>", 500); }
+    try { parameters = parseJsonText(plan.parameters_json); } catch { return htmlPage("planの形式が無効です", "<p>チャットで新しいplanを準備してください。</p>", 500); }
     const estimatedCost = estimateModalSandboxCostUsd(plan.runtime_seconds);
     const action = authorizationUrl(request, runId, fingerprint);
     const content = `<p>以下の内容で登録済みのCPU推論を1回実行する承認です。GPUは使いません。</p><dl>
@@ -103,7 +104,7 @@ export function createTrainingAuthorizationRoutes({ htmlPage, escapeHtml, sitePu
       WHERE id=? AND owner_id=? AND fingerprint=? AND expires_at>?
         AND cancelled_at IS NULL AND dispatch_claimed_at IS NULL`).bind(runId, owner, fingerprint, now).first();
     if (!row) return htmlPage("学習計画を確認できません", "<p>チャットで学習計画の状態を確認してください。</p>", 404);
-    const plan = JSON.parse(row.plan_json);
+    const plan = parseJsonText(row.plan_json);
     const challenge = await issueTrainingChallenge(env.DB, owner, runId, fingerprint,
       trainingControlPlaneSha(env), now);
     if (!challenge) return htmlPage("承認状態", "<p>チャットに戻り、学習計画の状態を確認してください。</p>");

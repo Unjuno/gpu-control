@@ -9,7 +9,7 @@ import { PROVIDER_ARTIFACT_ID, providerArtifactPath } from "./provider_artifact_
 import { markModalGpuLeaseCancelPending, releaseCleanModalGpuLease } from "./modal_gpu_active_lease.js";
 import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
 import { providerResponseCleanupState, runCleanupConfirmedAfterTerminal } from "./run_output_policy.js";
-import { parseJsonTextOrNull } from "./json_codec.js";
+import { parseJsonText, parseJsonTextOrNull } from "./json_codec.js";
 
 const KAGGLE_WORKLOAD = WORKLOADS.kaggle_training.id;
 const MODAL_GPU_WORKLOAD = WORKLOADS.modal_gpu_canary.id;
@@ -86,7 +86,7 @@ export async function maybeDelegateRunTool(env, owner, name, args) {
       blocking_reason: expired ? "PLAN_EXPIRED_OR_ALREADY_USED" : "RESULT_NOT_READY" };
   }
   let providerHandle = plan.provider_handle_json === null || plan.provider_handle_json === undefined
-    ? null : JSON.parse(plan.provider_handle_json);
+    ? null : parseJsonText(plan.provider_handle_json);
   const approvedPlan = parseJsonTextOrNull(plan.approved_plan_json);
   if (!approvedPlan || typeof approvedPlan !== "object" || Array.isArray(approvedPlan)) {
     throw new Error("GATEWAY_DELEGATION_INVALID_PLAN");

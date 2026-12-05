@@ -5,6 +5,7 @@ import { modalPayload, modalRequest } from "./modal_http_client.js";
 import { persistRunResultArtifact, runArtifactBytes, RUN_ARTIFACT_MAX_BYTES } from "./run_artifacts.js";
 import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
 import { isLowercaseHex } from "./hex.js";
+import { parseJsonText } from "./json_codec.js";
 
 const WORKLOAD = WORKLOADS.tiny_stories.id;
 const STATUS_CHECK_WINDOW_SECONDS = 86400;
@@ -139,7 +140,7 @@ export async function synchronizeModalRun(env, runId, ownerId,
   }
   const result = providerResult.result;
   const metrics = result.metrics;
-  const parameters = JSON.parse(row.parameters_json);
+  const parameters = parseJsonText(row.parameters_json);
   const expectedChecks = ["source_identity_present", "parameter_bounds", "model_digest_verified", "inference_completed",
     "non_root", "no_secret_environment", "no_docker_socket", "read_only_rootfs", "network_disabled"];
   if (result.schema_version !== 1 || result.run_id !== runId || result.source_sha !== row.source_sha ||

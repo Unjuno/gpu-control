@@ -703,6 +703,9 @@ this retired integration plan must not be resumed.
   strict nullable codec while preserving field bounds, domain validation, and
   caller-specific failure mapping; guard the consumer list in architecture
   CI (ADR 0359).
+- **A570:** route every Worker JSON text read through `json_codec.js`, preserve
+  caller exception mapping, and enforce that no other runtime module calls
+  native `JSON.parse` (ADR 0360).
 
 ### A11. Inventory and normalize configuration
 

@@ -1,6 +1,7 @@
 import { TRAINING_CLEANUP_ORDER, TRAINING_OBSERVATION_STATES, TRAINING_TERMINAL_STATES }
   from "./provider_lifecycle_contract.js";
 import { trainingCleanupState } from "./training_cleanup_state.js";
+import { parseJsonText } from "./json_codec.js";
 
 const TERMINAL_TRAINING_STATES = new Set(TRAINING_TERMINAL_STATES);
 const OBSERVABLE_STATES = new Set([...TRAINING_OBSERVATION_STATES, ...TRAINING_TERMINAL_STATES]);
@@ -55,7 +56,7 @@ export function projectTrainingRun(row, now) {
 function readTerminalProviderResultEvidence(value) {
   if (typeof value !== "string" || value.length > 65536) return null;
   try {
-    const result = JSON.parse(value);
+    const result = parseJsonText(value);
     const cleanup = trainingCleanupState(result);
     if (!result || !isTerminalTrainingState(result.state) || cleanup === null) return null;
     const { cleanup: legacyCleanup, ...canonicalResult } = result;
@@ -67,7 +68,7 @@ function readTerminalProviderResultEvidence(value) {
 function readProviderObservation(value) {
   if (typeof value !== "string" || value.length > 65536) return null;
   try {
-    const result = JSON.parse(value);
+    const result = parseJsonText(value);
     const cleanup = trainingCleanupState(result);
     if (!result || !OBSERVABLE_STATES.has(result.state) || cleanup === null) return null;
     const { cleanup: legacyCleanup, ...canonicalResult } = result;

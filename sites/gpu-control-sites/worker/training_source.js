@@ -3,6 +3,7 @@ import { readGithubApiJson } from "./github_api_read.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 import { parseGithubRepositoryIdentity } from "./github_repository_identity.js";
 import { projectTrainingRun } from "./training_run_projection.js";
+import { parseJsonText } from "./json_codec.js";
 
 export const MAP_TRAINING_REPOSITORY = "unjuno/model-as-a-paper";
 
@@ -161,7 +162,7 @@ export async function listTrainingSources(db, owner, env = {}) {
   return { schema_version: 2, status: "ok",
     human_summary: "登録済みソースと送信済み学習計画の一覧です。can_prepare=trueのソースはtraining_previewで条件と費用を確認できます。実行結果はtraining_statusで確認できます。",
     machine_state: { registrations, runs,
-      execution_specs: specs.map(({ spec_json, ...item }) => ({ ...item, ...JSON.parse(spec_json) })) },
+      execution_specs: specs.map(({ spec_json, ...item }) => ({ ...item, ...parseJsonText(spec_json) })) },
     next_allowed_actions: nextActions, blocking_reason: null };
 }
 

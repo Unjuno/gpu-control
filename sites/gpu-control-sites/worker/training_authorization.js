@@ -2,6 +2,7 @@ import { sha256Hex } from "./sha256.js";
 import { isValidOwnerId } from "./owner_identity.js";
 import { secureRandomHex } from "./secure_random.js";
 import { isLowercaseHex } from "./hex.js";
+import { parseJsonText } from "./json_codec.js";
 
 const CHALLENGE_TTL_SECONDS = 600;
 const MCP_CONFIRMABLE_EXECUTION_KINDS = new Set(["owner_selected_python", "map_training"]);
@@ -41,7 +42,7 @@ export async function confirmTrainingChallenge(db, owner, runId, fingerprint, co
     .bind(runId, owner, fingerprint, now).first();
   if (!plan || typeof controlPlaneSha !== "string" || !isLowercaseHex(controlPlaneSha, 20)) return false;
   let execution;
-  try { execution = JSON.parse(plan.plan_json); } catch { return false; }
+  try { execution = parseJsonText(plan.plan_json); } catch { return false; }
   const authorizationId = secureRandomHex(16);
   const authorizationReference = secureRandomHex(32);
   const row = await db.prepare(`UPDATE training_authorizations SET authorized_at=?,
