@@ -1321,3 +1321,10 @@ and cover empty input explicitly (ADR 0432).
 Move provider journal mutation ownership and Worker domain dependency-direction
 assertions into a focused architecture checker. Keep graph discovery and
 invocation in the existing composite command; preserve all assertions (ADR 0433).
+
+
+### A665 — Share owner-training artifact range reads (completed in source)
+
+Use one private file-range reader for Modal owner-training checkpoints and
+declared artifacts. Preserve distinct path, checksum, and response contracts;
+validate exact file size and bound each read (ADR 0434).

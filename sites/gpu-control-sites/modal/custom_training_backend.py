@@ -267,6 +267,15 @@ class CustomTrainingBackend:
         except Exception:
             return None
 
+    @staticmethod
+    def _read_chunk(stream, *, expected_size, offset, max_bytes):
+        """Read one bounded range from an already safely opened artifact file."""
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size != expected_size:
+            return None
+        stream.seek(offset)
+        return stream.read(min(max_bytes, expected_size - offset))
+
     def recover(self, plan):
         """Recover this run's deterministic handle or durable result without allocation."""
         handle = require_custom_training_handle(f"custom-training-{plan['run_id']}")
@@ -323,11 +332,10 @@ class CustomTrainingBackend:
         path = os.path.join(self.checkpoint_root, run_id, "checkpoint", "checkpoint.pt")
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, "rb") as stream:
-            info = os.fstat(stream.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_size != manifest["size_bytes"]:
+            chunk = self._read_chunk(stream, expected_size=manifest["size_bytes"],
+                                     offset=offset, max_bytes=max_bytes)
+            if chunk is None:
                 raise ValueError("checkpoint_manifest_mismatch")
-            stream.seek(offset)
-            chunk = stream.read(min(max_bytes, manifest["size_bytes"] - offset))
         return {"offset": offset, "data": base64.b64encode(chunk).decode("ascii"),
                 "next_offset": offset + len(chunk), "eof": offset + len(chunk) == manifest["size_bytes"],
                 "size_bytes": manifest["size_bytes"], "sha256": manifest["sha256"]}
@@ -358,8 +366,10 @@ class CustomTrainingBackend:
                 digest.update(chunk)
             if digest.hexdigest() != manifest["sha256"]:
                 raise ValueError("artifact_checksum_mismatch")
-            stream.seek(offset)
-            chunk = stream.read(min(max_bytes, manifest["size_bytes"] - offset))
+            chunk = self._read_chunk(stream, expected_size=manifest["size_bytes"],
+                                     offset=offset, max_bytes=max_bytes)
+            if chunk is None:
+                raise ValueError("artifact_manifest_mismatch")
         return {"artifact_id": manifest["artifact_id"], "path": manifest["path"],
                 "offset": offset, "data": base64.b64encode(chunk).decode("ascii"),
                 "next_offset": offset + len(chunk), "eof": offset + len(chunk) == manifest["size_bytes"],

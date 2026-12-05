@@ -1,3 +1,17 @@
+# 2026-12-06 — A665: share owner-training artifact range reads
+
+Checkpoint and declared-artifact retrieval duplicated regular-file and exact
+size checks, seek/read bounds, and chunk sizing. Added one private reader to
+`CustomTrainingBackend` and routed both methods through it. Artifact path
+validation and full SHA-256 verification remain artifact-specific; the
+checkpoint and artifact response shapes remain unchanged. Added checkpoint
+range/size regression coverage.
+
+Validation: owner-training backend and output-contract suites pass (12 tests);
+the full Sites test command passes (22 script tests, 382 Worker tests, and the
+acyclic graph check across 125 runtime modules). No provider or hosted resource
+was used.
+
 # 2026-12-06 — A664: isolate Worker domain dependency guards
 
 Moved provider journal mutation ownership and Worker domain dependency

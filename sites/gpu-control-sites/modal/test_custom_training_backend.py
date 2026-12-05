@@ -152,6 +152,27 @@ def test_declared_artifact_chunk_is_owner_run_scoped_and_reverified(tmp_path):
         backend.artifact(run_id, artifact, 0, 5)
 
 
+def test_checkpoint_chunk_uses_exact_file_size_and_bounded_range(tmp_path):
+    run_id = "a" * 32
+    payload = b"checkpoint-data"
+    checkpoint_path = tmp_path / run_id / "checkpoint" / "checkpoint.pt"
+    checkpoint_path.parent.mkdir(parents=True)
+    checkpoint_path.write_bytes(payload)
+    backend = CustomTrainingBackend(app=None, image=None, source_volume=Volume(), checkpoint_volume=Volume(),
+        create=lambda *_args, **_kwargs: None, lookup=lambda *_: None, stage=lambda: None,
+        checkpoint_root=str(tmp_path))
+    manifest = {"filename": "checkpoint.pt", "size_bytes": len(payload),
+                "sha256": hashlib.sha256(payload).hexdigest()}
+
+    chunk = backend.checkpoint(run_id, manifest, 3, 5)
+    assert chunk == {"offset": 3, "data": "Y2twb2k=", "next_offset": 8,
+                     "eof": False, "size_bytes": len(payload), "sha256": manifest["sha256"]}
+
+    checkpoint_path.write_bytes(payload + b"changed")
+    with pytest.raises(ValueError, match="checkpoint_manifest_mismatch"):
+        backend.checkpoint(run_id, manifest, 3, 5)
+
+
 def test_reconcile_cancelled_stage_retries_cleanup_only_after_stage_is_absent():
     run_id = "a" * 32
     events = []
