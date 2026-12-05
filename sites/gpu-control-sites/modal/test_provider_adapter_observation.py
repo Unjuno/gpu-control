@@ -18,10 +18,10 @@ def test_terminal_observation_requires_cleanup_and_kaggle_cancel_is_blocked():
     args = submission(value)
     submitted = adapter.submit("owner-1", args)
     handle = submitted["machine_state"]["provider_handle"]
-    observed = adapter.observe("experiment_status", {"run_id": args["run_id"], "provider_handle": handle})
+    observed = adapter.invoke("owner-1", "experiment_status", {"run_id": args["run_id"], "provider_handle": handle})
     assert observed["machine_state"]["state"] == "succeeded"
     assert observed["machine_state"]["result"]["cleanup_state"] == "confirmed"
-    cancelled = adapter.observe("experiment_cancel", {"run_id": args["run_id"], "provider_handle": handle})
+    cancelled = adapter.invoke("owner-1", "experiment_cancel", {"run_id": args["run_id"], "provider_handle": handle})
     assert cancelled["blocking_reason"] == "CANCELLATION_UNSUPPORTED"
 
 
@@ -102,7 +102,7 @@ def test_huggingface_zerogpu_cancel_is_blocked_without_calling_the_provider():
     submitted = adapter.submit("owner-1", args)
     handle = submitted["machine_state"]["provider_handle"]
 
-    cancelled = adapter.observe("experiment_cancel", {
+    cancelled = adapter.invoke("owner-1", "experiment_cancel", {
         "run_id": args["run_id"], "provider_handle": handle,
     })
 
@@ -207,8 +207,8 @@ def test_stalled_kaggle_is_blocked_without_cleanup_or_replacement():
     args = submission(value)
     handle = adapter.submit("owner-1", args)["machine_state"]["provider_handle"]
 
-    observed = adapter.observe(
-        "experiment_status", {"run_id": args["run_id"], "provider_handle": handle})
+    observed = adapter.invoke("owner-1", "experiment_status",
+        {"run_id": args["run_id"], "provider_handle": handle})
 
     assert observed["status"] == "blocked"
     assert observed["blocking_reason"] == "PROVIDER_DEADLINE_EXCEEDED_CLEANUP_UNCONFIRMED"
@@ -227,7 +227,7 @@ def test_experiment_result_withholds_running_provider_payload_until_terminal_cle
     backend.cleanup = lambda _handle: pytest.fail("a running evaluation must not be cleaned")
     adapter = ProviderAdapter(None, backend, clock=lambda: 1000)
 
-    observed = adapter.observe("experiment_result", {
+    observed = adapter.invoke("owner-1", "experiment_result", {
         "run_id": "a" * 32,
         "provider_handle": {"provider": "huggingface_space", "run_id": "a" * 32},
     })
@@ -251,14 +251,14 @@ def test_approved_runtime_upgrades_legacy_kaggle_handle_before_observation():
     legacy = {"provider": "kaggle", "run_id": "f" * 32,
               "plan_fingerprint": "e" * 64, "opaque": "legacy"}
 
-    observed = adapter.observe("experiment_status", {
+    observed = adapter.invoke("owner-1", "experiment_status", {
         "run_id": "f" * 32, "provider_handle": legacy, "runtime_seconds": 300})
 
     assert observed["status"] == "pending"
     assert captured[0]["runtime_seconds"] == 300
     assert "runtime_seconds" not in legacy
     with pytest.raises(AdapterError, match="provider_handle_mismatch"):
-        adapter.observe("experiment_status", {
+        adapter.invoke("owner-1", "experiment_status", {
             "run_id": "f" * 32,
             "provider_handle": {**legacy, "runtime_seconds": 120},
             "runtime_seconds": 300,

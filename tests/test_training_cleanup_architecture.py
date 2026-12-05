@@ -23,7 +23,7 @@ def test_legacy_training_cleanup_field_is_confined_to_read_boundaries() -> None:
     provider_resource_cleanup_calls = []
     for path in _production_sources():
         source = path.read_text(encoding="utf-8")
-        if path == MODAL_ROOT / "provider_adapter_core.py":
+        if path == MODAL_ROOT / "provider_adapter_observation.py":
             provider_resource_cleanup_calls.extend(re.findall(r"\.cleanup\b[^\n]*", source))
             source = re.sub(r"\.cleanup\b[^\n]*", "", source)
         if LEGACY_FIELD_ACCESS.search(source):

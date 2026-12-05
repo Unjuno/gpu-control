@@ -210,7 +210,7 @@ def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity(
     adapter = ProviderAdapter(backend, None)
     for state in PROVIDER_OBSERVATION_STATES:
         backend.observation = SimpleNamespace(state=state, result=None)
-        observed = adapter.observe("experiment_status", {
+        observed = adapter.invoke("owner-1", "experiment_status", {
             "run_id": "a" * 32, "provider_handle": {"provider": "kaggle", "run_id": "a" * 32},
         })
         assert observed["machine_state"]["state"] == state
@@ -218,7 +218,7 @@ def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity(
 
     for cleanup_state in PUBLIC_CLEANUP_STATES:
         backend.observation = SimpleNamespace(state="running", result={"cleanup_state": cleanup_state})
-        observed = adapter.observe("experiment_status", {
+        observed = adapter.invoke("owner-1", "experiment_status", {
             "run_id": "a" * 32, "provider_handle": {"provider": "kaggle", "run_id": "a" * 32},
         })
         assert observed["machine_state"]["cleanup_state"] == cleanup_state
@@ -227,7 +227,7 @@ def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity(
 
     backend.observation = SimpleNamespace(state="running", result={"cleanup_state": "provider_gone"})
     with pytest.raises(AdapterError, match="provider_cleanup_state_invalid"):
-        adapter.observe("experiment_status", {
+        adapter.invoke("owner-1", "experiment_status", {
             "run_id": "a" * 32, "provider_handle": {"provider": "kaggle", "run_id": "a" * 32},
         })
 
@@ -250,7 +250,7 @@ def test_modal_provider_observation_matches_shared_conformance_cases():
             result["run_id"] = example["result_run_id"]
         observation_result = example["result"] if "result" in example else result or None
         backend.observation = SimpleNamespace(state=example["state"], result=observation_result)
-        observed = adapter.observe("experiment_status", arguments)
+        observed = adapter.invoke("owner-1", "experiment_status", arguments)
         assert observed["machine_state"]["state"] == example["state"], example["name"]
 
     for example in cases["invalid"]:
@@ -265,7 +265,7 @@ def test_modal_provider_observation_matches_shared_conformance_cases():
                  "cleanup": "provider_cleanup_state_invalid",
                  "run_id": "provider_result_run_id_invalid"}[example["failure"]]
         with pytest.raises(AdapterError, match=error):
-            adapter.observe("experiment_status", arguments)
+            adapter.invoke("owner-1", "experiment_status", arguments)
 
 
 def test_modal_result_envelope_uses_shared_contract_and_rejects_unknown_status():

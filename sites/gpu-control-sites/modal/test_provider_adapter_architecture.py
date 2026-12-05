@@ -333,6 +333,50 @@ def test_provider_adapter_plan_contract_is_separate_from_provider_orchestration(
     assert "AdapterError" not in core_definitions
 
 
+def test_provider_adapter_observation_has_one_lifecycle_operation_owner() -> None:
+    modal_root = ADAPTER.parent
+    core_tree = ast.parse(
+        (modal_root / "provider_adapter_core.py").read_text(encoding="utf-8")
+    )
+    observation_tree = ast.parse(
+        (modal_root / "provider_adapter_observation.py").read_text(encoding="utf-8")
+    )
+    adapter = next(
+        node for node in core_tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "ProviderAdapter"
+    )
+    methods = {node.name for node in adapter.body if isinstance(node, ast.FunctionDef)}
+    assert "observe" not in methods
+    invoke = next(node for node in adapter.body if isinstance(node, ast.FunctionDef) and node.name == "invoke")
+    assert sum(
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and
+        node.func.id == "observe_provider"
+        for node in ast.walk(invoke)
+    ) == 1
+    assert sum(
+        isinstance(node, ast.FunctionDef) and node.name == "observe_provider"
+        for node in observation_tree.body
+    ) == 1
+
+    lifecycle_calls = {"capture", "cancel", "cleanup", "is_clean"}
+    operation_modules = (
+        "provider_adapter.py",
+        "provider_adapter_core.py",
+        "provider_adapter_submission.py",
+        "provider_adapter_observation.py",
+    )
+    owners = set()
+    for filename in operation_modules:
+        tree = ast.parse((modal_root / filename).read_text(encoding="utf-8"))
+        if any(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and
+            node.func.attr in lifecycle_calls
+            for node in ast.walk(tree)
+        ):
+            owners.add(filename)
+    assert owners == {"provider_adapter_observation.py"}
+
+
 def test_provider_adapter_plan_contract_has_no_effectful_dependencies() -> None:
     contract = ast.parse(ADAPTER.with_name("provider_adapter_contract.py").read_text(encoding="utf-8"))
     imports = set()
