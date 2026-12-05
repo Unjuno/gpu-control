@@ -1,6 +1,6 @@
 # 2026-12-06 — A634: share staged Orbitune payload digest folding
 
-Source commit: pending.
+Source commit: `986a4a5033012374892b0e957a70a0c28d9264de`.
 
 Moved the duplicated path/size/content SHA-256 framing loop into one private
 helper. Kaggle bundle and ZeroGPU Space validation, selected file sets, and
@@ -10,6 +10,10 @@ ADR 0413 records the boundary.
 Validation: the exact provider-runtime CI test selection passes with one
 existing skip; provider runtime compilation and `git diff --check` pass. No
 provider calls, credentials, live resources, or settings were accessed.
+Architecture graph-count and ADR-link guards pass; the measured graph sizes
+remain 59/242 Python core, 79/241 Gateway, 120/490 Sites Worker, and 56/121
+Modal provider runtime. The map source checkpoint points to this runtime-source
+commit.
 
 # 2026-12-06 — A633: share exact candidate-success observation validation
 
