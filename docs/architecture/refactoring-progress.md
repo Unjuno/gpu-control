@@ -15602,6 +15602,8 @@ undeployed.
 
 ## 2026-12-05 — A591: give GitHub user-token syntax one owner
 
+Source commit: `2d264949`.
+
 Moved the duplicate `ghu_` access-token and `ghr_` refresh-token checks from
 GitHub App installation binding and OAuth exchange/refresh into
 `worker/github_user_token.js`. OAuth flow policy, expiry limits, identity
