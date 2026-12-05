@@ -10,6 +10,8 @@ ARCHITECTURE_MAP = ROOT / "docs" / "architecture" / "repository-map.md"
 
 def test_repository_map_structural_reproduction_targets_exist() -> None:
     text = ARCHITECTURE_MAP.read_text(encoding="utf-8")
+    assert "`tests/_architecture_support.py`'s shared AST graph builder" in text
+    assert (ROOT / "tests" / "_architecture_support.py").is_file()
     section = re.search(
         r"## Reproduction commands for structural inventory\n\n```sh\n(.*?)\n```",
         text,
