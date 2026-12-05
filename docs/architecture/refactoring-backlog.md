@@ -840,7 +840,7 @@ this retired integration plan must not be resumed.
 - **A619 (completed in source):** centralize the shared Ed25519 signing-key
   label grammar across provider evidence, receipt suffixes, and Settings key
   maps while retaining domain-specific scopes (ADR 0401).
-- **A620 (in progress):** make `gpu_control.canonical_json_bytes` the single
+- **A620 (completed in source):** make `gpu_control.canonical_json_bytes` the single
   owner of canonical JSON byte encoding for fingerprints, signatures, opaque
   cursors, and persisted authorization envelopes; migrate runtime and test
   callers, and remove the obsolete test-only encoder adapter (ADR 0402).
