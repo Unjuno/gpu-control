@@ -15391,3 +15391,13 @@ tests); Gateway signed-authorization, candidate-receipt, and provider-evidence
 suites pass (34 tests). Python compilation and `git diff --check` pass. No
 external provider, credential, setting, deployment, or experiment state
 changed. Exact-head GitHub CI remains the cross-project integration gate.
+
+### A581 verification follow-up — 2026-12-05
+
+The corrected graph-count snapshot at PR head
+`f456b9b5ecacd97634cd087af758f8984a3aade7` passes all required GitHub checks:
+Python 3.11–3.13, Sites Worker and D1, Trusted reference container, Gateway,
+Gateway API/PostgreSQL contracts, Project bridge, and publish validation. The
+publish-image job is skipped by the PR condition. Full local root and Gateway
+test suites also pass, each with one expected skip. PR #74 remains open and
+unmerged; no deployment or external execution occurred.
