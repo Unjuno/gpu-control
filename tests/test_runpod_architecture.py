@@ -590,3 +590,35 @@ def test_approved_runpod_execution_fixtures_have_one_owner() -> None:
         assert uses_shared_receipt and not local_builder, (
             f"{filename} must use the one approved RunPod receipt fixture owner"
         )
+
+
+def test_verified_runpod_pricing_fixture_has_one_owner() -> None:
+    test_directory = REPOSITORY_ROOT / "tests"
+    owner_path = test_directory / "runpod_pricing_test_support.py"
+    owner_tree = ast.parse(owner_path.read_text(encoding="utf-8"), filename=str(owner_path))
+    owner_definitions = [
+        node.name
+        for node in owner_tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+    ]
+    assert owner_definitions.count("verified_runpod_pricing") == 1
+
+    for filename in ("test_execution.py", "test_pricing.py"):
+        path = test_directory / filename
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        uses_shared_fixture = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "runpod_pricing_test_support"
+            and any(
+                alias.name == "verified_runpod_pricing" and alias.asname == "make_pricing"
+                for alias in node.names
+            )
+            for node in tree.body
+        )
+        local_builder = any(
+            isinstance(node, ast.FunctionDef) and node.name == "make_pricing"
+            for node in tree.body
+        )
+        assert uses_shared_fixture and not local_builder, (
+            f"{filename} must use the one verified RunPod pricing fixture owner"
+        )

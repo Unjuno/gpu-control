@@ -1,3 +1,16 @@
+# 2026-12-06 — A686: share RunPod pricing evidence fixture
+
+The execution-plan and pricing suites built the same synthetic verified
+RunPod price evidence. Moved it to `runpod_pricing_test_support.py` and added
+an architecture ownership guard. Each suite retains its own validation cases.
+ADR 0452 records the fixture boundary; production pricing behavior is
+unchanged.
+
+Validation: execution/pricing suites and the RunPod fixture ownership guard
+pass (80 passed); the full root Python suite passes (920 passed, 1 skipped,
+5 subtests passed). `git diff --check` is clean. No provider or hosted
+resource was used.
+
 # 2026-12-06 — A685: complete RunPod lifecycle fixture ownership
 
 The source-wide fixture scan found a fourth consumer of the approved RunPod

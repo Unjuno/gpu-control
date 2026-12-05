@@ -613,7 +613,9 @@ this retired integration plan must not be resumed.
   (ADR 0449). A684 preserves the stable product-code reference separately from
   the measured PR candidate in the architecture map (ADR 0450). A685 migrates
   the fourth approved-plan test consumer and shares the identical submission
-  receipt fixture between lifecycle and result tests (ADR 0451).
+  receipt fixture between lifecycle and result tests (ADR 0451). A686 gives
+  execution-plan validation and pricing tests one verified RunPod pricing
+  evidence fixture (ADR 0452).
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
@@ -1509,3 +1511,10 @@ Move the general lifecycle suite to the existing approved RunPod plan owner
 and share the identical submission receipt builder used by lifecycle and
 result suites. Extend the architecture contract to cover all consumers and
 preserve domain-specific lifecycle and result assertions (ADR 0451).
+
+
+### A686 — Share RunPod pricing evidence fixture (completed in source)
+
+Move the identical verified RunPod pricing evidence fixture from the execution
+and pricing suites to `runpod_pricing_test_support.py`. Keep test-specific
+validation at each boundary and guard the single owner (ADR 0452).

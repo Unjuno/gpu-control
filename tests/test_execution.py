@@ -12,6 +12,7 @@ from gpu_control.policy import load_policy, validate_against_policy
 from gpu_control.pricing import PricingVerificationResult
 from gpu_control.source import SourceVerificationResult
 from gpu_control.validation import build_request
+from runpod_pricing_test_support import verified_runpod_pricing as make_pricing
 
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
@@ -58,22 +59,6 @@ def make_container(**overrides):  # type: ignore[no-untyped-def]
     }
     values.update(overrides)
     return ContainerVerificationResult(**values)
-
-
-def make_pricing(**overrides):  # type: ignore[no-untyped-def]
-    values = {
-        "provider": "runpod",
-        "gpu_profile": "cheap-24gb",
-        "provider_resource_id": "synthetic-offer-3090",
-        "hourly_price_usd": Decimal("0.34"),
-        "verification_reference": "pricing-check:synthetic-123",
-        "verified_at_utc": "2026-08-22T16:00:00Z",
-        "valid_until_utc": "2026-08-22T16:15:00Z",
-        "price_verified": True,
-        "availability_verified": True,
-    }
-    values.update(overrides)
-    return PricingVerificationResult(**values)
 
 
 def make_policy(request):  # type: ignore[no-untyped-def]
