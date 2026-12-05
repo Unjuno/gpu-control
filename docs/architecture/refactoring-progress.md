@@ -1,6 +1,6 @@
 # 2026-12-06 — A633: share exact candidate-success observation validation
 
-Source commit: pending.
+Source commit: `c798aeac82e9f56d1ade2cdc7ea070500256420d`.
 
 Moved the overlapping Kaggle and Hugging Face candidate-success checks into
 `provider_runtime.contracts.is_successful_candidate_observation`. The shared
@@ -17,6 +17,10 @@ existing skip; the provider runtime compiles; root `uv run --locked pytest -q`
 passes with its existing single skip; `git diff --check` passes. Independent
 review found no concrete correctness or compatibility findings. No provider
 calls, credentials, live resources, or settings were accessed.
+The architecture-map graph-count, decision-link, and backlog contracts pass;
+the measured graph sizes remain 59/242 Python core, 79/241 Gateway, 120/490
+Sites Worker, and 56/121 Modal provider runtime. The map source checkpoint now
+points to this runtime-source commit.
 
 # 2026-12-05 — A632: share bounded UTF-8 output truncation
 
