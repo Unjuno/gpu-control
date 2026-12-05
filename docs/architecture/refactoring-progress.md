@@ -15293,3 +15293,10 @@ automatic JSON-owner contract. ADR 0368 records the interface and behavior.
 Validation: focused backend, lease, intent, canonical-JSON, and architecture
 ownership tests pass; the full root and Gateway API contract suites pass (one
 opt-in skip each), and `git diff --check` is clean. Exact-head CI is pending.
+
+### A578 verification follow-up — 2026-12-05
+
+At exact head `535391a1e1399e176fa8469b54398e1118cef2b8`, all four GitHub
+workflows pass: CI, provider/Gateway contracts, Project bridge, and RunPod
+canary image build. The image build validated with publishing disabled. PR #74
+remains open and unmerged; the candidate is source-only and undeployed.
