@@ -17,11 +17,15 @@ The latest measured structural and test observations are dated entries in
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
 The stable product-code source `888c1ab4` and changing release state are
-identified in Project Status. The graph and module-size snapshots below measure
-A707 source commit `dcd94d029d4bf2918e5c6e326bef0b73e14fa07a`; A707 gives Modal
+identified in Project Status. The runtime graph snapshot below measures A707
+source commit `dcd94d029d4bf2918e5c6e326bef0b73e14fa07a`; A707 gives Modal
 fixed-provider observation, cancellation, cleanup verification, and public
-projection one operation owner. **Runtime graph snapshot:** measured against
-A707 source commit `dcd94d029d4bf2918e5c6e326bef0b73e14fa07a` on 2026-12-06.
+projection one operation owner. The module-size inventories keep their own
+dated source checkpoints. At A707, the affected Modal modules are
+`provider_adapter_core.py` (222 lines) and
+`provider_adapter_observation.py` (126 lines).
+**Runtime graph snapshot:** measured against A707 source commit
+`dcd94d029d4bf2918e5c6e326bef0b73e14fa07a` on 2026-12-06.
 These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
@@ -535,10 +539,9 @@ These are investigation targets, not automatic deletion instructions.
    owners in `artifact_capacity_config.py` (29) and `artifact_filesystem.py`
    (25). Reusable core
    `execution.py` (485) and `results.py` (475); and Sites-owned Modal
-   `modal/provider_adapter_core.py` (222),
+   `modal/provider_adapter_core.py` (311),
    `modal/provider_adapter_contract.py` (237),
    `modal/provider_adapter_submission.py` (254),
-   `modal/provider_adapter_observation.py` (126),
    `modal/provider_adapter_runpod.py` (129),
    `modal/custom_training_backend.py` (377),
    `modal/custom_training_output_contract.py` (74), and `modal/provider_adapter.py`
