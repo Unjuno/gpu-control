@@ -97,6 +97,32 @@ def test_experiment_list_read_model_owns_cursor_and_owner_scoped_query() -> None
     assert not {"ListInput", "decode_cursor", "encode_cursor"} & facade_imports
 
 
+def test_experiment_run_tools_own_status_result_and_cancel_projection() -> None:
+    facade = gateway_module_tree("experiment_api.py")
+    run_tools = gateway_module_tree("experiment_run_api.py")
+
+    facade_imports = {
+        alias.name for node in facade.body
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    run_imports = {
+        alias.name for node in run_tools.body
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    run_functions = {
+        node.name for node in run_tools.body if isinstance(node, ast.FunctionDef)
+    }
+    facade_calls = {node.func.id for node in ast.walk(facade)
+                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
+
+    assert "invoke_run_tool" in run_functions
+    assert "invoke_run_tool" in facade_imports & facade_calls
+    assert {"RunInput", "STATE_SUMMARY", "TERMINAL_RUN_STATES"} <= run_imports
+    assert not {"RunInput", "RUN_CLEANUP_STATE_UNKNOWN"} & facade_imports
+
+
 def test_gateway_public_run_projection_owns_candidate_integrity_checks() -> None:
     service = gateway_module_tree("service.py")
     projection = gateway_module_tree("run_public_view.py")

@@ -16,7 +16,7 @@ from gpu_gateway.run_state import (
     TERMINAL_RUN_STATES_SQL,
 )
 from gpu_gateway.service import TERMINAL_RUN_STATES as SERVICE_TERMINAL
-from gpu_gateway.experiment_api import TERMINAL_RUN_STATES as API_TERMINAL
+from gpu_gateway.experiment_run_api import TERMINAL_RUN_STATES as API_TERMINAL
 from gpu_gateway.contracts import ResultV2
 
 
@@ -91,7 +91,8 @@ def test_gateway_cleanup_vocabulary_has_one_owner() -> None:
         "worker_recovery.py": {"RUN_CLEANUP_STATE_COMPLETE", "RUN_CLEANUP_STATE_PENDING"},
         "local_backend.py": {"RUN_CLEANUP_STATE_PENDING"},
         "service.py": {"RUN_CLEANUP_STATE_COMPLETE"},
-        "experiment_api.py": {"RUN_CLEANUP_SETTLED_STATES", "RUN_CLEANUP_STATE_UNKNOWN"},
+        "experiment_api.py": {"RUN_CLEANUP_SETTLED_STATES", "TERMINAL_RUN_STATES"},
+        "experiment_run_api.py": {"RUN_CLEANUP_STATE_UNKNOWN"},
         "provider_account_lease_store.py": {
             "RUN_CLEANUP_STATE_COMPLETE", "RUN_CLEANUP_STATE_NOT_REQUIRED",
             "RUN_CLEANUP_STATE_PENDING",
@@ -105,7 +106,7 @@ def test_gateway_cleanup_vocabulary_has_one_owner() -> None:
         assert all(name in source for name in names), module_name
 
     for module_name in (
-        "worker.py", "worker_recovery.py", "service.py", "experiment_api.py",
+        "worker.py", "worker_recovery.py", "service.py", "experiment_api.py", "experiment_run_api.py",
         "provider_account_lease_store.py", "owner_migration.py",
     ):
         source = (package / module_name).read_text(encoding="utf-8")
