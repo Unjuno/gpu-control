@@ -1,3 +1,13 @@
+# 2026-12-06 — A660: isolate Worker HTTP codec ownership checks
+
+Moved assertions for bounded external response bodies and shared JSON decoding
+into `worker-http-codec-architecture-check.mjs`. The composite architecture
+entrypoint still executes the checks. The full Sites test command passes (22
+script tests and 382 Worker tests); the Worker graph remains acyclic across 125
+runtime modules.
+
+Source commit: `e600577651ea830cf6a9c0a575e7b0ae062d43c2`.
+
 # 2026-12-06 — A659: isolate Worker artifact ownership checks
 
 Moved the R2 binding and operation ownership assertions and artifact chunk
