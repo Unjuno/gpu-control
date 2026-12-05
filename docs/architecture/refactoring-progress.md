@@ -24,6 +24,12 @@ Gateway API/Postgres contracts, Project bridge, and publish validation.
 `publish-image` was skipped by its workflow condition. PR #74 remains open and
 `REVIEW_REQUIRED`; no merge or deployment occurred.
 
+Independent review: a separate read-only reviewer examined A626 and A627,
+including fixed-origin and error/response compatibility, provider-specific
+identity boundaries, and test ownership. No actionable findings were
+reported. The reviewer did not run tests; validation above is the recorded
+test/CI evidence.
+
 # 2026-12-05 — A626: centralize RunPod REST HTTP transport
 
 Source commit: `842a877c`.
