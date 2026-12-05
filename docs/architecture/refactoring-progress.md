@@ -15664,3 +15664,12 @@ Validation: the focused artifact contract, custom-training backend, job and
 architecture tests pass (21 tests); `git diff --check` passes. The repository
 map graph guard passes after updating its measured source counts. No provider
 jobs or live resources were used.
+
+### A594 verification follow-up — 2026-12-05
+
+The root Python suite passes (906 passed, 1 skipped, 5 subtests passed), and
+the exact PR #74 head `0aeddfba42ede1b97602a93ea974a2b2b9eb12fd` passes Python
+3.11–3.13, Sites Worker/D1, trusted reference container, Gateway,
+Gateway API/PostgreSQL contracts, Project bridge, and publish validation.
+`publish-image` is skipped by the PR condition. PR #74 remains open and
+unmerged; this source candidate is undeployed.
