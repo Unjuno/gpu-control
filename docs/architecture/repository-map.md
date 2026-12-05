@@ -17,14 +17,14 @@ The latest measured structural and test observations are dated entries in
 specific commit and validation listed there; do not infer current hosted
 behavior from them.
 The stable product-code source `888c1ab4` is identified in project status; the
-graph snapshot below measures the consolidated architecture candidate at
-`13fb8dd8`, not a hosted release.
+graph snapshot below measures the consolidated architecture candidate after
+A581 source commit `f2398aff`, not a hosted release.
 **Runtime graph snapshot:** measured against the checked-out source on
-2026-12-05 at `13fb8dd8`. Python core, Gateway and Modal graph counts are enforced by
+2026-12-05 at `f2398aff`. Python core, Gateway and Modal graph counts are enforced by
 `tests/test_architecture_map_graph_counts.py`; the Worker graph builder is
-`sites/gpu-control-sites/scripts/worker-module-graph.mjs`. The reusable Python core has 57 modules/241
+`sites/gpu-control-sites/scripts/worker-module-graph.mjs`. The reusable Python core has 58 modules/241
 explicit import edges; Gateway has
-77/229; the Sites Worker has 112 reachable runtime modules/423 static import
+77/233; the Sites Worker has 112 reachable runtime modules/423 static import
 edges; and the Modal adapter plus Sites-owned provider-runtime graph has
 53/93. All four graphs are acyclic under their repository-owned guards. These
 counts describe source imports only; dynamic provider loading and hosted state
@@ -124,10 +124,10 @@ listed source paths are active in the hosted product.
 
 The executable AST inventories currently report:
 
-- reusable Python core graph contains 57 implementation modules and 241 explicit runtime import edges.
+- reusable Python core graph contains 58 implementation modules and 241 explicit runtime import edges.
 - Gateway graph contains 77 modules and 233 edges.
 - Modal adapter plus Sites-owned provider-runtime graph contains 53 modules and 93 edges.
-- Sites Worker graph contains 111 reachable runtime modules and 419 static import edges.
+- Sites Worker graph contains 112 reachable runtime modules and 423 static import edges.
 
 `tests/test_architecture_map_graph_counts.py` keeps these recorded measurements
 synchronized with the source guards.
