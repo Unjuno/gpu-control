@@ -15673,3 +15673,9 @@ the exact PR #74 head `0aeddfba42ede1b97602a93ea974a2b2b9eb12fd` passes Python
 Gateway API/PostgreSQL contracts, Project bridge, and publish validation.
 `publish-image` is skipped by the PR condition. PR #74 remains open and
 unmerged; this source candidate is undeployed.
+
+The producer was then aligned with the shared artifact count and per-file
+size constants in source commit `e849345f`; the affected 18 custom-training
+artifact/backend/job tests pass. All required PR checks also pass at exact head
+`e849345f4a945d60423a5faf1f63e755c9d8c059`, with `publish-image` skipped by
+the PR condition.
