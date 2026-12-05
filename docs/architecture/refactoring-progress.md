@@ -15574,6 +15574,8 @@ resources were used.
 
 ## 2026-12-05 — A590: give padded standard Base64 decoding one Worker owner
 
+Source commit: `c558be9d`.
+
 Added `worker/base64.js` as the single exact-value padded standard Base64
 validator/decoder. Migrated PEM parsing, account-scope keys, provider-adapter
 HMAC configuration, RunPod completion markers and secret keys, and GitHub
