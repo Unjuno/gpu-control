@@ -607,7 +607,10 @@ this retired integration plan must not be resumed.
   A681 gives the log and S3 result suites one source/workload identity and
   training-result payload builder (ADR 0447). A682 gives the execution-plan,
   provider-adapter, and result tests one approved RunPod plan fixture owner
-  while retaining the distinct result-capture fixture (ADR 0448).
+  while retaining the distinct result-capture fixture (ADR 0448). A683 binds
+  the graph and Sites size observations to the exact current PR source snapshot
+  and confirms graph counts against their existing architecture scanners
+  (ADR 0449).
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
@@ -1479,3 +1482,12 @@ persistence, provider-adapter contract, and result tests into
 `runpod_approved_plan_test_support.py`. Preserve each suite's contract-specific
 assertions and keep the different result-capture plan fixture separate.
 Enforce one owner in RunPod architecture tests (ADR 0448).
+
+
+### A683 — Refresh architecture-map source provenance (completed in source)
+
+Bind runtime graph and module-size observations to the exact current PR #74
+source candidate. Reproduce Python core, Gateway, Modal, and Sites Worker graph
+counts with repository-owned architecture scanners; refresh the stale Sites
+composition-root size. Keep source snapshot provenance distinct from hosted
+deployment evidence (ADR 0449).

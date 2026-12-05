@@ -1,3 +1,16 @@
+# 2026-12-06 — A683: refresh architecture-map source provenance
+
+Refreshed `repository-map.md` to the exact PR #74 source candidate. The
+Python core, Gateway, Modal runtime, and Sites Worker graph counts were
+reproduced by their existing architecture scanners; the Sites composition-root
+line count is now current (143). ADR 0449 records the snapshot boundary.
+Historical deployment and release claims remain in Project Status.
+
+Validation: repository-map graph/provenance tests pass (22 passed), Worker
+architecture check passes across 126 runtime modules, and the recorded Sites
+composition-root count is 143. `git diff --check` is clean. No runtime or
+hosted resource was used.
+
 # 2026-12-06 — A682: share the approved RunPod plan test fixture
 
 The execution-plan persistence, provider-adapter contract, and result suites
