@@ -1,3 +1,20 @@
+# 2026-12-06 — A691: give run lifecycle tool responses a use-case owner
+
+Moved the status, result, and cancel input-to-response flow from the general
+experiment dispatcher into `experiment_run_api.invoke_run_tool`. The owner
+uses the existing owner-scoped service methods and preserves cleanup state,
+bounded status logs, omitted-result handling, simulation blocking, response
+fields, and public tool names. Artifact retrieval remains in its artifact
+specific branch. An AST architecture contract protects the dispatcher
+boundary. Updated the repository map to the exact source snapshot. ADR 0456
+records the module contract. Source commit:
+`de396ed7fb2788a22e6d364358e6d771bb5ec266`.
+
+Validation: Gateway API-contract CI manifest passes; the full root Python suite
+passes; architecture decision links, backlog contracts, and measured graph
+counts pass. `git diff --check` is clean. Exact-head PR CI is pending. No
+provider, credential, hosted setting, or deployment was accessed or changed.
+
 # 2026-12-06 — A690: give experiment listing a read-model owner
 
 Moved list input validation, owner-bound filtering, stable ordering, cursor

@@ -1549,3 +1549,12 @@ cursor encoding/decoding, and page construction out of the general experiment
 tool dispatcher into one list read model. Preserve response fields, query
 semantics, and external tool names; enforce dispatcher-to-read-model ownership
 (ADR 0455).
+
+
+### A691 — Give run lifecycle responses a use-case owner (completed in source)
+
+Move status, result, and cancellation response construction and the shared
+run-state read into `experiment_run_api.py`. Preserve owner-scoped service
+calls, cleanup reporting, bounded logs, simulation/result omission handling,
+response fields, and public tool names. Keep artifact reads with their existing
+artifact-specific implementation; enforce the dispatcher boundary (ADR 0456).
