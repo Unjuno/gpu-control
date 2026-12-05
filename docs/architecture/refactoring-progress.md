@@ -15025,6 +15025,9 @@ boundary.
 
 Validation: focused Gateway recovery/artifact tests, the complete Gateway
 API-contract suite, the repository Python suite, and Sites `npm test` pass.
-Exact-head CI and current PR state are pending push and refresh. No database,
-provider, credential, budget, admission, deployment, or experiment state
-changed.
+All four exact-head workflows pass on `0db29aa30ddd13e64178c6ff4e855dcaf8c3143f`:
+CI, provider/Gateway contracts, Project bridge, and RunPod canary build
+(`push: false`). GitHub reports PR #74 open and unmerged with no submitted
+review. No database, provider, credential, budget, admission, deployment, or
+experiment state changed. Refreshed Project Status; the candidate remains
+source-only.
