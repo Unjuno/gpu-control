@@ -110,7 +110,7 @@ class ExperimentService:
     def _public_run(self, row: dict) -> dict:
         return project_public_run(row, settings=self.settings, clock=self.clock)
 
-    def _persist_prepared_run(self, *, principal: Principal, idempotency_key: str,
+    def persist_prepared_run(self, *, principal: Principal, idempotency_key: str,
                               request_hash: str, fingerprint: str, plan: dict,
                               now: int, state: str = "awaiting_approval",
                               approved_until: int = 0, approval_id: str = "",
@@ -171,7 +171,7 @@ class ExperimentService:
                 "runtime_seconds": request.runtime_seconds, "max_cost_usd": request.max_cost_usd,
                 "estimated_compute_usd": str(estimate), "provider": w.provider}
         request_hash = digest(request.model_dump())
-        return self._persist_prepared_run(
+        return self.persist_prepared_run(
             principal=principal, idempotency_key=request.idempotency_key,
             request_hash=request_hash, fingerprint=digest(plan), plan=plan, now=now,
         )

@@ -46,7 +46,7 @@ def prepare_bound_gpu_plan(service: ExperimentService, principal: Principal, pla
                            "The exact selected GPU resource is no longer admissible", 409)
     payload = plan_payload(plan)
     request_hash = request_hash or sha256_digest({"plan": payload, "idempotency_key": idempotency_key})
-    return service._persist_prepared_run(
+    return service.persist_prepared_run(
         principal=principal, idempotency_key=idempotency_key,
         request_hash=request_hash, fingerprint=plan_fingerprint(plan),
         plan=payload, now=now,
@@ -110,7 +110,7 @@ def prepare_local_plan(service: ExperimentService, principal: Principal, plan: P
         raise GatewayError("admission_denied", current.blocking_reason or "Admission decision changed", 409)
     payload = plan_payload(plan)
     request_hash = request_hash or sha256_digest({"plan": payload, "idempotency_key": idempotency_key})
-    return service._persist_prepared_run(
+    return service.persist_prepared_run(
         principal=principal, idempotency_key=idempotency_key,
         request_hash=request_hash, fingerprint=plan_fingerprint(plan), plan=payload,
         now=int(service.clock()), state="authorized", approved_until=current.valid_until or 0,
