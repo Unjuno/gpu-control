@@ -1,3 +1,25 @@
+# 2026-12-05 — A625: split owner-training lifecycle integration tests by state owner
+
+Source commit: `0db6976c`.
+
+Replaced the 467-line mixed training integration suite with
+`training_lifecycle_projection.integration.test.js` and
+`training_lifecycle_observations.integration.test.js`. All 14 test names,
+bodies, and assertions were preserved; a comparison against the previous Git
+version found no body changes other than surrounding whitespace. The existing
+`worker/*.test.js` test command discovers both suites. ADR 0407 records how the
+split follows `training_plan_state.js` and
+`training_provider_observations.js` ownership. No runtime code or contract
+changed.
+
+Validation: both new suites pass all 14 cases; all 367 Worker tests and 21
+Sites script/architecture tests pass; the Sites build succeeds; four root
+architecture/status contract suites pass (6 tests); the Worker graph remains
+acyclic at 120 runtime modules; `git diff --check` passes. Independent review
+found no actionable issues and confirmed CI discovery and case preservation.
+No provider, credential, account, or deployed setting was accessed.
+Exact-head PR CI is pending after push.
+
 # 2026-12-05 — A624: centralize the Sites provider-adapter test environment
 
 Source commit: `a0af6237`.
