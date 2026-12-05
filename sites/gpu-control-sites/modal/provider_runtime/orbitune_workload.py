@@ -37,6 +37,18 @@ def _pin_source_identity(template: str, expected_sha: str) -> str:
     return rendered.replace(_SOURCE_REPOSITORY_MARKER, ORBITUNE_REPOSITORY)
 
 
+def _staged_files_digest(root: Path, files: list[Path]) -> str:
+    digest = hashlib.sha256()
+    for path in files:
+        relative = path.relative_to(root).as_posix().encode("utf-8")
+        content = path.read_bytes()
+        digest.update(len(relative).to_bytes(4, "big"))
+        digest.update(relative)
+        digest.update(len(content).to_bytes(8, "big"))
+        digest.update(content)
+    return "sha256:" + digest.hexdigest()
+
+
 def staged_bundle_digest(target: str | Path) -> str:
     root = Path(target)
     entrypoint = root / "train.py"
@@ -46,15 +58,7 @@ def staged_bundle_digest(target: str | Path) -> str:
     staged_files = [entrypoint] + sorted(path for path in package.rglob("*") if path.is_file())
     if any(path.is_symlink() for path in staged_files):
         raise ValueError("staged Orbitune bundle contains a symlink")
-    digest = hashlib.sha256()
-    for path in staged_files:
-        relative = path.relative_to(root).as_posix().encode("utf-8")
-        content = path.read_bytes()
-        digest.update(len(relative).to_bytes(4, "big"))
-        digest.update(relative)
-        digest.update(len(content).to_bytes(8, "big"))
-        digest.update(content)
-    return "sha256:" + digest.hexdigest()
+    return _staged_files_digest(root, staged_files)
 
 
 def staged_space_payload_digest(target: str | Path) -> str:
@@ -73,15 +77,7 @@ def staged_space_payload_digest(target: str | Path) -> str:
     if any(path.is_symlink() for path in package_entries):
         raise ValueError("staged ZeroGPU Space payload contains a symlink")
     staged_files = list(required) + sorted(path for path in package_entries if path.is_file())
-    digest = hashlib.sha256()
-    for path in staged_files:
-        relative = path.relative_to(root).as_posix().encode("utf-8")
-        content = path.read_bytes()
-        digest.update(len(relative).to_bytes(4, "big"))
-        digest.update(relative)
-        digest.update(len(content).to_bytes(8, "big"))
-        digest.update(content)
-    return "sha256:" + digest.hexdigest()
+    return _staged_files_digest(root, staged_files)
 
 
 def _git(checkout: Path, *args: str) -> str:

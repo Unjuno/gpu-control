@@ -1,3 +1,16 @@
+# 2026-12-06 — A634: share staged Orbitune payload digest folding
+
+Source commit: pending.
+
+Moved the duplicated path/size/content SHA-256 framing loop into one private
+helper. Kaggle bundle and ZeroGPU Space validation, selected file sets, and
+ordering remain separate. Added fixed digest vectors for both payload types.
+ADR 0413 records the boundary.
+
+Validation: the exact provider-runtime CI test selection passes with one
+existing skip; provider runtime compilation and `git diff --check` pass. No
+provider calls, credentials, live resources, or settings were accessed.
+
 # 2026-12-06 — A633: share exact candidate-success observation validation
 
 Source commit: `c798aeac82e9f56d1ade2cdc7ea070500256420d`.

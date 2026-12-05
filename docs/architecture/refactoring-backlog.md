@@ -1,7 +1,7 @@
 # Architecture and product-fitness backlog
 
 **Owner:** repository maintainers  
-**Last refreshed:** 2026-12-05
+**Last refreshed:** 2026-12-06
 **Scope:** make an ordinary ChatGPT request reliably run an authorized
 owner-selected experiment on a compatible external compute provider, then
 return verified results, while reducing architectural ambiguity.
@@ -1136,3 +1136,10 @@ and Hugging Face into `provider_runtime.contracts`. Require the observation
 state to be exactly `succeeded` and an integer zero exit code; retain Kaggle's
 checksum requirement and Hugging Face's own source/resource/artifact checks
 (ADR 0412).
+
+### A634 — Share staged Orbitune payload digest folding (completed in source)
+
+Keep Kaggle and ZeroGPU file-selection, root-entry, and symlink policies
+provider-specific, but route their ordered staged files through one SHA-256
+framing implementation. Preserve each existing digest exactly and protect both
+payload-specific file sets with fixed vectors (ADR 0413).

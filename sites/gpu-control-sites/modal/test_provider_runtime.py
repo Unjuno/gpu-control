@@ -28,7 +28,8 @@ from provider_runtime.lowercase_hex import is_sha256_hex
 from provider_runtime.git_commit import is_git_commit_sha
 from provider_runtime.orbitune_workload import (
     ORBITUNE_REPOSITORY, ORBITUNE_SOURCE_SHA, _pin_source_identity,
-    _require_registered_source_sha,
+    _require_registered_source_sha, staged_bundle_digest,
+    staged_space_payload_digest,
 )
 from provider_runtime import kaggle_backend
 from provider_runtime.kaggle_backend import KaggleBackend, KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS
@@ -68,6 +69,26 @@ def test_orbitune_source_pin_is_shared_and_rendered_for_standalone_workloads():
     with pytest.raises(ValueError, match="registered Orbitune source SHA"):
         _require_registered_source_sha("0" * 40)
     assert _require_registered_source_sha(ORBITUNE_SOURCE_SHA) == ORBITUNE_SOURCE_SHA
+
+
+def test_orbitune_staged_payload_digests_keep_their_exact_file_contracts(tmp_path):
+    bundle = tmp_path / "bundle"
+    (bundle / "orbitune").mkdir(parents=True)
+    (bundle / "train.py").write_bytes(b"train")
+    (bundle / "orbitune/model.py").write_bytes(b"model")
+    assert staged_bundle_digest(bundle) == (
+        "sha256:9272ae5e384821fc459363bf30f67832afc6658197d4caf3b710596e9d6bd95c"
+    )
+
+    space = tmp_path / "space"
+    (space / "orbitune").mkdir(parents=True)
+    (space / "README.md").write_bytes(b"readme")
+    (space / "app.py").write_bytes(b"app")
+    (space / "requirements.txt").write_bytes(b"req")
+    (space / "orbitune/model.py").write_bytes(b"model")
+    assert staged_space_payload_digest(space) == (
+        "sha256:00522fc74c5d14ba208ff8175554a9f00200939f41fdd8c8af3eb007280f3e69"
+    )
 
 
 def test_contracts_are_bounded_and_reject_unknown_states() -> None:
