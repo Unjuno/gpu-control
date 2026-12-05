@@ -15554,6 +15554,8 @@ unmerged; the candidate is undeployed.
 
 ## 2026-12-05 — A589: generate MAP training label validation cross-runtime
 
+Source commit: `0b0b2521`.
+
 Consolidated the MAP `dataset` and `run_name` lexical rule into
 `contracts/map-training-label.json`. A generator now emits the Worker
 validator/schema pattern and the Modal Python `fullmatch` helper. Migrated MCP
