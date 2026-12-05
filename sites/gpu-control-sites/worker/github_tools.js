@@ -8,6 +8,7 @@ const GITHUB_TOOLS = new Set([
   "github_connection_start", "github_connection_status",
   "github_connection_disconnect", "github_repositories",
 ]);
+const GITHUB_CONNECTION_REQUIRED_SUMMARY = "このChatGPT所有者には、GPU Control内のGitHubアカウント連携がまだ保存されていません。これはブラウザーでGitHubにログイン済みか、GitHub Appをインストール済みかを示す状態ではありません。github_connection_startの一回限りのリンクを開き、GitHubの連携を最後まで完了してください。";
 
 export function isGithubTool(name) {
   return GITHUB_TOOLS.has(name);
@@ -48,7 +49,7 @@ export async function handleGithubTool(name, env, owner) {
       ? "GPU Control側のGitHub OAuth・暗号化設定が未完了です。管理者がセットアップガイドの設定を完了した後に接続できます。"
       : connection.connected
         ? `GPU ControlにはGitHub App installation ${connection.installation_count}件が接続済みです。接続ユーザー本人の現在のrepoアクセス権はgithub_repositoriesで確認します。`
-        : "このChatGPT所有者には、GPU Control内のGitHubアカウント連携がまだ保存されていません。これはブラウザーでGitHubにログイン済みか、GitHub Appをインストール済みかを示す状態ではありません。github_connection_startの一回限りのリンクを開き、GitHubの連携を最後まで完了してください。",
+        : GITHUB_CONNECTION_REQUIRED_SUMMARY,
       machine_state: { configured: true, setup_configured: setupConfigured, ...connection,
         ...(!setupConfigured ? { setup_required: true, setup_guide_url: GITHUB_APP_SETUP_GUIDE_URL } : {}) },
       next_allowed_actions: connection.connected ? ["github_repositories", "github_connection_start", "github_connection_disconnect"]
@@ -65,7 +66,7 @@ export async function handleGithubTool(name, env, owner) {
     blocking_reason: "GITHUB_APP_NOT_CONFIGURED" };
   const connection = await githubConnectionStatus(env.DB, owner);
   if (!connection.connected) return { schema_version: 2, status: "blocked",
-    human_summary: "このChatGPT所有者には、GPU Control内のGitHubアカウント連携がまだ保存されていません。これはブラウザーでGitHubにログイン済みか、GitHub Appをインストール済みかを示す状態ではありません。github_connection_startの一回限りのリンクを開き、GitHubの連携を最後まで完了してください。",
+    human_summary: GITHUB_CONNECTION_REQUIRED_SUMMARY,
     machine_state: { repositories: [], installation_count: 0 }, next_allowed_actions: ["github_connection_start"],
     blocking_reason: "GITHUB_CONNECTION_REQUIRED" };
   const repositories = await listOwnedGithubRepositories(env, env.DB, owner);

@@ -709,6 +709,9 @@ this retired integration plan must not be resumed.
   import boundary have focused checks in CI. A545 adds a no-effectful-dependency
   guard for the Modal provider plan contract. This list records only source-level
   invariants; it does not establish release or deployment readiness.
+- **A557:** keep the `GITHUB_CONNECTION_REQUIRED` explanation identical across
+  owner connection status and repository listing; the integration contract
+  checks both tools return the same message (ADR 0347).
 
 ## Decision queue
 

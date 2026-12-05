@@ -1,3 +1,17 @@
+## 2026-12-05 — A557: give the unlinked GitHub state one explanation owner
+
+`github_connection_status` and `github_repositories` duplicated the same
+owner-facing explanation for `GITHUB_CONNECTION_REQUIRED`. Moved the shared
+message to one private constant in `github_tools.js` and added an integration
+assertion that both tools return identical guidance. Setup misconfiguration
+and successful-connection messages remain distinct. ADR 0347 records the
+boundary.
+
+Validation: the focused owner-connections integration suite and architecture
+decision-link/backlog-ID contracts pass; `git diff --check` passes. This is a
+source-only candidate change: no MCP schema, persisted state, owner
+connection, provider setting, credential, deployment, or experiment changed.
+
 ## 2026-12-05 — A556: give RunPod adapter operations a domain owner
 
 Moved RunPod-only operation validation and dispatch (fixed route selection,

@@ -79,6 +79,7 @@ test("GitHub connection status distinguishes GPU Control linkage from browser si
     const repositories = await call("github_repositories");
     assert.equal(repositories.status, "blocked");
     assert.equal(repositories.blocking_reason, "GITHUB_CONNECTION_REQUIRED");
+    assert.equal(repositories.human_summary, status.human_summary);
     assert.match(repositories.human_summary, /GitHub Appをインストール済みか/);
 
     const start = await call("github_connection_start");
