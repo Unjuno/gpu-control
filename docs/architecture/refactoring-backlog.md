@@ -1385,3 +1385,12 @@ comparison, and security-sensitive metadata projection out of
 `KaggleBackend`. Preserve the no-resubmit lifecycle and existing reconciliation
 entry point; test drift rejection and temporary cleanup, and enforce the
 delegation boundary (ADR 0441).
+
+
+### A674 — Isolate Kaggle Kernel staging (completed in source)
+
+Move registered manifest validation, trusted per-run stage resolution,
+provenance and bundle-digest checks, and private Kernel metadata construction
+to one cohesive staging owner. Preserve the backend prepare entry point and
+ensure candidate validation consumes the same manifest authority. Keep source
+materialization and provider submission outside the staging module (ADR 0442).

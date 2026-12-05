@@ -20,14 +20,13 @@ from typing import Any, Callable, Mapping
 from .contracts import (
     Observation, bounded_text, is_successful_candidate_observation, provider_run_identity,
 )
-from .git_commit import is_git_commit_sha
 from .kaggle_quota import remaining_gpu_seconds
 from .kaggle_result_capture import KaggleResultCapture
+from .kaggle_kernel_staging import KaggleKernelStaging
 from .kaggle_source_reconciliation import verify_kaggle_provider_source
 from .settings import ProviderSettings
 
 
-_KERNEL_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_-]{0,49})/([a-z0-9][a-z0-9-]{0,49})$")
 _PROVIDER_STARTUP_GRACE_SECONDS = 15 * 60
 KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS = frozenset({
     "PATH", "TMPDIR", "LANG", "LC_ALL", "TZ",
@@ -88,6 +87,7 @@ class KaggleBackend:
         self.runner = runner or _default_runner
         self.max_output_bytes = max_output_bytes or settings.max_output_bytes
         self.clock = clock
+        self._kernel_staging = KaggleKernelStaging(settings)
         self._result_capture = KaggleResultCapture(
             settings, command=self._command, inspect=self.inspect, artifact_store=artifact_store,
         )
@@ -110,83 +110,8 @@ class KaggleBackend:
             raise TypeError("Kaggle bridge runner returned an invalid result")
         return self._json(result, f"{operation} snapshot")
 
-    def _manifest(self, run: Mapping[str, Any]) -> tuple[str, str, str, str]:
-        try:
-            manifest = (run["plan"].get("workload_manifest") or
-                        run["registered_workload_manifest"])
-            kernel = manifest["provider_resource_id"]
-            source_sha = manifest["source_sha"]
-            accelerator = manifest["gpu"]
-        except (KeyError, TypeError) as exc:
-            raise ValueError("Kaggle plan is missing its registered manifest") from exc
-        match = _KERNEL_RE.fullmatch(kernel) if isinstance(kernel, str) else None
-        if manifest.get("provider") != "kaggle" or match is None:
-            raise ValueError("Kaggle workload requires a canonical owner/kernel slug")
-        owner, slug = match.groups()
-        if owner.lower() != self.settings.kaggle_username.lower():
-            raise ValueError("Kaggle kernel must be owned by the configured account")
-        if not is_git_commit_sha(source_sha):
-            raise ValueError("Kaggle workload requires a full source SHA")
-        if accelerator not in {"NvidiaTeslaT4", "NvidiaL4", "NvidiaL4X1"}:
-            raise ValueError("Kaggle accelerator is not in the reviewed free-GPU allowlist")
-        return owner, slug, source_sha, accelerator
-
-    def _stage(self, run: Mapping[str, Any]) -> Path:
-        run_id = run.get("id")
-        if not isinstance(run_id, str) or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", run_id) is None:
-            raise ValueError("Kaggle run id is invalid")
-        root = Path(self.settings.kaggle_staging_root).resolve()
-        stage = (root / run_id).resolve()
-        if stage.parent != root:
-            raise ValueError("trusted Kaggle staging directory is unavailable")
-        if not stage.exists() and self.settings.kaggle_source_cache_root:
-            from .orbitune_workload import stage_orbitune_checkout
-            _owner, _slug, source_sha, _accelerator = self._manifest(run)
-            checkout = Path(self.settings.kaggle_source_cache_root).resolve() / source_sha
-            stage_orbitune_checkout(checkout, stage, expected_sha=source_sha)
-        if not stage.is_dir():
-            raise ValueError("trusted Kaggle staging directory is unavailable")
-        return stage
-
     def prepare(self, run: Mapping[str, Any]) -> dict[str, object]:
-        owner, slug, source_sha, accelerator = self._manifest(run)
-        stage = self._stage(run)
-        try:
-            provenance = json.loads((stage / "gpu-control-provenance.json").read_text(encoding="utf-8"))
-            manifest = (run["plan"].get("workload_manifest") or
-                        run["registered_workload_manifest"])
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
-            raise ValueError("Kaggle trusted stage provenance is unavailable") from exc
-        from .orbitune_workload import staged_bundle_digest
-        if (not isinstance(provenance, Mapping) or
-                provenance.get("source_sha") != source_sha or
-                provenance.get("image_digest") != manifest.get("image_digest") or
-                provenance.get("image_digest") != staged_bundle_digest(stage)):
-            raise ValueError("Kaggle staged bundle does not match the registered image digest")
-        metadata = {
-            "id": f"{owner}/{slug}",
-            "title": slug,
-            "code_file": "train.py",
-            "language": "python",
-            "kernel_type": "script",
-            "is_private": True,
-            "enable_gpu": True,
-            "enable_tpu": False,
-            "enable_internet": False,
-            "docker_image": "",
-            "machine_shape": accelerator,
-            "dataset_sources": [],
-            "competition_sources": [],
-            "kernel_sources": [],
-            "model_sources": [],
-        }
-        (stage / "kernel-metadata.json").write_text(
-            json.dumps(metadata, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8",
-        )
-        return {
-            "kernel": f"{owner}/{slug}", "source_sha": source_sha,
-            "accelerator": accelerator, "stage": str(stage),
-        }
+        return self._kernel_staging.prepare(run)
 
     def _json(
         self, result: KaggleCommandResult, label: str, *, require_mapping: bool = True,
@@ -278,7 +203,7 @@ class KaggleBackend:
         return values
 
     def start_candidate_bound(self, run: dict) -> dict:
-        owner, slug, _source_sha, _accelerator = self._manifest(run)
+        owner, slug, _source_sha, _accelerator = self._kernel_staging.manifest(run)
         binding = run.get("plan", {}).get("selection_binding")
         if not isinstance(binding, Mapping) or binding.get("resource_id") != f"{owner}/{slug}":
             raise ValueError("Kaggle candidate binding does not match the registered Kernel")
@@ -343,7 +268,7 @@ class KaggleBackend:
         return self._result_capture.capture(handle)
 
     def validate_candidate_observation(self, run: dict, observation: Observation) -> bool:
-        _owner, _slug, source_sha, _accelerator = self._manifest(run)
+        _owner, _slug, source_sha, _accelerator = self._kernel_staging.manifest(run)
         return (is_successful_candidate_observation(observation, "kaggle", source_sha) and
                 isinstance(observation.result.get("checksum"), str))
 

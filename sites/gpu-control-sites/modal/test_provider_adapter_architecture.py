@@ -144,6 +144,45 @@ def test_kaggle_source_reconciliation_has_one_owner() -> None:
     ) == 1
 
 
+def test_kaggle_kernel_staging_has_one_owner() -> None:
+    runtime = ADAPTER.with_name("provider_runtime")
+    backend_tree = ast.parse(
+        (runtime / "kaggle_backend.py").read_text(encoding="utf-8")
+    )
+    backend = next(
+        node for node in backend_tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "KaggleBackend"
+    )
+    methods = {
+        node.name for node in backend.body if isinstance(node, ast.FunctionDef)
+    }
+    assert "_manifest" not in methods
+    assert "_stage" not in methods
+    prepare = next(
+        node for node in backend.body
+        if isinstance(node, ast.FunctionDef) and node.name == "prepare"
+    )
+    assert len(prepare.body) == 1
+    returned = prepare.body[0]
+    assert isinstance(returned, ast.Return) and isinstance(returned.value, ast.Call)
+    assert isinstance(returned.value.func, ast.Attribute)
+    assert returned.value.func.attr == "prepare"
+    assert isinstance(returned.value.func.value, ast.Attribute)
+    assert returned.value.func.value.attr == "_kernel_staging"
+
+    staging_tree = ast.parse(
+        (runtime / "kaggle_kernel_staging.py").read_text(encoding="utf-8")
+    )
+    staging = next(
+        node for node in staging_tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "KaggleKernelStaging"
+    )
+    staging_methods = {
+        node.name for node in staging.body if isinstance(node, ast.FunctionDef)
+    }
+    assert {"manifest", "_stage", "prepare"} <= staging_methods
+
+
 def test_zero_gpu_completion_transport_has_one_domain_owner() -> None:
     runtime = ADAPTER.with_name("provider_runtime")
     backend_tree = ast.parse(

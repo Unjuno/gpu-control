@@ -102,6 +102,22 @@ def test_prepare_recomputes_staged_bundle_digest_and_rejects_tampering(tmp_path)
         backend.prepare(submitted)
 
 
+@pytest.mark.parametrize("field, value, message", [
+    ("provider", "runpod", "canonical owner/kernel slug"),
+    ("provider_resource_id", "another-user/model", "owned by the configured account"),
+    ("source_sha", "not-a-commit", "full source SHA"),
+    ("gpu", "NvidiaH100", "free-GPU allowlist"),
+])
+def test_prepare_rejects_unregistered_kernel_identity_and_resources(
+        tmp_path, field, value, message):
+    submitted = run(tmp_path)
+    submitted["plan"]["workload_manifest"][field] = value
+    backend = KaggleBackend(settings(tmp_path), runner=ScriptedRunner([]))
+
+    with pytest.raises(ValueError, match=message):
+        backend.prepare(submitted)
+
+
 def test_start_checks_quota_and_persists_exact_new_version(tmp_path):
     runner = ScriptedRunner([
         result([{"resource": "GPU", "remaining": "1.00h"}]),

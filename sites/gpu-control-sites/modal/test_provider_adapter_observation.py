@@ -29,6 +29,7 @@ def test_terminal_observation_requires_cleanup_and_kaggle_cancel_is_blocked():
 def test_candidate_backends_accept_only_matching_succeeded_observations(provider):
     from provider_runtime.contracts import Observation
     from provider_runtime.kaggle_backend import KaggleBackend
+    from provider_runtime.kaggle_kernel_staging import KaggleKernelStaging
     from provider_runtime.huggingface_space_backend import (
         HuggingFaceSpaceBackend, space_contract_digest,
     )
@@ -37,6 +38,7 @@ def test_candidate_backends_accept_only_matching_succeeded_observations(provider
     if provider == "kaggle":
         backend = object.__new__(KaggleBackend)
         backend.settings = SimpleNamespace(kaggle_username="owner")
+        backend._kernel_staging = KaggleKernelStaging(backend.settings)
         run = {"plan": {"workload_manifest": {
             "provider": "kaggle", "provider_resource_id": "owner/kernel",
             "source_sha": source_sha, "gpu": "NvidiaTeslaT4",
@@ -72,9 +74,11 @@ def test_candidate_backends_accept_only_matching_succeeded_observations(provider
 def test_kaggle_candidate_validation_keeps_its_checksum_requirement():
     from provider_runtime.contracts import Observation
     from provider_runtime.kaggle_backend import KaggleBackend
+    from provider_runtime.kaggle_kernel_staging import KaggleKernelStaging
 
     backend = object.__new__(KaggleBackend)
     backend.settings = SimpleNamespace(kaggle_username="owner")
+    backend._kernel_staging = KaggleKernelStaging(backend.settings)
     run = {"plan": {"workload_manifest": {
         "provider": "kaggle", "provider_resource_id": "owner/kernel",
         "source_sha": "a" * 40, "gpu": "NvidiaTeslaT4",
