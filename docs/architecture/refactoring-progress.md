@@ -1,3 +1,25 @@
+# 2026-12-05 — A619: centralize Gateway signing-key label syntax
+
+Provider-evidence envelopes and candidate receipts repeated the same bounded
+Ed25519 signing-key label grammar, while Settings passed parallel copies into
+their trusted-key maps. Added `signing_key_identity.py` as the owner and
+migrated all three consumers. Candidate-receipt signer/provider scope and
+provider-evidence's bare key ID remain separate; HMAC delegation and
+authorization issuer identifiers were deliberately not merged. Updated the
+Gateway graph from 78 modules/237 edges to 79/240 and refreshed the snapshot
+source to code commit `dd8531d0`. ADR 0401 records the contract.
+
+Validation: key-config, provider-evidence, and candidate-receipt suites pass
+(48 tests); Gateway API-contract suite passes with one existing opt-in test
+skipped; backlog and architecture-map graph contracts pass (3); affected
+modules compile and `git diff --check` passes. Exact-head PR #74 CI at
+`f01c4670` passes: Python 3.11–3.13, Sites Worker/D1, Project bridge, Gateway,
+Gateway API/PostgreSQL contracts, trusted reference container, and publish.
+`publish-image` is skipped by the PR condition. Independent Security Review
+found no issues. PR #74 remains open and review-required; no merge or deployment
+occurred. No credentials, database, provider, deployment, or experiment state
+changed.
+
 # 2026-12-05 — A618: use the generated namespace matcher in Gateway settings
 
 Gateway validated the Hugging Face artifact repository and Space allowlists
