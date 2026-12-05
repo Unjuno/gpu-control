@@ -42,6 +42,8 @@ jobs:
           sites/gpu-control-sites/modal/test_lowercase_hex.py
           sites/gpu-control-sites/modal/test_provider_runtime.py
           sites/gpu-control-sites/modal/test_provider_adapter_packaging.py
+          sites/gpu-control-sites/modal/test_provider_adapter_architecture.py
+          sites/gpu-control-sites/modal/test_provider_adapter_wiring.py
           sites/gpu-control-sites/modal/test_provider_adapter_runpod.py
           sites/gpu-control-sites/modal/test_architecture_graph.py
           sites/gpu-control-sites/modal/test_provider_adapter_contracts.py

@@ -800,6 +800,9 @@ this retired integration plan must not be resumed.
 - **A605 (completed in source):** share the Modal lifecycle `put` fake across
   five test suites, add the previously omitted custom-training lifecycle suite
   to CI, and guard test-double ownership (ADR 0389).
+- **A606 (completed in source):** split Modal adapter packaging, authority, and
+  lifecycle wiring architecture tests into focused suites and register each in
+  provider-runtime CI (ADR 0390).
 
 ## Open architecture decisions (documented, not a UI queue)
 

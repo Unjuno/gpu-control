@@ -1,3 +1,19 @@
+# 2026-12-05 — A606: split Modal adapter architecture guards by owner
+
+The 437-line `test_provider_adapter_packaging.py` mixed deploy-image contents,
+single-owner/pure-contract rules, and runtime lifecycle/resource wiring. Split
+those checks into packaging, architecture, and wiring suites while preserving
+their assertions. Registered the two focused suites in the existing Gateway
+provider-runtime CI invocation and extended its assignment guard. ADR 0390
+records the test ownership boundary; no runtime behavior changed.
+
+Validation: the six directly affected adapter suites pass (45 tests). The exact
+Gateway CI provider-runtime invocation passes with one opt-in integration test
+skipped. The repository `.venv` alone lacks Gateway test dependencies, so the
+validation used `gateway/.venv` and the workflow's `PYTHONPATH`. Exact-head CI
+will be recorded after the commit is pushed. No credentials, provider,
+deployment, or experiment state changed.
+
 ## 2026-12-05 — A605: share Modal lifecycle test storage semantics
 
 Five Modal lifecycle suites defined separate `put(..., skip_if_exists=True)`
