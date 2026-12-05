@@ -15239,3 +15239,16 @@ records the boundary.
 Validation: the complete Gateway suite and full root Python suite pass (one
 opt-in skip); `git diff --check` is clean. No operational or external state
 changed.
+
+## 2026-12-05 — A576: strictly decode operator JSON configuration
+
+Moved operator workload-registry and local CPU policy parsing to
+`gpu_control.json_object.load_json_object`; both are now enforced architecture
+consumers. Preserved workload inline-over-file precedence, demo fallback,
+Pydantic/schema validation, and local CPU fail-closed admission. Added duplicate
+field tests for each configuration source. ADR 0366 records the boundary.
+
+Validation: Gateway API contract suite passes (one opt-in skip), the full root
+Python suite passes (one opt-in skip), and `git diff --check` is clean. Exact-head
+GitHub CI is pending after push. No provider, credential, budget, deployment,
+database, or experiment state changed.

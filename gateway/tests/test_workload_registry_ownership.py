@@ -3,6 +3,8 @@ import ast
 import json
 from pathlib import Path
 
+import pytest
+
 from configuration_environment_test_support import (
     LOCAL_CPU_POLICY_PATH,
     REGISTRY_SETTINGS,
@@ -85,3 +87,11 @@ def test_registry_source_snapshot_loads_operator_file(tmp_path):
     source = workload_registry_source({"GATEWAY_WORKLOADS_FILE": str(registry_file)})
     assert source.configured is True
     assert set(load_workloads(source)) == {"from-file"}
+
+
+def test_workload_registry_rejects_duplicate_json_fields():
+    source = workload_registry_source({
+        "GATEWAY_WORKLOADS_JSON": '{"demo":{"provider":"demo"},"demo":{"provider":"demo"}}'
+    })
+    with pytest.raises(ValueError, match="duplicate field: demo"):
+        load_workloads(source)

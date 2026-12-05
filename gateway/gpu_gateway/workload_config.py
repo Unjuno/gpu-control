@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import os
 import re
 from dataclasses import dataclass
@@ -8,6 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from gpu_control.json_object import load_json_object
 from gpu_control.hex import LOWERCASE_HEX_40_FRAGMENT, LOWERCASE_SHA256_FRAGMENT
 from gpu_control.namespace_name import is_namespace_name
 from .provider_identity import GATEWAY_PROVIDER_ID_FIELD_PATTERN
@@ -128,8 +128,8 @@ class WorkloadRegistrySource:
         return bool(self.inline_json or self.file_path)
 
     def load(self) -> dict[str, Workload]:
-        data = (json.loads(self.inline_json) if self.inline_json else
-                json.loads(Path(self.file_path).read_text()) if self.file_path else
+        data = (load_json_object(self.inline_json, "workload registry") if self.inline_json else
+                load_json_object(Path(self.file_path).read_text(), "workload registry") if self.file_path else
                 {"demo": {"provider": "demo"}})
         if not isinstance(data, dict) or len(data) > 100:
             raise ValueError("workload registry must be an object with at most 100 entries")

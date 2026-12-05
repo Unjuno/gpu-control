@@ -11,6 +11,7 @@ from jsonschema import (Draft202012Validator, SchemaError as InvalidSchema,
                         ValidationError as SchemaError)
 
 from gpu_control.canonical_json import sha256_digest
+from gpu_control.json_object import load_json_object
 
 from .contracts import CostEvidence, PlanV2
 
@@ -29,10 +30,9 @@ def load_local_cpu_policy(path: str | None = None) -> dict:
     selected = path or os.environ.get("GATEWAY_LOCAL_CPU_POLICY_FILE")
     if selected is None:
         selected = str(Path(__file__).resolve().parent.parent / "policies" / "local-cpu.json")
-    value = json.loads(Path(selected).read_text(encoding="utf-8"))
-    if not isinstance(value, dict):
-        raise ValueError("local CPU policy must be a JSON object")
-    return value
+    return load_json_object(
+        Path(selected).read_text(encoding="utf-8"), "local CPU policy"
+    )
 
 
 def local_cpu_policy_enabled(_settings=None) -> bool:

@@ -69,3 +69,11 @@ def test_malformed_policy_fails_closed():
     decision = evaluate_admission(plan(), {"enabled": True}, now=120)
     assert decision.allowed is False
     assert decision.blocking_reason == "INVALID_POLICY"
+
+
+def test_local_cpu_policy_rejects_duplicate_json_fields(tmp_path):
+    path = tmp_path / "policy.json"
+    path.write_text('{"enabled":true,"enabled":false}', encoding="utf-8")
+
+    with pytest.raises(ValueError, match="duplicate field: enabled"):
+        load_local_cpu_policy(str(path))

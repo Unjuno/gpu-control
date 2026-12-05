@@ -802,3 +802,11 @@ deployment and live acceptance as separate fields; remaining backlog IDs.
 
 Detailed completed-batch evidence belongs in
 [`refactoring-progress.md`](refactoring-progress.md), not in this task pool.
+
+### A576 — Strictly decode operator JSON configuration (completed in source)
+
+Use the shared strict JSON owner for the operator-selected workload registry
+and local CPU policy. Preserve source precedence, schema validation, and
+fail-closed admission behavior. Architecture consumer enforcement and duplicate
+key regression tests are included. Exact-head CI is recorded in the progress
+log; PR #74 remains the review/release boundary.

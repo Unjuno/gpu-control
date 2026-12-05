@@ -31,6 +31,8 @@ JSON_OBJECT_CONTRACT_MODULES = {
     GATEWAY_PACKAGE / "app.py",
     GATEWAY_PACKAGE / "auth.py",
     GATEWAY_PACKAGE / "local_backend.py",
+    GATEWAY_PACKAGE / "admission.py",
+    GATEWAY_PACKAGE / "workload_config.py",
     CORE_PACKAGE / "execution.py",
     CORE_PACKAGE / "lifecycle.py",
     CORE_PACKAGE / "results.py",
