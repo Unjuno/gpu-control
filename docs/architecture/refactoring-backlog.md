@@ -537,8 +537,10 @@ this retired integration plan must not be resumed.
   Gateway artifact-read authorization/chunking/expiry from filesystem storage,
   readiness and pruning. A523 separates provider-account lease lifecycle
   contracts from persistence, migration and concurrency contracts, and assigns
-  both suites in Gateway CI. Preserve runtime contracts and split only along a
-  useful test owner.
+  both suites in Gateway CI. A524 separates read-only migration preflight
+  contracts from mutation/upgrade tests and centralizes the shared legacy-v1
+  schema builder. Preserve runtime contracts and split only along a useful
+  test owner.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic

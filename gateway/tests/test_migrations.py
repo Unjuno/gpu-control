@@ -13,51 +13,9 @@ from gpu_gateway.local_oauth import oauth_clients, oauth_codes, oauth_tokens
 from gpu_gateway.opaque_token import digest_opaque_token
 from gpu_gateway.service import GatewayError
 from gpu_gateway.store import Store
+from migration_test_support import _legacy_v1
 
 
-def _legacy_v1(engine):
-    with engine.begin() as connection:
-        connection.exec_driver_sql("""
-            CREATE TABLE gateway_runs_v1 (
-                id VARCHAR(40) PRIMARY KEY, owner VARCHAR(128) NOT NULL,
-                idempotency_key VARCHAR(128) NOT NULL, request_hash VARCHAR(64) NOT NULL,
-                fingerprint VARCHAR(64) NOT NULL, plan JSON NOT NULL,
-                state VARCHAR(32) NOT NULL, created_at INTEGER NOT NULL,
-                started_at INTEGER NOT NULL, approved_until INTEGER NOT NULL,
-                approval_id VARCHAR(64) NOT NULL, handle JSON, result JSON,
-                error TEXT NOT NULL, lease_until INTEGER NOT NULL,
-                lease_token VARCHAR(64) NOT NULL, cancel_requested BOOLEAN NOT NULL,
-                slot_reserved BOOLEAN NOT NULL,
-                CONSTRAINT gateway_owner_request_v1 UNIQUE(owner, idempotency_key)
-            )
-        """)
-        connection.exec_driver_sql("""
-            INSERT INTO gateway_runs_v1 VALUES (
-                '0123456789abcdef0123456789abcdef', 'owner-a', 'stable-key',
-                'request-hash', 'plan-fingerprint', '{"schema_version":1}',
-                'succeeded', 100, 110, 0, '', '{"id":"provider-id"}',
-                '{"simulation":true}', '', 0, '', FALSE, FALSE
-            )
-        """)
-        connection.exec_driver_sql("""
-            CREATE TABLE gateway_oauth_tokens_v1 (
-                token_hash VARCHAR(64) PRIMARY KEY, kind VARCHAR(16) NOT NULL,
-                client_id VARCHAR(128) NOT NULL, subject VARCHAR(64) NOT NULL,
-                scope TEXT NOT NULL, resource TEXT NOT NULL, expires_at INTEGER NOT NULL,
-                created_at INTEGER NOT NULL, revoked BOOLEAN NOT NULL
-            )
-        """)
-        connection.exec_driver_sql("""
-            INSERT INTO gateway_oauth_tokens_v1 VALUES
-            ('secret-hash', 'refresh', 'client', 'owner', 'scope', 'resource', 200, 50, FALSE)
-        """)
-        connection.exec_driver_sql("""
-            CREATE TABLE gateway_control_v1 (
-                id INTEGER PRIMARY KEY, active_count INTEGER NOT NULL,
-                worker_seen_at INTEGER NOT NULL
-            )
-        """)
-        connection.exec_driver_sql("INSERT INTO gateway_control_v1 VALUES (1, 0, 123)")
 
 
 def test_v1_rows_and_oauth_tokens_survive_idempotent_migration(tmp_path):
@@ -91,106 +49,14 @@ def test_v1_rows_and_oauth_tokens_survive_idempotent_migration(tmp_path):
     engine.dispose()
 
 
-def test_migration_status_is_read_only_for_unversioned_v1(tmp_path):
-    engine = create_engine(f"sqlite:///{tmp_path / 'legacy-preflight.db'}")
-    _legacy_v1(engine)
-    tables_before = set(inspect(engine).get_table_names())
-
-    status = migration_status(engine)
-
-    assert status == {
-        "supported": True,
-        "reason": None,
-        "current_version": 1,
-        "target_version": SCHEMA_VERSION,
-        "migration_required": True,
-        "planned_versions": list(range(2, SCHEMA_VERSION + 1)),
-    }
-    assert set(inspect(engine).get_table_names()) == tables_before
-    with engine.connect() as connection:
-        assert "gateway_schema_version" not in inspect(connection).get_table_names()
-        assert connection.execute(text(
-            "SELECT token_hash FROM gateway_oauth_tokens_v1"
-        )).scalar_one() == "secret-hash"
-    engine.dispose()
 
 
-def test_migration_status_marks_current_database_without_pending_steps(tmp_path):
-    store = Store(f"sqlite:///{tmp_path / 'current-preflight.db'}")
-    store.initialize()
-
-    status = migration_status(store.engine)
-
-    assert status["supported"] is True
-    assert status["current_version"] == SCHEMA_VERSION
-    assert status["target_version"] == SCHEMA_VERSION
-    assert status["migration_required"] is False
-    assert status["planned_versions"] == []
-    store.engine.dispose()
 
 
-def test_migration_status_does_not_create_missing_sqlite_database(tmp_path):
-    database_path = tmp_path / "not-created.db"
-    engine = create_engine(f"sqlite:///{database_path}")
-
-    status = migration_status(engine)
-
-    assert status["supported"] is True
-    assert status["current_version"] == 0
-    assert status["target_version"] == SCHEMA_VERSION
-    assert status["migration_required"] is True
-    assert status["planned_versions"] == list(range(1, SCHEMA_VERSION + 1))
-    assert database_path.exists() is False
-    engine.dispose()
 
 
-def test_migration_status_rejects_unknown_future_version_without_writes(tmp_path):
-    store = Store(f"sqlite:///{tmp_path / 'future-preflight.db'}")
-    store.initialize()
-    with store.engine.begin() as connection:
-        connection.execute(update(schema_version).where(
-            schema_version.c.id == 1).values(version=99))
-    tables_before = set(inspect(store.engine).get_table_names())
-
-    status = migration_status(store.engine)
-
-    assert status == {
-        "supported": False,
-        "reason": "unsupported_schema_version",
-        "current_version": 99,
-        "target_version": SCHEMA_VERSION,
-        "migration_required": None,
-        "planned_versions": [],
-    }
-    with store.engine.connect() as connection:
-        assert connection.execute(select(schema_version.c.version)).scalar_one() == 99
-    assert set(inspect(store.engine).get_table_names()) == tables_before
-    store.engine.dispose()
 
 
-def test_migration_status_rejects_malformed_version_table_without_writes(tmp_path):
-    engine = create_engine(f"sqlite:///{tmp_path / 'malformed-preflight.db'}")
-    with engine.begin() as connection:
-        connection.exec_driver_sql(
-            "CREATE TABLE gateway_schema_version (id INTEGER PRIMARY KEY)"
-        )
-    tables_before = set(inspect(engine).get_table_names())
-
-    status = migration_status(engine)
-
-    assert status == {
-        "supported": False,
-        "reason": "invalid_schema_version_table",
-        "current_version": None,
-        "target_version": SCHEMA_VERSION,
-        "migration_required": None,
-        "planned_versions": [],
-    }
-    assert set(inspect(engine).get_table_names()) == tables_before
-    with engine.connect() as connection:
-        assert {column["name"] for column in
-                inspect(connection).get_columns("gateway_schema_version")} == {"id"}
-    engine.dispose()
 
 
 def test_fresh_database_migrates_before_table_creation(tmp_path):

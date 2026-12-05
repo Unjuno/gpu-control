@@ -74,6 +74,7 @@ gateway/tests/test_service_configuration.py
 gateway/tests/test_sites_delegation.py
 gateway/tests/test_artifact_permission_migration.py
 gateway/tests/test_migrations.py
+gateway/tests/test_migration_status.py
 gateway/tests/test_owner_migration.py
 gateway/tests/test_recovery_supervisor.py
 gateway/tests/test_backup_generation.py

@@ -14244,3 +14244,18 @@ experiment changed.
 Correction to A522's pytest note: the default interpreter and root `.venv` lack
 pytest, but `gateway/.venv` has it. The architecture-map graph contract passed
 in the combined focused pytest run recorded above.
+
+## 2026-12-05 — A524: separate read-only migration preflight contracts
+
+`test_migrations.py` combined five non-mutating `migration_status` checks with
+schema changes and upgrade behavior. Moved the read-only contract tests into
+`test_migration_status.py` and extracted `_legacy_v1` into
+`migration_test_support.py`, the single builder shared by preflight and actual
+migration tests. Added the new test module to the Gateway API-contract CI
+manifest. All twelve test functions and the helper body remain byte-for-byte
+unchanged.
+
+Validation: the migration, preflight, and test-module-ownership suites pass
+(15 tests); the module contract confirms both suites are assigned to Gateway
+CI; `git diff --check` passes. No runtime code, schema, migration, provider,
+credential, setting, budget, admission, deployment, or experiment changed.
