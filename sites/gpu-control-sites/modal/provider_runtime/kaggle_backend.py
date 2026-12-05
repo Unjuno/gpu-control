@@ -437,11 +437,14 @@ class KaggleBackend:
         checkpoint_sha = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
         evaluation = raw.get("evaluation") if isinstance(raw, Mapping) else None
         required = {
-            "status": "succeeded", "exit_status": 0, "source_sha": handle["source_sha"],
-            "steps": 100, "checkpoint_sha256": checkpoint_sha,
+            "status": "succeeded", "source_sha": handle["source_sha"],
+            "checkpoint_sha256": checkpoint_sha,
         }
         if (not isinstance(raw, Mapping) or any(raw.get(k) != v for k, v in required.items()) or
                 not isinstance(evaluation, Mapping)):
+            raise RuntimeError("Kaggle result does not match the registered workload")
+        if (type(raw.get("exit_status")) is not int or raw["exit_status"] != 0 or
+                type(raw.get("steps")) is not int or raw["steps"] != 100):
             raise RuntimeError("Kaggle result does not match the registered workload")
         numeric = (raw.get("elapsed_seconds"), raw.get("first_loss"), raw.get("final_loss"),
                    evaluation.get("validation_loss"))

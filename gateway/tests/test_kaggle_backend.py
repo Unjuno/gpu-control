@@ -259,7 +259,13 @@ def test_pre_runtime_handle_uses_conservative_legacy_deadline(tmp_path):
     assert observation.result["deadline_at"] == 5500
 
 
-def test_capture_downloads_exact_version_and_normalizes_gpu_result(tmp_path):
+@pytest.mark.parametrize(
+    ("exit_status", "steps", "valid"),
+    [(0, 100, True), (False, 100, False), (0.0, 100, False), (0, 100.0, False)],
+)
+def test_capture_requires_exact_integer_exit_and_step_fields(
+    tmp_path, exit_status, steps, valid,
+):
     output = tmp_path / "run-1" / "output-v8" / "gpu-control-output"
 
     class OutputRunner(ScriptedRunner):
@@ -269,9 +275,9 @@ def test_capture_downloads_exact_version_and_normalizes_gpu_result(tmp_path):
             if tuple(argv[1:3]) == ("kernels", "output"):
                 output.mkdir(parents=True)
                 raw = {
-                    "status": "succeeded", "exit_status": 0, "source_sha": SOURCE_SHA,
+                    "status": "succeeded", "exit_status": exit_status, "source_sha": SOURCE_SHA,
                     "gpu_name": "Tesla T4", "elapsed_seconds": 12.5,
-                    "steps": 100, "first_loss": 4.0, "final_loss": 2.0,
+                    "steps": steps, "first_loss": 4.0, "final_loss": 2.0,
                     "checkpoint_sha256": "47320987f9a49d5b00119b960f247a956773f57543982b8bfcb6da5bb3afd9ef",
                     "evaluation": {"validation_loss": 2.25},
                 }
@@ -293,6 +299,11 @@ def test_capture_downloads_exact_version_and_normalizes_gpu_result(tmp_path):
         "plan_fingerprint": "b" * 64, "image_digest": "sha256:" + "c" * 64,
         "started_at": 1000, "runtime_seconds": 120,
     }
+
+    if not valid:
+        with pytest.raises(RuntimeError, match="does not match the registered workload"):
+            backend.capture(handle)
+        return
 
     observation = backend.capture(handle)
 

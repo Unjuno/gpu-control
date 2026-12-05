@@ -86,6 +86,29 @@ def test_terminal_status_poll_publishes_completion_receipt(monkeypatch):
     )]
 
 
+@pytest.mark.parametrize("exit_code", [False, 0.0, True])
+def test_successful_space_result_requires_exact_integer_exit_code(exit_code):
+    request_id = "run-1-" + "f" * 12
+    backend = HuggingFaceSpaceBackend(
+        settings(), api=FakeApi(Quota()), client_factory=lambda _space, _token: FakeClient([]),
+    )
+    handle = {
+        "request_id": request_id, "space_id": "owner/approved-zero-gpu",
+        "space_revision": "e" * 40, "run_id": "run-1", "source_sha": "a" * 40,
+        "plan_fingerprint": "f" * 64,
+        "image_digest": space_contract_digest("owner/approved-zero-gpu", "e" * 40),
+        "started_at": 1000,
+    }
+    response = {
+        "request_id": request_id, "state": "succeeded",
+        "result": {"score": 0.75, "device": "NVIDIA A10G", "gpu_used": True,
+                   "exit_code": exit_code, "checksum": "c" * 64, "runtime_seconds": 4.5},
+    }
+
+    with pytest.raises(RuntimeError, match="did not return verified GPU evidence"):
+        backend.capture(handle, completion_receipt=response)
+
+
 def test_reconcile_never_restarts_and_uses_deterministic_status_endpoint():
     client = FakeClient([{
         "request_id": "run-1-" + "f" * 12,

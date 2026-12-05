@@ -1143,3 +1143,9 @@ Keep Kaggle and ZeroGPU file-selection, root-entry, and symlink policies
 provider-specific, but route their ordered staged files through one SHA-256
 framing implementation. Preserve each existing digest exactly and protect both
 payload-specific file sets with fixed vectors (ADR 0413).
+
+### A635 — Require exact integer provider result fields (completed in source)
+
+Reject booleans and integral floats where Kaggle reports its exit status and
+fixed step count, and where Hugging Face ZeroGPU reports its exit code. Keep
+provider-specific result schemas separate (ADR 0414).

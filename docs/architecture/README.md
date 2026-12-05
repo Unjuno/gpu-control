@@ -16,6 +16,8 @@ conversations a reliable front end for external compute.
 - [ADR 0413](decisions/0413-share-staged-payload-digest-folding.md): share
   deterministic digest folding while keeping payload file selection and
   validation separate.
+- [ADR 0414](decisions/0414-require-exact-integer-provider-result-fields.md):
+  reject booleans and integral floats as provider exit codes or fixed step counts.
 - [ADR 0409](decisions/0409-share-provider-run-identity-contract.md): share
   owner-run identity validation while preserving provider-specific handles.
 - [ADR 0408](decisions/0408-centralize-runpod-rest-http-transport.md): centralize

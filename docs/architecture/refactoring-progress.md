@@ -1,3 +1,16 @@
+# 2026-12-06 — A635: require exact integer provider result fields
+
+Source commit: pending.
+
+Kaggle result parsing now rejects non-integer exit status and step count;
+Hugging Face ZeroGPU result parsing rejects non-integer exit code. Reproduced
+the Python bool/float equality issue with provider-shaped fixtures before the
+fix, then verified all rejection cases and the valid integer-zero path. ADR
+0414 records the untrusted result boundary.
+
+Validation: the focused provider-runtime and Gateway backend tests pass. No
+provider calls, credentials, live resources, or settings were accessed.
+
 # 2026-12-06 — A634: share staged Orbitune payload digest folding
 
 Source commit: `986a4a5033012374892b0e957a70a0c28d9264de`.

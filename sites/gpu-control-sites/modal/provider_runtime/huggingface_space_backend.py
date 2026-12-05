@@ -351,7 +351,8 @@ class HuggingFaceSpaceBackend:
             if not isinstance(raw, Mapping):
                 raise RuntimeError("Hugging Face Space result is invalid")
             required = (raw.get("device"), raw.get("runtime_seconds"), raw.get("score"))
-            if (raw.get("gpu_used") is not True or raw.get("exit_code") != 0 or
+            if (raw.get("gpu_used") is not True or type(raw.get("exit_code")) is not int or
+                    raw["exit_code"] != 0 or
                     not isinstance(raw.get("checksum"), str) or
                     not is_lowercase_hex(raw["checksum"], 64) or
                     not isinstance(raw.get("device"), str) or not raw["device"].strip() or
