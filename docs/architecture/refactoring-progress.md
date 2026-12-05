@@ -15131,3 +15131,12 @@ clean. A source scan confirms the only remaining Worker runtime calls to
 native `JSON.parse` are inside `json_codec.js`. Exact-head GitHub CI will run
 after commit. No database schema, migration, provider, credential, budget,
 admission, deployment, or experiment state changed.
+
+### A570 verification follow-up — 2026-12-05 15:29 JST
+
+At exact head `6009b561bafb26a67ae479bc8bf97cecb53e6c60`, all four GitHub
+workflows pass: CI, provider/Gateway contracts, Project bridge, and RunPod
+canary image build (`push: false`). PR #74 is open and unmerged with no
+submitted review. Refreshed Project Status from these current facts. This
+candidate remains source-only; no production deploy or provider operation
+occurred.
