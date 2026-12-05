@@ -14337,3 +14337,18 @@ publication was skipped. Read-only MCP capability, GitHub connection-status,
 and repository-list calls confirmed the owner-link blocker without a provider
 health probe or experiment. `git diff --check` passes. No runtime, policy,
 credential, provider, admission, deployment, or experiment changed.
+
+## 2026-12-05 — A529: separate candidate-receipt lifecycle from RunPod lease cleanup tests
+
+`test_experiment_api_provider_cleanup.py` combined a full free-candidate run
+that verifies a signed resource-bound receipt and confirmed cleanup with two
+Worker contracts for RunPod account-lease release and recovery before provider
+submission. Split the candidate integration into
+`test_experiment_api_candidate_cleanup.py` and the Worker ownership cases into
+`test_worker_runpod_lease_cleanup.py`; registered both in Gateway API-contract
+CI and removed the mixed module. All three original decorated test bodies are
+byte-for-byte unchanged.
+
+Validation: both focused suites and the Gateway module-manifest contract pass;
+`git diff --check` passes. No runtime behavior, database schema, provider,
+credential, setting, budget, admission, deployment, or experiment changed.

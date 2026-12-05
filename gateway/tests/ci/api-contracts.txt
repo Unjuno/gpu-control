@@ -7,7 +7,7 @@ gateway/tests/test_experiment_api_admission.py
 gateway/tests/test_experiment_api_worker_gates.py
 gateway/tests/test_experiment_api_lifecycle.py
 gateway/tests/test_experiment_api_owner_reads.py
-gateway/tests/test_experiment_api_provider_cleanup.py
+gateway/tests/test_experiment_api_candidate_cleanup.py
 gateway/tests/test_experiment_api_runpod_authorization.py
 gateway/tests/test_paid_authorization_store.py
 gateway/tests/test_paid_authorization_coordinator.py
@@ -52,6 +52,7 @@ gateway/tests/test_local_admission_results.py
 gateway/tests/test_worker_recovery.py
 gateway/tests/test_worker_recovery_fencing.py
 gateway/tests/test_worker_recovery_cancellation.py
+gateway/tests/test_worker_runpod_lease_cleanup.py
 gateway/tests/test_artifact_identity.py
 gateway/tests/test_authorization_issuer.py
 gateway/tests/test_authorization_text.py
