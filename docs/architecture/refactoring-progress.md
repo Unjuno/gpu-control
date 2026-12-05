@@ -14834,3 +14834,18 @@ which is skipped; the image build succeeded and no review submission is
 present. The Project Status contract tests pass (5) with `PYTHONPATH=src`, and
 `git diff --check` passes. No installation scope, credential, provider
 configuration, deployment, or experiment changed.
+## 2026-12-05 — A559: split Gateway plan and result contract test owners
+
+`test_contracts_v2.py` combined persisted-plan identity, selection binding,
+legacy fingerprint compatibility and cost rules with provider-result identity,
+GPU evidence, metrics and strict-field validation. Split these cases into
+plan-owned and result-owned suites. Moved the common plan/result builders into
+one test-only fixture module and registered both test owners in Gateway
+provider-runtime CI. Plan and result cost fields retain separate validation of
+finite/nonnegative and unknown values. ADR 0349 records the test ownership
+boundary.
+
+Validation: the two focused contract suites plus Gateway test-manifest/unique
+ownership contracts pass (31 tests). No production schema, persistence,
+migration, provider behavior, or external contract changed. Full Gateway CI
+and exact-head PR checks remain to be run for this batch.

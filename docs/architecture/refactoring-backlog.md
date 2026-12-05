@@ -666,6 +666,8 @@ this retired integration plan must not be resumed.
   alias parsing one owner and checks its canonical, legacy, conflicting, and
   unknown cases against the same fixture consumed by the Modal runtime (ADR
   0348); full provider cleanup receipts remain a separate open contract.
+- **A559:** split Gateway v2 plan and result contract tests into separate CI
+  owners, with one shared test-only plan/result builder module (ADR 0349).
 
 ### A11. Inventory and normalize configuration
 
