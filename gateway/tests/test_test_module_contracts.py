@@ -29,6 +29,34 @@ def test_gateway_test_modules_define_each_top_level_test_once():
     )
 
 
+def test_gateway_test_modules_do_not_repeat_identical_test_implementations():
+    test_directory = Path(__file__).parent
+    owners = {}
+    duplicates = []
+
+    for path in sorted(test_directory.glob("test_*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in tree.body:
+            is_function = isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            if not is_function or not node.name.startswith("test_"):
+                continue
+            implementation = ast.dump(node, include_attributes=False)
+            key = (node.name, implementation)
+            previous = owners.get(key)
+            if previous is not None and previous != path.name:
+                duplicates.append(
+                    f"{node.name}: identical implementations in "
+                    f"{previous} and {path.name}"
+                )
+            else:
+                owners[key] = path.name
+
+    assert duplicates == [], (
+        "Gateway test cases with the same name and implementation must have "
+        "one owning module:\n" + "\n".join(duplicates)
+    )
+
+
 def test_gateway_ci_manifests_assign_every_test_module_once():
     repository_root = Path(__file__).resolve().parents[2]
     test_directory = Path(__file__).resolve().parent

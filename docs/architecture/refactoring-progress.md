@@ -14417,3 +14417,18 @@ contract passes; without `GATEWAY_TEST_DATABASE_URL`, the database integration
 cases are expected to skip. `git diff --check` passes. No database, runtime,
 provider, credential, setting, budget, admission, deployment, or experiment
 changed.
+
+## 2026-12-05 — A534: reject repeated Gateway test implementations
+
+The existing module contract rejected repeated test names only within one
+file, so identical cases could silently be copied across CI-owned test
+modules. Added an AST-based ownership guard for top-level tests that share both
+the same name and implementation across modules. This is grounded in the nine
+duplicate implementations found while reviewing configuration and OAuth
+ownership; their canonical cases remain in `test_settings.py` and
+`test_postgresql_oauth.py`.
+
+Validation: the test-module contract suite and affected Settings/OAuth suites
+pass; `git diff --check` passes. The guard changes test structure only; no
+runtime behavior, provider, credential, setting, budget, admission,
+deployment, or experiment changed.
