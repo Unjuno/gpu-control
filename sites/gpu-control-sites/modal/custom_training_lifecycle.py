@@ -36,6 +36,22 @@ def _canonical_cleanup_result(result):
     return normalized
 
 
+def _read_terminal_output(backend, action, run_id, args, result):
+    """Read one declared output from a succeeded, cleanup-confirmed result."""
+    if action == "checkpoint":
+        checkpoint = result.get("checkpoint")
+        if result.get("state") != "succeeded" or not isinstance(checkpoint, dict):
+            return {"state": "checkpoint_not_ready"}
+        return {"state": "succeeded", "checkpoint_chunk": backend.checkpoint(
+            run_id, checkpoint, args.get("offset"), args.get("max_bytes"))}
+    artifact = next((item for item in result.get("artifacts", [])
+                     if item.get("artifact_id") == args.get("artifact_id")), None)
+    if result.get("state") != "succeeded" or artifact is None:
+        return {"state": "artifact_not_ready"}
+    return {"state": "succeeded", "artifact_chunk": backend.artifact(
+        run_id, artifact, args.get("offset"), args.get("max_bytes"))}
+
+
 def dispatch(store, backend, owner, action, args, *, validate, admission_enabled):
     run_id = args.get("run_id")
     fingerprint = args.get("plan_fingerprint")
@@ -147,19 +163,8 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
         result = _canonical_cleanup_result(record["terminal"])
         if result is None or _cleanup_state(result) != "confirmed":
             return {"state": "uncertain", "cleanup_state": "unknown"}
-        if action == "checkpoint":
-            checkpoint = result.get("checkpoint")
-            if result.get("state") != "succeeded" or not isinstance(checkpoint, dict):
-                return {"state": "checkpoint_not_ready"}
-            return {"state": "succeeded", "checkpoint_chunk": backend.checkpoint(
-                run_id, checkpoint, args.get("offset"), args.get("max_bytes"))}
-        if action == "artifact":
-            artifact = next((item for item in result.get("artifacts", [])
-                             if item.get("artifact_id") == args.get("artifact_id")), None)
-            if result.get("state") != "succeeded" or artifact is None:
-                return {"state": "artifact_not_ready"}
-            return {"state": "succeeded", "artifact_chunk": backend.artifact(
-                run_id, artifact, args.get("offset"), args.get("max_bytes"))}
+        if action in {"checkpoint", "artifact"}:
+            return _read_terminal_output(backend, action, run_id, args, result)
         return result
     if action == "cancel" and record["state"] != "cancel_requested":
         # Persist cancellation before the provider call. If cleanup is
@@ -200,17 +205,6 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
         result = _canonical_cleanup_result(result)
         store.put(key, {**record, "state": result["state"], "terminal": result})
         record = {**record, "state": result["state"], "terminal": result}
-    if action == "checkpoint":
-        checkpoint = result.get("checkpoint")
-        if result.get("state") != "succeeded" or not isinstance(checkpoint, dict):
-            return {"state": "checkpoint_not_ready"}
-        return {"state": "succeeded", "checkpoint_chunk": backend.checkpoint(
-            run_id, checkpoint, args.get("offset"), args.get("max_bytes"))}
-    if action == "artifact":
-        artifacts = result.get("artifacts", [])
-        artifact = next((item for item in artifacts if item.get("artifact_id") == args.get("artifact_id")), None)
-        if result.get("state") != "succeeded" or artifact is None:
-            return {"state": "artifact_not_ready"}
-        return {"state": "succeeded", "artifact_chunk": backend.artifact(
-            run_id, artifact, args.get("offset"), args.get("max_bytes"))}
+    if action in {"checkpoint", "artifact"}:
+        return _read_terminal_output(backend, action, run_id, args, result)
     return result

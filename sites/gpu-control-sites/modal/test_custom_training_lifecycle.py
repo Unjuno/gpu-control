@@ -58,6 +58,31 @@ def test_historical_terminal_cleanup_alias_is_read_but_publicly_normalized():
     assert result == {"state": "cancelled", "cleanup_state": "confirmed", "gpu_used": False}
 
 
+def test_terminal_artifact_replay_uses_the_same_chunk_projection():
+    run = "a" * 32
+    fingerprint = "b" * 64
+    artifact_id = "c" * 64
+    artifact = {"artifact_id": artifact_id, "path": "artifacts/result.csv",
+                "size_bytes": 4, "sha256": "d" * 64}
+    store = FakeModalDict({f"custom-training:{run}": {
+        "owner": "owner", "fingerprint": fingerprint, "plan": {"run_id": run},
+        "handle": f"custom-training-{run}", "state": "succeeded",
+        "terminal": {"state": "succeeded", "cleanup_state": "confirmed",
+                     "artifacts": [artifact]},
+    }})
+    backend = SimpleNamespace(artifact=lambda _run, _manifest, offset, maximum:
+                              {"offset": offset, "max_bytes": maximum})
+
+    result = dispatch(store, backend, "owner", "artifact", {
+        "run_id": run, "plan_fingerprint": fingerprint, "artifact_id": artifact_id,
+        "offset": 4, "max_bytes": 20,
+    }, validate=lambda *_: None, admission_enabled=False)
+
+    assert result == {"state": "succeeded", "artifact_chunk": {
+        "offset": 4, "max_bytes": 20,
+    }}
+
+
 def test_ambiguous_start_never_retries():
     run = "a" * 32
     plan = {"run_id": run}
