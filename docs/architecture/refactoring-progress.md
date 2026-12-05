@@ -1,3 +1,19 @@
+## 2026-12-05 — A600: separate Hugging Face Space preflight and lifecycle tests
+
+`test_huggingface_space_backend.py` mixed remote-call preflight checks with
+post-submission lifecycle behavior and defined a shared fake API/client and
+run builder. Moved quota, allowlist, private-visibility, completion-capability,
+and exact Gradio contract checks into `test_huggingface_space_preflight.py`.
+Kept submission, reconciliation, capture/receipt, and cancellation behavior in
+`test_huggingface_space_backend.py`. The narrowly scoped shared fakes and plan
+builder now live in `huggingface_space_test_support.py`; both test modules are
+assigned to provider-runtime CI. ADR 0385 records the boundary.
+
+Validation: the two focused suites and test-module assignment contract pass
+(22 tests). The full provider-runtime suite and exact-head CI are pending after
+push. No provider, credentials, runtime configuration, deployment, or
+experiment state changed.
+
 ## 2026-12-05 — A599: reconcile completed contract work in the task pool
 
 The progress log recorded A589–A595 as implemented and validated, with source

@@ -596,6 +596,9 @@ this retired integration plan must not be resumed.
   boundaries and CI assignment.
 - **A598:** completed in source; ADR 0384 records parser ownership and keeps
   quota-denial behavior covered at the backend boundary.
+- **A600:** preflight and provider lifecycle contracts are now separate,
+  share one focused fixture owner, and both run in provider-runtime CI (ADR
+  0385).
 - **Work:** partition tests by domain and lifecycle; extract only stable test
   builders. Preserve explicit failure cases and avoid generic fixture engines.
 - **Done when:** a contributor can run one domain's tests and understand its
