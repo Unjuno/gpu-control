@@ -18,9 +18,9 @@ specific commit and validation listed there; do not infer current hosted
 behavior from them.
 The stable product-code source `888c1ab4` is identified in project status; the
 graph snapshot below measures the consolidated architecture candidate at
-source tree `d2f60ba9a5e9b7a3689fb37745cf6b0075d3fe91`, not a hosted release.
+source tree `bde86d9b27bdac601844d02aa6c31920f0d387c7`, not a hosted release.
 **Runtime graph snapshot:** measured against source commit
-`d2f60ba9a5e9b7a3689fb37745cf6b0075d3fe91` on
+`bde86d9b27bdac601844d02aa6c31920f0d387c7` on
 2026-12-05. These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
@@ -28,7 +28,7 @@ Modal counts, while the Sites Worker architecture check guards its graph row.
 | Graph | Modules | Static import edges |
 | --- | ---: | ---: |
 | Python core | 59 | 242 |
-| Gateway | 79 | 240 |
+| Gateway | 79 | 241 |
 | Sites Worker | 120 | 490 |
 | Modal provider runtime | 56 | 121 |
 

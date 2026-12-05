@@ -1,6 +1,6 @@
 # 2026-12-05 — A632: share bounded UTF-8 output truncation
 
-Source commit: pending.
+Source commit: `bde86d9b27bdac601844d02aa6c31920f0d387c7`.
 
 Removed the duplicate `bounded_text` algorithm from Gateway's
 `gpu_gateway.backends` and imported the existing canonical function from
@@ -17,7 +17,10 @@ the shared-function identity check and byte-limit truncation of a split UTF-8
 character. `git diff --check` passes. The first focused invocation used the root
 environment, which lacks Gateway's optional test dependencies; rerunning in
 the locked Gateway project environment passed. No provider calls, credentials,
-live resources, or settings were used.
+live resources, or settings were used. The first architecture-map graph check
+caught the expected added Gateway import edge (79/241 versus recorded 79/240);
+the measured count and source checkpoint were refreshed, then the graph check
+passed. Gateway provider-runtime namespace and image-packaging tests pass.
 
 # 2026-12-05 — A627: share provider run identity claims
 
