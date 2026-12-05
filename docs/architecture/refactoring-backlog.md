@@ -1271,3 +1271,10 @@ Generate the adapter machine-state and provider-entry field sets. At the Sites
 boundary, require exact provider/workload membership and order from the shared
 catalogs and reject unknown fields or inconsistent fallback claims. Keep the
 legacy Gateway readiness read model separate (ADR 0419).
+
+### A658 — Isolate Worker cryptographic ownership checks (completed)
+
+Move Base64/base64url, GitHub token syntax, encrypted-token validation, PKCE,
+secure-random, and byte-to-hex ownership assertions into a focused checker.
+Keep it invoked by the existing composite architecture command and preserve
+all checks unchanged (ADR 0427).
