@@ -1,3 +1,20 @@
+# 2026-12-06 — A647: isolate Gateway public run integrity projection
+
+`ExperimentService` combined owner-scoped run orchestration with response
+redaction and verification of persisted candidate GPU success evidence. Added
+`run_public_view.py` as the single owner of the public field allowlist, candidate
+plan/result binding, GPU-success validation, receipt verification, and the
+bounded integrity-failure projection. The service retains a narrow call point
+and continues to own queries, authorization, and operation flow. An architecture
+test prevents candidate-integrity checks from drifting back into the service.
+ADR 0420 records the boundary.
+
+Validation: Gateway result-read, service, owner-read, and architecture-boundary
+tests pass (30 tests); the full Gateway API-contract suite also passes with one
+skip. The repository-map graph test detected the expected Gateway graph change
+from 80/242 to 81/245; the architecture-map checkpoint is being refreshed as
+a follow-up documentation commit. No provider calls or hosted settings changed.
+
 # 2026-12-06 — A646: reject duplicate repository-map rows
 
 The architecture map contained two identical rows for the Modal adapter

@@ -20,9 +20,8 @@ from .scopes import EXPERIMENTS_CANCEL, EXPERIMENTS_READ, EXPERIMENTS_RUN
 from .store import Store, control, runs
 from .registry import (candidate_plan_authorization_kind,
                        default_artifact_registry, default_registry)
-from .contracts import (PlanV2, ResultV2, plan_fingerprint, plan_payload,
-                        validate_candidate_gpu_success, validate_result_binding)
-from .candidate_receipts import verify_candidate_receipt
+from .contracts import PlanV2, plan_fingerprint, plan_payload
+from .run_public_view import project_public_run
 from .admission import (evaluate_admission, load_local_cpu_policy,
                         matches_registered_local_workload)
 from .provider_selection import current_bound_candidate
@@ -84,13 +83,6 @@ def digest(value: Any) -> str:
     return sha256_digest(value)
 
 
-def public_run(row: dict) -> dict:
-    # Never expose provider credentials, internal handles or exception messages.
-    fields = ("id", "state", "created_at", "fingerprint", "plan", "result",
-              "error", "cancel_requested", "approved_until", "last_observed_at")
-    return {key: row.get(key) for key in fields}
-
-
 class ExperimentService:
     def __init__(self, store: Store, settings: Settings, workloads: dict[str, Workload], clock: Callable[[], float] = time.time, *, registry=None):
         self.store, self.settings, self.workloads, self.clock = store, settings, workloads, clock
@@ -123,34 +115,7 @@ class ExperimentService:
         return row
 
     def _public_run(self, row: dict) -> dict:
-        """Re-verify persisted candidate GPU success evidence on every read."""
-        public = public_run(row)
-        plan_data, result_data = row.get("plan"), row.get("result")
-        if (row.get("state") != "succeeded" or not isinstance(plan_data, dict) or
-                plan_data.get("selection_binding") is None):
-            return public
-        try:
-            plan = PlanV2.model_validate_json(json.dumps(plan_data, allow_nan=False))
-            if not isinstance(result_data, dict):
-                raise ValueError("candidate result is missing")
-            core = {key: value for key, value in result_data.items()
-                    if key in ResultV2.model_fields}
-            result = ResultV2.model_validate_json(json.dumps(core, allow_nan=False))
-            fingerprint = plan_fingerprint(plan)
-            if row.get("fingerprint") != fingerprint:
-                raise ValueError("candidate plan fingerprint changed")
-            validate_result_binding(plan, fingerprint, result)
-            validate_candidate_gpu_success(result)
-            verify_candidate_receipt(
-                result_data.get("candidate_receipt"),
-                self.settings.candidate_receipt_trusted_keys,
-                now=int(self.clock()), plan=plan, fingerprint=fingerprint,
-                run_id=row["id"], result=result_data, require_current=False,
-            )
-        except (ValueError, TypeError, KeyError, json.JSONDecodeError):
-            public.update(state="failed", error="result_integrity_failed",
-                          result={"failure_code": "result_integrity_failed"})
-        return public
+        return project_public_run(row, settings=self.settings, clock=self.clock)
 
     def _persist_prepared_run(self, *, principal: Principal, idempotency_key: str,
                               request_hash: str, fingerprint: str, plan: dict,

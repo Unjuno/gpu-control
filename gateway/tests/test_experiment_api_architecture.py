@@ -32,3 +32,30 @@ def test_experiment_capabilities_are_owned_by_read_model() -> None:
     calls = {node.func.id for node in ast.walk(facade)
              if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
     assert "build_capabilities" in calls
+
+
+def test_gateway_public_run_projection_owns_candidate_integrity_checks() -> None:
+    service = gateway_module_tree("service.py")
+    projection = gateway_module_tree("run_public_view.py")
+
+    service_imports = {
+        alias.name for node in service.body
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    projection_imports = {
+        alias.name for node in projection.body
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    projection_functions = {
+        node.name for node in projection.body if isinstance(node, ast.FunctionDef)
+    }
+    assert "project_public_run" in service_imports
+    assert not service_imports.intersection({
+        "verify_candidate_receipt", "validate_candidate_gpu_success", "validate_result_binding",
+    })
+    assert "project_public_run" in projection_functions
+    assert {
+        "verify_candidate_receipt", "validate_candidate_gpu_success", "validate_result_binding",
+    } <= projection_imports

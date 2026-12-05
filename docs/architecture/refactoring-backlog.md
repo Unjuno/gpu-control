@@ -502,7 +502,10 @@ this retired integration plan must not be resumed.
   module-size measurements are dated in the progress log; CI checks the Worker
   import graph for cycles.
 - **Work completed:** A87 moved prepare-specific provider and source resolution
-  behind `experiment_prepare_dispatch.js`. The remaining 91-line dispatcher
+  behind `experiment_prepare_dispatch.js`. A647 moves Gateway public run
+  redaction and candidate-result revalidation behind the dedicated
+  `run_public_view.py` boundary; owner-scoped queries remain in the service.
+  The remaining 91-line dispatcher
   validates the authenticated owner and routes normalized, exact-plan calls to
   existing domain lifecycle interfaces. Its provider branches select from the
   persisted approved plan; they do not construct resource policy, budgets,
