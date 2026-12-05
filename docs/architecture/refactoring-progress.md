@@ -15590,3 +15590,12 @@ Validation: Sites suite passes (363 Worker tests plus 21 script tests); root
 Python suite passes with one expected skip; Worker graph is acyclic at 117
 modules / 473 static import edges; `git diff --check` passes. No provider jobs
 or live resources were used.
+
+### A590 verification follow-up — 2026-12-05
+
+Required PR #74 checks pass at A590 source commit `c558be9d` and at the
+documentation checkpoint `8651e881`: Python 3.11–3.13, Sites Worker and D1,
+Trusted reference container, Gateway, Gateway API/PostgreSQL contracts,
+Project bridge, and publish validation. The publish-image job is skipped by
+the PR condition. PR #74 remains open and unmerged; the candidate is
+undeployed.
