@@ -1,3 +1,12 @@
+# 2026-12-06 — A662: remove the unused MCP scope alias
+
+Removed the unreferenced `parseMcpScopes` export, a forwarding wrapper around
+the private `parseScopes` owner. Repository-wide search found no caller. The
+focused MCP OAuth tests pass (9); the complete Sites suite passes (22 script
+tests and 382 Worker tests). No OAuth behavior or public MCP schema changed.
+
+Source commit: `692e7fa6db32746a05bd248dfa4bf050ab3e5b7f`.
+
 # 2026-12-06 — A661: split GitHub multi-installation access tests
 
 Moved four integration cases covering unavailable/renamed/removed
