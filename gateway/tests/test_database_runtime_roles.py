@@ -1,46 +1,17 @@
 """PostgreSQL runtime-role contracts, grouped by privilege boundary."""
 
-import os
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import insert, select, text, update
 
 from gpu_gateway.run_schema import control, runs
-from gpu_gateway.store import Store
-from database_runtime_roles_test_support import DEPLOY, ROLE_NAMES
-
-
-@pytest.fixture(scope="module")
-def runtime_role_store():
-    """Initialize runtime ACLs once for this module's disposable database."""
-    url = os.environ.get("GATEWAY_TEST_DATABASE_URL")
-    if not url:
-        pytest.skip("requires the dedicated disposable PostgreSQL test database")
-    store = Store(url)
-    assert store.engine.dialect.name == "postgresql"
-    with store.engine.connect() as connection:
-        if not connection.execute(text("SELECT current_setting('is_superuser') = 'on'")).scalar_one():
-            store.engine.dispose()
-            pytest.skip("database-role DDL regression requires the disposable PostgreSQL superuser")
-    store.initialize()
-    with store.engine.begin() as connection:
-        connection.exec_driver_sql((DEPLOY / "database-runtime-roles-bootstrap.sql").read_text().replace("%", "%%"))
-        connection.exec_driver_sql("""DO $$ BEGIN
-            CREATE ROLE gpu_control_unpriv NOLOGIN NOINHERIT NOSUPERUSER;
-          EXCEPTION WHEN duplicate_object THEN NULL; END $$""")
-        connection.exec_driver_sql("REVOKE gpu_control_worker FROM gpu_control_unpriv")
-        connection.exec_driver_sql("REVOKE gpu_control_unpriv FROM gpu_control_worker")
-        connection.exec_driver_sql((DEPLOY / "database-runtime-roles-ownership.sql").read_text().replace("%", "%%"))
-        connection.execute(text("SET ROLE gpu_control_migrate"))
-        connection.exec_driver_sql("GRANT UPDATE (account_scope) ON TABLE public.gateway_provider_account_leases_v1 TO gpu_control_worker")
-        connection.exec_driver_sql("GRANT UPDATE (envelope) ON TABLE public.gateway_provider_observations_v1 TO gpu_control_api")
-        connection.exec_driver_sql("GRANT UPDATE (envelope) ON TABLE public.gateway_paid_authorizations_v1 TO gpu_control_worker")
-        connection.exec_driver_sql((DEPLOY / "database-runtime-roles.sql").read_text().replace("%", "%%"))
-    try:
-        yield store
-    finally:
-        store.engine.dispose()
+from database_runtime_roles_test_support import (
+    DEPLOY,
+    ROLE_NAMES,
+    runtime_role_store,
+    runtime_role_store_with_preexisting_grants,
+)
 
 
 PRIVILEGE_CHECKS = {
@@ -107,8 +78,8 @@ PRIVILEGE_CHECKS = {
             "api_executes_release": "SELECT has_function_privilege('gpu_control_api', 'public.gpu_control_release_finished_slot(text,text)', 'EXECUTE')",
             "unpriv_executes_release": "SELECT has_function_privilege('gpu_control_unpriv', 'public.gpu_control_release_finished_slot(text,text)', 'EXECUTE')",
         }
-def test_runtime_role_privilege_matrix_matches_contract(runtime_role_store):
-    store = runtime_role_store
+def test_runtime_role_privilege_matrix_matches_contract(runtime_role_store_with_preexisting_grants):
+    store = runtime_role_store_with_preexisting_grants
     with store.engine.connect() as connection:
         observed = {name: connection.execute(text(query)).scalar_one()
                     for name, query in PRIVILEGE_CHECKS.items()}
@@ -178,8 +149,8 @@ def test_runtime_role_privilege_matrix_matches_contract(runtime_role_store):
     }
 
 
-def test_runtime_roles_are_unprivileged_and_schema_is_migration_owned(runtime_role_store):
-    store = runtime_role_store
+def test_runtime_roles_are_unprivileged_and_schema_is_migration_owned(runtime_role_store_with_preexisting_grants):
+    store = runtime_role_store_with_preexisting_grants
     with store.engine.connect() as connection:
         role_state = connection.execute(text(
             "SELECT rolname, rolsuper, rolcreatedb, rolcreaterole, rolreplication, "
@@ -216,8 +187,8 @@ def test_runtime_roles_are_unprivileged_and_schema_is_migration_owned(runtime_ro
     assert owners >= 13
 
 
-def test_worker_release_function_is_token_bound_and_idempotent(runtime_role_store):
-    store = runtime_role_store
+def test_worker_release_function_is_token_bound_and_idempotent(runtime_role_store_with_preexisting_grants):
+    store = runtime_role_store_with_preexisting_grants
     run_id, lease_token = uuid4().hex, uuid4().hex
     with store.engine.begin() as connection:
         previous_active_count = connection.execute(select(control.c.active_count)).scalar_one()
@@ -258,8 +229,8 @@ def test_worker_release_function_is_token_bound_and_idempotent(runtime_role_stor
         connection.rollback()
 
 
-def test_runtime_roles_reject_protected_mutations_and_secret_reads(runtime_role_store):
-    store = runtime_role_store
+def test_runtime_roles_reject_protected_mutations_and_secret_reads(runtime_role_store_with_preexisting_grants):
+    store = runtime_role_store_with_preexisting_grants
     run_id = uuid4().hex
     protected_updates = (
         ("gpu_control_worker", "UPDATE public.gateway_runs_v1 SET owner='forged' WHERE id=:run_id"),
@@ -283,8 +254,8 @@ def test_runtime_roles_reject_protected_mutations_and_secret_reads(runtime_role_
         connection.rollback()
 
 
-def test_worker_release_function_rolls_back_slot_and_count_together(runtime_role_store):
-    store = runtime_role_store
+def test_worker_release_function_rolls_back_slot_and_count_together(runtime_role_store_with_preexisting_grants):
+    store = runtime_role_store_with_preexisting_grants
     rollback_id, rollback_token = uuid4().hex, uuid4().hex
     with store.engine.connect() as connection:
         previous_active_count = connection.execute(select(control.c.active_count)).scalar_one()

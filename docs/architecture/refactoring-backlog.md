@@ -679,6 +679,10 @@ this retired integration plan must not be resumed.
   release, provider cleanup, pre-submit abort, observation-lock serialization,
   and paid-authorization read tests while preserving the existing DB job
   registration and all original assertions (ADR 0352).
+- **A563:** give PostgreSQL runtime-role setup one test-support owner shared by
+  ACL and effective-Store suites; preserve deliberate over-grants before
+  reapplying the privilege policy, and guard against test-local setup copies
+  (ADR 0353).
 
 ### A11. Inventory and normalize configuration
 

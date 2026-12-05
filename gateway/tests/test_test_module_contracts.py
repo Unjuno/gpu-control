@@ -57,6 +57,46 @@ def test_gateway_test_modules_do_not_repeat_identical_test_implementations():
     )
 
 
+def test_runtime_role_modules_share_one_postgresql_setup_owner():
+    test_directory = Path(__file__).parent
+    support = ast.parse(
+        (test_directory / "database_runtime_roles_test_support.py").read_text(
+            encoding="utf-8"
+        )
+    )
+    support_functions = {
+        node.name for node in support.body if isinstance(node, ast.FunctionDef)
+    }
+    assert {
+        "runtime_role_store",
+        "runtime_role_store_with_preexisting_grants",
+    } <= support_functions
+
+    for filename, fixture_name in (
+        ("test_database_runtime_roles.py", "runtime_role_store_with_preexisting_grants"),
+        ("test_database_runtime_store_paths.py", "runtime_role_store"),
+    ):
+        tree = ast.parse((test_directory / filename).read_text(encoding="utf-8"))
+        imported_fixtures = {
+            alias.name
+            for node in tree.body
+            if isinstance(node, ast.ImportFrom)
+            and node.module == "database_runtime_roles_test_support"
+            for alias in node.names
+        }
+        assert fixture_name in imported_fixtures, filename
+        assert not any(
+            isinstance(node, ast.FunctionDef) and node.name == "runtime_role_store"
+            for node in tree.body
+        ), f"{filename} must not define a second PostgreSQL role setup"
+        assert not any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "initialize"
+            for node in ast.walk(tree)
+        ), f"{filename} must use the shared schema setup fixture"
+
+
 def test_gateway_ci_manifests_assign_every_test_module_once():
     repository_root = Path(__file__).resolve().parents[2]
     test_directory = Path(__file__).resolve().parent

@@ -1,45 +1,21 @@
 """PostgreSQL runtime-role Store paths, grouped by behavior."""
 
-import os
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from uuid import uuid4
 
-import pytest
-from sqlalchemy import insert, select, text, update
+from sqlalchemy import insert, select, update
 from sqlalchemy.exc import DBAPIError
 
 from gpu_gateway.config import Settings
 from gpu_gateway.migrations import paid_authorizations, provider_account_leases, provider_observations
 from gpu_gateway.provider_evidence import _canonical
 from gpu_gateway.run_schema import control, runs
-from gpu_gateway.store import Store
 from gpu_gateway.worker import Worker
-from database_runtime_roles_test_support import DEPLOY, _store_transactions_as_role
-
-
-@pytest.fixture(scope="module")
-def runtime_role_store():
-    """Initialize the disposable database and runtime ACLs once."""
-    url = os.environ.get("GATEWAY_TEST_DATABASE_URL")
-    if not url:
-        pytest.skip("requires the dedicated disposable PostgreSQL test database")
-    store = Store(url)
-    assert store.engine.dialect.name == "postgresql"
-    with store.engine.connect() as connection:
-        if not connection.execute(text("SELECT current_setting('is_superuser') = 'on'")).scalar_one():
-            store.engine.dispose()
-            pytest.skip("runtime Store role regression requires the disposable PostgreSQL superuser")
-    store.initialize()
-    with store.engine.begin() as connection:
-        connection.exec_driver_sql((DEPLOY / "database-runtime-roles-bootstrap.sql").read_text().replace("%", "%%"))
-        connection.exec_driver_sql((DEPLOY / "database-runtime-roles-ownership.sql").read_text().replace("%", "%%"))
-        connection.exec_driver_sql("SET ROLE gpu_control_migrate")
-        connection.exec_driver_sql((DEPLOY / "database-runtime-roles.sql").read_text().replace("%", "%%"))
-    try:
-        yield store
-    finally:
-        store.engine.dispose()
+from database_runtime_roles_test_support import (
+    runtime_role_store,
+    _store_transactions_as_role,
+)
 
 
 def _seed_run(store, *, run_id, token, owner, fingerprint, state, cancel=False,

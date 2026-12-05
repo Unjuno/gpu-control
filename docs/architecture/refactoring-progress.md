@@ -14936,3 +14936,22 @@ empty. The PostgreSQL-backed cases are covered by the Gateway workflow; local
 runs skipped them because no PostgreSQL test URL was configured. Refreshed
 `docs/STATUS.md` at 14:25 JST. No merge, deployment, provider call, GPU
 allocation, credential, or configuration change occurred.
+
+## 2026-12-05 — A563: centralize PostgreSQL runtime-role test setup
+
+The ACL matrix and effective-Store PostgreSQL suites separately created a
+Store, checked superuser access, initialized the schema, and applied the same
+role SQL. Moved baseline initialization into the shared test-support module
+and made both modules import it. The ACL suite now uses a second shared fixture
+to create the unprivileged comparison role, seed three deliberate
+preexisting over-grants, and reapply the policy SQL; this preserves the
+existing revocation regression. Added an AST guard against local setup copies.
+ADR 0353 records the shared fixture owner.
+
+Validation: Python compilation passes. Gateway test-module, manifest, and
+shared-setup architecture contracts pass; the ten PostgreSQL integration tests
+collect and skip locally because no `GATEWAY_TEST_DATABASE_URL` is configured.
+AST comparison confirms all 62 ACL queries and expected values and all 22
+Store-path assertions remain. `git diff --check` passes. Production role SQL,
+schema, migrations, credentials, provider state, and external contracts are
+unchanged. Exact-head CI is pending.
