@@ -14577,3 +14577,20 @@ Validation: the owner-connection integration and MCP tool contract suites pass
 (9 tests); `git diff --check` passes. The fix is source-only in PR #74 and is
 not live until the candidate is released. No provider, credential, setting,
 budget, admission, deployment, or experiment was changed or invoked.
+
+## 2026-12-05 — A543: separate provider plan contract from orchestration
+
+`provider_adapter_core.py` combined fixed-workload plan and authorization
+validation with provider dispatch, lifecycle observation, cleanup, and artifact
+retrieval. Extracted canonical plan construction and fingerprinting, exact
+input and authorization validation, run-ID validation, and result-envelope
+construction into `provider_adapter_contract.py`. Migrated backend, submission,
+and tests to that owner without compatibility wrappers. The orchestration core
+now composes the contract and owns provider lifecycle behavior.
+
+Added ADR 0340, updated the module ownership map and the guarded Modal graph
+count to 52 modules and 90 edges, and refreshed the two extracted module line
+counts. Modal adapter contract/core/submission/backend/packaging tests pass
+(71 tests); architecture-map, decision-link, Project Status, and cleanup
+architecture tests pass (12 tests). `git diff --check` passes. No provider,
+credential, setting, budget, admission, deployment, or experiment state changed.
