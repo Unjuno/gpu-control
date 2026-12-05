@@ -12,9 +12,12 @@ records that the fake does not establish production Dict durability or
 concurrency. No runtime or provider behavior changed.
 
 Validation: the exact Modal CI test command for these suites plus provider
-packaging passes (88 tests); `git diff --check` passes. The full PR-head CI is
-pending after push. No credentials, provider state, deployment, or experiment
-state changed.
+packaging passes (88 tests); `git diff --check` passes. Exact-head PR #74 CI at
+`35c593d4` passed: Python 3.11–3.13, Sites Worker/D1, Gateway and PostgreSQL
+contracts, Project bridge, trusted reference container, and publish. The
+publish-image job was skipped under the PR condition. PR #74 remains open and
+blocked on review; no merge or deployment occurred. No credentials, provider,
+or experiment state changed.
 
 ## 2026-12-05 — A604: share Gateway PKCE S256 challenge derivation
 
