@@ -14640,3 +14640,18 @@ their ASTs except for the cloud-input case, whose HTTP-client assertion is now
 a separate focused test. `py_compile` and `git diff --check` pass. No production
 code, external contract, provider setting, credential, deployment, or experiment
 was changed.
+
+## 2026-12-05 — A547: refresh the consolidated PR verification snapshot
+
+After A546 was pushed, GitHub confirmed PR #74 at exact head
+`56272210ee59b897dfca58a4eed5e39cf8aa9d42`. Its Python 3.11/3.12/3.13,
+Sites Worker/D1, Project bridge, provider/Gateway, and RunPod image-build
+workflow jobs all completed successfully; image publication was skipped. The
+review list is empty, and the PR remains open, unmerged, mergeable, and not a
+draft. Updated the compact status snapshot with that evidence while preserving
+separate timestamps for older live connection and hosting observations.
+
+No deployment, owner connection, provider setting, credential, or experiment
+was changed. This documentation refresh does not close the PR's review,
+release, or live-acceptance gates. Project Status contract tests pass (5), and
+`git diff --check` passes.
