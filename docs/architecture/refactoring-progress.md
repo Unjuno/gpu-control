@@ -15178,3 +15178,10 @@ boundary.
 Validation: the complete Gateway suite and full root Python suite pass (one
 opt-in skip); focused Gateway auth, JSON-owner and import-graph contracts pass;
 `git diff --check` is clean. No operational or external state changed.
+
+### A572 verification follow-up — 2026-12-05 15:40 JST
+
+At exact source head `9aef001a0664c0410b50856432c36a246bcf9b9a`, all four
+GitHub workflows pass: CI, provider/Gateway contracts, Project bridge, and
+RunPod canary image build (`push: false`). PR #74 is open, unmerged, and has no
+submitted review. The source candidate remains undeployed.
