@@ -50,7 +50,8 @@ capability to a caller-controlled destination.
 Validation: all Sites-owned provider-runtime CI tests pass (286 tests, one
 skipped); focused Hugging Face lifecycle, receipt, packaging, and
 architecture tests pass. Full runtime graph count is 61 modules / 134 edges
-and remains acyclic. No live provider or hosted resource was accessed.
+and remains acyclic. Source commit: `0a1a1ccae48d33235ec8fa88af0bb4fa3524d54e`.
+No live provider or hosted resource was accessed.
 
 # 2026-12-06 — A671: refresh vulnerable filelock lock
 

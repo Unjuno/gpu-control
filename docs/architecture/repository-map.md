@@ -18,9 +18,9 @@ specific commit and validation listed there; do not infer current hosted
 behavior from them.
 The stable product-code source `888c1ab4` is identified in project status; the
 graph snapshot below measures the consolidated architecture candidate at
-source tree `694a556e`, not a hosted release.
+source tree `0a1a1cca`, not a hosted release.
 **Runtime graph snapshot:** measured against source commit
-`694a556e8b4183988dc289768a6ac747873ab8ed` on
+`0a1a1ccae48d33235ec8fa88af0bb4fa3524d54e` on
 2026-12-06. These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
