@@ -28,6 +28,7 @@ from custom_training_output_contract import (
     valid_metric_values,
     valid_metrics_manifest,
 )
+from lowercase_hex import is_lowercase_hex
 
 
 def checkpoint_manifest(checkpoint_dir, *, max_bytes=1024 * 1024 * 1024):
@@ -224,7 +225,7 @@ def run_custom_training(repository, commit, entrypoint, runtime_seconds, checkpo
                         run_id, gpu_profile, wheelhouse="/source-store/wheelhouse",
                         cancelled=lambda: False, drop_privileges=True):
     """Execute a pinned source with a private, per-run checkpoint directory."""
-    if not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None:
+    if not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32):
         raise ValueError("invalid_run_id")
     checkpoint_dir = Path(checkpoint_dir)
     checkpoint_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -243,8 +244,8 @@ def run_custom_training(repository, commit, entrypoint, runtime_seconds, checkpo
         target = source / entrypoint
         if target.is_symlink() or not target.resolve(strict=True).is_relative_to(source.resolve()) or not target.is_file() or target.suffix != ".py":
             raise ValueError("invalid_entrypoint")
-        if (not isinstance(expected_manifest_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_manifest_sha256) or
-                not isinstance(expected_lock_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_lock_sha256) or
+        if (not isinstance(expected_manifest_sha256, str) or not is_lowercase_hex(expected_manifest_sha256, 64) or
+                not isinstance(expected_lock_sha256, str) or not is_lowercase_hex(expected_lock_sha256, 64) or
                 not isinstance(dependencies_lock, str) or Path(dependencies_lock).is_absolute() or
                 ".." in Path(dependencies_lock).parts):
             raise ValueError("invalid_source_binding")

@@ -3,19 +3,18 @@ from __future__ import annotations
 
 from collections.abc import Collection
 import re
+from lowercase_hex import is_sha256_hex
 
 from .artifact_contract import (
     PROVIDER_ARTIFACT_PARAMETER_FIELDS,
     PROVIDER_ARTIFACT_PATH_PATTERN,
     PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN,
     PROVIDER_ARTIFACT_REVISION_PATTERN,
-    PROVIDER_ARTIFACT_SHA256_PATTERN,
 )
 
 _REPOSITORY_ID = re.compile(PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN)
 _REVISION = re.compile(PROVIDER_ARTIFACT_REVISION_PATTERN)
 _PATH = re.compile(PROVIDER_ARTIFACT_PATH_PATTERN)
-_SHA256 = re.compile(PROVIDER_ARTIFACT_SHA256_PATTERN)
 
 
 def is_allowlisted_artifact_repository(
@@ -28,11 +27,6 @@ def is_allowlisted_artifact_repository(
         and _REPOSITORY_ID.fullmatch(repository) is not None
         and repository in allowed_repositories
     )
-
-
-def is_sha256_hex(value: object) -> bool:
-    """Check the canonical lowercase hexadecimal SHA-256 representation."""
-    return isinstance(value, str) and _SHA256.fullmatch(value) is not None
 
 
 def is_provider_artifact_parameters(

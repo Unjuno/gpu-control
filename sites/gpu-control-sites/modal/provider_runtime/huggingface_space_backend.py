@@ -12,13 +12,13 @@ from typing import Any, Callable, Mapping
 
 from .contracts import Observation
 from .git_commit import is_git_commit_sha
-from .artifact_parameters import is_provider_artifact_parameters, is_sha256_hex
+from .artifact_parameters import is_provider_artifact_parameters
 from .settings import ProviderSettings
 from .namespace_name import is_namespace_name
+from lowercase_hex import is_lowercase_hex
 
 
 _REQUEST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}-[0-9a-f]{12}$")
-_RUN_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 _COMPLETION_CALLBACK_URL = "https://gpu-control-sites.unjuno.chatgpt.site/zerogpu/completion"
 
 
@@ -104,7 +104,7 @@ class HuggingFaceSpaceBackend:
             raise ValueError("Hugging Face Space contract digest is invalid")
         if (not isinstance(run_id, str) or
                 re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", run_id) is None or
-                not isinstance(fingerprint, str) or re.fullmatch(r"[0-9a-f]{64}", fingerprint) is None):
+                not isinstance(fingerprint, str) or not is_lowercase_hex(fingerprint, 64)):
             raise ValueError("Hugging Face Space run identity is invalid")
         if type(runtime) is not int or not 1 <= runtime <= 60:
             raise ValueError("Hugging Face Space evaluation must be at most 60 seconds")
@@ -221,10 +221,10 @@ class HuggingFaceSpaceBackend:
         if (not isinstance(completion, Mapping) or
                 completion.get("request_id") != request_id or
                 not isinstance(completion.get("capability"), str) or
-                re.fullmatch(r"[0-9a-f]{64}", completion["capability"]) is None or
-                not is_sha256_hex(fingerprint) or
+                not is_lowercase_hex(completion["capability"], 64) or
+                not is_lowercase_hex(fingerprint, 64) or
                 type(completion.get("expires_at")) is not int or
-                not _RUN_ID_RE.fullmatch(run_id or "") or
+                not is_lowercase_hex(run_id, 32) or
                 response.get("state") not in {"succeeded", "failed"}):
             return
         body = json.dumps({"run_id": run_id, "plan_fingerprint": fingerprint,
@@ -264,7 +264,7 @@ class HuggingFaceSpaceBackend:
         if self.require_zero_gpu_completion and (not isinstance(completion, Mapping) or
                 completion.get("request_id") != request_id or
                 not isinstance(completion.get("capability"), str) or
-                re.fullmatch(r"[0-9a-f]{64}", completion["capability"]) is None or
+                not is_lowercase_hex(completion["capability"], 64) or
                 type(completion.get("expires_at")) is not int):
             raise ValueError("Hugging Face completion capability is invalid")
         response = self._response(
@@ -363,7 +363,7 @@ class HuggingFaceSpaceBackend:
             required = (raw.get("device"), raw.get("runtime_seconds"), raw.get("score"))
             if (raw.get("gpu_used") is not True or raw.get("exit_code") != 0 or
                     not isinstance(raw.get("checksum"), str) or
-                    re.fullmatch(r"[0-9a-f]{64}", raw["checksum"]) is None or
+                    not is_lowercase_hex(raw["checksum"], 64) or
                     not isinstance(raw.get("device"), str) or not raw["device"].strip() or
                     any(not isinstance(value, (int, float)) or isinstance(value, bool) or
                         not math.isfinite(value) for value in required[1:])):

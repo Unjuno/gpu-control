@@ -11,6 +11,7 @@ from canonical_json import canonical_json_bytes
 from provider_adapter_submission import submission_owner_binding
 from provider_catalog import PROVIDER_ROUTES
 import runpod_relay
+from lowercase_hex import is_lowercase_hex
 
 
 RUNPOD_ENDPOINT_ID = PROVIDER_ROUTES["runpod_gpu"]["endpoint_id"]
@@ -55,8 +56,8 @@ def dispatch_runpod_operation(owner: str, arguments: dict[str, Any], submission_
         raise ValueError("invalid_request")
     run_id = arguments.get("run_id")
     fingerprint = arguments.get("plan_fingerprint")
-    if (not isinstance(run_id, str) or re.fullmatch(r"[0-9a-f]{32}", run_id) is None or
-            not isinstance(fingerprint, str) or re.fullmatch(r"[0-9a-f]{64}", fingerprint) is None):
+    if (not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32) or
+            not isinstance(fingerprint, str) or not is_lowercase_hex(fingerprint, 64)):
         raise ValueError("invalid_execution_binding")
     binding = {
         "owner_binding_sha256": submission_owner_binding(owner),

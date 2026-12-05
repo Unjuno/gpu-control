@@ -9,6 +9,7 @@ import re
 import time
 
 from canonical_json import canonical_json_bytes
+from lowercase_hex import is_lowercase_hex
 
 
 MAX_BODY_BYTES = 64 * 1024
@@ -19,7 +20,6 @@ TOOLS = re.compile(
     r"runpod_queue_request|training_(?:submit|status|cancel|checkpoint|artifact))$"
 )
 OWNER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$")
-NONCE = re.compile(r"^[0-9a-f]{32}$")
 
 
 def authenticate_delegation(raw, signature, expected_tool, replay_store, *, environ=None, now=None):
@@ -29,7 +29,7 @@ def authenticate_delegation(raw, signature, expected_tool, replay_store, *, envi
     The function returns only the authenticated owner, tool and argument object.
     """
     if (not isinstance(raw, bytes) or not raw or len(raw) > MAX_BODY_BYTES or
-            not isinstance(signature, str) or re.fullmatch(r"[0-9a-f]{64}", signature) is None):
+            not isinstance(signature, str) or not is_lowercase_hex(signature, 64)):
         raise ValueError("invalid_delegation")
     try:
         payload = json.loads(raw)
@@ -64,7 +64,7 @@ def authenticate_delegation(raw, signature, expected_tool, replay_store, *, envi
     now = int(time.time()) if now is None else now
     if (not isinstance(owner, str) or OWNER.fullmatch(owner) is None or
             not isinstance(tool, str) or TOOLS.fullmatch(tool) is None or tool != expected_tool or
-            not isinstance(arguments, dict) or not isinstance(nonce, str) or NONCE.fullmatch(nonce) is None or
+            not isinstance(arguments, dict) or not is_lowercase_hex(nonce, 32) or
             type(issued) is not int or type(expires) is not int or issued > now + MAX_CLOCK_SKEW_SECONDS or
             expires < now or expires <= issued or expires - issued > MAX_LIFETIME_SECONDS or
             issued < now - MAX_LIFETIME_SECONDS - MAX_CLOCK_SKEW_SECONDS):

@@ -2,6 +2,7 @@
 import os
 import re
 from provider_runtime.git_commit import is_git_commit_sha
+from lowercase_hex import is_lowercase_hex
 from map_training_identity import (
     MAP_CHECKPOINT_READER_FUNCTION_NAME, MAP_CHECKPOINT_VOLUME_NAME,
     MAP_CORPUS_VOLUME_NAME, MAP_TRAINING_APP_NAME, MAP_TRAINING_FUNCTION_NAME,
@@ -37,9 +38,13 @@ def map_training_profile_settings(environ=None):
         quote_expires_at = int(environ["MAP_TRAINING_QUOTE_EXPIRES_AT"])
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError("map_training_profile_invalid") from exc
-    image_pattern = r"im-[A-Za-z0-9]{8,128}" if image_id else r"sha256:[0-9a-f]{64}"
+    image_digest_valid = (
+        isinstance(image_digest, str) and
+        (re.fullmatch(r"im-[A-Za-z0-9]{8,128}", image_digest) is not None
+         if image_id else image_digest.startswith("sha256:") and is_lowercase_hex(image_digest[7:], 64))
+    )
     if (not is_git_commit_sha(source_sha) or
-            not isinstance(image_digest, str) or re.fullmatch(image_pattern, image_digest) is None or
+            not image_digest_valid or
             runtime_seconds != 120):
         raise ValueError("map_training_profile_invalid")
     return {

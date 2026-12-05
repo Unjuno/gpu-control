@@ -9,6 +9,7 @@ import re
 import time
 from provider_runtime.git_commit import is_git_commit_sha
 from modal_resource_identity import OWNER_TRAINING_PROVIDER_RESOURCE_ID
+from lowercase_hex import is_lowercase_hex
 
 
 _ADAPTER_ENVIRONMENT_KEYS = (
@@ -136,7 +137,7 @@ def validate_custom_plan(plan, *, image_id, hourly_microusd, quote_expires_at, g
     if not isinstance(plan, dict) or set(plan) != keys:
         raise ValueError("invalid_plan")
     for key in ("run_id", "registration_id", "execution_spec_id"):
-        if not isinstance(plan[key], str) or re.fullmatch(r"[a-f0-9]{32}", plan[key]) is None:
+        if not isinstance(plan[key], str) or not is_lowercase_hex(plan[key], 32):
             raise ValueError("invalid_plan")
     if (not is_git_commit_sha(plan["commit"]) or
             not isinstance(plan["repository"], str) or
@@ -161,8 +162,8 @@ def validate_custom_plan(plan, *, image_id, hourly_microusd, quote_expires_at, g
             any(profile not in {"T4", "L4"} for profile in manifest["gpu_profiles"]) or
             not isinstance(manifest.get("outputs"), list) or
             not isinstance(plan["manifest_sha256"], str) or
-            re.fullmatch(r"[0-9a-f]{64}", plan["manifest_sha256"]) is None or
-            not isinstance(lock_sha256, str) or re.fullmatch(r"[0-9a-f]{64}", lock_sha256) is None or
+            not is_lowercase_hex(plan["manifest_sha256"], 64) or
+            not isinstance(lock_sha256, str) or not is_lowercase_hex(lock_sha256, 64) or
             plan["lock_sha256"] != lock_sha256 or
             not isinstance(plan["dependencies_lock"], str) or
             plan["dependencies_lock"] != manifest.get("dependencies_lock") or

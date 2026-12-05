@@ -10,12 +10,13 @@ from pathlib import Path
 from custom_training_fetch import fetch_public_commit
 from custom_training_source import stage_commit
 from custom_training_dependencies import download_locked_wheels
+from lowercase_hex import is_lowercase_hex
 
 
 def stage_to_volumes(repository, commit, run_id, *, source_volume, checkpoint_volume,
                      source_token=None, fetch=fetch_public_commit,
                      download=download_locked_wheels):
-    if not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None:
+    if not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32):
         raise ValueError("invalid_run_id")
     with tempfile.TemporaryDirectory(prefix="gpu-control-stage-") as temp:
         root = Path(temp)
@@ -84,7 +85,7 @@ def stage_to_mounts(repository, commit, run_id, *, source_root="/source-store",
                     fetch=fetch_public_commit, download=download_locked_wheels,
                     materialize=stage_commit):
     """Stage only through this fixed trusted CPU entrypoint inside a bounded Sandbox."""
-    if not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None:
+    if not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32):
         raise ValueError("invalid_run_id")
     source_root, checkpoint_root = Path(source_root), Path(checkpoint_root)
     source_target, checkpoint_target = source_root / run_id, checkpoint_root / run_id

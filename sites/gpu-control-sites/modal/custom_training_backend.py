@@ -13,6 +13,7 @@ from custom_training_output_contract import (
 )
 from custom_training_handles import require_custom_training_handle
 from custom_training_sandbox import create_training_sandbox, create_training_stage_sandbox
+from lowercase_hex import is_lowercase_hex
 
 
 class CustomTrainingBackend:
@@ -44,7 +45,7 @@ class CustomTrainingBackend:
                 staged.get("dependencies_lock") == plan["dependencies_lock"] and
                 staged.get("entrypoint") == plan["command"][1] and
                 isinstance(staged.get("wheelhouse_sha256"), str) and
-                re.fullmatch(r"[0-9a-f]{64}", staged["wheelhouse_sha256"]) is not None and
+                is_lowercase_hex(staged["wheelhouse_sha256"], 64) and
                 type(staged.get("wheelhouse_packages")) is int and
                 1 <= staged["wheelhouse_packages"] <= 128 and
                 type(staged.get("wheelhouse_bytes")) is int and
@@ -229,7 +230,7 @@ class CustomTrainingBackend:
         checkpoint = result.get("checkpoint") if expected else None
         if (not isinstance(checkpoint, dict) or checkpoint.get("filename") != "checkpoint.pt" or
                 not isinstance(checkpoint.get("sha256"), str) or
-                re.fullmatch(r"[0-9a-f]{64}", checkpoint["sha256"]) is None or
+                not is_lowercase_hex(checkpoint["sha256"], 64) or
                 type(checkpoint.get("size_bytes")) is not int or
                 not 1 <= checkpoint["size_bytes"] <= 1024 ** 3):
             expected = False
@@ -288,7 +289,7 @@ class CustomTrainingBackend:
 
     def reconcile_cancelled_stage(self, run_id):
         """Retry cleanup only after the provider confirms both sandboxes are absent."""
-        if not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None:
+        if not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32):
             raise ValueError("invalid_run_id")
         sandbox = self.lookup(f"custom-training-{run_id}")
         if sandbox is not None:
@@ -311,11 +312,11 @@ class CustomTrainingBackend:
 
     def checkpoint(self, run_id, manifest, offset, max_bytes):
         if (self.checkpoint_root is None or
-                not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None or
+                not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32) or
                 not isinstance(manifest, dict) or manifest.get("filename") != "checkpoint.pt" or
                 type(manifest.get("size_bytes")) is not int or not 1 <= manifest["size_bytes"] <= 1024 ** 3 or
                 not isinstance(manifest.get("sha256"), str) or
-                re.fullmatch(r"[a-f0-9]{64}", manifest["sha256"]) is None or
+                not is_lowercase_hex(manifest["sha256"], 64) or
                 type(offset) is not int or not 0 <= offset < manifest["size_bytes"] or
                 type(max_bytes) is not int or not 1 <= max_bytes <= 24576):
             raise ValueError("invalid_checkpoint_range")
@@ -334,7 +335,7 @@ class CustomTrainingBackend:
     def artifact(self, run_id, manifest, offset, max_bytes):
         path_value = manifest.get("path") if isinstance(manifest, dict) else None
         parts = path_value.split("/") if isinstance(path_value, str) else []
-        if (self.checkpoint_root is None or not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None or
+        if (self.checkpoint_root is None or not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32) or
                 not valid_artifact_manifest(manifest) or
                 any(part in {"", ".", ".."} for part in parts) or
                 type(offset) is not int or not 0 <= offset < manifest["size_bytes"] or

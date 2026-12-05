@@ -11,6 +11,7 @@ from map_training_configuration import (
     map_training_control_plane_sha, map_training_profile_settings,
 )
 from map_training_job import validate_map_plan
+from lowercase_hex import is_lowercase_hex
 
 
 CALL_ID = re.compile(r"^fc-[A-Za-z0-9]{8,128}$")
@@ -41,8 +42,8 @@ def _validate_training_authorization(value, owner, run_id, fingerprint, plan):
             or value.get("decision_record_id") != f"training-plan:{run_id}:{fingerprint}"
             or value.get("control_plane_sha") != control_plane_sha
             or not is_git_commit_sha(control_plane_sha)
-            or re.fullmatch(r"[0-9a-f]{32}", str(value.get("authorization_id", ""))) is None
-            or re.fullmatch(r"[0-9a-f]{64}", str(value.get("authorization_reference", ""))) is None
+            or not is_lowercase_hex(str(value.get("authorization_id", "")), 32)
+            or not is_lowercase_hex(str(value.get("authorization_reference", "")), 64)
             or value.get("target_repository") != plan.get("repository")
             or value.get("target_sha") != plan.get("commit")
             or value.get("image_digest") != plan.get("image_digest")
@@ -114,7 +115,7 @@ class MapTrainingBackend:
         checkpoint = result.get("checkpoint")
         if (not isinstance(checkpoint, dict)
                 or not re.fullmatch(r"step-[0-9]{9}-[a-f0-9]{8}\.pt", str(checkpoint.get("filename", "")))
-                or not re.fullmatch(r"[a-f0-9]{64}", str(checkpoint.get("sha256", "")))
+                or not is_lowercase_hex(str(checkpoint.get("sha256", "")), 64)
                 or type(checkpoint.get("size_bytes")) is not int
                 or not 1 <= checkpoint["size_bytes"] <= 1024 ** 3):
             raise ValueError("training_checkpoint_manifest_invalid")
@@ -153,8 +154,8 @@ def dispatch_training_tool(store, backend, owner, tool, args, *, admission_enabl
     """Bind every provider interaction to the signed owner and saved run."""
     run_id = args.get("run_id")
     fingerprint = args.get("plan_fingerprint")
-    if (not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None
-            or not isinstance(fingerprint, str) or re.fullmatch(r"[a-f0-9]{64}", fingerprint) is None):
+    if (not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32)
+            or not isinstance(fingerprint, str) or not is_lowercase_hex(fingerprint, 64)):
         raise ValueError("training_run_identity_invalid")
     key = f"map-training:{run_id}"
     binding = {"owner": owner, "fingerprint": fingerprint}

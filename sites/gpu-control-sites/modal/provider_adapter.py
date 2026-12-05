@@ -39,6 +39,7 @@ from workload_registry import WORKLOADS
 from provider_adapter_submission import ProviderSubmissionLifecycle
 from provider_adapter_http_errors import PROVIDER_ADAPTER_HTTP_ERROR_STATUSES
 from provider_adapter_runpod import dispatch_runpod_operation
+from lowercase_hex import is_lowercase_hex
 
 
 APP_NAME = OWNER_TRAINING_APP_NAME
@@ -157,7 +158,7 @@ def _custom_training_backend():
             source_token=source_token)
 
     def cleanup_source(run_id):
-        if re.fullmatch(r"[a-f0-9]{32}", run_id or "") is None:
+        if not is_lowercase_hex(run_id or "", 32):
             return False
         root = Path("/source-store")
         target = root / run_id
@@ -172,7 +173,7 @@ def _custom_training_backend():
         return True
 
     def cleanup_checkpoint(run_id):
-        if re.fullmatch(r"[a-f0-9]{32}", run_id or "") is None:
+        if not is_lowercase_hex(run_id or "", 32):
             return False
         root = Path("/checkpoint-store")
         target = root / run_id

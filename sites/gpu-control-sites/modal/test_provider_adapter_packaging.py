@@ -75,7 +75,8 @@ def test_adapter_packages_sites_owned_provider_runtime() -> None:
     assert (runtime / "workloads" / "orbitune-kaggle-100" / "train.py").is_file()
     assert (runtime / "workloads" / "orbitune-zero-gpu-eval" / "app.py").is_file()
     map_app = ADAPTER.with_name("map_training_app.py").read_text(encoding="utf-8")
-    assert 'add_local_python_source("map_training_job", "map_checkpoint", "map_training_label_contract")' in map_app
+    assert '"map_training_job", "map_checkpoint", "map_training_label_contract", "lowercase_hex"' in map_app
+    assert '"map_checkpoint", "lowercase_hex"' in map_app
     assert '"map_training_configuration", "map_training_identity", "provider_runtime.git_commit"' in map_app
 
 
@@ -113,16 +114,16 @@ def test_packaged_modules_do_not_import_gateway_services_or_databases() -> None:
 def test_modal_runtime_has_one_git_commit_sha_syntax_owner() -> None:
     modal_root = ADAPTER.parent
     pattern = re.compile(r"\[(?:0-9a-f|a-f0-9)\]\{40\}")
-    allowed = {
-        "provider_runtime/git_commit.py",
-        "provider_runtime/artifact_contract.py",  # generated cross-runtime wire contract
-    }
+    allowed = {"provider_runtime/artifact_contract.py"}  # generated cross-runtime wire contract
     modules = [*modal_root.glob("*.py"), *(modal_root / "provider_runtime").glob("*.py")]
     for path in modules:
         relative = path.relative_to(modal_root).as_posix()
         if path.name.startswith("test_") or relative in allowed:
             continue
         assert pattern.search(path.read_text(encoding="utf-8")) is None, relative
+    git_commit = (modal_root / "provider_runtime" / "git_commit.py").read_text(encoding="utf-8")
+    assert "from lowercase_hex import is_lowercase_hex" in git_commit
+    assert "return is_lowercase_hex(value, 40)" in git_commit
 
 
 def test_runtime_configuration_is_read_only_by_its_domain_owner() -> None:
@@ -207,7 +208,10 @@ def test_huggingface_artifact_parameters_have_one_runtime_validator() -> None:
     helper_tree = ast.parse((runtime / "artifact_parameters.py").read_text(encoding="utf-8"))
     helper_names = {node.name for node in ast.walk(helper_tree)
                     if isinstance(node, ast.FunctionDef)}
-    assert {"is_provider_artifact_parameters", "is_sha256_hex"} <= helper_names
+    assert "is_provider_artifact_parameters" in helper_names
+    hex_owner = ast.parse((ADAPTER.parent / "lowercase_hex.py").read_text(encoding="utf-8"))
+    hex_names = {node.name for node in ast.walk(hex_owner) if isinstance(node, ast.FunctionDef)}
+    assert {"is_lowercase_hex", "is_sha256_hex"} <= hex_names
 
 
 def test_static_adapter_http_errors_match_the_shared_code_status_contract() -> None:

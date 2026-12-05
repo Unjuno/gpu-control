@@ -8,6 +8,7 @@ import re
 from provider_runtime.git_commit import is_git_commit_sha
 
 from custom_training_plan import validate_custom_command
+from lowercase_hex import is_lowercase_hex
 
 
 def create_training_sandbox(plan, *, app, image, source_volume, checkpoint_volume, create,
@@ -18,7 +19,7 @@ def create_training_sandbox(plan, *, app, image, source_volume, checkpoint_volum
         raise ValueError("invalid_sandbox_plan")
     run_id, commit, command = plan["run_id"], plan["commit"], plan["command"]
     runtime = plan["runtime_seconds"]
-    if (not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None or
+    if (not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32) or
             not is_git_commit_sha(commit) or
             type(runtime) is not int or not 120 <= runtime <= 3000 or plan["gpu"] not in {"T4", "L4"} or
             plan["python_version"] not in {"3.11", "3.12"}):
@@ -58,7 +59,7 @@ def create_training_stage_sandbox(plan, *, app, image, source_volume, checkpoint
                                   create, source_token=None):
     """Create a deterministic, CPU-only sandbox for fixed source staging."""
     if (not isinstance(plan, dict) or
-            not isinstance(plan.get("run_id"), str) or re.fullmatch(r"[a-f0-9]{32}", plan["run_id"]) is None or
+            not isinstance(plan.get("run_id"), str) or not is_lowercase_hex(plan["run_id"], 32) or
             not isinstance(plan.get("repository"), str) or
             re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}", plan["repository"]) is None or
             not is_git_commit_sha(plan.get("commit"))):

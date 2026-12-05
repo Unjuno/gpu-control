@@ -9,6 +9,7 @@ import time
 
 from custom_training_handles import require_custom_training_handle
 from provider_runtime.provider_lifecycle_contract import PUBLIC_CLEANUP_STATES
+from lowercase_hex import is_lowercase_hex
 
 
 def _cleanup_state(result):
@@ -41,8 +42,8 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
     if action in {"status", "cancel"} and fingerprint is None:
         raise ValueError("invalid_run_identity")
     if (not isinstance(owner, str) or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}", owner) is None or
-            not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None or
-            not isinstance(fingerprint, str) or re.fullmatch(r"[a-f0-9]{64}", fingerprint) is None):
+            not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32) or
+            not isinstance(fingerprint, str) or not is_lowercase_hex(fingerprint, 64)):
         raise ValueError("invalid_run_identity")
     key = f"custom-training:{run_id}"
     record = store.get(key)

@@ -17,6 +17,7 @@ from provider_adapter_contract import (
     AdapterError, MODAL_GPU_IMAGE_DIGEST, MODAL_GPU_PROVIDER_RESOURCE_ID,
     MODAL_GPU_SOURCE_SHA, MODAL_GPU_WORKLOAD,
 )
+from lowercase_hex import is_lowercase_hex
 
 
 APP_NAME, FUNCTION_NAME = MODAL_GPU_PROVIDER_RESOURCE_ID.split("/", 1)
@@ -102,7 +103,7 @@ class ModalGpuBackend:
                 result.get("plan_fingerprint") != handle.get("plan_fingerprint") or
                 result.get("status") != "passed" or result.get("gpu_used") is not True or
                 not isinstance(result.get("checksum"), str) or
-                re.fullmatch(r"[0-9a-f]{64}", result["checksum"]) is None):
+                not is_lowercase_hex(result["checksum"], 64)):
             raise AdapterError("provider_result_invalid", 502)
         handle["terminal"] = "succeeded"
         return SimpleNamespace(state="succeeded", result=result)

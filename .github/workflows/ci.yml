@@ -82,6 +82,7 @@ jobs:
           test_custom_training_dependencies.py
           test_custom_training_handles.py
           test_custom_training_output_contract.py test_custom_training_backend.py test_custom_training_job.py
+          test_lowercase_hex.py
           test_configuration_ownership.py test_modal_resource_ownership.py
           test_custom_training_sandbox.py
           test_modal_sandbox_environment.py

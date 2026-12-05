@@ -19,11 +19,8 @@ from provider_runtime.provider_lifecycle_contract import (
 )
 from provider_runtime.huggingface_artifacts import HuggingFaceArtifactStore
 from provider_runtime.huggingface_space_backend import HuggingFaceSpaceBackend
-from provider_runtime.artifact_parameters import (
-    is_allowlisted_artifact_repository,
-    is_provider_artifact_parameters,
-    is_sha256_hex,
-)
+from provider_runtime.artifact_parameters import is_allowlisted_artifact_repository, is_provider_artifact_parameters
+from lowercase_hex import is_sha256_hex
 from provider_runtime.git_commit import is_git_commit_sha
 from provider_runtime.orbitune_workload import (
     ORBITUNE_REPOSITORY, ORBITUNE_SOURCE_SHA, _pin_source_identity,

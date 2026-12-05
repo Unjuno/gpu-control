@@ -16,6 +16,7 @@ from provider_adapter_plan_contract import (
 from mcp_result_contract import MCP_RESULT_SCHEMA_VERSION, MCP_RESULT_STATUSES
 from provider_runtime.artifact_parameters import is_provider_artifact_parameters
 from workload_registry import WORKLOADS, KAGGLE_WORKLOAD, HF_WORKLOAD, MODAL_GPU_WORKLOAD
+from lowercase_hex import is_lowercase_hex
 
 _RESULT_STATUSES = frozenset(MCP_RESULT_STATUSES)
 
@@ -27,15 +28,13 @@ GPU_CONTROL_REPOSITORY = WORKLOADS["modal_gpu_canary"]["repository"]
 MODAL_GPU_SOURCE_SHA = WORKLOADS["modal_gpu_canary"]["source_sha"]
 MODAL_GPU_IMAGE_DIGEST = WORKLOADS["modal_gpu_canary"]["adapter_manifest"]["image_digest"]
 MODAL_GPU_PROVIDER_RESOURCE_ID = WORKLOADS["modal_gpu_canary"]["adapter_manifest"]["provider_resource_id"]
-_RUN_ID = re.compile(r"^[0-9a-f]{32}$")
-_FINGERPRINT = re.compile(r"^[0-9a-f]{64}$")
 _IDEMPOTENCY = re.compile(r"^[A-Za-z0-9_.:-]{8,128}$")
 _ZERO_COST = re.compile(r"^0(?:\.0{1,6})?$")
 HF_ARTIFACT_REPOSITORY = WORKLOADS["huggingface_evaluation"]["artifact_repository"]
 
 
 def is_valid_run_id(value: object) -> bool:
-    return isinstance(value, str) and _RUN_ID.fullmatch(value) is not None
+    return is_lowercase_hex(value, 32)
 
 
 def _is_zero_cost(value: object) -> bool:
@@ -126,7 +125,7 @@ def _validate_prepare(arguments: object) -> dict[str, Any]:
                 evidence["verified_at"] < 0 or evidence["expires_at"] <= evidence["verified_at"] or
                 evidence["expires_at"] - evidence["verified_at"] > 3600 or
                 not isinstance(evidence["evidence_id"], str) or
-                re.fullmatch(r"[0-9a-f]{64}", evidence["evidence_id"]) is None):
+                not is_lowercase_hex(evidence["evidence_id"], 64)):
             raise AdapterError("invalid_arguments")
         evidence_body = {key: value for key, value in evidence.items() if key != "evidence_id"}
         if hashlib.sha256(canonical(evidence_body)).hexdigest() != evidence["evidence_id"]:
@@ -181,7 +180,7 @@ def validate_submission(owner: str, arguments: object, now: int) -> dict[str, An
     plan, authorization = arguments["approved_plan"], arguments["authorization"]
     expected_keys = set(PROVIDER_ADAPTER_PLAN_FIELDS)
     if (not is_valid_run_id(run_id) or
-            not isinstance(fingerprint, str) or _FINGERPRINT.fullmatch(fingerprint) is None or
+            not is_lowercase_hex(fingerprint, 64) or
             not isinstance(plan, dict) or set(plan) != expected_keys or _fingerprint(plan) != fingerprint or
             plan.get("workload") not in {KAGGLE_WORKLOAD, HF_WORKLOAD, MODAL_GPU_WORKLOAD} or
             plan.get("workload_manifest") != _manifest(plan.get("workload")) or
@@ -196,7 +195,7 @@ def validate_submission(owner: str, arguments: object, now: int) -> dict[str, An
             not isinstance(authorization, dict) or
             set(authorization) != {"authorization_id", "source", "authorized_at", "expires_at"} or
             not isinstance(authorization["authorization_id"], str) or
-            re.fullmatch(r"[0-9a-f]{32}", authorization["authorization_id"]) is None or
+            not is_lowercase_hex(authorization["authorization_id"], 32) or
             authorization["source"] != "chatgpt_mcp_write_confirmation" or
             type(authorization["authorized_at"]) is not int or
             type(authorization["expires_at"]) is not int or
@@ -209,7 +208,7 @@ def validate_submission(owner: str, arguments: object, now: int) -> dict[str, An
                 set(zero_gpu_completion) != {"request_id", "capability", "expires_at"} or
                 zero_gpu_completion.get("request_id") != f"{run_id}-{fingerprint[:12]}" or
                 not isinstance(zero_gpu_completion.get("capability"), str) or
-                re.fullmatch(r"[0-9a-f]{64}", zero_gpu_completion["capability"]) is None or
+                not is_lowercase_hex(zero_gpu_completion["capability"], 64) or
                 type(zero_gpu_completion.get("expires_at")) is not int or
                 not now <= zero_gpu_completion["expires_at"] <= now + 24 * 60 * 60 + 600):
             raise AdapterError("plan_or_authorization_invalid", 409)

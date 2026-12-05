@@ -17,6 +17,7 @@ from .artifact_parameters import (
 )
 from .git_commit import is_git_commit_sha
 from .settings import ProviderSettings
+from lowercase_hex import is_lowercase_hex
 
 
 _MAX_MCP_ARTIFACT_BYTES = 8 * 1024 * 1024
@@ -186,7 +187,7 @@ class HuggingFaceArtifactStore:
                 reference["private"] is not True or not is_provider_artifact_parameters(
                     artifact_parameters,
                     allowed_repositories=self.settings.hf_artifact_repositories) or
-                not isinstance(run_id, str) or re.fullmatch(r"[0-9a-f]{32}", run_id) is None or
+                not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32) or
                 not is_git_commit_sha(source_sha) or
                 ("artifact_id" in reference and reference["artifact_id"] != PROVIDER_ARTIFACT_ID) or
                 remote_path != provider_artifact_path(run_id) or

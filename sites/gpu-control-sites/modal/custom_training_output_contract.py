@@ -2,6 +2,7 @@
 import hashlib
 import math
 import re
+from lowercase_hex import is_lowercase_hex
 
 
 MAX_ARTIFACTS = 14
@@ -35,7 +36,7 @@ def valid_artifact_manifest(value):
         and type(value.get("size_bytes")) is int
         and 1 <= value["size_bytes"] <= MAX_ARTIFACT_BYTES
         and isinstance(value.get("sha256"), str)
-        and re.fullmatch(r"[0-9a-f]{64}", value["sha256"]) is not None
+        and is_lowercase_hex(value["sha256"], 64)
     )
 
 
@@ -68,6 +69,6 @@ def valid_metrics_manifest(value):
         and type(value.get("size_bytes")) is int
         and 1 <= value["size_bytes"] <= MAX_METRICS_BYTES
         and isinstance(value.get("sha256"), str)
-        and re.fullmatch(r"[0-9a-f]{64}", value["sha256"]) is not None
+        and is_lowercase_hex(value["sha256"], 64)
         and valid_metric_values(value.get("values"))
     )

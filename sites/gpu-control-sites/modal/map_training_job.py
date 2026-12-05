@@ -7,6 +7,7 @@ import time
 from map_checkpoint import checkpoint_manifest
 from map_training_configuration import MAP_TRAINING_PROVIDER_RESOURCE_ID
 from map_training_label_contract import is_map_training_label
+from lowercase_hex import is_lowercase_hex
 
 
 MAX_PRICING_AGE_SECONDS = 30 * 24 * 60 * 60
@@ -30,7 +31,7 @@ def validate_map_plan(plan, *, source_sha, image_digest, hourly_microusd, quote_
             or type(steps) is not int or not 1 <= steps <= 100000):
         raise ValueError("training_parameters_invalid")
     run_id = plan["run_id"]
-    if not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None:
+    if not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32):
         raise ValueError("invalid_run_id")
     seconds = plan["runtime_seconds"]
     budget = plan["max_cost_microusd"]
