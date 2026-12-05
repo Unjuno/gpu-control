@@ -15273,3 +15273,10 @@ Validation: focused provider lease, intent, configuration-ownership, test-struct
 and canonical-JSON tests pass. The full root suite and architecture graph tests
 pass after updating the repository map from 78 to 77 Gateway modules (233 edges
 unchanged); `git diff --check` is clean. Exact-head CI is pending after push.
+
+### A577 verification follow-up — 2026-12-05
+
+At exact head `e969692bffac64e535f337c831feca410b0a5cc4`, all four GitHub
+workflows pass: CI, provider/Gateway contracts, Project bridge, and RunPod
+canary image build. The build validated with publishing disabled. PR #74
+remains open and unmerged; the source candidate remains undeployed.
