@@ -10,7 +10,6 @@ from urllib.parse import quote
 
 from jsonschema import SchemaError as InvalidSchema
 from sqlalchemy import or_, select, update
-from gpu_control.object_contracts import require_schema_version
 
 from .backend_contracts import Backend
 from .backend_factory import build_backends
@@ -19,8 +18,6 @@ from .workload_config import load_workloads, workload_registry_source
 from .registry import default_registry
 from .run_state import (
     PROVIDER_ACTIVE_RUN_STATES,
-    RUN_CLEANUP_STATE_NOT_REQUIRED,
-    RUN_CLEANUP_STATE_PENDING,
     RUN_CLEANUP_STATE_UNKNOWN,
     RUN_CLEANUP_STATE_VALUES,
     TERMINAL_RUN_STATES,
@@ -73,41 +70,6 @@ class Worker:
         if not matches_registered_local_workload(plan, current_workloads):
             return False, "local_workload_changed_before_start"
         return True, None
-
-    @staticmethod
-    def _missing_backend_result(job: dict, *, cleanup_pending: bool) -> dict:
-        """Persist an explicit failure envelope so lifecycle cleanup can recover."""
-        plan = job["plan"]
-        cleanup_state = RUN_CLEANUP_STATE_PENDING if cleanup_pending else RUN_CLEANUP_STATE_NOT_REQUIRED
-        try:
-            require_schema_version(
-                plan.get("schema_version"), 2, "prepared run plan", error_type=ValueError,
-            )
-        except ValueError:
-            return {"failure_code": "missing_backend_result", "cleanup_state": cleanup_state}
-        return {
-            "schema_version": 2,
-            "run_id": job["id"],
-            "source_sha": plan["source_sha"],
-            "plan_fingerprint": job["fingerprint"],
-            "provider": plan["provider"],
-            "image_digest": plan.get("image_digest"),
-            "simulation": False,
-            "gpu_used": None,
-            "device": None,
-            "exit_code": None,
-            "started_at": None,
-            "finished_at": None,
-            "runtime_seconds": None,
-            "metrics": {},
-            "checks": [],
-            "checksum": None,
-            "artifacts": [],
-            "known_cost_usd": None,
-            "cost_classification": "UNKNOWN",
-            "cleanup_state": cleanup_state,
-            "failure_code": "missing_backend_result",
-        }
 
     def claim(self):
         now = int(self.clock())

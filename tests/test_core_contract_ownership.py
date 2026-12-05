@@ -237,7 +237,7 @@ def test_schema_version_validation_has_one_strict_owner() -> None:
         "paid_authorization_bridge.py",
         "provider_evidence.py",
         "service.py",
-        "worker.py",
+        "worker_terminal_record.py",
     ]
     missing_imports = []
     contract_paths = [

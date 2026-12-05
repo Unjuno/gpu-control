@@ -18,7 +18,7 @@ from .run_state import (
 )
 from .sql_expressions import is_sql_or_json_null
 from .run_schema import runs
-from .worker_terminal_record import normalize_terminal_record
+from .worker_terminal_record import missing_backend_result, normalize_terminal_record
 
 if TYPE_CHECKING:
     from .worker import Worker
@@ -65,7 +65,7 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
                     terminal_state = "cancelled" if cancelled else "failed"
                     failure_code = ("cancelled_before_submission" if cancelled
                                     else "provider_submission_not_started")
-                    result = worker._missing_backend_result(job, cleanup_pending=False)
+                    result = missing_backend_result(job, cleanup_pending=False)
                     result["failure_code"] = failure_code
                     (terminal_state, result, failure_code,
                      record_version) = normalize_terminal_record(
@@ -212,7 +212,7 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
                 except Exception:
                     verified = False
                 if not verified:
-                    result = worker._missing_backend_result(job, cleanup_pending=True)
+                    result = missing_backend_result(job, cleanup_pending=True)
                     result["failure_code"] = "candidate_result_evidence_invalid"
                     observation = Observation("failed", result)
                 elif verified_receipt is not None:
@@ -229,7 +229,7 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
             terminal_error = observation_failure or ""
             if observation_failure is not None:
                 state = "cancelled" if cancelling else "failed"
-                observation_result = worker._missing_backend_result(
+                observation_result = missing_backend_result(
                     job, cleanup_pending=lifecycle_backend,
                 )
                 observation_result["failure_code"] = observation_failure
@@ -237,7 +237,7 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
                 # No manifest means attached payloads cannot be trusted or
                 # published. Still record a bound failure before cleanup so
                 # recovery retains both the handle and admission slot.
-                observation_result = worker._missing_backend_result(
+                observation_result = missing_backend_result(
                     job, cleanup_pending=lifecycle_backend)
                 if state == "succeeded":
                     state = "failed"
@@ -256,7 +256,7 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
                             "failure_code": "artifact_persistence_failed",
                         }
                     else:
-                        observation_result = worker._missing_backend_result(
+                        observation_result = missing_backend_result(
                             job, cleanup_pending=lifecycle_backend,
                         ) | {"failure_code": "artifact_persistence_failed"}
                     state = "failed"

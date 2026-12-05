@@ -221,6 +221,7 @@ def test_gateway_terminal_result_normalization_has_one_pure_owner() -> None:
     )
     methods = {node.name: node for node in worker.body if isinstance(node, ast.FunctionDef)}
     assert "_terminal_record" not in methods
+    assert "_missing_backend_result" not in methods
     for method_name in ("finish", "finish_after_provider_cleanup"):
         assert sum(
             isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and
@@ -241,6 +242,25 @@ def test_gateway_terminal_result_normalization_has_one_pure_owner() -> None:
         isinstance(node, ast.FunctionDef) and node.name == "normalize_terminal_record"
         for node in owner_tree.body
     ) == 1
+    assert sum(
+        isinstance(node, ast.FunctionDef) and node.name == "missing_backend_result"
+        for node in owner_tree.body
+    ) == 1
+
+    for caller_path, caller_name, expected_calls in (
+        (GATEWAY_PACKAGE / "worker_submission.py", "submit_queued_job", 6),
+        (GATEWAY_PACKAGE / "worker_recovery.py", "recover_claimed_job", 5),
+    ):
+        caller_tree = ast.parse(caller_path.read_text(encoding="utf-8"))
+        caller = next(
+            node for node in caller_tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == caller_name
+        )
+        assert sum(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and
+            node.func.id == "missing_backend_result"
+            for node in ast.walk(caller)
+        ) == expected_calls
 
     worker_imports = {
         alias.name

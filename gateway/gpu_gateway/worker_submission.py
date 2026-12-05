@@ -16,6 +16,7 @@ from .provider_selection import current_bound_candidate
 from .registry import candidate_plan_authorization_kind, supports_candidate_execution
 from .service import digest
 from .store import _unset_json_value, runs
+from .worker_terminal_record import missing_backend_result
 
 if TYPE_CHECKING:
     from .worker import Worker
@@ -59,7 +60,7 @@ def submit_queued_job(worker: Worker, job: dict, now: int,
         if not valid:
             reason = (registry_error if policy_valid else
                       "local_policy_revoked_before_start")
-            refusal = worker._missing_backend_result(job, cleanup_pending=False)
+            refusal = missing_backend_result(job, cleanup_pending=False)
             refusal["failure_code"] = reason
             worker.finish(job, "expired", refusal, error=reason)
             return True
@@ -85,7 +86,7 @@ def submit_queued_job(worker: Worker, job: dict, now: int,
             except (OSError, ValueError, TypeError, KeyError, OverflowError):
                 binding_valid = False
             if not binding_valid:
-                refusal = worker._missing_backend_result(job, cleanup_pending=False)
+                refusal = missing_backend_result(job, cleanup_pending=False)
                 refusal["failure_code"] = "provider_evidence_stale"
                 worker.finish(job, "expired", refusal, error="provider_evidence_stale")
                 return True
@@ -113,7 +114,7 @@ def submit_queued_job(worker: Worker, job: dict, now: int,
         authorization_kind = candidate_plan_authorization_kind(plan)
         paid_required = authorization_kind == "paid"
         if not supports_candidate_execution(registration, backend, plan):
-            refusal = worker._missing_backend_result(job, cleanup_pending=False)
+            refusal = missing_backend_result(job, cleanup_pending=False)
             failure = {
                 "paid": "paid_execution_contract_unavailable",
                 "credit": "credit_execution_contract_unavailable",
@@ -122,7 +123,7 @@ def submit_queued_job(worker: Worker, job: dict, now: int,
             worker.finish(job, "failed", refusal, error=failure)
             return True
         if plan["provider"] == "runpod" and authorization_kind in {"paid", "credit"}:
-            refusal = worker._missing_backend_result(job, cleanup_pending=False)
+            refusal = missing_backend_result(job, cleanup_pending=False)
             refusal["failure_code"] = "runpod_authorization_persistence_unavailable"
             worker.finish(job, "failed", refusal,
                         error="runpod_authorization_persistence_unavailable")
@@ -135,7 +136,7 @@ def submit_queued_job(worker: Worker, job: dict, now: int,
             except Exception:
                 authorized = False
             if not authorized:
-                refusal = worker._missing_backend_result(job, cleanup_pending=False)
+                refusal = missing_backend_result(job, cleanup_pending=False)
                 failure = ("paid_authorization_invalid" if paid_required else
                            "credit_authorization_invalid")
                 refusal["failure_code"] = failure
@@ -160,7 +161,7 @@ def submit_queued_job(worker: Worker, job: dict, now: int,
             if latest and latest.get("cancel_requested") is True:
                 worker.finish(job, "cancelled", error="cancelled_before_submission")
                 return True
-            refusal = worker._missing_backend_result(job, cleanup_pending=False)
+            refusal = missing_backend_result(job, cleanup_pending=False)
             refusal["failure_code"] = "provider_account_lease_unavailable"
             worker.finish(job, "failed", refusal, error="provider_account_lease_unavailable")
             return True

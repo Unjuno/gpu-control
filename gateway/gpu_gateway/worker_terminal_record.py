@@ -4,13 +4,59 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from gpu_control.object_contracts import require_schema_version
+
 from .contracts import (
     PlanV2,
     ResultV2,
     validate_candidate_gpu_success,
     validate_result_binding,
 )
-from .run_state import TERMINAL_RUN_STATES
+from .run_state import (
+    RUN_CLEANUP_STATE_NOT_REQUIRED,
+    RUN_CLEANUP_STATE_PENDING,
+    TERMINAL_RUN_STATES,
+)
+
+
+def missing_backend_result(
+    job: dict[str, Any], *, cleanup_pending: bool,
+) -> dict[str, Any]:
+    """Build the version-appropriate failure record for an absent backend."""
+    plan = job["plan"]
+    cleanup_state = (
+        RUN_CLEANUP_STATE_PENDING if cleanup_pending
+        else RUN_CLEANUP_STATE_NOT_REQUIRED
+    )
+    try:
+        require_schema_version(
+            plan.get("schema_version"), 2, "prepared run plan", error_type=ValueError,
+        )
+    except ValueError:
+        return {"failure_code": "missing_backend_result", "cleanup_state": cleanup_state}
+    return {
+        "schema_version": 2,
+        "run_id": job["id"],
+        "source_sha": plan["source_sha"],
+        "plan_fingerprint": job["fingerprint"],
+        "provider": plan["provider"],
+        "image_digest": plan.get("image_digest"),
+        "simulation": False,
+        "gpu_used": None,
+        "device": None,
+        "exit_code": None,
+        "started_at": None,
+        "finished_at": None,
+        "runtime_seconds": None,
+        "metrics": {},
+        "checks": [],
+        "checksum": None,
+        "artifacts": [],
+        "known_cost_usd": None,
+        "cost_classification": "UNKNOWN",
+        "cleanup_state": cleanup_state,
+        "failure_code": "missing_backend_result",
+    }
 
 
 def normalize_terminal_record(
