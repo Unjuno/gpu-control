@@ -14671,3 +14671,17 @@ Validation: the Modal graph and packaging suites pass (22 tests) using the same
 module inputs used by provider CI. The new suite is registered explicitly, and
 the packaging guard confirms that registration. `py_compile` and
 `git diff --check` pass. No production code or external contract changed.
+## 2026-12-05 — A549: split workflow security tests by contract
+
+`test_workflow_security.py` combined environment/secrets/token-permission
+inventory checks with action pinning, credential scoping, publication
+restrictions, and CI trigger policies. Extracted the four inventory tests into
+`test_workflow_environment_inventory.py`; shared workflow discovery and YAML
+inventory functions now have one test-specific owner in
+`_workflow_security_support.py`. The remaining security suite no longer owns
+inventory parsing. All 14 original test function ASTs are unchanged.
+
+Validation: the focused workflow suites pass (14 tests), all 14 original test
+function ASTs remain unchanged, and the complete root pytest suite passes with
+one expected skip. `git diff --check` passes. No workflow behavior, production
+code, or external contract changed.

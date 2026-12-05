@@ -558,7 +558,9 @@ this retired integration plan must not be resumed.
   validation, with one shared plan-builder module for both suites. A548 moves
   Modal adapter import-graph traversal and acyclicity cases out of packaging
   tests into the graph module that owns the graph builder, and registers that
-  suite explicitly in provider CI.
+  suite explicitly in provider CI. A549 divides workflow environment and
+  token-scope inventory contracts from workflow permission and release-policy
+  contracts; both suites consume a single test-specific workflow inventory.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
