@@ -11,8 +11,11 @@ commit: `b188afbdd187a9eb89d59e80ab81e9a6985ee067`.
 
 Validation: Gateway API-contract CI manifest and full root Python suite pass;
 the exact-plan service, local-admission, owner, and PostgreSQL concurrency
-tests pass. Exact-head PR CI is pending. No provider, credential, hosted
-setting, or deployment was accessed or changed.
+tests pass. Exact-head PR CI passes on
+`2ddd480e5cea75df7ab12cf870e54b6c35fbc8c9` across Python 3.11–3.13, Sites,
+Gateway, Gateway API/Postgres contracts, Project bridge, and publish build;
+image publication is skipped by workflow design. No provider, credential,
+hosted setting, or deployment was accessed or changed.
 
 # 2026-12-06 — A692: give artifact retrieval a use-case owner
 
