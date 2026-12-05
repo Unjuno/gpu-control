@@ -1300,3 +1300,10 @@ Move installation enumeration, account rename, partial removal, and
 multi-installation disconnect cases into a dedicated integration suite. Keep
 exact repository authorization cases in their existing owner and both suites
 in the Worker test glob (ADR 0430).
+
+
+### A662 — Remove the unused MCP scope alias (completed in source)
+
+Remove the unreferenced `parseMcpScopes` export that only forwarded to the
+private scope parser; keep OAuth behavior and the actual parsing owner intact
+(ADR 0431).

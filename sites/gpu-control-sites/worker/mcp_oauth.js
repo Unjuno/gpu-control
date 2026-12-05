@@ -315,8 +315,4 @@ export function mcpOAuthError(error) {
   return codes.has(error?.message) ? error.message : "MCP_OAUTH_REQUEST_FAILED";
 }
 
-export function parseMcpScopes(scope) {
-  return parseScopes(scope);
-}
-
 export { EXECUTE_SCOPE, READ_SCOPE };

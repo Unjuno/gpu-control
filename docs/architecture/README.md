@@ -18,6 +18,8 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0431](decisions/0431-remove-unused-mcp-scope-alias.md): remove the
+  unused MCP scope-parsing forwarding API.
 - [ADR 0430](decisions/0430-split-github-installation-access-tests.md):
   separate multi-installation GitHub access tests from exact repository authorization.
 - [ADR 0429](decisions/0429-isolate-worker-http-codec-architecture-check.md):
