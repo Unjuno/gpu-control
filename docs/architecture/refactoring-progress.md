@@ -10,6 +10,23 @@ architecture guard still requires use cases to delegate. Source commit:
 
 Validation: complete Gateway and root Python suites pass; architecture and
 repository graph guards pass. Gateway graph remains 90 modules / 291 edges.
+`git diff --check` passes. A713's full local suites include this change; its
+exact-head CI is pending. The earlier A712 commit did not retain a separate
+exact-head run after the branch advanced. No provider or hosted resource was
+used.
+
+# 2026-12-06 — A713: centralize public run projection behind the service API
+
+Renamed `ExperimentService._public_run` to `public_run` and routed both
+submission responses and the cursor-paginated list through it. The service is
+now the sole Gateway caller injecting settings and clock into
+`project_public_run`; candidate integrity checks remain in their existing
+read-model owner. Added architecture checks for the one projection path and
+all use-case callers. Source commit:
+`ea20ac79b303166ee32477de18c0a71f17e5fc5c`.
+
+Validation: complete Gateway and root Python suites pass; Gateway architecture
+and graph-count guards pass. Gateway graph is 90 modules / 290 edges.
 `git diff --check` passes. Exact-head CI pending. No provider or hosted
 resource was used.
 

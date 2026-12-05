@@ -1727,3 +1727,11 @@ Rename the sole prepared-run persistence method from private
 `_persist_prepared_run` to `persist_prepared_run` and migrate prepare routes.
 Keep idempotency, capacity locking, and insertion in the same owner; update
 the delegation architecture guard (ADR 0477).
+
+
+### A713 — Route public run projections through one service API (completed in source)
+
+Rename `_public_run` to `public_run`; migrate list and submission consumers to
+the service wrapper that injects settings and clock. Keep candidate-integrity
+verification in the existing `run_public_view` owner and enforce the single
+projection path (ADR 0478).
