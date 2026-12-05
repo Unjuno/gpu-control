@@ -49,6 +49,7 @@ contributor during setup.
 Validation: the command-contract test and all three documented architecture
 suites pass together (22 tests). Independent read-only review found no
 actionable issues. No runtime source, release setting, or provider was changed.
+Source commit: `f5cb417c727d0c6c1bae006127088e5b3b8e1688`.
 
 # 2026-12-06 — A674: isolate Kaggle Kernel staging
 
