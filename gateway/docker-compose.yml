@@ -1,3 +1,10 @@
+x-gateway-runtime-environment: &gateway-runtime-environment
+  GATEWAY_DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/gateway
+  GATEWAY_PUBLIC_URL: http://localhost:8000
+  GATEWAY_ENABLE_MODAL: "false"
+  GATEWAY_ENABLE_RUNPOD_BRIDGE: "false"
+  GATEWAY_WORKLOADS_JSON: '{"demo":{"provider":"demo"}}'
+
 services:
   artifact-init:
     image: gpu-control-gateway:local
@@ -18,11 +25,7 @@ services:
     ports:
       - "8000:8000"
     environment:
-      GATEWAY_DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/gateway
-      GATEWAY_PUBLIC_URL: http://localhost:8000
-      GATEWAY_ENABLE_MODAL: "false"
-      GATEWAY_ENABLE_RUNPOD_BRIDGE: "false"
-      GATEWAY_WORKLOADS_JSON: '{"demo":{"provider":"demo"}}'
+      <<: *gateway-runtime-environment
       GATEWAY_ARTIFACT_DIR: /var/lib/gpu-control/artifacts
     volumes:
       - gateway-artifacts:/var/lib/gpu-control/artifacts
@@ -38,11 +41,7 @@ services:
     image: gpu-control-gateway:local
     command: ["python", "-m", "gpu_gateway.worker", "--init-db"]
     environment:
-      GATEWAY_DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/gateway
-      GATEWAY_PUBLIC_URL: http://localhost:8000
-      GATEWAY_ENABLE_MODAL: "false"
-      GATEWAY_ENABLE_RUNPOD_BRIDGE: "false"
-      GATEWAY_WORKLOADS_JSON: '{"demo":{"provider":"demo"}}'
+      <<: *gateway-runtime-environment
     depends_on:
       db:
         condition: service_healthy
@@ -54,11 +53,7 @@ services:
       context: ..
       dockerfile: gateway/Dockerfile.worker
     environment:
-      GATEWAY_DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/gateway
-      GATEWAY_PUBLIC_URL: http://localhost:8000
-      GATEWAY_ENABLE_MODAL: "false"
-      GATEWAY_ENABLE_RUNPOD_BRIDGE: "false"
-      GATEWAY_WORKLOADS_JSON: '{"demo":{"provider":"demo"}}'
+      <<: *gateway-runtime-environment
       GATEWAY_ARTIFACT_DIR: /var/lib/gpu-control/artifacts
     volumes:
       - gateway-artifacts:/var/lib/gpu-control/artifacts
@@ -78,11 +73,7 @@ services:
       dockerfile: gateway/Dockerfile.worker
     command: ["python", "-m", "gpu_gateway.worker", "--supervise", "--poll-seconds", "3"]
     environment:
-      GATEWAY_DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/gateway
-      GATEWAY_PUBLIC_URL: http://localhost:8000
-      GATEWAY_ENABLE_MODAL: "false"
-      GATEWAY_ENABLE_RUNPOD_BRIDGE: "false"
-      GATEWAY_WORKLOADS_JSON: '{"demo":{"provider":"demo"}}'
+      <<: *gateway-runtime-environment
       GATEWAY_ARTIFACT_DIR: /var/lib/gpu-control/artifacts
     volumes:
       - gateway-artifacts:/var/lib/gpu-control/artifacts

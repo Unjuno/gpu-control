@@ -519,6 +519,10 @@ The duplicate was removed, and `gateway/tests/test_deploy_units.py` rejects its
 reintroduction. This removes one stale template only; it does not complete the
 Gateway and Modal runtime setting inventories or hosted Sites/Modal deployment
 state; checked-in Sites manifest and CI source settings are covered above.
+The local `gateway/docker-compose.yml` keeps the common API, migration, worker,
+and supervisor settings in one Compose extension anchor; artifact storage is
+added only to processes that mount the artifact volume. The Compose deployment
+contract checks the expanded values and this process-specific exception.
 
 Do not mark A11 complete until each of these runtime stages has a verified
 owner/default/validation/consumer record and any contradictory or orphaned

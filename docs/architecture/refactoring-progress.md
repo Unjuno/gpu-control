@@ -1,3 +1,17 @@
+# 2026-12-06 — A649: give the local Gateway stack one shared environment map
+
+`gateway/docker-compose.yml` repeated the same five Gateway runtime settings
+across API, migration, worker, and supervisor services. Moved those identical
+values into one Compose extension anchor. Kept `GATEWAY_ARTIFACT_DIR` specific
+to the API/worker/supervisor processes that mount the artifact volume; the
+migration process still receives no artifact path. Added a Compose contract
+test to verify the expanded settings remain identical and the artifact boundary
+stays intact. Runtime values and service dependencies do not change.
+
+Validation: Compose and deployment-environment ownership suites pass
+(12 tests), `docker compose -f gateway/docker-compose.yml config --quiet`
+accepts the file, and `git diff --check` passes.
+
 # 2026-12-06 — A648: scope cross-runtime schema convergence to shared meaning
 
 A10 required identical whole-contract fixtures across Worker, Modal and the
