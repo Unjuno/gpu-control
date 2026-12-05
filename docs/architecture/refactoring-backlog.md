@@ -1285,3 +1285,10 @@ all checks unchanged (ADR 0427).
 Move the R2 binding/storage and artifact chunk-limit ownership assertions into
 a focused checker. Keep it in the composite architecture command and preserve
 the current storage and transfer contracts (ADR 0428).
+
+
+### A660 — Isolate Worker HTTP codec ownership checks (completed)
+
+Move bounded external response-body and shared strict JSON codec assertions
+into a focused checker while preserving invocation from the composite
+architecture command (ADR 0429).

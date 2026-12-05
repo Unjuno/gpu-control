@@ -7,6 +7,7 @@ import { checkWorkerConfigurationOwnership } from "./worker-environment-ownershi
 import { checkWorkerGithubArchitecture } from "./worker-github-architecture-check.mjs";
 import { checkWorkerCryptoArchitecture } from "./worker-crypto-architecture-check.mjs";
 import { checkWorkerArtifactArchitecture } from "./worker-artifact-architecture-check.mjs";
+import { checkWorkerHttpCodecArchitecture } from "./worker-http-codec-architecture-check.mjs";
 import { checkWorkerTestInfrastructure } from "./worker-test-infrastructure-check.mjs";
 import { hasDuplicateProviderTerminalStateSet, hasDuplicatePublicTerminalStateSet }
   from "./lifecycle-terminal-literal-guard.mjs";
@@ -225,6 +226,7 @@ assert.deepEqual(duplicatedLifecycleTerminalStates, [],
 checkWorkerGithubArchitecture({ workerRoot, workerFiles });
 checkWorkerCryptoArchitecture({ workerRoot, workerFiles });
 checkWorkerArtifactArchitecture({ workerRoot, workerFiles });
+checkWorkerHttpCodecArchitecture({ workerRoot, workerFiles });
 checkWorkerTestInfrastructure({ projectRoot, workerRoot });
 for (const name of ["experiment_input_contract.js", "mcp_result_envelope.js", "mcp_tool_result.js"]) {
   assert.doesNotMatch(readFileSync(join(workerRoot, name), "utf8"),
@@ -324,47 +326,6 @@ for (const [table, owner] of providerJournalOwners) {
   const otherWriters = workerFiles.filter((file) => file !== ownerFile && mutation.test(readFileSync(file, "utf8")));
   assert.deepEqual(otherWriters, [],
     `${table} mutations must use its lifecycle owner ${owner}`);
-}
-
-const boundedResponseReader = join(workerRoot, "http_response_body.js");
-const rawResponseReaders = workerFiles.filter((file) =>
-  file !== boundedResponseReader && /response\.body\??\.getReader\s*\(/.test(readFileSync(file, "utf8")));
-assert.deepEqual(rawResponseReaders, [],
-  "External HTTP response streams must use http_response_body.js for bounded byte collection");
-
-const boundedJsonObjectReaders = new Set([
-  join(workerRoot, "provider_adapter_client.js"),
-  join(workerRoot, "runpod_provider.js"),
-  join(workerRoot, "modal_http_client.js"),
-]);
-const duplicateBoundedJsonObjectDecoders = workerFiles.filter((file) =>
-  boundedJsonObjectReaders.has(file) && /new TextDecoder\(["']utf-8["'],\s*\{\s*fatal:\s*true\s*\}\)\.decode\(bytes\)/
-    .test(readFileSync(file, "utf8")));
-assert.deepEqual(duplicateBoundedJsonObjectDecoders, [],
-  "Provider adapter, RunPod, and Modal JSON object responses must use readBoundedJsonObject");
-
-const sharedJsonCodec = join(workerRoot, "json_codec.js");
-const duplicateHttpJsonDecoders = [
-  join(workerRoot, "http_request_body.js"),
-  join(workerRoot, "http_response_body.js"),
-].filter((file) => file !== sharedJsonCodec &&
-  /JSON\.parse\s*\(|new TextDecoder\(["']utf-8["']/.test(readFileSync(file, "utf8")));
-assert.deepEqual(duplicateHttpJsonDecoders, [],
-  "HTTP request and response JSON decoding must use json_codec.js");
-
-const strictJsonByteConsumers = new Map([
-  [join(workerRoot, "training_contract.js"), ["decodeUtf8Bytes", "parseJsonBytes"]],
-  [join(workerRoot, "runpod_completion.js"), ["decodeUtf8Bytes", "parseJsonText"]],
-]);
-for (const [file, helpers] of strictJsonByteConsumers) {
-  const source = readFileSync(file, "utf8");
-  const name = file.slice(file.lastIndexOf("/") + 1);
-  assert.doesNotMatch(source, /JSON\.parse\s*\(|new TextDecoder\(["']utf-8["']/,
-    `${name} must use the shared JSON codec for strict byte decoding`);
-  for (const helper of helpers) {
-    assert.match(source, new RegExp(`\\b${helper}\\b`),
-      `${name} must use ${helper} from json_codec.js`);
-  }
 }
 
 const trainingUseCases = new Set(["training_preview.js", "training_prepare.js", "training_submit.js"]);

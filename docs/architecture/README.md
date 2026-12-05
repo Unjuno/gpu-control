@@ -18,6 +18,8 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0429](decisions/0429-isolate-worker-http-codec-architecture-check.md):
+  isolate bounded HTTP body and shared JSON codec ownership checks.
 - [ADR 0428](decisions/0428-isolate-worker-artifact-architecture-check.md):
   isolate R2 artifact storage and transfer ownership checks.
 - [ADR 0427](decisions/0427-isolate-worker-crypto-architecture-check.md):
