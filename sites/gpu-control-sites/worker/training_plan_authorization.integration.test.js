@@ -375,6 +375,17 @@ test("MAP training plans preserve owner, budget, authorization, and cleanup inva
     const recoveredHistory = await call("test-owner", "training_list", {});
     assert.equal(recoveredHistory.machine_state.runs.find(run => run.run_id === submission.run_id).state,
       "succeeded");
+    const completedStatus = await call("test-owner", "training_status", { run_id: submission.run_id });
+    assert.equal(completedStatus.machine_state.state, "succeeded");
+    assert.equal(completedStatus.machine_state.cleanup_state, "confirmed");
+    const replayedPrepare = await call("test-owner", "training_prepare",
+      { ...prepare, idempotency_key: "training-submit-transport" });
+    assert.equal(replayedPrepare.machine_state.run_id, submission.run_id);
+    assert.equal(replayedPrepare.machine_state.state, completedStatus.machine_state.state,
+      "idempotent prepare must use the persisted lifecycle projection after completion");
+    assert.equal(replayedPrepare.machine_state.cleanup_state, completedStatus.machine_state.cleanup_state);
+    assert.match(replayedPrepare.human_summary, /既に成功済み/);
+    assert.match(replayedPrepare.human_summary, /training_status/);
     const rejectedPlan = await call("test-owner", "training_prepare",
       { ...prepare, idempotency_key: "training-definite-rejection" });
     await authorizePlan(rejectedPlan.machine_state);
