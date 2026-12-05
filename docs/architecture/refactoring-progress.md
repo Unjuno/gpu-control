@@ -27,7 +27,14 @@ or response schema changed. ADR 0465 records the decision. Source commit:
 Validation: MCP tool contract tests pass (6 tests); the complete Sites test
 script passes (383 Worker/script tests; Worker graph remains acyclic at 126
 modules); `git diff --check` passes. No provider, credential, hosted setting,
-or deployment was accessed or changed. Exact-head PR CI is pending.
+or deployment was accessed or changed.
+
+### A700 exact-head CI follow-up — 2026-12-06
+
+PR #74 head `00e464395e89910de76dba2aa02ed3188d878beb` passed Python
+3.11–3.13, Sites Worker/D1, Gateway, Gateway API/Postgres contracts, Project
+bridge, trusted reference, and publish. Image publication was skipped by
+workflow design.
 
 # 2026-12-06 — A699: make experiment-list pagination explicit
 
