@@ -1,4 +1,4 @@
-"""Stable input models and response-envelope builder for experiment tools."""
+"""Stable input models, response vocabulary, and envelope for experiment tools."""
 from __future__ import annotations
 
 from typing import Literal
@@ -23,6 +23,8 @@ from .experiment_input_fields import (
     WORKLOAD_ID_MAX_LENGTH,
     WORKLOAD_ID_MIN_LENGTH,
 )
+
+
 
 
 class StrictInput(BaseModel):
@@ -80,3 +82,18 @@ def envelope(*, status: str, summary: str, machine_state: dict,
     return {"schema_version": 2, "status": status, "human_summary": summary,
             "machine_state": machine_state, "next_allowed_actions": next_actions,
             "blocking_reason": blocker, **extra}
+
+
+STATE_SUMMARY = {
+    "awaiting_approval": "実行計画は準備できました。承認が必要です。",
+    "authorized": "登録済みlocal CPU policyでこのsmoke planは事前許可されています。",
+    "approved": "実行計画は承認済みで、workerの受付を待っています。",
+    "queued": "実験をキューに登録しました。",
+    "submitting": "workerが実行環境を開始しています。",
+    "submit_unknown": "開始結果を確認できません。再送せず、既存の実行を照合しています。",
+    "running": "実験を実行中です。",
+    "succeeded": "実験が終了しました。結果を取得できます。",
+    "failed": "実験が失敗しました。結果と実行状態を確認してください。",
+    "cancelled": "実験を停止しました。",
+    "expired": "実行前に承認または価格情報の期限が切れました。",
+}

@@ -1,3 +1,21 @@
+# 2026-12-06 — A688: give experiment preparation a use-case owner
+
+Moved registered-workload validation, source/runtime/cost bounds, provider
+evidence selection, immutable-image checks, local CPU admission and readiness,
+artifact capacity, and idempotent plan persistence out of the ChatGPT tool
+dispatcher into `experiment_prepare.py`. The public dispatcher and tool
+contract remain stable; response summaries keep one owner in
+`experiment_api_contracts.py`. Added a source ownership guard and refreshed
+the Gateway dependency graph and module sizes in the repository map. ADR 0454
+records the boundary. No provider or hosted resource was used.
+
+Validation: the Gateway API-contract CI manifest passes, the complete root
+Python suite passes, the graph-count guard passes at 82 Gateway modules and
+250 static import edges, and `git diff --check` is clean. Exact-head PR CI and
+the independent Security Review remain pending; the Codex Security scanner
+did not accept this isolated worktree path. No runtime policy, provider
+admission, deployment, or external contract changed.
+
 # 2026-12-06 — A687: enforce the reusable-core host import boundary
 
 The core import-direction guard's stated Sites-host boundary omitted

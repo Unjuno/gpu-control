@@ -1530,3 +1530,13 @@ Use the shared root-aware Python AST scanner to reject Gateway, Sites host,
 and provider-runtime imports from the reusable core, including detectable
 literal dynamic loaders. Remove the less capable duplicate static-only import
 scanner and retain the workload import boundary (ADR 0453).
+
+
+### A688 — Give experiment preparation a use-case owner (completed in source)
+
+Move registered-workload source, runtime, cost, provider-evidence, immutable
+image, local CPU admission, worker-registration, artifact-storage, and
+idempotent persistence checks out of the ChatGPT tool dispatcher into one
+preparation use case. Keep input/output models, the response summary
+vocabulary, and public tool dispatch contract stable; enforce the
+dispatcher-to-use-case boundary (ADR 0454).

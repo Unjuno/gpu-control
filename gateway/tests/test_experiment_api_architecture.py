@@ -34,6 +34,43 @@ def test_experiment_capabilities_are_owned_by_read_model() -> None:
     assert "build_capabilities" in calls
 
 
+def test_experiment_prepare_use_case_owns_registration_and_admission_resolution() -> None:
+    facade = gateway_module_tree("experiment_api.py")
+    prepare = gateway_module_tree("experiment_prepare.py")
+    contracts = gateway_module_tree("experiment_api_contracts.py")
+
+    prepare_imports = {
+        node.module for node in prepare.body if isinstance(node, ast.ImportFrom)
+    }
+    facade_imported_names = {
+        alias.name for node in facade.body
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+    prepare_functions = {
+        node.name for node in prepare.body if isinstance(node, ast.FunctionDef)
+    }
+    facade_calls = {node.func.id for node in ast.walk(facade)
+                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
+    contract_assignments = {
+        target.id for node in contracts.body
+        if isinstance(node, ast.Assign)
+        for target in node.targets if isinstance(target, ast.Name)
+    }
+    summary_owners = [
+        target.id for node in contracts.body
+        if isinstance(node, ast.Assign)
+        for target in node.targets if isinstance(target, ast.Name)
+        and target.id == "STATE_SUMMARY"
+    ]
+
+    assert "prepare_experiment" in prepare_functions
+    assert {"admission", "provider_selection"} <= prepare_imports
+    assert "prepare_experiment" in facade_imported_names & facade_calls
+    assert not {"PrepareInput", "plan_for_selected_gpu", "select_registered_candidate"} & facade_imported_names
+    assert "STATE_SUMMARY" in contract_assignments and len(summary_owners) == 1
+
+
 def test_gateway_public_run_projection_owns_candidate_integrity_checks() -> None:
     service = gateway_module_tree("service.py")
     projection = gateway_module_tree("run_public_view.py")
