@@ -15252,3 +15252,10 @@ Validation: Gateway API contract suite passes (one opt-in skip), the full root
 Python suite passes (one opt-in skip), and `git diff --check` is clean. Exact-head
 GitHub CI is pending after push. No provider, credential, budget, deployment,
 database, or experiment state changed.
+
+### A576 verification follow-up — 2026-12-05
+
+At exact head `4d0dca73bb1d0b8aa4d2e18bf0f58e0307e8bde5`, all four GitHub
+workflows pass: CI, provider/Gateway contracts, Project bridge, and RunPod
+canary image build. The image build validated with publish disabled. PR #74
+remains open and unmerged; this source candidate is undeployed.
