@@ -2,6 +2,7 @@ import { TRAINING_CLEANUP_ORDER, TRAINING_OBSERVATION_ORDER, TRAINING_OBSERVATIO
   TRAINING_TERMINAL_STATES }
   from "./provider_lifecycle_contract.js";
 import { encodeHex } from "./hex.js";
+import { trainingCleanupState } from "./training_cleanup_state.js";
 
 const TERMINAL_TRAINING_STATES = new Set(TRAINING_TERMINAL_STATES);
 
@@ -51,9 +52,9 @@ async function validArtifacts(value) {
 }
 
 export async function persistTrainingTerminalResult(db, owner, runId, fingerprint, result, now) {
-  const requestedCleanup = result?.cleanup_state || result?.cleanup || "unknown";
+  const requestedCleanup = trainingCleanupState(result);
   if (!result || !TERMINAL_TRAINING_STATES.has(result.state) ||
-      !Object.hasOwn(TRAINING_CLEANUP_ORDER, requestedCleanup)) return false;
+      requestedCleanup === null) return false;
   const mapTraining = result.execution_kind === "map_training";
   if (result.exit_code !== undefined && result.exit_code !== null &&
       (!Number.isInteger(result.exit_code) || result.exit_code < 0 || result.exit_code > 255)) return false;
@@ -97,7 +98,8 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
   try { previous = JSON.parse(current.provider_observation_json); } catch {}
   if (current.provider_observation_json !== null && !isKnownTrainingObservation(previous)) return false;
   if (previous && TERMINAL_TRAINING_STATES.has(previous.state) && previous.state !== result.state) return false;
-  const previousCleanup = previous?.cleanup_state || previous?.cleanup || "unknown";
+  const previousCleanup = trainingCleanupState(previous);
+  if (previous && previousCleanup === null) return false;
   const cleanup = TRAINING_CLEANUP_ORDER[previousCleanup] > TRAINING_CLEANUP_ORDER[requestedCleanup]
     ? previousCleanup : requestedCleanup;
   if (current.cleanup_confirmed_at !== null && cleanup !== "confirmed") return false;
@@ -124,8 +126,8 @@ export async function persistTrainingTerminalResult(db, owner, runId, fingerprin
 
 export async function persistTrainingObservation(db, owner, runId, fingerprint, observation, now) {
   if (!observation || !TRAINING_OBSERVATION_STATES.includes(observation.state)) return false;
-  const cleanup = observation.cleanup_state || observation.cleanup || "unknown";
-  if (!Object.hasOwn(TRAINING_CLEANUP_ORDER, cleanup) || cleanup === "confirmed") return false;
+  const cleanup = trainingCleanupState(observation);
+  if (cleanup === null || cleanup === "confirmed") return false;
   const bounded = { state: observation.state, cleanup_state: cleanup };
   if (observation.failure_code !== undefined && observation.failure_code !== null) {
     if (typeof observation.failure_code !== "string" || observation.failure_code.length > 128) return false;
@@ -151,16 +153,19 @@ export async function persistTrainingObservation(db, owner, runId, fingerprint, 
 
 function isKnownTrainingObservation(value) {
   const state = value?.state;
-  const cleanup = value?.cleanup_state || value?.cleanup || "unknown";
+  const cleanup = trainingCleanupState(value);
   return (TERMINAL_TRAINING_STATES.has(state) || Object.hasOwn(TRAINING_OBSERVATION_ORDER, state)) &&
-    Object.hasOwn(TRAINING_CLEANUP_ORDER, cleanup);
+    cleanup !== null;
 }
 
 function canAdvanceTrainingObservation(previous, next) {
   const previousStateOrder = TRAINING_OBSERVATION_ORDER[previous?.state];
   const nextStateOrder = TRAINING_OBSERVATION_ORDER[next?.state];
-  const previousCleanupOrder = TRAINING_CLEANUP_ORDER[previous?.cleanup_state || previous?.cleanup || "unknown"];
-  const nextCleanupOrder = TRAINING_CLEANUP_ORDER[next?.cleanup_state || next?.cleanup || "unknown"];
+  const previousCleanup = trainingCleanupState(previous);
+  const nextCleanup = trainingCleanupState(next);
+  if (previousCleanup === null || nextCleanup === null) return false;
+  const previousCleanupOrder = TRAINING_CLEANUP_ORDER[previousCleanup];
+  const nextCleanupOrder = TRAINING_CLEANUP_ORDER[nextCleanup];
   return Number.isInteger(previousStateOrder) && Number.isInteger(nextStateOrder) &&
     Number.isInteger(previousCleanupOrder) && Number.isInteger(nextCleanupOrder) &&
     nextStateOrder >= previousStateOrder && nextCleanupOrder >= previousCleanupOrder;

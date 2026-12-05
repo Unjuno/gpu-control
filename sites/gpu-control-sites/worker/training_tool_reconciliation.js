@@ -4,6 +4,7 @@ import { TRAINING_CANCELLABLE_STATES, TRAINING_CLEANUP_ORDER, TRAINING_OBSERVATI
   TRAINING_RECONCILIATION_ORDER, TRAINING_RECONCILIATION_STATES, TRAINING_TERMINAL_STATES }
   from "./provider_lifecycle_contract.js";
 import { projectTerminalTrainingObservation } from "./training_run_projection.js";
+import { trainingCleanupState } from "./training_cleanup_state.js";
 
 const pollableTrainingStates = new Set(TRAINING_RECONCILIATION_STATES.filter((state) =>
   !TRAINING_TERMINAL_STATES.includes(state)));
@@ -35,14 +36,14 @@ export async function handleTrainingReconciliation(name, args,
     }
     throw error;
   }
-  if (remote?.cleanup_state !== undefined && remote?.cleanup !== undefined &&
-      remote.cleanup_state !== remote.cleanup) {
+  const remoteCleanup = trainingCleanupState(remote);
+  if (remoteCleanup === null) {
     throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
   }
   const adapterOutcomeUnknown = remote?.state === "not_found" || remote?.state === "uncertain";
   const providerState = adapterOutcomeUnknown ? "uncertain" : remote?.state;
   const terminalProviderState = TRAINING_TERMINAL_STATES.includes(providerState);
-  const reportedCleanup = remote?.cleanup_state || remote?.cleanup || "unknown";
+  const reportedCleanup = remoteCleanup;
   const terminalProjection = projectTerminalTrainingObservation(providerState, reportedCleanup,
     terminalProviderState && reportedCleanup === "confirmed");
   const cleanupConfirmed = terminalProviderState && terminalProjection?.cleanup_state === "confirmed";
@@ -64,7 +65,7 @@ export async function handleTrainingReconciliation(name, args,
   const persistedResult = terminalProviderState ? { ...remote,
     execution_kind: local.machine_state.execution_kind || "map_training",
     ...(cleanupConfirmed ? { cleanup_state: "confirmed" }
-      : { cleanup_state: remote?.cleanup_state || remote?.cleanup || "unknown" }) } : remote;
+      : { cleanup_state: remoteCleanup }) } : remote;
   const persisted = terminalProviderState
     ? await persistTrainingTerminalResult(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint, persistedResult, Math.floor(Date.now() / 1000))
@@ -76,7 +77,6 @@ export async function handleTrainingReconciliation(name, args,
     const latest = await trainingPlanState(env, owner, args.run_id, false, isConfigured, authMethod);
     const latestState = latest.machine_state.state;
     const latestCleanup = latest.machine_state.cleanup_state || "unknown";
-    const remoteCleanup = remote?.cleanup_state || remote?.cleanup || "unknown";
     const latestIsAhead = TRAINING_RECONCILIATION_ORDER[latestState] > TRAINING_RECONCILIATION_ORDER[state] ||
       (latestState === state && TRAINING_CLEANUP_ORDER[latestCleanup] > TRAINING_CLEANUP_ORDER[remoteCleanup]);
     const terminalAlreadyPersisted = TRAINING_TERMINAL_STATES.includes(latestState) ||
@@ -112,7 +112,7 @@ export async function handleTrainingReconciliation(name, args,
       cleanup_state: "unknown",
     } : {
       state,
-      cleanup_state: remote?.cleanup_state || remote?.cleanup || "unknown",
+      cleanup_state: remoteCleanup,
       ...(typeof remote?.failure_code === "string" ? { failure_code: remote.failure_code } : {}),
     };
   return { ...local, human_summary: adapterOutcomeUnknown

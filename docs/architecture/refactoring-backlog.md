@@ -662,7 +662,10 @@ this retired integration plan must not be resumed.
   `Observation` model own terminal-state interpretation; Kaggle and Hugging
   Face cleanup now use that generated state contract. A539 adds a packaging
   contract that fails if either of the separated contract/behavior modules is
-  removed from the Gateway CI invocation.
+  removed from the Gateway CI invocation. A558 gives Worker training cleanup
+  alias parsing one owner and checks its canonical, legacy, conflicting, and
+  unknown cases against the same fixture consumed by the Modal runtime (ADR
+  0348); full provider cleanup receipts remain a separate open contract.
 
 ### A11. Inventory and normalize configuration
 

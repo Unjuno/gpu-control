@@ -63,6 +63,23 @@ test("terminal provider result is owner/fingerprint bound, write-once, and size 
   }
 });
 
+test("training persistence rejects conflicting cleanup aliases without writing state", async () => {
+  const runId = "a".repeat(32);
+  const fingerprint = "b".repeat(64);
+  const { sqlite: db, DB } = createTrainingPlanFixture({ runId, fingerprint,
+    plan: { execution_kind: "owner_selected_python" }, expiresAt: 1000 });
+  try {
+    assert.equal(await persistTrainingObservation(DB, "owner", runId, fingerprint,
+      { state: "running", cleanup_state: "pending", cleanup: "confirmed" }, 10), false);
+    assert.equal(await persistTrainingTerminalResult(DB, "owner", runId, fingerprint,
+      { state: "failed", cleanup_state: "pending", cleanup: "confirmed" }, 10), false);
+    const stored = db.prepare("SELECT provider_observation_json,provider_result_json FROM training_plans WHERE id=?")
+      .get(runId);
+    assert.equal(stored.provider_observation_json, null);
+    assert.equal(stored.provider_result_json, null);
+  } finally { db.close(); }
+});
+
 test("MAP terminal result keeps its native checkpoint contract and cleanup evidence", async () => {
   const runId = "a".repeat(32);
   const fingerprint = "b".repeat(64);

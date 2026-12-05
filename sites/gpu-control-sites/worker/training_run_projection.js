@@ -1,5 +1,6 @@
 import { TRAINING_CLEANUP_ORDER, TRAINING_OBSERVATION_STATES, TRAINING_TERMINAL_STATES }
   from "./provider_lifecycle_contract.js";
+import { trainingCleanupState } from "./training_cleanup_state.js";
 
 const TERMINAL_TRAINING_STATES = new Set(TRAINING_TERMINAL_STATES);
 const OBSERVABLE_STATES = new Set([...TRAINING_OBSERVATION_STATES, ...TRAINING_TERMINAL_STATES]);
@@ -55,8 +56,8 @@ function readTerminalProviderResultEvidence(value) {
   if (typeof value !== "string" || value.length > 65536) return null;
   try {
     const result = JSON.parse(value);
-    const cleanup = result?.cleanup_state || result?.cleanup || "unknown";
-    if (!result || !isTerminalTrainingState(result.state) || !Object.hasOwn(TRAINING_CLEANUP_ORDER, cleanup)) return null;
+    const cleanup = trainingCleanupState(result);
+    if (!result || !isTerminalTrainingState(result.state) || cleanup === null) return null;
     const { cleanup: legacyCleanup, ...canonicalResult } = result;
     void legacyCleanup;
     return { ...canonicalResult, cleanup_state: cleanup };
@@ -67,7 +68,10 @@ function readProviderObservation(value) {
   if (typeof value !== "string" || value.length > 65536) return null;
   try {
     const result = JSON.parse(value);
-    return result && OBSERVABLE_STATES.has(result.state) &&
-      Object.hasOwn(TRAINING_CLEANUP_ORDER, result.cleanup_state) ? result : null;
+    const cleanup = trainingCleanupState(result);
+    if (!result || !OBSERVABLE_STATES.has(result.state) || cleanup === null) return null;
+    const { cleanup: legacyCleanup, ...canonicalResult } = result;
+    void legacyCleanup;
+    return { ...canonicalResult, cleanup_state: cleanup };
   } catch { return null; }
 }

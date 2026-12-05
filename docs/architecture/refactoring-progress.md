@@ -1,3 +1,25 @@
+## 2026-12-05 — A558: unify Worker training cleanup-field interpretation
+
+Sites Worker training persistence, live reconciliation, and historical-result
+projection each interpreted `cleanup_state` and its legacy `cleanup` alias
+with separate truthy fallbacks. Added `training_cleanup_state.js` as the single
+Worker parser, using the generated training cleanup vocabulary and rejecting
+unknown or conflicting fields. Migrated all three boundaries to that parser;
+single-field historical aliases still normalize to `cleanup_state`. Worker and
+Modal now run the same `training-cleanup-state-cases.json` vectors. Added
+regressions proving conflicting claims cannot be persisted, accepted from a
+provider, or used to unlock a historical terminal result. ADR 0348 records the
+contract.
+
+The Worker graph now measures 112 reachable runtime modules / 423 static
+import edges; the architecture map will be rebound to the committed source
+snapshot after this code batch. Validation: the complete Sites `npm test`
+suite passes (353 tests), the Modal cleanup lifecycle suite passes, the
+decision-link/backlog/status contracts pass (9 tests), the Worker architecture
+guard reports an acyclic graph, and `git diff --check` passes. This source-only
+change does not touch provider, credential, setting, budget, admission,
+deployment, or experiment state.
+
 ## 2026-12-05 — A557: give the unlinked GitHub state one explanation owner
 
 `github_connection_status` and `github_repositories` duplicated the same

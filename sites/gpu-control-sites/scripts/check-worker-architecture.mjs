@@ -69,6 +69,17 @@ const trainingPlanStateSource = readFileSync(trainingPlanState, "utf8");
 const trainingObservationSource = readFileSync(trainingProviderObservations, "utf8");
 const trainingToolSource = readFileSync(join(workerRoot, "training_tools.js"), "utf8");
 const trainingReconciliationSource = readFileSync(trainingToolReconciliation, "utf8");
+const trainingCleanupState = join(workerRoot, "training_cleanup_state.js");
+for (const file of [trainingProviderObservations, trainingToolReconciliation,
+  join(workerRoot, "training_run_projection.js")]) {
+  const source = readFileSync(file, "utf8");
+  assert.ok(graph.get(file).includes(trainingCleanupState),
+    `${file}: training cleanup aliases must use the canonical cleanup-state owner`);
+  assert.match(source, /trainingCleanupState\(/,
+    `${file}: training cleanup fields must be parsed by their canonical owner`);
+  assert.doesNotMatch(source, /cleanup_state\s*\|\|\s*[^;\n]*\.cleanup(?!_state)\b/,
+    `${file}: training cleanup aliases must not be interpreted with local truthy fallbacks`);
+}
 assert.doesNotMatch(trainingPlanStateSource, /persistTraining(?:TerminalResult|Observation)/,
   "Training state projection must not own provider observation persistence");
 assert.match(trainingObservationSource,
