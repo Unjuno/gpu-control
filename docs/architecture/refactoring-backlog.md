@@ -1654,3 +1654,11 @@ names, with numeric parsing operating on values rather than setting names.
 Remove the AST scanner's special-case knowledge of the local `integer()`
 helper so the declarative ownership contract is enforced through the same
 literal-read path as other Modal settings (ADR 0468).
+
+
+### A704 — Share terminal owner-training output reads (completed in source)
+
+Use one Modal lifecycle helper to enforce success/output availability and
+retrieve checkpoint or artifact chunks for both newly observed and persisted
+terminal results. Keep evidence acquisition and cleanup validation in their
+current owners (ADR 0469).

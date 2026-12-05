@@ -1,3 +1,20 @@
+# 2026-12-06 — A704: share terminal owner-training output reads
+
+`custom_training_lifecycle.dispatch` duplicated checkpoint and artifact
+readiness checks and chunk retrieval for persisted terminal records and newly
+observed terminal results. Added `_read_terminal_output` as the single
+implementation while leaving provider inspection, evidence persistence, and
+cleanup validation in their existing owners. Added replay coverage for an
+artifact read; the existing test exercises the newly observed result path.
+ADR 0469 records the boundary. Source commit: `3be9d868`.
+
+Validation: focused lifecycle, configuration ownership, and owner-training
+plan tests pass (33 tests); the Modal suite excluding
+`test_map_training_backend.py` passes (255 tests). Full Modal suite collection
+still requires the missing Modal SDK. The repository-wide Python suite passes
+with its existing single skip; `git diff --check` passes. No provider,
+credential, hosted setting, or deployment was accessed or changed.
+
 # 2026-12-06 — A703: use literal Modal profile-setting reads
 
 `owner_training_profile_settings` previously routed setting names through a
