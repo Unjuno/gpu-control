@@ -7,7 +7,7 @@ import re
 
 from .canonical_json import canonical_json as encode_canonical_json
 from .canonical_json import sha256_fingerprint
-from .text_contract import require_control_text
+from .text_contract import require_control_text, require_nonempty_canonical_text
 from .validation import ValidationError, validate_repo, validate_sha
 
 
@@ -30,13 +30,6 @@ class ResultTransport(str, Enum):
 
 
 _WORKLOAD_ID = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
-
-
-def _require_control_text(value: object, field: str) -> str:
-    try:
-        return require_control_text(value, field, error_type=ValueError)
-    except ValueError as exc:
-        raise ValueError(f"{field} must be nonempty canonical text") from exc
 
 
 def _json_value(value):  # type: ignore[no-untyped-def]
@@ -90,7 +83,7 @@ class WorkloadRequirements:
             raise ValueError(str(exc)) from exc
         for field, value in (("operating_system", self.operating_system),
                              ("architecture", self.architecture)):
-            _require_control_text(value, field)
+            require_nonempty_canonical_text(value, field, error_type=ValueError)
         if not isinstance(self.accelerator_kind, AcceleratorKind):
             raise ValueError("accelerator_kind is unsupported")
         if not isinstance(self.network_requirement, NetworkRequirement):

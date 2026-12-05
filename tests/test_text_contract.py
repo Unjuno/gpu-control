@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from gpu_control.text_contract import require_control_text
+from gpu_control.text_contract import require_control_text, require_nonempty_canonical_text
 
 
 @pytest.mark.parametrize(
@@ -28,3 +28,9 @@ def test_bounded_text_returns_the_original_valid_value() -> None:
 def test_text_can_be_validated_without_inventing_a_length_limit() -> None:
     value = "x" * 10_000
     assert require_control_text(value, "field", error_type=RuntimeError) == value
+
+
+def test_nonempty_canonical_text_preserves_shared_legacy_error_contract() -> None:
+    assert require_nonempty_canonical_text("value", "field", error_type=ValueError) == "value"
+    with pytest.raises(ValueError, match="^field must be nonempty canonical text$"):
+        require_nonempty_canonical_text(" value ", "field", error_type=ValueError)

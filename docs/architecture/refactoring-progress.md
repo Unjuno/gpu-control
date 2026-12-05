@@ -14533,3 +14533,17 @@ Validation: the Modal packaging suite passes (20 tests), the complete root
 Python suite passes (one expected skip), and `git diff --check` passes. No
 runtime behavior, provider, credential, setting, budget, admission, deployment,
 or experiment changed.
+
+## 2026-12-05 — A540: centralize canonical text compatibility semantics
+
+`workloads.py` and `capabilities.py` each wrapped the shared control-text
+validator to translate its errors into the same stable legacy message. Moved
+that semantic adapter into `text_contract.py` as
+`require_nonempty_canonical_text`; both callers now use the shared function,
+while the lower-level validator remains available where callers need its
+more specific errors. Added a regression test for the preserved error text.
+
+Validation: the focused text/capability suites pass (35 tests), the complete
+root Python suite passes (one expected skip), and `git diff --check` passes.
+The worktree remains source-only; no provider, credential, setting, budget,
+admission, deployment, or experiment was changed.
