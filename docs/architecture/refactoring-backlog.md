@@ -1292,3 +1292,11 @@ the current storage and transfer contracts (ADR 0428).
 Move bounded external response-body and shared strict JSON codec assertions
 into a focused checker while preserving invocation from the composite
 architecture command (ADR 0429).
+
+
+### A661 — Split GitHub multi-installation access tests (completed in source)
+
+Move installation enumeration, account rename, partial removal, and
+multi-installation disconnect cases into a dedicated integration suite. Keep
+exact repository authorization cases in their existing owner and both suites
+in the Worker test glob (ADR 0430).
