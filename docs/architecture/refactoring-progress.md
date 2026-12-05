@@ -1,3 +1,23 @@
+# 2026-12-05 — A627: share provider run identity claims
+
+Source commit: `b9353e5c`.
+
+Added `provider_runtime.contracts.provider_run_identity` as the authority for
+the owner run ID, plan fingerprint, image digest, and exact integer start time
+carried by Kaggle and Hugging Face Space handles. Both builders consume that
+contract. Kaggle still validates its own bounded runtime; resource identifiers,
+source revisions, request IDs, and provider lifecycle remain local. Added tests
+for both complete handle shapes and an AST ownership guard that prevents either
+builder from silently restoring a second implementation.
+
+Validation: the provider-runtime CI test selection passes under a temporary
+Python 3.12 environment, including Kaggle/Hugging Face backends, adapter
+packaging and architecture, Gateway runtime compatibility, and plan/result
+contracts (one existing skip). The focused architecture backlog, decision-link,
+and source graph tests pass; `git diff --check` passes. No provider calls,
+credentials, live resources, or settings were accessed. Exact-head PR CI is
+pending after push.
+
 # 2026-12-05 — A626: centralize RunPod REST HTTP transport
 
 Source commit: `842a877c`.

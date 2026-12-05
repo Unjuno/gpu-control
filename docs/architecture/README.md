@@ -6,6 +6,8 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0409](decisions/0409-share-provider-run-identity-contract.md): share
+  owner-run identity validation while preserving provider-specific handles.
 - [ADR 0408](decisions/0408-centralize-runpod-rest-http-transport.md): centralize
   RunPod REST transport while preserving v1/v2 policy and response differences.
 - [ADR 0407](decisions/0407-split-training-lifecycle-integration-tests.md):

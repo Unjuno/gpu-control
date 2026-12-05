@@ -1079,3 +1079,10 @@ Share request construction, fixed-origin Bearer auth, bounded reads, HTTP/networ
 error mapping, 204 handling, and JSON decoding between REST v1 and v2. Keep
 version-specific admission, response shape, error disclosure, and normalization
 at their existing client boundaries (ADR 0408).
+
+### A627 — Share the owner-run identity claims in Kaggle and Hugging Face handles (completed in source)
+
+Give provider-runtime `contracts.py` one implementation for the common run ID,
+plan fingerprint, image digest, and integer start-time binding used by Kaggle
+and Hugging Face Space. Preserve each provider's resource identity, source
+revision, request identity, runtime bounds, and lifecycle (ADR 0409).
