@@ -18,6 +18,8 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0428](decisions/0428-isolate-worker-artifact-architecture-check.md):
+  isolate R2 artifact storage and transfer ownership checks.
 - [ADR 0427](decisions/0427-isolate-worker-crypto-architecture-check.md):
   isolate Worker cryptographic ownership checks from the composite architecture checker.
 - [ADR 0426](decisions/0426-isolate-worker-test-infrastructure-check.md):

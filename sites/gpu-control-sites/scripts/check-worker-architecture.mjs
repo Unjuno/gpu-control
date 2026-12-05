@@ -6,6 +6,7 @@ import { assertWorkerRuntimeReachable, discoverWorkerModules } from "./worker-mo
 import { checkWorkerConfigurationOwnership } from "./worker-environment-ownership-check.mjs";
 import { checkWorkerGithubArchitecture } from "./worker-github-architecture-check.mjs";
 import { checkWorkerCryptoArchitecture } from "./worker-crypto-architecture-check.mjs";
+import { checkWorkerArtifactArchitecture } from "./worker-artifact-architecture-check.mjs";
 import { checkWorkerTestInfrastructure } from "./worker-test-infrastructure-check.mjs";
 import { hasDuplicateProviderTerminalStateSet, hasDuplicatePublicTerminalStateSet }
   from "./lifecycle-terminal-literal-guard.mjs";
@@ -223,6 +224,7 @@ assert.deepEqual(duplicatedLifecycleTerminalStates, [],
   "Provider and public terminal states must use the generated lifecycle contract through their policy owners");
 checkWorkerGithubArchitecture({ workerRoot, workerFiles });
 checkWorkerCryptoArchitecture({ workerRoot, workerFiles });
+checkWorkerArtifactArchitecture({ workerRoot, workerFiles });
 checkWorkerTestInfrastructure({ projectRoot, workerRoot });
 for (const name of ["experiment_input_contract.js", "mcp_result_envelope.js", "mcp_tool_result.js"]) {
   assert.doesNotMatch(readFileSync(join(workerRoot, name), "utf8"),
@@ -312,12 +314,6 @@ const lowercaseHexPatternCopies = workerFiles.filter((file) => file !== lowercas
 assert.deepEqual(lowercaseHexPatternCopies, [],
   "Lowercase-hex character syntax and byte-length patterns must come from hex.js");
 
-const runArtifactStorageOwner = join(workerRoot, "run_artifacts.js");
-const rawArtifactBucketAccess = workerFiles.filter((file) => file !== runArtifactStorageOwner &&
-  readFileSync(file, "utf8").includes(".BUCKET"));
-assert.deepEqual(rawArtifactBucketAccess, [],
-  "R2 binding capability checks and access must stay behind run_artifacts.js");
-
 const providerJournalOwners = new Map([
   ["provider_account_leases", "provider_account_lease.js"],
   ["modal_gpu_active_lease", "modal_gpu_active_lease.js"],
@@ -329,20 +325,6 @@ for (const [table, owner] of providerJournalOwners) {
   assert.deepEqual(otherWriters, [],
     `${table} mutations must use its lifecycle owner ${owner}`);
 }
-
-const artifactTransferPolicy = join(workerRoot, "artifact_transfer_policy.js");
-const artifactChunkLiterals = /(?:24\s*\*\s*1024|24576)/;
-const artifactChunkConsumers = ["run_artifacts.js", "experiment_input_contract.js",
-  "training_input_contract.js", "mcp_tool_contract.js"].map((name) => join(workerRoot, name));
-const duplicateArtifactChunkLimits = artifactChunkConsumers.filter((file) =>
-  file !== artifactTransferPolicy && artifactChunkLiterals.test(readFileSync(file, "utf8")));
-assert.deepEqual(duplicateArtifactChunkLimits, [],
-  "MCP artifact chunk limits must be imported from artifact_transfer_policy.js");
-
-const artifactStorageSources = workerFiles.filter((file) =>
-  file !== join(workerRoot, "run_artifacts.js") && /\bBUCKET\.(?:get|put|delete)\s*\(/.test(readFileSync(file, "utf8")));
-assert.deepEqual(artifactStorageSources, [],
-  "R2 run artifact reads, writes, and cleanup must stay inside run_artifacts.js");
 
 const boundedResponseReader = join(workerRoot, "http_response_body.js");
 const rawResponseReaders = workerFiles.filter((file) =>

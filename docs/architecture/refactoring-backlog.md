@@ -1278,3 +1278,10 @@ Move Base64/base64url, GitHub token syntax, encrypted-token validation, PKCE,
 secure-random, and byte-to-hex ownership assertions into a focused checker.
 Keep it invoked by the existing composite architecture command and preserve
 all checks unchanged (ADR 0427).
+
+
+### A659 — Isolate Worker artifact ownership checks (completed)
+
+Move the R2 binding/storage and artifact chunk-limit ownership assertions into
+a focused checker. Keep it in the composite architecture command and preserve
+the current storage and transfer contracts (ADR 0428).
