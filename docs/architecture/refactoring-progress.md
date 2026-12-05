@@ -1,3 +1,24 @@
+# 2026-12-05 — A616: centralize Docker integration-test readiness
+
+Four opt-in Gateway integration modules had local Docker daemon checks. Three
+allowed executable lookup or timeout errors to escape collection; the fourth
+treated those failures as Docker unavailable. Added the test-only
+`docker_test_support.docker_daemon_ready` owner and migrated all four callers.
+The Gateway test-structure contract now enforces unique ownership, all four
+imports, absent local copies, and behavior for missing Docker, success, failed
+daemon response, and timeout. ADR 0398 records the boundary; production code,
+test suite assignments, runtime behavior, and provider state are unchanged.
+
+Validation: Gateway API-contract CI suite passes (one existing opt-in test
+skipped); architecture backlog contract passes (2 tests); affected modules
+compile; `git diff --check` passes. Exact-head PR #74 checks at code commit
+`a3561e75` pass: Python 3.11–3.13, Sites Worker/D1, Project bridge, Gateway,
+Gateway API/PostgreSQL contracts, trusted reference container, and publish.
+`publish-image` is skipped by the PR condition. The four Docker integration
+modules remain opt-in and were not run against Docker/PostgreSQL resources.
+PR #74 remains open and review-required; no merge or deployment occurred. No
+credentials, database, provider, deployment, or experiment state changed.
+
 # 2026-12-05 — A608: centralize artifact filesystem entry names
 
 `ArtifactStore`, `backup_generation.py`, and `migrate_artifact_permissions.py`
