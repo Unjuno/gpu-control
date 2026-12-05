@@ -10,6 +10,7 @@ from provider_runtime import (
 )
 from provider_runtime.provider_lifecycle_contract import (
     PROVIDER_OBSERVATION_STATES,
+    PROVIDER_TERMINAL_STATES,
     PUBLIC_CLEANUP_STATES,
     TRAINING_CANCELLABLE_STATES,
     TRAINING_RECONCILIATION_ORDER,
@@ -17,6 +18,7 @@ from provider_runtime.provider_lifecycle_contract import (
     TRAINING_TERMINAL_STATES,
 )
 from provider_runtime.huggingface_artifacts import HuggingFaceArtifactStore
+from provider_runtime.huggingface_space_backend import HuggingFaceSpaceBackend
 from provider_runtime.artifact_parameters import (
     is_allowlisted_artifact_repository,
     is_provider_artifact_parameters,
@@ -28,7 +30,7 @@ from provider_runtime.orbitune_workload import (
     _require_registered_source_sha,
 )
 from provider_runtime import kaggle_backend
-from provider_runtime.kaggle_backend import KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS
+from provider_runtime.kaggle_backend import KaggleBackend, KAGGLE_SUBPROCESS_ENVIRONMENT_KEYS
 from workload_registry import WORKLOADS
 
 
@@ -96,6 +98,21 @@ def test_training_reconciliation_order_matches_the_canonical_contract() -> None:
     assert ranks == sorted(ranks)
     terminal_rank = TRAINING_RECONCILIATION_ORDER[TRAINING_RECONCILIATION_STATES[-1]]
     assert {TRAINING_RECONCILIATION_ORDER[state] for state in TRAINING_TERMINAL_STATES} == {terminal_rank}
+
+
+@pytest.mark.parametrize("backend_type", [HuggingFaceSpaceBackend, KaggleBackend])
+@pytest.mark.parametrize("state", PROVIDER_OBSERVATION_STATES)
+def test_backend_cleanup_uses_canonical_provider_terminal_states(backend_type, state):
+    backend = object.__new__(backend_type)
+    backend.inspect = lambda _handle: Observation(state)
+    expected_terminal = state in PROVIDER_TERMINAL_STATES
+
+    assert backend.is_clean({}) is expected_terminal
+    if expected_terminal:
+        backend.cleanup({})
+    else:
+        with pytest.raises(RuntimeError):
+            backend.cleanup({})
 
 
 def test_git_commit_syntax_matches_shared_cross_runtime_hex_vectors() -> None:

@@ -14494,3 +14494,29 @@ namespace contract suites pass (28 tests); `git diff --check` passes. No
 installation scope, credential, budget, provider admission, deployment,
 experiment, or provider resource was changed; no provider health, prepare,
 submit, or status operation was called.
+
+## 2026-12-05 — A538: single-own provider adapter conformance and terminal semantics
+
+The adapter conformance cases had been copied into both
+`test_provider_adapter_contracts.py` and `test_provider_adapter_core.py`. The
+contract module was absent from `gateway-ci.yml`, so only the duplicate core
+copy ran in CI; the unowned copy had stale expectations and failed three tests
+when collected directly. Kept the richer cases in the dedicated contract
+module, removed the duplicate behavior-module copies, reused one shared fake
+backend, and added the contract module to the existing provider/Gateway CI
+command. Updated the artifact-repository assertion to derive its regex from the
+canonical namespace/name contract rather than a removed field in the artifact
+contract.
+
+The Kaggle and Hugging Face backends also encoded the same terminal-state rule
+as `state != "running"`. Added `Observation.is_terminal`, backed by the
+generated `PROVIDER_TERMINAL_STATES`, and migrated both cleanup projections to
+that shared meaning. Tests exercise both providers over every allowed provider
+observation state.
+
+Validation: all root Python tests pass (one expected skip); all Modal tests pass
+except the MAP-specific module that requires the Modal package, which is absent
+from this local environment. The provider runtime, packaging, conformance, and
+adapter-core suites pass together. Lifecycle/artifact generators, Worker DAG,
+and `git diff --check` pass. No provider, credential, admission, budget,
+deployment, or experiment was changed or invoked.

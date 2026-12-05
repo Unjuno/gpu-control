@@ -112,7 +112,10 @@ def test_modal_provider_artifact_contract_binding_matches_the_authoritative_fixt
     assert provider_artifact_path("a" * (contract["run_id_hex_bytes"] * 2)) == (
         f"{contract['path_prefix']}/{'a' * (contract['run_id_hex_bytes'] * 2)}/{contract['artifact_id']}"
     )
-    assert PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN == contract["repository_id_pattern"]
+    namespace_name = json.loads((Path(__file__).parents[1] / "contracts" /
+        "namespace-name.json").read_text(encoding="utf-8"))
+    assert PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN == (
+        rf"^(?:{namespace_name['body_pattern']})(?![\s\S])")
     exact_end = r"(?![\s\S])"
     artifact_pattern_id = re.escape(contract["artifact_id"]).replace(r"\-", "-")
     assert PROVIDER_ARTIFACT_REVISION_PATTERN == (
@@ -184,10 +187,22 @@ def test_gateway_manifests_and_pinned_space_bundle_bind_the_shared_artifact_cont
 def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity():
     from mcp_result_contract import MCP_RESULT_STATUSES
     from provider_adapter_core import AdapterError
-    from provider_runtime.provider_lifecycle_contract import PUBLIC_CLEANUP_STATES, PROVIDER_OBSERVATION_STATES
+    from provider_runtime.provider_lifecycle_contract import (
+        PUBLIC_CLEANUP_STATES, PUBLIC_NONTERMINAL_STATES, PUBLIC_RUN_STATES, PUBLIC_TERMINAL_STATES,
+        PROVIDER_ADAPTER_RUN_STATES, PROVIDER_NONTERMINAL_STATES, PROVIDER_OBSERVATION_STATES,
+        PROVIDER_TERMINAL_STATES,
+    )
 
     contract = json.loads((Path(__file__).parents[1] / "contracts" / "provider-lifecycle-states.json").read_text(encoding="utf-8"))
+    assert list(PUBLIC_RUN_STATES) == contract["public_run_states"]
+    assert list(PUBLIC_TERMINAL_STATES) == contract["public_terminal_states"]
+    assert list(PUBLIC_NONTERMINAL_STATES) == contract["public_nonterminal_states"]
+    assert set(PUBLIC_TERMINAL_STATES).isdisjoint(PUBLIC_NONTERMINAL_STATES)
+    assert set(PUBLIC_TERMINAL_STATES) | set(PUBLIC_NONTERMINAL_STATES) == set(PUBLIC_RUN_STATES)
     assert list(PROVIDER_OBSERVATION_STATES) == contract["provider_observation_states"]
+    assert list(PROVIDER_ADAPTER_RUN_STATES) == contract["provider_adapter_run_states"]
+    assert list(PROVIDER_TERMINAL_STATES) == contract["provider_terminal_states"]
+    assert list(PROVIDER_NONTERMINAL_STATES) == contract["provider_nonterminal_states"]
     assert set(PROVIDER_OBSERVATION_STATES).issubset(contract["public_run_states"])
     assert list(PUBLIC_CLEANUP_STATES) == contract["public_cleanup_states"]
     backend = FakeBackend("kaggle")
@@ -205,7 +220,9 @@ def test_modal_provider_lifecycle_contract_binds_state_cleanup_and_run_identity(
         observed = adapter.observe("experiment_status", {
             "run_id": "a" * 32, "provider_handle": {"provider": "kaggle", "run_id": "a" * 32},
         })
-        assert observed["machine_state"]["result"]["cleanup_state"] == cleanup_state
+        assert observed["machine_state"]["cleanup_state"] == cleanup_state
+        assert "result" not in observed["machine_state"]
+        assert "result" not in observed
 
     backend.observation = SimpleNamespace(state="running", result={"cleanup_state": "provider_gone"})
     with pytest.raises(AdapterError, match="provider_cleanup_state_invalid"):
@@ -230,7 +247,8 @@ def test_modal_provider_observation_matches_shared_conformance_cases():
             result["cleanup_state"] = example["cleanup_state"]
         if example["result_run_id"] is not None:
             result["run_id"] = example["result_run_id"]
-        backend.observation = SimpleNamespace(state=example["state"], result=result or None)
+        observation_result = example["result"] if "result" in example else result or None
+        backend.observation = SimpleNamespace(state=example["state"], result=observation_result)
         observed = adapter.observe("experiment_status", arguments)
         assert observed["machine_state"]["state"] == example["state"], example["name"]
 
@@ -240,8 +258,10 @@ def test_modal_provider_observation_matches_shared_conformance_cases():
             result["cleanup_state"] = example["cleanup_state"]
         if example["result_run_id"] is not None:
             result["run_id"] = example["result_run_id"]
-        backend.observation = SimpleNamespace(state=example["state"], result=result or None)
-        error = {"state": "provider_observation_state_invalid", "cleanup": "provider_cleanup_state_invalid",
+        observation_result = example["result"] if "result" in example else result or None
+        backend.observation = SimpleNamespace(state=example["state"], result=observation_result)
+        error = {"state": "provider_observation_state_invalid", "result": "provider_observation_result_invalid",
+                 "cleanup": "provider_cleanup_state_invalid",
                  "run_id": "provider_result_run_id_invalid"}[example["failure"]]
         with pytest.raises(AdapterError, match=error):
             adapter.observe("experiment_status", arguments)

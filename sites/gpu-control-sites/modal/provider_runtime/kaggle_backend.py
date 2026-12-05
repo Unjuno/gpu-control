@@ -528,11 +528,11 @@ class KaggleBackend:
         }
 
     def cleanup(self, handle: dict) -> None:
-        if self.inspect(handle).state == "running":
+        if not self.inspect(handle).is_terminal:
             raise RuntimeError("Kaggle Kernel is not terminal; cleanup cannot be proven")
 
     def is_clean(self, handle: dict) -> bool:
-        return self.inspect(handle).state != "running"
+        return self.inspect(handle).is_terminal
 
     def logs(self, handle: Mapping[str, Any]) -> tuple[str, bool]:
         ref = f'{handle["owner"]}/{handle["kernel_slug"]}/{handle["version"]}'

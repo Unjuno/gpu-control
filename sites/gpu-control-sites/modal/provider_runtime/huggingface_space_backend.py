@@ -421,11 +421,11 @@ class HuggingFaceSpaceBackend:
         }
 
     def cleanup(self, handle: dict) -> None:
-        if self.inspect(handle).state == "running":
+        if not self.inspect(handle).is_terminal:
             raise RuntimeError("Hugging Face evaluation is not terminal")
 
     def is_clean(self, handle: dict) -> bool:
-        return self.inspect(handle).state != "running"
+        return self.inspect(handle).is_terminal
 
     def cancel(self, handle: dict) -> None:
         raise NotImplementedError("Hugging Face ZeroGPU cancellation is unsupported")

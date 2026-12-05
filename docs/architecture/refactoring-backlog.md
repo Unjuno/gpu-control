@@ -644,7 +644,10 @@ this retired integration plan must not be resumed.
   Modal account evidence remains adapter-owned. A174 binds provider-runtime
   observation validation to the generated state authority. Full observation schemas,
   cross-provider cleanup-receipt, and richer capability conformance remain
-  open.
+  open. A538 moves provider-adapter conformance cases out of the behavior-test
+  module, wires their dedicated suite into Gateway CI, and makes the shared
+  `Observation` model own terminal-state interpretation; Kaggle and Hugging
+  Face cleanup now use that generated state contract.
 
 ### A11. Inventory and normalize configuration
 

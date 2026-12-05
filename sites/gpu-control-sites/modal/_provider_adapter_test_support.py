@@ -1,4 +1,4 @@
-"""Shared fakes for Modal provider adapter contract tests."""
+"""Shared fake backend for Modal provider adapter tests."""
 from types import SimpleNamespace
 
 
@@ -6,6 +6,7 @@ class FakeBackend:
     def __init__(self, provider):
         self.provider = provider
         self.started = 0
+        self.cancelled = 0
         self.reconciled = None
         self.observation = SimpleNamespace(state="succeeded", result={"provider": provider, "gpu_used": True})
 
@@ -17,7 +18,7 @@ class FakeBackend:
         return {"provider": self.provider, "run_id": run["id"],
                 "plan_fingerprint": run["fingerprint"], "opaque": "handle"}
 
-    def capture(self, handle):
+    def capture(self, handle, **_kwargs):
         return self.observation
 
     def cleanup(self, handle):
@@ -27,4 +28,4 @@ class FakeBackend:
         return True
 
     def cancel(self, handle):
-        return None
+        self.cancelled += 1

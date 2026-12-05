@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from .provider_lifecycle_contract import (
     PROVIDER_OBSERVATION_STATES,
+    PROVIDER_TERMINAL_STATES,
     PUBLIC_CLEANUP_STATES,
 )
 
@@ -12,6 +13,10 @@ from .provider_lifecycle_contract import (
 class Observation:
     state: str
     result: dict | None = None
+
+    @property
+    def is_terminal(self) -> bool:
+        return self.state in PROVIDER_TERMINAL_STATES
 
     def __post_init__(self) -> None:
         if self.state not in PROVIDER_OBSERVATION_STATES:
