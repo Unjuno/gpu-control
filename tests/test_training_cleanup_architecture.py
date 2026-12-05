@@ -1,4 +1,4 @@
-"""Keep cleanup compatibility at provider-read boundaries and writes canonical."""
+"""Keep cleanup compatibility in explicit parsers and writes canonical."""
 
 from __future__ import annotations
 
@@ -32,9 +32,8 @@ def test_legacy_training_cleanup_field_is_confined_to_read_boundaries() -> None:
     assert legacy_readers == {
         "modal/custom_training_lifecycle.py",
         "worker/delegated_experiment_operations.js",
+        "worker/training_cleanup_state.js",
         "worker/training_provider_observations.js",
-        "worker/training_run_projection.js",
-        "worker/training_tool_reconciliation.js",
     }
     assert provider_resource_cleanup_calls == [".cleanup(handle)"]
 

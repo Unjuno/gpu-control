@@ -18,7 +18,10 @@ suite passes (353 tests), the Modal cleanup lifecycle suite passes, the
 decision-link/backlog/status contracts pass (9 tests), the Worker architecture
 guard reports an acyclic graph, and `git diff --check` passes. This source-only
 change does not touch provider, credential, setting, budget, admission,
-deployment, or experiment state.
+deployment, or experiment state. Exact-head CI then exposed a stale root
+architecture allowlist for the old alias readers; updated it to name the new
+parser owner. The full root Python suite now passes locally with one expected
+skip. Latest exact-head CI is rerunning this corrected guard.
 
 ## 2026-12-05 — A557: give the unlinked GitHub state one explanation owner
 
