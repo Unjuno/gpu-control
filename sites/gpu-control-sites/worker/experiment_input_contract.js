@@ -8,6 +8,7 @@ import { modalCpuConfiguration } from "./modal_cpu_configuration.js";
 import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
 import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
 import { isNamespaceName } from "./namespace_name.js";
+import { isValidExperimentIdempotencyKey } from "./idempotency_key_contract.js";
 import { PROVIDER_ADAPTER_PLAN_FIELDS, PROVIDER_ADAPTER_PLAN_SCHEMA_VERSION } from "./provider_adapter_plan_contract.js";
 import {
   PROVIDER_ARTIFACT_PARAMETER_FIELDS, PROVIDER_ARTIFACT_PATH_PATTERN,
@@ -46,20 +47,20 @@ export function validPlan(input, env) {
     !/[\u0000-\u001f\u007f]/.test(input.parameters.prompt) &&
     Number.isInteger(input.parameters.max_new_tokens) && input.parameters.max_new_tokens >= 1 && input.parameters.max_new_tokens <= 32 &&
     Number.isInteger(input.parameters.seed) && input.parameters.seed >= 1 && input.parameters.seed <= 1000000 &&
-    typeof input.idempotency_key === "string" && /^[A-Za-z0-9_.:-]{8,128}$/.test(input.idempotency_key);
+    isValidExperimentIdempotencyKey(input.idempotency_key);
 }
 
 export function validRegisteredPrepare(input) {
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       !["workload_id", "idempotency_key,workload_id"].includes(Object.keys(input).sort().join(",")) ||
-      (input.idempotency_key !== undefined && (typeof input.idempotency_key !== "string" || !/^[A-Za-z0-9_.:-]{8,128}$/.test(input.idempotency_key)))) return false;
+      (input.idempotency_key !== undefined && !isValidExperimentIdempotencyKey(input.idempotency_key))) return false;
   return WORKLOAD_IDS.includes(input.workload_id);
 }
 
 export function validRegisteredZeroGpuPrepare(input) {
   return input && typeof input === "object" && !Array.isArray(input) &&
     ["workload_id", "idempotency_key,workload_id", "idempotency_key,source_run_id,workload_id", "source_run_id,workload_id"].includes(Object.keys(input).sort().join(",")) &&
-    (input.idempotency_key === undefined || (typeof input.idempotency_key === "string" && /^[A-Za-z0-9_.:-]{8,128}$/.test(input.idempotency_key))) &&
+    (input.idempotency_key === undefined || isValidExperimentIdempotencyKey(input.idempotency_key)) &&
     input.workload_id === ZERO_GPU_WORKLOAD &&
     (input.source_run_id === undefined || (typeof input.source_run_id === "string" && isLowercaseHex(input.source_run_id, 16)));
 }
@@ -70,7 +71,7 @@ export function validGatewayPrepare(input) {
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       !["commit,idempotency_key,max_cost_usd,parameters,repository,runtime_seconds,workload",
         "commit,idempotency_key,max_cost_usd,parameters,repository,runtime_seconds,source_run_id,workload"].includes(Object.keys(input).sort().join(",")) ||
-      typeof input.idempotency_key !== "string" || !/^[A-Za-z0-9_.:-]{8,128}$/.test(input.idempotency_key) ||
+      !isValidExperimentIdempotencyKey(input.idempotency_key) ||
       typeof input.max_cost_usd !== "string" ||
       !Number.isSafeInteger(input.runtime_seconds) || !input.parameters ||
       typeof input.parameters !== "object" || Array.isArray(input.parameters)) return false;

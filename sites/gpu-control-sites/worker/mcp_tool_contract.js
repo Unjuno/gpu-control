@@ -7,6 +7,7 @@ import { PROVIDER_ROUTE_IDS, PROVIDERS } from "./provider_catalog.js";
 import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.js";
 import { lowercaseHexFragment, lowercaseHexPattern } from "./hex.js";
 import { MCP_RESULT_OUTPUT_SCHEMA } from "./mcp_result_contract.js";
+import { EXPERIMENT_IDEMPOTENCY_KEY_PATTERN } from "./idempotency_key_contract.js";
 import { PUBLIC_RUN_STATES } from "./provider_lifecycle_contract.js";
 import {
   PROVIDER_ARTIFACT_PARAMETER_FIELDS, PROVIDER_ARTIFACT_PATH_PATTERN, PROVIDER_ARTIFACT_REPOSITORY_ID_PATTERN,
@@ -85,7 +86,7 @@ export const schemas = {
       },
       runtime_seconds: { type: "integer", minimum: 1, maximum: 1800 },
       max_cost_usd: { type: "string", pattern: "^(?:0(?:\\.[0-9]{1,6})?|1(?:\\.0{1,6})?)$" },
-      idempotency_key: { type: "string", minLength: 8, maxLength: 128, pattern: "^[A-Za-z0-9_.:-]+$", description: "Agent-generated opaque key for one intent. Generate internally and reuse the same key if retrying that request; create a new one for a distinct experiment. Never ask the user to provide it." },
+      idempotency_key: { type: "string", pattern: EXPERIMENT_IDEMPOTENCY_KEY_PATTERN, description: "Agent-generated opaque key for one intent. Generate internally and reuse the same key if retrying that request; create a new one for a distinct experiment. Never ask the user to provide it." },
     },
     required: [],
     additionalProperties: false,

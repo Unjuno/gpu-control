@@ -6,6 +6,8 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0377](decisions/0377-one-experiment-idempotency-key-contract.md): share
+  ordinary prepare idempotency syntax between runtime validators and MCP schema.
 - [ADR 0376](decisions/0376-one-runpod-provider-job-id-owner.md): keep the
   provider-managed RunPod Serverless job ID grammar in one internal owner.
 - [ADR 0375](decisions/0375-one-sites-oauth-pkce-challenge-owner.md): derive

@@ -284,6 +284,14 @@ const duplicateRunpodJobIds = workerFiles.filter((file) => file !== join(workerR
   runpodJobIdPattern.test(readFileSync(file, "utf8")));
 assert.deepEqual(duplicateRunpodJobIds, [],
   "RunPod consumers must use runpod_identity.js for provider job ID validation");
+const idempotencyKeyContract = join(workerRoot, "idempotency_key_contract.js");
+const duplicateExperimentIdempotencyKeys = workerFiles.filter((file) => file !== idempotencyKeyContract &&
+  /A-Za-z0-9_\.:-\]\{8,128\}/.test(readFileSync(file, "utf8")));
+assert.deepEqual(duplicateExperimentIdempotencyKeys, [],
+  "Experiment prepare consumers must use idempotency_key_contract.js for idempotency key syntax");
+assert.match(readFileSync(join(workerRoot, "mcp_tool_contract.js"), "utf8"),
+  /idempotency_key:\s*\{[^}]*pattern:\s*EXPERIMENT_IDEMPOTENCY_KEY_PATTERN/,
+  "Experiment MCP schema must use the runtime idempotency key contract");
 const fixedBase64UrlTextCopies = workerFiles.filter((file) => file !== base64UrlCodec &&
   /\[A-Za-z0-9_-\]\{(?:32|43)\}/.test(readFileSync(file, "utf8")));
 assert.deepEqual(fixedBase64UrlTextCopies, [],

@@ -28,7 +28,7 @@ Modal counts, while the Sites Worker architecture check guards its graph row.
 | --- | ---: | ---: |
 | Python core | 58 | 241 |
 | Gateway | 77 | 233 |
-| Sites Worker | 114 | 461 |
+| Sites Worker | 115 | 464 |
 | Modal provider runtime | 53 | 93 |
 
 All four graphs are acyclic under their repository-owned guards. These counts
@@ -239,6 +239,9 @@ RunPod's provider-managed Serverless job ID grammar lives in
 `worker/runpod_identity.js` and is shared by provider API, lifecycle recovery,
 terminal lease handling, and cleanup receipts. The account-lease store retains
 its separate broader persistence contract.
+`worker/idempotency_key_contract.js` owns the 8–128 character key grammar for
+ordinary experiment prepare, including the MCP schema and RunPod prepare.
+Training prepare keeps its separate restricted 16–128 character key contract.
 
 Python UTC timestamps use `src/gpu_control/utc_timestamp.py` for ISO parsing,
 UTC validation/normalization, and canonical `Z` formatting. Domain boundaries

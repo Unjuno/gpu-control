@@ -15528,3 +15528,16 @@ checks pass: Python 3.11–3.13, Sites Worker and D1, Trusted reference
 container, Gateway, Gateway API/PostgreSQL contracts, Project bridge, and
 publish validation. The publish-image job is skipped by the PR condition. PR
 #74 remains open and unmerged; the candidate is undeployed.
+
+## 2026-12-05 — A588: share ordinary experiment idempotency-key syntax
+
+Moved the ordinary 8–128 character idempotency grammar into
+`worker/idempotency_key_contract.js`. Standard, registered, ZeroGPU, Gateway,
+and RunPod prepare validators now use the shared predicate; the public MCP
+schema imports its pattern from the same owner. Owner-training's 16–128
+restricted alphabet remains a distinct contract. Added bounds/character tests
+and guards against local copies or schema drift. Validation: Sites suite passes
+(361 tests); the root Python suite passes with one expected skip; the Worker
+graph is acyclic at 115 modules / 464 static import edges; `git diff --check`
+is clean. Tests reject trailing-newline keys and confirm the public schema and
+runtime predicate agree on accepted and rejected values.

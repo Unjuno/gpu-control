@@ -898,3 +898,10 @@ Share the exact 4–128 character provider-managed Serverless job ID contract
 across provider API requests/responses, lifecycle recovery, terminal lease
 handling, and cleanup receipts. Keep the account-lease store's broader
 1–128-character persistence contract distinct; it serves its own boundary.
+
+### A588 — Share ordinary experiment idempotency-key syntax (completed in source)
+
+Give the 8–128 character ordinary prepare key grammar one owner, shared by
+runtime validation for standard, registered, ZeroGPU, Gateway, and RunPod
+prepare plus the public MCP schema. Preserve the separately constrained
+owner-training key contract.

@@ -13,6 +13,7 @@ import {
 } from "./runpod_execution_policy.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { isLowercaseHex, lowercaseHexFragment, lowercaseHexPattern } from "./hex.js";
+import { isValidExperimentIdempotencyKey } from "./idempotency_key_contract.js";
 
 export const RUNPOD_WORKLOAD = WORKLOADS.runpod_canary.id;
 export const RUNPOD_REPOSITORY = WORKLOADS.runpod_canary.repository;
@@ -36,7 +37,7 @@ export function validRunpodPrepare(input, env) {
     input.commit === configuration.sourceSha && input.runtime_seconds === RUNPOD_RUNTIME_SECONDS &&
     input.max_cost_usd === RUNPOD_COST_CEILING_USD && input.parameters &&
     typeof input.parameters === "object" && !Array.isArray(input.parameters) && Object.keys(input.parameters).length === 0 &&
-    typeof input.idempotency_key === "string" && /^[A-Za-z0-9_.:-]{8,128}$/.test(input.idempotency_key) &&
+    isValidExperimentIdempotencyKey(input.idempotency_key) &&
     imageDigest(configuration.image) !== null;
 }
 
