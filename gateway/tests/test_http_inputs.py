@@ -27,8 +27,16 @@ def _request(body: bytes, content_type: str):
     return Request(scope, receive)
 
 
-@pytest.mark.parametrize("payload", [b'{"x":1,"x":2}', b'{"x":NaN}', b"\xff"])
-def test_json_body_rejects_duplicate_keys_constants_and_invalid_utf8(payload):
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b'{"x":1,"x":2}',
+        b'{"x":NaN}',
+        b'{"x":1e999}',
+        b"\xff",
+    ],
+)
+def test_json_body_rejects_ambiguous_nonfinite_and_invalid_utf8(payload):
     reader = RequestBodyReader(128)
     with pytest.raises(GatewayError, match="Valid JSON with unique keys") as error:
         reader.parse_json_body(payload)

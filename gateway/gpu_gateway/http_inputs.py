@@ -1,10 +1,10 @@
 """Bounded, strict request-body decoding shared by Gateway HTTP routes."""
 from __future__ import annotations
 
-import json
 from urllib.parse import parse_qs
 
 from fastapi import Request
+from gpu_control.json_object import JsonObjectError, load_json_value
 
 from .errors import GatewayError
 
@@ -26,19 +26,8 @@ class RequestBodyReader:
     @staticmethod
     def parse_json_body(data: bytes):
         try:
-            def reject_constant(_):
-                raise ValueError()
-
-            def pairs(values):
-                result = {}
-                for key, value in values:
-                    if key in result:
-                        raise ValueError()
-                    result[key] = value
-                return result
-
-            return json.loads(data, parse_constant=reject_constant, object_pairs_hook=pairs)
-        except (ValueError, UnicodeDecodeError, RecursionError):
+            return load_json_value(data, "request body")
+        except JsonObjectError:
             raise GatewayError("invalid_json", "Valid JSON with unique keys is required", 400)
 
     async def raw_json_body(self, request: Request):

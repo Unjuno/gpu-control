@@ -15185,3 +15185,16 @@ At exact source head `9aef001a0664c0410b50856432c36a246bcf9b9a`, all four
 GitHub workflows pass: CI, provider/Gateway contracts, Project bridge, and
 RunPod canary image build (`push: false`). PR #74 is open, unmerged, and has no
 submitted review. The source candidate remains undeployed.
+
+## 2026-12-05 — A573: route Gateway HTTP JSON through the shared decoder
+
+Replaced the local duplicate-key/constant hooks in `RequestBodyReader` with
+`gpu_control.json_object.load_json_value`. The Gateway retains stream-size,
+content-type, form parsing, and its existing `invalid_json` response contract.
+The shared decoder also rejects finite JSON syntax that overflows to infinity.
+Added exponent-overflow coverage and made the HTTP body reader an enforced
+architecture consumer. ADR 0363 records the boundary.
+
+Validation: the complete Gateway suite and full root Python suite pass (one
+opt-in skip); `git diff --check` is clean. No operational or external state
+changed.

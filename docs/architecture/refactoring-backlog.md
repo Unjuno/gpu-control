@@ -712,6 +712,8 @@ this retired integration plan must not be resumed.
 - **A572:** remove Gateway OIDC's duplicate strict JSON parser while preserving
   streaming bounds, response-shape validation, and sanitized OIDC errors
   (ADR 0362).
+- **A573:** route Gateway HTTP JSON bodies through the strict shared decoder,
+  preserving request bounds and public error contracts (ADR 0363).
 
 ### A11. Inventory and normalize configuration
 
