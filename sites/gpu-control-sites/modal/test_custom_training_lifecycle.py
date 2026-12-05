@@ -83,6 +83,28 @@ def test_terminal_artifact_replay_uses_the_same_chunk_projection():
     }}
 
 
+def test_cancel_ignores_non_cancelled_terminal_receipt_and_keeps_run_pending():
+    run = "a" * 32
+    fingerprint = "b" * 64
+    plan = {"run_id": run}
+    store = FakeModalDict({f"custom-training:{run}": {
+        "owner": "owner", "fingerprint": fingerprint, "plan": plan,
+        "handle": f"custom-training-{run}", "state": "running",
+    }})
+    backend = SimpleNamespace(
+        cancel=lambda _handle: {"state": "failed", "cleanup_state": "confirmed"},
+        inspect=lambda *_args: {"state": "running"},
+    )
+
+    result = dispatch(store, backend, "owner", "cancel", {
+        "run_id": run, "plan_fingerprint": fingerprint, "approved_plan": plan,
+    }, validate=lambda *_: None, admission_enabled=False)
+
+    assert result == {"state": "cancel_requested"}
+    assert store[f"custom-training:{run}"]["state"] == "cancel_requested"
+    assert "terminal" not in store[f"custom-training:{run}"]
+
+
 def test_ambiguous_start_never_retries():
     run = "a" * 32
     plan = {"run_id": run}

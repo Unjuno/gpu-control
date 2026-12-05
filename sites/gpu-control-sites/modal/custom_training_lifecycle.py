@@ -8,7 +8,9 @@ import re
 import time
 
 from custom_training_handles import require_custom_training_handle
-from provider_runtime.provider_lifecycle_contract import PUBLIC_CLEANUP_STATES
+from provider_runtime.provider_lifecycle_contract import (
+    PUBLIC_CLEANUP_STATES, TRAINING_TERMINAL_STATES,
+)
 from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
@@ -50,6 +52,20 @@ def _read_terminal_output(backend, action, run_id, args, result):
         return {"state": "artifact_not_ready"}
     return {"state": "succeeded", "artifact_chunk": backend.artifact(
         run_id, artifact, args.get("offset"), args.get("max_bytes"))}
+
+
+def _persist_confirmed_terminal(store, key, record, result, *, allowed_states=TRAINING_TERMINAL_STATES):
+    """Persist one validated terminal result only after cleanup is confirmed."""
+    if (not isinstance(result, dict) or result.get("state") not in allowed_states or
+            result.get("state") not in TRAINING_TERMINAL_STATES or
+            _cleanup_state(result) != "confirmed"):
+        return None
+    terminal = _canonical_cleanup_result(result)
+    if terminal is None:
+        return None
+    terminal_record = {**record, "state": terminal["state"], "terminal": terminal}
+    store.put(key, terminal_record)
+    return terminal_record
 
 
 def dispatch(store, backend, owner, action, args, *, validate, admission_enabled):
@@ -149,11 +165,10 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
             if record.get("state") == "cancel_requested":
                 reconcile = getattr(backend, "reconcile_cancelled_stage", None)
                 cancelled = reconcile(run_id) if callable(reconcile) else None
-                if (isinstance(cancelled, dict) and cancelled.get("state") == "cancelled" and
-                        _cleanup_state(cancelled) == "confirmed"):
-                    cancelled = _canonical_cleanup_result(cancelled)
-                    store.put(key, {**record, "state": "cancelled", "terminal": cancelled})
-                    return cancelled
+                terminal_record = _persist_confirmed_terminal(
+                    store, key, record, cancelled, allowed_states={"cancelled"})
+                if terminal_record is not None:
+                    return terminal_record["terminal"]
                 return {"state": "cancel_requested"}
             return {"state": "uncertain"}
         record = {**record, "handle": require_custom_training_handle(handle),
@@ -180,11 +195,10 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
                 cancelled = reconcile(run_id)
         if isinstance(cancelled, dict) and cancelled.get("state") == "uncertain":
             return {"state": "cancel_requested"}
-        if (isinstance(cancelled, dict) and cancelled.get("state") == "cancelled" and
-                _cleanup_state(cancelled) == "confirmed"):
-            cancelled = _canonical_cleanup_result(cancelled)
-            store.put(key, {**record, "state": "cancelled", "terminal": cancelled})
-            return cancelled
+        terminal_record = _persist_confirmed_terminal(
+            store, key, record, cancelled, allowed_states={"cancelled"})
+        if terminal_record is not None:
+            return terminal_record["terminal"]
     result = backend.inspect(record["handle"], record["plan"], record.get("state") == "cancel_requested")
     if not isinstance(result, dict) or result.get("state") not in {"staging", "running", "cancel_requested", "cleanup_pending", "uncertain", "succeeded", "failed", "cancelled"}:
         raise ValueError("invalid_provider_state")
@@ -200,11 +214,11 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
         # Provider exit is not cleanup evidence. Keep the run observable, but
         # do not turn execution completion into a terminal product state until
         # the backend proves the per-run Sandbox and source staging are cleaned.
-        if _cleanup_state(result) != "confirmed":
+        terminal_record = _persist_confirmed_terminal(store, key, record, result)
+        if terminal_record is None:
             return {"state": "cleanup_pending", "execution_state": result["state"]}
-        result = _canonical_cleanup_result(result)
-        store.put(key, {**record, "state": result["state"], "terminal": result})
-        record = {**record, "state": result["state"], "terminal": result}
+        record = terminal_record
+        result = terminal_record["terminal"]
     if action in {"checkpoint", "artifact"}:
         return _read_terminal_output(backend, action, run_id, args, result)
     return result
