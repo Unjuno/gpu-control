@@ -26,6 +26,7 @@ RUNPOD_PROVIDER_ROOT = CORE_PACKAGE / "providers"
 
 JSON_OBJECT_CONTRACT_MODULES = {
     GATEWAY_PACKAGE / "external_oidc.py",
+    GATEWAY_PACKAGE / "experiment_api.py",
     GATEWAY_PACKAGE / "http_inputs.py",
     GATEWAY_PACKAGE / "app.py",
     GATEWAY_PACKAGE / "auth.py",

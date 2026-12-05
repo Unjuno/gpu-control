@@ -15210,5 +15210,25 @@ contract workflow failed. The shared decoder now reports non-standard
 constants separately from numeric overflow, retaining both established MCP
 classifications. Full root tests also caught the RunPod result adapter's
 field-specific error mapping for non-standard constants. The adapter now
-handles the shared reason while preserving its field-level error message. Full
-Gateway and root suites are rerunning before exact-head CI.
+handles the shared reason while preserving its field-level error message.
+The corrected full Gateway and root suites pass (one opt-in skip), including
+both JSON-RPC category checks and the RunPod field-path contract. Exact-head CI
+passes for A574.
+
+### A574 verification follow-up — 2026-12-05 15:55 JST
+
+At exact corrected head `4105a976d189ddc53804f80f7de9c1f9f6975268`, all four
+GitHub workflows pass: CI, provider/Gateway contracts, Project bridge, and
+RunPod canary image build (`push: false`). PR #74 remains open and unmerged.
+
+## 2026-12-05 — A575: use the strict JSON owner for experiment cursors
+
+Moved owner-bound cursor decoding from native `json.loads` to
+`gpu_control.json_object.load_json_object`, retaining the encoded 512-character
+ceiling, exact schema, owner binding, and public `invalid_cursor` error. Added
+duplicate-key rejection coverage and an architecture ownership guard. ADR 0365
+records the boundary.
+
+Validation: the complete Gateway suite and full root Python suite pass (one
+opt-in skip); `git diff --check` is clean. No operational or external state
+changed.

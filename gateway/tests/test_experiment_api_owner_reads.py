@@ -1,9 +1,10 @@
 from dataclasses import replace
+import base64
 
 import pytest
 from sqlalchemy import update
 
-from gpu_gateway.experiment_api import invoke
+from gpu_gateway.experiment_api import _cursor_decode, invoke
 from gpu_gateway.service import GatewayError, Prepare
 from gpu_gateway.store import runs
 
@@ -90,3 +91,11 @@ def test_list_cursor_is_owner_bound_and_filters_are_applied(system):
             system.service, replace(system.owner, owner="other"),
             "experiment_list", {"limit": 1, "cursor": first["next_cursor"]},
         )
+
+
+def test_cursor_decoder_rejects_duplicate_json_keys():
+    raw = b'{"owner":"owner","owner":"owner","created_at":1,"id":"run-1"}'
+    cursor = base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+    with pytest.raises(GatewayError, match="cursor"):
+        _cursor_decode(cursor, "owner")

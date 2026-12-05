@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import base64
 import binascii
-import json
 from decimal import Decimal
 import re
 
@@ -28,6 +27,7 @@ from .run_state import (
 )
 from gpu_control.hex import LOWERCASE_SHA256_FRAGMENT
 from gpu_control.canonical_json import canonical_json
+from gpu_control.json_object import load_json_object
 
 
 STATUS_LOG_LIMIT = 4096
@@ -56,13 +56,13 @@ def _cursor_decode(value: str, owner: str) -> tuple[int, str]:
         if not isinstance(value, str) or len(value) > 512:
             raise ValueError()
         raw = base64.b64decode(value + "=" * (-len(value) % 4), altchars=b"-_", validate=True)
-        data = json.loads(raw)
+        data = load_json_object(raw, "experiment cursor", max_bytes=512)
         if (not isinstance(data, dict) or set(data) != {"owner", "created_at", "id"} or
                 data["owner"] != owner or type(data["created_at"]) is not int or
                 not isinstance(data["id"], str) or not data["id"]):
             raise ValueError()
         return data["created_at"], data["id"]
-    except (ValueError, TypeError, UnicodeDecodeError, json.JSONDecodeError, binascii.Error):
+    except (ValueError, TypeError, UnicodeDecodeError, binascii.Error):
         raise GatewayError("invalid_cursor", "The experiment list cursor is invalid", 400) from None
 
 

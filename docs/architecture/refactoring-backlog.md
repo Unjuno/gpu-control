@@ -716,6 +716,8 @@ this retired integration plan must not be resumed.
   preserving request bounds and public error contracts (ADR 0363).
 - **A574:** preserve JSON-RPC invalid-request classification for rejected
   non-finite numbers while keeping shared decoding strict (ADR 0364).
+- **A575:** use the strict JSON owner for untrusted owner-bound experiment
+  cursors while preserving their size, shape, and error contracts (ADR 0365).
 
 ### A11. Inventory and normalize configuration
 
