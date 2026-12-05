@@ -714,6 +714,8 @@ this retired integration plan must not be resumed.
   (ADR 0362).
 - **A573:** route Gateway HTTP JSON bodies through the strict shared decoder,
   preserving request bounds and public error contracts (ADR 0363).
+- **A574:** preserve JSON-RPC invalid-request classification for rejected
+  non-finite numbers while keeping shared decoding strict (ADR 0364).
 
 ### A11. Inventory and normalize configuration
 

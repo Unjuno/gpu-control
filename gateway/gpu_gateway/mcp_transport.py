@@ -50,6 +50,8 @@ async def handle_mcp_request(
     except GatewayError as exc:
         if exc.code == "invalid_json":
             return JSONResponse(error(None, -32700, "Parse error"), 400)
+        if exc.code == "invalid_json_number":
+            return JSONResponse(error(None, -32600, "Invalid Request"), 400)
         raise
     authorization = request.headers.get("authorization", "")
     principal = None

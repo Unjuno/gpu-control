@@ -15198,3 +15198,17 @@ architecture consumer. ADR 0363 records the boundary.
 Validation: the complete Gateway suite and full root Python suite pass (one
 opt-in skip); `git diff --check` is clean. No operational or external state
 changed.
+
+### A573 verification correction — 2026-12-05
+
+The first exact-head Gateway contract run found one intentional wire-category
+regression: `1e999` was rejected as a parse error, while the existing MCP
+contract classifies it as `-32600 Invalid Request`. The second run found that
+JSON non-standard constants (`NaN`) must remain parse errors. The root CI,
+Project bridge, and RunPod canary build passed both times; only the Gateway API
+contract workflow failed. The shared decoder now reports non-standard
+constants separately from numeric overflow, retaining both established MCP
+classifications. Full root tests also caught the RunPod result adapter's
+field-specific error mapping for non-standard constants. The adapter now
+handles the shared reason while preserving its field-level error message. Full
+Gateway and root suites are rerunning before exact-head CI.

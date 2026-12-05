@@ -160,7 +160,7 @@ def _json_object(raw: bytes, label: str) -> dict[str, Any]:
     except JsonObjectError as exc:
         if exc.reason == "duplicate_field":
             message = f"{label} marker contains duplicate field: {exc.field}"
-        elif exc.reason == "non_finite_number":
+        elif exc.reason in {"non_finite_number", "non_standard_constant"}:
             message = f"{label} marker contains a non-finite number at {exc.field}"
         elif exc.reason == "not_object":
             message = f"{label} marker must contain a JSON object"

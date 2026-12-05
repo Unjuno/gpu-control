@@ -39,14 +39,21 @@ def test_json_value_preserves_domain_shape_and_rejects_nested_duplicate_keys() -
 
 
 @pytest.mark.parametrize(
-    "payload",
-    [b'{"value":NaN}', b'{"value":Infinity}', b'{"value":-Infinity}', b'{"value":1e999}'],
+    ("payload", "reason"),
+    [
+        (b'{"value":NaN}', "non_standard_constant"),
+        (b'{"value":Infinity}', "non_standard_constant"),
+        (b'{"value":-Infinity}', "non_standard_constant"),
+        (b'{"value":1e999}', "non_finite_number"),
+    ],
 )
-def test_json_object_rejects_nonfinite_constants_and_float_overflow(payload: bytes) -> None:
+def test_json_object_rejects_nonfinite_constants_and_float_overflow(
+    payload: bytes, reason: str
+) -> None:
     with pytest.raises(JsonObjectError) as invalid:
         load_json_object(payload, "result")
 
-    assert invalid.value.reason == "non_finite_number"
+    assert invalid.value.reason == reason
     assert invalid.value.field == "value"
 
 

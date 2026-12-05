@@ -16,6 +16,12 @@ class JsonObjectError(ValueError):
         super().__init__(message)
 
 
+class _NonStandardJsonConstant:
+    """Temporary marker retaining a JSON constant's location until rejection."""
+
+    __slots__ = ()
+
+
 def load_json_object(
     value: object,
     label: str,
@@ -113,14 +119,14 @@ def load_json_value(
             result[key] = item
         return result
 
-    def decode_nonstandard_constant(value: str) -> float:
-        return float(value)
+    def mark_nonstandard_constant(_value: str) -> _NonStandardJsonConstant:
+        return _NonStandardJsonConstant()
 
     try:
         payload = json.loads(
             text,
             object_pairs_hook=reject_duplicate_keys,
-            parse_constant=decode_nonstandard_constant,
+            parse_constant=mark_nonstandard_constant,
         )
     except JsonObjectError:
         raise
@@ -131,11 +137,17 @@ def load_json_value(
         ) from exc
 
     invalid_number_path = None
+    invalid_number_reason = None
     pending = [(payload, "")]
     while pending:
         item, path = pending.pop()
+        if isinstance(item, _NonStandardJsonConstant):
+            invalid_number_path = path or "$"
+            invalid_number_reason = "non_standard_constant"
+            break
         if isinstance(item, float) and not math.isfinite(item):
             invalid_number_path = path or "$"
+            invalid_number_reason = "non_finite_number"
             break
         if isinstance(item, dict):
             pending.extend(
@@ -150,7 +162,7 @@ def load_json_value(
     if invalid_number_path is not None:
         raise JsonObjectError(
             f"{label} contains a non-finite number at {invalid_number_path}",
-            reason="non_finite_number",
+            reason=invalid_number_reason or "non_finite_number",
             field=invalid_number_path,
         )
 

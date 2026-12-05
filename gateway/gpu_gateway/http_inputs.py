@@ -27,7 +27,13 @@ class RequestBodyReader:
     def parse_json_body(data: bytes):
         try:
             return load_json_value(data, "request body")
-        except JsonObjectError:
+        except JsonObjectError as exc:
+            if exc.reason == "non_finite_number":
+                raise GatewayError(
+                    "invalid_json_number",
+                    "JSON numbers must be finite",
+                    400,
+                ) from exc
             raise GatewayError("invalid_json", "Valid JSON with unique keys is required", 400)
 
     async def raw_json_body(self, request: Request):

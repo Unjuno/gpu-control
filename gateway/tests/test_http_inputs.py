@@ -32,7 +32,6 @@ def _request(body: bytes, content_type: str):
     [
         b'{"x":1,"x":2}',
         b'{"x":NaN}',
-        b'{"x":1e999}',
         b"\xff",
     ],
 )
@@ -41,6 +40,13 @@ def test_json_body_rejects_ambiguous_nonfinite_and_invalid_utf8(payload):
     with pytest.raises(GatewayError, match="Valid JSON with unique keys") as error:
         reader.parse_json_body(payload)
     assert error.value.code == "invalid_json"
+
+
+def test_json_body_classifies_overflow_number_as_invalid_request():
+    reader = RequestBodyReader(128)
+    with pytest.raises(GatewayError, match="JSON numbers must be finite") as error:
+        reader.parse_json_body(b'{"x":1e999}')
+    assert error.value.code == "invalid_json_number"
 
 
 def test_form_body_rejects_duplicate_fields():
