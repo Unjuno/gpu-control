@@ -669,7 +669,12 @@ this retired integration plan must not be resumed.
   `Settings` parser accept an explicit environment snapshot, and A359 pins the
   process-environment read to its wrapper while covering direct, imported,
   aliased, function-local, and wildcard import forms. Reflection/dynamic import
-  behavior remains outside that static guard.
+  behavior remains outside that static guard. The legacy Gateway's 59 runtime
+  environment names, parser defaults, validation owners, and source consumers
+  are now inventoried in `configuration-ownership.md`; an executable contract
+  rejects missing names. This closes the source-documentation coverage slice,
+  not the wider audit of per-stage use, hosted resource values, secret grants,
+  and deployed configuration.
 
 ### A12. Add architecture checks only after rules have an owner
 

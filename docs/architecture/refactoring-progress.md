@@ -14111,3 +14111,20 @@ value changed.
 
 Validation: focused Modal configuration-ownership tests pass (7 tests);
 `git diff --check` passes.
+
+## 2026-12-05 — A517: document the Gateway runtime setting inventory
+
+The Gateway deployment-template test enforced source-to-template coverage,
+but the architecture inventory did not name every Gateway runtime setting or
+record its parser default and validation owner. Added a grouped inventory for
+all 59 environment names across `Settings`, artifact capacity, workload
+registry, local CPU policy, Modal SDK credentials, and rejected
+paid/credit-authorization inputs. Added a regression test that derives the
+names from their existing source owners and rejects an incomplete inventory.
+The existing parser and environment ownership were not changed. This is
+source-level documentation only; it does not reveal or verify hosted values,
+secret grants, deployed revisions, or provider state.
+
+Validation: `gateway/.venv/bin/python -m pytest
+gateway/tests/test_deployment_environment_ownership.py -q` passes (6 tests);
+`git diff --check` passes.

@@ -14,6 +14,7 @@ from gpu_gateway.config import _UNINTEGRATED_AUTHORIZATION_ENV
 
 GATEWAY_ROOT = Path(__file__).parents[1] / "gpu_gateway"
 GATEWAY_DEPLOY_ROOT = GATEWAY_ROOT.parent / "deploy"
+CONFIGURATION_OWNERSHIP_DOC = GATEWAY_ROOT.parents[1] / "docs" / "architecture" / "configuration-ownership.md"
 
 MODAL_SDK_ENVIRONMENT_SETTINGS = {"MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET"}
 
@@ -117,6 +118,19 @@ def _is_secret_placeholder(key, value):
     return value.startswith(("REPLACE_WITH_", "BASE64_OF_"))
 
 
+def _gateway_runtime_environment_names():
+    return (
+        _settings_all_environment_names(
+            GATEWAY_ROOT,
+            ARTIFACT_CAPACITY_ENVIRONMENT_NAMES,
+            _UNINTEGRATED_AUTHORIZATION_ENV,
+        )
+        | REGISTRY_SETTINGS
+        | {LOCAL_CPU_POLICY_PATH, "GATEWAY_ARTIFACT_DIR", "GATEWAY_ARTIFACT_MIN_FREE_BYTES"}
+        | MODAL_SDK_ENVIRONMENT_SETTINGS
+    )
+
+
 def test_deployment_environment_templates_match_the_scoped_inventory():
     templates = {path.name: path for path in GATEWAY_DEPLOY_ROOT.glob("*.env.example")}
     assert set(templates) == set(DEPLOY_TEMPLATE_SETTINGS)
@@ -127,19 +141,24 @@ def test_deployment_environment_templates_match_the_scoped_inventory():
         assert observed == DEPLOY_TEMPLATE_SETTINGS[name], name
         configured_names.update(observed)
 
-    owned_names = (
-        _settings_all_environment_names(
-            GATEWAY_ROOT,
-            ARTIFACT_CAPACITY_ENVIRONMENT_NAMES,
-            _UNINTEGRATED_AUTHORIZATION_ENV,
-        )
-        | REGISTRY_SETTINGS
-        | {LOCAL_CPU_POLICY_PATH, "GATEWAY_ARTIFACT_DIR", "GATEWAY_ARTIFACT_MIN_FREE_BYTES"}
-        | MODAL_SDK_ENVIRONMENT_SETTINGS
-    )
+    owned_names = _gateway_runtime_environment_names()
     assert configured_names <= owned_names
     assert set(EXPLICITLY_UNTEMPLATED_SETTINGS) <= owned_names
     assert owned_names <= configured_names | set(EXPLICITLY_UNTEMPLATED_SETTINGS)
+
+
+def test_gateway_runtime_setting_inventory_documents_every_environment_name():
+    document = CONFIGURATION_OWNERSHIP_DOC.read_text(encoding="utf-8")
+    heading = "### Gateway runtime setting inventory"
+    assert document.count(heading) == 1
+    start = document.index(heading)
+    next_subsection = re.search(r"(?m)^### ", document[start + len(heading):])
+    end = (start + len(heading) + next_subsection.start()
+           if next_subsection else len(document))
+    inventory = document[start:end]
+    documented_names = set(re.findall(r"`([A-Z][A-Z0-9_]*)`", inventory))
+    missing = sorted(_gateway_runtime_environment_names() - documented_names)
+    assert not missing, f"Gateway runtime setting inventory omits: {', '.join(missing)}"
 
 
 def test_artifact_capacity_has_one_deployment_template_owner():

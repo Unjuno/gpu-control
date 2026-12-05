@@ -216,6 +216,37 @@ hosted environment values, secret-manager grants, deployed revisions, or
 provider-account state. Hosted Sites bindings and effective runtime
 configuration remain separate A11 work.
 
+### Gateway runtime setting inventory
+
+This is the source-level inventory for the legacy Gateway. “Default” means
+the parser's behavior when a variable is absent; it does not describe the
+value on any deployed host. Secret values are never recorded here. The
+configuration ownership test requires every Gateway environment name to
+appear in this subsection, including settings rejected as unimplemented.
+
+| Setting names | Parser default when absent | Owner and validation / consumer |
+| --- | --- | --- |
+| `GATEWAY_PUBLIC_URL` | `http://127.0.0.1:8000` | `Settings.from_environment()`; origin-only URL, HTTPS when hosted; builds the MCP resource URL. |
+| `GATEWAY_DATABASE_URL`, `DATABASE_URL` | `sqlite:///./gateway-local.db` | `Settings.from_environment()`; scoped name wins and the generic name is a legacy fallback; hosted mode requires durable PostgreSQL. Used by API, worker, migration, and recovery units through process-specific files. |
+| `GATEWAY_OIDC_ISSUER`, `GATEWAY_OIDC_JWKS_URL`, `GATEWAY_OIDC_AUTHORIZATION_ENDPOINT`, `GATEWAY_OIDC_TOKEN_ENDPOINT`, `GATEWAY_OIDC_CLIENT_ID`, `GATEWAY_OIDC_CLIENT_SECRET`, `GATEWAY_COOKIE_KEY` | Empty string | `Settings.from_environment()`; configured OIDC URLs must use HTTPS and a hostname, without embedded credentials or fragments. `auth_ready` and `web_auth_ready` expose completeness; OAuth and browser login consume the relevant fields. The client secret and cookie key are secret settings. |
+| `GATEWAY_ALLOWED_SUBJECTS` | Empty tuple | `Settings.from_environment()`; comma-separated values are trimmed and empty entries omitted; the HTTP authentication owner checks allowed subjects. |
+| `GATEWAY_CLIENT_IP_MODE`, `GATEWAY_TRUSTED_PROXY_CIDRS`, `GATEWAY_CLIENT_IP_HASH_KEY` | `direct`, empty tuple, and the explicitly unsafe local-development placeholder | `Settings.from_environment()` and `validate_api_security()`; proxy CIDRs are valid only in `trusted_proxy` mode, and hosted API mode requires an explicit supported client-IP mode plus a unique key of at least 32 bytes. The key is secret. |
+| `GATEWAY_HOSTED`, `GATEWAY_ENABLE_MODAL`, `GATEWAY_ENABLE_RUNPOD_BRIDGE`, `GATEWAY_ENABLE_RUNPOD_EVIDENCE`, `GATEWAY_ENABLE_KAGGLE`, `GATEWAY_ENABLE_KAGGLE_EVIDENCE`, `GATEWAY_ENABLE_HUGGINGFACE_SPACE`, `GATEWAY_ENABLE_HUGGINGFACE_SPACE_EVIDENCE` | `false` | `Settings.from_environment()`; all use the shared strict boolean parser and reject values other than `true` or `false`. The provider flags gate their respective Gateway route or evidence integrations. |
+| `GATEWAY_MAX_INFLIGHT`, `GATEWAY_MAX_JOB_COST_USD` | `1`, `$1` | `Settings.from_environment()`; `validate()` bounds concurrency to 1–10 and cost to a finite value greater than zero and no more than `$100`; consumed by Gateway admission and execution planning. These Gateway-local ceilings are not the Sites provider budgets. |
+| `GATEWAY_ARTIFACT_DIR`, `GATEWAY_ARTIFACT_MIN_FREE_BYTES` | Empty path, `0` bytes | `ArtifactCapacitySettings.from_environment()` is shared by Gateway settings and the capacity monitor. `capacity.env.example` is their only deployment-template owner; admission and monitoring apply their separate write/read checks. |
+| `GATEWAY_WORKLOADS_JSON`, `GATEWAY_WORKLOADS_FILE` | Both unset | `workload_config.py` owns registry loading; inline JSON is for local/test use, while deployment units use the file path. The registry source is captured once for readiness and exact-match checks. |
+| `GATEWAY_LOCAL_CPU_POLICY_FILE` | Bundled `gateway/policies/local-cpu.json` | `admission.py` owns path resolution and the fail-closed admission read; deployments may provide an operator-owned absolute path. |
+| `MODAL_TOKEN_ID`, `MODAL_TOKEN_SECRET` | Unset | Modal SDK credential lookup in the worker process; deployment examples keep both empty or redacted. They are provider credentials and are not parsed into `Settings`. |
+| `RUNPOD_API_KEY`, `GATEWAY_RUNPOD_ACCOUNT_SCOPE_ID`, `GATEWAY_RUNPOD_FACTORY` | Empty string | `Settings.from_environment()` owns the API key and scope; enabled RunPod evidence requires a worker-only key and signing key. The factory is loaded only by the worker and recovery supervisor. The key is secret. |
+| `KAGGLE_API_TOKEN`, `GATEWAY_KAGGLE_USERNAME`, `GATEWAY_KAGGLE_STAGING_ROOT`, `GATEWAY_KAGGLE_SOURCE_CACHE_ROOT` | Empty string | `Settings.from_environment()`; enabled Kaggle execution requires a token, canonical username, absolute staging root, and—when supplied—absolute source-cache root. The token is secret. |
+| `HF_ARTIFACT_WRITE_TOKEN`, `HF_SPACE_READ_TOKEN`, `GATEWAY_HF_ARTIFACT_REPOSITORIES`, `GATEWAY_HF_SPACE_ALLOWLIST` | Empty string / empty tuple | `Settings.from_environment()`; configured Hub repositories must be unique `owner/name` entries, and enabling Spaces requires a nonempty unique `owner/name` allowlist. Artifact-write and Space-read tokens must differ when both exist. Tokens are secret and serve separate roles. |
+| `GATEWAY_MODAL_APP` | `gpu-control` | `Settings.from_environment()`; selects the Modal application used by the legacy worker integration. |
+| `GATEWAY_PROVIDER_EVIDENCE_PUBLIC_KEYS_JSON`, `GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_B64`, `GATEWAY_PROVIDER_EVIDENCE_SIGNING_KEY_ID` | `{}`, unset, empty string | `Settings.from_environment()` and the provider-evidence key parser; the signing key must match a trusted key ID, and enabled provider evidence requires its worker-only signer. Private key material is secret. |
+| `GATEWAY_CANDIDATE_RECEIPT_PUBLIC_KEYS_JSON`, `GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_B64`, `GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_ID`, `GATEWAY_CANDIDATE_RECEIPT_SIGNING_KEY_IDS` | `{}`, unset, empty string, empty tuple | `Settings.from_environment()` and the candidate-receipt key parser; signing IDs must name trusted adapter keys whose public keys match the private key. The singular ID is a legacy alias for the key-ID set. Private key material is secret. |
+| `GATEWAY_PROVIDER_ACCOUNT_SCOPE_HMAC_KEY_B64` | Empty string | `Settings.from_environment()` and the bounded HMAC-key parser; optional provider-account scope key, secret. |
+| `GATEWAY_SITES_DELEGATION_KEY_ID`, `GATEWAY_SITES_DELEGATION_HMAC_KEY_B64` | Empty string | `Settings.from_environment()`; the identifier is required with the key and forbidden without it. The HMAC key is secret. |
+| `GATEWAY_PAID_AUTHORIZATION_ISSUER`, `GATEWAY_PAID_AUTHORIZATION_POLICY_VERSION`, `GATEWAY_PAID_AUTHORIZATION_PUBLIC_KEYS_JSON`, `GATEWAY_CREDIT_AUTHORIZATION_ISSUER`, `GATEWAY_CREDIT_AUTHORIZATION_POLICY_VERSION`, `GATEWAY_CREDIT_AUTHORIZATION_PUBLIC_KEYS_JSON` | Empty string | Explicitly unsupported Gateway inputs. `Settings.from_environment()` rejects any nonempty value because paid and provider-credit authorization are not integrated into this runtime. The pure verifier utilities do not make these settings active. |
+
 `GATEWAY_RUNPOD_FACTORY` is deliberately isolated in
 `worker-provider.env.example`, loaded only by the worker and recovery
 supervisor. It selects an installed Python adapter factory, so it is not
