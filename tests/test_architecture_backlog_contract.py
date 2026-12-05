@@ -58,3 +58,25 @@ def test_completed_task_briefs_live_outside_the_active_backlog() -> None:
     assert len(archive_ids) == len(set(archive_ids)), (
         "Historical task briefs must keep one archived definition per task ID"
     )
+
+
+def test_early_specs_and_plans_defer_to_current_architecture_authorities() -> None:
+    architecture_index = (ROOT / "docs" / "architecture" / "README.md").read_text(
+        encoding="utf-8"
+    )
+    assert "## Authority order" in architecture_index
+    assert "policies/repository-state.yaml" in architecture_index
+    assert "Project status" in architecture_index
+    assert "Architecture backlog" in architecture_index
+
+    historical_inputs = (
+        ROOT / "docs" / "specs" / "chatgpt-native-experiment-control-plane.md",
+        ROOT / "docs" / "superpowers" / "plans" / "2026-10-28-gpu-control-first-vertical.md",
+        ROOT / "docs" / "superpowers" / "plans" / "2026-10-28-gpu-control-roadmap.md",
+        ROOT / "docs" / "superpowers" / "plans" / "2026-10-28-gpu-control-luna-handoff.md",
+        ROOT / "docs" / "superpowers" / "plans" / "2026-10-28-gpu-control-worktree-slices.md",
+    )
+    for path in historical_inputs:
+        content = path.read_text(encoding="utf-8")
+        assert "architecture/refactoring-backlog.md" in content, path.name
+        assert "Project status" in content, path.name

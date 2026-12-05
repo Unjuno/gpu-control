@@ -1,5 +1,11 @@
 # Lunaへの実装引き継ぎ
 
+> **Historical handoff snapshot (2026-10-31).** Branches, worktree contents,
+> tests, PR states, provider settings, and open gates recorded below are stale
+> unless independently rechecked. Do not treat its task list as current work;
+> use the [architecture backlog](../../architecture/refactoring-backlog.md)
+> and [Project status](../../STATUS.md).
+
 ## 最新チェックポイント — 2026-10-31 02:22 UTC
 
 - 作業ブランチは `codex/chatgpt-cpu-vertical`、HEAD は

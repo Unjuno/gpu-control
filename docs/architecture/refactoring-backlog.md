@@ -838,6 +838,10 @@ this retired integration plan must not be resumed.
   A545 adds a no-effectful-dependency
   guard for the Modal provider plan contract. This list records only source-level
   invariants; it does not establish release or deployment readiness.
+- **A652 (completed in source):** establish the authority order for policy,
+  release facts, active architecture work, and module ownership; mark the early
+  user specification and October implementation snapshots as historical inputs
+  so their stale provider/hosting plans are not revived (docs test enforced).
 - **A557:** keep the `GITHUB_CONNECTION_REQUIRED` explanation identical across
   owner connection status and repository listing; the integration contract
   checks both tools return the same message (ADR 0347).

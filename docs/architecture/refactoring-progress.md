@@ -1,3 +1,18 @@
+# 2026-12-06 — A652: establish current architecture document authority
+
+The original user-provided specification and October CPU-vertical roadmap,
+handoff, and worktree snapshots still read like actionable plans and include
+provider/hosting assumptions superseded by later decisions. Added clear
+historical-context notices without rewriting or deleting their evidence. The
+architecture index now establishes policy, release status, backlog, and source
+map as the respective authorities, and lists ADRs 0418–0421. A documentation
+contract prevents the identified inputs from losing their current-authority
+links.
+
+The PR #74 checkpoint in `docs/STATUS.md` was refreshed from a live GitHub read
+at 02:24 JST before this documentation batch. This batch is source-only; it
+does not change provider or deployment behavior.
+
 # 2026-12-06 — A651: give Gateway service and Worker tests separate owners
 
 `gateway/tests/test_service.py` mixed direct `ExperimentService` behavior with

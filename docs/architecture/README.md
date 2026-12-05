@@ -4,7 +4,28 @@ This directory describes the source architecture, the shared authenticated
 MCP product boundary, and the staged work needed to make ordinary agent
 conversations a reliable front end for external compute.
 
+## Authority order
+
+- `policies/repository-state.yaml` owns activation mode and exact execution
+  exceptions.
+- [Project status](../STATUS.md) owns changing branch, review, CI, deployment,
+  provider, and acceptance evidence.
+- [Architecture backlog](refactoring-backlog.md) owns current architecture
+  work; [repository map](repository-map.md) owns source/module boundaries.
+- Dated plans and original proposals under `docs/specs/` and
+  `docs/superpowers/plans/` preserve historical intent and evidence. They do
+  not override the current policy, backlog, source map, or release status.
+
 ## Current architecture and release references
+
+- [ADR 0421](decisions/0421-gateway-service-worker-test-owners.md): separate
+  Gateway service API tests from Worker lifecycle tests.
+- [ADR 0420](decisions/0420-gateway-public-run-integrity-projection.md): keep
+  public run integrity checks in one Gateway projection owner.
+- [ADR 0419](decisions/0419-strict-provider-adapter-capabilities.md): derive
+  and validate provider capability projections from canonical registries.
+- [ADR 0418](decisions/0418-version-owner-training-readiness.md): version the
+  owner-training readiness contract.
 
 - [ADR 0417](decisions/0417-generate-mcp-result-schema-for-gateway.md):
   generate the legacy Gateway output schema from the canonical MCP envelope.
