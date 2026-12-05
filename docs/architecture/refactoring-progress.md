@@ -14894,3 +14894,16 @@ existing service-backed CI job. `git diff --check` passes. No production code,
 schema, migration, provider configuration, credential, budget, admission,
 deployment, or experiment changed. Exact-head CI and PR state are pending push
 and refresh.
+
+## 2026-12-05 — A561 validation follow-up
+
+Pushed implementation commit `fdcae5337a3ad1be4e6dc0586bb1fb3a37fbf2a3` to
+PR #74. GitHub confirms the PR head matches this commit, remains open and
+unmerged, and all four exact-head workflows completed successfully: CI,
+Gateway/provider contracts (including the PostgreSQL manifest), Project bridge,
+and RunPod canary image build (`push: false`). `gh pr view` reports the
+submitted-review list empty. The PostgreSQL tests are exercised by the
+service-backed Gateway workflow; the local run skipped them because no
+PostgreSQL test URL was configured. Refreshed `docs/STATUS.md` at 14:17 JST.
+No merge, deploy, provider call, GPU allocation, credential, or configuration
+change occurred.
