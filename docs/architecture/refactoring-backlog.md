@@ -1629,3 +1629,11 @@ that still have a next cursor (ADR 0464).
 Document the Sites list tool's cursor continuation rule and the possibility of
 an empty page with more results. Preserve its response and storage contracts;
 cover the instruction in the MCP description test (ADR 0465).
+
+
+### A701 — Split Gateway test-structure and fixture-ownership guards (completed in source)
+
+Separate test collection/CI assignment checks from cross-suite fixture
+ownership checks in Gateway's mixed test-contract suite. Keep every assertion,
+assign both focused modules to the existing API-contract CI job, and retain
+architecture guards for unique names and exact manifest membership (ADR 0466).

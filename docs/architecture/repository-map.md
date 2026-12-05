@@ -18,9 +18,10 @@ specific commit and validation listed there; do not infer current hosted
 behavior from them.
 The stable product-code source `888c1ab4` is identified in Project Status.
 The graph and module-size snapshots below measure the A699 source candidate;
-A700 changed only the Sites tool description and its contract test, leaving
-these structural measurements unchanged. The source commit and validation are
-recorded in the progress log. **Runtime graph snapshot:** measured against
+A700 changed only the Sites tool description and its contract test, and A701
+only reorganized Gateway test modules, leaving runtime structural measurements
+unchanged. Their source commits and validation are recorded in the progress
+log. **Runtime graph snapshot:** measured against
 A699 source commit `ed21147758cd7a3564143ea613a075b56431d034` on 2026-12-06.
 These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
@@ -568,7 +569,8 @@ These are investigation targets, not automatic deletion instructions.
    runtime contracts are split across coordination, migrations, OAuth and
    rotation, backup integrity, runtime roles, Store paths, and read-only
    behavior. The `gateway/tests/ci/*.txt` manifests own suite membership and
-   `test_test_module_contracts.py` enforces the assignments. These are
+`test_test_module_structure.py` enforces collection and manifest assignments;
+`test_test_fixture_ownership.py` guards reusable fixture boundaries. These are
    navigation/ownership links; test-file line counts are omitted because they
    change frequently without changing test ownership.
 6. **Documentation state drift:** `chatgpt-selected-repository-experiments.md`
@@ -600,8 +602,9 @@ These are investigation targets, not automatic deletion instructions.
   event base revision, while the populated-schema replay test verifies forward
   compatibility; neither check substitutes for reviewing schema semantics.
 - Gateway test modules must define each top-level `test_*` function once;
-  `gateway/tests/test_test_module_contracts.py` catches silent Python name
-  shadowing before it hides a test from collection and prevents dedicated
+  `gateway/tests/test_test_module_structure.py` catches silent Python name
+  shadowing before it hides a test from collection. The separate
+  `gateway/tests/test_test_fixture_ownership.py` guard prevents dedicated
   artifact-filesystem fixture logic from being copied across test modules.
 - Sites artifact metadata comes from `.openai/hosting.json`; artifact checks
   compare the packaged manifest byte-for-byte instead of repeating its values.

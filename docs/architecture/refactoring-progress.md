@@ -1,3 +1,20 @@
+# 2026-12-06 — A701: split Gateway test-structure and fixture-ownership guards
+
+`gateway/tests/test_test_module_contracts.py` combined Python test collection
+and CI assignment rules with fixture ownership checks spanning lifecycle,
+database, Kaggle, artifact, Docker, and architecture suites. Split those
+contracts into `test_test_module_structure.py` and
+`test_test_fixture_ownership.py`; retained their assertions and assigned both
+once in the existing API-contract CI manifest. ADR 0466 records the boundary.
+Runtime imports and behavior are unchanged, so the runtime graph snapshot is
+unchanged. No provider, credential, hosted setting, or deployment was
+accessed or changed.
+
+Validation: the two focused modules pass (11 tests); the complete Gateway
+API-contract manifest passes (one existing skip); the root Python suite passes
+with its existing single skip; `git diff --check` passes. Exact-head PR CI is
+pending.
+
 # 2026-12-06 — A700: guide Sites agents through experiment-list pagination
 
 The Sites `experiment_list` description named the opaque cursor but did not
