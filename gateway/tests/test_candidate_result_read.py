@@ -9,6 +9,7 @@ from sqlalchemy import update
 
 from gpu_gateway.candidate_receipts import candidate_result_digest
 from gpu_gateway.contracts import CandidateBinding, PlanV2, ResultV2, plan_fingerprint
+from gpu_gateway.experiment_api import invoke
 from gpu_gateway.service import Prepare
 from gpu_gateway.run_schema import runs
 from gpu_control.canonical_json import canonical_json_bytes
@@ -95,6 +96,14 @@ def test_tampered_persisted_candidate_result_is_not_reported_as_success(system):
     assert fetched["result"] == {"failure_code": "result_integrity_failed"}
     listed = system.service.list(system.owner)
     assert next(item for item in listed["experiments"] if item["id"] == run_id)["state"] == "failed"
+    agent_listed = invoke(system.service, system.owner, "experiment_list", {})
+    assert next(item for item in agent_listed["experiments"]
+                if item["run_id"] == run_id)["state"] == "failed"
+    assert not invoke(system.service, system.owner, "experiment_list",
+                      {"state": "succeeded"})["experiments"]
+    assert next(item for item in invoke(
+        system.service, system.owner, "experiment_list", {"state": "failed"},
+    )["experiments"] if item["run_id"] == run_id)["state"] == "failed"
 
     result["metrics"] = row["result"]["metrics"]
     result["cleanup_state"] = "unknown"

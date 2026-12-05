@@ -9,6 +9,7 @@ from sqlalchemy import and_, or_, select
 from .errors import GatewayError
 from .experiment_api_contracts import ListInput, envelope as _envelope
 from .scopes import EXPERIMENTS_READ
+from .run_public_view import project_public_run
 from .service import ExperimentService, Principal
 from .store import runs
 from gpu_control.canonical_json import canonical_json_bytes
@@ -43,7 +44,12 @@ def list_experiments(service: ExperimentService, principal: Principal, arguments
         raise GatewayError("invalid_arguments", "created_after must not be later than created_before")
     predicates = [runs.c.owner == principal.owner]
     if request.state:
-        predicates.append(runs.c.state == request.state)
+        # A persisted success may be projected to failure when its signed
+        # candidate result no longer verifies. Include those rows when
+        # filtering public failures, then filter after verification below.
+        states = (("failed", "succeeded") if request.state == "failed" else
+                  (request.state,))
+        predicates.append(runs.c.state.in_(states))
     if request.created_after is not None:
         predicates.append(runs.c.created_at >= request.created_after)
     if request.created_before is not None:
@@ -63,14 +69,21 @@ def list_experiments(service: ExperimentService, principal: Principal, arguments
         ).mappings().all()
     has_more = len(rows) > request.limit
     page = rows[:request.limit]
-    values = [{"run_id": row["id"], "state": row["state"], "created_at": row["created_at"],
-               "last_observed_at": row["last_observed_at"],
-               "workload": row["plan"].get("workload"),
-               "repository": row["plan"].get("repository"),
-               "source_sha": row["plan"].get("source_sha"),
-               "provider": row["plan"].get("provider"),
-               "cleanup_state": row["cleanup_state"]}
-              for row in page]
+    values = []
+    for row in page:
+        verified = project_public_run(
+            dict(row), settings=service.settings, clock=service.clock,
+        )
+        if request.state is not None and verified["state"] != request.state:
+            continue
+        values.append({"run_id": row["id"], "state": verified["state"],
+                       "created_at": row["created_at"],
+                       "last_observed_at": row["last_observed_at"],
+                       "workload": row["plan"].get("workload"),
+                       "repository": row["plan"].get("repository"),
+                       "source_sha": row["plan"].get("source_sha"),
+                       "provider": row["plan"].get("provider"),
+                       "cleanup_state": row["cleanup_state"]})
     next_cursor = encode_cursor(principal.owner, page[-1]["created_at"], page[-1]["id"]) if has_more and page else None
     return _envelope(status="ok", summary=f"{len(values)}件の実験を取得しました。",
                      machine_state={"count": len(values)}, next_actions=[],
