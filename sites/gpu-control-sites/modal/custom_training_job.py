@@ -19,7 +19,13 @@ from pathlib import Path
 from custom_training_process import run_command
 from custom_training_plan import validate_output_paths
 from custom_training_source import stage_commit
-from custom_training_artifact_contract import artifact_id, valid_artifact_manifests, valid_artifact_path
+from custom_training_artifact_contract import (
+    MAX_ARTIFACTS,
+    MAX_ARTIFACT_BYTES,
+    artifact_id,
+    valid_artifact_manifests,
+    valid_artifact_path,
+)
 
 
 def checkpoint_manifest(checkpoint_dir, *, max_bytes=1024 * 1024 * 1024):
@@ -81,10 +87,10 @@ def metrics_manifest(output_dir, *, max_bytes=8 * 1024):
             "sha256": hashlib.sha256(raw).hexdigest(), "values": value}
 
 
-def artifacts_manifest(output_dir, paths, *, max_file_bytes=256 * 1024 * 1024,
+def artifacts_manifest(output_dir, paths, *, max_file_bytes=MAX_ARTIFACT_BYTES,
                        max_total_bytes=512 * 1024 * 1024):
     """Hash explicitly declared regular files below the per-run artifacts directory."""
-    if not isinstance(paths, list) or len(paths) > 14:
+    if not isinstance(paths, list) or len(paths) > MAX_ARTIFACTS:
         raise ValueError("invalid_artifact_manifest")
     root = Path(output_dir)
     manifests, total = [], 0
