@@ -1,3 +1,18 @@
+# 2026-12-06 — A653: centralize the Sites HTML response shell
+
+Moved the shared HTML document shell, escaping helper, and fixed security
+headers from the Worker composition root into `worker/html_response.js`.
+OAuth and training-authorization route modules now import the common leaf
+directly instead of receiving rendering helpers as factory arguments. Added a
+guard for the exact runtime consumers and recorded the boundary in ADR 0422.
+HTTP markup, status, headers, route behavior, and persisted state are unchanged.
+
+Source commit: `267da4cf4ef3589107b0af5ad9a16b07ae63fc55`. The Sites Worker
+graph is 125 modules / 502 static edges. The complete Sites package test command
+passes (21 script tests and 381 Worker tests); the focused response/OAuth and
+authorization tests pass (7 tests). The architecture guard reports an acyclic
+125-module runtime graph. No provider calls or hosted settings changed.
+
 # 2026-12-06 — A652: establish current architecture document authority
 
 The original user-provided specification and October CPU-vertical roadmap,
