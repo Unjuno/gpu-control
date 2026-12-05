@@ -1109,4 +1109,6 @@ Use one bounded strict-JSON reader and cleanup-alias normalizer for the
 persisted `provider_result_json` and `provider_observation_json` columns.
 Keep their allowed lifecycle-state sets distinct at the projection call sites;
 legacy terminal results remain a recovery source and do not expose payloads
-without independent cleanup confirmation.
+without independent cleanup confirmation. Update the architecture guard to
+enforce the shared-reader and distinct-state-set boundary instead of naming
+the removed helper.

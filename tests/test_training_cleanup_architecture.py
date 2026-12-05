@@ -60,8 +60,9 @@ def test_training_status_and_list_share_one_persisted_projection() -> None:
 
     assert "projectTrainingRun(row, now)" in state
     assert "projectTrainingRun(row, now)" in sources
-    assert "readTerminalProviderResultEvidence" in projection
-    assert "readTerminalProviderResultEvidence(row.provider_result_json)" in projection
+    assert "readTrainingEvidence(row.provider_result_json, TERMINAL_TRAINING_STATES)" in projection
+    assert "readTrainingEvidence(row.provider_observation_json, OBSERVABLE_STATES)" in projection
+    assert projection.count("function readTrainingEvidence(") == 1
     assert "const { cleanup: legacyCleanup, ...canonicalResult }" in projection
 
 

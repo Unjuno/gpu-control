@@ -16422,3 +16422,9 @@ changed.
 Validation: the focused projection/state/lifecycle suites pass (12 tests), and
 the full Sites suite passes (21 script tests, 367 Worker tests, and the Worker
 graph check at 120 runtime modules). No provider or hosted resources were used.
+
+The first PR CI run caught an architecture guard tied to the removed helper
+name. Updated the guard to require one shared reader and the two distinct
+allowed-state arguments. The failing check was an outdated implementation-name
+assertion; no runtime behavior failed. Exact-head PR checks will be rerun after
+this guard update is committed and pushed.
