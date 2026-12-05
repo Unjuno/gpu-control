@@ -20,6 +20,23 @@ contracts, Project bridge, trusted reference container, and publish;
 review-required; no merge or deployment occurred. No filesystem, database,
 provider, credential, deployment, or experiment state changed.
 
+# 2026-12-05 — A609: centralize artifact digest validation
+
+Artifact retrieval and the live-filesystem/archive backup verifiers separately
+checked artifact SHA-256 values against the same lowercase 64-hex rule. Added
+`is_artifact_sha256` to `gpu_gateway.artifact_identity` and migrated these
+artifact-specific consumers. Other SHA-256 fields retain their domain-owned
+contracts; wire formats and stored data remain unchanged. ADR 0393 records the
+boundary.
+
+Validation: artifact identity, artifact storage, backup artifact/archive,
+backup generation, and artifact permission migration suites pass (44 tests).
+The exact Gateway API-contract invocation plus test-module assignment,
+architecture-decision, backlog-link, and shared-hex suites pass (one existing
+opt-in test skipped); module compilation and `git diff --check` pass. Exact-head
+CI will be recorded after push. No filesystem, database, provider, credential,
+deployment, or experiment state changed.
+
 # 2026-12-05 — A607: use the canonical run-ID syntax in backup verification
 
 `gateway/deploy/backup_generation.py` independently compiled the same exact

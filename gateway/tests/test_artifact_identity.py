@@ -9,6 +9,7 @@ from gpu_gateway.artifact_identity import (
     ARTIFACT_SCOPE_NAME_PATTERN,
     is_artifact_blob_name,
     is_artifact_id,
+    is_artifact_sha256,
     is_artifact_scope_name,
 )
 from gpu_gateway.contracts import ArtifactMetadata
@@ -94,3 +95,20 @@ def test_artifact_scope_and_blob_names_have_one_shared_syntax_owner():
         assert "is_artifact_scope_name" in source
         if path.name != "artifacts.py":
             assert "is_artifact_blob_name" in source
+
+
+def test_artifact_sha256_validation_has_one_runtime_owner():
+    assert all(is_artifact_sha256(value) for value in ("a" * 64, "0" * 64))
+    assert all(not is_artifact_sha256(value) for value in (
+        "A" * 64, "a" * 63, "a" * 65, "g" * 64, "a" * 64 + "\n", None,
+    ))
+
+    repository_root = Path(__file__).parents[2]
+    consumers = (
+        repository_root / "gateway" / "gpu_gateway" / "artifacts.py",
+        repository_root / "gateway" / "deploy" / "backup_generation.py",
+    )
+    for path in consumers:
+        source = path.read_text(encoding="utf-8")
+        assert "is_artifact_sha256" in source
+        assert "LOWERCASE_HEX_64_FRAGMENT" not in source

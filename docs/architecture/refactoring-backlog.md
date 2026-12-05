@@ -809,6 +809,9 @@ this retired integration plan must not be resumed.
 - **A608 (completed in source):** centralize Gateway artifact scope-directory
   and blob-file name validation in the artifact identity module; migrate both
   backup and permissions-migration callers (ADR 0392).
+- **A609 (completed in source):** centralize artifact SHA-256 validation for
+  storage and backup consumers without merging unrelated digest contracts
+  (ADR 0393).
 
 ## Open architecture decisions (documented, not a UI queue)
 

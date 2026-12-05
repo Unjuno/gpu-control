@@ -12,12 +12,13 @@ from collections.abc import Iterable
 
 from .contracts import ArtifactMetadata
 from .artifact_filesystem import available_bytes, dedicated_filesystem_issue
-from .artifact_identity import is_artifact_id, is_artifact_scope_name
-from .run_state import TERMINAL_RUN_STATES
-from gpu_control.hex import (
-    LOWERCASE_HEX_32_FRAGMENT,
-    LOWERCASE_HEX_64_FRAGMENT,
+from .artifact_identity import (
+    is_artifact_id,
+    is_artifact_scope_name,
+    is_artifact_sha256,
 )
+from .run_state import TERMINAL_RUN_STATES
+from gpu_control.hex import LOWERCASE_HEX_32_FRAGMENT
 
 
 MAX_ARTIFACT_BYTES = 1 * 1024 * 1024
@@ -205,7 +206,7 @@ class ArtifactStore:
             length: int, expected_sha256: str, expected_size: int) -> bytes:
         if (not is_artifact_id(artifact_id) or type(offset) is not int or offset < 0 or
                 type(length) is not int or not 1 <= length <= 24 * 1024 or
-                not isinstance(expected_sha256, str) or not re.fullmatch(LOWERCASE_HEX_64_FRAGMENT, expected_sha256) or
+                not is_artifact_sha256(expected_sha256) or
                 type(expected_size) is not int or not 0 <= expected_size <= MAX_ARTIFACT_BYTES):
             raise ValueError("invalid artifact range")
         directory = self._directory(owner, run_id, create=False)

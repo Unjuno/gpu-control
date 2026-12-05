@@ -10,6 +10,7 @@ ARTIFACT_ID_FIELD_PATTERN = rf"^(?:{ARTIFACT_ID_PATTERN})$"
 _ARTIFACT_ID = re.compile(ARTIFACT_ID_PATTERN)
 ARTIFACT_SCOPE_NAME_PATTERN = LOWERCASE_HEX_64_PATTERN
 ARTIFACT_BLOB_NAME_PATTERN = rf"^{LOWERCASE_HEX_64_FRAGMENT}\.blob$"
+_ARTIFACT_SHA256 = re.compile(LOWERCASE_HEX_64_PATTERN)
 _ARTIFACT_SCOPE_NAME = re.compile(ARTIFACT_SCOPE_NAME_PATTERN)
 _ARTIFACT_BLOB_NAME = re.compile(ARTIFACT_BLOB_NAME_PATTERN)
 
@@ -17,6 +18,11 @@ _ARTIFACT_BLOB_NAME = re.compile(ARTIFACT_BLOB_NAME_PATTERN)
 def is_artifact_id(value: object) -> bool:
     """Return whether value is an exact artifact identifier."""
     return isinstance(value, str) and _ARTIFACT_ID.fullmatch(value) is not None
+
+
+def is_artifact_sha256(value: object) -> bool:
+    """Return whether value is an exact lowercase SHA-256 artifact digest."""
+    return isinstance(value, str) and _ARTIFACT_SHA256.fullmatch(value) is not None
 
 
 def is_artifact_scope_name(value: object) -> bool:
