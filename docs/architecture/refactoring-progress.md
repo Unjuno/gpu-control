@@ -14145,3 +14145,25 @@ and owner-bound repository listing succeed.
 
 Validation: targeted operator-Skill and Project Status tests pass; Sites MCP
 contract and Worker architecture checks pass; `git diff --check` passes.
+## 2026-12-05 — A519: distinguish saved GitHub scope from stale Site release
+
+At 09:15 JST, the GitHub installation page visibly showed the GPU Control
+GitHub Read Access App with **All repositories** selected, read-only code and
+metadata permissions, and Save disabled. This confirms the installation
+setting is saved. Fresh production MCP reads still report
+`connected=false` and `GITHUB_CONNECTION_REQUIRED`; that is the separate
+GPU Control owner OAuth linkage, not a missing browser sign-in or unsaved
+installation scope.
+
+Sites reports version 95 (source `1910c7cf…`) as the current saved/live
+version. The deployed MCP catalog still exposes Colab tools and selected-only
+GitHub wording, while the consolidated PR #74 source supports all-or-selected
+installation coverage and removes Colab from active selection. PR #74 remains
+open and unmerged; its current exact-head Actions runs pass, the image
+publication step is skipped, and the review list is empty. Updated the compact
+Project Status to distinguish these layers and to use one current timestamp.
+
+No owner OAuth flow was started, no environment or secret value was inspected,
+and no repository was listed. No provider health call, experiment, credential,
+setting, deployment, budget, admission, or provider resource changed. No tests
+were run for this documentation-only refresh.
