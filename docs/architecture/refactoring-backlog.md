@@ -826,3 +826,10 @@ metrics remain omitted without changing exit-code-based run state. Provider
 challenge serialization and normalization now use the shared canonical JSON and
 strict object owners. Both consumers are in the architecture contract, with
 regression coverage for duplicate and non-finite metrics.
+
+### A579 — Use the shared JSON decoder in Project Control (completed in source)
+
+Replace the runner's duplicate JSON hooks with `gpu_control.json_object`, while
+mapping failures to its existing stable rejection messages. Preserve caller
+size and schema checks. The intentionally isolated container parser remains
+local because the image receives only runner-generated `.execution.json`.

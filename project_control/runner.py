@@ -30,6 +30,7 @@ SOURCE_ROOT = REPOSITORY_ROOT / "src"
 if str(SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(SOURCE_ROOT))
 from gpu_control.container_runtime import container_hardening_args
+from gpu_control.json_object import JsonObjectError, load_json_value
 HEX40 = re.compile(r"[0-9a-f]{40}\Z")
 MAX_COMMENT_AGE_SECONDS = 6 * 60 * 60  # tolerate hosted-runner queueing, still bound stale requests
 
@@ -44,16 +45,14 @@ def require(value, code):
 
 
 def load_json(raw):
-    def pairs(items):
-        value = {}
-        for k, v in items:
-            require(k not in value, "duplicate_json_key")
-            value[k] = v
-        return value
-    def invalid(_):
-        raise Rejected("nonfinite_json")
     try:
-        return json.loads(raw, object_pairs_hook=pairs, parse_constant=invalid)
+        return load_json_value(raw, "Project Control JSON")
+    except JsonObjectError as exc:
+        if exc.reason == "duplicate_field":
+            raise Rejected("duplicate_json_key") from None
+        if exc.reason in {"non_standard_constant", "non_finite_number"}:
+            raise Rejected("nonfinite_json") from None
+        raise Rejected("invalid_json") from None
     except (ValueError, TypeError, RecursionError, UnicodeError):
         raise Rejected("invalid_json") from None
 

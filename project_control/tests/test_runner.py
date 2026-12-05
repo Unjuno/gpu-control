@@ -65,6 +65,18 @@ class Tests(unittest.TestCase):
             with self.subTest(values=values), self.assertRaises(r.Rejected):
                 r.parse_request("/gpu check\n" + json.dumps(dict(self.request, **values)), self.policy)
 
+    def test_shared_json_decoder_preserves_runner_rejection_codes(self):
+        cases = (
+            ('{"field":1,"field":2}', "duplicate_json_key"),
+            ('{"field":NaN}', "nonfinite_json"),
+            ('{"field":1e999}', "nonfinite_json"),
+            (b"\xff", "invalid_json"),
+            ("not-json", "invalid_json"),
+        )
+        for raw, expected in cases:
+            with self.subTest(raw=raw), self.assertRaisesRegex(r.Rejected, expected):
+                r.load_json(raw)
+
     def get_api(self, *, private=False, owner=241447786, sha=None, symlink=False, corrupt=False, payload=b"x = 1\n"):
         blob = hashlib.sha1(b"blob " + str(len(payload)).encode() + b"\0" + payload).hexdigest()
         def get(path):

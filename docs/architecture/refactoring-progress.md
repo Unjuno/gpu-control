@@ -15300,3 +15300,16 @@ At exact head `535391a1e1399e176fa8469b54398e1118cef2b8`, all four GitHub
 workflows pass: CI, provider/Gateway contracts, Project bridge, and RunPod
 canary image build. The image build validated with publishing disabled. PR #74
 remains open and unmerged; the candidate is source-only and undeployed.
+
+## 2026-12-05 — A579: share JSON decoding with Project Control
+
+Replaced `project_control.runner.load_json`'s duplicate-key and non-standard
+constant parser with `gpu_control.json_object.load_json_value`. Preserved the
+runner's `duplicate_json_key`, `nonfinite_json`, and `invalid_json` rejection
+messages and caller-owned size/schema checks. Added the runner to the enforced
+JSON decoder consumer set. The isolated container's generated config parser
+remains local to its minimal image boundary. ADR 0369 records the decision.
+
+Validation: Project Control runner tests and the JSON ownership architecture
+test pass; the full root Python suite passes (one opt-in skip); `git diff --check`
+is clean. Exact-head CI is pending.
