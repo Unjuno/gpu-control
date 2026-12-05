@@ -23,6 +23,14 @@ the module-size checkpoint to this source commit. The full root Python suite
 then passed with its existing single skip, including the graph and acyclic
 architecture guards. Exact-head PR CI is pending.
 
+### A696 exact-source CI follow-up — 2026-12-06
+
+Exact-source PR checks for commit
+`b29191dadb396e7ea61b1203fc541d0097e8e641` pass Python 3.11–3.13, Sites
+Worker/D1, Gateway, Gateway API/Postgres contracts, Project bridge, trusted
+reference, and publish. Image publication is skipped by workflow design. No
+hosted provider or production setting was used.
+
 # 2026-12-06 — A695: separate worker heartbeat from legacy list projection
 
 The cursor-paginated `experiment_list` previously called the legacy
