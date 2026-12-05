@@ -15615,3 +15615,17 @@ Validation: Sites suite passes (365 Worker tests plus 21 script tests); root
 Python suite passes with one expected skip; Worker graph is acyclic at 118
 modules / 475 static import edges; `git diff --check` passes. No provider jobs
 or live resources were used.
+
+## 2026-12-05 — A592: enforce GitHub token kind at the vault boundary
+
+The owner-selected source flow persists the same GitHub OAuth tokens that
+`github_user_token.js` validates, but the encryption boundary accepted a much
+broader generic token shape. Updated vault sealing to use the shared access or
+refresh predicate according to the token type. Invalid token-kind pairs and
+trailing line terminators are rejected before encryption; identity-bound AES-GCM
+storage, stable errors, and decryption of existing rows remain unchanged.
+
+Validation: Sites suite passes (365 Worker tests plus 21 script tests); root
+Python suite passes with one expected skip; Worker graph is acyclic at 118
+modules / 476 static import edges; `git diff --check` passes. No provider jobs
+or live resources were used.

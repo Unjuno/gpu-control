@@ -1,6 +1,7 @@
 import { decodeBase64Url, encodeBase64Url } from "./base64url.js";
 import { secureRandomBytes } from "./secure_random.js";
 import { isValidOwnerId } from "./owner_identity.js";
+import { isGithubUserAccessToken, isGithubUserRefreshToken } from "./github_user_token.js";
 
 function utf8(value) {
   return new TextEncoder().encode(value);
@@ -29,7 +30,10 @@ export function githubTokenStorageConfigured(env) {
 }
 
 export async function sealGithubUserToken(env, owner, githubUserId, tokenType, token) {
-  if (typeof token !== "string" || token.length < 8 || token.length > 4096 || /\s/.test(token)) {
+  const tokenValid = tokenType === "access" ? isGithubUserAccessToken(token) :
+    tokenType === "refresh" ? isGithubUserRefreshToken(token) :
+      typeof token === "string" && token.length >= 8 && token.length <= 4096 && !/\s/.test(token);
+  if (!tokenValid) {
     throw new Error("GITHUB_USER_AUTHORIZATION_INVALID");
   }
   const key = await tokenKey(env);

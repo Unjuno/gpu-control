@@ -926,3 +926,10 @@ Share the exact `ghu_` access-token and `ghr_` refresh-token grammar across
 GitHub App installation binding and GitHub user OAuth exchange/refresh. Keep
 token lifecycle, scopes, expiry, storage, and boundary errors with their flow
 owners; reject trailing line terminators exactly.
+
+### A592 — Enforce GitHub token kind at the encrypted vault boundary
+
+Make the token vault validate `access` values with the shared `ghu_` contract
+and `refresh` values with the shared `ghr_` contract before encryption. Preserve
+the vault's identity-bound AES-GCM envelope, existing error mapping, and
+read-compatibility for already stored records.

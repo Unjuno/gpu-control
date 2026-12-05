@@ -286,6 +286,9 @@ const duplicateGithubUserTokenPatterns = workerFiles.filter((file) => file !== g
 assert.deepEqual(duplicateGithubUserTokenPatterns, [],
   "GitHub OAuth flows must use github_user_token.js for access and refresh token syntax");
 assert.ok(workerFiles.includes(githubUserTokenOwner), "GitHub user-token contract must be a reachable Worker runtime module");
+assert.match(readFileSync(join(workerRoot, "github_user_token_vault.js"), "utf8"),
+  /tokenType === "access" \? isGithubUserAccessToken\(token\) :\s*tokenType === "refresh" \? isGithubUserRefreshToken\(token\)/,
+  "Encrypted GitHub token storage must validate the token kind through github_user_token.js");
 const pkceChallengeOwners = workerFiles.filter((file) => file !== join(workerRoot, "oauth_pkce.js") &&
   (/function\s+pkceChallenge\s*\(/.test(readFileSync(file, "utf8")) ||
    /\^\[A-Za-z0-9\._~-\]\{43,128\}\$/.test(readFileSync(file, "utf8"))));
