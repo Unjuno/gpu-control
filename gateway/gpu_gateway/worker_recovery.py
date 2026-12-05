@@ -18,6 +18,7 @@ from .run_state import (
 )
 from .sql_expressions import is_sql_or_json_null
 from .run_schema import runs
+from .worker_terminal_record import normalize_terminal_record
 
 if TYPE_CHECKING:
     from .worker import Worker
@@ -67,8 +68,10 @@ def recover_claimed_job(worker: Worker, job: dict, now: int,
                     result = worker._missing_backend_result(job, cleanup_pending=False)
                     result["failure_code"] = failure_code
                     (terminal_state, result, failure_code,
-                     record_version) = worker._terminal_record(
-                        job, terminal_state, result, failure_code)
+                     record_version) = normalize_terminal_record(
+                        job, terminal_state, result, failure_code,
+                        max_output_bytes=worker.settings.max_output_bytes,
+                    )
                     finished = worker.runpod_account_leases.finish_pre_submission_abort(
                         job, lease, state=terminal_state, result=result,
                         error=failure_code, record_version=record_version,

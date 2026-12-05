@@ -207,6 +207,52 @@ def test_gateway_worker_delegates_artifact_lifecycle() -> None:
     assert not worker_imports_artifacts, "Worker must not own artifact-storage policy"
 
 
+def test_gateway_terminal_result_normalization_has_one_pure_owner() -> None:
+    worker_tree = ast.parse((GATEWAY_PACKAGE / "worker.py").read_text(encoding="utf-8"))
+    recovery_tree = ast.parse(
+        (GATEWAY_PACKAGE / "worker_recovery.py").read_text(encoding="utf-8")
+    )
+    owner_tree = ast.parse(
+        (GATEWAY_PACKAGE / "worker_terminal_record.py").read_text(encoding="utf-8")
+    )
+    worker = next(
+        node for node in worker_tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "Worker"
+    )
+    methods = {node.name: node for node in worker.body if isinstance(node, ast.FunctionDef)}
+    assert "_terminal_record" not in methods
+    for method_name in ("finish", "finish_after_provider_cleanup"):
+        assert sum(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and
+            node.func.id == "normalize_terminal_record"
+            for node in ast.walk(methods[method_name])
+        ) == 1
+
+    recovery = next(
+        node for node in recovery_tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "recover_claimed_job"
+    )
+    assert sum(
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and
+        node.func.id == "normalize_terminal_record"
+        for node in ast.walk(recovery)
+    ) == 1
+    assert sum(
+        isinstance(node, ast.FunctionDef) and node.name == "normalize_terminal_record"
+        for node in owner_tree.body
+    ) == 1
+
+    worker_imports = {
+        alias.name
+        for node in ast.walk(worker_tree)
+        if isinstance(node, ast.ImportFrom) and node.module == "contracts"
+        for alias in node.names
+    }
+    assert not worker_imports & {
+        "ResultV2", "validate_result_binding", "validate_candidate_gpu_success",
+    }
+
+
 def test_gateway_owner_identity_derivation_has_one_authority() -> None:
     owners = {
         "auth.py": {"verify", "authenticate"},

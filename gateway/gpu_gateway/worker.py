@@ -27,11 +27,12 @@ from .run_state import (
 )
 from .store import Store, control, runs
 from .admission import matches_registered_local_workload
-from .contracts import PlanV2, ResultV2, validate_candidate_gpu_success, validate_result_binding
+from .contracts import PlanV2
 from .health import HEARTBEAT_STALE_SECONDS, heartbeat_is_stale
 from .worker_recovery import recover_claimed_job
 from .worker_submission import submit_queued_job
 from .worker_provider_evidence import ProviderEvidenceCollector
+from .worker_terminal_record import normalize_terminal_record
 from .runpod_account_lease_coordinator import RunPodAccountLeaseCoordinator
 from .worker_artifact_lifecycle import WorkerArtifactLifecycle
 from . import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
@@ -145,41 +146,11 @@ class Worker:
         with self.store.transaction() as c:
             return c.execute(update(runs).where(runs.c.id == job["id"], runs.c.lease_token == job["lease_token"]).values(**values)).rowcount == 1
 
-    def _terminal_record(self, job: dict, state: str, result=None, error=""):
-        if state not in TERMINAL_RUN_STATES:
-            raise ValueError("Invalid terminal state")
-        record_version = 1
-        if isinstance(job.get("plan"), dict) and job["plan"].get("schema_version") == 2:
-            record_version = 2
-            if result is not None:
-                allowed_extra = {"logs", "logs_truncated", "failure_code", "candidate_receipt"}
-                try:
-                    if not isinstance(result, dict):
-                        raise ValueError("result must be an object")
-                    core = {key: value for key, value in result.items() if key in ResultV2.model_fields}
-                    extras = {key: value for key, value in result.items() if key not in ResultV2.model_fields}
-                    if set(extras) - allowed_extra:
-                        raise ValueError("unexpected result fields")
-                    validated_plan = PlanV2.model_validate_json(json.dumps(job["plan"], allow_nan=False))
-                    validated_result = ResultV2.model_validate_json(json.dumps(core, allow_nan=False))
-                    validate_result_binding(validated_plan, job["fingerprint"], validated_result)
-                    if state == "succeeded" and (validated_result.exit_code != 0 or validated_result.simulation or
-                                                   validated_result.provider == "local_cpu" and validated_result.gpu_used is not False):
-                        raise ValueError("terminal result does not prove local CPU success")
-                    if state == "succeeded" and validated_plan.selection_binding is not None:
-                        validate_candidate_gpu_success(validated_result)
-                    result = validated_result.model_dump(mode="json") | extras
-                except (ValueError, TypeError, json.JSONDecodeError):
-                    state, error = "failed", "result_integrity_failed"
-                    result = {"failure_code": "result_integrity_failed"}
-        if result is not None:
-            raw = json.dumps(result, allow_nan=False).encode()
-            if len(raw) > self.settings.max_output_bytes * 3:
-                result = {"result_omitted": True, "reason": "result_size_limit"}
-        return state, result, error, record_version
-
     def finish(self, job: dict, state: str, result=None, error=""):
-        state, result, error, record_version = self._terminal_record(job, state, result, error)
+        state, result, error, record_version = normalize_terminal_record(
+            job, state, result, error,
+            max_output_bytes=self.settings.max_output_bytes,
+        )
         with self.store.transaction() as c:
             self.store.lock_control(c)
             row = c.execute(select(runs).where(
@@ -212,8 +183,10 @@ class Worker:
         if lease_context is None:
             self.finish(job, state, result, error)
             return True
-        state, result, error, record_version = self._terminal_record(
-            job, state, result, error)
+        state, result, error, record_version = normalize_terminal_record(
+            job, state, result, error,
+            max_output_bytes=self.settings.max_output_bytes,
+        )
         lease, provider_job_id = lease_context
         return self.runpod_account_leases.finish_after_provider_cleanup(
             job, lease, provider_job_id=provider_job_id,
