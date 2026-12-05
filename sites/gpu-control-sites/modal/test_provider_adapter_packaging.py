@@ -5,12 +5,6 @@ import ast
 from pathlib import Path
 
 ADAPTER = Path(__file__).with_name("provider_adapter.py")
-PROVIDER_RUNTIME_MODULES = {
-    "artifact_contract.py", "artifact_parameters.py", "contracts.py",
-    "huggingface_artifacts.py", "huggingface_space_backend.py", "git_commit.py",
-    "artifact_transfer_limit.py", "lowercase_hex.py", "kaggle_backend.py", "kaggle_bridge.py", "kaggle_quota.py",
-    "orbitune_workload.py", "provider_lifecycle_contract.py", "settings.py",
-}
 
 
 def test_adapter_packages_sites_owned_provider_runtime() -> None:
@@ -59,16 +53,17 @@ def test_packaged_modules_do_not_import_gateway_services_or_databases() -> None:
         "api", "auth", "database", "local_oauth", "migrations", "service",
         "store", "worker",
     }
-    assert {path.name for path in module_root.glob("*.py")} >= PROVIDER_RUNTIME_MODULES
-    for name in PROVIDER_RUNTIME_MODULES:
-        tree = ast.parse((module_root / name).read_text(encoding="utf-8"))
+    modules = sorted(module_root.glob("*.py"))
+    assert modules, "The packaged provider runtime must contain Python modules"
+    for path in modules:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
         imported = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module:
                 imported.add(node.module.rsplit(".", 1)[-1])
             elif isinstance(node, ast.Import):
                 imported.update(alias.name.rsplit(".", 1)[-1] for alias in node.names)
-        assert imported.isdisjoint(forbidden), f"{name} imports a legacy service module"
+        assert imported.isdisjoint(forbidden), f"{path.name} imports a legacy service module"
 
 
 def test_legacy_gateway_compatibility_uses_a_private_fixed_package() -> None:

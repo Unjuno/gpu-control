@@ -1,3 +1,14 @@
+# 2026-12-06 — A668: derive the packaged provider runtime boundary
+
+The Modal and Gateway compatibility packaging paths copy the full
+`provider_runtime/` directory, while a packaging test separately listed only
+some module names. Removed the partial list and now apply the forbidden legacy
+service/database import guard to every Python module discovered in that copied
+directory. New runtime modules are covered automatically.
+
+Validation: provider adapter packaging and architecture tests pass (14).
+No runtime source, package file set, or external behavior changed.
+
 # 2026-12-06 — A667: bind RunPod plans to one configuration snapshot
 
 `prepareRunpodExperiment` previously normalized RunPod environment settings
