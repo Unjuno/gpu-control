@@ -15501,3 +15501,11 @@ Validation: Sites suite passes (358 tests); the root Python suite passes with
 one expected skip; the Worker graph is acyclic at 113 modules / 457 static
 import edges; `git diff --check` is clean. Existing callback and token-exchange
 tests confirm the established public error behavior remains intact.
+
+### A586 verification follow-up — 2026-12-05
+
+At exact code head `b49201c67c71102ea7c2c1e7a793d7200dd4129d`, required PR #74
+checks pass: Python 3.11–3.13, Sites Worker and D1, Trusted reference
+container, Gateway, Gateway API/PostgreSQL contracts, Project bridge, and
+publish validation. The publish-image job is skipped by the PR condition. PR
+#74 remains open and unmerged; the candidate is undeployed.
