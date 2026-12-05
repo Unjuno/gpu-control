@@ -78,7 +78,9 @@ def test_workload_import_guard_detects_literal_dynamic_control_plane_imports(tmp
 
 def test_gateway_backend_contracts_and_factory_keep_dependency_direction() -> None:
     graph = _python_module_graph(GATEWAY_PACKAGE, "gpu_gateway")
-    assert graph["gpu_gateway.backend_contracts"] == set()
+    assert graph["gpu_gateway.backend_contracts"] == {
+        "gpu_gateway.provider_lifecycle_contract",
+    }
     assert "gpu_gateway.backends" not in graph["gpu_gateway.local_backend"]
     assert "gpu_gateway.registry" not in graph["gpu_gateway.backends"]
     assert "gpu_gateway.backends" not in graph["gpu_gateway.backend_factory"]
