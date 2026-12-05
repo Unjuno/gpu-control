@@ -2,8 +2,7 @@ import { transitionProviderAccountLease } from "./provider_account_lease.js";
 import { canonicalJson } from "./canonical_json.js";
 import { sha256Hex } from "./sha256.js";
 import { parseJsonText } from "./json_codec.js";
-
-const JOB_ID = /^[A-Za-z0-9_-]{4,128}$/;
+import { isValidRunpodJobId } from "./runpod_identity.js";
 
 function canonical(value) { return canonicalJson(value, "RUNPOD_PLAN_INVALID"); }
 
@@ -54,8 +53,8 @@ export async function resumeRunpodTerminalLease(env, row, lease, accountScopeSha
 
   let cleanup = lease;
   if (lease.state === "active") {
-    const providerJobId = JOB_ID.test(row.provider_job_id || "") ? row.provider_job_id : lease.provider_job_id;
-    if (!JOB_ID.test(providerJobId || "")) throw new Error("RUNPOD_TERMINAL_PROVIDER_JOB_ID_MISSING");
+    const providerJobId = isValidRunpodJobId(row.provider_job_id) ? row.provider_job_id : lease.provider_job_id;
+    if (!isValidRunpodJobId(providerJobId)) throw new Error("RUNPOD_TERMINAL_PROVIDER_JOB_ID_MISSING");
     cleanup = await transitionProviderAccountLease(env.DB, { accountScopeSha256,
       leaseToken: lease.lease_token, generation: lease.generation, revision: lease.revision,
       toState: "cleanup_pending", providerJobId, evidenceType: "cleanup_resume", evidenceSha256, now });

@@ -15509,3 +15509,14 @@ checks pass: Python 3.11–3.13, Sites Worker and D1, Trusted reference
 container, Gateway, Gateway API/PostgreSQL contracts, Project bridge, and
 publish validation. The publish-image job is skipped by the PR condition. PR
 #74 remains open and unmerged; the candidate is undeployed.
+
+## 2026-12-05 — A587: give RunPod provider job IDs one syntax owner
+
+Consolidated the exact RunPod Serverless provider job ID syntax used in the
+API client, run lifecycle recovery, terminal lease recovery, and cleanup
+receipt creation into `worker/runpod_identity.js`. Preserved caller-specific
+errors and the broader account-lease persistence validator because it accepts
+a different range. Added bounds/character tests and an architecture guard
+against local copies. Validation: Sites suite passes (359 tests); the root
+Python suite passes with one expected skip; the Worker graph is acyclic at 114
+modules / 461 static import edges; `git diff --check` is clean.

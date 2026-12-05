@@ -13,8 +13,7 @@ import { runpodManagedStatusReceipt, runpodNoJobReceipt, runpodTerminationReceip
 import { finalizeRunpodTerminalLease, recordRunpodTerminal, resumeRunpodTerminalLease } from "./runpod_terminal_lease.js";
 import { runCleanupConfirmedAfterTerminal } from "./run_output_policy.js";
 import { parseJsonTextOrNull } from "./json_codec.js";
-
-const JOB_ID = /^[A-Za-z0-9_-]{4,128}$/;
+import { isValidRunpodJobId } from "./runpod_identity.js";
 
 function canonical(value) { return canonicalJson(value, "RUNPOD_PLAN_INVALID"); }
 
@@ -40,7 +39,7 @@ async function currentLease(env, accountScopeSha256) {
 async function cancelAndRelease(env, client, row, lease, terminal) {
   const now = Math.floor(Date.now() / 1000);
   let termination = "not_submitted";
-  if (JOB_ID.test(row.provider_job_id || "")) {
+  if (isValidRunpodJobId(row.provider_job_id)) {
     try { await client.cancelJob(row.provider_job_id, { runId: row.id, planFingerprint: row.fingerprint }); termination = "cancelled_or_terminal"; }
     catch (error) {
       if (!(error instanceof RunpodProviderError) || error.code !== "RUNPOD_NOT_FOUND") throw error;
@@ -290,7 +289,8 @@ export async function synchronizeRunpodExperiment(env, owner, runId, { client = 
     }
     return row;
   }
-  if (lease.state === "active" && !JOB_ID.test(row.provider_job_id || "") && JOB_ID.test(lease.provider_job_id || "")) {
+  if (lease.state === "active" && !isValidRunpodJobId(row.provider_job_id) &&
+      isValidRunpodJobId(lease.provider_job_id)) {
     const recovered = await env.DB.prepare(`UPDATE runs SET provider_job_id=?, provider_phase='provisioning', updated_at=?
       WHERE id=? AND owner_id=? AND state='running' AND provider_job_id IS NULL RETURNING id`)
       .bind(lease.provider_job_id, Math.floor(Date.now() / 1000), runId, owner).first();
@@ -333,7 +333,7 @@ export async function synchronizeRunpodExperiment(env, owner, runId, { client = 
       return env.DB.prepare(`SELECT * FROM runs WHERE id=? AND owner_id=?`).bind(runId, owner).first();
     }
   }
-  if (!JOB_ID.test(row.provider_job_id || "")) return row;
+  if (!isValidRunpodJobId(row.provider_job_id)) return row;
   const cancellationRequested = cancel || row.cancel_requested === 1;
   if (cancellationRequested || now > row.provider_started_at + row.runtime_seconds + 60) {
     await cancelAndRelease(env, provider, row, lease, { state: cancellationRequested ? "cancelled" : "failed",

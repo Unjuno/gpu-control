@@ -28,7 +28,7 @@ Modal counts, while the Sites Worker architecture check guards its graph row.
 | --- | ---: | ---: |
 | Python core | 58 | 241 |
 | Gateway | 77 | 233 |
-| Sites Worker | 113 | 457 |
+| Sites Worker | 114 | 461 |
 | Modal provider runtime | 53 | 93 |
 
 All four graphs are acyclic under their repository-owned guards. These counts
@@ -234,6 +234,11 @@ byte-length validation, and reusable regex fragments/patterns. Domain modules
 retain the meaning and any compound structure of run IDs, commits, fingerprints,
 nonces, digests, cursors, and artifact keys. The architecture check prevents
 local copies of the lowercase-hex character syntax.
+
+RunPod's provider-managed Serverless job ID grammar lives in
+`worker/runpod_identity.js` and is shared by provider API, lifecycle recovery,
+terminal lease handling, and cleanup receipts. The account-lease store retains
+its separate broader persistence contract.
 
 Python UTC timestamps use `src/gpu_control/utc_timestamp.py` for ISO parsing,
 UTC validation/normalization, and canonical `Z` formatting. Domain boundaries

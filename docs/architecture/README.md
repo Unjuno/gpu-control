@@ -6,6 +6,8 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0376](decisions/0376-one-runpod-provider-job-id-owner.md): keep the
+  provider-managed RunPod Serverless job ID grammar in one internal owner.
 - [ADR 0375](decisions/0375-one-sites-oauth-pkce-challenge-owner.md): derive
   GitHub App and MCP OAuth PKCE challenges through one RFC 7636 boundary.
 - [ADR 0374](decisions/0374-single-source-architecture-graph-measurements.md):

@@ -279,6 +279,11 @@ const pkceChallengeOwners = workerFiles.filter((file) => file !== join(workerRoo
    /\^\[A-Za-z0-9\._~-\]\{43,128\}\$/.test(readFileSync(file, "utf8"))));
 assert.deepEqual(pkceChallengeOwners, [],
   "Worker OAuth flows must use oauth_pkce.js for PKCE S256 derivation and verifier validation");
+const runpodJobIdPattern = /\b(?:const|let)\s+(?:JOB_ID|JOB_ID_RE)\s*=\s*\/\^\[A-Za-z0-9_-\]\{4,128\}\$\//;
+const duplicateRunpodJobIds = workerFiles.filter((file) => file !== join(workerRoot, "runpod_identity.js") &&
+  runpodJobIdPattern.test(readFileSync(file, "utf8")));
+assert.deepEqual(duplicateRunpodJobIds, [],
+  "RunPod consumers must use runpod_identity.js for provider job ID validation");
 const fixedBase64UrlTextCopies = workerFiles.filter((file) => file !== base64UrlCodec &&
   /\[A-Za-z0-9_-\]\{(?:32|43)\}/.test(readFileSync(file, "utf8")));
 assert.deepEqual(fixedBase64UrlTextCopies, [],

@@ -3,6 +3,7 @@ import { inspectRunpodConfiguration, readRunpodApiKey } from "./runpod_configura
 import { readBoundedJsonObject } from "./http_response_body.js";
 import { isValidOwnerId } from "./owner_identity.js";
 import { isLowercaseHex } from "./hex.js";
+import { isValidRunpodJobId } from "./runpod_identity.js";
 
 import {
   RUNPOD_EXECUTION_TIMEOUT_SECONDS,
@@ -18,7 +19,6 @@ const RUNPOD_MANAGEMENT_ORIGIN = "https://api.runpod.io";
 // still remain non-retriable and are reconciled through the provider TTL.
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MAX_JSON_BYTES = 1024 * 1024;
-const JOB_ID_RE = /^[A-Za-z0-9_-]{4,128}$/;
 
 export class RunpodProviderError extends Error {
   constructor(code, status = null, retryAfterSeconds = null) {
@@ -201,9 +201,9 @@ export class RunpodV2Client {
       throw new RunpodProviderError("RUNPOD_INVALID_RESPONSE");
     return validateSubmittedJob(value.response);
   }
-  getJob(jobId, binding = null) { if (!JOB_ID_RE.test(jobId)) throw new RunpodProviderError("RUNPOD_INVALID_JOB_ID"); return this.request(`/v2/${this.endpointId}/status/${jobId}`, { binding }); }
+  getJob(jobId, binding = null) { if (!isValidRunpodJobId(jobId)) throw new RunpodProviderError("RUNPOD_INVALID_JOB_ID"); return this.request(`/v2/${this.endpointId}/status/${jobId}`, { binding }); }
   async cancelJob(jobId, binding = null) {
-    if (!JOB_ID_RE.test(jobId)) throw new RunpodProviderError("RUNPOD_INVALID_JOB_ID");
+    if (!isValidRunpodJobId(jobId)) throw new RunpodProviderError("RUNPOD_INVALID_JOB_ID");
     const value = validateJobStatus(await this.request(`/v2/${this.endpointId}/cancel/${jobId}`, { method: "POST", binding }), jobId);
     if (value.status !== "CANCELLED") throw new RunpodProviderError("RUNPOD_CANCELLATION_NOT_TERMINAL");
     return value;
@@ -211,7 +211,7 @@ export class RunpodV2Client {
 }
 
 export function validateSubmittedJob(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value) || !JOB_ID_RE.test(value.id || "") ||
+  if (!value || typeof value !== "object" || Array.isArray(value) || !isValidRunpodJobId(value.id) ||
       !["IN_QUEUE", "IN_PROGRESS"].includes(value.status)) throw new RunpodProviderError("RUNPOD_INVALID_SUBMISSION_RECEIPT");
   return { id: value.id, status: value.status };
 }

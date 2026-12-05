@@ -1,4 +1,4 @@
-const JOB_ID = /^[A-Za-z0-9_-]{4,128}$/;
+import { isValidRunpodJobId } from "./runpod_identity.js";
 const NO_JOB_TERMINATIONS = new Set(["not_submitted", "submit_rejected", "job_ttl_elapsed_after_ambiguous_submit"]);
 const JOB_TERMINATIONS = new Set(["cancelled_or_terminal", "already_expired"]);
 const TERMINAL_STATUSES = new Set(["COMPLETED", "FAILED", "TIMED_OUT", "CANCELLED"]);
@@ -8,7 +8,7 @@ function requireObservedAt(observedAt) {
 }
 
 function requireJobId(jobId) {
-  if (typeof jobId !== "string" || !JOB_ID.test(jobId)) throw new Error("RUNPOD_CLEANUP_RECEIPT_INVALID");
+  if (!isValidRunpodJobId(jobId)) throw new Error("RUNPOD_CLEANUP_RECEIPT_INVALID");
 }
 
 function baseReceipt(serverlessJobId, observedAt, evidence) {

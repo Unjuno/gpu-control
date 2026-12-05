@@ -891,3 +891,10 @@ Move the repeated RFC 7636 verifier alphabet and 43–128 character validation
 from the GitHub callback and both token-exchange paths into
 `worker/oauth_pkce.js`. Preserve each boundary's existing error response and
 prevent local copies through the Worker architecture guard.
+
+### A587 — Give RunPod provider job IDs one syntax owner (completed in source)
+
+Share the exact 4–128 character provider-managed Serverless job ID contract
+across provider API requests/responses, lifecycle recovery, terminal lease
+handling, and cleanup receipts. Keep the account-lease store's broader
+1–128-character persistence contract distinct; it serves its own boundary.
