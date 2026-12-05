@@ -1695,3 +1695,12 @@ checks, and output-size bounding out of `Worker` into
 `worker_terminal_record.normalize_terminal_record`. Keep persistence and
 provider lease cleanup in their current owners; have recovery call the same
 normalizer directly. Guard the single owner and call sites (ADR 0473).
+
+
+### A709 — Give missing-backend failure records one result-contract owner (completed in source)
+
+Move pure construction of the version-appropriate missing-backend failure
+record out of `Worker` into `worker_terminal_record.py`. Migrate submission and
+recovery to call that owner directly, and keep schema-version validation at
+its existing shared-core owner. Enforce the call sites and owner in
+architecture tests (ADR 0474).

@@ -22,12 +22,13 @@ current architecture batch; dated progress entries record its exact source
 commit and validation. A707 gives Modal fixed-provider observation,
 cancellation, cleanup verification, and public projection one operation
 owner. A708 gives Gateway terminal result validation and bounding one pure
+owner; A709 adds construction of absent-backend failure records to that same
 owner. The module-size inventories keep their own dated source checkpoints.
 At A707, the affected Modal modules are `provider_adapter_core.py` (222
-lines) and `provider_adapter_observation.py` (126 lines). At A708, Gateway
-`worker.py` is 271 lines and `worker_terminal_record.py` is 65 lines.
-**Runtime graph snapshot:** measured against A708 source commit
-`93d79ec0c2a4fd651d726fb99d2c76b66fea0860` on 2026-12-06.
+lines) and `provider_adapter_observation.py` (126 lines). At A709, Gateway
+`worker.py` is 233 lines and `worker_terminal_record.py` is 111 lines.
+**Runtime graph snapshot:** measured against A709 source commit
+`6c65a799add26c93b3a1f96598d26be0af1ef813` on 2026-12-06.
 These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
@@ -42,7 +43,7 @@ and [ADR 0442](decisions/0442-isolate-kaggle-kernel-staging.md).
 | Graph | Modules | Static import edges |
 | --- | ---: | ---: |
 | Python core | 59 | 242 |
-| Gateway | 90 | 292 |
+| Gateway | 90 | 293 |
 | Sites Worker | 126 | 504 |
 | Modal provider runtime | 64 | 140 |
 

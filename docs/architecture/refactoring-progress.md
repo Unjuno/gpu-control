@@ -17761,6 +17761,22 @@ Validation: focused receipt and RunPod lifecycle suites pass (24 tests); full
 Sites tests pass (21 script tests, 372 Worker tests, graph acyclic at 120
 modules / 490 edges); root Python suite passes with its existing single skip;
 `git diff --check` passes. No provider or hosted resources were used.
+# 2026-12-06 — A709: centralize missing-backend result construction
+
+Moved version-aware missing-backend failure-record construction out of the
+Worker into `worker_terminal_record.missing_backend_result`. Submission and
+recovery now call the result-contract owner directly; Worker no longer exposes
+a private result builder or imports schema-version validation. The shared
+`gpu_control.object_contracts` owner remains authoritative. The Gateway
+architecture test requires the direct call sites and validates the shared
+schema-version import location. Source commit:
+`6c65a799add26c93b3a1f96598d26be0af1ef813`.
+
+Validation: the complete Gateway suite, complete root Python suite, Gateway
+owner and repository graph guards pass. Gateway graph is 90 modules / 293
+edges. `git diff --check` passes. Exact-head CI pending. No provider or hosted
+resource was used.
+
 # 2026-12-06 — A708: isolate Gateway terminal result normalization
 
 Moved pure terminal-state validation, schema-v2 result normalization and run
@@ -17776,7 +17792,10 @@ Source commit: `93d79ec0c2a4fd651d726fb99d2c76b66fea0860`.
 Validation: Gateway's complete pytest suite passes using the CI import path;
 the Gateway architecture and graph-count guards pass (14 tests). Updated the
 guarded Gateway graph to 90 modules / 292 import edges from 89 / 288.
-Exact-head CI pending. No provider execution or hosted resource changes were
+Exact-head PR #74 CI passed on source commit
+`bc9d3b9548e0824cab1416ce1033bd4cc5244c87`: CI, provider/Gateway contracts,
+Gateway API contracts, Gateway/PostgreSQL contracts, Project bridge, and
+publish passed. No provider execution or hosted resource changes were
 performed.
 
 # 2026-12-06 — A689: record exact-head validation for A688
