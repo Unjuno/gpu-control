@@ -12,6 +12,12 @@ const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 const workerRoot = join(projectRoot, "worker");
 const { graph, runtimeFiles: workerFiles, reachableFiles, entrypoint } = discoverWorkerModules(workerRoot);
 assertWorkerRuntimeReachable({ entrypoint, runtimeFiles: workerFiles, reachableFiles });
+const integrationTests = readdirSync(workerRoot).filter((name) => name.endsWith(".integration.test.js"));
+const inlineProviderAdapterSettings = integrationTests.filter((name) =>
+  /PROVIDER_ADAPTER_(?:URL|KEY_ID|HMAC_KEY_B64|PROXY_TOKEN_ID|PROXY_TOKEN_SECRET)\b/.test(
+    readFileSync(join(workerRoot, name), "utf8")));
+assert.deepEqual(inlineProviderAdapterSettings, [],
+  "Sites integration tests must select a named adapter fixture profile instead of declaring settings inline");
 const workerGraphEdges = [...graph.values()].reduce((total, dependencies) => total + dependencies.length, 0);
 const architectureMap = readFileSync(join(projectRoot, "../../docs/architecture/repository-map.md"), "utf8");
 const workerGraphRow = architectureMap.match(/^\| Sites Worker \| (\d+) \| (\d+) \|$/m);

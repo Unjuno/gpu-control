@@ -7,6 +7,7 @@ import { createMigratedSitesDatabase } from "../test-support/migrated_sites_data
 import { providerAdapterTestPlan } from "./provider_adapter_plan.fixture.test.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { GOOGLE_COLAB_WORKLOAD, validGoogleColabApprovedPlan } from "./retired_colab_history.js";
+import { configureProviderAdapterTestEnvironment } from "../test-support/worker_integration_fixtures.js";
 
 const sourceSha = "b".repeat(40);
 const imageDigest = `sha256:${"a".repeat(64)}`;
@@ -123,11 +124,7 @@ test("experiment_list labels historical Runner records separately from Modal and
 
 test("experiment_list includes owner-bound delegated provider runs from D1", async () => {
   const env = readModelEnvironment();
-  env.PROVIDER_ADAPTER_URL = "https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run";
-  env.PROVIDER_ADAPTER_KEY_ID = "sites-v1";
-  env.PROVIDER_ADAPTER_HMAC_KEY_B64 = Buffer.alloc(32, 7).toString("base64");
-  env.PROVIDER_ADAPTER_PROXY_TOKEN_ID = "wk-adaptertest123";
-  env.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET = "ws-adaptertestsecret123";
+  configureProviderAdapterTestEnvironment(env);
   const plan = providerAdapterTestPlan();
   env.DB.prepare = (sql) => ({ bind(...values) { return { async all() {
     assert.equal(values[sql.includes("FROM gateway_delegated_plans") ? 1 : 0], "test-owner");

@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { environment, worker } from "../test-support/worker_integration_fixtures.js";
+import {
+  configureProviderAdapterTestEnvironment,
+  environment,
+  worker,
+} from "../test-support/worker_integration_fixtures.js";
 import { callMcpTool } from "../test-support/mcp_tools_call.js";
 import { reconcileProviderRuns } from "./run_reconciliation.js";
 import { PROVIDER_TERMINAL_STATES } from "./provider_lifecycle_contract.js";
+
 test("explicit reconciliation summary does not imply a scheduled background job", async () => {
   const env = { DB: { prepare(sql) { return { bind() { return { async first() {
     if (sql.includes("FROM gateway_delegated_plans")) return { id: "delegated-run", owner_id: "test-owner" };
@@ -30,11 +35,7 @@ test("explicit reconciliation advances one active delegated provider run", async
     provider_state: "running", provider_response_json: null,
   };
   const env = environment();
-  env.PROVIDER_ADAPTER_URL = "https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run";
-  env.PROVIDER_ADAPTER_KEY_ID = "sites-v1";
-  env.PROVIDER_ADAPTER_HMAC_KEY_B64 = Buffer.alloc(32, 7).toString("base64");
-  env.PROVIDER_ADAPTER_PROXY_TOKEN_ID = "wk-adaptertest123";
-  env.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET = "ws-adaptertestsecret123";
+  configureProviderAdapterTestEnvironment(env);
   env.DB.prepare = (sql) => ({
     bind(...values) {
       return {

@@ -12,6 +12,30 @@ export const sourceSha = "b".repeat(40);
 export const modalApiUrl = "https://unjuno--gpu-control-sites-control-api.us-east.modal.run";
 export const siteOrigin = "https://gpu-control-sites.unjuno.chatgpt.site";
 
+const providerAdapterTestProfiles = {
+  standard: {
+    PROVIDER_ADAPTER_URL: "https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run",
+    PROVIDER_ADAPTER_KEY_ID: "sites-v1",
+    PROVIDER_ADAPTER_HMAC_KEY_B64: Buffer.alloc(32, 7).toString("base64"),
+    PROVIDER_ADAPTER_PROXY_TOKEN_ID: "wk-adaptertest123",
+    PROVIDER_ADAPTER_PROXY_TOKEN_SECRET: "ws-adaptertestsecret123",
+  },
+  trainingAuthorization: {
+    PROVIDER_ADAPTER_URL: "https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run",
+    PROVIDER_ADAPTER_KEY_ID: "test-adapter-key",
+    PROVIDER_ADAPTER_HMAC_KEY_B64: Buffer.alloc(32, 1).toString("base64"),
+    PROVIDER_ADAPTER_PROXY_TOKEN_ID: "wk-testtoken123",
+    PROVIDER_ADAPTER_PROXY_TOKEN_SECRET: "ws-testsecret123",
+  },
+};
+
+export function configureProviderAdapterTestEnvironment(env, profile = "standard") {
+  const settings = providerAdapterTestProfiles[profile];
+  if (!settings) throw new Error(`unknown provider-adapter test profile: ${profile}`);
+  Object.assign(env, settings);
+  return env;
+}
+
 export function approvedPlan(overrides = {}) {
   return { workload: "tiny-stories-inference-v1", repository: "Unjuno/gpu-control", commit: sourceSha,
     prompt: "A", max_new_tokens: 1, seed: 1, runtime_seconds: 10, estimated_sandbox_cost_usd: "0.0005",

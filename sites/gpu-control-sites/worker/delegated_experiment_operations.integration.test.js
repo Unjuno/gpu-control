@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { environment, worker } from "../test-support/worker_integration_fixtures.js";
+import {
+  configureProviderAdapterTestEnvironment,
+  environment,
+  worker,
+} from "../test-support/worker_integration_fixtures.js";
 import { callMcpTool } from "../test-support/mcp_tools_call.js";
 import { maybeDelegateRunTool } from "./delegated_experiment_operations.js";
 import { providerAdapterTestPlan } from "./provider_adapter_plan.fixture.test.js";
 import { GOOGLE_COLAB_WORKLOAD } from "./retired_colab_history.js";
+
 test("prepared delegated plans answer lifecycle reads locally without contacting a provider", async () => {
   const runId = "8".repeat(32);
   const now = Math.floor(Date.now() / 1000);
@@ -16,11 +21,7 @@ test("prepared delegated plans answer lifecycle reads locally without contacting
     updated_at: null,
   };
   const env = environment();
-  env.PROVIDER_ADAPTER_URL = "https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run";
-  env.PROVIDER_ADAPTER_KEY_ID = "sites-v1";
-  env.PROVIDER_ADAPTER_HMAC_KEY_B64 = Buffer.alloc(32, 7).toString("base64");
-  env.PROVIDER_ADAPTER_PROXY_TOKEN_ID = "wk-adaptertest123";
-  env.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET = "ws-adaptertestsecret123";
+  configureProviderAdapterTestEnvironment(env);
   env.DB.prepare = (sql) => ({
     bind() {
       return {
@@ -162,11 +163,7 @@ test("lost delegated submit response remains uncertain when the adapter has no r
     provider_handle_json: null, provider_state: null, provider_response_json: null, updated_at: 2,
     cancelled_at: null, terminal_at: null, source_run_id: null, submit_attempted_at: 2 };
   const env = environment();
-  env.PROVIDER_ADAPTER_URL = "https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run";
-  env.PROVIDER_ADAPTER_KEY_ID = "sites-v1";
-  env.PROVIDER_ADAPTER_HMAC_KEY_B64 = Buffer.alloc(32, 7).toString("base64");
-  env.PROVIDER_ADAPTER_PROXY_TOKEN_ID = "wk-adaptertest123";
-  env.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET = "ws-adaptertestsecret123";
+  configureProviderAdapterTestEnvironment(env);
   env.DB.prepare = (sql) => ({ bind() { return { async first() {
     if (sql.includes("FROM gateway_delegated_plans")) return plan;
     if (sql.includes("p.provider='runpod_gpu'")) return null;
@@ -209,11 +206,7 @@ test("ZeroGPU status polls carry the existing run-scoped completion capability u
     zero_gpu_receipt_json: null,
   };
   const env = environment();
-  env.PROVIDER_ADAPTER_URL = "https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run";
-  env.PROVIDER_ADAPTER_KEY_ID = "sites-v1";
-  env.PROVIDER_ADAPTER_HMAC_KEY_B64 = Buffer.alloc(32, 7).toString("base64");
-  env.PROVIDER_ADAPTER_PROXY_TOKEN_ID = "wk-adaptertest123";
-  env.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET = "ws-adaptertestsecret123";
+  configureProviderAdapterTestEnvironment(env);
   env.DB.prepare = (sql) => ({ bind() { return { async first() {
     if (sql.includes("FROM gateway_delegated_plans")) return plan;
     if (sql.includes("p.provider='runpod_gpu'")) return null;

@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { imageDigest, modalApiUrl, environment, capabilities, worker } from "../test-support/worker_integration_fixtures.js";
+import {
+  configureProviderAdapterTestEnvironment,
+  imageDigest,
+  modalApiUrl,
+  environment,
+  capabilities,
+  worker,
+} from "../test-support/worker_integration_fixtures.js";
 import { callMcpTool } from "../test-support/mcp_tools_call.js";
 import { getOwnerTrainingCapability } from "./owner_training_capabilities.js";
 import { readFileSync } from "node:fs";
@@ -156,11 +163,7 @@ test("owner runtime profile validation and fingerprint match the shared cross-ru
 
 test("capabilities exposes all provider routes and enables only configured routes", async () => {
   const env = environment();
-  env.PROVIDER_ADAPTER_URL = "https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run";
-  env.PROVIDER_ADAPTER_KEY_ID = "sites-v1";
-  env.PROVIDER_ADAPTER_HMAC_KEY_B64 = Buffer.alloc(32, 7).toString("base64");
-  env.PROVIDER_ADAPTER_PROXY_TOKEN_ID = "wk-adaptertest123";
-  env.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET = "ws-adaptertestsecret123";
+  configureProviderAdapterTestEnvironment(env);
   const originalFetch = globalThis.fetch;
   try {
     globalThis.fetch = async () => new Response(JSON.stringify({

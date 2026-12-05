@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { environment } from "../test-support/worker_integration_fixtures.js";
+import {
+  configureProviderAdapterTestEnvironment,
+  environment,
+} from "../test-support/worker_integration_fixtures.js";
 import { maybeDelegateRunTool } from "./delegated_experiment_operations.js";
 import { providerAdapterTestPlan } from "./provider_adapter_plan.fixture.test.js";
 
@@ -89,11 +92,7 @@ test("experiment_result withholds payload when persisted cleanup evidence confli
       next_allowed_actions: [], blocking_reason: null }), updated_at: 2, cancelled_at: null, terminal_at: null,
     source_run_id: null, submit_attempted_at: 2 };
   const env = environment();
-  env.PROVIDER_ADAPTER_URL = "https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run";
-  env.PROVIDER_ADAPTER_KEY_ID = "sites-v1";
-  env.PROVIDER_ADAPTER_HMAC_KEY_B64 = Buffer.alloc(32, 7).toString("base64");
-  env.PROVIDER_ADAPTER_PROXY_TOKEN_ID = "wk-adaptertest123";
-  env.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET = "ws-adaptertestsecret123";
+  configureProviderAdapterTestEnvironment(env);
   env.DB.prepare = (sql) => ({ bind(...values) { return {
     async first() {
       if (sql.includes("FROM gateway_delegated_plans")) return plan;
@@ -134,11 +133,7 @@ test("Sites withholds adapter result payloads unless the same response is termin
     provider_response_json: null, updated_at: 2, cancelled_at: null, terminal_at: null,
     source_run_id: null, submit_attempted_at: 2 };
   const env = environment();
-  env.PROVIDER_ADAPTER_URL = "https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run";
-  env.PROVIDER_ADAPTER_KEY_ID = "sites-v1";
-  env.PROVIDER_ADAPTER_HMAC_KEY_B64 = Buffer.alloc(32, 7).toString("base64");
-  env.PROVIDER_ADAPTER_PROXY_TOKEN_ID = "wk-adaptertest123";
-  env.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET = "ws-adaptertestsecret123";
+  configureProviderAdapterTestEnvironment(env);
   env.DB.prepare = (sql) => ({ bind() { return {
     async first() {
       if (sql.includes("FROM gateway_delegated_plans")) return plan;
@@ -183,11 +178,7 @@ test("delegated private artifact uses the exact persisted immutable reference", 
   };
   const env = environment();
   let providerObservationWrites = 0;
-  env.PROVIDER_ADAPTER_URL = "https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run";
-  env.PROVIDER_ADAPTER_KEY_ID = "sites-v1";
-  env.PROVIDER_ADAPTER_HMAC_KEY_B64 = Buffer.alloc(32, 7).toString("base64");
-  env.PROVIDER_ADAPTER_PROXY_TOKEN_ID = "wk-adaptertest123";
-  env.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET = "ws-adaptertestsecret123";
+  configureProviderAdapterTestEnvironment(env);
   env.DB.prepare = (sql) => ({
     bind() {
       return {

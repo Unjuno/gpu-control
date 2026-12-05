@@ -6,6 +6,9 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0406](decisions/0406-centralize-sites-provider-adapter-test-environment.md):
+  centralize the shared provider-adapter environment used by Sites integration
+  tests and reject inline credential setup.
 - [ADR 0405](decisions/0405-delegated-operation-test-ownership.md): align
   delegated provider tests with existing-run operations, reconciliation, and
   the end-to-end prepare/submit journey.

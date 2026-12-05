@@ -10,6 +10,7 @@ import { confirmTrainingChallenge, issueTrainingChallenge } from "./training_aut
 import { getOwnedTrainingSource } from "./training_source.js";
 import { canonicalJson } from "./canonical_json.js";
 import { createTrainingRegistrationFixture } from "../test-support/training_registration_fixture.js";
+import { configureProviderAdapterTestEnvironment } from "../test-support/worker_integration_fixtures.js";
 
 const siteOrigin = "https://gpu-control-sites.unjuno.chatgpt.site";
 
@@ -279,11 +280,7 @@ test("MAP training plans preserve owner, budget, authorization, and cleanup inva
       .blocking_reason, "TRAINING_RUNTIME_MISMATCH");
     assert.equal(sends, 0);
     env.MAP_TRAINING_RUNTIME_SECONDS = "120";
-    env.PROVIDER_ADAPTER_URL = "https://unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run";
-    env.PROVIDER_ADAPTER_HMAC_KEY_B64 = Buffer.alloc(32, 1).toString("base64");
-    env.PROVIDER_ADAPTER_KEY_ID = "test-adapter-key";
-    env.PROVIDER_ADAPTER_PROXY_TOKEN_ID = "wk-testtoken123";
-    env.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET = "ws-testsecret123";
+    configureProviderAdapterTestEnvironment(env, "trainingAuthorization");
     const readyStatus = await call("test-owner", "training_status", { run_id: submission.run_id });
     assert.ok(readyStatus.next_allowed_actions.includes("training_submit"),
       "the exact-plan submit action is available; its authorization source is enforced during submission");
