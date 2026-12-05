@@ -15520,3 +15520,11 @@ a different range. Added bounds/character tests and an architecture guard
 against local copies. Validation: Sites suite passes (359 tests); the root
 Python suite passes with one expected skip; the Worker graph is acyclic at 114
 modules / 461 static import edges; `git diff --check` is clean.
+
+### A587 verification follow-up — 2026-12-05
+
+At exact code head `9f39b4988dcd1183a04e7b5df93392659101777f`, required PR #74
+checks pass: Python 3.11–3.13, Sites Worker and D1, Trusted reference
+container, Gateway, Gateway API/PostgreSQL contracts, Project bridge, and
+publish validation. The publish-image job is skipped by the PR condition. PR
+#74 remains open and unmerged; the candidate is undeployed.
