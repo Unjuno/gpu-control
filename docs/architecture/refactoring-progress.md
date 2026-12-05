@@ -17761,6 +17761,21 @@ Validation: focused receipt and RunPod lifecycle suites pass (24 tests); full
 Sites tests pass (21 script tests, 372 Worker tests, graph acyclic at 120
 modules / 490 edges); root Python suite passes with its existing single skip;
 `git diff --check` passes. No provider or hosted resources were used.
+# 2026-12-06 — A711: reuse the SQL/JSON-null predicate owner
+
+Removed `store._unset_json_value`, an exact duplicate of
+`sql_expressions.is_sql_or_json_null`. Submission's two handle-persistence
+compare-and-set updates now use the same predicate already used in recovery.
+Removed the now-unneeded Store SQLAlchemy imports and added an architecture
+guard for the sole helper owner and all three callers. Query semantics and
+schema are unchanged. Source commit:
+`2c87404993cbb7d954540c976e801ad6fdfae355`.
+
+Validation: the full Gateway suite, full root Python suite, and architecture
+owner/graph guards pass; the root suite retains its existing skip. Gateway
+graph is 90 modules / 291 edges. `git diff --check` passes. Exact-head CI
+pending. No provider or hosted resource was used.
+
 # 2026-12-06 — A710: keep local workload revalidation in submission
 
 Moved current registered-local-workload revalidation from a private Worker

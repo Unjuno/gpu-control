@@ -1711,3 +1711,11 @@ architecture tests (ADR 0474).
 Move current-registry revalidation from a private `Worker` method into
 `worker_submission.py`, where the check gates provider submission. Remove the
 now-unneeded Worker imports and guard the sole owner/call site (ADR 0475).
+
+
+### A711 — Reuse one SQL/JSON-null predicate (completed in source)
+
+Remove the duplicate SQL NULL/JSON null predicate from `store.py`; use the
+shared `sql_expressions.is_sql_or_json_null` owner from submission and
+recovery. Preserve query behavior and enforce the unique owner/callers
+(ADR 0476).
