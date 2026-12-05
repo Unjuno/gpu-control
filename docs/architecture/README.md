@@ -18,6 +18,8 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0425](decisions/0425-isolate-worker-github-architecture-check.md):
+  isolate GitHub ownership rules from the composite Worker architecture check.
 - [ADR 0424](decisions/0424-isolate-worker-configuration-architecture-check.md):
   isolate configuration ownership verification from the composite Worker
   architecture checker.

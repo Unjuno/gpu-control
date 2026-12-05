@@ -852,6 +852,9 @@ this retired integration plan must not be resumed.
 - **A655 (completed in source):** extract Worker scalar-setting ownership
   verification from the composite architecture script and unit-test its source
   reader scanner while retaining the existing CI invocation (ADR 0424).
+- **A656 (completed in source):** isolate GitHub App, OAuth, exact-repository
+  source access, and repository-identity architecture checks behind one
+  domain-specific check called by the existing CI entrypoint (ADR 0425).
 - **A557:** keep the `GITHUB_CONNECTION_REQUIRED` explanation identical across
   owner connection status and repository listing; the integration contract
   checks both tools return the same message (ADR 0347).
