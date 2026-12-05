@@ -2,7 +2,7 @@ import { githubAppOAuthClientSettings } from "./github_app_configuration.js";
 import { readGithubOAuthIdentity } from "./github_user_oauth.js";
 import { sha256Hex as sha256 } from "./sha256.js";
 import { isCanonicalBase64Url } from "./base64url.js";
-import { createPkceS256Challenge } from "./oauth_pkce.js";
+import { createPkceS256Challenge, isValidPkceVerifier } from "./oauth_pkce.js";
 import { secureRandomBase64Url, secureRandomHex } from "./secure_random.js";
 import { READ_SCOPE, EXECUTE_SCOPE, canonicalMcpOAuthResource as canonicalResource,
   validMcpOAuthClientId as validClientId, validMcpOAuthRedirectUri as validRedirectUri }
@@ -194,8 +194,7 @@ export async function exchangeMcpOAuthToken(db, params, origin, now = Math.floor
     const code = oneParameter(params, "code", { required: true, maxLength: 64 });
     const redirectUri = oneParameter(params, "redirect_uri", { required: true, maxLength: 2048 });
     const verifier = oneParameter(params, "code_verifier", { required: true, maxLength: 128 });
-    if (!isMcpOAuthToken(code, "gpc_code_") ||
-        typeof verifier !== "string" || !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) ||
+    if (!isMcpOAuthToken(code, "gpc_code_") || !isValidPkceVerifier(verifier) ||
         typeof redirectUri !== "string" || !validRedirectUri(redirectUri)) {
       return oauthJson({ error: "invalid_grant" }, 400);
     }

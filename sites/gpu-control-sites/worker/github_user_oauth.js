@@ -1,5 +1,6 @@
 import { githubJson } from "./github_json.js";
 import { isValidGithubOwnerLogin, parseGithubRepositoryApiPath } from "./github_repository_identity.js";
+import { isValidPkceVerifier } from "./oauth_pkce.js";
 
 const API_ORIGIN = "https://api.github.com";
 const API_VERSION = "2022-11-28";
@@ -52,8 +53,9 @@ export async function readGithubOAuthIdentity(userToken, fetchImpl = fetch) {
 
 export async function exchangeGithubOAuthCode(env, code, codeVerifier, options = {}) {
   if (!githubUserOAuthConfigured(env) || typeof code !== "string" ||
-      !/^[A-Za-z0-9._-]{1,512}$/.test(code) || typeof codeVerifier !== "string" ||
-      !/^[A-Za-z0-9._~-]{43,128}$/.test(codeVerifier)) throw new Error("GITHUB_USER_AUTHORIZATION_INVALID");
+      !/^[A-Za-z0-9._-]{1,512}$/.test(code) || !isValidPkceVerifier(codeVerifier)) {
+    throw new Error("GITHUB_USER_AUTHORIZATION_INVALID");
+  }
   const fetchImpl = options.fetchImpl || fetch;
   let response;
   try {

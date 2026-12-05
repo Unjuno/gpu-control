@@ -28,7 +28,7 @@ Modal counts, while the Sites Worker architecture check guards its graph row.
 | --- | ---: | ---: |
 | Python core | 58 | 241 |
 | Gateway | 77 | 233 |
-| Sites Worker | 113 | 455 |
+| Sites Worker | 113 | 457 |
 | Modal provider runtime | 53 | 93 |
 
 All four graphs are acyclic under their repository-owned guards. These counts

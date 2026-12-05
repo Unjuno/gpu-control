@@ -275,9 +275,10 @@ const duplicateBase64UrlCodecs = workerFiles.filter((file) => file !== base64Url
 assert.deepEqual(duplicateBase64UrlCodecs, [],
   "Worker modules must use base64url.js instead of duplicating base64url alphabet conversion");
 const pkceChallengeOwners = workerFiles.filter((file) => file !== join(workerRoot, "oauth_pkce.js") &&
-  /function\s+pkceChallenge\s*\(/.test(readFileSync(file, "utf8")));
+  (/function\s+pkceChallenge\s*\(/.test(readFileSync(file, "utf8")) ||
+   /\^\[A-Za-z0-9\._~-\]\{43,128\}\$/.test(readFileSync(file, "utf8"))));
 assert.deepEqual(pkceChallengeOwners, [],
-  "Worker OAuth flows must use oauth_pkce.js instead of duplicating PKCE S256 derivation");
+  "Worker OAuth flows must use oauth_pkce.js for PKCE S256 derivation and verifier validation");
 const fixedBase64UrlTextCopies = workerFiles.filter((file) => file !== base64UrlCodec &&
   /\[A-Za-z0-9_-\]\{(?:32|43)\}/.test(readFileSync(file, "utf8")));
 assert.deepEqual(fixedBase64UrlTextCopies, [],

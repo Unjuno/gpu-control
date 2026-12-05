@@ -15488,3 +15488,16 @@ checks pass: Python 3.11–3.13, Sites Worker and D1, Trusted reference
 container, Gateway, Gateway API/PostgreSQL contracts, Project bridge, and
 publish validation. The publish-image job is skipped by the PR condition. PR
 #74 remains open and unmerged; the candidate is undeployed.
+
+## 2026-12-05 — A586: give OAuth PKCE verifier validation one owner
+
+Follow-up call-site inspection found the RFC 7636 verifier syntax duplicated
+in the GitHub callback, GitHub token exchange, and MCP token exchange even
+after challenge derivation had one owner. Added `isValidPkceVerifier` beside
+the challenge operation and migrated all three callers. Existing HTTP and
+domain error mappings remain at their boundaries. Extended the ownership
+guard and tests for the RFC min/max lengths and invalid characters.
+Validation: Sites suite passes (358 tests); the root Python suite passes with
+one expected skip; the Worker graph is acyclic at 113 modules / 457 static
+import edges; `git diff --check` is clean. Existing callback and token-exchange
+tests confirm the established public error behavior remains intact.

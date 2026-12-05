@@ -884,3 +884,10 @@ and Base64URL owners, validate the RFC 7636 verifier alphabet/length at the
 shared boundary, and enforce the ownership rule in the Worker architecture
 check. Keep OAuth flow state, cookies, scopes, authorization, and domain errors
 with their current owners.
+
+### A586 — Give OAuth PKCE verifier validation one owner (completed in source)
+
+Move the repeated RFC 7636 verifier alphabet and 43–128 character validation
+from the GitHub callback and both token-exchange paths into
+`worker/oauth_pkce.js`. Preserve each boundary's existing error response and
+prevent local copies through the Worker architecture guard.
