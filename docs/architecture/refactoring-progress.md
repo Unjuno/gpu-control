@@ -16,7 +16,14 @@ repository-wide Python suite passes with its existing single skip. The system
 Python lacks pytest, so the repository `.venv` interpreter was used. Fixed-key
 profile projections remain covered by exact manifest comparison tests. No
 provider, credential, hosted setting, or deployment was accessed or changed;
-exact-head CI remains to be checked.
+no hosted state was read or changed.
+
+### A703 exact-head CI follow-up — 2026-12-06
+
+PR #74 head `fa92c11c9aae1a2df6e8076c091ceeea148fcbc4` passed Python
+3.11–3.13, Sites Worker/D1, Gateway, Gateway API/Postgres contracts, Project
+bridge, trusted reference, and publish. Image publication was skipped by
+workflow design.
 
 # 2026-12-06 — A702: reuse the canonical lifecycle projection for prepare replay
 
