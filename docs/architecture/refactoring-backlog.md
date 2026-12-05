@@ -547,8 +547,10 @@ this retired integration plan must not be resumed.
   integration from worker-owned RunPod lease cleanup and pre-submit recovery,
   assigning each owner to Gateway API-contract CI. A530 separates PostgreSQL
   runtime-role ACLs from restore-time security-definer ownership recovery while
-  retaining the dedicated PostgreSQL CI job. Preserve runtime contracts and
-  split only along a useful test owner.
+  retaining the dedicated PostgreSQL CI job. A531 moves process-atomic RunPod
+  account-lease and submission-intent coverage out of general PostgreSQL
+  coordination tests into a provider-intent-owned PostgreSQL suite. Preserve
+  runtime contracts and split only along a useful test owner.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic

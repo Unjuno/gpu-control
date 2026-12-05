@@ -14370,3 +14370,20 @@ test-module manifest contract passes, and `git diff --check` passes. With no
 the dedicated CI job remains their execution environment. No database,
 runtime, provider, credential, setting, budget, admission, deployment, or
 experiment changed.
+
+## 2026-12-05 — A531: isolate process-atomic provider intent tests
+
+`test_postgresql_coordination.py` mixed generic PostgreSQL transaction,
+admission and worker-claim races with the separate RunPod account-lease plus
+submission-intent atomicity contract. Moved the process worker helper and
+race test unchanged into `test_postgresql_provider_account_intents.py`,
+registered it immediately after the coordination module in the same dedicated
+PostgreSQL job, and removed now-unused multiprocessing imports from the
+coordination module.
+
+Validation: both moved function bodies are byte-for-byte unchanged; the new
+module and existing coordination module collect, the Gateway CI manifest
+contract passes, and `git diff --check` passes. The PostgreSQL process race
+skips locally without `GATEWAY_TEST_DATABASE_URL` and remains assigned to its
+dedicated CI job. No database, runtime, provider, credential, setting, budget,
+admission, deployment, or experiment changed.

@@ -1,4 +1,5 @@
 gateway/tests/test_postgresql_coordination.py
+gateway/tests/test_postgresql_provider_account_intents.py
 gateway/tests/test_postgresql_migrations.py
 gateway/tests/test_postgresql_oauth_rotation.py
 gateway/tests/test_database_runtime_roles.py
