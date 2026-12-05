@@ -2,6 +2,7 @@ gateway/tests/test_postgresql_coordination.py
 gateway/tests/test_postgresql_migrations.py
 gateway/tests/test_postgresql_oauth_rotation.py
 gateway/tests/test_database_runtime_roles.py
+gateway/tests/test_database_restore_ownership.py
 gateway/tests/test_database_runtime_store_paths.py
 gateway/tests/test_database_runtime_readonly.py
 gateway/tests/test_postgresql_oauth.py

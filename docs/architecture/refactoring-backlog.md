@@ -545,8 +545,10 @@ this retired integration plan must not be resumed.
   authorization and dispatch-fencing contracts, assigning both suites in the
   Gateway API-contract job. A529 separates candidate receipt/cleanup
   integration from worker-owned RunPod lease cleanup and pre-submit recovery,
-  assigning each owner to Gateway API-contract CI. Preserve runtime contracts
-  and split only along a useful test owner.
+  assigning each owner to Gateway API-contract CI. A530 separates PostgreSQL
+  runtime-role ACLs from restore-time security-definer ownership recovery while
+  retaining the dedicated PostgreSQL CI job. Preserve runtime contracts and
+  split only along a useful test owner.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic

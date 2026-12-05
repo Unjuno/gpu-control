@@ -14352,3 +14352,21 @@ byte-for-byte unchanged.
 Validation: both focused suites and the Gateway module-manifest contract pass;
 `git diff --check` passes. No runtime behavior, database schema, provider,
 credential, setting, budget, admission, deployment, or experiment changed.
+
+## 2026-12-05 — A530: isolate PostgreSQL restore ownership from runtime-role ACL tests
+
+`test_database_runtime_roles.py` combined the API/Worker/migration role ACL
+contract with a separate restore-time security-definer ownership regression.
+Moved the latter, unchanged, to `test_database_restore_ownership.py` and
+registered it immediately after the runtime-role module in the existing
+dedicated PostgreSQL CI manifest, preserving execution order. Removed unused
+`Path` and `_store_transactions_as_role` imports from the remaining runtime
+role test module; the helper's definition remains owned by its support module.
+
+Validation: the original restore test body is byte-for-byte unchanged; both
+modules import and collect in the focused PostgreSQL contract run, the Gateway
+test-module manifest contract passes, and `git diff --check` passes. With no
+`GATEWAY_TEST_DATABASE_URL`, the two privileged DB cases are expected to skip;
+the dedicated CI job remains their execution environment. No database,
+runtime, provider, credential, setting, budget, admission, deployment, or
+experiment changed.
