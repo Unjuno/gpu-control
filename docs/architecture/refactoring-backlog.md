@@ -675,6 +675,10 @@ this retired integration plan must not be resumed.
   and protected-access regressions into independent tests while retaining the
   existing disposable PostgreSQL CI owner and all 62 privilege assertions
   (ADR 0351).
+- **A562:** split effective-role PostgreSQL Store paths into CPU terminal
+  release, provider cleanup, pre-submit abort, observation-lock serialization,
+  and paid-authorization read tests while preserving the existing DB job
+  registration and all original assertions (ADR 0352).
 
 ### A11. Inventory and normalize configuration
 

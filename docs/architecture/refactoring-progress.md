@@ -14907,3 +14907,20 @@ service-backed Gateway workflow; the local run skipped them because no
 PostgreSQL test URL was configured. Refreshed `docs/STATUS.md` at 14:17 JST.
 No merge, deploy, provider call, GPU allocation, credential, or configuration
 change occurred.
+
+## 2026-12-05 — A562: split effective-role PostgreSQL Store paths
+
+`test_database_runtime_store_paths.py` combined CPU terminal completion,
+provider cleanup, pre-submission abort, observation-lock serialization, and
+paid-authorization read behavior in one PostgreSQL integration test. Moved the
+disposable database setup into a module-scoped fixture, promoted its run seeder
+to a test-local helper, and split the five behaviors into focused tests. The
+existing PostgreSQL CI manifest registration is unchanged. ADR 0352 records
+these owners.
+
+Validation: Python compilation and Gateway test-module/manifest contracts
+pass. The five focused integration cases collect and skip locally because no
+`GATEWAY_TEST_DATABASE_URL` is configured. An AST multiset comparison confirms
+all 22 original assertions are still present. `git diff --check` passes. No
+production schema, migrations, credentials, provider configuration, budgets,
+admission, deployment, or experiments changed. Exact-head CI is pending.

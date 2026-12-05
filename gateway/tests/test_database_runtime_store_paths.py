@@ -1,39 +1,34 @@
-"""PostgreSQL runtime role store paths contracts."""
+"""PostgreSQL runtime-role Store paths, grouped by behavior."""
 
 import os
-from pathlib import Path
-import subprocess
-import sys
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import insert, inspect, select, text, update
+from sqlalchemy import insert, select, text, update
+from sqlalchemy.exc import DBAPIError
 
 from gpu_gateway.config import Settings
+from gpu_gateway.migrations import paid_authorizations, provider_account_leases, provider_observations
+from gpu_gateway.provider_evidence import _canonical
 from gpu_gateway.run_schema import control, runs
 from gpu_gateway.store import Store
 from gpu_gateway.worker import Worker
-from database_runtime_roles_test_support import (
-    DEPLOY, ROLE_NAMES, _store_transactions_as_role,
-)
+from database_runtime_roles_test_support import DEPLOY, _store_transactions_as_role
 
 
-@pytest.mark.skipif(not os.environ.get("GATEWAY_TEST_DATABASE_URL"),
-                    reason="requires the dedicated disposable PostgreSQL test database")
-def test_postgresql_p5_store_paths_run_under_effective_api_and_worker_roles():
-    """Exercise Store operations with PostgreSQL enforcing the runtime ACLs."""
-    from hashlib import sha256
-    from concurrent.futures import ThreadPoolExecutor
-    from sqlalchemy.exc import DBAPIError
-
-    from gpu_gateway.migrations import paid_authorizations, provider_account_leases, provider_observations
-    from gpu_gateway.provider_evidence import _canonical
-
-    url = os.environ["GATEWAY_TEST_DATABASE_URL"]
+@pytest.fixture(scope="module")
+def runtime_role_store():
+    """Initialize the disposable database and runtime ACLs once."""
+    url = os.environ.get("GATEWAY_TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("requires the dedicated disposable PostgreSQL test database")
     store = Store(url)
     assert store.engine.dialect.name == "postgresql"
     with store.engine.connect() as connection:
         if not connection.execute(text("SELECT current_setting('is_superuser') = 'on'")).scalar_one():
+            store.engine.dispose()
             pytest.skip("runtime Store role regression requires the disposable PostgreSQL superuser")
     store.initialize()
     with store.engine.begin() as connection:
@@ -41,29 +36,37 @@ def test_postgresql_p5_store_paths_run_under_effective_api_and_worker_roles():
         connection.exec_driver_sql((DEPLOY / "database-runtime-roles-ownership.sql").read_text().replace("%", "%%"))
         connection.exec_driver_sql("SET ROLE gpu_control_migrate")
         connection.exec_driver_sql((DEPLOY / "database-runtime-roles.sql").read_text().replace("%", "%%"))
+    try:
+        yield store
+    finally:
+        store.engine.dispose()
 
-    def seed_run(*, run_id, token, owner, fingerprint, state, cancel=False,
-                 approval_id="", approved_until=0, plan=None, attempt=0,
-                 submission_intent=None, handle=None, slot_reserved=False,
-                 cleanup_state="unknown", result=None):
-        with store.engine.begin() as connection:
-            connection.execute(insert(runs).values(
-                id=run_id, owner=owner, idempotency_key="role-api-" + run_id,
-                request_hash="1" * 64, fingerprint=fingerprint,
-                plan=plan or {"schema_version": 2}, state=state,
-                created_at=100, started_at=100, approved_until=approved_until,
-                approval_id=approval_id, handle=handle, result=result, error="",
-                lease_until=1000, lease_token=token, cancel_requested=cancel,
-                slot_reserved=slot_reserved, record_version=2,
-                cleanup_state=cleanup_state, finished_at=None,
-                result_manifest=None, admission=None, attempt=attempt,
-                submission_intent=submission_intent, last_observed_at=None,
-            ))
 
+def _seed_run(store, *, run_id, token, owner, fingerprint, state, cancel=False,
+             approval_id="", approved_until=0, plan=None, attempt=0,
+             submission_intent=None, handle=None, slot_reserved=False,
+             cleanup_state="unknown", result=None):
+    with store.engine.begin() as connection:
+        connection.execute(insert(runs).values(
+            id=run_id, owner=owner, idempotency_key="role-api-" + run_id,
+            request_hash="1" * 64, fingerprint=fingerprint,
+            plan=plan or {"schema_version": 2}, state=state,
+            created_at=100, started_at=100, approved_until=approved_until,
+            approval_id=approval_id, handle=handle, result=result, error="",
+            lease_until=1000, lease_token=token, cancel_requested=cancel,
+            slot_reserved=slot_reserved, record_version=2,
+            cleanup_state=cleanup_state, finished_at=None,
+            result_manifest=None, admission=None, attempt=attempt,
+            submission_intent=submission_intent, last_observed_at=None,
+        ))
+
+
+def test_worker_cpu_terminal_completion_releases_slot_under_runtime_role(runtime_role_store):
+    store = runtime_role_store
     # Ordinary CPU/demo terminal completion must not write the protected slot
     # or counter columns directly from the worker role.
     cpu_run, cpu_token = uuid4().hex, uuid4().hex
-    seed_run(run_id=cpu_run, token=cpu_token, owner="role-cpu-" + cpu_run,
+    _seed_run(store, run_id=cpu_run, token=cpu_token, owner="role-cpu-" + cpu_run,
              fingerprint="1" * 64, state="running", slot_reserved=True)
     with store.engine.begin() as connection:
         connection.execute(update(control).where(control.c.id == 1).values(
@@ -76,13 +79,16 @@ def test_postgresql_p5_store_paths_run_under_effective_api_and_worker_roles():
     with store.engine.connect() as connection:
         assert connection.execute(select(control.c.active_count)).scalar_one() == 0
 
+
+def test_provider_cleanup_is_identity_bound_idempotent_and_releases_account_lease(runtime_role_store):
+    store = runtime_role_store
     # Provider cleanup: wrong provider identity leaves all state intact; valid
     # completion releases the account lease and slot once, through the helper.
     cleanup_run, cleanup_token = uuid4().hex, uuid4().hex
     owner, fingerprint, scope = "role-cleanup-" + cleanup_run, "2" * 64, "3" * 64
     core_fingerprint, authorization_id = "4" * 64, "role-paid-cleanup"
     challenge = {"template_id": "template-role", "name": "role-" + cleanup_run}
-    seed_run(run_id=cleanup_run, token=cleanup_token, owner=owner,
+    _seed_run(store, run_id=cleanup_run, token=cleanup_token, owner=owner,
              fingerprint=fingerprint, state="submitting")
     lease = store.provider_account_leases.reserve_provider_account_lease_with_submission_intent(
         provider="runpod", account_scope=scope, run_id=cleanup_run, owner=owner,
@@ -137,11 +143,14 @@ def test_postgresql_p5_store_paths_run_under_effective_api_and_worker_roles():
             provider_account_leases.c.account_scope == scope)).scalar_one() == "released"
         assert connection.execute(select(control.c.active_count)).scalar_one() == 0
 
+
+def test_pre_submission_abort_releases_provider_lease_and_slot(runtime_role_store):
+    store = runtime_role_store
     # Proven pre-submission abort uses the same role-limited slot release.
     abort_run, abort_token = uuid4().hex, uuid4().hex
     abort_owner, abort_fingerprint, abort_scope = "role-abort-" + abort_run, "5" * 64, "6" * 64
     abort_auth, abort_core = "role-paid-abort", "7" * 64
-    seed_run(run_id=abort_run, token=abort_token, owner=abort_owner,
+    _seed_run(store, run_id=abort_run, token=abort_token, owner=abort_owner,
              fingerprint=abort_fingerprint, state="submitting")
     abort_lease = store.provider_account_leases.reserve_provider_account_lease_with_submission_intent(
         provider="runpod", account_scope=abort_scope, run_id=abort_run, owner=abort_owner,
@@ -172,6 +181,9 @@ def test_postgresql_p5_store_paths_run_under_effective_api_and_worker_roles():
             provider_account_leases.c.account_scope == abort_scope)).scalar_one() == "released"
         assert connection.execute(select(control.c.active_count)).scalar_one() == 0
 
+
+def test_api_observation_lock_serializes_worker_publication(runtime_role_store):
+    store = runtime_role_store
     # API locks signed observation rows through the definer function. A second
     # publisher remains blocked until the API's transaction ends.
     observation = {"provider": "runpod", "version": 1,
@@ -217,6 +229,9 @@ def test_postgresql_p5_store_paths_run_under_effective_api_and_worker_roles():
                     envelope=newer_observation,
                     envelope_sha256=sha256(_canonical(newer_observation)).hexdigest()))
 
+
+def test_worker_reads_paid_authorization_with_select_only_role(runtime_role_store):
+    store = runtime_role_store
     # The worker's paid-authorization reader locks the run for serialization,
     # but reads the authorization row with SELECT-only privileges.
     auth_run, auth_token = uuid4().hex, uuid4().hex
@@ -226,7 +241,7 @@ def test_postgresql_p5_store_paths_run_under_effective_api_and_worker_roles():
                 "gateway_plan_fingerprint": auth_fingerprint, "expires_at": 500}
     encoded = __import__("json").dumps(envelope, ensure_ascii=True, sort_keys=True,
                                         separators=(",", ":"), allow_nan=False).encode("ascii")
-    seed_run(run_id=auth_run, token=auth_token, owner=auth_owner,
+    _seed_run(store, run_id=auth_run, token=auth_token, owner=auth_owner,
              fingerprint=auth_fingerprint, state="approved", approval_id=approval_id,
              approved_until=450, plan={"schema_version": 2})
     with store.engine.begin() as connection:
@@ -238,4 +253,3 @@ def test_postgresql_p5_store_paths_run_under_effective_api_and_worker_roles():
         assert store.paid_authorization_store.read_current(
             run_id=auth_run, owner=auth_owner, plan_fingerprint=auth_fingerprint,
             approval_id=approval_id, now=200) is not None
-    store.engine.dispose()
