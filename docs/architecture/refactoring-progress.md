@@ -1,3 +1,29 @@
+# 2026-12-06 — A641: make owner-training readiness a strict cross-runtime contract
+
+Source commit: `da3f9208`.
+
+Sites previously treated any object returned at the adapter-owned
+`machine_state.owner_selected_training` path as an available readiness result.
+It then consumed a subset of booleans and a profile fingerprint. A malformed
+adapter response could therefore contain unknown policy fields or contradictory
+`ready`/`blocker` claims and still be projected as usable.
+
+Added `contracts/owner-training-readiness.json` as the field and blocker
+authority, with generated Worker and Modal bindings. The Modal readiness
+producer checks its output shape and the adapter's default blocked projection
+now uses that same producer. Sites validates exact fields, hash syntax, and
+logical consistency before combining adapter profile state with its own owner,
+GitHub, budget, and workspace admission decisions. Unknown or inconsistent
+readiness data fails closed and is not returned. This contract intentionally
+covers only adapter-owned profile readiness; provider inventories and Sites
+policy remain separate read models (ADR 0418).
+
+Validation: Sites `npm test` passes (21 script tests and 377 Worker tests), the
+focused Modal provider-core and custom-training-plan suites pass (20 tests),
+and the Python architecture-map, backlog, and ADR-link checks pass (5 tests).
+Worker and Modal graph counts were refreshed to 122/493 and 57/123. No provider
+calls, credentials, live resources, or hosted settings were accessed.
+
 # 2026-12-06 — A640: share the canonical MCP output schema with Gateway
 
 Source commit: `1c5652da`.
