@@ -85,7 +85,11 @@ measurement used by the repository-map architecture test.
 
 Validation: repository graph-map and Modal graph checks pass (5 tests); Worker
 graph discovery passes (7 tests) and the architecture guard confirms the
-118-module graph is acyclic and reachable. Exact-head CI is pending after push.
+118-module graph is acyclic and reachable. Exact-head CI at `299dcd82` passes:
+Python 3.11–3.13, Sites Worker/D1, Gateway/API/PostgreSQL contracts, Project
+bridge, trusted reference container, and publish; `publish-image` is skipped
+under the PR condition. PR #74 remains open and review-required; no merge or
+deployment occurred.
 
 # 2026-12-05 — A607: use the canonical run-ID syntax in backup verification
 
