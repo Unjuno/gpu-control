@@ -1,3 +1,26 @@
+# 2026-12-05 — A622: separate delegated plan preparation from submission
+
+Source commit: `e6f6ada4`.
+
+Moved adapter-backed plan validation, source/run binding, canonical plan
+persistence, idempotency validation and approval-preview shaping into
+`delegated_experiment_prepare.js`. Renamed the remaining module to
+`delegated_experiment_submission.js`; it owns exact-plan authorization,
+free-provider policy validation, Modal budget/lease claims, and idempotent
+provider submission. The prepare and submit dispatchers import their direct
+owners. Existing-run status, cancellation and artifact routing remain in
+`delegated_experiment_operations.js`. ADR 0404 records the boundary, and ADR
+0106 now explicitly records that its combined-module description is historical.
+The Worker graph now has 120 modules and 489 acyclic static edges. No MCP schema,
+D1 schema, provider policy or live configuration changed.
+
+Validation: all 367 Worker tests and 21 Sites script contract tests pass;
+`npm run build`, the Worker architecture guard, and `git diff --check` pass.
+The focused backlog and architecture-decision link tests pass. Independent
+read-only review found no actionable issues. No provider calls, GPU jobs,
+credentials, or live resources were used. The source commit is local; exact-head
+PR CI has not yet run.
+
 # 2026-12-05 — A621: separate RunPod submission from existing-run lifecycle
 
 Source commit: `ae972ec7`.

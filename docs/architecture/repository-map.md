@@ -19,7 +19,7 @@ behavior from them.
 The stable product-code source `888c1ab4` is identified in project status; the
 graph snapshot below measures the consolidated architecture candidate at
 source tree `ed1ee079`, not a hosted release.
-**Runtime graph snapshot:** measured against source commit `ae972ec7` on
+**Runtime graph snapshot:** measured against source commit `e6f6ada4` on
 2026-12-05. These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
@@ -452,7 +452,7 @@ These are investigation targets, not automatic deletion instructions.
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
 5. **Sites size and cohesion hotspots (line counts measured at source commit
-   `ae972ec7`, 2026-12-05):** Sites `worker/index.js` (161) is the HTTP
+   `e6f6ada4`, 2026-12-05):** Sites `worker/index.js` (161) is the HTTP
    composition root; `mcp_tool_dispatch.js` (29) routes tools, and the extracted
    `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
    Contract-heavy Worker modules include `mcp_tool_contract.js` (258),
