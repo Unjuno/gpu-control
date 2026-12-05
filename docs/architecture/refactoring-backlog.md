@@ -596,6 +596,8 @@ this retired integration plan must not be resumed.
   A676 separates Kaggle result-capture tests from provider submission and
   lifecycle tests, sharing only stable runner/run/handle builders and assigning
   both modules once in provider-runtime CI (ADR 0443).
+  A677 removes imports retained after the Gateway local-OAuth test splits;
+  these files now import only symbols used by their own contracts.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
@@ -1414,3 +1416,10 @@ Move Kaggle result validation and private artifact publication cases into a
 focused test module matching `KaggleResultCapture`. Share only the runner and
 run/handle setup used by both test owners, and keep both modules assigned once
 in provider-runtime CI (ADR 0443).
+
+
+### A677 — Remove stale imports from split local-OAuth tests (completed in source)
+
+Remove imports no longer used after OAuth refresh and registration coverage was
+split across focused test modules. Keep each module's concrete test dependencies
+local, and verify the three test owners still pass together.

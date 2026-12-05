@@ -1,3 +1,16 @@
+# 2026-12-06 — A677: remove stale imports from split local-OAuth tests
+
+The local Gateway OAuth test files retained imports from before their
+registration and refresh cases were split into focused modules. Removed only
+names with no references from `test_local_oauth.py`,
+`test_local_oauth_registration.py`, and `test_local_oauth_refresh.py`; an AST
+read-use scan now finds no unused imports in those three files. No tests,
+fixtures, application code, or runtime behavior changed.
+
+Validation: the three local-OAuth modules pass together (10 tests). The existing
+Starlette `BlockingPortal` deprecation warning remains. No provider or hosted
+resource was used.
+
 # 2026-12-06 — A676: align Kaggle result-capture test ownership
 
 `test_kaggle_backend.py` covered provider preparation, quota-checked submission,

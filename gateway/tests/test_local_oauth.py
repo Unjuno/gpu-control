@@ -1,22 +1,18 @@
 """Authorization, login, and PKCE contracts."""
 
 import hashlib
-from contextlib import contextmanager
 import secrets
-import threading
-import time
 from urllib.parse import parse_qs, urlsplit
 
-import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from gpu_gateway.app import create_app
 from gpu_gateway.auth import Auth
 from gpu_gateway.config import Settings
 from gpu_gateway.workload_config import Workload
-from gpu_gateway.local_oauth import LocalOAuth, oauth_clients, oauth_codes, oauth_tokens
-from gpu_gateway.service import ExperimentService, GatewayError
+from gpu_gateway.local_oauth import oauth_codes, oauth_tokens
+from gpu_gateway.service import ExperimentService
 from gpu_gateway.store import Store
 from gpu_gateway.oauth_pkce import s256_code_challenge as challenge
 
