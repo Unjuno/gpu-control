@@ -1,3 +1,25 @@
+# 2026-12-05 — A623: align delegated integration tests with operation owners
+
+Source commit: `75c6a44e`.
+
+Split the former 531-line delegated lifecycle integration file into dedicated
+existing-run operations, explicit reconciliation, and end-to-end
+prepare/submit/recovery suites. All nine test bodies and their assertions were
+preserved; the existing `worker/*.test.js` command discovers all three without
+a new manifest or fixture engine. ADR 0405 records the test ownership boundary;
+the repository map, README index, and A8 backlog now point to the new owners.
+No runtime module, MCP contract, database, provider policy, or live setting
+changed.
+
+Validation: the focused suites pass (9 tests), the full Sites suite passes
+(367 Worker tests and 21 script/architecture tests), all four selected root
+architecture/status contract suites pass, the Worker graph remains acyclic at
+120 runtime modules, `npm run build` succeeds, and `git diff --check` passes.
+Independent read-only Security Review found no issues and verified that all
+original test bodies/assertions remain present. No provider, credential, or
+live resource was accessed. Exact PR CI for the pushed batch is recorded after
+the remote run completes.
+
 # 2026-12-05 — A622: separate delegated plan preparation from submission
 
 Source commit: `e6f6ada4`.
