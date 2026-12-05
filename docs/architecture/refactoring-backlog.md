@@ -825,6 +825,9 @@ this retired integration plan must not be resumed.
 - **A614 (completed in source):** separate local container security/image
   policy tests from backend lifecycle/result tests and assign both suites in
   Gateway API-contract CI (ADR 0396).
+- **A615 (completed in source):** replace four duplicate signed-test-payload
+  JSON encoders with a test-only byte adapter over `gpu_control.canonical_json`
+  and enforce that ownership (ADR 0397).
 
 ## Open architecture decisions (documented, not a UI queue)
 

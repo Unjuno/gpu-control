@@ -4,6 +4,8 @@ import ast
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from canonical_payload_test_support import canonical_payload_bytes
+from gpu_control.canonical_json import canonical_json
 
 def test_gateway_test_modules_define_each_top_level_test_once():
     test_directory = Path(__file__).parent
@@ -210,3 +212,23 @@ def test_dedicated_artifact_filesystem_fixture_has_one_owner():
         "dedicated_filesystem_test_support.py; found "
         + ", ".join(duplicated_stat_spoofs)
     )
+
+
+def test_signed_payload_fixtures_share_the_production_canonical_json_owner():
+    test_directory = Path(__file__).parent
+    consumers = (
+        "test_candidate_result_read.py",
+        "test_candidate_receipts.py",
+        "test_credit_authorization_bridge.py",
+        "test_paid_authorization_bridge.py",
+    )
+    value = {"nested": {"b": 2, "a": 1}, "float": 1.5}
+    assert canonical_payload_bytes(value) == canonical_json(value).encode("ascii")
+    for filename in consumers:
+        source = (test_directory / filename).read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=filename)
+        assert "canonical_payload_test_support" in source
+        assert not any(
+            isinstance(node, ast.FunctionDef) and node.name == "_canonical"
+            for node in tree.body
+        ), f"{filename} must not define a local canonical JSON encoder"

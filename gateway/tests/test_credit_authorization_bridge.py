@@ -1,7 +1,6 @@
 import base64
 from datetime import datetime, timezone
 from decimal import Decimal
-import json
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -17,11 +16,7 @@ from gpu_gateway.credit_authorization_bridge import (
     CREDIT_AUTHORIZATION_AUDIENCE, CreditAuthorizationError,
     verify_credit_authorization,
 )
-
-
-def _canonical(value):
-    return json.dumps(value, ensure_ascii=True, sort_keys=True,
-                      separators=(",", ":"), allow_nan=False).encode("ascii")
+from canonical_payload_test_support import canonical_payload_bytes
 
 
 @pytest.fixture
@@ -85,7 +80,7 @@ def credit_case():
     def resign(changed):
         unsigned = {k: v for k, v in changed.items() if k != "signature"}
         return unsigned | {"signature": base64.urlsafe_b64encode(
-            private.sign(_canonical(unsigned))).rstrip(b"=").decode("ascii")}
+            private.sign(canonical_payload_bytes(unsigned))).rstrip(b"=").decode("ascii")}
     envelope = resign(body)
     args = dict(
         trusted_keys={key_id: public}, expected_issuer="org-authority",

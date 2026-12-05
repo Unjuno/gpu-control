@@ -124,6 +124,20 @@ reference container, and publish; `publish-image` is skipped under the PR
 condition. PR #74 remains open and review-required. No provider, credential,
 deployment, or experiment state changed.
 
+# 2026-12-05 — A615: share canonical JSON for signed test payloads
+
+Four Gateway test modules had identical `_canonical` JSON encoders for signed
+receipt and authorization fixtures. Added the test-only
+`canonical_payload_bytes` adapter over `gpu_control.canonical_json` and migrated
+all four. The Gateway test-structure suite now verifies byte equivalence and
+prevents local copies. ADR 0397 records the boundary; production code and wire
+formats are unchanged.
+
+Validation: the four affected fixture suites plus the Gateway test structure
+contracts pass; the full Gateway API-contract suite passes with one existing
+opt-in test skipped; `git diff --check` passes. Exact-head CI will be recorded
+after push. No provider, credential, deployment, or experiment state changed.
+
 # 2026-12-05 — A607: use the canonical run-ID syntax in backup verification
 
 `gateway/deploy/backup_generation.py` independently compiled the same exact

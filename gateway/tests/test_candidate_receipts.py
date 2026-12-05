@@ -16,11 +16,7 @@ from gpu_gateway.candidate_receipts import (
 )
 from gpu_gateway.config import Settings
 from gpu_gateway.contracts import CandidateBinding, PlanV2, plan_fingerprint
-
-
-def _canonical(value):
-    return json.dumps(value, ensure_ascii=True, sort_keys=True,
-                      separators=(",", ":"), allow_nan=False).encode("ascii")
+from canonical_payload_test_support import canonical_payload_bytes
 
 
 def _fixture():
@@ -57,7 +53,7 @@ def _fixture():
                 "key_id": "provider:runpod:receipt-v1",
                 "provider": "runpod", "issued_at": 1050, "expires_at": 1150,
                 "payload": payload}
-    signature = base64.urlsafe_b64encode(private.sign(_canonical(unsigned))).rstrip(b"=").decode()
+    signature = base64.urlsafe_b64encode(private.sign(canonical_payload_bytes(unsigned))).rstrip(b"=").decode()
     return plan, fingerprint, result, {**unsigned, "signature": signature}, {
         "provider:runpod:receipt-v1": public,
     }
@@ -109,7 +105,7 @@ def test_adapter_attestation_uses_distinct_signer_scope():
     unsigned.update(signer="gateway_adapter", key_id="adapter:runpod:gateway-v1")
     unsigned["payload"] = dict(unsigned["payload"],
                                evidence_source="runpod.graphql.pod")
-    signature = base64.urlsafe_b64encode(adapter_private.sign(_canonical(
+    signature = base64.urlsafe_b64encode(adapter_private.sign(canonical_payload_bytes(
         {key: value for key, value in unsigned.items() if key != "signature"}
     ))).rstrip(b"=").decode()
     unsigned["signature"] = signature
@@ -160,10 +156,10 @@ def test_adapter_receipt_signer_binds_plan_result_and_authenticated_projection()
     assert verified["signer"] == "gateway_adapter"
     assert verified["payload"]["resource_id"] == plan.selection_binding.resource_id
     assert verified["payload"]["provider_object_sha256"] == hashlib.sha256(
-        _canonical(projection)).hexdigest()
+        canonical_payload_bytes(projection)).hexdigest()
     unsigned = {key: value for key, value in receipt.items() if key != "signature"}
     signature = base64.urlsafe_b64decode(receipt["signature"] + "==")
-    private.public_key().verify(signature, _canonical(unsigned))
+    private.public_key().verify(signature, canonical_payload_bytes(unsigned))
 
 
 def test_settings_require_adapter_private_key_to_match_trusted_receipt_key():
