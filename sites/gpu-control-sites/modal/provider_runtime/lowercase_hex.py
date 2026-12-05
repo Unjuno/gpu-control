@@ -4,7 +4,7 @@
 def is_lowercase_hex(value: object, length: int) -> bool:
     """Return whether value is exactly ``length`` ASCII lowercase hex digits."""
     return (
-        isinstance(value, str) and type(length) is int and length >= 0
+        isinstance(value, str) and type(length) is int and length >= 1
         and len(value) == length and value.isascii()
         and all(character in "0123456789abcdef" for character in value)
     )

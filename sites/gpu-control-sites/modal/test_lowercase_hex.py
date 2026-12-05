@@ -3,14 +3,14 @@ import pytest
 from provider_runtime.lowercase_hex import is_lowercase_hex, is_sha256_hex
 
 
-@pytest.mark.parametrize("length", [0, 1, 8, 32, 40, 64])
+@pytest.mark.parametrize("length", [1, 8, 32, 40, 64])
 def test_exact_lowercase_hex_lengths(length):
     assert is_lowercase_hex("a" * length, length)
     assert is_lowercase_hex("0123456789abcdef" * (length // 16) + "a" * (length % 16), length)
 
 
 def test_lowercase_hex_rejects_noncanonical_or_wrong_length_values():
-    for value, length in (("A" * 64, 64), ("f" * 63, 64), ("f" * 64 + "\n", 64),
+    for value, length in (("", 0), ("a", 0), ("A" * 64, 64), ("f" * 63, 64), ("f" * 64 + "\n", 64),
                           ("ｆ" * 64, 64), (None, 64), ("f" * 32, True)):
         assert not is_lowercase_hex(value, length)
     assert is_sha256_hex("a" * 64)

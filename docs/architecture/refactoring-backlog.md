@@ -1307,3 +1307,10 @@ in the Worker test glob (ADR 0430).
 Remove the unreferenced `parseMcpScopes` export that only forwarded to the
 private scope parser; keep OAuth behavior and the actual parsing owner intact
 (ADR 0431).
+
+
+### A663 — Align lowercase-hex zero-length behavior (completed in source)
+
+Reject zero-length lowercase hex in the packaged Modal helper, matching the
+Worker and Python core contract. Keep the Modal implementation self-contained
+and cover empty input explicitly (ADR 0432).
