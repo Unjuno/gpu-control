@@ -15105,3 +15105,12 @@ strict codec; only the explicitly throwing provider-handle JSON read remains a
 direct native `JSON.parse`. GitHub exact-head CI for A568 is green; A569 is
 awaiting local repository docs-contract checks and new exact-head CI. No
 provider/account/runtime state changed.
+
+### A569 verification follow-up — 2026-12-05 15:24 JST
+
+The four repository architecture/documentation contract tests pass. At exact
+head `4077357384a53e6ff41d9ae54e0c12b56985e09e`, all four GitHub workflows
+pass: CI, provider/Gateway contracts, Project bridge, and RunPod canary image
+build (`push: false`). PR #74 remains open and unmerged with no submitted
+review. Refreshed Project Status from these live PR facts. The branch remains
+source-only and undeployed.
