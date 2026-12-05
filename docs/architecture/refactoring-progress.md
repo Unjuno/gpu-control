@@ -1,3 +1,21 @@
+## 2026-12-05 — A605: share Modal lifecycle test storage semantics
+
+Five Modal lifecycle suites defined separate `put(..., skip_if_exists=True)`
+fakes with identical first-claim behavior. Replaced them with
+`test_modal_support.FakeModalDict`, converted the RunPod relay test from its
+custom `records` wrapper to the same mapping API, and added an architecture
+check that all five consumers import the shared double and do not define a
+local `put`. The helper filename is excluded from Modal runtime source
+discovery. Added `test_custom_training_lifecycle.py`, previously absent from the
+routine Modal CI list, plus the architecture guard to that CI step. ADR 0389
+records that the fake does not establish production Dict durability or
+concurrency. No runtime or provider behavior changed.
+
+Validation: the exact Modal CI test command for these suites plus provider
+packaging passes (88 tests); `git diff --check` passes. The full PR-head CI is
+pending after push. No credentials, provider state, deployment, or experiment
+state changed.
+
 ## 2026-12-05 — A604: share Gateway PKCE S256 challenge derivation
 
 External OIDC created its authorization challenge with inline SHA-256 and
