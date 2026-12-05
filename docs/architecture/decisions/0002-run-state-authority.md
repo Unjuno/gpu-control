@@ -83,7 +83,7 @@ replicas would make retries and terminal claims ambiguous.
   Those modules have been removed; the D1 migration and saved history remain
   for compatibility and are not an active provider route. See ADR 0142.
 - Modal fixed-GPU lease and owner-training adapter recovery:
-  `worker/delegated_experiment_lifecycle.js`,
+  `worker/delegated_experiment_submission.js`,
   `modal/custom_training_lifecycle.py`, the adapter's Modal Dict, and the
   per-run checkpoint Volume.
 - Shared owner-visible status and reconciliation:

@@ -2,7 +2,7 @@ import { prepareRunpodExperiment, RUNPOD_WORKLOAD } from "./runpod_plan.js";
 import { registeredPrepareArguments, resolveZeroGpuPrepare } from "./registered_prepare.js";
 import { WORKLOADS } from "./workload_registry.js";
 import { validGatewayPrepare } from "./experiment_input_contract.js";
-import { prepareDelegatedExperiment } from "./delegated_experiment_lifecycle.js";
+import { prepareDelegatedExperiment } from "./delegated_experiment_prepare.js";
 import { prepareModalCpuPlan } from "./prepare_modal_cpu_plan.js";
 import { isRetiredProvider } from "./retired_provider_policy.js";
 

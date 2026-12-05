@@ -26,6 +26,10 @@ assert.match(mcpDispatcher, /import\s*\{\s*dispatchExperimentTool\s*,\s*isExperi
 assert.doesNotMatch(mcpDispatcher, /if\s*\(name\s*===\s*["']experiment_/,
   "MCP transport dispatcher must not own individual experiment routing branches");
 const experimentDispatcher = readFileSync(join(workerRoot, "experiment_tool_dispatch.js"), "utf8");
+const experimentPrepareDispatcher = readFileSync(join(workerRoot, "experiment_prepare_dispatch.js"), "utf8");
+assert.match(experimentPrepareDispatcher,
+  /import\s*\{\s*prepareDelegatedExperiment\s*\}\s*from\s*["']\.\/delegated_experiment_prepare\.js["']/,
+  "delegated plan preparation must be composed from its dedicated owner");
 assert.match(experimentDispatcher,
   /import\s*\{\s*submitRunpodExperiment\s*\}\s*from\s*["']\.\/runpod_submission\.js["']/,
   "RunPod submission must be composed from its dedicated submission owner");
@@ -42,6 +46,19 @@ assert.match(runpodLifecycle, /export async function synchronizeRunpodExperiment
   "RunPod lifecycle owner must expose provider synchronization");
 assert.doesNotMatch(runpodLifecycle, /submitRunpodExperiment|releaseCancelledRunpodReservation/,
   "RunPod lifecycle owner must not perform submission or budget admission");
+assert.match(experimentDispatcher,
+  /import\s*\{\s*submitDelegatedExperiment\s*\}\s*from\s*["']\.\/delegated_experiment_submission\.js["']/,
+  "delegated provider submission must be composed from its dedicated owner");
+const delegatedPrepare = readFileSync(join(workerRoot, "delegated_experiment_prepare.js"), "utf8");
+const delegatedSubmission = readFileSync(join(workerRoot, "delegated_experiment_submission.js"), "utf8");
+assert.match(delegatedPrepare, /export async function prepareDelegatedExperiment\(/,
+  "delegated prepare owner must expose the prepare operation");
+assert.doesNotMatch(delegatedPrepare, /submitDelegatedExperiment|authorizeFreeProviderPolicy/,
+  "delegated prepare owner must not consume submit authorization or provider admission");
+assert.match(delegatedSubmission, /export async function submitDelegatedExperiment\(/,
+  "delegated submit owner must expose the submit operation");
+assert.doesNotMatch(delegatedSubmission, /prepareDelegatedExperiment|providerAdapterConfigured/,
+  "delegated submit owner must not prepare a new adapter plan");
 assert.doesNotMatch(experimentDispatcher, /export\s*\{[^}]*readModalGpuProviderEvidence/,
   "Experiment dispatch must not re-export provider evidence from its domain owner");
 const workerEntrypoint = readFileSync(join(workerRoot, "index.js"), "utf8");

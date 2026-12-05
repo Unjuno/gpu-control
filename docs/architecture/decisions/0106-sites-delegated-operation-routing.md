@@ -33,3 +33,7 @@ mutation outside the owner fails.
 - Tests and exact-head CI protect the routing and journal ownership boundary.
 - This is a source refactor only; it does not deploy Sites or invoke a
   provider.
+
+The original combined plan module was later split into
+`delegated_experiment_prepare.js` and `delegated_experiment_submission.js`
+under ADR 0404. This record preserves the earlier boundary decision at PR #72.

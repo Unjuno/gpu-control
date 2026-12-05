@@ -848,6 +848,10 @@ this retired integration plan must not be resumed.
   existing-run status, cancellation, reconciliation, and cleanup; migrate the
   dispatcher and tests, remove the submission re-export, and enforce direct
   ownership in Worker architecture checks (ADR 0403).
+- **A622 (in progress):** separate adapter-backed delegated plan preparation
+  and persistence from exact-plan authorization, budget/lease reservation, and
+  provider submission; migrate their distinct dispatchers and enforce both
+  operation owners in Worker architecture checks (ADR 0404).
 
 ## Open architecture decisions (documented, not a UI queue)
 

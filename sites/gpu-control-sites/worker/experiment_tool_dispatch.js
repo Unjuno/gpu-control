@@ -4,7 +4,7 @@ import { reserveProviderBudget } from "./provider_budget_policy.js";
 import { getExperimentCapabilities } from "./provider_capabilities.js";
 import { modalConfigured } from "./modal_http_client.js";
 import { reserveModalStatusCheck, synchronizeModalRun } from "./modal_cpu_lifecycle.js";
-import { submitDelegatedExperiment } from "./delegated_experiment_lifecycle.js";
+import { submitDelegatedExperiment } from "./delegated_experiment_submission.js";
 import { maybeDelegateRunTool } from "./delegated_experiment_operations.js";
 import { providerHealthDiagnostic } from "./provider_health_diagnostic.js";
 import { listExperiments } from "./experiment_list.js";
