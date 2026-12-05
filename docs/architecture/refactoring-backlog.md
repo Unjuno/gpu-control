@@ -794,6 +794,9 @@ this retired integration plan must not be resumed.
 - **A603 (completed in source):** route external OIDC owner-key derivation
   through the canonical Gateway identity owner and extend the AST architecture
   guard to all authentication and migration consumers (ADR 0387).
+- **A604 (completed in source):** give Gateway local OAuth and external OIDC
+  one PKCE S256 derivation, remove the duplicate test helper, and guard both
+  runtime callsites (ADR 0388).
 
 ## Open architecture decisions (documented, not a UI queue)
 

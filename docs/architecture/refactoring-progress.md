@@ -1,3 +1,22 @@
+## 2026-12-05 — A604: share Gateway PKCE S256 challenge derivation
+
+External OIDC created its authorization challenge with inline SHA-256 and
+Base64URL calls; local OAuth repeated those operations via a private
+`_b64url` helper, and three test modules imported a duplicate test-only helper.
+Added `gpu_gateway.oauth_pkce.s256_code_challenge`, migrated both runtime
+callers and the test setup, removed the superseded test helper, added the RFC
+7636 known-answer vector, and expanded the Gateway architecture guard to both
+call sites. Verifier validation, state handling, token storage, and error
+mapping stay with their OAuth flows. ADR 0388 records the boundary. Gateway
+graph counts changed to 78 modules / 236 edges at source commit `7aa0f7f5`.
+
+Validation: Gateway local OAuth, refresh, registration, external OIDC, and
+owner migration tests pass (29); the Gateway architecture and import-boundary
+tests pass (19); all Gateway Python modules compile; graph count, architecture
+decision-link, backlog-contract, and `git diff --check` are being validated
+before push. Exact-head CI for this batch is pending. No provider, credential,
+deployment, or experiment state changed.
+
 ## 2026-12-05 — A603: use the canonical Gateway owner digest in external OIDC
 
 `ExternalOIDC.verify` derived the persisted issuer/subject owner key inline,

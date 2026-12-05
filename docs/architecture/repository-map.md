@@ -18,16 +18,16 @@ specific commit and validation listed there; do not infer current hosted
 behavior from them.
 The stable product-code source `888c1ab4` is identified in project status; the
 graph snapshot below measures the consolidated architecture candidate at
-source tree `8c0ac737`, not a hosted release.
+source tree `7aa0f7f5`, not a hosted release.
 **Runtime graph snapshot:** measured against the checked-out source on
-2026-12-05 at `8c0ac737`. These are the canonical structural measurements;
+2026-12-05 at `7aa0f7f5`. These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
 
 | Graph | Modules | Static import edges |
 | --- | ---: | ---: |
 | Python core | 58 | 241 |
-| Gateway | 77 | 234 |
+| Gateway | 78 | 236 |
 | Sites Worker | 118 | 476 |
 | Modal provider runtime | 56 | 121 |
 
@@ -54,7 +54,9 @@ OAuth grants, and external OIDC/JWKS/browser PKCE trust are separate service
 owners, sharing one opaque-token digest contract; browser cookie names have
 one authority (ADR 0267, ADR 0269). `owner_identity.py` owns the issuer/subject
 digest used by local and external OIDC authentication and owner migration
-(ADR 0387). Provider behavior suites exercise the
+(ADR 0387). `oauth_pkce.py` owns S256 challenge derivation shared by local and
+external OIDC; each flow retains its verifier, state, and error policy
+(ADR 0388). Provider behavior suites exercise the
 canonical Sites runtime, with legacy module paths isolated to compatibility
 coverage (ADR 0270). `key_config.py` owns bounded Ed25519 public-key map
 parsing for the provider-evidence and candidate-receipt runtime trust maps,
