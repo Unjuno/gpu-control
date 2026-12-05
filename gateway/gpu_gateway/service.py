@@ -319,6 +319,14 @@ class ExperimentService:
                                     "provider": row["plan"]["provider"]})
             return {"experiments": experiments, "worker_last_seen_at": heartbeat}
 
+    def worker_heartbeat(self, principal: Principal) -> int | None:
+        """Read only the Worker heartbeat for paginated experiment-list views."""
+        principal.require(EXPERIMENTS_READ)
+        with self.store.engine.connect() as connection:
+            return connection.execute(
+                select(control.c.worker_seen_at).where(control.c.id == 1)
+            ).scalar_one()
+
     def invoke(self, principal: Principal, name: str, arguments: dict) -> dict:
         try:
             if name == "integrations_list":

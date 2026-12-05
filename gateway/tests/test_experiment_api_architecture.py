@@ -96,6 +96,11 @@ def test_experiment_list_read_model_owns_cursor_and_owner_scoped_query() -> None
     assert {"ListInput", "runs", "canonical_json_bytes"} <= list_imports
     assert not {"ListInput", "decode_cursor", "encode_cursor"} & facade_imports
 
+    list_calls = {node.func.attr for node in ast.walk(listing)
+                  if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
+    assert "worker_heartbeat" in list_calls
+    assert "list" not in list_calls
+
 
 def test_experiment_run_tools_own_status_result_and_cancel_projection() -> None:
     facade = gateway_module_tree("experiment_api.py")

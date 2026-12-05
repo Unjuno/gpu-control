@@ -94,6 +94,21 @@ def test_list_cursor_is_owner_bound_and_filters_are_applied(system):
         )
 
 
+def test_paginated_experiment_list_reads_heartbeat_without_loading_legacy_list(system, monkeypatch):
+    system.service.prepare(system.owner, Prepare(
+        workload="demo", idempotency_key="heartbeat-read-model-0001"))
+    expected = system.service.list(system.owner)["worker_last_seen_at"]
+
+    def unexpected_legacy_list(_principal):
+        raise AssertionError("paginated list must not load the legacy 50-run projection")
+
+    monkeypatch.setattr(system.service, "list", unexpected_legacy_list)
+    response = invoke(system.service, system.owner, "experiment_list", {})
+
+    assert response["worker_last_seen_at"] == expected
+    assert response["machine_state"]["count"] == 1
+
+
 def test_cursor_decoder_rejects_duplicate_json_keys():
     raw = b'{"owner":"owner","owner":"owner","created_at":1,"id":"run-1"}'
     cursor = base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")

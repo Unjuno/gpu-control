@@ -75,4 +75,4 @@ def list_experiments(service: ExperimentService, principal: Principal, arguments
     return _envelope(status="ok", summary=f"{len(values)}件の実験を取得しました。",
                      machine_state={"count": len(values)}, next_actions=[],
                      experiments=values, next_cursor=next_cursor,
-                     worker_last_seen_at=service.list(principal)["worker_last_seen_at"])
+                     worker_last_seen_at=service.worker_heartbeat(principal))
