@@ -6,6 +6,9 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0374](decisions/0374-single-source-architecture-graph-measurements.md):
+  keep one graph-count snapshot and compare every measurement with its source
+  architecture guard.
 - [ADR 0373](decisions/0373-one-fixed-length-base64url-validator.md): validate
   OAuth and MCP fixed-byte tokens through `base64url.js`, including canonical
   unused pad bits, while keeping prefixes and protocol semantics local.

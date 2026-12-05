@@ -867,3 +867,11 @@ authorization codes and access/refresh tokens, plus 24-byte public client IDs.
 Preserve protocol prefixes and domain errors at their existing owners. Reject
 noncanonical unused pad bits consistently and guard against reintroducing
 fixed-length base64url regexes in Worker consumers.
+
+### A584 — Keep architecture graph measurements single-source (completed in source)
+
+Store all four source graph counts in one table in `repository-map.md`. Keep
+Python core, Gateway, and Modal counts tied to their source analyzers; extend
+the Sites Worker architecture check to validate its module and edge counts
+against the same table. Refresh the source checkpoint and remove the duplicate
+count list so architecture drift cannot hide between two documentation copies.

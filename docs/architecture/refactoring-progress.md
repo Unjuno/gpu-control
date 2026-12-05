@@ -15452,3 +15452,19 @@ GitHub checks pass: Python 3.11–3.13, Sites Worker and D1, Trusted reference
 container, Gateway, Gateway API/PostgreSQL contracts, Project bridge, and
 publish validation. The publish-image job is skipped by the PR condition. PR
 #74 remains open and unmerged; the source candidate is undeployed.
+
+## 2026-12-05 — A584: make architecture graph counts single-source
+
+Replaced the duplicated graph measurements in `repository-map.md` with one
+four-row table and refreshed its code checkpoint to A583 source `071c828d`.
+Re-measurement reported Python core 58/241, Gateway 77/233, Sites Worker
+112/452, and Modal provider runtime 53/93. The Worker edge count had risen from
+423 while imports were added in A582/A583. Root graph tests enforce the Python
+and Modal rows; `check-worker-architecture.mjs` now checks the Worker row
+against its reachable static graph. Removed the duplicate lower count list and
+recorded ADR 0374.
+
+Validation: the full root Python suite passes (one expected skip), and the full
+Sites suite passes (356 tests). Worker architecture analysis reports an acyclic
+112-module graph; `git diff --check` is clean. No runtime behavior or external
+state changed.

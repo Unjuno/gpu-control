@@ -18,7 +18,7 @@ from test_architecture_graph import _modal_import_graph
 
 
 def _assert_graph_count(snapshot: str, pattern: str, graph: dict[str, set[str]]) -> None:
-    match = re.search(pattern, snapshot)
+    match = re.search(pattern, snapshot, flags=re.MULTILINE)
     assert match is not None, f"Repository map is missing graph-count section: {pattern}"
     actual = (int(match.group(1)), int(match.group(2)))
     expected = (len(graph), sum(len(edges) for edges in graph.values()))
@@ -31,16 +31,16 @@ def test_repository_map_graph_counts_match_source_architecture_guards() -> None:
     )
     _assert_graph_count(
         snapshot,
-        r"reusable Python core graph\s+contains (\d+) implementation modules and (\d+) explicit runtime import edges",
+        r"\| Python core \| (\d+) \| (\d+) \|",
         _python_module_graph(CORE_PACKAGE, "gpu_control"),
     )
     _assert_graph_count(
         snapshot,
-        r"Gateway graph contains (\d+) modules and (\d+) edges",
+        r"\| Gateway \| (\d+) \| (\d+) \|",
         _python_module_graph(GATEWAY_PACKAGE, "gpu_gateway"),
     )
     _assert_graph_count(
         snapshot,
-        r"Modal adapter plus Sites-\s*owned provider-runtime graph contains (\d+) modules and (\d+) edges",
+        r"\| Modal provider runtime \| (\d+) \| (\d+) \|",
         _modal_import_graph(MODAL_ROOT),
     )

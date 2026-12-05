@@ -12,6 +12,13 @@ const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 const workerRoot = join(projectRoot, "worker");
 const { graph, runtimeFiles: workerFiles, reachableFiles, entrypoint } = discoverWorkerModules(workerRoot);
 assertWorkerRuntimeReachable({ entrypoint, runtimeFiles: workerFiles, reachableFiles });
+const workerGraphEdges = [...graph.values()].reduce((total, dependencies) => total + dependencies.length, 0);
+const architectureMap = readFileSync(join(projectRoot, "../../docs/architecture/repository-map.md"), "utf8");
+const workerGraphRow = architectureMap.match(/^\| Sites Worker \| (\d+) \| (\d+) \|$/m);
+assert.ok(workerGraphRow, "Repository architecture map must record the Sites Worker graph measurement");
+assert.deepEqual([Number(workerGraphRow[1]), Number(workerGraphRow[2])],
+  [reachableFiles.length, workerGraphEdges],
+  "Repository architecture map Sites Worker graph measurement is stale");
 
 const mcpDispatcher = readFileSync(join(workerRoot, "mcp_tool_dispatch.js"), "utf8");
 assert.match(mcpDispatcher, /import\s*\{\s*dispatchExperimentTool\s*,\s*isExperimentTool\s*\}\s*from\s*["']\.\/experiment_tool_dispatch\.js["']/,
