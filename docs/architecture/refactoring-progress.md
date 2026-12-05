@@ -12,8 +12,11 @@ records the module contract. Source commit:
 
 Validation: Gateway API-contract CI manifest passes; the full root Python suite
 passes; architecture decision links, backlog contracts, and measured graph
-counts pass. `git diff --check` is clean. Exact-head PR CI is pending. No
-provider, credential, hosted setting, or deployment was accessed or changed.
+counts pass. `git diff --check` is clean. Exact-head PR CI passes on
+`5b7a2416ea8dd03ef14b399d264f7cc3c66dd049` across Python 3.11–3.13, Sites,
+Gateway, Gateway API/Postgres contracts, Project bridge, and publish build;
+image publication is skipped by workflow design. No provider, credential,
+hosted setting, or deployment was accessed or changed.
 
 # 2026-12-06 — A690: give experiment listing a read-model owner
 
