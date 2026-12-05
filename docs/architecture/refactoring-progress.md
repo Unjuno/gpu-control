@@ -37,6 +37,24 @@ graph is now 60 modules / 132 edges and remains acyclic. No live provider or
 hosted resource was accessed. Full root Python suite: 913 passed, 1 skipped,
 5 subtests passed. Source commit: `694a556e8b4183988dc289768a6ac747873ab8ed`.
 
+# 2026-12-06 — A673: isolate Kaggle source reconciliation
+
+An ambiguous Kaggle Kernel push must be reconciled without another submission.
+Moved provider-version pull, temporary-tree validation, staged `train.py`
+comparison, and security-sensitive Kernel metadata projection out of
+`KaggleBackend` into `kaggle_source_reconciliation.py`. The backend still owns
+prepare/submit/reconcile lifecycle ordering and delegates through its existing
+validated command method. `TemporaryDirectory` guarantees scoped cleanup on
+success and failure. Tests cover exact-version binding, source/metadata drift,
+symlinks, failed downloads, and cleanup; an architecture assertion prevents
+the old methods from returning.
+
+Validation: all Sites-owned provider-runtime CI tests pass (340 collected, one
+skipped); architecture-map graph tests pass. The Modal provider runtime is 62
+modules / 135 static import edges and acyclic. Independent read-only review of
+the A673 source diff found no actionable security findings. Source commit:
+`804632c58b5e9aa48b1813db5a86f6f972ef2e6b`. No live provider was used.
+
 # 2026-12-06 — A672: isolate ZeroGPU completion receipt delivery
 
 The Hugging Face Space lifecycle backend also owned the Sites completion
