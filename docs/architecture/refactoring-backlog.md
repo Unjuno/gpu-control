@@ -1160,3 +1160,12 @@ bind nested result run IDs at the worker normalization boundary. Run the same
 shared valid/invalid observation fixture through Gateway, while retaining its
 richer inline artifact/candidate-receipt shape and its distinct Gateway-owned
 run cleanup vocabulary (ADR 0415).
+
+### A637 — Refresh architecture and release evidence checkpoints (completed)
+
+Re-measure the named module hotspots and graph against the current runtime
+source, then refresh the architecture-map date and compact Project Status PR
+evidence. Record current GitHub state separately from hosted product state.
+Use exact-body clone scans as candidate evidence only; retain generated copies,
+versioned API behavior and separately deployed workloads where extracting a
+shared layer would increase coupling or packaging cost.

@@ -1,6 +1,6 @@
 # Repository architecture map
 
-**Snapshot:** 2026-12-05 (Asia/Tokyo)
+**Snapshot:** 2026-12-06 (Asia/Tokyo)
 **Source and release checkpoint:** changing head, CI, review, deployment, and
 provider acceptance are maintained in [Project status](../STATUS.md), which
 is authoritative for release state. This map describes module ownership and
@@ -453,7 +453,7 @@ These are investigation targets, not automatic deletion instructions.
    and Docker packaging enforce those compatibility imports. Preserve only
    wrappers with verified callers/contracts.
 5. **Sites size and cohesion hotspots (line counts measured at source commit
-   `e6f6ada4`, 2026-12-05):** Sites `worker/index.js` (161) is the HTTP
+   `68dd064d`, 2026-12-06):** Sites `worker/index.js` (161) is the HTTP
    composition root; `mcp_tool_dispatch.js` (29) routes tools, and the extracted
    `experiment_prepare_dispatch.js` (48) composes prepare dispatch.
    Contract-heavy Worker modules include `mcp_tool_contract.js` (258),
@@ -496,8 +496,8 @@ These are investigation targets, not automatic deletion instructions.
    the module-size measurements above are navigation evidence, not extraction
    thresholds.
 
-   **Python line counts measured at PR #74 source tree `078f738f`,
-   2026-12-05:** substantial modules include Gateway `service.py` (543),
+   **Python line counts measured at PR #74 source tree `68dd064d`,
+   2026-12-06:** substantial modules include Gateway `service.py` (543),
    `provider_account_lease_store.py` (691), `experiment_api.py` (398),
    `config.py` (424), `worker.py` (298), and `store.py` (193); artifact
    capacity parsing and read-only filesystem measurements now have focused

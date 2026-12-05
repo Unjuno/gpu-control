@@ -1,3 +1,23 @@
+# 2026-12-06 — A637: refresh architecture and release evidence checkpoints
+
+Runtime graph counts and the named Sites/Python hotspot line counts were
+rechecked against source commit `68dd064d`; the measured counts are unchanged.
+The source-only Python exact-body scan found only three matches: generated
+namespace-name copies, the two versioned RunPod clients' small identical pod
+termination request, and SHA-256 helpers at the provider-runtime and separately
+deployed ZeroGPU Space boundary. No additional abstraction was introduced for
+these low-cost or deployment-boundary copies.
+
+Refreshed the map date/source references and the compact Project Status PR
+record. GitHub reported PR #74 at exact head `e1809043`, open and unmerged,
+required checks passing, `publish-image` skipped by its workflow condition,
+and `REVIEW_REQUIRED` with no submitted review. No hosted deployment state was
+changed or inferred from source tests.
+
+Validation: Modal architecture graph tests pass (4); Python import-boundary and
+architecture-map graph tests pass (9); `git diff --check` passes. No provider
+calls, credentials, live resources, or settings were accessed.
+
 # 2026-12-06 — A636: bind Gateway observations to the shared provider contract
 
 Source commit: `68dd064d`.
