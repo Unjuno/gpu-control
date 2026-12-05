@@ -684,7 +684,9 @@ this retired integration plan must not be resumed.
   authorize different recovery claims (ADR 0416). A636 extends the shared
   provider-observation fixture to the retained
   Gateway normalizer and binds any nested result run ID to the active Gateway
-  job while preserving its separate artifact/receipt shape. A538 moves
+  job while preserving its separate artifact/receipt shape. A639 makes the
+  Gateway conformance test pin the shared fixture version, matching Worker and
+  Modal. A538 moves
   provider-adapter conformance cases out of the behavior-test
   module, wires their dedicated suite into Gateway CI, and makes the shared
   `Observation` model own terminal-state interpretation; Kaggle and Hugging
@@ -1180,3 +1182,9 @@ CPU bounded-lifetime absence evidence, the legacy Runner origin-classification
 read, provider observations, and owner-training confirmation timestamps under
 their existing owners. Add an architecture check that prevents the RunPod
 receipt module from spreading into other provider domains (ADR 0416).
+
+### A639 — Pin the Gateway provider-observation fixture version (completed)
+
+Assert the shared provider-observation fixture version in Gateway conformance,
+matching the Worker and Modal consumers so a version change requires explicit
+review at all three boundaries.

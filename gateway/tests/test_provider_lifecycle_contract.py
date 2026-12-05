@@ -89,6 +89,7 @@ def test_gateway_observation_consumes_shared_cross_runtime_cases() -> None:
     from gpu_gateway.backend_contracts import normalize_observation
 
     cases = json.loads(OBSERVATION_CASES_PATH.read_text(encoding="utf-8"))
+    assert cases["schema_version"] == 1
     expected_run_id = cases["expected_run_id"]
 
     def value_for(example):

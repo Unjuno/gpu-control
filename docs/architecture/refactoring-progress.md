@@ -1,3 +1,17 @@
+# 2026-12-06 — A639: pin the Gateway shared-observation fixture version
+
+The Gateway conformance test now asserts `schema_version == 1` for the shared
+provider-observation cases. Worker and Modal already enforce this version; all
+three consumers now require an explicit update when the fixture version
+changes. This is a test-contract change only and does not alter provider
+runtime or public response behavior.
+
+Validation: the focused Gateway observation contract suite passes (19 tests),
+the architecture backlog and ADR-link tests pass (4), and `git diff --check`
+passes. No provider calls, credentials, live resources, or settings were
+accessed. Independent review found no issues and confirmed that this guards the
+shared test fixture version only; it does not claim runtime schema validation.
+
 # 2026-12-06 — A638: keep provider cleanup evidence under its recovery owner
 
 Source commit: `9dd2add2`.
