@@ -15199,6 +15199,13 @@ Validation: the complete Gateway suite and full root Python suite pass (one
 opt-in skip); `git diff --check` is clean. No operational or external state
 changed.
 
+### A575 verification follow-up — 2026-12-05 15:58 JST
+
+At exact head `9a50c3816aa0173692f920efe13b9884b8f73d19`, all four GitHub
+workflows pass: CI, provider/Gateway contracts, Project bridge, and RunPod
+canary image build (`push: false`). PR #74 remains open and unmerged with no
+submitted review. The candidate remains source-only and undeployed.
+
 ### A573 verification correction — 2026-12-05
 
 The first exact-head Gateway contract run found one intentional wire-category
