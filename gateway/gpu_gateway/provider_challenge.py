@@ -3,8 +3,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
-import json
 import re
+
+from gpu_control.canonical_json import canonical_json
+from gpu_control.json_object import load_json_object
 
 
 _SECRET_KEY = re.compile(
@@ -29,18 +31,13 @@ def bind_provider_challenge(request_challenge: object) -> ProviderChallengeBindi
 
     Provider adapter output is untrusted. Reject unsupported JSON values,
     oversized payloads, deeply nested objects and keys that could persist
-    credentials. Tuples are scanned as arrays because ``json.dumps`` accepts
-    them and serializes them as arrays.
+    credentials. Tuples are scanned as arrays because canonical JSON serializes
+    them as arrays.
     """
     if not isinstance(request_challenge, dict) or not request_challenge:
         return None
     try:
-        encoded = json.dumps(
-            request_challenge,
-            allow_nan=False,
-            sort_keys=True,
-            separators=(",", ":"),
-        )
+        encoded = canonical_json(request_challenge)
         encoded_bytes = encoded.encode("utf-8")
         if len(encoded_bytes) > _MAX_CHALLENGE_BYTES:
             return None
@@ -60,7 +57,7 @@ def bind_provider_challenge(request_challenge: object) -> ProviderChallengeBindi
 
         if contains_secret_key(request_challenge):
             return None
-        payload = json.loads(encoded)
+        payload = load_json_object(encoded, "provider challenge")
     except (TypeError, ValueError, RecursionError):
         return None
 

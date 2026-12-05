@@ -31,6 +31,24 @@ def test_modal_disabled_gate_precedes_sdk_import(system):
     with pytest.raises(RuntimeError, match="disabled"): backend.start({})
 
 
+@pytest.mark.parametrize("metrics_line", [
+    '{"loss":1,"loss":2}',
+    '{"loss":NaN}',
+    '{"loss":1e999}',
+])
+def test_modal_omits_ambiguous_or_non_finite_metrics(metrics_line, system):
+    sandbox = SimpleNamespace(
+        object_id="sb-metrics", poll=lambda: 0,
+        stdout=iter([metrics_line + "\n"]), stderr=iter([]),
+    )
+    sdk = SimpleNamespace(Sandbox=SimpleNamespace(from_id=lambda _: sandbox))
+
+    observation = ModalSandboxBackend(system.settings, sdk).inspect({"sandbox_id": "sb-metrics"})
+
+    assert observation.state == "succeeded"
+    assert "metrics" not in observation.result
+
+
 def test_modal_cancel_remains_available_when_start_disabled(system):
     calls = []
     sdk = SimpleNamespace(Sandbox=SimpleNamespace(from_id=lambda identifier:SimpleNamespace(terminate=lambda **kwargs:calls.append(kwargs))))

@@ -15280,3 +15280,16 @@ At exact head `e969692bffac64e535f337c831feca410b0a5cc4`, all four GitHub
 workflows pass: CI, provider/Gateway contracts, Project bridge, and RunPod
 canary image build. The build validated with publishing disabled. PR #74
 remains open and unmerged; the source candidate remains undeployed.
+
+## 2026-12-05 — A578: use shared JSON codecs at provider boundaries
+
+Moved Modal Sandbox metric parsing to `gpu_control.json_object.load_json_object`
+and added duplicate-key, NaN, and exponent-overflow cases. Invalid optional
+metrics are omitted while terminal state remains exit-code based. Provider
+challenge identity bytes now use `gpu_control.canonical_json.canonical_json`,
+with normalization through the strict object decoder. Added both modules to the
+automatic JSON-owner contract. ADR 0368 records the interface and behavior.
+
+Validation: focused backend, lease, intent, canonical-JSON, and architecture
+ownership tests pass; the full root and Gateway API contract suites pass (one
+opt-in skip each), and `git diff --check` is clean. Exact-head CI is pending.

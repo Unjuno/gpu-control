@@ -13,6 +13,7 @@ from .backend_contracts import (
     RunPodAccountLeaseBackend,
 )
 from .config import Settings
+from gpu_control.json_object import load_json_object
 
 
 class DemoBackend:
@@ -87,10 +88,9 @@ class ModalSandboxBackend:
         # Metrics are workload output, not proof that the scientific result is correct.
         if not out_cut:
             try:
-                metrics = json.loads(stdout.strip().splitlines()[-1])
-                if isinstance(metrics, dict):
-                    json.dumps(metrics, allow_nan=False)
-                    result["metrics"] = metrics
+                result["metrics"] = load_json_object(
+                    stdout.strip().splitlines()[-1], "Modal workload metrics"
+                )
             except (ValueError, IndexError):
                 pass
         return Observation("succeeded" if exit_code == 0 else "failed", result)

@@ -818,3 +818,11 @@ no callers; active lease persistence uses `provider_challenge.py`. Removed the
 dead duplicate, its stale canonical-JSON contract entry, and marked ADR 0269
 superseded by ADR 0367. Challenge behavior and storage contracts remain owned by
 the active provider challenge module.
+
+### A578 — Use shared JSON codecs at provider boundaries (completed in source)
+
+Modal Sandbox metrics now use the strict object decoder; malformed or ambiguous
+metrics remain omitted without changing exit-code-based run state. Provider
+challenge serialization and normalization now use the shared canonical JSON and
+strict object owners. Both consumers are in the architecture contract, with
+regression coverage for duplicate and non-finite metrics.
