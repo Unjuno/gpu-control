@@ -19,6 +19,11 @@ from provider_runtime.artifact_contract import PROVIDER_ARTIFACT_ID
 from provider_runtime.huggingface_space_backend import ProviderStateUnavailable
 from provider_runtime.provider_lifecycle_contract import PUBLIC_CLEANUP_STATES, PROVIDER_OBSERVATION_STATES
 from custom_training_plan import owner_training_profile_status
+from owner_training_readiness_contract import OWNER_TRAINING_READINESS_FIELDS
+from provider_adapter_capabilities_contract import (
+    PROVIDER_ADAPTER_CAPABILITY_PROVIDER_FIELDS,
+    PROVIDER_ADAPTER_CAPABILITY_STATE_FIELDS,
+)
 
 def provider_operation_failure_code(tool: str) -> str:
     """Keep retrieval failures distinct from execution and delegation failures."""
@@ -110,11 +115,17 @@ class ProviderAdapter:
                 "configured": self._backend(route_id) is not None,
                 "paid_fallback": provider.get("paid_fallback_allowed", False),
             })
+        state = {"providers": providers,
+            "workloads": [workload["id"] for workload in adapter_workloads],
+            "owner_selected_training": owner_training}
+        if (set(state) != set(PROVIDER_ADAPTER_CAPABILITY_STATE_FIELDS) or
+                any(set(provider) != set(PROVIDER_ADAPTER_CAPABILITY_PROVIDER_FIELDS)
+                    for provider in providers) or
+                set(owner_training) != set(OWNER_TRAINING_READINESS_FIELDS)):
+            raise AssertionError("provider adapter capabilities contract drift")
         return result_envelope(
             status="ok", summary="KaggleとHugging Faceの登録済み無料経路を確認しました。",
-            state={"providers": providers,
-                "workloads": [workload["id"] for workload in adapter_workloads],
-                "owner_selected_training": owner_training},
+            state=state,
             next_actions=["experiment_prepare"],
         )
 

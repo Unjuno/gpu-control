@@ -191,6 +191,10 @@ def test_capabilities_includes_owner_training_adapter_readiness_without_secrets(
 def test_capabilities_provider_and_workload_projection_comes_from_shared_catalogs():
     from provider_catalog import PROVIDER_CATALOG, PROVIDERS, PROVIDER_ROUTES
     from owner_training_readiness_contract import OWNER_TRAINING_READINESS_FIELDS
+    from provider_adapter_capabilities_contract import (
+        PROVIDER_ADAPTER_CAPABILITY_PROVIDER_FIELDS,
+        PROVIDER_ADAPTER_CAPABILITY_STATE_FIELDS,
+    )
     from workload_registry import WORKLOADS
 
     result = ProviderAdapter(FakeBackend("kaggle"), FakeBackend("huggingface_space"),
@@ -209,7 +213,10 @@ def test_capabilities_provider_and_workload_projection_comes_from_shared_catalog
         expected_providers.append({"id": route_id, "configured": True,
             "paid_fallback": provider.get("paid_fallback_allowed", False)})
     state = result["machine_state"]
+    assert set(state) == set(PROVIDER_ADAPTER_CAPABILITY_STATE_FIELDS)
     assert set(state["owner_selected_training"]) == set(OWNER_TRAINING_READINESS_FIELDS)
+    assert all(set(provider) == set(PROVIDER_ADAPTER_CAPABILITY_PROVIDER_FIELDS)
+        for provider in state["providers"])
     assert state["providers"] == expected_providers
     assert state["workloads"] == [workload["id"] for workload in adapter_workloads]
     assert set(PROVIDER_ROUTES) == set(PROVIDER_CATALOG["routes"])

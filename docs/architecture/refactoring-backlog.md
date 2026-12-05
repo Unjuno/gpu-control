@@ -660,7 +660,7 @@ this retired integration plan must not be resumed.
   across Worker and Modal; provider observation states, cleanup claims, and
   nested result run IDs fail closed at their adapter boundaries. D1's stored
   cleanup values remain separately owned by SQL constraints. Cross-runtime
-    stable provider-adapter HTTP error code/status pairs are now also generated
+  stable provider-adapter HTTP error code/status pairs are now also generated
     across Worker and Modal; unknown remote codes and disallowed status pairs
     fail closed. The provider/workload catalog now generates bindings for both
     Worker and Modal, and Modal capabilities derive provider/workload entries
@@ -692,7 +692,9 @@ this retired integration plan must not be resumed.
   fails closed on unknown or inconsistent readiness claims; its owner, budget,
   and admission inputs remain Sites-owned (ADR 0418). Broader provider
   capability projections still have different owners and are not yet one
-  common schema; full capability conformance remains open. A538 moves
+  common schema; the Modal adapter's own provider/workload/readiness projection
+  is now strict and catalog-derived (ADR 0419), while Gateway's local readiness
+  model remains separate. Full capabilities conformance remains open. A538 moves
   provider-adapter conformance cases out of the behavior-test
   module, wires their dedicated suite into Gateway CI, and makes the shared
   `Observation` model own terminal-state interpretation; Kaggle and Hugging
@@ -1206,3 +1208,10 @@ and assert that the Gateway tool surface uses the generated schema (ADR 0417).
 Generate the readiness field/blocker authority for Worker and Modal. Validate
 the exact adapter projection and consistency of its readiness claims before
 Sites combines it with owner, GitHub, budget, and admission state (ADR 0418).
+
+### A642 — Validate the adapter capabilities projection against registries (completed)
+
+Generate the adapter machine-state and provider-entry field sets. At the Sites
+boundary, require exact provider/workload membership and order from the shared
+catalogs and reject unknown fields or inconsistent fallback claims. Keep the
+legacy Gateway readiness read model separate (ADR 0419).

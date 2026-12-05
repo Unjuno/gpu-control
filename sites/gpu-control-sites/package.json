@@ -10,12 +10,13 @@
     "generate:provider-adapter-plan-contract": "node scripts/generate_provider_adapter_plan_contract.mjs",
     "generate:provider-adapter-http-errors": "node scripts/generate_provider_adapter_http_errors.mjs",
     "generate:owner-training-readiness": "node scripts/generate_owner_training_readiness.mjs",
+    "generate:provider-adapter-capabilities": "node scripts/generate_provider_adapter_capabilities.mjs",
     "generate:provider-artifact-contract": "node scripts/generate_provider_artifact_contract.mjs",
     "generate:namespace-name": "node scripts/generate_namespace_name_contract.mjs",
     "generate:map-training-identity": "node scripts/generate_map_training_identity.mjs",
     "generate:map-training-label": "node scripts/generate_map_training_label_contract.mjs",
     "validate": "node scripts/generate_provider_adapter_plan_contract.mjs --check && node scripts/validate-artifact.mjs",
     "test:migrations": "python3 scripts/test_migrations.py",
-    "test": "node scripts/generate_namespace_name_contract.mjs --check && node scripts/generate_map_training_identity.mjs --check && node scripts/generate_map_training_label_contract.mjs --check && node --test scripts/*.test.mjs && node scripts/check-worker-architecture.mjs && node scripts/generate_workload_registry.mjs --check && node scripts/generate_mcp_result_contract.mjs --check && node scripts/generate_provider_lifecycle_contract.mjs --check && node scripts/generate_provider_adapter_plan_contract.mjs --check && node scripts/generate_provider_adapter_http_errors.mjs --check && node scripts/generate_provider_artifact_contract.mjs --check && node scripts/generate_owner_training_readiness.mjs --check && node --test worker/*.test.js"
+    "test": "node scripts/generate_namespace_name_contract.mjs --check && node scripts/generate_map_training_identity.mjs --check && node scripts/generate_map_training_label_contract.mjs --check && node --test scripts/*.test.mjs && node scripts/check-worker-architecture.mjs && node scripts/generate_workload_registry.mjs --check && node scripts/generate_mcp_result_contract.mjs --check && node scripts/generate_provider_lifecycle_contract.mjs --check && node scripts/generate_provider_adapter_plan_contract.mjs --check && node scripts/generate_provider_adapter_http_errors.mjs --check && node scripts/generate_provider_artifact_contract.mjs --check && node scripts/generate_owner_training_readiness.mjs --check && node scripts/generate_provider_adapter_capabilities.mjs --check && node --test worker/*.test.js"
   }
 }

@@ -9,7 +9,7 @@ import { trainingControlPlaneSha } from "./training_security_configuration.js";
 import { OWNER_TRAINING_MAX_COST_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
 import { assessModalTrainingBudget } from "./provider_budget_policy.js";
 import { readModalGpuWorkloadAdmission } from "./modal_gpu_policy.js";
-import { isOwnerTrainingReadiness } from "./owner_training_readiness.js";
+import { isProviderAdapterCapabilities } from "./provider_adapter_capabilities.js";
 
 export async function getOwnerTrainingCapability(env, owner, budgetPolicy,
   gpuWorkloadAdmission = null) {
@@ -84,9 +84,9 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy,
   if (!adapterConfigured) return { capability, adapter_configured: false, adapter_available: false };
   try {
     const delegated = await callProviderAdapterTool(env, owner, "experiment_capabilities", {});
+    if (!isProviderAdapterCapabilities(delegated)) throw new Error("provider_adapter_capabilities_invalid");
     const adapterCapability = delegated?.machine_state?.owner_selected_training;
-    capability.adapter_readiness_available = isOwnerTrainingReadiness(adapterCapability);
-    if (!capability.adapter_readiness_available) throw new Error("provider_adapter_readiness_invalid");
+    capability.adapter_readiness_available = true;
     capability.adapter_profile_configured = adapterCapability?.profile_configured === true;
     capability.adapter_control_plane_configured = adapterCapability?.control_plane_configured === true;
     capability.adapter_admission_enabled = adapterCapability?.admission_enabled === true;
