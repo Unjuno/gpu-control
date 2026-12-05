@@ -15696,3 +15696,12 @@ suite without adding a parallel test harness.
 Validation: output-contract, backend, job and Modal architecture tests pass
 (22 tests); `git diff --check` passes. No provider jobs or live resources were
 used.
+
+### A595 verification follow-up — 2026-12-05
+
+The repository-map graph guard passes with 55 Modal modules and 96 import
+edges. Exact PR #74 head `3031752c692f560673b0e188a759c78d93a100ff` passes
+Python 3.11–3.13, Sites Worker/D1, trusted reference container, Gateway,
+Gateway API/PostgreSQL contracts, Project bridge, and publish validation.
+`publish-image` is skipped by the PR condition. PR #74 remains open and
+unmerged; source is undeployed.
