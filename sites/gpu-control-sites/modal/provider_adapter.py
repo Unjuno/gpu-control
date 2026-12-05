@@ -11,7 +11,6 @@ import json
 import os
 import re
 import sys
-import time
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +18,6 @@ import modal
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from canonical_json import canonical_json_bytes
-from provider_catalog import PROVIDER_ROUTES
 from modal_resource_identity import (
     OWNER_TRAINING_APP_NAME,
     OWNER_TRAINING_CHECKPOINT_VOLUME_NAME,
@@ -38,11 +36,9 @@ from map_training_configuration import map_training_adapter_environment
 from provider_adapter_auth import MAX_BODY_BYTES, authenticate_delegation
 from provider_adapter_core import adapter_exception_response
 from workload_registry import WORKLOADS
-from provider_adapter_submission import (
-    ProviderSubmissionLifecycle,
-    submission_owner_binding as _submission_binding,
-)
+from provider_adapter_submission import ProviderSubmissionLifecycle
 from provider_adapter_http_errors import PROVIDER_ADAPTER_HTTP_ERROR_STATUSES
+from provider_adapter_runpod import dispatch_runpod_operation
 
 
 APP_NAME = OWNER_TRAINING_APP_NAME
@@ -51,8 +47,6 @@ ADAPTER_ENVIRONMENT = {
     **map_training_adapter_environment(os.environ),
     **owner_training_adapter_environment(os.environ),
 }
-RUNPOD_ENDPOINT_ID = PROVIDER_ROUTES["runpod_gpu"]["endpoint_id"]
-
 REPOSITORY_ROOT = next(
     (parent for parent in Path(__file__).resolve().parents if (parent / "sites" / "gpu-control-sites" / "modal").is_dir()),
     Path("/root"),
@@ -267,117 +261,6 @@ def provider_submit_worker(owner: str, arguments: dict[str, Any]) -> dict[str, A
 submission_lifecycle = ProviderSubmissionLifecycle(
     submission_store, _service, provider_submit_worker, data_volume,
 )
-def _runpod_key() -> str:
-    key = os.environ.get("RUNPOD_API_KEY", "")
-    if not 20 <= len(key) <= 512 or re.search(r"[\s\x00-\x1f\x7f]", key):
-        raise ValueError("runpod_not_configured")
-    return key
-
-
-def _runpod_relay(owner: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    """Perform one fixed RunPod operation under the signed Sites envelope.
-
-    A create is claimed before network I/O and is never sent twice. Status and
-    cancellation must match the owner, plan, run and provider job recorded by
-    that claim. Read-only endpoint/catalog checks are also fixed operations;
-    callers cannot supply a URL, endpoint, method or authorization header.
-    """
-    from runpod_relay import relay, upstream_path
-
-    operation = arguments.get("operation")
-    if operation in {"endpoint", "catalog"}:
-        if set(arguments) != {"operation"}:
-            raise ValueError("invalid_request")
-        path = (f"/v2/serverless/{RUNPOD_ENDPOINT_ID}" if operation == "endpoint"
-                else "/v2/catalog/gpus")
-        status, body, _headers = relay("GET", path, f"Bearer {_runpod_key()}", b"")
-        return {"status": status, "body": json.loads(body)}
-
-    required = {"operation", "run_id", "plan_fingerprint"}
-    if operation == "run":
-        required.add("body")
-    elif operation == "receipt":
-        pass
-    elif operation in {"status", "cancel"}:
-        required.add("job_id")
-    else:
-        raise ValueError("invalid_operation")
-    if set(arguments) != required:
-        raise ValueError("invalid_request")
-    run_id = arguments.get("run_id")
-    fingerprint = arguments.get("plan_fingerprint")
-    if (not isinstance(run_id, str) or re.fullmatch(r"[0-9a-f]{32}", run_id) is None or
-            not isinstance(fingerprint, str) or re.fullmatch(r"[0-9a-f]{64}", fingerprint) is None):
-        raise ValueError("invalid_execution_binding")
-    binding = {
-        "owner_binding_sha256": _submission_binding(owner),
-        "plan_fingerprint": fingerprint,
-    }
-    claim_key = f"runpod:{run_id}"
-
-    if operation == "receipt":
-        record = submission_store.get(claim_key)
-        if not isinstance(record, dict) or any(record.get(k) != v for k, v in binding.items()):
-            raise ValueError("provider_handle_mismatch")
-        response = record.get("response")
-        if (record.get("state") == "completed" and isinstance(response, dict) and
-                isinstance(response.get("status"), int) and 200 <= response["status"] < 300 and
-                isinstance(response.get("body"), dict)):
-            return {"state": "completed", "response": response["body"]}
-        return {"state": "pending" if record.get("state") == "claimed" else "uncertain"}
-
-    if operation == "run":
-        request_body = arguments["body"]
-        expected_input = request_body.get("input") if isinstance(request_body, dict) else None
-        expected_policy = request_body.get("policy") if isinstance(request_body, dict) else None
-        if (not isinstance(request_body, dict) or set(request_body) != {"input", "policy"} or not isinstance(expected_input, dict) or
-                set(expected_input) != {"schema_version", "run_id", "plan_fingerprint", "nonce",
-                                        "completion_key_b64", "completion_key_id", "source_sha",
-                                        "image_digest", "execution_name"} or
-                expected_input.get("schema_version") != 1 or expected_input.get("run_id") != run_id or
-                expected_input.get("plan_fingerprint") != fingerprint or
-                expected_input.get("execution_name") != f"gpu-control-{run_id[:12]}" or
-                not isinstance(expected_policy, dict) or expected_policy != {
-                    "executionTimeout": 30_000, "ttl": 300_000}):
-            raise ValueError("invalid_execution_binding")
-        claim = {**binding, "state": "claimed", "claimed_at": int(time.time())}
-        inserted = submission_store.put(claim_key, claim, skip_if_exists=True)
-        record = claim if inserted else submission_store.get(claim_key)
-        if not isinstance(record, dict) or any(record.get(k) != v for k, v in binding.items()):
-            raise ValueError("submission_identity_conflict")
-        if not inserted:
-            if record.get("state") == "completed" and isinstance(record.get("response"), dict):
-                return record["response"]
-            raise FileExistsError("runpod_submission_already_claimed")
-        try:
-            status, body, _headers = relay(
-                "POST", upstream_path(RUNPOD_ENDPOINT_ID, "run", None),
-                f"Bearer {_runpod_key()}", canonical_json_bytes(request_body))
-            value = json.loads(body)
-            response = {"status": status, "body": value}
-            job_id = value.get("id") if 200 <= status < 300 and isinstance(value, dict) else None
-            if job_id is not None and (not isinstance(job_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{4,128}", job_id) is None):
-                raise ValueError("invalid_response")
-            submission_store.put(claim_key, {**claim, "state": "completed", "job_id": job_id,
-                                             "response": response})
-            return response
-        except Exception:
-            submission_store.put(claim_key, {**claim, "state": "uncertain"})
-            raise
-
-    record = submission_store.get(claim_key)
-    job_id = arguments.get("job_id")
-    if (not isinstance(record, dict) or any(record.get(k) != v for k, v in binding.items()) or
-            record.get("state") != "completed" or record.get("job_id") != job_id or
-            not isinstance(job_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{4,128}", job_id) is None):
-        raise ValueError("provider_handle_mismatch")
-    method = "GET" if operation == "status" else "POST"
-    status, body, _headers = relay(
-        method, upstream_path(RUNPOD_ENDPOINT_ID, operation, job_id),
-        f"Bearer {_runpod_key()}", b"")
-    return {"status": status, "body": json.loads(body)}
-
-
 @api.get("/v1/health")
 def health() -> dict[str, Any]:
     try:
@@ -400,7 +283,7 @@ async def invoke(tool: str, request: Request):
         owner, verified_tool, arguments = _verify(
             raw, request.headers.get("x-gpu-control-sites-signature"), tool)
         if verified_tool == "runpod_queue_request":
-            result = _runpod_relay(owner, arguments)
+            result = dispatch_runpod_operation(owner, arguments, submission_store)
         elif verified_tool in {"training_submit", "training_status", "training_cancel", "training_checkpoint", "training_artifact"}:
             if "/root/site-modal" not in sys.path:
                 sys.path.insert(0, "/root/site-modal")

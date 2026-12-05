@@ -71,7 +71,7 @@
     "PROVIDER_ADAPTER_HMAC_KEY_B64": "provider_adapter_auth.py",
     "PROVIDER_ADAPTER_KEY_ID": "provider_adapter_auth.py",
     "REQUESTS_CA_BUNDLE": "provider_runtime/kaggle_backend.py",
-    "RUNPOD_API_KEY": "provider_adapter.py",
+    "RUNPOD_API_KEY": "provider_adapter_runpod.py",
     "SSL_CERT_DIR": "provider_runtime/kaggle_backend.py",
     "SSL_CERT_FILE": "provider_runtime/kaggle_backend.py",
     "TMPDIR": "provider_runtime/kaggle_backend.py",

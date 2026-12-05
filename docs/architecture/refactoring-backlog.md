@@ -682,6 +682,9 @@ this retired integration plan must not be resumed.
   A555 moves the static Sites Worker setting-to-reader map into
   `contracts/worker-environment-ownership.json`; the architecture scanner and
   configuration inventory now consume that same authority (ADR 0345).
+  A556 moves the fixed RunPod adapter operation owner out of the Modal/FastAPI
+  composition root and into `provider_adapter_runpod.py`; its offline behavior
+  tests now cover exact claim replay and owner/job binding (ADR 0346).
   Workflow permission grants and scopes have a separate source inventory
   under A313. These checks establish repository ownership and template
   coverage only; they do not establish installed host files, effective hosted
