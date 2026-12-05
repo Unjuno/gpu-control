@@ -9,7 +9,16 @@ from jwt.exceptions import PyJWKClientConnectionError
 from gpu_gateway import external_oidc as oidc_module
 from gpu_gateway.auth import Auth
 from gpu_gateway.auth_cookies import OIDC_LOGIN_STATE
+from gpu_gateway.owner_identity import owner_identity_digest
 from gpu_gateway.service import GatewayError
+
+
+def test_external_oidc_owner_uses_the_persisted_identity_digest(web):
+    principal = web.auth.verify(web.token())
+
+    assert principal.owner == owner_identity_digest(
+        web.settings.issuer, "owner"
+    )
 
 
 def test_oidc_callback_stops_reading_oversized_token_response(system, web, monkeypatch):

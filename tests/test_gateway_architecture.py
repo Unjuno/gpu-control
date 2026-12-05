@@ -210,6 +210,7 @@ def test_gateway_worker_delegates_artifact_lifecycle() -> None:
 def test_gateway_owner_identity_derivation_has_one_authority() -> None:
     owners = {
         "auth.py": {"verify", "authenticate"},
+        "external_oidc.py": {"verify"},
         "owner_migration.py": {"owner_for"},
     }
     violations = []

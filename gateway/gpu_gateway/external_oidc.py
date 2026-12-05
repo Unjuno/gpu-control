@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 import secrets
 from urllib.parse import urlencode
@@ -17,6 +16,7 @@ from jwt.exceptions import PyJWKClientConnectionError
 from .auth_cookies import OIDC_LOGIN_STATE, SESSION
 from .config import Settings
 from .errors import GatewayError
+from .owner_identity import owner_identity_digest
 from gpu_control.json_object import JsonObjectError, load_json_object
 from .service import Principal
 from .scopes import GATEWAY_SCOPES
@@ -109,7 +109,7 @@ class ExternalOIDC:
         scope = claims.get("scope", "")
         if not isinstance(scope, str):
             raise GatewayError("invalid_token", "Invalid scope claim", 401)
-        owner = hashlib.sha256((claims["iss"] + "\x00" + claims["sub"]).encode()).hexdigest()
+        owner = owner_identity_digest(claims["iss"], claims["sub"])
         return Principal(owner, frozenset(scope.split()), browser)
 
     def seal(self, value: dict) -> str:
