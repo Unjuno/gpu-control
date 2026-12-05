@@ -1,3 +1,23 @@
+# 2026-12-06 — A642: validate adapter capability arrays against registries
+
+Source commit: `d39d2677`.
+
+The Sites owner-readiness boundary now validates the complete Modal adapter
+capabilities projection. Its machine-state and provider-entry field sets come
+from a generated contract; supported provider and workload IDs, ordering, and
+paid-fallback values are checked against the existing shared catalog and
+workload registry. Modal emits the same exact shape and checks the generated
+field contract. Unknown fields or stale catalog projections now make adapter
+capabilities unavailable without returning partial provider data. Gateway's
+local worker/readiness model remains separate (ADR 0419).
+
+Validation: Sites `npm test` passes (21 script tests and 379 Worker tests), the
+focused Modal provider-core and custom-training-plan suites pass (20 tests),
+and the Python architecture-map, backlog, and ADR-link checks pass (5 tests).
+`npm run build` copies all 124 reachable Worker modules; graph checks report
+124/498 for Sites and 58/125 for Modal. No provider calls, credentials, live
+resources, or hosted settings were accessed.
+
 # 2026-12-06 — A641: make owner-training readiness a strict cross-runtime contract
 
 Source commit: `da3f9208`.
