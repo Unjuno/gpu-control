@@ -57,3 +57,13 @@ export function readRunpodConfiguration(env) {
 export function readRunpodApiKey(env) {
   return validApiKey(env?.RUNPOD_API_KEY) ? env.RUNPOD_API_KEY : "";
 }
+
+/** Read the cryptographic settings shared by RunPod submission and recovery. */
+export function readRunpodCryptographicSettings(env) {
+  return Object.freeze({
+    accountScopeId: typeof env?.RUNPOD_ACCOUNT_SCOPE_ID === "string" ? env.RUNPOD_ACCOUNT_SCOPE_ID : "",
+    accountScopeHmacKeyB64: typeof env?.RUNPOD_ACCOUNT_SCOPE_HMAC_KEY_B64 === "string"
+      ? env.RUNPOD_ACCOUNT_SCOPE_HMAC_KEY_B64 : "",
+    stateEncryptionKeyB64: typeof env?.RUNPOD_STATE_KEY_B64 === "string" ? env.RUNPOD_STATE_KEY_B64 : "",
+  });
+}

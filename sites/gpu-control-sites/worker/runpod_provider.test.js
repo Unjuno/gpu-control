@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { RunpodProviderError, RunpodV2Client, validateJobStatus, validateSubmittedJob } from "./runpod_provider.js";
-import { inspectRunpodConfiguration, readRunpodConfiguration } from "./runpod_configuration.js";
+import { inspectRunpodConfiguration, readRunpodConfiguration, readRunpodCryptographicSettings } from "./runpod_configuration.js";
 import { PROVIDER_ROUTES } from "./provider_catalog.js";
 
 const ENDPOINT_ID = PROVIDER_ROUTES.runpod_gpu.endpoint_id;
@@ -34,6 +34,16 @@ test("configuration uses the catalog-owned endpoint and requires immutable image
   assert.equal(JSON.stringify(configuration).includes(env.RUNPOD_API_KEY), false);
   assert.equal(inspectRunpodConfiguration({ ...env, RUNPOD_WORKLOAD_IMAGE: "image:latest" }).configuration, null);
   assert.equal(inspectRunpodConfiguration({ ...env, RUNPOD_SERVERLESS_HOURLY_PRICE_USD: "free" }).configuration, null);
+});
+
+test("RunPod cryptographic environment settings have one redacted configuration projection", () => {
+  const settings = readRunpodCryptographicSettings({ RUNPOD_ACCOUNT_SCOPE_ID: "account-1",
+    RUNPOD_ACCOUNT_SCOPE_HMAC_KEY_B64: "hmac-key", RUNPOD_STATE_KEY_B64: "state-key" });
+  assert.deepEqual(settings, { accountScopeId: "account-1", accountScopeHmacKeyB64: "hmac-key",
+    stateEncryptionKeyB64: "state-key" });
+  assert.equal(Object.isFrozen(settings), true);
+  assert.deepEqual(readRunpodCryptographicSettings({}), { accountScopeId: "", accountScopeHmacKeyB64: "",
+    stateEncryptionKeyB64: "" });
 });
 
 test("submit sends an asynchronous bounded serverless job", async () => {

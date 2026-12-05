@@ -26,6 +26,22 @@ assert.match(mcpDispatcher, /import\s*\{\s*dispatchExperimentTool\s*,\s*isExperi
 assert.doesNotMatch(mcpDispatcher, /if\s*\(name\s*===\s*["']experiment_/,
   "MCP transport dispatcher must not own individual experiment routing branches");
 const experimentDispatcher = readFileSync(join(workerRoot, "experiment_tool_dispatch.js"), "utf8");
+assert.match(experimentDispatcher,
+  /import\s*\{\s*submitRunpodExperiment\s*\}\s*from\s*["']\.\/runpod_submission\.js["']/,
+  "RunPod submission must be composed from its dedicated submission owner");
+assert.match(experimentDispatcher,
+  /import\s*\{\s*synchronizeRunpodExperiment\s*\}\s*from\s*["']\.\/runpod_lifecycle\.js["']/,
+  "RunPod status, cancellation, and reconciliation must use the lifecycle owner");
+const runpodSubmission = readFileSync(join(workerRoot, "runpod_submission.js"), "utf8");
+const runpodLifecycle = readFileSync(join(workerRoot, "runpod_lifecycle.js"), "utf8");
+assert.match(runpodSubmission, /export async function submitRunpodExperiment\(/,
+  "RunPod submission owner must expose the submission operation");
+assert.doesNotMatch(runpodSubmission, /synchronizeRunpodExperiment/,
+  "RunPod submission owner must not absorb lifecycle reconciliation");
+assert.match(runpodLifecycle, /export async function synchronizeRunpodExperiment\(/,
+  "RunPod lifecycle owner must expose provider synchronization");
+assert.doesNotMatch(runpodLifecycle, /submitRunpodExperiment|releaseCancelledRunpodReservation/,
+  "RunPod lifecycle owner must not perform submission or budget admission");
 assert.doesNotMatch(experimentDispatcher, /export\s*\{[^}]*readModalGpuProviderEvidence/,
   "Experiment dispatch must not re-export provider evidence from its domain owner");
 const workerEntrypoint = readFileSync(join(workerRoot, "index.js"), "utf8");
@@ -72,7 +88,7 @@ assert.match(readFileSync(join(workerRoot, "provider_adapter_run_store.js"), "ut
   /assertProviderResponseCleanupClaims\(normalizedResponse\)/,
   "Provider observations must reject contradictory cleanup claims before persistence");
 assert.ok(workerFiles.includes(runOutputPolicy), "Run-output policy must be a reachable Worker runtime module");
-const nullableJsonConsumers = ["experiment_list.js", "registered_prepare.js", "runpod_lifecycle.js",
+const nullableJsonConsumers = ["experiment_list.js", "registered_prepare.js", "runpod_submission.js",
   "provider_adapter_run_store.js", "execution_origin.js", "training_provider_observations.js",
   "modal_account_evidence.js", "retired_colab_artifacts.js", "mcp_oauth.js",
   "github_app_repository_access.js", "training_plan_state.js", "delegated_experiment_operations.js"];

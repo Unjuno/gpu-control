@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { submitRunpodExperiment, synchronizeRunpodExperiment, validRunpodApprovedPlan } from "./runpod_lifecycle.js";
+import { submitRunpodExperiment } from "./runpod_submission.js";
+import { synchronizeRunpodExperiment } from "./runpod_lifecycle.js";
+import { validRunpodApprovedPlan } from "./runpod_plan.js";
 import { prepareRunpodExperiment, RUNPOD_REPOSITORY, RUNPOD_WORKLOAD } from "./runpod_plan.js";
 import { cancelLocalRun } from "./local_run_cancellation.js";
 import { reserveProviderBudget } from "./provider_budget_policy.js";

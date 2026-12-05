@@ -844,6 +844,10 @@ this retired integration plan must not be resumed.
   owner of canonical JSON byte encoding for fingerprints, signatures, opaque
   cursors, and persisted authorization envelopes; migrate runtime and test
   callers, and remove the obsolete test-only encoder adapter (ADR 0402).
+- **A621 (completed in source):** split Sites RunPod exact-plan submission from
+  existing-run status, cancellation, reconciliation, and cleanup; migrate the
+  dispatcher and tests, remove the submission re-export, and enforce direct
+  ownership in Worker architecture checks (ADR 0403).
 
 ## Open architecture decisions (documented, not a UI queue)
 

@@ -1,4 +1,5 @@
-import { submitRunpodExperiment, synchronizeRunpodExperiment } from "./runpod_lifecycle.js";
+import { submitRunpodExperiment } from "./runpod_submission.js";
+import { synchronizeRunpodExperiment } from "./runpod_lifecycle.js";
 import { reserveProviderBudget } from "./provider_budget_policy.js";
 import { getExperimentCapabilities } from "./provider_capabilities.js";
 import { modalConfigured } from "./modal_http_client.js";
