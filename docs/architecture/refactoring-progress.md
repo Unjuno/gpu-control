@@ -15006,8 +15006,9 @@ Validation: full Gateway API-contract, repository Python, and Sites suites
 pass; the Gateway API-contract suite has one expected opt-in skip and Sites
 passes 354 tests. Exact-head PR CI passes all four workflows on
 `3de5c390f325f313abd6d0a15bc91f169102408f`: CI, provider/Gateway contracts,
-Project bridge, and RunPod canary build (`push: false`). GitHub reports PR #74
-open and unmerged with no submitted review. No provider execution, database
-migration, account configuration, credential, budget, admission, or deployment
-changed. Refreshed Project Status from these live PR facts; the candidate
+Project bridge, and RunPod canary build (`push: false`). The follow-up status
+head `9bb5fceb331d59e90b67ba7943ed1c7e5c4a3463` also passes all four workflows.
+GitHub reports PR #74 open and unmerged with no submitted review. No provider
+execution, database migration, account configuration, credential, budget,
+admission, or deployment changed. Refreshed Project Status; the candidate
 remains source-only.
