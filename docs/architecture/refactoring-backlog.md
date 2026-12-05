@@ -550,7 +550,10 @@ this retired integration plan must not be resumed.
   retaining the dedicated PostgreSQL CI job. A531 moves process-atomic RunPod
   account-lease and submission-intent coverage out of general PostgreSQL
   coordination tests into a provider-intent-owned PostgreSQL suite. Preserve
-  runtime contracts and split only along a useful test owner.
+  runtime contracts and split only along a useful test owner. A544 separates
+  provider observation, cleanup, cancellation, and artifact behavior from
+  provider adapter plan/submission tests and moves deterministic plan builders
+  into a shared owner.
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic

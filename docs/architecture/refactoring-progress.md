@@ -1,3 +1,20 @@
+## 2026-12-05 — A544: give Modal observation tests a domain owner
+
+`test_provider_adapter_core.py` mixed plan construction, authorization,
+submission, provider observation, cancellation, cleanup, and artifact retrieval.
+Moved the ten observation/lifecycle/artifact cases to
+`test_provider_adapter_observation.py` and placed deterministic plan and
+authorization builders in `test_provider_adapter_builders.py`. Added the new
+observation suite to the Gateway CI contract invocation. The production import
+graph is unchanged because the new files are test modules.
+
+The focused adapter suites pass (71 tests), and the complete available Modal
+suite passes (211 tests). `test_map_training_backend.py` remains excluded from
+local collection because the `modal` Python package is unavailable in this
+environment; GitHub CI's trusted reference container remains the authoritative
+check for that module. Workflow-security, architecture-map and decision-link
+tests pass (17 tests), as do `py_compile` and `git diff --check`.
+
 ## 2026-12-05 — A509: remove repeated training lifecycle ownership prose
 
 The repository map's Sites hotspot section described the owners of
