@@ -8,6 +8,7 @@ from runpod_v2_test_support import (
     completion_launch_v3,
     make_plan,
 )
+from runpod_log_result_test_support import runpod_log_challenge
 
 
 def test_runpod_error_consumers_do_not_import_versioned_exception() -> None:
@@ -376,3 +377,79 @@ def test_runpod_rest_client_suites_share_http_response_fakes() -> None:
             for alias in node.names
         }
         assert fake_names <= imported, f"{filename} must use the shared HTTP response fakes"
+
+
+def test_runpod_log_result_suites_share_challenge_and_marker_fixtures() -> None:
+    test_directory = REPOSITORY_ROOT / "tests"
+    support_path = test_directory / "runpod_log_result_test_support.py"
+    shared_names = {
+        "RUNPOD_LOG_TEST_SECRET",
+        "RUNPOD_LOG_TEST_PLAN",
+        "RUNPOD_LOG_TEST_IMAGE",
+        "RUNPOD_LOG_TEST_SOURCE",
+        "RUNPOD_LOG_TEST_NONCE",
+        "RUNPOD_LOG_TEST_WORKLOAD_ID",
+        "runpod_log_challenge",
+        "encode_runpod_log_marker",
+    }
+    expected_imports = {
+        "test_runpod_log_results.py": {
+            "RUNPOD_LOG_TEST_SECRET",
+            "RUNPOD_LOG_TEST_SOURCE",
+            "RUNPOD_LOG_TEST_WORKLOAD_ID",
+            "runpod_log_challenge",
+            "encode_runpod_log_marker",
+        },
+        "test_runpod_log_results_malformed.py": {
+            "RUNPOD_LOG_TEST_SECRET",
+            "RUNPOD_LOG_TEST_WORKLOAD_ID",
+            "runpod_log_challenge",
+            "encode_runpod_log_marker",
+        },
+    }
+
+    support_tree = ast.parse(
+        support_path.read_text(encoding="utf-8"), filename=str(support_path)
+    )
+    support_definitions = {
+        node.name
+        for node in support_tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+    }
+    support_constants = {
+        target.id
+        for node in support_tree.body
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    assert shared_names <= support_definitions | support_constants
+
+    for filename, expected in expected_imports.items():
+        path = test_directory / filename
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imported = {
+            alias.name
+            for node in tree.body
+            if isinstance(node, ast.ImportFrom)
+            and node.module == "runpod_log_result_test_support"
+            for alias in node.names
+        }
+        local_definitions = {
+            node.name
+            for node in tree.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        }
+        local_constants = {
+            target.id
+            for node in tree.body
+            if isinstance(node, ast.Assign)
+            for target in node.targets
+            if isinstance(target, ast.Name)
+        }
+        assert expected <= imported, f"{filename} must import its shared fixture dependencies"
+        assert not (shared_names & (local_definitions | local_constants)), (
+            f"{filename} must not redefine shared RunPod log-result fixtures"
+        )
+
+    assert runpod_log_challenge().key_id == "paid-runpod-v2"

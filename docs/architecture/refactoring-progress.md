@@ -1,3 +1,18 @@
+# 2026-12-06 — A680: share RunPod log-result test fixtures
+
+The successful and malformed RunPod log-result suites duplicated their signed
+completion challenge, base64url marker encoder, and fixed test identity values.
+Moved these stable fixtures to `runpod_log_result_test_support.py`. Success
+payload and malformed-input construction remain in their own suites. Added an
+architecture contract for fixture ownership and the completion key identity.
+Removed one unused package import found during the read-use scan. ADR 0446
+records the boundary. Provider/runtime behavior is unchanged.
+
+Validation: the normal and malformed RunPod log-result suites plus RunPod
+architecture checks pass (56 passed, 1 skipped). The full root Python suite
+passes (917 passed, 1 skipped, 5 subtests passed). `git diff --check` is clean.
+No provider or hosted resource was used.
+
 # 2026-12-06 — A679: give RunPod REST tests one response fake owner
 
 The RunPod v1 and v2 HTTP-client suites each defined identical context-managed

@@ -601,7 +601,9 @@ this retired integration plan must not be resumed.
   repeated RunPod v2 lifecycle evidence builders one shared test owner while
   preserving the separate v2/v3 completion-key contracts (ADR 0444). A679 gives
   the v1 and v2 REST-client suites one owner for identical urllib response
-  fakes, matching their shared HTTP transport boundary (ADR 0445).
+  fakes, matching their shared HTTP transport boundary (ADR 0445). A680 gives
+  the normal and malformed RunPod log-result suites one owner for their shared
+  signed challenge, marker encoder, and test identity values (ADR 0446).
 - **A193:** added `test_health.py`, `test_client_ip.py`, `test_registry.py`, and
   `test_extensions.py` to the in-process Gateway contract invocation. Their
   heartbeat freshness, proxy trust, provider admission, and provider-agnostic
@@ -1446,3 +1448,12 @@ RunPod v1 and v2 HTTP-client tests into `runpod_http_test_support.py`. Keep both
 version-specific request/response contract suites focused on their protocol
 assertions and enforce the shared fake owner in RunPod architecture tests
 (ADR 0445).
+
+
+### A680 — Share RunPod log-result test identity and encoding (completed in source)
+
+Move the identical signed challenge, base64url marker encoder, and fixed test
+identity values used by normal and malformed log-result suites to
+`runpod_log_result_test_support.py`. Keep success payload and malformed-input
+builders in their respective suites. Enforce the shared fixture owner in
+RunPod architecture tests (ADR 0446).
