@@ -1,3 +1,23 @@
+## 2026-12-05 — A603: use the canonical Gateway owner digest in external OIDC
+
+`ExternalOIDC.verify` derived the persisted issuer/subject owner key inline,
+while local authentication and owner migration used
+`owner_identity.owner_identity_digest`. Changed external OIDC verification to
+use the canonical owner and expanded `test_gateway_owner_identity_derivation_has_one_authority`
+to reject a local implementation in all three consumers. Added an integration
+assertion that an externally authenticated owner matches the persisted digest.
+ADR 0387 records the compatibility boundary. The source graph gained one
+Gateway internal import edge; the map now records 77 modules / 234 edges at
+source commit `8c0ac737`. No token validation, scope, persistence value,
+credential, provider state, or deployment behavior changed.
+
+Validation: the Gateway owner migration and external OIDC tests pass (19
+tests); the full Gateway architecture guard passes (10 tests); the architecture
+map, decision-link and backlog-contract checks pass; `git diff --check` passes.
+PR #74 exact-head CI for the previous map-only commit `147b92dd` passed,
+including the PostgreSQL-backed Gateway contracts and the RunPod image build.
+The new source commit is not yet pushed or CI-verified.
+
 ## 2026-12-05 — A602: refresh the current architecture-map measurements
 
 The repository map still named A596/`0ce4b4ac` for its structural snapshot
