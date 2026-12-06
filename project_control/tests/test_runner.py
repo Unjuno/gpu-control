@@ -1,5 +1,6 @@
 import base64
 import copy
+from datetime import datetime
 import hashlib
 import importlib.util
 import json
@@ -129,16 +130,35 @@ class Tests(unittest.TestCase):
         actual = copy.deepcopy(self.event["comment"])
         actual["issue_url"] = "https://api.github.com/repos/Unjuno/gpu-control/issues/48"
         def get(path): return self.event["issue"] if path.endswith("/issues/48") else actual
-        now = r.datetime.fromisoformat("2026-09-21T00:00:02+00:00").timestamp()
+        now = datetime.fromisoformat("2026-09-21T00:00:02+00:00").timestamp()
         r.verify_live_comment(self.event, self.policy, get, now)
         actual["body"] += "changed"
         with self.assertRaises(Rejected): r.verify_live_comment(self.event, self.policy, get, now)
+
+    def test_live_comment_timestamp_uses_utc_contract(self):
+        for timestamp in (
+            "not-a-timestamp",
+            "2026-09-21T00:00:00",
+            "2026-09-21T01:00:00+01:00",
+        ):
+            event = copy.deepcopy(self.event)
+            event["comment"]["created_at"] = timestamp
+            event["comment"]["updated_at"] = timestamp
+            actual = copy.deepcopy(event["comment"])
+            actual["issue_url"] = "https://api.github.com/repos/Unjuno/gpu-control/issues/48"
+
+            def get(path):
+                return event["issue"] if path.endswith("/issues/48") else actual
+
+            now = datetime.fromisoformat("2026-09-21T00:00:02+00:00").timestamp()
+            with self.subTest(timestamp=timestamp), self.assertRaisesRegex(Rejected, "invalid_comment_time"):
+                r.verify_live_comment(event, self.policy, get, now)
 
     def test_runner_queue_delay_is_tolerated_but_stale_comment_is_rejected(self):
         actual = copy.deepcopy(self.event["comment"])
         actual["issue_url"] = "https://api.github.com/repos/Unjuno/gpu-control/issues/48"
         def get(path): return self.event["issue"] if path.endswith("/issues/48") else actual
-        created = r.datetime.fromisoformat("2026-09-21T00:00:00+00:00").timestamp()
+        created = datetime.fromisoformat("2026-09-21T00:00:00+00:00").timestamp()
         r.verify_live_comment(self.event, self.policy, get, created + 2 * 60 * 60)
         with self.assertRaises(Rejected):
             r.verify_live_comment(self.event, self.policy, get, created + r.MAX_COMMENT_AGE_SECONDS + 1)

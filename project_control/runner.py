@@ -19,7 +19,6 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import datetime, timezone
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 ROOT = Path(__file__).resolve().parent
@@ -32,6 +31,7 @@ if str(SOURCE_ROOT) not in sys.path:
 from gpu_control.container_runtime import container_hardening_args
 from gpu_control.hex import LOWERCASE_HEX_40_PATTERN, LOWERCASE_SHA256_PATTERN
 from gpu_control.json_object import JsonObjectError, load_json_value
+from gpu_control.utc_timestamp import UtcTimestampError, parse_utc_timestamp
 from project_control.errors import Rejected, require
 from project_control.receipt import public_receipt
 HEX40 = re.compile(LOWERCASE_HEX_40_PATTERN)
@@ -114,8 +114,10 @@ def verify_live_comment(event, policy, get=api, now=None):
     require(actual.get("id") == old["id"] and actual.get("user", {}).get("id") == policy["owner_id"], "comment_identity_changed")
     require(actual.get("issue_url") == f'https://api.github.com/repos/{policy["repository"]}/issues/{policy["issue_number"]}', "wrong_control_issue")
     require(actual.get("body") == old["body"] and actual.get("updated_at") == actual.get("created_at") == old["created_at"], "comment_changed")
-    created = datetime.fromisoformat(actual["created_at"].replace("Z", "+00:00"))
-    require(created.tzinfo is not None, "invalid_comment_time")
+    try:
+        created = parse_utc_timestamp(actual["created_at"])
+    except UtcTimestampError:
+        raise Rejected("invalid_comment_time") from None
     require(-30 <= (time.time() if now is None else now) - created.timestamp() <= MAX_COMMENT_AGE_SECONDS, "comment_expired")
 
 

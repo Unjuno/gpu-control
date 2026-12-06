@@ -74,7 +74,12 @@ def test_ed25519_base64_signature_encoding_has_one_python_owner() -> None:
 
 def test_utc_timestamp_parsing_and_formatting_have_one_owner() -> None:
     direct_codec_calls = []
-    for path in sorted({*CORE_PACKAGE.rglob("*.py"), *GATEWAY_PACKAGE.rglob("*.py")}):
+    runtime_sources = {
+        *CORE_PACKAGE.rglob("*.py"),
+        *GATEWAY_PACKAGE.rglob("*.py"),
+        REPOSITORY_ROOT / "project_control" / "runner.py",
+    }
+    for path in sorted(runtime_sources):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
@@ -97,6 +102,22 @@ def test_utc_timestamp_parsing_and_formatting_have_one_owner() -> None:
         "Python control-plane UTC timestamps must use gpu_control.utc_timestamp; "
         "duplicate UTC validation, parsing, or Z formatting found in:\n"
         + "\n".join(map(str, direct_codec_calls))
+    )
+    project_runner_tree = ast.parse(
+        (REPOSITORY_ROOT / "project_control" / "runner.py").read_text(encoding="utf-8")
+    )
+    assert any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == "gpu_control.utc_timestamp"
+        and {alias.name for alias in node.names}
+        >= {"UtcTimestampError", "parse_utc_timestamp"}
+        for node in project_runner_tree.body
+    )
+    assert any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "parse_utc_timestamp"
+        for node in ast.walk(project_runner_tree)
     )
 
 def test_control_plane_json_decoder_has_one_owner() -> None:
