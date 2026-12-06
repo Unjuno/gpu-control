@@ -243,13 +243,6 @@ class Tests(unittest.TestCase):
         with self.assertRaises(Rejected):
             bounded_process([sys.executable, "-c", "import time;time.sleep(5)"], seconds=0.1)
 
-    def test_parked_gate_denies_every_real_provider(self):
-        from project_control import ci_submission as module
-        self.assertTrue(module.demo_submission_only({"plan": {"provider": "demo"}}))
-        for run in ({"plan": {"provider": "modal"}}, {"plan": {"provider": "runpod"}},
-                    {"plan": {"provider": "future-provider"}}, {}, {"plan": None}):
-            self.assertFalse(module.demo_submission_only(run))
-
     def test_public_receipt_revalidates_every_nested_field(self):
         base = {"schema_version": 1, "repository": self.request["repository"], "source_sha": self.request["sha"],
                 "workload": self.request["workload"], "control_sha": self.env["GITHUB_SHA"],

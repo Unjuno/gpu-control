@@ -36,6 +36,18 @@ def test_import_root_scanner_detects_host_imports_and_literal_dynamic_loaders(tm
         source, {"gpu_gateway", "gpu_control_sites", "provider_runtime"}
     ) == {"gpu_control_sites", "gpu_gateway", "provider_runtime"}
 
+
+def test_import_root_scanner_matches_nested_prefixes(tmp_path: Path) -> None:
+    source = tmp_path / "project_check.py"
+    source.write_text(
+        "from gpu_control.providers.runpod_adapter import RunPodAdapter\n"
+        "from gpu_control import providers\n"
+        "import importlib as loader\n"
+        "loader.import_module('gpu_control.providers.modal')\n",
+        encoding="utf-8",
+    )
+    assert _import_roots(source, {"gpu_control.providers"}) == {"gpu_control.providers"}
+
 def test_reusable_core_implementation_imports_are_acyclic() -> None:
     graph = _python_module_graph(CORE_PACKAGE, "gpu_control")
     assert _find_import_cycle(graph) is None
@@ -47,7 +59,9 @@ def test_project_checks_is_acyclic_and_does_not_depend_on_host_applications() ->
     cycle = _find_import_cycle(graph)
     assert cycle is None, "Project Checks runtime imports must remain acyclic: " + " -> ".join(cycle or [])
 
-    forbidden_prefixes = {"gpu_gateway", "gpu_control_sites", "provider_runtime"}
+    forbidden_prefixes = {
+        "gpu_gateway", "gpu_control_sites", "provider_runtime", "gpu_control.providers",
+    }
     test_root = PROJECT_CONTROL_PACKAGE / "tests"
     violations = []
     for path in sorted(PROJECT_CONTROL_PACKAGE.rglob("*.py")):
@@ -61,7 +75,7 @@ def test_project_checks_is_acyclic_and_does_not_depend_on_host_applications() ->
             "project_control",
         ))
     assert violations == [], (
-        "Project Checks must not depend on host applications or provider runtimes, "
+        "Project Checks must not depend on host applications, provider adapters, "
         "or cross module-private APIs:\n"
         + "\n".join(violations)
     )

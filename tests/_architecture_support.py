@@ -214,7 +214,7 @@ def _environment_reads(tree: ast.AST, *, mapping_function: str | None = None) ->
     return reads
 
 def _import_roots(path: Path, roots: set[str]) -> set[str]:
-    """Return selected roots used by import statements or literal loaders."""
+    """Return selected module prefixes used by imports or literal loaders."""
     def imported_name_argument(call: ast.Call) -> ast.AST | None:
         if call.args:
             return call.args[0]
@@ -238,15 +238,16 @@ def _import_roots(path: Path, roots: set[str]) -> set[str]:
     for node in nodes:
         if isinstance(node, ast.Import):
             for alias in node.names:
-                modules.add(alias.name.split(".", 1)[0])
+                modules.add(alias.name)
                 if alias.name == "importlib":
                     importlib_names.add(alias.asname or "importlib")
                 elif alias.name == "builtins":
                     builtin_names.add(alias.asname or "builtins")
         elif isinstance(node, ast.ImportFrom):
             if node.module:
-                modules.add(node.module.split(".", 1)[0])
+                modules.add(node.module)
                 for alias in node.names:
+                    modules.add(f"{node.module}.{alias.name}")
                     if node.module == "importlib" and alias.name == "import_module":
                         dynamic_import_functions.add(alias.asname or "import_module")
                     elif node.module == "builtins" and alias.name == "__import__":
@@ -296,8 +297,11 @@ def _import_roots(path: Path, roots: set[str]) -> set[str]:
             imported_name = imported_name_argument(node)
 
         if isinstance(imported_name, ast.Constant) and isinstance(imported_name.value, str):
-            modules.add(imported_name.value.split(".", 1)[0])
-    return modules & roots
+            modules.add(imported_name.value)
+    return {
+        root for root in roots
+        if any(module == root or module.startswith(root + ".") for module in modules)
+    }
 
 
 def _control_plane_imports(path: Path) -> set[str]:
