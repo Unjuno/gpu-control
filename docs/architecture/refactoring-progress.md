@@ -1,3 +1,19 @@
+# 2026-12-06 — A724: isolate Project Checks command admission
+
+Moved `/gpu check` parsing, immutable request binding, GitHub event and owner
+validation, and live-comment freshness checks to `project_control/command.py`.
+The runner composes command admission and no longer owns duplicate definitions.
+Updated the environment inventory to follow `command.validate_event` plus the
+entrypoint reads, and expanded the ownership test to assert unique owners.
+
+Source commit: `1de2f00b1fc3c21bd1e618f0498a5804b88c4487`.
+
+Validation: Project Checks unit suite passes (23 tests); architecture ownership
+and workflow environment tests pass (21 tests); trusted-container Docker smoke
+passes; complete root Python suite passes with its existing skip; `compileall`
+and `git diff --check` pass. No provider, credential, budget, admission,
+deployment, or experiment state was changed. Exact-head PR checks pending.
+
 # 2026-12-06 — A723: isolate registered Project Checks source staging
 
 Moved immutable repository/commit checks, workload profile and path

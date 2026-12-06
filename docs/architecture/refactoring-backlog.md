@@ -1818,3 +1818,11 @@ Move repository identity, immutable commit and blob verification, registered
 path validation, and fresh-tree staging into `project_control.source`. Keep the
 API dependency injectable for offline tests, migrate callers, and guard the
 single owner/delegation (ADR 0488).
+
+
+### A724 — Isolate Project Checks command admission (completed in source)
+
+Move command parsing, event/owner validation, and live comment revalidation
+into `project_control.command`. Keep JSON, transport, and timestamp policy in
+their established owners; update the environment inventory and enforce
+delegation without runner aliases (ADR 0489).
