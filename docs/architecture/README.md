@@ -18,6 +18,18 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0494](decisions/0494-keep-recent-architecture-decisions-indexed.md): keep the twelve newest decisions discoverable from the architecture index.
+- [ADR 0493](decisions/0493-guard-project-checks-module-graph.md): measure and guard the Project Checks runtime dependency graph.
+- [ADR 0492](decisions/0492-isolate-project-check-execution-workflow.md): give execute-mode orchestration and bounded report persistence one owner.
+- [ADR 0491](decisions/0491-isolate-project-check-publication.md): isolate sanitized public comment publication.
+- [ADR 0490](decisions/0490-isolate-project-check-container-execution.md): isolate trusted Project Checks container execution.
+- [ADR 0489](decisions/0489-isolate-project-check-command-admission.md): give issue-command parsing and owner admission one owner.
+- [ADR 0488](decisions/0488-isolate-project-check-source-staging.md): isolate immutable registered-source staging.
+- [ADR 0487](decisions/0487-isolate-project-check-github-transport.md): isolate bounded fixed-origin GitHub transport and JSON decoding.
+- [ADR 0486](decisions/0486-share-control-plane-utc-timestamp-codec.md): use the canonical UTC timestamp codec in Project Checks.
+- [ADR 0485](decisions/0485-isolate-project-check-receipt-sanitizer.md): isolate strict reconstruction of public receipts from untrusted artifacts.
+- [ADR 0484](decisions/0484-enforce-canonical-domain-json-conversion.md): enforce the canonical domain-value to JSON conversion owner.
+- [ADR 0483](decisions/0483-share-core-private-boundary-and-result-contract.md): share private-API guards and RunPod result contracts across Python packages.
 - [ADR 0482](decisions/0482-use-public-dataclass-reflection-api.md): replace private dataclass metadata access with `dataclasses.fields()` and enforce private attribute boundaries.
 - [ADR 0481](decisions/0481-cover-qualified-gateway-private-imports.md): cover both relative and package-qualified imports in the Gateway private API guard.
 - [ADR 0480](decisions/0480-forbid-gateway-cross-module-private-apis.md): enforce Gateway module-local private helpers.

@@ -1,3 +1,16 @@
+# 2026-12-06 — A729: index recent architecture decisions
+
+Updated the architecture entrypoint to link ADRs 0483–0493, which had not been
+listed there, and added ADR 0494 for the index policy. Added a test that
+derives the twelve newest numbered decisions from the source tree and fails if
+any is absent from the index.
+
+Validation: architecture decision-index, graph-count, and import-boundary
+tests pass; full root Python suite passes with its existing skip;
+`compileall` and `git diff --check` pass. Exact-head PR checks pending.
+
+Guard commit: `48b24b2e7d4494bd7b26d5e08372bc937dc82bd4`.
+
 # 2026-12-06 — A728: guard the Project Checks runtime module graph
 
 Added Project Checks to the shared static Python graph measurement and excluded

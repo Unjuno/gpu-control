@@ -1859,3 +1859,10 @@ Measure runtime imports separately from tests, enforce acyclic dependencies,
 keep reusable `gpu_control` independent from `project_control`, and prevent
 Project Checks from importing Gateway, Sites, or provider-runtime modules.
 Record and guard the graph size in the repository map (ADR 0493).
+
+
+### A729 — Keep recent architecture decisions indexed (completed in source)
+
+Link the twelve newest numbered ADRs from the architecture index and guard
+that discovery window so new decisions cannot silently become unindexed
+(ADR 0494).
