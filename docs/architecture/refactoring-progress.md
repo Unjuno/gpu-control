@@ -1,3 +1,17 @@
+# 2026-12-06 — A734: split RunPod architecture and fixture guards
+
+The RunPod architecture module mixed provider/runtime dependency checks with
+rules for shared test builders and response fakes. Kept the nine source-boundary
+tests in `test_runpod_architecture.py` and moved the six test-fixture ownership
+tests to `test_runpod_fixture_ownership_architecture.py` with the fixture
+imports they exclusively use.
+
+Validation: all 15 tests pass in their new owners and their ASTs match the
+previous test bodies exactly. Normal root pytest collection is preserved. No
+provider, credential, budget, deployment, or experiment operation was performed.
+
+Source commit: `ae3c96c6412491e0c593b02656637aca80814ab6`.
+
 # 2026-12-06 — A733: split Gateway architecture test owners
 
 The 652-line `tests/test_gateway_architecture.py` combined worker lifecycle,

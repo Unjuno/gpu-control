@@ -640,6 +640,9 @@ These are investigation targets, not automatic deletion instructions.
   shadowing before it hides a test from collection. The separate
   `gateway/tests/test_test_fixture_ownership.py` guard prevents dedicated
   artifact-filesystem fixture logic from being copied across test modules.
+- RunPod source-contract checks and reusable test-fixture ownership checks live
+  in `tests/test_runpod_architecture.py` and
+  `tests/test_runpod_fixture_ownership_architecture.py`, respectively.
 - Sites artifact metadata comes from `.openai/hosting.json`; artifact checks
   compare the packaged manifest byte-for-byte instead of repeating its values.
 
@@ -653,6 +656,8 @@ uv run --extra dev pytest -q tests/test_import_graph_boundaries.py \
   tests/test_gateway_worker_architecture.py \
   tests/test_gateway_contract_ownership_architecture.py \
   tests/test_gateway_private_api_architecture.py \
+  tests/test_runpod_architecture.py \
+  tests/test_runpod_fixture_ownership_architecture.py \
   tests/test_architecture_map_graph_counts.py
 wc -l sites/gpu-control-sites/worker/index.js \
   sites/gpu-control-sites/worker/mcp_tool_dispatch.js \

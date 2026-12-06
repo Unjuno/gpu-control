@@ -1885,6 +1885,14 @@ assertions and names, keep root CI discovery intact, and update the structural
 reproduction commands (ADR 0496).
 
 
+### A734 — Split RunPod source guards from fixture ownership guards (completed in source)
+
+Keep provider API/lifecycle and source architecture checks in the RunPod
+architecture suite; move checks that police shared test-fixture ownership into
+their own independently runnable suite. Preserve every test assertion and
+normal pytest discovery (ADR 0497).
+
+
 ### A729 — Keep recent architecture decisions indexed (completed in source)
 
 Link the twelve newest numbered ADRs from the architecture index and guard
