@@ -207,6 +207,37 @@ def test_gateway_worker_delegates_artifact_lifecycle() -> None:
     assert not worker_imports_artifacts, "Worker must not own artifact-storage policy"
 
 
+def test_gateway_modules_do_not_depend_on_other_modules_private_apis() -> None:
+    violations: list[str] = []
+    for path in sorted(GATEWAY_PACKAGE.glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.ImportFrom) and node.level > 0):
+                private_names = [alias.name for alias in node.names if alias.name.startswith("_")]
+                intentional_runtime_loader = (
+                    node.level == 1 and node.module is None and
+                    private_names == ["_sites_provider_runtime"]
+                )
+                if private_names and not intentional_runtime_loader:
+                    violations.append(
+                        f"{path.name}:{node.lineno} imports private names {private_names}"
+                    )
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr.startswith("_")
+                    and not (isinstance(node.func.value, ast.Name)
+                             and node.func.value.id in {"self", "cls"})
+                    and not (isinstance(node.func.value, ast.Call)
+                             and isinstance(node.func.value.func, ast.Name)
+                             and node.func.value.func.id == "super")):
+                violations.append(
+                    f"{path.name}:{node.lineno} calls private API {ast.unparse(node.func)}"
+                )
+    assert violations == [], (
+        "Gateway private APIs must remain module-local, except for the explicit "
+        "provider runtime loader import:\n" + "\n".join(violations)
+    )
+
+
 def test_gateway_terminal_result_normalization_has_one_pure_owner() -> None:
     worker_tree = ast.parse((GATEWAY_PACKAGE / "worker.py").read_text(encoding="utf-8"))
     recovery_tree = ast.parse(
