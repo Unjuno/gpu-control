@@ -1810,3 +1810,11 @@ Extract the fixed-origin bounded GitHub API transport and Project Checks JSON
 error normalization from the runner. Migrate production callers and tests,
 remove the old inline definitions, and guard unique ownership and delegation
 (ADR 0487).
+
+
+### A723 — Isolate registered Project Checks source staging (completed in source)
+
+Move repository identity, immutable commit and blob verification, registered
+path validation, and fresh-tree staging into `project_control.source`. Keep the
+API dependency injectable for offline tests, migrate callers, and guard the
+single owner/delegation (ADR 0488).

@@ -1,3 +1,19 @@
+# 2026-12-06 — A723: isolate registered Project Checks source staging
+
+Moved immutable repository/commit checks, workload profile and path
+validation, Git blob integrity checks, and fresh-directory writes to
+`project_control/source.py`. The runner delegates and retains no second
+implementation; tests import the staging owner directly and enforce its
+unique definition/delegation.
+
+Source commit: `3f68731b9c4aa8a23c61e54627dfa56fb7ad5435`.
+
+Validation: Project Checks unit suite passes (23 tests); trusted-container
+Docker smoke passes; complete root Python suite passes with its existing skip;
+`compileall` and `git diff --check` pass. No provider, credential, budget,
+admission, deployment, or experiment state was changed. Exact-head PR checks
+pending.
+
 # 2026-12-06 — A722: isolate Project Checks transport and JSON owners
 
 Moved the fixed-origin GitHub API transport, redirect rejection and bounded
