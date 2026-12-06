@@ -1,3 +1,19 @@
+# 2026-12-06 — A721: use the canonical UTC codec in Project Checks
+
+Replaced Project Checks' direct ISO timestamp parsing and local `Z`
+normalization with the canonical `gpu_control.utc_timestamp.parse_utc_timestamp`
+codec. Codec failures retain the existing `invalid_comment_time` code. Extended
+the repository-wide unique-codec test to include the Project Checks runner,
+and added malformed, naive, and non-UTC timestamp cases.
+
+Source commit: `73e68c5ec7ee4d93de492e62b500e06513c5954a`.
+
+Validation: Project Checks unit suite passes (22 tests); UTC ownership tests
+pass (17 tests); full root suite passes with its existing skip; Docker smoke,
+compileall, and `git diff --check` pass. No provider, credential, budget,
+admission, deployment, or experiment state was changed. Exact-head PR checks
+pending.
+
 # 2026-12-06 — A720: isolate the Project Checks receipt trust boundary
 
 Moved shared rejection primitives to `project_control/errors.py` and the

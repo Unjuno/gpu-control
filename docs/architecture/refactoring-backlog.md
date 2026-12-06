@@ -1794,3 +1794,11 @@ Project Checks orchestration runner into `project_control.errors` and
 `project_control.receipt`. Keep artifacts from owner-selected code untrusted,
 reconstruct the exact public schema, and guard unique ownership plus runner
 delegation (ADR 0485).
+
+
+### A721 — Use the canonical UTC codec in Project Checks (completed in source)
+
+Route the live GitHub comment timestamp through `gpu_control.utc_timestamp`,
+preserve the existing bounded rejection code, and include the Project Checks
+runner in the unique timestamp-codec architecture guard. Cover malformed,
+naive, and non-UTC values (ADR 0486).
