@@ -1750,3 +1750,11 @@ bounded evidence encoder (ADR 0479).
 Add one architecture scan that rejects cross-module private imports and
 private calls through other objects. Keep the intentional copied provider
 runtime loader import as the sole documented exception (ADR 0480).
+
+
+### A716 — Cover package-qualified Gateway private imports (completed in source)
+
+Extend the module-local private import guard to reject package-qualified
+`gpu_gateway` imports as well as relative imports. Keep the exact provider
+runtime loader exception and exercise both paths with source fixtures (ADR
+0481).

@@ -1,3 +1,17 @@
+# 2026-12-06 — A716: cover package-qualified Gateway private imports
+
+Extended A715's Gateway private import guard from relative-only imports to
+relative and package-qualified `gpu_gateway` imports. Added focused AST
+fixtures for absolute package and package-root private imports, plus the
+intentional provider-runtime loader exception. Source commit:
+`07dbfd026c95ca73b684f8a4fef6dc82a39b8ed2`.
+
+Validation: Gateway architecture and architecture-map graph tests pass (17
+tests); `git diff --check` passes. Existing production Gateway files have no
+package-qualified private imports. This is test-only; runtime graph and
+behavior are unchanged. Exact-head CI pending. No provider or hosted resource
+was used.
+
 # 2026-12-06 — A715: enforce module-local Gateway private helpers
 
 Added a Gateway-wide architecture scan that rejects relative imports of
@@ -9,8 +23,10 @@ Source commit: `8fa51d960f9a71879d9474e616acd77df534923d`.
 
 Validation: Gateway architecture guard passes (15 tests); complete root
 Python suite passes with its existing skip; `git diff --check` passes. No
-runtime graph or behavior changed. Exact-head CI will be recorded after this
-batch is pushed. No provider or hosted resource was used.
+runtime graph or behavior changed. Exact-head PR #74 checks passed on
+`6afe0b438a7b4c07449b416eb3eb2e3aeca80d06`: CI, provider/Gateway contracts,
+Project bridge, and the RunPod canary image build (the PR job used
+`push: false`). No provider or hosted resource was used.
 
 # 2026-12-06 — A714: name the provider-observation encoding contract
 
