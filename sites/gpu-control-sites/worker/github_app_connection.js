@@ -177,7 +177,7 @@ export async function createGithubInstallationUrl(db, owner, appSlug, now = Math
 
 function validInstallation(value, expectedId) {
   return value && typeof value === "object" && String(value.id) === expectedId &&
-    value.suspended_at == null && value.repository_selection === "selected" &&
+    value.suspended_at == null && ["selected", "all"].includes(value.repository_selection) &&
     typeof value.account?.login === "string" && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}[A-Za-z0-9])?$/.test(value.account.login) &&
     validReadOnlyPermissions(value.permissions);
 }
@@ -421,7 +421,7 @@ export async function completeGithubInstallationOAuth(env, db, oauthState, token
     }
     throw new Error("GITHUB_INSTALLATION_STATE_REPLAYED");
   }
-  return { connected: true, account_login: intent.pending_account_login, repository_selection: "selected" };
+  return { connected: true, account_login: intent.pending_account_login };
 }
 
 export async function githubConnectionStatus(db, owner) {
@@ -429,7 +429,7 @@ export async function githubConnectionStatus(db, owner) {
   const row = await db.prepare(`SELECT account_login, repository_selection, connected_at
     FROM github_app_installations WHERE owner_id=?`).bind(owner).first();
   return row ? { connected: true, account_login: row.account_login,
-    repository_selection: row.repository_selection, connected_at: row.connected_at }
+    connected_at: row.connected_at }
     : { connected: false };
 }
 
@@ -580,11 +580,13 @@ export async function listOwnedGithubRepositories(env, db, owner, options = {}) 
       new Set(userRepositories.map((item) => item.id)).size !== userRepositories.length) {
     throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
   }
-  const originallyAuthorizedIds = new Set(authorized.map((item) => item.id));
   const currentlyAuthorizedIds = new Set(userRepositories.map((item) => item.id));
+  const installation = await verifyGithubInstallation(env, connection.installation_id, options);
   const installationRepositories = await listGithubInstallationRepositories(env, connection.installation_id, options);
-  return installationRepositories.filter((repository) => originallyAuthorizedIds.has(repository.id) &&
-    currentlyAuthorizedIds.has(repository.id));
+  const originallyAuthorizedIds = new Set(authorized.map((item) => item.id));
+  const installationWasAll = installation.repository_selection === "all";
+  return installationRepositories.filter((repository) => currentlyAuthorizedIds.has(repository.id) &&
+    (installationWasAll || originallyAuthorizedIds.has(repository.id)));
 }
 
 export async function getOwnedGithubInstallation(db, owner) {

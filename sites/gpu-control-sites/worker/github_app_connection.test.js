@@ -73,11 +73,11 @@ function mockResponse(value, status = 200) {
 
 async function seedConnection(db, owner = "site-owner", repositories = [
   { id: "7", repository: "unjuno/model-as-a-paper" },
-], now = 2_000_000_000) {
+], now = 2_000_000_000, repositorySelection = "selected") {
   const intent = await createGithubInstallationUrl(db, owner, env.GITHUB_APP_SLUG, now);
   const state = new URL(intent.authorization_url).searchParams.get("state");
   const authorization = await beginGithubInstallationOAuth(db, state, "98765", {
-    id: "98765", account: { login: "Unjuno" }, repository_selection: "selected", suspended_at: null,
+    id: "98765", account: { login: "Unjuno" }, repository_selection: repositorySelection, suspended_at: null,
     permissions: { contents: "read", metadata: "read" },
   }, env, now + 1);
   const oauthState = new URL(authorization.authorization_url).searchParams.get("state");
@@ -129,9 +129,9 @@ test("install callback requires user access to the exact installation before bin
       assert.equal(String(url), "https://api.github.com/user/installations/98765/repositories?per_page=25&page=1");
       return mockResponse({ total_count: 1, repositories: [{ id: 7, full_name: "Unjuno/model-as-a-paper" }] });
     }, 1_800_000_031);
-    assert.deepEqual(linked, { connected: true, account_login: "Unjuno", repository_selection: "selected" });
+    assert.deepEqual(linked, { connected: true, account_login: "Unjuno" });
     assert.deepEqual(await githubConnectionStatus(db, "site-owner"), { connected: true,
-      account_login: "Unjuno", repository_selection: "selected", connected_at: 1_800_000_031 });
+      account_login: "Unjuno", connected_at: 1_800_000_031 });
     assert.deepEqual({ ...(await db.prepare("SELECT github_user_id, verified_at FROM github_owner_identities WHERE owner_id=?")
       .bind("site-owner").first()) }, { github_user_id: "7654321", verified_at: 1_800_000_031 });
     await assert.rejects(completeGithubInstallationOAuth(env, db, oauthState, testTokens,
@@ -204,11 +204,10 @@ test("a GitHub subject cannot be rebound to another Sites owner or silently swit
   } finally { db.close(); }
 });
 
-test("installation must be selected, unsuspended and contents-read only before OAuth begins", async () => {
+test("installation must have a supported scope, remain unsuspended and be contents-read only before OAuth begins", async () => {
   const db = database();
   try {
     for (const installation of [
-      { id: 4, account: { login: "Unjuno" }, repository_selection: "all", permissions: { contents: "read", metadata: "read" } },
       { id: 4, account: { login: "Unjuno" }, repository_selection: "selected", permissions: { contents: "write", metadata: "read" } },
       { id: 4, account: { login: "Unjuno" }, repository_selection: "selected", permissions: { contents: "read", metadata: "read", actions: "write" } },
       { id: 4, account: { login: "Unjuno" }, repository_selection: "selected", permissions: { contents: "read" }, suspended_at: "now" },
@@ -219,6 +218,27 @@ test("installation must be selected, unsuspended and contents-read only before O
         { message: "GITHUB_INSTALLATION_SCOPE_INVALID" });
       assert.deepEqual(await githubConnectionStatus(db, "site-owner"), { connected: false });
     }
+  } finally { db.close(); }
+});
+
+test("all-repository installation is accepted by the owner-bound one-time OAuth intent", async () => {
+  const db = database();
+  try {
+    const setup = await createGithubInstallationUrl(db, "site-owner", env.GITHUB_APP_SLUG, 1_800_000_000);
+    const state = new URL(setup.authorization_url).searchParams.get("state");
+    const authorization = await beginGithubInstallationOAuth(db, state, "98765", {
+      id: "98765", account: { login: "Unjuno" }, repository_selection: "all", suspended_at: null,
+      permissions: { contents: "read", metadata: "read" },
+    }, env, 1_800_000_001);
+    assert.match(authorization.authorization_url, /^https:\/\/github\.com\/login\/oauth\/authorize\?/);
+    const stateHash = createHash("sha256").update(state).digest("hex");
+    const pending = await db.prepare("SELECT pending_installation_id,pending_account_login FROM github_installation_states WHERE state_hash=?")
+      .bind(stateHash).first();
+    assert.deepEqual({ ...pending }, { pending_installation_id: "98765", pending_account_login: "Unjuno" });
+    await assert.rejects(beginGithubInstallationOAuth(db, state, "98765", {
+      id: "98765", account: { login: "Unjuno" }, repository_selection: "unknown", suspended_at: null,
+      permissions: { contents: "read", metadata: "read" },
+    }, env, 1_800_000_002), { message: "GITHUB_INSTALLATION_SCOPE_INVALID" });
   } finally { db.close(); }
 });
 
@@ -294,6 +314,9 @@ test("owner repository token minting proves the exact repository is selected fir
     if (path === "/user/installations/98765/repositories") return mockResponse({ total_count: 1, repositories: [
       { id: 7, full_name: "Unjuno/model-as-a-paper" },
     ] });
+    if (path === "/app/installations/98765") return mockResponse({ id: 98765,
+      account: { login: "Unjuno" }, repository_selection: "selected", suspended_at: null,
+      permissions: { contents: "read", metadata: "read" } });
     if (path === "/installation/repositories") {
       return mockResponse({ total_count: 2, repositories: [
         { id: 7, full_name: "Unjuno/model-as-a-paper", private: true, default_branch: "main" },
@@ -333,6 +356,9 @@ test("repository listing revalidates the GitHub user's current repository access
   const fetchImpl = async (url, init) => {
     const parsed = new URL(url);
     if (parsed.pathname === "/user") return mockResponse({ id: 7654321, login: "Unjuno" });
+    if (parsed.pathname === "/app/installations/98765") return mockResponse({ id: 98765,
+      account: { login: "Unjuno" }, repository_selection: "selected", suspended_at: null,
+      permissions: { contents: "read", metadata: "read" } });
     if (parsed.pathname === "/user/installations/98765/repositories") return mockResponse(userStillHasAccess
       ? { total_count: 1, repositories: [{ id: 11, full_name: "Unjuno/allowed" }] }
       : { total_count: 0, repositories: [] });
@@ -365,6 +391,41 @@ test("repository listing revalidates the GitHub user's current repository access
   } finally { db.close(); }
 });
 
+test("all-repository installs include new repositories but still require current linked-user access", async () => {
+  const db = database();
+  await seedConnection(db, "site-owner", [{ id: "11", repository: "unjuno/known-at-setup" }],
+    2_000_000_000, "all");
+  const fetchImpl = async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname === "/user") return mockResponse({ id: 7654321, login: "Unjuno" });
+    if (parsed.pathname === "/app/installations/98765") return mockResponse({ id: 98765,
+      account: { login: "Unjuno" }, repository_selection: "all", suspended_at: null,
+      permissions: { contents: "read", metadata: "read" } });
+    if (parsed.pathname === "/user/installations/98765/repositories") return mockResponse({
+      total_count: 2, repositories: [
+        { id: 11, full_name: "Unjuno/known-at-setup" },
+        { id: 12, full_name: "Unjuno/added-after-setup" },
+      ],
+    });
+    if (parsed.pathname === "/app/installations/98765/access_tokens") return mockResponse({
+      token: "ghs-list-only", expires_at: new Date(Date.now() + 60_000).toISOString(),
+      permissions: { contents: "read", metadata: "read" },
+    });
+    if (parsed.pathname === "/installation/repositories") return mockResponse({ total_count: 3, repositories: [
+      { id: 11, full_name: "Unjuno/known-at-setup", private: true, default_branch: "main" },
+      { id: 12, full_name: "Unjuno/added-after-setup", private: true, default_branch: "main" },
+      { id: 13, full_name: "Unjuno/not-accessible-to-user", private: true, default_branch: "main" },
+    ] });
+    throw new Error(`unexpected GitHub request: ${parsed.pathname}`);
+  };
+  try {
+    const repositories = await listOwnedGithubRepositories(env, db, "site-owner", { fetchImpl });
+    assert.deepEqual(repositories.map((repository) => repository.repository), [
+      "unjuno/known-at-setup", "unjuno/added-after-setup",
+    ]);
+  } finally { db.close(); }
+});
+
 test("expired GitHub user tokens refresh in storage before current repository authorization", async () => {
   const db = database();
   const linkedAt = 2_000_000_000;
@@ -384,6 +445,9 @@ test("expired GitHub user tokens refresh in storage before current repository au
       assert.equal(init.headers.authorization, `Bearer ${refreshedAccess}`);
       return mockResponse({ id: 7654321, login: "Unjuno" });
     }
+    if (parsed.pathname === "/app/installations/98765") return mockResponse({ id: 98765,
+      account: { login: "Unjuno" }, repository_selection: "selected", suspended_at: null,
+      permissions: { contents: "read", metadata: "read" } });
     if (parsed.pathname === "/user/installations/98765/repositories") return mockResponse({ total_count: 1,
       repositories: [{ id: 11, full_name: "Unjuno/allowed" }] });
     if (parsed.pathname === "/app/installations/98765/access_tokens") return mockResponse({

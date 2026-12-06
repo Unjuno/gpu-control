@@ -28,6 +28,39 @@ export async function listExperiments(env, owner, args) {
     execution_origin: executionOrigin({ ...row, id: row.run_id }),
     result_available: Boolean(row.result_json || row.result_artifact_id),
     cleanup_state: row.cleanup_state || "unknown" }));
+  let trainingExperiments = [];
+  const trainingBindings = [owner];
+  let trainingWhere = "p.owner_id = ? AND p.dispatch_claimed_at IS NOT NULL";
+  if (cursor) { trainingWhere += " AND (p.created_at < ? OR (p.created_at = ? AND p.id < ?))";
+    trainingBindings.push(cursorAt, cursorAt, cursorId); }
+  try {
+    const { results } = await env.DB.prepare(`SELECT p.id AS run_id, p.created_at,
+        p.cleanup_confirmed_at, p.provider_result_json, p.provider_observation_json,
+        p.plan_json, r.repository, r.source_sha AS source_sha
+      FROM training_plans p JOIN training_registrations r
+        ON r.id=p.registration_id AND r.owner_id=p.owner_id
+      WHERE ${trainingWhere} ORDER BY p.created_at DESC, p.id DESC LIMIT ?`)
+      .bind(...trainingBindings, limit + 1).all();
+    trainingExperiments = results.flatMap((row) => {
+      let plan = {}; let result = null; let observation = null;
+      try { plan = JSON.parse(row.plan_json); } catch { return []; }
+      try { result = row.provider_result_json ? JSON.parse(row.provider_result_json) : null; } catch {}
+      try { observation = row.provider_observation_json ? JSON.parse(row.provider_observation_json) : null; } catch {}
+      const state = ["succeeded", "failed", "cancelled"].includes(result?.state) ? result.state
+        : ["staging", "running", "cleanup_pending", "cancel_requested", "cancelled", "succeeded", "failed", "uncertain"]
+          .includes(observation?.state) ? observation.state : "dispatching";
+      const updatedAt = observation?.observed_at || row.created_at;
+      return [{ run_id: row.run_id, state, created_at: row.created_at, updated_at: updatedAt,
+        finished_at: ["succeeded", "failed", "cancelled"].includes(state) ? updatedAt : null,
+        workload: plan.workload || "owner-selected-training", repository: row.repository, source_sha: row.source_sha,
+        provider: plan.provider || "modal", execution_origin: plan.provider || "modal",
+        result_available: Boolean(result), cleanup_state: row.cleanup_confirmed_at !== null ? "confirmed" : "unknown",
+        ...(observation?.observed_at ? { observed_at: observation.observed_at } : {}) }];
+    });
+  } catch (error) {
+    if (!String(error?.message || "").includes("no such table") &&
+        !String(error?.message || "").includes("no such column")) throw error;
+  }
   const now = Math.floor(Date.now() / 1000);
   const delegatedBindings = [owner];
   let delegatedWhere = "owner_id = ?";
@@ -71,7 +104,7 @@ export async function listExperiments(env, owner, args) {
     if (!String(error?.message || "").includes("no such column")) throw error;
   }
   const byRun = new Map();
-  for (const experiment of [...localExperiments, ...delegatedExperiments]) {
+  for (const experiment of [...localExperiments, ...delegatedExperiments, ...trainingExperiments]) {
     if (!byRun.has(experiment.run_id)) byRun.set(experiment.run_id, experiment);
   }
   const filtered = [...byRun.values()].filter((item) =>

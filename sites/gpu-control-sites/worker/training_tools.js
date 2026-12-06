@@ -1,7 +1,7 @@
 import { prepareTrainingPlan } from "./training_prepare.js";
 import { previewTrainingPlan } from "./training_preview.js";
 import { submitTrainingPlan } from "./training_submit.js";
-import { loadApprovedTrainingPlan, persistTrainingTerminalResult, trainingPlanState } from "./training_plan_state.js";
+import { loadApprovedTrainingPlan, persistTrainingProviderObservation, persistTrainingTerminalResult, trainingPlanState } from "./training_plan_state.js";
 import { ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { listTrainingSources, MAP_TRAINING_REPOSITORY, parseTrainingRepository, registerTrainingSource,
   resolvePublicDefaultBranchCommit, verifyGithubCommit } from "./training_source.js";
@@ -55,16 +55,25 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
   }
   if (name === "training_status" || name === "training_cancel") {
     const local = await trainingPlanState(env, owner, args.run_id, name === "training_cancel", isConfigured);
-    if (local.machine_state.state !== "dispatching") return local;
+    const reconcilableStates = new Set(["dispatching", "staging", "running", "cleanup_pending",
+      "cancel_requested", "uncertain", "succeeded", "failed", "cancelled"]);
+    if (local.machine_state.cleanup_state === "not_required" || !reconcilableStates.has(local.machine_state.state) ||
+        (local.machine_state.state !== "dispatching" && local.machine_state.cleanup_state === "confirmed")) return local;
     const approvedPlan = await loadApprovedTrainingPlan(env.DB, owner, args.run_id,
       local.machine_state.plan_fingerprint);
     const remote = await delegate(env, owner, name, {
       run_id: args.run_id, plan_fingerprint: local.machine_state.plan_fingerprint, approved_plan: approvedPlan,
     });
     const adapterOutcomeUnknown = remote?.state === "not_found" || remote?.state === "uncertain";
-    const state = adapterOutcomeUnknown ? "uncertain" : remote?.state;
+    const knownTerminal = ["succeeded", "failed", "cancelled"].includes(local.machine_state.state);
+    const state = adapterOutcomeUnknown ? (knownTerminal ? local.machine_state.state : "uncertain") : remote?.state;
     if (!["staging", "running", "cleanup_pending", "cancel_requested", "cancelled", "succeeded", "failed", "uncertain"].includes(state)) {
       throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
+    }
+    const observedAt = Math.floor(Date.now() / 1000);
+    if (!await persistTrainingProviderObservation(env.DB, owner, args.run_id,
+      local.machine_state.plan_fingerprint, { state, observed_at: observedAt })) {
+      throw new Error("TRAINING_OBSERVATION_PERSIST_FAILED");
     }
     const nextActions = ["staging", "running"].includes(state) ? ["training_status", "training_cancel"]
       : state === "cleanup_pending" ? ["training_status"]
@@ -75,16 +84,16 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     }
     const cleanupConfirmed = ["succeeded", "failed", "cancelled"].includes(state) &&
       (remote?.cleanup_state === "confirmed" || remote?.cleanup === "confirmed");
-    const persistedResult = cleanupConfirmed ? { ...remote,
-      execution_kind: local.machine_state.execution_kind || "map_training", cleanup: "confirmed" } : remote;
-    if (cleanupConfirmed && !await persistTrainingTerminalResult(env.DB, owner, args.run_id,
-      local.machine_state.plan_fingerprint, persistedResult, Math.floor(Date.now() / 1000))) {
-      throw new Error("TRAINING_RESULT_PERSIST_FAILED");
-    }
+    if (["succeeded", "failed", "cancelled"].includes(state) && !cleanupConfirmed) nextActions.push("training_status");
+    const persistedResult = ["succeeded", "failed", "cancelled"].includes(state) ? { ...remote,
+      execution_kind: local.machine_state.execution_kind || "map_training",
+      cleanup: cleanupConfirmed ? "confirmed" : "unknown" } : null;
+    if (persistedResult) await persistTrainingTerminalResult(env.DB, owner, args.run_id,
+      local.machine_state.plan_fingerprint, persistedResult, observedAt);
     return { ...local, human_summary: adapterOutcomeUnknown
         ? "Modalの実行結果を確定できないため、provider resource・cleanup状態は不明です。二重実行を避けて同じrunの照合を続けます。"
         : "Modalの学習実行状態です。",
-      machine_state: { ...local.machine_state, ...remote, state,
+      machine_state: { ...local.machine_state, ...remote, state, observed_at: observedAt,
         ...(adapterOutcomeUnknown ? { provider_resource_created: "unknown", cleanup_state: "unknown" } : {}),
         ...(cleanupConfirmed ? { cleanup_state: "confirmed" } : {}) },
       next_allowed_actions: nextActions,

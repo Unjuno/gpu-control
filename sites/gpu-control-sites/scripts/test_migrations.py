@@ -108,6 +108,8 @@ for path in paths[paths.index(oauth_migration) + 1:]:
             VALUES (?,?,?,?,?,?,?,?)""",
             ("c" * 32, "owner", "a" * 32, "d" * 64, "chatgpt_mcp_write_confirmation", 150, 200, 150))
     conn.executescript(path.read_text(encoding="utf-8"))
+assert "provider_observation_json" in {row[1] for row in conn.execute("PRAGMA table_info(training_plans)")}
+assert conn.execute("SELECT provider_observation_json FROM training_plans WHERE id=?", ("2" * 32,)).fetchone() == (None,)
 oauth_tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'mcp_oauth_%'")}
 assert oauth_tables == {"mcp_oauth_clients", "mcp_oauth_registration_limits", "mcp_oauth_authorization_requests",
                        "mcp_oauth_authorization_codes", "mcp_oauth_tokens"}

@@ -36,14 +36,18 @@ test("terminal provider result is owner/fingerprint bound, write-once, and size 
       artifacts: [] };
     assert.equal(await persistTrainingTerminalResult(DB, "owner", runId, fingerprint,
       { ...result, cleanup: "pending" }, 10), false);
+    assert.equal(await persistTrainingTerminalResult(DB, "owner", runId, fingerprint,
+      { ...result, cleanup: "unknown" }, 10), true);
     assert.equal(await persistTrainingTerminalResult(DB, "other-owner", runId, fingerprint, result, 10), false);
     assert.equal(await persistTrainingTerminalResult(DB, "owner", runId, "e".repeat(64), result, 10), false);
     assert.equal(await persistTrainingTerminalResult(DB, "owner", runId, fingerprint,
       { ...result, output: "x".repeat(8193) }, 10), false);
-    assert.equal(await persistTrainingTerminalResult(DB, "owner", runId, fingerprint, result, 10), true);
+    assert.equal(await persistTrainingTerminalResult(DB, "owner", runId, fingerprint, result, 10), true,
+      "cleanup proof can advance without rewriting the durable result");
     const stored = db.prepare("SELECT provider_result_json,cleanup_confirmed_at FROM training_plans WHERE id=?")
       .get(runId);
-    assert.deepEqual(JSON.parse(stored.provider_result_json), result);
+    const { cleanup: _cleanup, ...durableResult } = result;
+    assert.deepEqual(JSON.parse(stored.provider_result_json), durableResult);
     assert.equal(stored.cleanup_confirmed_at, 10);
     assert.equal(await persistTrainingTerminalResult(DB, "owner", runId, fingerprint,
       { ...result, state: "failed" }, 11), false, "conflicting terminal observations cannot overwrite the first");
@@ -75,7 +79,8 @@ test("MAP terminal result keeps its native checkpoint contract and cleanup evide
     assert.equal(await persistTrainingTerminalResult(dbBinding(db), "owner", runId, fingerprint, result, 10), true);
     const stored = db.prepare("SELECT provider_result_json,cleanup_confirmed_at FROM training_plans WHERE id=?")
       .get(runId);
-    assert.deepEqual(JSON.parse(stored.provider_result_json), result);
+    const { cleanup: _cleanup, ...durableResult } = result;
+    assert.deepEqual(JSON.parse(stored.provider_result_json), durableResult);
     assert.equal(stored.cleanup_confirmed_at, 10);
     assert.equal(await persistTrainingTerminalResult(dbBinding(db), "owner", runId, fingerprint,
       { ...result, checkpoint: { ...result.checkpoint, filename: "checkpoint.pt" } }, 11), false);

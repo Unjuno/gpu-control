@@ -21,7 +21,11 @@ function sqliteListEnvironment() {
     id TEXT, owner_id TEXT, state TEXT, cancelled_at INTEGER, submit_attempted_at INTEGER,
     provider_state TEXT, provider_response_json TEXT, terminal_at INTEGER, created_at INTEGER,
     updated_at INTEGER, workload TEXT, source_run_id TEXT, approved_plan_json TEXT, expires_at INTEGER
-  );`);
+  );
+  CREATE TABLE training_plans (id TEXT, owner_id TEXT, registration_id TEXT, dispatch_claimed_at INTEGER,
+    created_at INTEGER, updated_at INTEGER, cleanup_confirmed_at INTEGER, provider_result_json TEXT,
+    provider_observation_json TEXT, plan_json TEXT);
+  CREATE TABLE training_registrations (id TEXT, owner_id TEXT, repository TEXT, source_sha TEXT);`);
   return {
     sqlite,
     env: { DB: { prepare(sql) {
@@ -151,6 +155,7 @@ test("experiment_list includes owner-bound delegated provider runs from D1", asy
       provider_response_json: JSON.stringify({ machine_state: { state: "succeeded", cleanup_state: "confirmed", result: { steps: 100 } } }),
       approved_plan_json: JSON.stringify(plan),
     }] };
+    if (sql.includes("FROM training_plans p")) return { results: [] };
     throw new Error(`unexpected list query: ${sql}`);
   } }; } });
 
@@ -165,6 +170,28 @@ test("experiment_list includes owner-bound delegated provider runs from D1", asy
     provider: "kaggle", execution_origin: "kaggle", finished_at: 25,
     result_available: true, cleanup_state: "confirmed",
   });
+});
+
+test("experiment_list includes owner-selected training and keeps success separate from cleanup", async () => {
+  const { sqlite, env } = sqliteListEnvironment();
+  const runId = "6".repeat(32);
+  const plan = { execution_kind: "owner_selected_python", workload: "custom-training",
+    provider: "modal_gpu", source_sha: sourceSha, image_digest: imageDigest };
+  sqlite.prepare("INSERT INTO training_registrations VALUES (?,?,?,?)")
+    .run("registration", "test-owner", "sample-owner/model", sourceSha);
+  sqlite.prepare(`INSERT INTO training_plans
+    (id, owner_id, registration_id, dispatch_claimed_at, created_at, cleanup_confirmed_at,
+      provider_result_json, provider_observation_json, plan_json)
+    VALUES (?,?,?,?,?,?,?,?,?)`).run(runId, "test-owner", "registration", 11, 10, null,
+      JSON.stringify({ state: "succeeded" }), JSON.stringify({ state: "succeeded", observed_at: 20 }),
+      JSON.stringify(plan));
+  try {
+    const result = await listExperiments(env, "test-owner", {});
+    assert.deepEqual(result.experiments[0], { run_id: runId, state: "succeeded", created_at: 10, updated_at: 20,
+      finished_at: 20, workload: "custom-training", repository: "sample-owner/model", source_sha: sourceSha,
+      provider: "modal_gpu", execution_origin: "modal_gpu", result_available: true, cleanup_state: "unknown",
+      observed_at: 20 });
+  } finally { sqlite.close(); }
 });
 
 test("experiment_list reports pre-submit cancellation cleanup and terminal time", async () => {
@@ -185,6 +212,7 @@ test("experiment_list reports pre-submit cancellation cleanup and terminal time"
       terminal_at: null, created_at: 100, updated_at: 120, workload: plan.workload,
       source_run_id: null, approved_plan_json: JSON.stringify(plan), expires_at: 400,
     }] };
+    if (sql.includes("FROM training_plans p")) return { results: [] };
     throw new Error(`unexpected list query: ${sql}`);
   } }; } });
 
@@ -214,6 +242,7 @@ test("experiment_list filters before returning a bounded cursor page", async () 
       lease_id: null, cleanup_receipt_json: null },
   ];
   env.DB.prepare = (sql) => ({ bind(...values) { return { async all() {
+    if (sql.includes("FROM training_plans p")) return { results: [] };
     assert.ok(values.includes("orbitune-kaggle-100-step-v1"));
     assert.ok(values.includes("kaggle"));
     assert.ok(values.includes("succeeded"));
