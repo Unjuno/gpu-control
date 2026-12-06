@@ -1856,9 +1856,16 @@ the composition root and enforce one workflow owner (ADR 0492).
 ### A728 — Guard the Project Checks runtime module graph (completed in source)
 
 Measure runtime imports separately from tests, enforce acyclic dependencies,
-keep reusable `gpu_control` independent from `project_control`, and prevent
-Project Checks from importing Gateway, Sites, or provider-runtime modules.
-Record and guard the graph size in the repository map (ADR 0493).
+keep reusable `gpu_control` independent from `project_control`, prevent
+Project Checks modules at any depth from importing Gateway, Sites, or
+provider-runtime modules, and enforce module-local private APIs. Record and
+guard the graph size in the repository map (ADR 0493).
+
+
+### A731 — Check Project Checks architecture recursively (completed in source)
+
+Extend host-dependency and private-API checks to nested runtime modules so a
+future package split cannot bypass the current top-level-only rule (ADR 0493).
 
 
 ### A729 — Keep recent architecture decisions indexed (completed in source)

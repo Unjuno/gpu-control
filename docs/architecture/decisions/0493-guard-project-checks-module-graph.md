@@ -18,8 +18,9 @@ tool.
 Build the Project Checks runtime graph with the shared Python AST graph helper,
 excluding its tests from the runtime module count. Fail CI on import cycles.
 Keep `gpu_control` independent from `project_control`, and prevent Project
-Checks modules from importing Gateway, Sites Worker, or provider-runtime
-implementations. Record the runtime module/edge count in the architecture map
+Checks modules at any package depth from importing Gateway, Sites Worker, or
+provider-runtime implementations. Enforce module-local private APIs within
+Project Checks. Record the runtime module/edge count in the architecture map
 and assert it against source.
 
 ## Consequences
@@ -29,5 +30,7 @@ and assert it against source.
 - Tests do not inflate runtime architecture measurements.
 - The intended dependency direction remains tool-to-shared-core; shared core
   and host applications do not depend back on the tool.
+- Recursive checks cover future runtime subpackages and private names/attribute
+  reads across Project Checks module boundaries.
 - Dynamic behavior is outside this static import guard and remains subject to
   runtime contract tests.

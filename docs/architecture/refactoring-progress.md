@@ -1,3 +1,19 @@
+# 2026-12-06 — A731: guard nested Project Checks boundaries
+
+A second-pass source review found the A728 host-dependency check used
+`glob("*.py")`, so a future runtime subpackage could bypass it. Changed the
+guard to recursively inspect runtime modules while excluding tests, and added
+the shared cross-module private-API scanner. Updated ADR 0493 and the
+architecture map to record the enforced rule.
+
+Source commit: `f54163e1d4009256e5d04b9d40d3e6c10750de0a`.
+
+Validation: focused graph/import-boundary tests pass; full root Python suite
+passes with its existing skip; `compileall` and `git diff --check` pass. The
+Codex Security diff-scan tool rejected the valid local worktree at startup and
+created no scan; no independent tool review is claimed. Exact-head PR checks
+pending.
+
 # 2026-12-06 — A730: refresh the current PR source evidence
 
 Rechecked PR #74 through GitHub after A727–A729. The exact head is
