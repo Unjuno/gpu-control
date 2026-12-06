@@ -27,7 +27,8 @@ test("advertises the bounded registered inference contract", async () => {
   assert.match(prepare.inputSchema.properties.idempotency_key.description, /reuse the same key if retrying that request/);
   const trainingRegister = tools.find((tool) => tool.name === "training_register");
   assert.deepEqual(trainingRegister.inputSchema.required, ["repository"]);
-  assert.match(trainingRegister.description, /selected in that owner's read-only GitHub App installation/);
+  assert.match(trainingRegister.description, /covered by that owner's read-only GitHub App installation/);
+  assert.match(trainingRegister.description, /All repositories installation covers current and future repositories/);
   assert.match(trainingRegister.description, /resolves and pins the current default-branch commit/);
   assert.match(trainingRegister.description, /supplied commit is verified against GitHub/);
   assert.match(trainingRegister.description, /For a run request, continue directly to training_prepare/);
@@ -38,6 +39,11 @@ test("advertises the bounded registered inference contract", async () => {
   assert.match(trainingInspect.description, /never starts a job/);
   assert.match(trainingInspect.description, /training_preview performs the same contract checks/);
   assert.match(trainingInspect.description, /optional detailed diagnostic/);
+  const githubStart = tools.find((tool) => tool.name === "github_connection_start");
+  assert.match(githubStart.description, /Choose All repositories to cover current and future repositories/);
+  assert.match(githubStart.description, /scoped to one repository/);
+  const githubRepositories = tools.find((tool) => tool.name === "github_repositories");
+  assert.match(githubRepositories.description, /All-repository installations cover current and future repositories/);
   const trainingPreview = tools.find((tool) => tool.name === "training_preview");
   const trainingPrepare = tools.find((tool) => tool.name === "training_prepare");
   const trainingSubmit = tools.find((tool) => tool.name === "training_submit");
@@ -52,6 +58,9 @@ test("advertises the bounded registered inference contract", async () => {
   const list = tools.find((tool) => tool.name === "experiment_list");
   assert.deepEqual(Object.keys(list.inputSchema.properties).sort(), ["cursor", "limit", "provider", "state", "workload"]);
   assert.match(list.description, /result_available, cleanup_state, stable terminal time/);
+  assert.ok(list.inputSchema.properties.state.enum.includes("dispatching"));
+  assert.ok(list.inputSchema.properties.state.enum.includes("cleanup_pending"));
+  assert.match(list.description, /owner-selected repository training/);
 });
 
 test("keeps MCP guidance and operation annotations client-neutral", () => {

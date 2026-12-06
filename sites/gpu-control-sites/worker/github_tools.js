@@ -18,10 +18,10 @@ export async function handleGithubTool(name, env, owner) {
       human_summary: "GitHub App接続の初期設定が完了していません。GPU実験は開始していません。",
       machine_state: { configured: false }, next_allowed_actions: [], blocking_reason: "GITHUB_APP_NOT_CONFIGURED" };
     const link = await createGithubInstallationUrl(env.DB, owner, env.GITHUB_APP_SLUG);
-    return { schema_version: 2, status: "ok", human_summary: "GitHub Appの接続リンクを作成しました。選択リポジトリ限定でinstall後、GitHub利用者本人の確認を完了してください。",
+    return { schema_version: 2, status: "ok", human_summary: "GitHub Appの接続リンクを作成しました。アカウントの全リポジトリへの読み取り権限でinstall後、GitHub利用者本人の確認を完了してください。実験で使うリポジトリには、その都度1件だけの短期読み取りtokenを使います。",
       machine_state: { connected: false, authorization_url: link.authorization_url,
         expires_at: link.expires_at, requested_repository_permissions: { contents: "read", metadata: "read" },
-        repository_selection: "selected" }, next_allowed_actions: ["github_connection_status"], blocking_reason: null };
+        repository_selection: "all" }, next_allowed_actions: ["github_connection_status"], blocking_reason: null };
   }
   if (name === "github_connection_status") {
     if (!githubAppConfigured(env)) return { schema_version: 2, status: "blocked",
@@ -50,7 +50,7 @@ export async function handleGithubTool(name, env, owner) {
     machine_state: { repositories: [] }, next_allowed_actions: ["github_connection_start"],
     blocking_reason: "GITHUB_CONNECTION_REQUIRED" };
   const repositories = await listOwnedGithubRepositories(env, env.DB, owner);
-  return { schema_version: 2, status: "ok", human_summary: `接続済みGitHub accountから${repositories.length}件の選択済みrepositoryを取得しました。`,
+  return { schema_version: 2, status: "ok", human_summary: `接続済みGitHub accountから${repositories.length}件のrepositoryを取得しました。`,
     machine_state: { account_login: connection.account_login, repositories },
     next_allowed_actions: ["training_register"], blocking_reason: null };
 }
