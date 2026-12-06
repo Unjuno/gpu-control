@@ -49,9 +49,14 @@ def test_project_checks_runtime_environment_inventory_matches_runner_reads() -> 
         if not cells or cells[0] == "Runtime owner":
             continue
         documented.update(re.findall(r"`([A-Z][A-Z0-9_]*)`", cells[1]))
+    command_path = REPOSITORY_ROOT / "project_control" / "command.py"
     runner_path = REPOSITORY_ROOT / "project_control" / "runner.py"
+    command_tree = ast.parse(command_path.read_text(encoding="utf-8"), filename=str(command_path))
     runner_tree = ast.parse(runner_path.read_text(encoding="utf-8"), filename=str(runner_path))
-    actual = _environment_reads(runner_tree, mapping_function="validate_event")
+    actual = _environment_reads(
+        ast.Module(body=command_tree.body + runner_tree.body, type_ignores=[]),
+        mapping_function="validate_event",
+    )
     workflow = yaml.load((WORKFLOWS / "project-checks.yml").read_text(encoding="utf-8"),
                          Loader=yaml.BaseLoader)
     token_bindings = []

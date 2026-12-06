@@ -14,6 +14,12 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent))
 from project_control import runner as r
+from project_control.command import (
+    MAX_COMMENT_AGE_SECONDS,
+    parse_request,
+    validate_event,
+    verify_live_comment,
+)
 from project_control.errors import Rejected
 from project_control.github_api import NoRedirect, api
 from project_control.input_json import load_json
@@ -35,7 +41,7 @@ class Tests(unittest.TestCase):
                                   "body": "/gpu check\n" + json.dumps(self.request)}}
 
     def test_owner_account_admitted(self):
-        self.assertEqual(r.validate_event(self.event, self.env, self.policy), self.request)
+        self.assertEqual(validate_event(self.event, self.env, self.policy), self.request)
 
     def test_untrusted_actor_rejected(self):
         for key in ("sender", "comment"):
@@ -43,14 +49,14 @@ class Tests(unittest.TestCase):
             if key == "sender": event[key]["id"] = 42
             else: event[key]["user"]["id"] = 42
             with self.subTest(key=key), self.assertRaises(Rejected):
-                r.validate_event(event, self.env, self.policy)
+                validate_event(event, self.env, self.policy)
 
     def test_reruns_other_branches_and_wrong_identity_rejected(self):
         for key, value in {"GITHUB_REF": "refs/pull/99/merge", "GITHUB_RUN_ATTEMPT": "2",
                            "GITHUB_ACTOR_ID": "42", "GITHUB_EVENT_NAME": "pull_request_target",
                            "GITHUB_SHA": "main", "GITHUB_RUN_ID": "1;echo wrong"}.items():
             with self.subTest(key=key), self.assertRaises(Rejected):
-                r.validate_event(self.event, dict(self.env, **{key: value}), self.policy)
+                validate_event(self.event, dict(self.env, **{key: value}), self.policy)
 
     def test_pr_comments_closed_issues_and_edits_rejected(self):
         changes = [("issue", "pull_request", {}), ("issue", "state", "closed"),
@@ -58,18 +64,18 @@ class Tests(unittest.TestCase):
         for obj, key, value in changes:
             event = copy.deepcopy(self.event); event[obj][key] = value
             with self.subTest(key=key), self.assertRaises(Rejected):
-                r.validate_event(event, self.env, self.policy)
+                validate_event(event, self.env, self.policy)
 
     def test_input_schema(self):
         bad = ["/gpu check\n[]", "/gpu check\n{}", "/gpu check\n{\"sha\":\"a\",\"sha\":\"b\"}",
                "/gpu run\n{}", "/gpu check\n{\"x\":NaN}", "/gpu check\n" + "x" * 4100]
         for body in bad:
             with self.subTest(body=body[:40]), self.assertRaises(Rejected):
-                r.parse_request(body, self.policy)
+                parse_request(body, self.policy)
         for values in ({"sha": "main"}, {"sha": "a" * 39}, {"sha": True},
                        {"repository": "someone/repo"}, {"command": "rm -rf /"}, {"workload": "unknown"}):
             with self.subTest(values=values), self.assertRaises(Rejected):
-                r.parse_request("/gpu check\n" + json.dumps(dict(self.request, **values)), self.policy)
+                parse_request("/gpu check\n" + json.dumps(dict(self.request, **values)), self.policy)
 
     def test_shared_json_decoder_preserves_runner_rejection_codes(self):
         cases = (
@@ -134,9 +140,9 @@ class Tests(unittest.TestCase):
         actual["issue_url"] = "https://api.github.com/repos/Unjuno/gpu-control/issues/48"
         def get(path): return self.event["issue"] if path.endswith("/issues/48") else actual
         now = datetime.fromisoformat("2026-09-21T00:00:02+00:00").timestamp()
-        r.verify_live_comment(self.event, self.policy, get, now)
+        verify_live_comment(self.event, self.policy, get, now)
         actual["body"] += "changed"
-        with self.assertRaises(Rejected): r.verify_live_comment(self.event, self.policy, get, now)
+        with self.assertRaises(Rejected): verify_live_comment(self.event, self.policy, get, now)
 
     def test_live_comment_timestamp_uses_utc_contract(self):
         for timestamp in (
@@ -155,16 +161,16 @@ class Tests(unittest.TestCase):
 
             now = datetime.fromisoformat("2026-09-21T00:00:02+00:00").timestamp()
             with self.subTest(timestamp=timestamp), self.assertRaisesRegex(Rejected, "invalid_comment_time"):
-                r.verify_live_comment(event, self.policy, get, now)
+                verify_live_comment(event, self.policy, get, now)
 
     def test_runner_queue_delay_is_tolerated_but_stale_comment_is_rejected(self):
         actual = copy.deepcopy(self.event["comment"])
         actual["issue_url"] = "https://api.github.com/repos/Unjuno/gpu-control/issues/48"
         def get(path): return self.event["issue"] if path.endswith("/issues/48") else actual
         created = datetime.fromisoformat("2026-09-21T00:00:00+00:00").timestamp()
-        r.verify_live_comment(self.event, self.policy, get, created + 2 * 60 * 60)
+        verify_live_comment(self.event, self.policy, get, created + 2 * 60 * 60)
         with self.assertRaises(Rejected):
-            r.verify_live_comment(self.event, self.policy, get, created + r.MAX_COMMENT_AGE_SECONDS + 1)
+            verify_live_comment(self.event, self.policy, get, created + MAX_COMMENT_AGE_SECONDS + 1)
 
     def test_docker_contract(self):
         args = r.container_args("sha256:" + "a" * 64, "check-123")
@@ -262,6 +268,7 @@ class Tests(unittest.TestCase):
         import ast
 
         runner_tree = ast.parse((ROOT / "runner.py").read_text(encoding="utf-8"))
+        command_tree = ast.parse((ROOT / "command.py").read_text(encoding="utf-8"))
         api_tree = ast.parse((ROOT / "github_api.py").read_text(encoding="utf-8"))
         json_tree = ast.parse((ROOT / "input_json.py").read_text(encoding="utf-8"))
         source_tree = ast.parse((ROOT / "source.py").read_text(encoding="utf-8"))
@@ -273,12 +280,17 @@ class Tests(unittest.TestCase):
                        if isinstance(node, ast.FunctionDef) and node.name == "load_json"]
         source_owners = [node for node in source_tree.body
                          if isinstance(node, ast.FunctionDef) and node.name == "fetch_sources"]
+        command_owners = {
+            node.name for node in command_tree.body
+            if isinstance(node, ast.FunctionDef)
+        }
         self.assertEqual(len(api_owners), 1)
         self.assertEqual(len(redirect_owners), 1)
         self.assertEqual(len(json_owners), 1)
         self.assertEqual(len(source_owners), 1)
         self.assertFalse(any(isinstance(node, (ast.FunctionDef, ast.ClassDef))
-                             and node.name in {"api", "NoRedirect", "load_json", "fetch_sources"}
+                             and node.name in {"api", "NoRedirect", "load_json", "fetch_sources",
+                                               "parse_request", "validate_event", "verify_live_comment"}
                              for node in runner_tree.body))
         imported_owners = {
             node.module: {alias.name for alias in node.names}
@@ -287,6 +299,9 @@ class Tests(unittest.TestCase):
         self.assertIn("api", imported_owners.get("project_control.github_api", set()))
         self.assertIn("load_json", imported_owners.get("project_control.input_json", set()))
         self.assertIn("fetch_sources", imported_owners.get("project_control.source", set()))
+        self.assertIn("validate_event", imported_owners.get("project_control.command", set()))
+        self.assertIn("verify_live_comment", imported_owners.get("project_control.command", set()))
+        self.assertTrue({"parse_request", "validate_event", "verify_live_comment"} <= command_owners)
         self.assertTrue(any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                             and node.func.id == "api" for node in ast.walk(runner_tree)))
 
