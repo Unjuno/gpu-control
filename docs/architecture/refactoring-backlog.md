@@ -1802,3 +1802,11 @@ Route the live GitHub comment timestamp through `gpu_control.utc_timestamp`,
 preserve the existing bounded rejection code, and include the Project Checks
 runner in the unique timestamp-codec architecture guard. Cover malformed,
 naive, and non-UTC values (ADR 0486).
+
+
+### A722 — Give Project Checks transport and JSON one owner each (completed in source)
+
+Extract the fixed-origin bounded GitHub API transport and Project Checks JSON
+error normalization from the runner. Migrate production callers and tests,
+remove the old inline definitions, and guard unique ownership and delegation
+(ADR 0487).

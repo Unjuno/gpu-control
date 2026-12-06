@@ -1,3 +1,19 @@
+# 2026-12-06 — A722: isolate Project Checks transport and JSON owners
+
+Moved the fixed-origin GitHub API transport, redirect rejection and bounded
+response read to `project_control/github_api.py`; moved JSON error
+normalization to `project_control/input_json.py`. The runner imports these
+owners without retaining compatibility aliases. An AST test enforces unique
+ownership and delegation.
+
+Source commit: `b8aac6aa960cdda06b3ebb113efc4f33dc9eb27e`.
+
+Validation: Project Checks unit suite passes (23 tests); its trusted-container
+Docker smoke passes; complete root Python suite passes with its existing skip;
+`compileall` and `git diff --check` pass. No provider, credential, budget,
+admission, deployment, or experiment state was changed. Exact-head PR checks
+pending.
+
 # 2026-12-06 — A721: use the canonical UTC codec in Project Checks
 
 Replaced Project Checks' direct ISO timestamp parsing and local `Z`
