@@ -1901,6 +1901,14 @@ must consume that value instead of rereading validated SHA/run-ID environment
 fields while composing execution and publication (ADR 0498).
 
 
+### A736 — Split Project Checks tests by protected responsibility (completed in source)
+
+Split the mixed Project Checks test module into admission/source,
+execution/workflow, receipt/publication, and architecture-ownership suites.
+Preserve all 26 test bodies and root unittest discovery; put shared fixtures in
+a test-only support module (ADR 0499).
+
+
 ### A729 — Keep recent architecture decisions indexed (completed in source)
 
 Link the twelve newest numbered ADRs from the architecture index and guard

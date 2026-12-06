@@ -18,6 +18,8 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0499](decisions/0499-split-project-check-test-owners.md): split
+  Project Checks behavioral and architecture tests by responsibility.
 - [ADR 0498](decisions/0498-bind-project-check-run-identity-at-admission.md): carry validated Project Checks run identity from admission through receipt creation.
 - [ADR 0497](decisions/0497-split-runpod-fixture-ownership-guards.md): separate RunPod implementation-boundary checks from test-fixture ownership checks.
 - [ADR 0496](decisions/0496-split-gateway-architecture-test-owners.md): split Gateway worker lifecycle, contract ownership and private API guards into focused suites.

@@ -1,3 +1,23 @@
+# 2026-12-06 — A736: split Project Checks tests by responsibility
+
+Split the mixed Project Checks test suite into admission/source,
+execution/workflow, receipt/publication, and architecture-ownership modules.
+Moved the shared owner event/policy fixture and source API fake into a test-only
+support module. A source-AST comparison confirms all 26 test bodies are
+unchanged; normal unittest discovery still finds all 26 tests.
+
+Validation: all 26 Project Checks tests pass; the complete root pytest suite
+passes with its existing skip; Project Checks Docker smoke passes;
+`git diff --check` passes. The test-method ASTs match the previous suite
+exactly. No production code, provider, credential, budget, deployment, or
+experiment operation changed. Exact-head CI is pending. Codex Security setup
+validated the range `20d1e3624c7d5a13b8708c701d67d241458ab48e` to
+`fc4f7cb3ab950e7db9eb6a5a7e04fe8b120d6d7e`, but scan startup again returned
+`Review changes requires a non-bare Git worktree with a resolvable HEAD`.
+Independent review is not claimed.
+
+Source commit: `fc4f7cb3ab950e7db9eb6a5a7e04fe8b120d6d7e`.
+
 # 2026-12-06 — A735: bind Project Checks run identity at admission
 
 Command admission returned only the source request, after validating the
