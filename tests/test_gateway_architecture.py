@@ -31,6 +31,23 @@ def _gateway_private_import_violations(tree: ast.AST, filename: str) -> list[str
     return violations
 
 
+def _gateway_private_attribute_violations(tree: ast.AST, filename: str) -> list[str]:
+    violations = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Attribute) or not node.attr.startswith("_"):
+            continue
+        receiver = node.value
+        if isinstance(receiver, ast.Name) and receiver.id in {"self", "cls"}:
+            continue
+        if (isinstance(receiver, ast.Call) and isinstance(receiver.func, ast.Name)
+                and receiver.func.id == "super"):
+            continue
+        violations.append(
+            f"{filename}:{node.lineno} accesses private API {ast.unparse(node)}"
+        )
+    return violations
+
+
 def test_gateway_worker_tick_delegates_submission_and_recovery_stages() -> None:
     worker_path = GATEWAY_PACKAGE / "worker.py"
     tree = ast.parse(worker_path.read_text(encoding="utf-8"), filename=str(worker_path))
@@ -237,17 +254,9 @@ def test_gateway_modules_do_not_depend_on_other_modules_private_apis() -> None:
         violations.extend(
             _gateway_private_import_violations(tree, path.name)
         )
-        for node in ast.walk(tree):
-            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                    and node.func.attr.startswith("_")
-                    and not (isinstance(node.func.value, ast.Name)
-                             and node.func.value.id in {"self", "cls"})
-                    and not (isinstance(node.func.value, ast.Call)
-                             and isinstance(node.func.value.func, ast.Name)
-                             and node.func.value.func.id == "super")):
-                violations.append(
-                    f"{path.name}:{node.lineno} calls private API {ast.unparse(node.func)}"
-                )
+        violations.extend(
+            _gateway_private_attribute_violations(tree, path.name)
+        )
     assert violations == [], (
         "Gateway private APIs must remain module-local, except for the explicit "
         "provider runtime loader import:\n" + "\n".join(violations)
@@ -263,6 +272,19 @@ def test_gateway_private_api_import_guard_covers_absolute_imports() -> None:
     assert _gateway_private_import_violations(tree, "fixture.py") == [
         "fixture.py:1 imports private names ['_submit']",
         "fixture.py:2 imports private names ['_internal']",
+    ]
+
+
+def test_gateway_private_attribute_guard_covers_reads_and_calls() -> None:
+    tree = ast.parse(
+        "value = plan._internal\n"
+        "plan._execute()\n"
+        "self._local_helper()\n"
+        "super()._base_helper()\n"
+    )
+    assert _gateway_private_attribute_violations(tree, "fixture.py") == [
+        "fixture.py:1 accesses private API plan._internal",
+        "fixture.py:2 accesses private API plan._execute",
     ]
 
 

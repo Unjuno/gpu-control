@@ -6,7 +6,7 @@ not consent, and this envelope does not prove the provider will honor caps.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import datetime, timezone
 from decimal import Decimal
 import re
@@ -135,7 +135,7 @@ def verify_credit_authorization(
     quota = capability_evidence.quota_evidence
     gross = capability_evidence.costs.known_total_usd
     covered = quota.covered_cost_usd(capability_evidence.costs)
-    all_components = set(CostBreakdown.__dataclass_fields__)
+    all_components = {field.name for field in fields(CostBreakdown)}
     if (gross is None or gross <= 0 or covered != gross or
             set(quota.covered_components) != all_components or
             quota.remaining_usage_usd < gross or quota.remaining_credits_usd < gross or
