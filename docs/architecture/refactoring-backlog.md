@@ -1785,3 +1785,12 @@ Guard that `canonical_json.py` uniquely defines `json_compatible_value`, that
 `WorkloadRequirements.to_dict()` and `CapabilityEvidence.to_dict()` call it,
 and that the retired `_json_value` helper has no remaining references (ADR
 0484).
+
+
+### A720 — Isolate the Project Checks receipt trust boundary (completed in source)
+
+Move rejection primitives and strict public-receipt reconstruction out of the
+Project Checks orchestration runner into `project_control.errors` and
+`project_control.receipt`. Keep artifacts from owner-selected code untrusted,
+reconstruct the exact public schema, and guard unique ownership plus runner
+delegation (ADR 0485).

@@ -1,3 +1,19 @@
+# 2026-12-06 — A720: isolate the Project Checks receipt trust boundary
+
+Moved shared rejection primitives to `project_control/errors.py` and the
+strict sanitizer that reconstructs public receipts from untrusted execution
+artifacts to `project_control/receipt.py`. `runner.py` remains the orchestration
+owner and delegates report publication through that sanitizer. Added an AST
+contract for unique sanitizer ownership and runner delegation. This is the
+separate GitHub Actions CPU-check bridge, not the GPU provider execution path.
+
+Source commit: `8c343106bb2bc4b42faa64ab0bdd9c42c300476d`.
+
+Validation: Project Checks unit suite passes (21 tests); complete root Python
+suite passes with its existing skip; `compileall` and `git diff --check` pass.
+No provider, credential, budget, admission, deployment, or experiment state
+was changed. Exact-head PR checks pending.
+
 # 2026-12-06 — A719: enforce the canonical domain JSON conversion owner
 
 Added an AST ownership contract requiring `canonical_json.py` to define
