@@ -21,9 +21,8 @@ if str(SOURCE_ROOT) not in sys.path:
 from project_control.errors import Rejected, require
 from project_control.command import validate_event, verify_live_comment
 from project_control.execution import execute
-from project_control.github_api import api
 from project_control.input_json import load_json
-from project_control.receipt import public_receipt
+from project_control.publisher import publish_result
 from project_control.source import fetch_sources
 def main():
     p = argparse.ArgumentParser()
@@ -57,23 +56,8 @@ def main():
         if report["state"] != "passed":
             raise SystemExit(1)
         return
-    # Executed on a DIFFERENT runner from target code, with issues:write only here.
-    if report_path.exists():
-        raw = report_path.read_bytes()
-        require(len(raw) <= 16384, "report_too_large")
-        report = public_receipt(load_json(raw), base, policy)
-    else:
-        report = public_receipt(dict(base, state="failed", code="check_runner_failed_or_cancelled"), base, policy)
-    # Public output is reconstructed from the strict receipt schema above. Raw
-    # workload output and arbitrary artifact fields are never published.
-    text = json.dumps(report, ensure_ascii=True, sort_keys=True, indent=2)
-    text = text.replace("`", "\\u0060").replace("@", "\\u0040").replace("<", "\\u003c")
-    require(len(text) <= 20000, "report_too_large")
-    url = f'https://github.com/{policy["repository"]}/actions/runs/{run_id}'
-    body = f"### Project CPU check\n\n[Actions run]({url})\n\n```json\n{text}\n```\n\nCPU evidence only; no GPU was requested or authorized."
-    token = os.environ.get("GITHUB_TOKEN")
-    require(bool(token), "comment_token_required")
-    api(f'/repos/{policy["repository"]}/issues/{policy["issue_number"]}/comments', token=token, payload={"body": body})
+    # This mode runs on a DIFFERENT runner from target code, with issues:write only here.
+    publish_result(report_path, base, policy, run_id, os.environ.get("GITHUB_TOKEN"))
 
 
 if __name__ == "__main__":

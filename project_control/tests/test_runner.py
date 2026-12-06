@@ -24,6 +24,7 @@ from project_control.errors import Rejected
 from project_control.execution import bounded_process, clean_environment, container_args
 from project_control.github_api import NoRedirect, api
 from project_control.input_json import load_json
+from project_control.publisher import publish_result
 from project_control.receipt import public_receipt
 from project_control.source import fetch_sources
 
@@ -249,8 +250,10 @@ class Tests(unittest.TestCase):
 
         runner_path = ROOT / "runner.py"
         receipt_path = ROOT / "receipt.py"
+        publisher_path = ROOT / "publisher.py"
         runner_tree = ast.parse(runner_path.read_text(encoding="utf-8"))
         receipt_tree = ast.parse(receipt_path.read_text(encoding="utf-8"))
+        publisher_tree = ast.parse(publisher_path.read_text(encoding="utf-8"))
         receipt_owners = [node for node in receipt_tree.body
                           if isinstance(node, ast.FunctionDef) and node.name == "public_receipt"]
         self.assertEqual(len(receipt_owners), 1)
@@ -259,11 +262,13 @@ class Tests(unittest.TestCase):
         self.assertTrue(any(isinstance(node, ast.ImportFrom)
                             and node.module == "project_control.receipt"
                             and any(alias.name == "public_receipt" for alias in node.names)
-                            for node in runner_tree.body))
+                            for node in publisher_tree.body))
         main = next(node for node in runner_tree.body
                     if isinstance(node, ast.FunctionDef) and node.name == "main")
         self.assertTrue(any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                            and node.func.id == "public_receipt" for node in ast.walk(main)))
+                            and node.func.id == "publish_result" for node in ast.walk(main)))
+        self.assertTrue(any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                            and node.func.id == "public_receipt" for node in ast.walk(publisher_tree)))
 
     def test_github_transport_and_json_decoder_have_single_owners(self):
         import ast
@@ -271,6 +276,7 @@ class Tests(unittest.TestCase):
         runner_tree = ast.parse((ROOT / "runner.py").read_text(encoding="utf-8"))
         command_tree = ast.parse((ROOT / "command.py").read_text(encoding="utf-8"))
         execution_tree = ast.parse((ROOT / "execution.py").read_text(encoding="utf-8"))
+        publisher_tree = ast.parse((ROOT / "publisher.py").read_text(encoding="utf-8"))
         api_tree = ast.parse((ROOT / "github_api.py").read_text(encoding="utf-8"))
         json_tree = ast.parse((ROOT / "input_json.py").read_text(encoding="utf-8"))
         source_tree = ast.parse((ROOT / "source.py").read_text(encoding="utf-8"))
@@ -290,6 +296,10 @@ class Tests(unittest.TestCase):
             node.name for node in execution_tree.body
             if isinstance(node, ast.FunctionDef)
         }
+        publisher_owners = {
+            node.name for node in publisher_tree.body
+            if isinstance(node, ast.FunctionDef)
+        }
         self.assertEqual(len(api_owners), 1)
         self.assertEqual(len(redirect_owners), 1)
         self.assertEqual(len(json_owners), 1)
@@ -297,13 +307,13 @@ class Tests(unittest.TestCase):
         self.assertFalse(any(isinstance(node, (ast.FunctionDef, ast.ClassDef))
                              and node.name in {"api", "NoRedirect", "load_json", "fetch_sources",
                                                "parse_request", "validate_event", "verify_live_comment",
-                                               "clean_environment", "container_args", "bounded_process", "execute"}
+                                               "clean_environment", "container_args", "bounded_process", "execute",
+                                               "publish_result"}
                              for node in runner_tree.body))
         imported_owners = {
             node.module: {alias.name for alias in node.names}
             for node in runner_tree.body if isinstance(node, ast.ImportFrom)
         }
-        self.assertIn("api", imported_owners.get("project_control.github_api", set()))
         self.assertIn("load_json", imported_owners.get("project_control.input_json", set()))
         self.assertIn("fetch_sources", imported_owners.get("project_control.source", set()))
         self.assertIn("validate_event", imported_owners.get("project_control.command", set()))
@@ -312,8 +322,53 @@ class Tests(unittest.TestCase):
         self.assertIn("execute", imported_owners.get("project_control.execution", set()))
         self.assertTrue({"clean_environment", "container_args", "bounded_process", "execute"}
                         <= execution_owners)
-        self.assertTrue(any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                            and node.func.id == "api" for node in ast.walk(runner_tree)))
+        publisher_imports = {
+            node.module: {alias.name for alias in node.names}
+            for node in publisher_tree.body if isinstance(node, ast.ImportFrom)
+        }
+        self.assertEqual(publisher_owners, {"publish_result"})
+        self.assertIn("api", publisher_imports.get("project_control.github_api", set()))
+        self.assertIn("public_receipt", publisher_imports.get("project_control.receipt", set()))
+        self.assertIn("publish_result", imported_owners.get("project_control.publisher", set()))
+
+    def test_publisher_reconstructs_only_sanitized_receipts(self):
+        base = {"schema_version": 1, "repository": self.request["repository"],
+                "source_sha": self.request["sha"], "workload": self.request["workload"],
+                "control_sha": self.env["GITHUB_SHA"], "workflow_run_id": self.env["GITHUB_RUN_ID"],
+                "comment_id": 25, "gpu_used": False, "gpu_authorized": False}
+        posted = []
+
+        def post(path, *, token, payload):
+            posted.append((path, token, payload))
+
+        with tempfile.TemporaryDirectory() as directory:
+            report_path = Path(directory) / "report.json"
+            report_path.write_text(json.dumps(dict(base, state="failed", code="project_check_failed")))
+            publish_result(report_path, base, self.policy, "1234", "test-token", post=post)
+        self.assertEqual(len(posted), 1)
+        path, token, payload = posted[0]
+        self.assertEqual(path, "/repos/Unjuno/gpu-control/issues/48/comments")
+        self.assertEqual(token, "test-token")
+        self.assertIn('"state": "failed"', payload["body"])
+        self.assertIn("CPU evidence only", payload["body"])
+        self.assertNotIn("stdout", payload["body"])
+
+    def test_publisher_handles_missing_report_and_requires_token(self):
+        base = {"schema_version": 1, "repository": self.request["repository"],
+                "source_sha": self.request["sha"], "workload": self.request["workload"],
+                "control_sha": self.env["GITHUB_SHA"], "workflow_run_id": self.env["GITHUB_RUN_ID"],
+                "comment_id": 25, "gpu_used": False, "gpu_authorized": False}
+        posted = []
+
+        def post(path, **kwargs):
+            posted.append((path, kwargs))
+
+        with tempfile.TemporaryDirectory() as directory:
+            publish_result(Path(directory) / "missing.json", base, self.policy, "1234", "token", post=post)
+            self.assertIn("check_runner_failed_or_cancelled", posted[0][1]["payload"]["body"])
+            with self.assertRaisesRegex(Rejected, "comment_token_required"):
+                publish_result(Path(directory) / "missing.json", base, self.policy, "1234", None, post=post)
+        self.assertEqual(len(posted), 1)
 
     def test_fixed_api_no_untrusted_hosts(self):
         with self.assertRaises(Rejected): api("https://evil.example/")
