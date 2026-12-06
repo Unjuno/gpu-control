@@ -33,12 +33,11 @@ def main():
     raw_event = Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes()
     require(len(raw_event) <= 262144, "event_too_large")
     event = load_json(raw_event)
-    request = validate_event(event, os.environ, policy)
+    admitted = validate_event(event, os.environ, policy)
+    request = admitted.source_request()
     report_path = Path(args.report)
-    run_id = os.environ["GITHUB_RUN_ID"]
-    base = {"schema_version": 1, "repository": request["repository"], "source_sha": request["sha"],
-            "workload": request["workload"], "control_sha": os.environ["GITHUB_SHA"], "workflow_run_id": run_id,
-            "comment_id": event["comment"]["id"], "gpu_used": False, "gpu_authorized": False}
+    run_id = admitted.workflow_run_id
+    base = admitted.receipt_base()
     if args.mode == "validate":
         verify_live_comment(event, policy)
         return

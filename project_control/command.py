@@ -1,5 +1,6 @@
 """Admit owner-authored GitHub issue comments as bounded check requests."""
 
+from dataclasses import dataclass
 import re
 import time
 
@@ -14,7 +15,39 @@ _HEX40 = re.compile(LOWERCASE_HEX_40_PATTERN)
 MAX_COMMENT_AGE_SECONDS = 6 * 60 * 60  # tolerate hosted-runner queueing, still bound stale requests
 
 
-def parse_request(body, policy):
+@dataclass(frozen=True)
+class AdmittedCheck:
+    """Validated source request and the exact GitHub run identity that admitted it."""
+
+    repository: str
+    source_sha: str
+    workload: str
+    control_sha: str
+    workflow_run_id: str
+    comment_id: int
+
+    def source_request(self) -> dict[str, str]:
+        return {
+            "repository": self.repository,
+            "sha": self.source_sha,
+            "workload": self.workload,
+        }
+
+    def receipt_base(self) -> dict[str, object]:
+        return {
+            "schema_version": 1,
+            "repository": self.repository,
+            "source_sha": self.source_sha,
+            "workload": self.workload,
+            "control_sha": self.control_sha,
+            "workflow_run_id": self.workflow_run_id,
+            "comment_id": self.comment_id,
+            "gpu_used": False,
+            "gpu_authorized": False,
+        }
+
+
+def parse_request(body, policy) -> dict[str, str]:
     require(isinstance(body, str) and len(body.encode()) <= 4096, "invalid_command_size")
     header, sep, payload = body.partition("\n")
     require(header.rstrip("\r") == "/gpu check" and sep, "use_gpu_check_json")
@@ -27,7 +60,8 @@ def parse_request(body, policy):
     return request
 
 
-def validate_event(event, env, policy):
+def validate_event(event, env, policy) -> AdmittedCheck:
+    """Validate request and owner identity, then bind all trusted run metadata."""
     try:
         require(env["GITHUB_EVENT_NAME"] == "issue_comment" and event["action"] == "created", "invalid_event")
         require(env["GITHUB_REPOSITORY"] == policy["repository"], "wrong_repository")
@@ -43,7 +77,15 @@ def validate_event(event, env, policy):
         require(type(comment["id"]) is int and comment["id"] > 0, "invalid_comment_id")
         require(issue["number"] == policy["issue_number"] and "pull_request" not in issue and issue["state"] == "open", "wrong_control_issue")
         require(comment["created_at"] == comment["updated_at"], "edited_comment_rejected")
-        return parse_request(comment["body"], policy)
+        request = parse_request(comment["body"], policy)
+        return AdmittedCheck(
+            repository=request["repository"],
+            source_sha=request["sha"],
+            workload=request["workload"],
+            control_sha=env["GITHUB_SHA"],
+            workflow_run_id=env["GITHUB_RUN_ID"],
+            comment_id=comment["id"],
+        )
     except (KeyError, TypeError, AttributeError):
         raise Rejected("malformed_event") from None
 

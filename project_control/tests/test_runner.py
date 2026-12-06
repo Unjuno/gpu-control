@@ -44,7 +44,25 @@ class Tests(unittest.TestCase):
                                   "body": "/gpu check\n" + json.dumps(self.request)}}
 
     def test_owner_account_admitted(self):
-        self.assertEqual(validate_event(self.event, self.env, self.policy), self.request)
+        admitted = validate_event(self.event, self.env, self.policy)
+        self.assertEqual(admitted.source_request(), self.request)
+        self.assertEqual(admitted.control_sha, self.env["GITHUB_SHA"])
+        self.assertEqual(admitted.workflow_run_id, self.env["GITHUB_RUN_ID"])
+        self.assertEqual(admitted.comment_id, self.event["comment"]["id"])
+
+    def test_admitted_receipt_binding_uses_the_validated_run_context(self):
+        admitted = validate_event(self.event, self.env, self.policy)
+        self.assertEqual(admitted.receipt_base(), {
+            "schema_version": 1,
+            "repository": self.request["repository"],
+            "source_sha": self.request["sha"],
+            "workload": self.request["workload"],
+            "control_sha": self.env["GITHUB_SHA"],
+            "workflow_run_id": self.env["GITHUB_RUN_ID"],
+            "comment_id": self.event["comment"]["id"],
+            "gpu_used": False,
+            "gpu_authorized": False,
+        })
 
     def test_untrusted_actor_rejected(self):
         for key in ("sender", "comment"):
@@ -293,6 +311,27 @@ class Tests(unittest.TestCase):
                             for node in publisher_tree.body))
         main = next(node for node in runner_tree.body
                     if isinstance(node, ast.FunctionDef) and node.name == "main")
+        runner_environment_reads = {
+            node.slice.value for node in ast.walk(main)
+            if isinstance(node, ast.Subscript)
+            and isinstance(node.value, ast.Attribute)
+            and isinstance(node.value.value, ast.Name)
+            and node.value.value.id == "os"
+            and node.value.attr == "environ"
+            and isinstance(node.slice, ast.Constant)
+            and isinstance(node.slice.value, str)
+        }
+        self.assertFalse(runner_environment_reads & {"GITHUB_SHA", "GITHUB_RUN_ID"})
+        runner_environment_literals = {
+            node.value for node in ast.walk(main)
+            if isinstance(node, ast.Constant) and isinstance(node.value, str)
+        }
+        self.assertFalse(runner_environment_literals & {"GITHUB_SHA", "GITHUB_RUN_ID"})
+        self.assertTrue(any(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "receipt_base"
+            for node in ast.walk(main)
+        ))
         self.assertTrue(any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                             and node.func.id == "publish_result" for node in ast.walk(main)))
         self.assertTrue(any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
@@ -320,6 +359,10 @@ class Tests(unittest.TestCase):
         command_owners = {
             node.name for node in command_tree.body
             if isinstance(node, ast.FunctionDef)
+        }
+        command_types = {
+            node.name for node in command_tree.body
+            if isinstance(node, ast.ClassDef)
         }
         execution_owners = {
             node.name for node in execution_tree.body
@@ -351,6 +394,12 @@ class Tests(unittest.TestCase):
         self.assertIn("execute_check", imported_owners.get("project_control.workflow", set()))
         self.assertIn("validate_event", imported_owners.get("project_control.command", set()))
         self.assertIn("verify_live_comment", imported_owners.get("project_control.command", set()))
+        self.assertIn("AdmittedCheck", command_types)
+        admitted_check = next(node for node in command_tree.body
+                              if isinstance(node, ast.ClassDef) and node.name == "AdmittedCheck")
+        self.assertTrue({"source_request", "receipt_base"} <= {
+            node.name for node in admitted_check.body if isinstance(node, ast.FunctionDef)
+        })
         self.assertTrue({"parse_request", "validate_event", "verify_live_comment"} <= command_owners)
         self.assertEqual(workflow_owners, {"execute_check"})
         self.assertIn("execute", {alias.name for node in workflow_tree.body
