@@ -2,21 +2,30 @@
 
 Split the mixed Project Checks test suite into admission/source,
 execution/workflow, receipt/publication, and architecture-ownership modules.
-Moved the shared owner event/policy fixture and source API fake into a test-only
-support module. A source-AST comparison confirms all 26 test bodies are
-unchanged; normal unittest discovery still finds all 26 tests.
+Moved the shared owner event/policy fixture into test-only support and kept the
+source API fake with its admission/source suite. A source-AST comparison
+confirms all 26 test bodies are unchanged; normal unittest discovery still
+finds all 26 tests.
 
-Validation: all 26 Project Checks tests pass; the complete root pytest suite
-passes with its existing skip; Project Checks Docker smoke passes;
-`git diff --check` passes. The test-method ASTs match the previous suite
-exactly. No production code, provider, credential, budget, deployment, or
-experiment operation changed. Exact-head CI is pending. Codex Security setup
-validated the range `20d1e3624c7d5a13b8708c701d67d241458ab48e` to
-`fc4f7cb3ab950e7db9eb6a5a7e04fe8b120d6d7e`, but scan startup again returned
+Validation: all 26 Project Checks tests pass with the exact CI command and with
+`PYTHONPATH` unset; the complete root pytest suite passes with its existing
+skip; Project Checks Docker smoke passes; `git diff --check` passes. The
+test-method ASTs match the previous suite exactly. Initial exact-head CI caught
+that the old monolithic suite had imported `runner` only for its `sys.path`
+side effect; the new suites now add both repository and `src` roots explicitly
+from test support. Exact-head PR #74 workflows on
+`d79b20fa105838bb85100d191d7dbcbafaffa60e3` all pass: Project bridge tests,
+CI, provider/Gateway contracts, and canary image publication. No production
+code, provider, credential, budget, deployment, or experiment operation
+changed. Codex Security setup
+validated the final diff range `20d1e3624c7d5a13b8708c701d67d241458ab48e` to
+`d79b20fa105838bb85100d191d7dbcbafaffa60e`, but scan startup returned
 `Review changes requires a non-bare Git worktree with a resolvable HEAD`.
 Independent review is not claimed.
 
-Source commit: `fc4f7cb3ab950e7db9eb6a5a7e04fe8b120d6d7e`.
+Source commits: `fc4f7cb3ab950e7db9eb6a5a7e04fe8b120d6d7e`,
+`e7ddc3f15edd37f688814f2d4e3a0e41ba06cae3`, and
+`d79b20fa105838bb85100d191d7dbcbafaffa60e`.
 
 # 2026-12-06 — A735: bind Project Checks run identity at admission
 

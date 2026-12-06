@@ -1,7 +1,8 @@
 # ADR 0499: Split Project Checks test owners
 
-- **Status:** accepted in source; local suites pass; exact-head CI pending;
-  independent review unavailable because scan startup rejected the worktree.
+- **Status:** accepted in source; local suites and all four exact-head PR
+  workflows pass; independent review is unavailable because scan startup
+  rejected the worktree.
 - **Date:** 2026-12-06
 - **Scope:** Project Checks test organization only.
 
