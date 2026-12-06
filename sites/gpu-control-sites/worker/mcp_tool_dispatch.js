@@ -28,6 +28,17 @@ import { submitGoogleColabExperiment, googleColabRunTool } from "./google_colab_
 const ZERO_GPU_WORKLOAD = WORKLOADS.huggingface_evaluation.id;
 export { readModalGpuProviderEvidence as modalGpuProviderEvidence };
 
+async function isOwnedTrainingRun(env, owner, runId) {
+  try {
+    const row = await env.DB.prepare(`SELECT id FROM training_plans
+      WHERE owner_id=? AND id=? AND dispatch_claimed_at IS NOT NULL LIMIT 1`)
+      .bind(owner, runId).first();
+    return Boolean(row);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Route one already-authenticated, schema-validated MCP tool call to its domain.
  * HTTP transport and public MCP envelope construction stay in the entrypoint.
@@ -86,6 +97,18 @@ export async function dispatchMcpTool(name, args, request, env, context, princip
     });
   }
   if (name === "experiment_status" || name === "experiment_result") {
+    if (await isOwnedTrainingRun(env, owner, args.run_id)) {
+      const status = await handleTrainingTool("training_status", args, { env, owner,
+        delegate: services.trainingDelegate || callProviderAdapterTool,
+        isConfigured: services.trainingAdapterConfigured || providerAdapterConfigured,
+        getSourceToken: async (repository) => (await createOwnedRepositoryReadToken(env, env.DB, owner, repository)).token });
+      if (name === "experiment_result" && !["succeeded", "failed", "cancelled"].includes(status.machine_state?.state)) {
+        return { schema_version: 2, status: "blocked", human_summary: "Training result is not ready yet.",
+          machine_state: status.machine_state, next_allowed_actions: ["experiment_status"],
+          blocking_reason: "RESULT_NOT_READY" };
+      }
+      return status;
+    }
     const delegated = await maybeDelegateRunTool(env, owner, name, args);
     if (delegated) return delegated;
     return readExperimentStatus(env, owner, name, args, {
@@ -96,6 +119,10 @@ export async function dispatchMcpTool(name, args, request, env, context, princip
     });
   }
   if (name === "experiment_cancel") {
+    if (await isOwnedTrainingRun(env, owner, args.run_id)) return handleTrainingTool("training_cancel", args, { env, owner,
+      delegate: services.trainingDelegate || callProviderAdapterTool,
+      isConfigured: services.trainingAdapterConfigured || providerAdapterConfigured,
+      getSourceToken: async (repository) => (await createOwnedRepositoryReadToken(env, env.DB, owner, repository)).token });
     const delegated = await maybeDelegateRunTool(env, owner, name, args);
     if (delegated) return delegated;
     return cancelLocalRun(env, owner, args.run_id, { synchronizeRunpod: synchronizeRunpodExperiment });

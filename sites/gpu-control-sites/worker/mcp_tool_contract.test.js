@@ -58,6 +58,9 @@ test("advertises the bounded registered inference contract", async () => {
   const list = tools.find((tool) => tool.name === "experiment_list");
   assert.deepEqual(Object.keys(list.inputSchema.properties).sort(), ["cursor", "limit", "provider", "state", "workload"]);
   assert.match(list.description, /result_available, cleanup_state, stable terminal time/);
+  assert.ok(list.inputSchema.properties.state.enum.includes("dispatching"));
+  assert.ok(list.inputSchema.properties.state.enum.includes("cleanup_pending"));
+  assert.match(list.description, /owner-selected repository training/);
 });
 
 test("keeps MCP guidance and operation annotations client-neutral", () => {
