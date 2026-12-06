@@ -1834,3 +1834,12 @@ Move environment scrubbing, trusted image build, bounded process I/O, container
 limits, output validation, and cleanup to `project_control.execution`. Retain
 the shared core hardening policy and JSON decoder; migrate tests and inventory,
 then enforce unique ownership and delegation (ADR 0490).
+
+
+### A726 — Isolate sanitized Project Checks publication (completed in source)
+
+Move artifact receipt reconstruction, Markdown-safe bounded rendering, and
+GitHub comment creation into `project_control.publisher`. Keep scoped token
+retrieval in the trusted reporter entrypoint, use the canonical receipt and
+transport owners, and verify publication failures without retaining runner
+aliases (ADR 0491).

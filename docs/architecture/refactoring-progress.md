@@ -1,3 +1,20 @@
+# 2026-12-06 — A726: isolate sanitized Project Checks publication
+
+Moved the reporter's artifact read, strict receipt reconstruction, Markdown
+escaping, output bounds, and GitHub comment creation to
+`project_control/publisher.py`. The runner retrieves the scoped token and
+delegates publication. The publisher reuses the fixed-origin API and receipt
+owners; tests cover a normal failed receipt, absent runner report, and missing
+token without network calls.
+
+Source commit: `b064ad2bddba722909d0b6c0dc35ea50ff6da86a`.
+
+Validation: Project Checks unit suite passes (25 tests); trusted-container
+Docker smoke passes; complete root Python suite passes with its existing skip;
+`compileall` and `git diff --check` pass. No provider, credential, budget,
+admission, deployment, or experiment state was changed. Exact-head PR checks
+pending.
+
 # 2026-12-06 — A725: isolate trusted Project Checks container execution
 
 Moved the scrubbed environment, shared Docker hardening call, bounded process
