@@ -33,10 +33,14 @@ settings and clock. A714 exposes bounded provider-observation encoding as a
 named evidence contract used by its storage owner. The module-size inventories
 keep their own dated source checkpoints.
 A715 and A716 make the Gateway private-API boundary machine-checked for both
-relative and package-qualified imports; A717 extends it to all private
-attribute reads and replaces the sole detected cross-module private metadata
-read with the standard dataclass reflection API. These checks do not alter the
-runtime dependency graph.
+relative and package-qualified imports; A717 extends it to private attribute
+reads and replaces the sole detected cross-module private metadata read with
+the standard dataclass reflection API. A718 shares that guard with Python core,
+moves RunPod result validation and immutable projection to the contract used by
+both log and Network Volume result paths, and makes `canonical_json.py` the
+single owner of domain-to-JSON value conversion. The new result-contract module
+adds three core modules and three static import edges; its public API is used by
+both RunPod collectors.
 At A707, the affected Modal modules are `provider_adapter_core.py` (222
 lines) and `provider_adapter_observation.py` (126 lines). At A710, Gateway
 `worker.py` is 216 lines, `worker_submission.py` is 296 lines,
@@ -45,8 +49,8 @@ Gateway `service.py` is 346 lines and `experiment_plan_admission.py` is 119
 lines. At A713, `experiment_list.py` is 92 lines and
 `experiment_submission.py` is 102 lines. At A714, `provider_evidence.py` is
 206 lines and `provider_observation_store.py` is 117 lines.
-**Runtime graph snapshot:** measured against A717 source commit
-`76b373daf77e8407a672a810e41dabd1039e950b` on 2026-12-06.
+**Runtime graph snapshot:** measured against A718 source commit
+`7d1c32cf9b103a82f55e1e311f9571d5306d547f` on 2026-12-06.
 These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.
@@ -60,7 +64,7 @@ and [ADR 0442](decisions/0442-isolate-kaggle-kernel-staging.md).
 
 | Graph | Modules | Static import edges |
 | --- | ---: | ---: |
-| Python core | 59 | 242 |
+| Python core | 60 | 245 |
 | Gateway | 90 | 290 |
 | Sites Worker | 126 | 504 |
 | Modal provider runtime | 64 | 140 |

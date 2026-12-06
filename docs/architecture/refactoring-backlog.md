@@ -1766,3 +1766,14 @@ Replace Gateway's direct read of `CostBreakdown.__dataclass_fields__` with the
 public `dataclasses.fields()` API. Extend the private-boundary guard to cover
 attribute reads as well as method calls and verify local `self`/`super()`
 helpers remain allowed (ADR 0482).
+
+
+### A718 — Give Python core the same private-API boundary and shared result owners (completed in source)
+
+Use one AST guard for Python core and Gateway cross-module private APIs. Move
+RunPod's shared authenticated result parsing, identity/schema validation, and
+immutable projection out of the log collector into a contract module used by
+both log and Network Volume collectors. Move Enum/Decimal/collection
+JSON-shape conversion to `canonical_json.py`, and use public dataclass
+reflection consistently. Preserve provider-specific transport and error
+boundaries (ADR 0483).

@@ -1,3 +1,24 @@
+# 2026-12-06 — A718: share private-boundary guards and canonical result owners
+
+Generalized the AST guard for cross-module private imports and attribute
+accesses, and applied it to both Gateway and reusable Python core. Extracted
+RunPod result JSON parsing, trusted identity/schema validation, and immutable
+payload projection from the log-specific module into
+`providers/runpod_result_contract.py`, now shared by log and Network Volume
+result collection. `canonical_json.py` now owns Enum/Decimal/tuple/list/dict
+conversion to JSON-compatible domain values; workloads and capabilities use
+that owner. Replaced private dataclass metadata reads with `dataclasses.fields`
+and moved the schema-ownership assertion to the result-contract module.
+
+Source commit: `7d1c32cf9b103a82f55e1e311f9571d5306d547f`.
+
+Validation: complete root Python suite passes with its existing skip; complete
+Gateway suite passes with the CI runtime `PYTHONPATH` and its existing skips;
+Gateway credit-authorization bridge tests pass (14 tests); `compileall` and
+`git diff --check` pass. The core graph is 60 modules / 245 edges; Gateway
+remains 90 / 290. Exact-head PR checks pending. No provider, credential,
+budget, admission, deployment, or experiment state was changed.
+
 # 2026-12-06 — A717: use public dataclass reflection and guard private reads
 
 Replaced `CostBreakdown.__dataclass_fields__` with
