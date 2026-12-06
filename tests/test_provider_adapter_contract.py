@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timezone
-from decimal import Decimal
 
 import pytest
 
@@ -10,10 +9,15 @@ from gpu_control.execution import ApprovedExecutionPlan
 from gpu_control.lifecycle import CleanupState, JobState
 from gpu_control.providers.base import (
     ProviderCleanupSnapshot,
+    ProviderContractError,
     ProviderResultSnapshot,
     ProviderStatusSnapshot,
     ProviderSubmission,
+    format_provider_utc_timestamp,
+    require_adapter_provider,
+    require_provider_job_id,
 )
+from gpu_control.validation import is_canonical_provider_identifier
 from gpu_control.providers.controller import (
     ProviderContractError,
     cleanup_provider_job,
@@ -22,33 +26,18 @@ from gpu_control.providers.controller import (
     submit_approved_plan,
 )
 from gpu_control.results import ArtifactDisposition, OutputArtifact, ResultContractError
+from runpod_approved_plan_test_support import approved_runpod_plan as make_plan
 
 
-SHA = "0123456789abcdef0123456789abcdef01234567"
-IMAGE_DIGEST = "sha256:" + "a" * 64
 SUBMIT_TIME = datetime(2026, 8, 22, 16, 0, tzinfo=timezone.utc)
 
 
-def make_plan() -> ApprovedExecutionPlan:
-    return ApprovedExecutionPlan(
-        provider="runpod",
-        provider_resource_id="synthetic-offer-3090",
-        target_repo="example/model",
-        target_sha=SHA,
-        dockerfile_path="Dockerfile",
-        image_digest=IMAGE_DIGEST,
-        container_verification_reference="actions-run:100/container",
-        gpu_profile="cheap-24gb",
-        gpu_count=1,
-        max_runtime_minutes=15,
-        max_cost_usd=Decimal("0.10"),
-        verified_hourly_price_usd=Decimal("0.34"),
-        pricing_verification_reference="pricing-check:100",
-        pricing_verified_at_utc="2026-08-22T15:55:00Z",
-        pricing_valid_until_utc="2026-08-22T16:05:00Z",
-        worst_case_cost_usd=Decimal("0.09"),
-        authorization_reference="workflow_dispatch:100",
-    )
+def test_shared_provider_timestamp_formatter_preserves_contract_errors():
+    assert format_provider_utc_timestamp(SUBMIT_TIME, "created_at") == "2026-08-22T16:00:00Z"
+    with pytest.raises(ProviderContractError, match="created_at must be a datetime"):
+        format_provider_utc_timestamp(object(), "created_at")  # type: ignore[arg-type]
+    with pytest.raises(ProviderContractError, match="created_at must be timezone-aware UTC"):
+        format_provider_utc_timestamp(datetime(2026, 8, 22, 16), "created_at")
 
 
 def metric_artifact() -> OutputArtifact:
@@ -193,6 +182,32 @@ def test_provider_mismatch_blocks_adapter_call() -> None:
         submit(adapter, plan)
 
     assert adapter.submit_calls == 0
+
+
+@pytest.mark.parametrize("provider", ["RunPod", "runpod\n", "", "x" * 65])
+def test_shared_adapter_identity_rejects_noncanonical_provider_names(provider: str) -> None:
+    adapter = FakeProviderAdapter(provider_name=provider)
+
+    with pytest.raises(ProviderContractError):
+        require_adapter_provider(adapter)
+
+
+def test_shared_provider_job_id_contract_is_bounded_and_trimmed() -> None:
+    assert require_provider_job_id("job-123") == "job-123"
+    with pytest.raises(ProviderContractError, match="surrounding whitespace"):
+        require_provider_job_id(" job-123 ")
+    with pytest.raises(ProviderContractError, match="maximum length"):
+        require_provider_job_id("j" * 513)
+
+
+@pytest.mark.parametrize("provider", ["runpod", "1x", "a.b", "a_b", "x" * 64])
+def test_canonical_provider_identifier_accepts_supported_grammar(provider: str) -> None:
+    assert is_canonical_provider_identifier(provider)
+
+
+@pytest.mark.parametrize("provider", ["", "RunPod", "-runpod", "x" * 65, "run pod"])
+def test_canonical_provider_identifier_rejects_out_of_grammar_values(provider: str) -> None:
+    assert not is_canonical_provider_identifier(provider)
 
 
 def test_malformed_submission_response_is_rejected() -> None:

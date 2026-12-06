@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from .object_contracts import require_schema_version
+
 
 class RepositorySecurityError(ValueError):
     """Raised when repository controls are insufficient for paid execution."""
@@ -44,8 +46,9 @@ class RepositorySecurityEvidence:
     schema_version: int = 2
 
     def validate_against_policy(self, policy: Mapping[str, Any]) -> None:
-        if type(self.schema_version) is not int or self.schema_version != 2:
-            raise RepositorySecurityError("unsupported repository security evidence schema_version")
+        require_schema_version(
+            self.schema_version, 2, "repository security evidence", error_type=RepositorySecurityError
+        )
 
         identity = policy.get("github_identity")
         controls = policy.get("github_repository_security")

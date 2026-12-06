@@ -57,7 +57,10 @@ owner_selected_gpu_training_lane:
   live_admission_enabled: false
   supported_control_plane: chatgpt_sites
   source_authority:
-    repository_must_be_selected_in_owner_github_app_installation: true
+    repository_must_be_covered_by_connected_github_app_installation: true
+    repository_must_be_accessible_to_linked_github_user: true
+    all_repository_installation_includes_current_and_future_repositories: true
+    selected_repository_installation_remains_narrower: true
     commit_must_be_immutable_40_character_sha: true
     source_and_manifest_must_be_rechecked_at_prepare_and_submit: true
     installation_token_may_be_used_only_by_trusted_source_stager: true
@@ -82,7 +85,7 @@ owner_selected_gpu_training_lane:
   source_staging:
     fixed_control_plane_code_only: true
     repository_code_execution: false
-    github_installation_token_scope: selected_repository_read_only
+    github_installation_token_scope: exact_repository_read_only
     outbound_tls_domains:
       - github.com
       - pypi.org

@@ -11,8 +11,10 @@ from gpu_control.capabilities import (
     OverageBehavior,
 )
 from gpu_control.workloads import AcceleratorKind, NetworkRequirement, ResultTransport
+from gpu_control.utc_timestamp import format_utc_timestamp
 
-from .kaggle_backend import _remaining_gpu_seconds
+from . import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
+from gpu_gateway._provider_runtime.kaggle_quota import remaining_gpu_seconds
 
 KAGGLE_SOURCE = "kaggle-cli-quota"
 KAGGLE_SOURCE_REVISION = "official-cli-2.2.5-quota-json-v2"
@@ -22,7 +24,7 @@ OBSERVATION_TTL_SECONDS = 120
 
 
 def _time(value: int) -> str:
-    return datetime.fromtimestamp(value, timezone.utc).isoformat().replace("+00:00", "Z")
+    return format_utc_timestamp(datetime.fromtimestamp(value, timezone.utc))
 
 
 def _zero_cost() -> CostBreakdown:
@@ -95,7 +97,7 @@ def collect_kaggle_inventory(workloads: Mapping[str, Any], quota: object, *,
                              observed_at: int, expires_at: int) -> dict[str, object]:
     targets = [workload for workload in workloads.values()
                if getattr(workload, "provider", None) == "kaggle"]
-    remaining = _remaining_gpu_seconds(quota)
+    remaining = remaining_gpu_seconds(quota)
     if not targets or remaining is None:
         return {"inventory_complete": False, "candidates": []}
     candidates = []

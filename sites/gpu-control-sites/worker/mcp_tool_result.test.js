@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CURRENT_MCP_VERSION, LEGACY_MCP_VERSIONS } from "./mcp_protocol.js";
-import { mcpToolErrorResponse, mcpToolSuccessResponse, normalizeMcpToolResult } from "./mcp_tool_result.js";
+import { mcpToolErrorResponse, mcpToolSuccessResponse } from "./mcp_tool_result.js";
+import { normalizeMcpToolResult } from "./mcp_result_envelope.js";
+import { isMcpResultEnvelope } from "./mcp_result_envelope.js";
 
 test("tool values normalize to the shared versioned result envelope", () => {
   assert.deepEqual(normalizeMcpToolResult("experiment_status", { run_id: "r1" }), {
@@ -14,6 +16,9 @@ test("tool values normalize to the shared versioned result envelope", () => {
   });
   const blocked = { schema_version: 2, status: "blocked", human_summary: "blocked", machine_state: {}, blocking_reason: "OFF" };
   assert.deepEqual(normalizeMcpToolResult("tool", blocked), { next_allowed_actions: [], ...blocked });
+  assert.equal(isMcpResultEnvelope(blocked), false);
+  assert.equal(isMcpResultEnvelope(normalizeMcpToolResult("tool", blocked)), true);
+  assert.deepEqual(normalizeMcpToolResult("tool", ["value"]).machine_state, { value: ["value"] });
 });
 
 test("MCP result projection preserves legacy and current-version response contracts", async () => {

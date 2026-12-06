@@ -1,6 +1,8 @@
 import { readPublicTrainingContract } from "./training_contract.js";
 import { ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { sha256Hex } from "./sha256.js";
+import { isLowercaseHex } from "./hex.js";
+import { OWNER_TRAINING_MAX_COST_MICROUSD } from "./training_policy.js";
 
 /** Build the reviewed owner-selected Python plan for the Modal adapter. */
 export async function previewModalOwnerTrainingPlan(env, args, source, getSourceToken) {
@@ -24,7 +26,7 @@ export async function previewModalOwnerTrainingPlan(env, args, source, getSource
     human_summary: "このcommitは確認できましたが、GPU実行条件が揃っていません。",
     machine_state: inspected, next_allowed_actions: [],
     blocking_reason: contract.execution_blocking_reason };
-  if (typeof controlPlaneSha !== "string" || !/^[0-9a-f]{40}$/.test(controlPlaneSha)) {
+  if (typeof controlPlaneSha !== "string" || !isLowercaseHex(controlPlaneSha, 20)) {
     return { schema_version: 2, status: "blocked",
       human_summary: "現在のGPU Control commitをplanへ固定できません。",
       machine_state: inspected, next_allowed_actions: [],
@@ -33,7 +35,7 @@ export async function previewModalOwnerTrainingPlan(env, args, source, getSource
   const runtime = args.runtime_seconds;
   const budget = args.max_cost_microusd;
   if (!Number.isSafeInteger(runtime) || runtime < 120 || runtime > maxRuntime ||
-      !Number.isSafeInteger(budget) || budget < 1 || budget > maxCost || budget > 1_000_000) {
+      !Number.isSafeInteger(budget) || budget < 1 || budget > maxCost || budget > OWNER_TRAINING_MAX_COST_MICROUSD) {
     return { schema_version: 2, status: "blocked",
       human_summary: "指定した実行時間または費用上限が、このowner-selected GPU枠を超えています。",
       machine_state: { ...inspected, max_runtime_seconds: maxRuntime, max_cost_ceiling_microusd: maxCost },

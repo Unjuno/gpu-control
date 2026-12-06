@@ -1,14 +1,12 @@
 from dataclasses import replace
 from datetime import datetime, timezone
-from decimal import Decimal
 import json
 from pathlib import Path
 
 import pytest
 import yaml
 
-from gpu_control.execution import ApprovedExecutionPlan
-from gpu_control.lifecycle import CleanupState, JobObservation, JobState, build_submission_receipt
+from gpu_control.lifecycle import CleanupState, JobObservation, JobState
 from gpu_control.results import (
     ArtifactDisposition,
     OutputArtifact,
@@ -18,44 +16,15 @@ from gpu_control.results import (
     load_result_policy,
     validate_manifest_against_lifecycle,
 )
+from runpod_approved_plan_test_support import (
+    approved_runpod_plan as make_plan,
+    approved_runpod_receipt as make_receipt,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SHA = "0123456789abcdef0123456789abcdef01234567"
-IMAGE_DIGEST = "sha256:" + "a" * 64
-SUBMITTED_AT = datetime(2026, 8, 22, 16, 0, tzinfo=timezone.utc)
 FINAL_AT = "2026-08-22T16:02:00Z"
 COLLECTED_AT = datetime(2026, 8, 22, 16, 2, 5, tzinfo=timezone.utc)
-
-
-def make_plan() -> ApprovedExecutionPlan:
-    return ApprovedExecutionPlan(
-        provider="runpod",
-        provider_resource_id="synthetic-offer-3090",
-        target_repo="example/model",
-        target_sha=SHA,
-        dockerfile_path="Dockerfile",
-        image_digest=IMAGE_DIGEST,
-        container_verification_reference="actions-run:100/container",
-        gpu_profile="cheap-24gb",
-        gpu_count=1,
-        max_runtime_minutes=15,
-        max_cost_usd=Decimal("0.10"),
-        verified_hourly_price_usd=Decimal("0.34"),
-        pricing_verification_reference="pricing-check:100",
-        pricing_verified_at_utc="2026-08-22T15:55:00Z",
-        pricing_valid_until_utc="2026-08-22T16:05:00Z",
-        worst_case_cost_usd=Decimal("0.09"),
-        authorization_reference="workflow_dispatch:100",
-    )
-
-
-def make_receipt():  # type: ignore[no-untyped-def]
-    return build_submission_receipt(
-        make_plan(),
-        provider_job_id="job-123",
-        submitted_at_utc=SUBMITTED_AT,
-    )
 
 
 def make_final_observation():  # type: ignore[no-untyped-def]
@@ -96,6 +65,27 @@ def test_bundled_and_public_result_policies_match() -> None:
     raw = yaml.safe_load((ROOT / "policies" / "result-policy.yaml").read_text(encoding="utf-8"))
     assert raw["behavior"]["large_artifacts"] == "reference_only"
     assert raw["behavior"]["auto_fetch_references"] is False
+
+
+def test_result_policy_loader_rejects_duplicate_yaml_keys(tmp_path: Path) -> None:
+    path = tmp_path / "duplicate-result-policy.yaml"
+    path.write_text("version: 1\nversion: 1\n", encoding="utf-8")
+
+    with pytest.raises(ResultContractError, match="unique strings"):
+        load_result_policy(path)
+
+
+def test_result_policy_loader_requires_exact_integer_version(tmp_path: Path) -> None:
+    path = tmp_path / "boolean-version-result-policy.yaml"
+    path.write_text("version: true\n", encoding="utf-8")
+
+    with pytest.raises(ResultContractError, match="result policy version"):
+        load_result_policy(path)
+
+
+def test_result_policy_object_rejects_boolean_schema_version() -> None:
+    with pytest.raises(ResultContractError, match="schema_version"):
+        replace(load_result_policy(), schema_version=True).validate_shape()
 
 
 def test_builds_manifest_with_small_collection_and_large_reference_only_artifact() -> None:

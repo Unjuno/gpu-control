@@ -13,7 +13,11 @@ from .capabilities import (
     OverageBehavior,
 )
 from .pricing import PricingVerificationError, parse_utc_timestamp
+from .utc_timestamp import format_utc_timestamp
 from .workloads import AcceleratorKind, NetworkRequirement, WorkloadRequirements
+from .hex import (
+    LOWERCASE_SHA256_FRAGMENT,
+)
 
 
 class SelectionBlocker(str, Enum):
@@ -163,16 +167,16 @@ def _candidate_reasons(requirements: WorkloadRequirements, candidate: Capability
     if candidate.cost_classification in {
             CostClassification.FREE_QUOTA, CostClassification.CREDIT_BACKED}:
         quota = candidate.quota_evidence
-        if quota is None or not quota.is_current(now.isoformat().replace("+00:00", "Z")):
+        if quota is None or not quota.is_current(format_utc_timestamp(now)):
             reasons.append("QUOTA_UNKNOWN")
 
     total = candidate.costs.known_total_usd
     if max_cost_usd == 0:
-        if not candidate.zero_additional_cost_proven_at(now.isoformat().replace("+00:00", "Z")):
+        if not candidate.zero_additional_cost_proven_at(format_utc_timestamp(now)):
             if candidate.cost_classification is CostClassification.CREDIT_BACKED:
                 quota = candidate.quota_evidence
                 covered = None if quota is None else quota.covered_cost_usd(candidate.costs)
-                if (quota is None or not quota.is_current(now.isoformat().replace("+00:00", "Z")) or
+                if (quota is None or not quota.is_current(format_utc_timestamp(now)) or
                         candidate.hard_spend_cap_enforced is not True or
                         candidate.overage_behavior is not OverageBehavior.STOPS or
                         total is None or covered is None or
@@ -242,7 +246,7 @@ def select_candidate(requirements: WorkloadRequirements,
 
     if free_first:
         accepted.sort(key=lambda item: (
-            0 if item.zero_additional_cost_proven_at(now.isoformat().replace("+00:00", "Z")) else 1,
+            0 if item.zero_additional_cost_proven_at(format_utc_timestamp(now)) else 1,
             item.costs.known_total_usd,
             item.provider,
             item.resource_id or "",
@@ -285,7 +289,7 @@ def revalidate_approved_candidate(
     if not isinstance(requirements, WorkloadRequirements):
         raise TypeError("requirements must be WorkloadRequirements")
     if (not isinstance(approved_workload_fingerprint, str) or
-            not re.fullmatch(r"sha256:[0-9a-f]{64}", approved_workload_fingerprint)):
+            not re.fullmatch(LOWERCASE_SHA256_FRAGMENT, approved_workload_fingerprint)):
         raise ValueError("approved_workload_fingerprint must be a sha256 fingerprint")
     if (not isinstance(approved_provider, str) or not approved_provider or
             approved_provider != approved_provider.strip()):
@@ -294,7 +298,7 @@ def revalidate_approved_candidate(
             approved_resource_id != approved_resource_id.strip()):
         raise ValueError("approved_resource_id must be canonical text")
     if (not isinstance(approved_evidence_fingerprint, str) or
-            not re.fullmatch(r"sha256:[0-9a-f]{64}", approved_evidence_fingerprint)):
+            not re.fullmatch(LOWERCASE_SHA256_FRAGMENT, approved_evidence_fingerprint)):
         raise ValueError("approved_evidence_fingerprint must be a sha256 fingerprint")
     if (not isinstance(max_cost_usd, Decimal) or not max_cost_usd.is_finite() or
             max_cost_usd < 0):

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from gpu_gateway.backends import ModalSandboxBackend, bounded_text
+from gpu_gateway._provider_runtime.contracts import bounded_text as provider_runtime_bounded_text
 
 
 def test_modal_uses_fixed_manifest_timeout_and_no_provider_secrets(system):
@@ -31,6 +32,24 @@ def test_modal_disabled_gate_precedes_sdk_import(system):
     with pytest.raises(RuntimeError, match="disabled"): backend.start({})
 
 
+@pytest.mark.parametrize("metrics_line", [
+    '{"loss":1,"loss":2}',
+    '{"loss":NaN}',
+    '{"loss":1e999}',
+])
+def test_modal_omits_ambiguous_or_non_finite_metrics(metrics_line, system):
+    sandbox = SimpleNamespace(
+        object_id="sb-metrics", poll=lambda: 0,
+        stdout=iter([metrics_line + "\n"]), stderr=iter([]),
+    )
+    sdk = SimpleNamespace(Sandbox=SimpleNamespace(from_id=lambda _: sandbox))
+
+    observation = ModalSandboxBackend(system.settings, sdk).inspect({"sandbox_id": "sb-metrics"})
+
+    assert observation.state == "succeeded"
+    assert "metrics" not in observation.result
+
+
 def test_modal_cancel_remains_available_when_start_disabled(system):
     calls = []
     sdk = SimpleNamespace(Sandbox=SimpleNamespace(from_id=lambda identifier:SimpleNamespace(terminate=lambda **kwargs:calls.append(kwargs))))
@@ -39,8 +58,11 @@ def test_modal_cancel_remains_available_when_start_disabled(system):
 
 
 def test_bounded_output():
+    assert bounded_text is provider_runtime_bounded_text
     output, truncated = bounded_text(iter(["abc", "def", "more"]), 5)
     assert output == "abcde" and truncated
+    output, truncated = bounded_text(iter(["日本語"]), 5)
+    assert output == "日�" and truncated
 
 
 def test_modal_sdk_surface_when_installed():

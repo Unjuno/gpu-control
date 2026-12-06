@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -13,7 +14,12 @@ from gpu_control.providers.runpod_pricing import (
     build_priced_create_pod_payload,
     validate_created_pod_with_pricing,
 )
+from gpu_control.providers.runpod_errors import RunPodError
 from gpu_control.providers.runpod_v2 import PublishedImageEvidence, RunPodCompletionLaunch, RunPodV2Error
+from gpu_control.providers.runpod_v2_pricing import (
+    build_priced_create_pod_payload as build_v2_priced_payload,
+    validate_created_pod_with_pricing as validate_v2_priced_pod,
+)
 from gpu_control.validation import build_request
 
 
@@ -127,7 +133,10 @@ def test_catalog_row_becomes_short_lived_structured_pricing_evidence() -> None:
     assert evidence.memory_gb == 24
     assert evidence.hourly_price_usd == Decimal("0.44")
     assert evidence.availability == "HIGH"
-    assert evidence.verification_reference.startswith("runpod-v2-catalog:sha256:")
+    assert evidence.verification_reference == (
+        "runpod-v2-catalog:sha256:"
+        "a57c0f5535a3128c9b005918559be298da37d3f87befcad81dc2570ff144bec9"
+    )
     assert evidence.verified_at_utc == "2026-08-22T16:00:00Z"
     assert evidence.valid_until_utc == "2026-08-22T16:02:00Z"
 
@@ -137,6 +146,25 @@ def test_catalog_row_becomes_short_lived_structured_pricing_evidence() -> None:
     assert result.hourly_price_usd == Decimal("0.44")
     assert result.price_verified is True
     assert result.availability_verified is True
+
+
+@pytest.mark.parametrize("memory_gb", [True, 0, 24.5])
+def test_catalog_evidence_rejects_invalid_memory_shape(memory_gb: object) -> None:
+    with pytest.raises(RunPodV2Error, match="RunPod catalog memory_gb must be a positive integer"):
+        replace(build_evidence(), memory_gb=memory_gb).validate_shape()  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("cloud", ["UNKNOWN", []])
+def test_catalog_pricing_rejects_invalid_cloud_type(cloud: object) -> None:
+    with pytest.raises(RunPodV2Error, match="cloud must be SECURE or COMMUNITY"):
+        request, policy = request_and_policy()
+        build_catalog_pricing_evidence(
+            catalog(), request, policy,
+            gpu_type_id="NVIDIA GeForce RTX 4090", cloud=cloud,  # type: ignore[arg-type]
+            verified_at_utc=VERIFIED_AT,
+        )
+    with pytest.raises(RunPodV2Error, match="RunPod catalog cloud must be SECURE or COMMUNITY"):
+        replace(build_evidence(), cloud=cloud).validate_shape()  # type: ignore[arg-type]
 
 
 def test_cloud_is_part_of_price_identity() -> None:
@@ -176,6 +204,40 @@ def test_catalog_evidence_fails_closed_on_vram_capacity_and_availability() -> No
         )
 
 
+@pytest.mark.parametrize("value", [True, 1.0, "1"])
+def test_catalog_offer_rejects_coerced_effective_gpu_count(value: object) -> None:
+    request, policy = request_and_policy()
+    policy["gpu_count"] = value
+
+    with pytest.raises(RunPodError, match="exactly one GPU"):
+        build_catalog_pricing_evidence(
+            catalog(), request, policy, gpu_type_id="NVIDIA GeForce RTX 4090",
+            cloud="SECURE", verified_at_utc=VERIFIED_AT,
+        )
+
+
+@pytest.mark.parametrize("value", [True, 24.0, "24", 0])
+def test_catalog_offer_rejects_coerced_effective_vram_limit(value: object) -> None:
+    request, policy = request_and_policy()
+    policy["min_vram_gb"] = value
+
+    with pytest.raises(RunPodError, match="min_vram_gb must be a positive integer"):
+        build_catalog_pricing_evidence(
+            catalog(), request, policy, gpu_type_id="NVIDIA GeForce RTX 4090",
+            cloud="SECURE", verified_at_utc=VERIFIED_AT,
+        )
+
+
+def test_catalog_offer_rejects_non_mapping_effective_policy() -> None:
+    request, _ = request_and_policy()
+
+    with pytest.raises(RunPodError, match="effective policy must be a mapping"):
+        build_catalog_pricing_evidence(
+            catalog(), request, [], gpu_type_id="NVIDIA GeForce RTX 4090",
+            cloud="SECURE", verified_at_utc=VERIFIED_AT,
+        )
+
+
 def test_pricing_ttl_is_bounded_to_five_minutes() -> None:
     request, policy = request_and_policy()
 
@@ -191,6 +253,7 @@ def test_create_payload_cloud_must_come_from_same_catalog_evidence_as_plan() -> 
     evidence = build_evidence("SECURE")
     plan = make_plan(evidence)
     payload = build_priced_create_pod_payload(plan, image_for(plan), evidence)
+    assert payload == build_v2_priced_payload(plan, image_for(plan), evidence)
 
     assert payload["cloud"] == "SECURE"
     assert payload["gpu"] == {"id": evidence.gpu_type_id, "count": 1}
@@ -230,6 +293,7 @@ def test_create_response_cloud_is_revalidated() -> None:
     }
 
     assert validate_created_pod_with_pricing(plan, image, evidence, pod) == "pod-123"
+    assert validate_v2_priced_pod(plan, image, evidence, pod) == "pod-123"
 
     wrong_cloud = dict(pod, cloud="COMMUNITY")
     with pytest.raises(RunPodV2Error, match="cloud does not match"):

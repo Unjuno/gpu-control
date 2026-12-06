@@ -18,7 +18,8 @@ Public visibility would let direct callers bypass Gateway approval and quota
 checks and consume the owner's ZeroGPU allocation. Before deployment:
 
 1. Build the upload payload with `stage_orbitune_zero_gpu_space()` from a clean
-   checkout at `44a1b806160ab5bc721a370d034a6dfcb28f27a8`; do not vendor a floating tree.
+   checkout of the Orbitune source referenced by `huggingface_evaluation` in
+   `workloads/registry.json`; do not vendor a floating tree.
 2. Use the checked-in `requirements.txt` with the README `sdk_version`. ZeroGPU
    supplies a supported PyTorch runtime, so do not add an independently floating
    or incompatible PyTorch requirement.
@@ -32,9 +33,11 @@ checks and consume the owner's ZeroGPU allocation. Before deployment:
    labels/components and a single JSON result.
 
 The app does not persist results across a Space restart. A missing request is
-reported failed, never re-evaluated automatically.
+reported as unknown, never as failed or re-evaluated automatically. GPU Control
+surfaces this as `PROVIDER_STATE_UNAVAILABLE`; retry status for the same run,
+and do not create a replacement run based on the missing receipt.
 
-The `/cancel` endpoint is an idempotent status contract, not proof that an
-already allocated GPU function was interrupted. The provider registry therefore
-advertises cancellation as unsupported after acceptance.
+The `/cancel` endpoint reports unsupported. It cannot prove that an allocated
+GPU function was interrupted, so the provider registry advertises status-only
+reconciliation after acceptance.
 

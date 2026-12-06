@@ -6,25 +6,37 @@ not consent, and this envelope does not prove the provider will honor caps.
 """
 from __future__ import annotations
 
-import base64
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
-import json
+from decimal import Decimal
 import re
 from collections.abc import Callable, Mapping
-
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from gpu_control.capabilities import (
     CapabilityEvidence, CostBreakdown, CostClassification, OverageBehavior,
 )
+from gpu_control.hex import (
+    LOWERCASE_HEX_32_PATTERN,
+    LOWERCASE_HEX_40_PATTERN,
+    LOWERCASE_HEX_64_PATTERN,
+    LOWERCASE_SHA256_FRAGMENT,
+)
+from gpu_control.utc_timestamp import format_utc_timestamp
+from gpu_control.object_contracts import require_schema_version
 
 from .contracts import PlanV2, plan_fingerprint
+from .canonical_usd_amount import parse_canonical_usd_amount
+from .authorization_issuer import AUTHORIZATION_ISSUER_PATTERN, is_authorization_issuer
+from .authorization_text import is_authorization_text
+from .signed_authorization import (
+    MAX_SIGNED_AUTHORIZATION_BYTES,
+    SignedAuthorizationError,
+    canonical_authorization_bytes,
+    verify_ed25519_authorization_signature,
+)
 
-MAX_CREDIT_AUTHORIZATION_BYTES = 16_384
+
+MAX_CREDIT_AUTHORIZATION_BYTES = MAX_SIGNED_AUTHORIZATION_BYTES
 MAX_CREDIT_AUTHORIZATION_TTL_SECONDS = 900
 CREDIT_AUTHORIZATION_AUDIENCE = "gpu-control:provider-credit-execution"
 _FIELDS = frozenset({
@@ -35,14 +47,10 @@ _FIELDS = frozenset({
     "max_out_of_pocket_usd", "quota_evidence_fingerprint", "authorization_reference",
     "policy_version", "issued_at", "expires_at", "signature",
 })
-_RUN_ID = re.compile(r"^[0-9a-f]{32}$")
-_SHA40 = re.compile(r"^[0-9a-f]{40}$")
-_SHA64 = re.compile(r"^[0-9a-f]{64}$")
-_ISSUER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
-_KEY_ID = re.compile(r"^credit:([A-Za-z0-9][A-Za-z0-9_.-]{0,63}):([A-Za-z0-9][A-Za-z0-9_.-]{0,63})$")
-_TEXT = re.compile(r"^[^\x00-\x1f\x7f]{1,256}$")
-_SIGNATURE = re.compile(r"^[A-Za-z0-9_-]{86}$")
-_MONEY = re.compile(r"^(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?$")
+_RUN_ID = re.compile(LOWERCASE_HEX_32_PATTERN)
+_SHA40 = re.compile(LOWERCASE_HEX_40_PATTERN)
+_SHA64 = re.compile(LOWERCASE_HEX_64_PATTERN)
+_KEY_ID = re.compile(rf"^credit:({AUTHORIZATION_ISSUER_PATTERN}):({AUTHORIZATION_ISSUER_PATTERN})$")
 
 
 class CreditAuthorizationError(ValueError):
@@ -65,57 +73,25 @@ class VerifiedCreditAuthorization:
 
 
 def _canonical(value: object) -> bytes:
-    if type(value) is not dict:
-        raise CreditAuthorizationError("authorization must be a JSON object")
-    for key, item in value.items():
-        if type(key) is not str or len(key) > 64:
-            raise CreditAuthorizationError("authorization field name is invalid")
-        if type(item) is str and len(item) > 256:
-            raise CreditAuthorizationError("authorization text field exceeds the limit")
-        if type(item) not in (str, int, bool) and item is not None:
-            raise CreditAuthorizationError("authorization fields must be scalar JSON values")
-        if type(item) is int and item.bit_length() > 64:
-            raise CreditAuthorizationError("authorization integer exceeds the limit")
     try:
-        encoded = json.dumps(value, ensure_ascii=True, sort_keys=True,
-                             separators=(",", ":"), allow_nan=False).encode("ascii")
-    except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
-        raise CreditAuthorizationError("authorization is not canonical finite JSON") from exc
-    if len(encoded) > MAX_CREDIT_AUTHORIZATION_BYTES:
-        raise CreditAuthorizationError("authorization exceeds the size limit")
-    return encoded
+        return canonical_authorization_bytes(value)
+    except SignedAuthorizationError as exc:
+        raise CreditAuthorizationError(str(exc)) from exc
 
 
 def _text(envelope: Mapping, field: str) -> str:
     value = envelope.get(field)
-    if not isinstance(value, str) or not _TEXT.fullmatch(value) or value != value.strip():
+    if not is_authorization_text(value):
         raise CreditAuthorizationError(f"authorization {field} is invalid")
     return value
 
 
 def _money(envelope: Mapping, field: str) -> Decimal:
     value = envelope.get(field)
-    if not isinstance(value, str) or not _MONEY.fullmatch(value):
-        raise CreditAuthorizationError(f"authorization {field} is invalid")
-    try:
-        amount = Decimal(value)
-    except InvalidOperation as exc:
-        raise CreditAuthorizationError(f"authorization {field} is invalid") from exc
-    if not amount.is_finite() or amount < 0:
+    amount = parse_canonical_usd_amount(value)
+    if amount is None:
         raise CreditAuthorizationError(f"authorization {field} is invalid")
     return amount
-
-
-def _decode_signature(value: object) -> bytes:
-    if not isinstance(value, str) or not _SIGNATURE.fullmatch(value):
-        raise CreditAuthorizationError("authorization signature encoding is invalid")
-    try:
-        decoded = base64.urlsafe_b64decode(value + "==")
-    except (ValueError, TypeError) as exc:
-        raise CreditAuthorizationError("authorization signature encoding is invalid") from exc
-    if len(decoded) != 64 or base64.urlsafe_b64encode(decoded).rstrip(b"=").decode("ascii") != value:
-        raise CreditAuthorizationError("authorization signature encoding is invalid")
-    return decoded
 
 
 def verify_credit_authorization(
@@ -145,7 +121,7 @@ def verify_credit_authorization(
             gateway_plan.cost_evidence.additional_cost_usd is None or
             gateway_plan.cost_evidence.additional_cost_usd <= 0):
         raise CreditAuthorizationError("credit authorization requires positive CREDIT_BACKED plan cost")
-    now_utc = datetime.fromtimestamp(now, timezone.utc).isoformat().replace("+00:00", "Z")
+    now_utc = format_utc_timestamp(datetime.fromtimestamp(now, timezone.utc))
     if (not isinstance(capability_evidence, CapabilityEvidence) or
             capability_evidence.provider != gateway_plan.provider or
             capability_evidence.resource_id != gateway_plan.selection_binding.resource_id or
@@ -159,7 +135,7 @@ def verify_credit_authorization(
     quota = capability_evidence.quota_evidence
     gross = capability_evidence.costs.known_total_usd
     covered = quota.covered_cost_usd(capability_evidence.costs)
-    all_components = set(CostBreakdown.__dataclass_fields__)
+    all_components = {field.name for field in fields(CostBreakdown)}
     if (gross is None or gross <= 0 or covered != gross or
             set(quota.covered_components) != all_components or
             quota.remaining_usage_usd < gross or quota.remaining_credits_usd < gross or
@@ -172,26 +148,25 @@ def verify_credit_authorization(
     issuer = _text(envelope, "issuer")
     key_id = _text(envelope, "key_id")
     match = _KEY_ID.fullmatch(key_id)
-    if not _ISSUER.fullmatch(issuer) or issuer != expected_issuer or match is None or match.group(1) != issuer:
+    if not is_authorization_issuer(issuer) or issuer != expected_issuer or match is None or match.group(1) != issuer:
         raise CreditAuthorizationError("authorization issuer or key scope is not trusted")
     key_pem = trusted_keys.get(key_id)
     if not isinstance(key_pem, bytes) or not key_pem or len(key_pem) > 8192:
         raise CreditAuthorizationError("authorization signing key is not trusted")
-    try:
-        public_key = serialization.load_pem_public_key(key_pem)
-    except (ValueError, TypeError) as exc:
-        raise CreditAuthorizationError("authorization public key is invalid") from exc
-    if not isinstance(public_key, Ed25519PublicKey):
-        raise CreditAuthorizationError("authorization public key must be Ed25519")
     unsigned = {key: value for key, value in envelope.items() if key != "signature"}
     try:
-        public_key.verify(_decode_signature(envelope.get("signature")), _canonical(unsigned))
-    except InvalidSignature as exc:
-        raise CreditAuthorizationError("authorization signature verification failed") from exc
+        verify_ed25519_authorization_signature(
+            key_pem, envelope.get("signature"), _canonical(unsigned))
+    except SignedAuthorizationError as exc:
+        raise CreditAuthorizationError(str(exc)) from exc
 
-    if (_text(envelope, "audience") != CREDIT_AUTHORIZATION_AUDIENCE or
-            type(envelope.get("schema_version")) is not int or envelope["schema_version"] != 1):
+    if _text(envelope, "audience") != CREDIT_AUTHORIZATION_AUDIENCE:
         raise CreditAuthorizationError("authorization audience or schema is invalid")
+    require_schema_version(
+        envelope.get("schema_version"), 1, "credit authorization",
+        error_type=CreditAuthorizationError,
+        error_message="authorization audience or schema is invalid",
+    )
     issued, expires = envelope.get("issued_at"), envelope.get("expires_at")
     if (type(issued) is not int or type(expires) is not int or issued < 0 or issued > now or
             expires <= now or expires <= issued or
@@ -213,8 +188,8 @@ def verify_credit_authorization(
             values["image_digest"] != gateway_plan.image_digest or
             values["quota_evidence_fingerprint"] != capability_evidence.fingerprint() or
             not _SHA64.fullmatch(values["gateway_plan_fingerprint"]) or
-            not re.fullmatch(r"sha256:[0-9a-f]{64}", values["quota_evidence_fingerprint"]) or
-            not re.fullmatch(r"sha256:[0-9a-f]{64}", values["image_digest"])):
+            not re.fullmatch(LOWERCASE_SHA256_FRAGMENT, values["quota_evidence_fingerprint"]) or
+            not re.fullmatch(LOWERCASE_SHA256_FRAGMENT, values["image_digest"])):
         raise CreditAuthorizationError("authorization does not match the exact plan or quota evidence")
     runtime = envelope.get("runtime_seconds")
     debit = _money(envelope, "max_gross_credit_debit_usd")

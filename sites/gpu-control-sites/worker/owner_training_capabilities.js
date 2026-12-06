@@ -1,4 +1,6 @@
-import { githubAppConfigured, githubAppOwnerConnectionConfigured, getOwnedGithubInstallation } from "./github_app_connection.js";
+import { GITHUB_APP_SETUP_GUIDE_URL, githubAppConfigured, githubAppOwnerConnectionConfigured }
+  from "./github_app_configuration.js";
+import { getOwnedGithubInstallations } from "./github_app_installation_store.js";
 import { callProviderAdapterTool, providerAdapterConfigured } from "./provider_adapter_client.js";
 import { trainingControlPlaneConfigured, trainingRuntimeProfileConfigured,
   trainingRuntimeProfileFingerprint } from "./training_contract.js";
@@ -6,9 +8,12 @@ import { ownerTrainingAdmissionEnabled, ownerTrainingExecutionConfig } from "./t
 import { trainingControlPlaneSha } from "./training_security_configuration.js";
 import { OWNER_TRAINING_MAX_COST_MICROUSD, OWNER_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
 import { assessModalTrainingBudget } from "./provider_budget_policy.js";
+import { readModalGpuWorkloadAdmission } from "./modal_gpu_policy.js";
+import { isProviderAdapterCapabilities } from "./provider_adapter_capabilities.js";
 
-export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
-  const providerBudgets = budgetPolicy.provider_budgets;
+export async function getOwnerTrainingCapability(env, owner, budgetPolicy,
+  gpuWorkloadAdmission = null) {
+  gpuWorkloadAdmission ??= await readModalGpuWorkloadAdmission(env.DB, env);
   const runtimeConfig = ownerTrainingExecutionConfig(env);
   const modalBudgetAssessment = assessModalTrainingBudget(budgetPolicy, {
     maxCostMicrousd: runtimeConfig.max_cost_microusd,
@@ -16,11 +21,11 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
     monthlyMaximumMicrousd: OWNER_TRAINING_MAX_MONTHLY_MICROUSD,
   });
   const modalProviderBudget = modalBudgetAssessment.providerBudget;
-  const providerBudgetPolicyReady = budgetPolicy.state === "ready";
+  const providerBudgetPolicyReady = modalBudgetAssessment.policyAvailable;
   const githubConfigured = githubAppConfigured(env) && githubAppOwnerConnectionConfigured(env);
   let githubConnected = false;
   if (githubConfigured) {
-    try { githubConnected = Boolean(await getOwnedGithubInstallation(env.DB, owner)); }
+    try { githubConnected = (await getOwnedGithubInstallations(env.DB, owner)).length > 0; }
     catch { githubConnected = false; }
   }
   const admissionEnabled = ownerTrainingAdmissionEnabled(env);
@@ -34,24 +39,31 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
   const capability = {
     execution_kind: "owner_selected_python",
     compute_provider: "modal_gpu",
-    repository_access: "authenticated_owner_selected_github_repositories",
+    repository_access: "authenticated_owner_github_app_installation_coverage",
     requires_manifest: ".gpu-control/experiment.json",
     requires_hash_locked_dependencies: true,
     registration_id_is_internal: true,
     ask_user_for_registration_id: false,
     github_app_configured: githubConfigured,
     github_connected: githubConnected,
+    ...(!githubConfigured ? { github_setup_guide_url: GITHUB_APP_SETUP_GUIDE_URL } : {}),
     adapter_configured: adapterConfigured,
     site_profile_configured: siteProfileConfigured,
     site_control_plane_configured: siteControlPlaneConfigured,
     admission_enabled: admissionEnabled,
     provider_budget_policy_ready: providerBudgetPolicyReady,
-    provider_budget_admission_enabled: modalProviderBudget?.modal_gpu_admission_enabled === true,
-    budget_policy: budgetAvailable ? {
-      state: "ready", provider: "modal", scope: "modal_compute_shared_across_routes",
+    gpu_workload_admission_available: gpuWorkloadAdmission.available,
+    gpu_workload_admission_enabled: gpuWorkloadAdmission.enabled,
+    provider_budget_admission_enabled: gpuWorkloadAdmission.workspace_enabled,
+    budget_policy: !modalBudgetAssessment.policyAvailable ? {
+      state: "unavailable", provider: "modal", scope: "modal_compute_shared_across_routes",
+    } : {
+      state: modalBudgetAssessment.monthlyRemainingPositive ? "ready" : "exhausted",
+      provider: "modal", scope: "modal_compute_shared_across_routes",
       monthly_limit_usd: modalProviderBudget.monthly_limit_usd,
       per_run_limit_usd: modalProviderBudget.per_run_limit_usd,
-    } : { state: "unavailable", provider: "modal", scope: "modal_compute_shared_across_routes" },
+    },
+    plan_budget_admissible: budgetAvailable,
     adapter_readiness_available: false,
     adapter_profile_configured: false,
     adapter_control_plane_configured: false,
@@ -60,7 +72,7 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
     ready_to_prepare: false,
     paid_fallback_allowed: false,
     next_actions: !githubConfigured
-      ? ["github_connection_status"]
+      ? []
       : !githubConnected
       ? ["github_connection_start"]
       : ["github_repositories", "training_register", "training_preview", "training_list"],
@@ -72,9 +84,9 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
   if (!adapterConfigured) return { capability, adapter_configured: false, adapter_available: false };
   try {
     const delegated = await callProviderAdapterTool(env, owner, "experiment_capabilities", {});
+    if (!isProviderAdapterCapabilities(delegated)) throw new Error("provider_adapter_capabilities_invalid");
     const adapterCapability = delegated?.machine_state?.owner_selected_training;
-    capability.adapter_readiness_available = Boolean(adapterCapability &&
-      typeof adapterCapability === "object" && !Array.isArray(adapterCapability));
+    capability.adapter_readiness_available = true;
     capability.adapter_profile_configured = adapterCapability?.profile_configured === true;
     capability.adapter_control_plane_configured = adapterCapability?.control_plane_configured === true;
     capability.adapter_admission_enabled = adapterCapability?.admission_enabled === true;
@@ -84,7 +96,7 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
       siteProfileConfigured && siteControlPlaneConfigured && admissionEnabled &&
       capability.adapter_profile_configured && capability.adapter_control_plane_configured &&
       capability.adapter_admission_enabled && capability.adapter_profile_matches &&
-      providerBudgetPolicyReady && modalProviderBudget?.modal_gpu_admission_enabled === true && budgetAvailable;
+      providerBudgetPolicyReady && gpuWorkloadAdmission.enabled && budgetAvailable;
     capability.blocker = !githubConfigured ? "GITHUB_APP_NOT_CONFIGURED"
       : !githubConnected ? "GITHUB_CONNECTION_REQUIRED"
       : !adapterConfigured ? "PROVIDER_ADAPTER_NOT_CONFIGURED"
@@ -96,15 +108,23 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
       : !admissionEnabled || !capability.adapter_admission_enabled
         ? "OWNER_TRAINING_ADMISSION_DISABLED"
       : !providerBudgetPolicyReady ? "PROVIDER_BUDGET_POLICY_UNAVAILABLE"
-      : modalProviderBudget?.modal_gpu_admission_enabled !== true ? "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED"
-      : !budgetAvailable ? "OWNER_TRAINING_BUDGET_POLICY_UNAVAILABLE"
+      : !gpuWorkloadAdmission.available ? "MODAL_GPU_WORKLOAD_ADMISSION_POLICY_UNAVAILABLE"
+      : !gpuWorkloadAdmission.enabled ? "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED"
+      : !modalBudgetAssessment.monthlyRemainingPositive ? "PROVIDER_BUDGET_EXHAUSTED"
+      : !budgetAvailable ? "OWNER_TRAINING_BUDGET_EXCEEDS_PROVIDER_POLICY"
       : !capability.adapter_profile_matches ? "OWNER_TRAINING_ADAPTER_PROFILE_MISMATCH" : null;
-    const { profile_fingerprint: _profileFingerprint, ...safeAdapterCapability } = adapterCapability || {};
-    const safeDelegated = { ...delegated,
-      provider_budget_policy_state: budgetPolicy.state,
-      provider_budgets: providerBudgets,
-      machine_state: { ...delegated.machine_state,
-        owner_selected_training: adapterCapability ? safeAdapterCapability : adapterCapability } };
+    const safeAdapterCapability = { ...(adapterCapability || {}) };
+    delete safeAdapterCapability.profile_fingerprint;
+    delete safeAdapterCapability.provider_budget_policy_state;
+    delete safeAdapterCapability.provider_budget_admission_enabled;
+    delete safeAdapterCapability.gpu_workload_admission_enabled;
+    delete safeAdapterCapability.budget_policy;
+    delete safeAdapterCapability.provider_budgets;
+    const safeDelegated = { ...delegated };
+    delete safeDelegated.provider_budget_policy_state;
+    delete safeDelegated.provider_budgets;
+    safeDelegated.machine_state = { ...delegated.machine_state,
+      owner_selected_training: adapterCapability ? safeAdapterCapability : adapterCapability };
     if (capability.ready_to_prepare) {
       capability.next_actions = ["github_repositories", "training_register", "training_preview", "training_prepare", "training_list"];
     }

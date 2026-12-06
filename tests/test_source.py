@@ -66,6 +66,27 @@ def test_github_source_response_is_bounded(monkeypatch: pytest.MonkeyPatch) -> N
     assert stream.read_bytes < len(body)
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        b'{"private":false,"private":true}',
+        b'{"value":NaN}',
+        b'{"value":1e999}',
+    ],
+)
+def test_github_source_rejects_ambiguous_or_nonfinite_json(
+    monkeypatch: pytest.MonkeyPatch, body: bytes
+) -> None:
+    monkeypatch.setattr(
+        source_module,
+        "_open_github_url",
+        lambda *_args, **_kwargs: FakeResponse(body),
+    )
+
+    with pytest.raises(SourceVerificationError, match="invalid response"):
+        source_module._get_json("https://api.github.com/test", token=None, timeout=1)
+
+
 def test_github_source_redirect_handler_rejects_redirects() -> None:
     handler = source_module._NoRedirectHandler()
     request = source_module.Request("https://api.github.com/test")

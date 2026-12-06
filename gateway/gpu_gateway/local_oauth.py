@@ -1,146 +1,31 @@
 from __future__ import annotations
 
-import base64
-import hashlib
 import json
 import re
 import secrets
-import threading
 import time
-from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from sqlalchemy import (BigInteger, JSON, Boolean, Column, Integer, String, Table,
-                        Text, delete, func, insert, or_, select, update)
+from sqlalchemy import delete, func, insert, or_, select, update
 
-from .service import GatewayError
-from .store import metadata
+from gpu_control.canonical_json import sha256_digest
 
-LOCAL_SCOPES = ("experiments:read", "experiments:run", "experiments:cancel", "offline_access")
-
-oauth_admin = Table(
-    "gateway_oauth_admin_v1", metadata,
-    Column("id", Integer, primary_key=True),
-    Column("salt_hex", String(64), nullable=False),
-    Column("password_hash_hex", String(128), nullable=False),
-    Column("created_at", Integer, nullable=False),
+from .errors import GatewayError
+from .oauth_schema import (
+    oauth_clients, oauth_codes, oauth_tokens,
 )
-oauth_login_guard = Table(
-    "gateway_oauth_login_guard_v1", metadata,
-    Column("id", Integer, primary_key=True),
-    Column("failures", Integer, nullable=False),
-    Column("window_started", Integer, nullable=False),
-    Column("locked_until", Integer, nullable=False),
-)
-oauth_login_source_buckets = Table(
-    "gateway_oauth_login_source_buckets_v1", metadata,
-    Column("source_hash", String(64), primary_key=True),
-    Column("attempts", Integer, nullable=False),
-    Column("window_started", Integer, nullable=False),
-    Column("expires_at", Integer, nullable=False),
-)
-oauth_login_budget = Table(
-    "gateway_oauth_login_budget_v1", metadata,
-    Column("id", Integer, primary_key=True),
-    Column("tokens_micro", Integer, nullable=False),
-    Column("updated_at_us", BigInteger, nullable=False),
-)
-LOGIN_SOURCE_ATTEMPTS = 5
-LOGIN_SOURCE_WINDOW_SECONDS = 300
-LOGIN_SOURCE_BUCKET_LIMIT = 1024
-LOGIN_GLOBAL_BURST = 4
-LOGIN_TOKEN_SCALE = 1_000_000
-LOGIN_GLOBAL_REFILL_MICRO_PER_SECOND = LOGIN_TOKEN_SCALE
-oauth_bootstrap = Table(
-    "gateway_oauth_bootstrap_v1", metadata,
-    Column("id", Integer, primary_key=True),
-    Column("token_hash", String(64), nullable=False),
-    Column("expires_at", Integer, nullable=False),
-)
-oauth_sessions = Table(
-    "gateway_oauth_sessions_v1", metadata,
-    Column("token_hash", String(64), primary_key=True),
-    Column("csrf", String(96), nullable=False),
-    Column("expires_at", Integer, nullable=False),
-    Column("created_at", Integer, nullable=False),
-)
-oauth_clients = Table(
-    "gateway_oauth_clients_v1", metadata,
-    Column("client_id", String(128), primary_key=True),
-    Column("redirect_uris", JSON, nullable=False),
-    Column("client_name", String(160), nullable=False),
-    Column("created_at", Integer, nullable=False),
-    Column("expires_at", Integer, nullable=False),
-    Column("persistent", Boolean, nullable=False, default=False, server_default="false"),
-)
-oauth_codes = Table(
-    "gateway_oauth_codes_v1", metadata,
-    Column("code_hash", String(64), primary_key=True),
-    Column("client_id", String(128), nullable=False),
-    Column("redirect_uri", Text, nullable=False),
-    Column("scope", Text, nullable=False),
-    Column("resource", Text, nullable=False),
-    Column("code_challenge", String(128), nullable=False),
-    Column("subject", String(64), nullable=False),
-    Column("expires_at", Integer, nullable=False),
-    Column("created_at", Integer, nullable=False),
-)
-oauth_tokens = Table(
-    "gateway_oauth_tokens_v1", metadata,
-    Column("token_hash", String(64), primary_key=True),
-    Column("kind", String(16), nullable=False),
-    Column("client_id", String(128), nullable=False),
-    Column("subject", String(64), nullable=False),
-    Column("scope", Text, nullable=False),
-    Column("resource", Text, nullable=False),
-    Column("expires_at", Integer, nullable=False),
-    Column("created_at", Integer, nullable=False),
-    Column("revoked", Boolean, nullable=False, default=False),
-    Column("grant_id", String(64), nullable=True),
-)
-
-
-def _sha(value: str) -> str:
-    return hashlib.sha256(value.encode()).hexdigest()
-
-
-def _b64url(value: bytes) -> str:
-    return base64.urlsafe_b64encode(value).rstrip(b"=").decode()
-
-
-def _password_digest(password: str, salt: bytes) -> bytes:
-    return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
-
-
-def _valid_next(value: str) -> bool:
-    return isinstance(value, str) and value.startswith("/") and not value.startswith("//") and "\x00" not in value
-
-
-@dataclass(frozen=True)
-class LocalSession:
-    token: str
-    csrf: str
-    expires_at: int
+from .opaque_token import digest_opaque_token
+from .oauth_pkce import s256_code_challenge
+from .scopes import EXPERIMENTS_READ, LOCAL_OAUTH_SCOPES, OFFLINE_ACCESS
 
 
 class LocalOAuth:
-    """Small single-owner OAuth 2.1 authorization server for the gateway.
+    """Owns public-client OAuth registration, consent, and token lifecycle."""
 
-    It is intentionally narrow: one human owner, public PKCE clients, opaque
-    access/refresh tokens, DCR, and exact resource binding. GPU provider secrets
-    are unrelated to this token store.
-    """
-
-    def __init__(self, settings, store):
+    def __init__(self, settings, store, owner_auth):
         self.settings = settings
         self.store = store
-        self._login_kdf_slots = threading.BoundedSemaphore(2)
-
-    def try_acquire_login_slot(self) -> bool:
-        return self._login_kdf_slots.acquire(blocking=False)
-
-    def release_login_slot(self) -> None:
-        self._login_kdf_slots.release()
+        self.owner_auth = owner_auth
 
     @property
     def issuer(self) -> str:
@@ -149,144 +34,6 @@ class LocalOAuth:
     @property
     def resource(self) -> str:
         return self.settings.resource
-
-    def configured(self) -> bool:
-        with self.store.engine.connect() as c:
-            return c.execute(select(oauth_admin.c.id).where(oauth_admin.c.id == 1)).first() is not None
-
-    def seed_bootstrap(self, token: str, *, ttl_seconds: int = 3600) -> None:
-        if not token or ttl_seconds < 60 or ttl_seconds > 86400:
-            raise ValueError("invalid bootstrap token or TTL")
-        now = int(time.time())
-        with self.store.transaction() as c:
-            c.execute(delete(oauth_bootstrap))
-            c.execute(insert(oauth_bootstrap).values(id=1, token_hash=_sha(token), expires_at=now + ttl_seconds))
-
-    def bootstrap_admin(self, token: str, password: str) -> None:
-        if not isinstance(password, str) or not 12 <= len(password) <= 256:
-            raise GatewayError("weak_password", "Password must be 12-256 characters", 400)
-        now = int(time.time())
-        with self.store.transaction() as c:
-            existing = c.execute(select(oauth_admin.c.id).where(oauth_admin.c.id == 1)).first()
-            if existing is not None:
-                raise GatewayError("already_configured", "Owner authentication is already configured", 409)
-            row = c.execute(select(oauth_bootstrap).where(oauth_bootstrap.c.id == 1).with_for_update()).mappings().first()
-            if row is None or row["expires_at"] <= now or not secrets.compare_digest(row["token_hash"], _sha(token)):
-                raise GatewayError("invalid_setup_token", "Setup link is invalid or expired", 401)
-            salt = secrets.token_bytes(16)
-            digest = _password_digest(password, salt)
-            c.execute(insert(oauth_admin).values(
-                id=1, salt_hex=salt.hex(), password_hash_hex=digest.hex(), created_at=now
-            ))
-            c.execute(delete(oauth_bootstrap))
-
-    def login(self, password: str, source_hash: str) -> LocalSession:
-        if not self.try_acquire_login_slot():
-            raise GatewayError("login_busy", "Sign-in is temporarily busy", 503,
-                               headers={"Retry-After": "1"})
-        try:
-            return self._login_admitted(password, source_hash)
-        finally:
-            self.release_login_slot()
-
-    def _login_admitted(self, password: str, source_hash: str) -> LocalSession:
-        if not isinstance(source_hash, str) or len(source_hash) != 64 or any(
-                character not in "0123456789abcdef" for character in source_hash):
-            raise GatewayError("login_source_unavailable", "Sign-in is temporarily unavailable", 503)
-        now = int(time.time())
-        now_us = int(time.time() * 1_000_000)
-        raw = "gs_" + secrets.token_urlsafe(32)
-        csrf = secrets.token_urlsafe(32)
-        expires = now + 12 * 3600
-        denial: GatewayError | None = None
-        admin = None
-        with self.store.transaction() as c:
-            row = c.execute(select(oauth_admin).where(oauth_admin.c.id == 1)).mappings().first()
-            if row is None:
-                raise GatewayError("auth_not_configured", "Complete owner setup first", 503)
-            budget = c.execute(select(oauth_login_budget).where(
-                oauth_login_budget.c.id == 1
-            ).with_for_update()).mappings().first()
-            if budget is None:
-                raise GatewayError("login_budget_unavailable", "Sign-in is temporarily unavailable", 503)
-            c.execute(delete(oauth_login_source_buckets).where(
-                oauth_login_source_buckets.c.expires_at <= now
-            ))
-            source = c.execute(select(oauth_login_source_buckets).where(
-                oauth_login_source_buckets.c.source_hash == source_hash
-            ).with_for_update()).mappings().first()
-            if source is not None and source["attempts"] >= LOGIN_SOURCE_ATTEMPTS:
-                denial = GatewayError(
-                    "login_rate_limited", "Too many sign-in attempts from this network; try again later", 429,
-                    headers={"Retry-After": str(LOGIN_SOURCE_WINDOW_SECONDS)},
-                )
-            elif source is None and c.execute(
-                    select(func.count()).select_from(oauth_login_source_buckets)).scalar_one() >= LOGIN_SOURCE_BUCKET_LIMIT:
-                denial = GatewayError("login_busy", "Sign-in is temporarily busy", 503,
-                                      headers={"Retry-After": "1"})
-            else:
-                elapsed_us = max(0, now_us - int(budget["updated_at_us"]))
-                tokens = min(
-                    LOGIN_GLOBAL_BURST * LOGIN_TOKEN_SCALE,
-                    int(budget["tokens_micro"]) + elapsed_us * LOGIN_GLOBAL_REFILL_MICRO_PER_SECOND // 1_000_000,
-                )
-                if tokens < LOGIN_TOKEN_SCALE:
-                    denial = GatewayError("login_busy", "Sign-in is temporarily busy", 503,
-                                          headers={"Retry-After": "1"})
-                else:
-                    c.execute(update(oauth_login_budget).where(
-                        oauth_login_budget.c.id == 1
-                    ).values(tokens_micro=tokens - LOGIN_TOKEN_SCALE,
-                             updated_at_us=max(now_us, budget["updated_at_us"])))
-                    if source is None:
-                        c.execute(insert(oauth_login_source_buckets).values(
-                            source_hash=source_hash, attempts=1, window_started=now,
-                            expires_at=now + LOGIN_SOURCE_WINDOW_SECONDS,
-                        ))
-                    else:
-                        c.execute(update(oauth_login_source_buckets).where(
-                            oauth_login_source_buckets.c.source_hash == source_hash
-                        ).values(attempts=source["attempts"] + 1))
-                    admin = dict(row)
-        if denial is not None:
-            raise denial
-        if admin is None:
-            raise GatewayError("login_budget_unavailable", "Sign-in is temporarily unavailable", 503)
-        try:
-            actual = _password_digest(password, bytes.fromhex(admin["salt_hex"])).hex()
-        except (ValueError, TypeError):
-            actual = ""
-        if not secrets.compare_digest(actual, admin["password_hash_hex"]):
-            raise GatewayError("invalid_credentials", "Invalid credentials", 401)
-        with self.store.transaction() as c:
-            current = c.execute(select(oauth_admin).where(oauth_admin.c.id == 1)).mappings().first()
-            if (current is None or current["salt_hex"] != admin["salt_hex"] or
-                    current["password_hash_hex"] != admin["password_hash_hex"]):
-                raise GatewayError("invalid_credentials", "Invalid credentials", 401)
-            c.execute(delete(oauth_sessions).where(oauth_sessions.c.expires_at <= now))
-            c.execute(insert(oauth_sessions).values(
-                token_hash=_sha(raw), csrf=csrf, expires_at=expires, created_at=now
-            ))
-        return LocalSession(raw, csrf, expires)
-
-    def session(self, raw: str) -> dict:
-        now = int(time.time())
-        if not isinstance(raw, str) or not raw:
-            raise GatewayError("invalid_session", "Sign in again", 401)
-        with self.store.engine.connect() as c:
-            row = c.execute(select(oauth_sessions).where(
-                oauth_sessions.c.token_hash == _sha(raw),
-                oauth_sessions.c.expires_at > now,
-            )).mappings().first()
-        if row is None:
-            raise GatewayError("invalid_session", "Sign in again", 401)
-        return {"sub": "owner", "csrf": row["csrf"], "expires_at": row["expires_at"]}
-
-    def logout(self, raw: str) -> None:
-        if not raw:
-            return
-        with self.store.transaction() as c:
-            c.execute(delete(oauth_sessions).where(oauth_sessions.c.token_hash == _sha(raw)))
 
     def _validate_redirect_uri(self, uri: str) -> str:
         try:
@@ -334,11 +81,9 @@ class LocalOAuth:
         if not isinstance(name, str) or not name.strip():
             name = "MCP client"
         name = name.strip()[:160]
-        canonical = json.dumps(
-            {"redirect_uris": sorted(redirect_uris), "client_name": name},
-            sort_keys=True, separators=(",", ":"),
-        )
-        client_id = "mcp_" + hashlib.sha256(canonical.encode()).hexdigest()[:48]
+        client_id = "mcp_" + sha256_digest({
+            "redirect_uris": sorted(redirect_uris), "client_name": name,
+        })[:48]
         now = int(time.time())
         expires_at = now + 3600
         with self.store.transaction() as c:
@@ -379,8 +124,8 @@ class LocalOAuth:
         return dict(row)
 
     def _scope(self, value: str | None) -> str:
-        requested = [x for x in (value or "experiments:read").split() if x]
-        if not requested or any(x not in LOCAL_SCOPES for x in requested):
+        requested = [x for x in (value or EXPERIMENTS_READ).split() if x]
+        if not requested or any(x not in LOCAL_OAUTH_SCOPES for x in requested):
             raise GatewayError("invalid_scope", "Unsupported OAuth scope", 400)
         return " ".join(dict.fromkeys(requested))
 
@@ -402,7 +147,7 @@ class LocalOAuth:
             raise GatewayError("invalid_request", "Valid PKCE code_challenge is required", 400)
         if params.get("resource") != self.resource:
             raise GatewayError("invalid_target", "OAuth resource must match the MCP resource", 400)
-        self.session(session_token)
+        self.owner_auth.session(session_token)
         scope = self._scope(params.get("scope"))
         if (not isinstance(state, str) or len(state) > 2048 or
                 any(ord(char) < 0x20 or ord(char) == 0x7f for char in state)):
@@ -413,7 +158,7 @@ class LocalOAuth:
     def authorize(self, params: dict, session_token: str, csrf: str = "",
                   decision: str = "") -> str:
         details = self.authorization_details(params, session_token)
-        expected_csrf = self.session(session_token)["csrf"]
+        expected_csrf = self.owner_auth.session(session_token)["csrf"]
         if not isinstance(csrf, str) or not csrf or not secrets.compare_digest(csrf, expected_csrf):
             raise GatewayError("csrf_failed", "OAuth authorization confirmation failed CSRF validation", 403)
         if decision != "approve":
@@ -425,7 +170,7 @@ class LocalOAuth:
                 oauth_clients.c.client_id == details["client_id"]
             ).values(expires_at=now + 30 * 86400, persistent=True))
             c.execute(insert(oauth_codes).values(
-                code_hash=_sha(raw), client_id=details["client_id"], redirect_uri=details["redirect_uri"],
+                code_hash=digest_opaque_token(raw), client_id=details["client_id"], redirect_uri=details["redirect_uri"],
                 scope=details["scope"], resource=self.resource,
                 code_challenge=params["code_challenge"],
                 subject="owner", expires_at=now + 300, created_at=now
@@ -435,10 +180,12 @@ class LocalOAuth:
     def _consume_code(self, raw: str) -> dict:
         now = int(time.time())
         with self.store.transaction() as c:
-            row = c.execute(select(oauth_codes).where(oauth_codes.c.code_hash == _sha(raw)).with_for_update()).mappings().first()
+            row = c.execute(select(oauth_codes).where(
+                oauth_codes.c.code_hash == digest_opaque_token(raw)
+            ).with_for_update()).mappings().first()
             if row is None:
                 raise GatewayError("invalid_grant", "Authorization code is invalid", 400)
-            c.execute(delete(oauth_codes).where(oauth_codes.c.code_hash == _sha(raw)))
+            c.execute(delete(oauth_codes).where(oauth_codes.c.code_hash == digest_opaque_token(raw)))
         if row["expires_at"] <= now:
             raise GatewayError("invalid_grant", "Authorization code expired", 400)
         return dict(row)
@@ -447,7 +194,7 @@ class LocalOAuth:
     def _insert_token(connection, raw: str, *, kind: str, client_id: str, subject: str,
                       scope: str, resource: str, expires_at: int, grant_id: str) -> None:
         connection.execute(insert(oauth_tokens).values(
-            token_hash=_sha(raw), kind=kind, client_id=client_id, subject=subject,
+            token_hash=digest_opaque_token(raw), kind=kind, client_id=client_id, subject=subject,
             scope=scope, resource=resource, expires_at=expires_at,
             created_at=int(time.time()), revoked=False, grant_id=grant_id,
         ))
@@ -459,7 +206,7 @@ class LocalOAuth:
         access = "ga_" + secrets.token_urlsafe(32)
         tokens = [(access, "access", now + 3600)]
         value = {"access_token": access, "token_type": "Bearer", "expires_in": 3600, "scope": scope}
-        if "offline_access" in scope.split():
+        if OFFLINE_ACCESS in scope.split():
             refresh = "gr_" + secrets.token_urlsafe(40)
             tokens.append((refresh, "refresh", now + 30 * 86400))
             value["refresh_token"] = refresh
@@ -506,14 +253,14 @@ class LocalOAuth:
             verifier = form.get("code_verifier", "")
             if not isinstance(verifier, str) or not 43 <= len(verifier) <= 128:
                 raise GatewayError("invalid_grant", "Valid PKCE verifier is required", 400)
-            expected = _b64url(hashlib.sha256(verifier.encode()).digest())
+            expected = s256_code_challenge(verifier)
             if not secrets.compare_digest(expected, row["code_challenge"]):
                 raise GatewayError("invalid_grant", "PKCE verification failed", 400)
             return self._new_token_pair(client_id=client_id, subject=row["subject"],
                                         scope=row["scope"], resource=resource)
         if grant == "refresh_token":
             raw = form.get("refresh_token", "")
-            token_hash = _sha(raw)
+            token_hash = digest_opaque_token(raw)
             now = int(time.time())
             with self.store.transaction() as c:
                 candidate = c.execute(select(oauth_tokens).where(
@@ -575,7 +322,7 @@ class LocalOAuth:
         # expires or a consent-remediation migration resets persistence.
         with self.store.transaction() as c:
             row = c.execute(select(oauth_tokens.c.kind, oauth_tokens.c.grant_id).where(
-                oauth_tokens.c.token_hash == _sha(token),
+                oauth_tokens.c.token_hash == digest_opaque_token(token),
                 oauth_tokens.c.client_id == client_id,
             )).mappings().first()
             if row is None:
@@ -588,11 +335,11 @@ class LocalOAuth:
                 ).values(revoked=True))
             else:
                 c.execute(select(oauth_tokens.c.token_hash).where(
-                    oauth_tokens.c.token_hash == _sha(token),
+                    oauth_tokens.c.token_hash == digest_opaque_token(token),
                     oauth_tokens.c.client_id == client_id,
                 ).with_for_update()).first()
                 c.execute(update(oauth_tokens).where(
-                    oauth_tokens.c.token_hash == _sha(token),
+                    oauth_tokens.c.token_hash == digest_opaque_token(token),
                     oauth_tokens.c.client_id == client_id,
                 ).values(revoked=True))
 
@@ -600,7 +347,7 @@ class LocalOAuth:
         now = int(time.time())
         with self.store.engine.connect() as c:
             row = c.execute(select(oauth_tokens).where(
-                oauth_tokens.c.token_hash == _sha(raw),
+                oauth_tokens.c.token_hash == digest_opaque_token(raw),
                 oauth_tokens.c.kind == "access",
                 oauth_tokens.c.resource == self.resource,
                 oauth_tokens.c.revoked.is_(False),
@@ -624,5 +371,5 @@ class LocalOAuth:
             "grant_types_supported": ["authorization_code", "refresh_token"],
             "token_endpoint_auth_methods_supported": ["none"],
             "code_challenge_methods_supported": ["S256"],
-            "scopes_supported": list(LOCAL_SCOPES),
+            "scopes_supported": list(LOCAL_OAUTH_SCOPES),
         }

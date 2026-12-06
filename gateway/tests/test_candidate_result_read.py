@@ -9,13 +9,10 @@ from sqlalchemy import update
 
 from gpu_gateway.candidate_receipts import candidate_result_digest
 from gpu_gateway.contracts import CandidateBinding, PlanV2, ResultV2, plan_fingerprint
+from gpu_gateway.experiment_api import invoke
 from gpu_gateway.service import Prepare
-from gpu_gateway.store import runs
-
-
-def _canonical(value):
-    return json.dumps(value, ensure_ascii=True, sort_keys=True,
-                      separators=(",", ":"), allow_nan=False).encode("ascii")
+from gpu_gateway.run_schema import runs
+from gpu_control.canonical_json import canonical_json_bytes
 
 
 def _seed_candidate_result(system):
@@ -67,7 +64,7 @@ def _seed_candidate_result(system):
                 "key_id": "provider:demo:test-v1", "provider": "demo",
                 "issued_at": now - 2, "expires_at": now + 60, "payload": payload}
     receipt = unsigned | {"signature": base64.urlsafe_b64encode(
-        private.sign(_canonical(unsigned))).rstrip(b"=").decode("ascii")}
+        private.sign(canonical_json_bytes(unsigned))).rstrip(b"=").decode("ascii")}
     stored_result = result.model_dump(mode="json") | {"candidate_receipt": receipt}
     with system.store.transaction() as connection:
         connection.execute(update(runs).where(runs.c.id == run_id).values(
@@ -99,14 +96,14 @@ def test_tampered_persisted_candidate_result_is_not_reported_as_success(system):
     assert fetched["result"] == {"failure_code": "result_integrity_failed"}
     listed = system.service.list(system.owner)
     assert next(item for item in listed["experiments"] if item["id"] == run_id)["state"] == "failed"
-
-    result["metrics"] = row["result"]["metrics"]
-    result["cleanup_state"] = "unknown"
-    with system.store.transaction() as connection:
-        connection.execute(update(runs).where(runs.c.id == run_id).values(result=result))
-    cleanup_tampered = system.service.get(system.owner, run_id)
-    assert cleanup_tampered["state"] == "failed"
-    assert cleanup_tampered["error"] == "result_integrity_failed"
+    agent_listed = invoke(system.service, system.owner, "experiment_list", {})
+    assert next(item for item in agent_listed["experiments"]
+                if item["run_id"] == run_id)["state"] == "failed"
+    assert not invoke(system.service, system.owner, "experiment_list",
+                      {"state": "succeeded"})["experiments"]
+    assert next(item for item in invoke(
+        system.service, system.owner, "experiment_list", {"state": "failed"},
+    )["experiments"] if item["run_id"] == run_id)["state"] == "failed"
 
     result["metrics"] = row["result"]["metrics"]
     result["cleanup_state"] = "unknown"

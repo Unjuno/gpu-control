@@ -69,8 +69,12 @@ Publishing a Site with the `mcp` capability creates its ChatGPT plugin. ChatGPT
 continues to use its trusted Sites owner identity. Other MCP clients are
 intended to use the same endpoint through the owner-bound OAuth flow described
 in [`MCP_CLIENTS.md`](MCP_CLIENTS.md); they do not get a separate run ledger.
-At this repository snapshot that OAuth flow is source-only in open PR #70, so
-it is not yet a verified live connection path.
+The OAuth implementation was merged by PR #70, but a matching migration and
+deployed Site handshake have not been verified here. The current
+Colab-retirement and four-provider source candidate is tracked in
+[PR #81](https://github.com/Unjuno/gpu-control/pull/81); it is not deployed.
+See the current release record above rather than relying on GitHub merge state
+as proof of deployment.
 
 1. In ChatGPT, open Plugins and select the personal plugin created by
    **GPU Control — ChatGPT実験管理**.
@@ -93,11 +97,12 @@ Use this prompt after all intended provider credentials have been connected:
 
 ```text
 GPU Controlのexperiment_capabilitiesを呼び出して、Modal、RunPod、Kaggle、
-Hugging Face、Google Colabについて、configured、enabled、blocker、予算・
+Hugging Faceについて、configured、enabled、blocker、予算・
 quotaの見える範囲、利用可能な登録済みworkloadを表にしてください。
-Google Colabについてはcolab_capabilitiesも呼び出して、接続状態、subscription
-tier、eligible GPU、実行lifecycleのready状態を区別してください。さらに
-owner_selected_trainingのready_to_prepareとblockerを報告してください。
+Google ColabはGPU Controlのproviderではないため、実行候補やfallbackに含めないでください。
+さらにowner_selected_trainingのready_to_prepareとblockerを報告してください。
+budget_policyの利用可能性とplan_budget_admissible（現在の実行profileが
+その予算に収まるか）を分けて報告してください。
 ソース実装の有無と現在のMCP release/admission状態を混同しないでください。
 
 まだ実験は開始しないでください。秘密値を表示せず、各ルートの最新応答だけを
@@ -114,6 +119,9 @@ source with `executable=false`, `pending_review`, closed admission, or a missing
 execution profile cannot be run. Do not substitute a fixed demo workload or a
 different provider. A user request can authorize one exact plan's submit, but
 cannot override authentication, budget, admission, or release gates.
+`budget_policy.state=ready` alone does not mean owner-selected training is
+ready; require `plan_budget_admissible=true` and the overall
+`ready_to_prepare=true` value.
 
 ### Quick start from an ordinary ChatGPT conversation
 
@@ -225,7 +233,6 @@ provider adapter from `gpu-control-worker`:
 
 - `RUNPOD_WORKLOAD_IMAGE`
 - `RUNPOD_WORKLOAD_SOURCE_SHA`
-- `RUNPOD_SERVERLESS_ENDPOINT_ID`
 - `RUNPOD_SERVERLESS_GPU_POOL_ID`
 - `RUNPOD_SERVERLESS_HOURLY_PRICE_USD` (fail-closed maximum hourly price,
   never treated as current provider price evidence; use a fixed six-decimal
@@ -388,39 +395,115 @@ cancellation. If the submit response is interrupted, check that run before
 starting another. After success, retrieve and verify the checkpoint with an
 authenticated client that can assemble the ranges and compare SHA-256.
 
-## Connecting an owner-selected GitHub repository
+## Connecting owner repositories on GitHub
 
-The authenticated Sites owner can connect a GitHub App once and select only
-the repositories GPU Control may read. The App must be configured with
-Contents: read, Metadata: read, selected-repository installation, Setup URL
+The authenticated Sites owner can connect the read-only GitHub App to a
+personal account and to multiple organizations. For each account or
+organization, call `github_connection_start` and complete its installation.
+In each GitHub installation screen, choose **All repositories** to make every
+current and future repository in that account or organization available,
+including private repositories. Choose **Only select repositories** only when
+you want a narrower scope. GPU Control combines the installation scopes and
+further limits the visible set to repositories that the one linked GitHub user
+can currently access. This grants source-read access only; it does not register
+a source, make arbitrary code executable, or authorize compute. Each training
+registration pins one exact repository and immutable commit as the input to a
+particular experiment profile. That registration is **not** a permanent
+GitHub permission allowlist: with an All repositories installation, any
+currently accessible repository can be chosen for a new experiment without
+changing the installation. ChatGPT can discover a repository through
+`github_repositories` and register it from a plain-language request; the
+registration ID is internal and should not be requested from the user. Each
+source read mints a short-lived token restricted to that one repository. The
+App must be configured with Contents: read, Metadata: read,
+all-repository installation support, Setup URL
 https://gpu-control-sites.unjuno.chatgpt.site/github/setup, and OAuth Callback
 URL https://gpu-control-sites.unjuno.chatgpt.site/github/oauth/callback.
-The Sites Worker needs GITHUB_APP_ID, GITHUB_APP_SLUG,
-GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET,
-GITHUB_APP_OAUTH_CALLBACK_URL, the private key, and a random 32-byte
-`GITHUB_APP_TOKEN_ENCRYPTION_KEY` in server-side secret storage. The install
-callback alone does not prove who initiated the install: the owner completes a
-GitHub user authorization step, and the Worker verifies access to the exact
-installation. The short-lived user token and rotating refresh token are
-encrypted at rest with owner-and-identity-bound AES-GCM; each repository list
-and source-token request rechecks the current GitHub user and repository IDs.
-If GitHub access is revoked, the source is no longer selectable. Applying
-migration 0042 clears earlier installation bindings; reconnect once after that
-migration. Never put any GitHub token, private key, or installation token in
-ChatGPT, a training container, repository files, or logs.
+GPU Control currently bounds an owner to 20 connected installations and the
+repository discovery/listing response to 500 repositories; an over-limit list
+fails closed. A named `owner/repository` source does not require enumerating
+that list: the Worker verifies the linked GitHub user's current access to that
+exact repository, checks the connected installation's scope, and mints a
+short-lived Contents-read token for that repository only. Thus a repository
+can be used by its full name even when it falls beyond the discovery-list
+limit. This is still only source-read access; it does not grant GitHub write
+permissions or make an arbitrary repository executable.
+The Site administrator must configure these production runtime variables
+before `github_connection_start` can work:
 
-In ChatGPT, call `github_connection_status`. If it is disconnected, call
-github_connection_start and open its one-time link; install the App with the
-specific repository selected, then authorize GPU Control on GitHub to prove
-your account can access that installation. Then call github_repositories to
-verify the selection and training_register with the repository name. The server pins
-the current default-branch commit and creates the registration ID; the user
-does not need to find a commit or create an ID. For a run request, continue
-directly to `training_prepare`, which validates `.gpu-control/experiment.json`,
-its lockfile, and the current runtime, GPU, quote, and budget in one call. Use
+| Variable | Configure as secret? | Value source |
+| --- | --- | --- |
+| `GITHUB_APP_ID` | No | App ID from GitHub App settings |
+| `GITHUB_APP_SLUG` | No | App slug from GitHub App settings |
+| `GITHUB_APP_PRIVATE_KEY` | Yes | Private key generated in GitHub App settings |
+| `GITHUB_APP_CLIENT_ID` | No | Client ID from GitHub App settings |
+| `GITHUB_APP_CLIENT_SECRET` | Yes | Client secret from GitHub App settings |
+| `GITHUB_APP_OAUTH_CALLBACK_URL` | No | `https://gpu-control-sites.unjuno.chatgpt.site/github/oauth/callback` |
+| `GITHUB_APP_TOKEN_ENCRYPTION_KEY` | Yes | Random 32-byte key encoded as base64url |
+
+These are Site-side server settings, not values to send in chat or put in a
+repository. The install callback alone does not prove who initiated the
+install: the owner completes a GitHub user authorization step, and the Worker
+verifies access to the exact installation. The short-lived user token and
+rotating refresh token are encrypted at rest with owner-and-identity-bound
+AES-GCM; each repository list and source-token request rechecks the current
+GitHub user and repository IDs.
+If GitHub access is revoked, the source is no longer selectable. Applying
+the historical migration 0042 cleared earlier installation bindings; if the
+connection status is now disconnected, reconnect the required installations.
+Migration 0050 keeps each existing installation binding while moving the
+encrypted user OAuth token to the linked identity. Never put any GitHub token,
+private key, or installation token in ChatGPT, a training container,
+repository files, or logs.
+
+If `experiment_capabilities` or `github_connection_status` reports
+`GITHUB_APP_NOT_CONFIGURED`, this is a one-time Site administrator setup
+blocker, not a missing owner login. Do not repeat `github_connection_status` or
+`github_connection_start`; neither tool can add the server-side configuration.
+Use the `github_setup_guide_url` returned by capabilities or status to complete
+the App/OAuth configuration and required forward migration. Then call
+`github_connection_start` for each desired GitHub account or organization.
+
+After setup is ready, call `github_connection_status`. For each personal or
+organization account you want to connect, call `github_connection_start` and
+open its one-time link; install the App on **All repositories**, then authorize
+GPU Control on GitHub to prove the linked user can access that installation.
+Call `github_connection_status` to see connected account scopes, then
+`github_repositories` to confirm the combined accessible repositories and
+`training_register` with the chosen
+repository name. This registration fixes the source commit; it does not by
+itself make the repository executable. Today, the custom-source route uses
+Modal; `training_preview` / `training_prepare` report whether its manifest,
+runtime, admission, and budget are configured.
+
+The browser's GitHub sign-in, the GitHub App installation page, and the
+owner-bound connection saved by GPU Control are separate states. A signed-in
+GitHub tab or a completed All-repositories installation does not by itself
+make `github_connection_status.connected` true. That field becomes true only
+after the one-time flow returns through GPU Control's callback and saves the
+owner and linked GitHub identity. If it is false, do not describe the user as
+logged out; explain that GPU Control has not recorded the completed link, then
+continue or resume the `github_connection_start` link. Do not restart the
+authorization flow if the existing link is still open and usable.
+
+The server pins the current default-branch commit and creates the registration
+ID; the user does not need to find a commit or create an ID. For a run request,
+continue directly to `training_prepare`, which validates
+`.gpu-control/experiment.json`, its lockfile, and the current runtime, GPU,
+quote, and budget in one call. Use
 `training_inspect` only for a detailed diagnostic or when the user asks to
 inspect without running. A per-request token is limited to that single
 repository and is not returned to the client.
+
+The owner-selected custom-source execution lane is separate from repository
+access. It requires the repository's bounded
+`.gpu-control/experiment.json` manifest and hash-locked dependencies, then
+uses the control-plane-owned Modal GPU runtime; it does not execute the
+repository's Dockerfile or arbitrary shell commands. The lane is currently
+parked/disabled in production. Fixed registered workloads on Kaggle,
+Hugging Face, and RunPod are separate routes and do not automatically run
+arbitrary repositories. Connecting All repositories makes private-source
+discovery possible; it does not by itself make every repository GPU-runnable.
 
 Example manifest:
 

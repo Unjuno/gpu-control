@@ -1,7 +1,6 @@
 """Policy decisions for the narrowly preauthorized local CPU lane."""
 
 from dataclasses import dataclass
-import hashlib
 import json
 import os
 from decimal import Decimal, InvalidOperation
@@ -10,6 +9,9 @@ import time
 
 from jsonschema import (Draft202012Validator, SchemaError as InvalidSchema,
                         ValidationError as SchemaError)
+
+from gpu_control.canonical_json import sha256_digest
+from gpu_control.json_object import load_json_object
 
 from .contracts import CostEvidence, PlanV2
 
@@ -28,10 +30,9 @@ def load_local_cpu_policy(path: str | None = None) -> dict:
     selected = path or os.environ.get("GATEWAY_LOCAL_CPU_POLICY_FILE")
     if selected is None:
         selected = str(Path(__file__).resolve().parent.parent / "policies" / "local-cpu.json")
-    value = json.loads(Path(selected).read_text(encoding="utf-8"))
-    if not isinstance(value, dict):
-        raise ValueError("local CPU policy must be a JSON object")
-    return value
+    return load_json_object(
+        Path(selected).read_text(encoding="utf-8"), "local CPU policy"
+    )
 
 
 def local_cpu_policy_enabled(_settings=None) -> bool:
@@ -58,26 +59,38 @@ def local_cpu_workload_blocker(name: str, workload, policy: dict, now: int) -> s
             not getattr(workload, "source_sha", "")):
         return "SOURCE_IDENTITY_UNCONFIGURED"
     try:
-        plan = plan_for_workload(
+        _plan, decision = evaluate_local_cpu_plan(
             workload_name=name,
-            workload_manifest=workload.model_dump(mode="json"),
-            repository=workload.source_repository,
-            source_sha=workload.source_sha,
+            workload=workload,
+            repository=workload.source_repository, source_sha=workload.source_sha,
             parameters={}, runtime_seconds=1, max_cost_usd="0",
             now=now, policy=policy,
         )
-        decision = evaluate_admission(plan, policy, now)
     except (AttributeError, OSError, ValueError, TypeError, InvalidOperation):
         return "LOCAL_CPU_POLICY_INVALID"
     return None if decision.allowed else decision.blocking_reason or "LOCAL_CPU_POLICY_INVALID"
+
+
+def evaluate_local_cpu_plan(*, workload_name: str, workload, repository: str,
+                            source_sha: str, parameters: dict,
+                            runtime_seconds: int, max_cost_usd: str,
+                            now: int, policy: dict) -> tuple[PlanV2, AdmissionDecision]:
+    """Build and evaluate one local CPU plan using the same timestamp and policy."""
+    plan = plan_for_workload(
+        workload_name=workload_name,
+        workload_manifest=workload.model_dump(mode="json"),
+        repository=repository, source_sha=source_sha,
+        parameters=parameters, runtime_seconds=runtime_seconds,
+        max_cost_usd=max_cost_usd, now=now, policy=policy,
+    )
+    return plan, evaluate_admission(plan, policy, now)
 
 
 def plan_for_workload(*, workload_name: str, workload_manifest: dict, repository: str,
                       source_sha: str, parameters: dict, runtime_seconds: int,
                       max_cost_usd: str, now: int, policy: dict) -> PlanV2:
     """Bind caller inputs to the exact operator manifest before policy evaluation."""
-    manifest_json = json.dumps(workload_manifest, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    manifest_digest = hashlib.sha256(manifest_json.encode()).hexdigest()
+    manifest_digest = sha256_digest(workload_manifest)
     profile = workload_manifest["execution_profile"]
     return PlanV2(
         schema_version=2, repository=repository, source_sha=source_sha,
@@ -109,8 +122,7 @@ def matches_registered_local_workload(plan: PlanV2, workloads: dict) -> bool:
         return False
     try:
         manifest = workload.model_dump(mode="json")
-        canonical = json.dumps(manifest, sort_keys=True, separators=(",", ":"), allow_nan=False)
-        manifest_digest = hashlib.sha256(canonical.encode()).hexdigest()
+        manifest_digest = sha256_digest(manifest)
         if (plan.provider != "local_cpu" or
                 plan.repository != workload.source_repository or
                 plan.source_sha != workload.source_sha or
@@ -129,8 +141,7 @@ def matches_registered_local_workload(plan: PlanV2, workloads: dict) -> bool:
 
 def evaluate_admission(plan, policy, now: int) -> AdmissionDecision:
     try:
-        canonical = json.dumps(policy, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
-        policy_digest = hashlib.sha256(canonical).hexdigest()
+        policy_digest = sha256_digest(policy)
         version = policy["version"]
         valid_until = policy["valid_until"]
         enabled = policy["enabled"]

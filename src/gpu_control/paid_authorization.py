@@ -5,9 +5,10 @@ from importlib import resources
 from pathlib import Path
 from typing import Any, Mapping
 
-import yaml
-
+from .object_contracts import require_schema_version
 from .repository_security import RepositorySecurityError, RepositorySecurityEvidence
+from .text_contract import require_control_text
+from .yaml_policy import load_yaml_policy_mapping
 
 
 class PaidAuthorizationError(ValueError):
@@ -45,24 +46,24 @@ class PaidAuthorizationEvidence:
 
 def load_paid_execution_policy(path: str | Path | None = None) -> dict[str, Any]:
     if path is None:
-        text = resources.files("gpu_control").joinpath("default_paid_execution_policy.yaml").read_text(encoding="utf-8")
-        payload = yaml.safe_load(text)
+        resource = resources.files("gpu_control").joinpath("default_paid_execution_policy.yaml")
+        with resource.open("rb") as handle:
+            return load_yaml_policy_mapping(
+                handle,
+                "paid execution policy",
+                error_type=PaidAuthorizationError,
+            )
     else:
-        with Path(path).open("r", encoding="utf-8") as handle:
-            payload = yaml.safe_load(handle)
-    if not isinstance(payload, dict):
-        raise PaidAuthorizationError("paid execution policy must be a mapping")
-    return payload
+        with Path(path).open("rb") as handle:
+            return load_yaml_policy_mapping(
+                handle,
+                "paid execution policy",
+                error_type=PaidAuthorizationError,
+            )
 
 
 def _text(value: object, field: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise PaidAuthorizationError(f"{field} is required")
-    if value != value.strip():
-        raise PaidAuthorizationError(f"{field} must not contain surrounding whitespace")
-    if any(ord(character) < 32 or ord(character) == 127 for character in value):
-        raise PaidAuthorizationError(f"{field} must not contain control characters")
-    return value
+    return require_control_text(value, field, error_type=PaidAuthorizationError)
 
 
 def _mapping(value: object, field: str) -> Mapping[str, Any]:
@@ -93,9 +94,13 @@ def authorize_paid_execution(
     must run before a paid job enters its global concurrency group.
     """
 
-    policy = policy or load_paid_execution_policy()
-    if policy.get("version") != 1:
-        raise PaidAuthorizationError("unsupported paid execution policy version")
+    policy = load_paid_execution_policy() if policy is None else policy
+    if not isinstance(policy, Mapping):
+        raise PaidAuthorizationError("paid execution policy must be a mapping")
+    require_schema_version(
+        policy.get("version"), 1, "paid execution policy", error_type=PaidAuthorizationError,
+        error_message="unsupported paid execution policy version",
+    )
 
     live_enabled = policy.get("live_paid_compute_enabled") is True
     if require_live_enabled and not live_enabled:
@@ -175,7 +180,7 @@ def authorize_paid_execution(
         raise PaidAuthorizationError("paid environment must expose only the expected RunPod secret name")
 
     group = _text(concurrency.get("group"), "paid concurrency group")
-    if concurrency.get("max_in_flight") != 1:
+    if type(concurrency.get("max_in_flight")) is not int or concurrency["max_in_flight"] != 1:
         raise PaidAuthorizationError("paid concurrency must allow exactly one in-flight job")
     if concurrency.get("cancel_in_progress") is not False:
         raise PaidAuthorizationError("paid concurrency must not cancel an already-running GPU job")

@@ -2,15 +2,18 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation, ROUND_CEILING
-import json
+from decimal import Decimal, ROUND_CEILING
 import re
 from typing import Any, Mapping
 
 from .canonical_json import canonical_json as encode_canonical_json
 from .canonical_json import sha256_fingerprint
 from .container import ContainerVerificationResult
-from .pricing import PricingVerificationError, PricingVerificationResult
+from .pricing import (
+    PricingVerificationError,
+    PricingVerificationResult,
+    parse_positive_decimal_string,
+)
 from .source import SourceVerificationResult
 from .validation import (
     ValidationError,
@@ -20,11 +23,24 @@ from .validation import (
     validate_relative_path,
     validate_repo,
     validate_sha,
+    is_canonical_provider_identifier,
+)
+from .hex import (
+    LOWERCASE_SHA256_PATTERN,
+)
+from .json_object import JsonObjectError, load_json_object
+from .object_contracts import require_exact_keys, require_schema_version
+from .text_contract import require_control_text
+from .utc_timestamp import (
+    UtcTimestampError,
+    parse_utc_timestamp,
+    require_utc_datetime,
 )
 
 
-_FINGERPRINT_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
-_PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
+_FINGERPRINT_RE = re.compile(LOWERCASE_SHA256_PATTERN)
+# Exact plan keys and per-field text limits keep valid plans far below this cap.
+_MAX_APPROVED_EXECUTION_PLAN_JSON_BYTES = 64 * 1024
 _PLAN_KEYS = {
     "provider",
     "provider_resource_id",
@@ -51,79 +67,47 @@ _PLAN_KEYS = {
     "explicit_human_authorization",
     "schema_version",
 }
+_PLAN_INTEGER_FIELDS = ("gpu_count", "max_runtime_minutes")
+_PLAN_DECIMAL_FIELDS = (
+    "max_cost_usd",
+    "verified_hourly_price_usd",
+    "worst_case_cost_usd",
+)
+_PLAN_BOOLEAN_FIELDS = (
+    "source_verified",
+    "container_verified",
+    "pricing_verified",
+    "dry_run_succeeded",
+    "cleanup_guaranteed",
+    "explicit_human_authorization",
+)
 
 
 class ExecutionGateError(ValueError):
     """Raised when a request is not ready to cross the paid-compute boundary."""
 
 
-def _require_text(value: object, field: str, *, max_length: int = 512) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise ExecutionGateError(f"{field} is required")
-    if value != value.strip():
-        raise ExecutionGateError(f"{field} must not contain surrounding whitespace")
-    if len(value) > max_length:
-        raise ExecutionGateError(f"{field} exceeds maximum length {max_length}")
-    if any(ord(character) < 32 or ord(character) == 127 for character in value):
-        raise ExecutionGateError(f"{field} must not contain control characters")
-    return value
-
-
 def _parse_utc(value: object, field: str) -> datetime:
-    text = _require_text(value, field, max_length=64)
-    normalized = text[:-1] + "+00:00" if text.endswith("Z") else text
+    text = require_control_text(value, field, max_length=64, error_type=ExecutionGateError)
     try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError as exc:
+        return parse_utc_timestamp(text)
+    except UtcTimestampError as exc:
+        if exc.reason == "invalid_iso8601":
+            raise ExecutionGateError(f"{field} must be an ISO 8601 timestamp") from exc
+        if exc.reason in {"not_aware", "not_utc"}:
+            raise ExecutionGateError(f"{field} must be timezone-aware UTC") from exc
         raise ExecutionGateError(f"{field} must be an ISO 8601 timestamp") from exc
-    if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
-        raise ExecutionGateError(f"{field} must be timezone-aware UTC")
-    return parsed
-
-
-def _parse_decimal_string(value: object, field: str) -> Decimal:
-    if not isinstance(value, str) or not value.strip():
-        raise ExecutionGateError(f"{field} must be a decimal string")
-    try:
-        parsed = Decimal(value)
-    except InvalidOperation as exc:
-        raise ExecutionGateError(f"{field} must be a decimal string") from exc
-    if not parsed.is_finite() or parsed <= 0:
-        raise ExecutionGateError(f"{field} must be finite and positive")
-    return parsed
-
-
-def _require_exact_keys(payload: Mapping[str, Any], expected: set[str], label: str) -> None:
-    actual = set(payload)
-    missing = expected - actual
-    unknown = actual - expected
-    if missing:
-        raise ExecutionGateError(f"{label} is missing fields: {', '.join(sorted(missing))}")
-    if unknown:
-        raise ExecutionGateError(f"{label} contains unknown fields: {', '.join(sorted(unknown))}")
 
 
 def _load_json_object(value: str, label: str) -> dict[str, Any]:
-    if not isinstance(value, str) or not value.strip():
-        raise ExecutionGateError(f"{label} JSON is required")
-
-    def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        result: dict[str, Any] = {}
-        for key, item in pairs:
-            if key in result:
-                raise ExecutionGateError(f"{label} contains duplicate field: {key}")
-            result[key] = item
-        return result
-
     try:
-        payload = json.loads(value, object_pairs_hook=reject_duplicates)
-    except ExecutionGateError:
-        raise
-    except (json.JSONDecodeError, TypeError) as exc:
-        raise ExecutionGateError(f"{label} must be valid JSON") from exc
-    if not isinstance(payload, dict):
-        raise ExecutionGateError(f"{label} must be a JSON object")
-    return payload
+        return load_json_object(
+            value,
+            label,
+            max_bytes=_MAX_APPROVED_EXECUTION_PLAN_JSON_BYTES,
+        )
+    except JsonObjectError as exc:
+        raise ExecutionGateError(str(exc)) from exc
 
 
 @dataclass(frozen=True)
@@ -156,11 +140,11 @@ class ApprovedExecutionPlan:
     schema_version: int = 1
 
     def validate_shape(self) -> None:
-        if self.schema_version != 1:
-            raise ExecutionGateError("unsupported approved execution plan schema_version")
-        if not isinstance(self.provider, str) or not _PROVIDER_RE.fullmatch(self.provider):
+        require_schema_version(self.schema_version, 1, "approved execution plan", error_type=ExecutionGateError)
+        if not is_canonical_provider_identifier(self.provider):
             raise ExecutionGateError("provider must be a lowercase provider identifier")
-        _require_text(self.provider_resource_id, "provider_resource_id")
+        require_control_text(self.provider_resource_id, "provider_resource_id", max_length=512,
+                             error_type=ExecutionGateError)
 
         try:
             if validate_repo(self.target_repo) != self.target_repo:
@@ -176,9 +160,12 @@ class ApprovedExecutionPlan:
 
         if not isinstance(self.image_digest, str) or not _FINGERPRINT_RE.fullmatch(self.image_digest):
             raise ExecutionGateError("image_digest must be a lowercase sha256 digest")
-        _require_text(self.container_verification_reference, "container_verification_reference")
-        _require_text(self.pricing_verification_reference, "pricing_verification_reference")
-        _require_text(self.authorization_reference, "authorization_reference")
+        require_control_text(self.container_verification_reference, "container_verification_reference",
+                             max_length=512, error_type=ExecutionGateError)
+        require_control_text(self.pricing_verification_reference, "pricing_verification_reference",
+                             max_length=512, error_type=ExecutionGateError)
+        require_control_text(self.authorization_reference, "authorization_reference",
+                             max_length=512, error_type=ExecutionGateError)
 
         if isinstance(self.gpu_count, bool) or not isinstance(self.gpu_count, int) or self.gpu_count != 1:
             raise ExecutionGateError("approved execution plan requires exactly one GPU")
@@ -189,12 +176,8 @@ class ApprovedExecutionPlan:
         ):
             raise ExecutionGateError("max_runtime_minutes must be a positive integer")
 
-        decimal_fields = {
-            "max_cost_usd": self.max_cost_usd,
-            "verified_hourly_price_usd": self.verified_hourly_price_usd,
-            "worst_case_cost_usd": self.worst_case_cost_usd,
-        }
-        for field, value in decimal_fields.items():
+        for field in _PLAN_DECIMAL_FIELDS:
+            value = getattr(self, field)
             if not isinstance(value, Decimal) or not value.is_finite() or value <= 0:
                 raise ExecutionGateError(f"{field} must be a finite positive Decimal")
 
@@ -217,15 +200,8 @@ class ApprovedExecutionPlan:
         if valid_until <= verified_at:
             raise ExecutionGateError("pricing_valid_until_utc must be after pricing_verified_at_utc")
 
-        gate_fields = {
-            "source_verified": self.source_verified,
-            "container_verified": self.container_verified,
-            "pricing_verified": self.pricing_verified,
-            "dry_run_succeeded": self.dry_run_succeeded,
-            "cleanup_guaranteed": self.cleanup_guaranteed,
-            "explicit_human_authorization": self.explicit_human_authorization,
-        }
-        for field, value in gate_fields.items():
+        for field in _PLAN_BOOLEAN_FIELDS:
+            value = getattr(self, field)
             if value is not True:
                 raise ExecutionGateError(f"{field} must be true in an approved execution plan")
 
@@ -263,32 +239,35 @@ class ApprovedExecutionPlan:
     ) -> ApprovedExecutionPlan:
         if not isinstance(payload, Mapping):
             raise ExecutionGateError("approved execution plan must be an object")
-        _require_exact_keys(payload, _PLAN_KEYS, "approved execution plan")
+        require_exact_keys(
+            payload,
+            _PLAN_KEYS,
+            "approved execution plan",
+            error_type=ExecutionGateError,
+        )
 
         schema_version = payload["schema_version"]
-        if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != 1:
-            raise ExecutionGateError("unsupported approved execution plan schema_version")
+        require_schema_version(schema_version, 1, "approved execution plan", error_type=ExecutionGateError)
 
         int_fields: dict[str, int] = {}
-        for field in ("gpu_count", "max_runtime_minutes"):
+        for field in _PLAN_INTEGER_FIELDS:
             value = payload[field]
             if isinstance(value, bool) or not isinstance(value, int):
                 raise ExecutionGateError(f"{field} must be an integer")
             int_fields[field] = value
 
         bool_fields: dict[str, bool] = {}
-        for field in (
-            "source_verified",
-            "container_verified",
-            "pricing_verified",
-            "dry_run_succeeded",
-            "cleanup_guaranteed",
-            "explicit_human_authorization",
-        ):
+        for field in _PLAN_BOOLEAN_FIELDS:
             value = payload[field]
             if not isinstance(value, bool):
                 raise ExecutionGateError(f"{field} must be a boolean")
             bool_fields[field] = value
+
+        decimal_fields: dict[str, Decimal] = {}
+        for field in _PLAN_DECIMAL_FIELDS:
+            decimal_fields[field] = parse_positive_decimal_string(
+                payload[field], field, error_type=ExecutionGateError
+            )
 
         plan = cls(
             provider=payload["provider"],  # type: ignore[arg-type]
@@ -301,14 +280,12 @@ class ApprovedExecutionPlan:
             gpu_profile=payload["gpu_profile"],  # type: ignore[arg-type]
             gpu_count=int_fields["gpu_count"],
             max_runtime_minutes=int_fields["max_runtime_minutes"],
-            max_cost_usd=_parse_decimal_string(payload["max_cost_usd"], "max_cost_usd"),
-            verified_hourly_price_usd=_parse_decimal_string(
-                payload["verified_hourly_price_usd"], "verified_hourly_price_usd"
-            ),
+            max_cost_usd=decimal_fields["max_cost_usd"],
+            verified_hourly_price_usd=decimal_fields["verified_hourly_price_usd"],
             pricing_verification_reference=payload["pricing_verification_reference"],  # type: ignore[arg-type]
             pricing_verified_at_utc=payload["pricing_verified_at_utc"],  # type: ignore[arg-type]
             pricing_valid_until_utc=payload["pricing_valid_until_utc"],  # type: ignore[arg-type]
-            worst_case_cost_usd=_parse_decimal_string(payload["worst_case_cost_usd"], "worst_case_cost_usd"),
+            worst_case_cost_usd=decimal_fields["worst_case_cost_usd"],
             authorization_reference=payload["authorization_reference"],  # type: ignore[arg-type]
             source_verified=bool_fields["source_verified"],
             container_verified=bool_fields["container_verified"],
@@ -380,9 +357,10 @@ def _validate_container_evidence(
 
 def _validate_decision_time(value: datetime | None) -> datetime:
     decision_time = value or datetime.now(timezone.utc)
-    if decision_time.tzinfo is None or decision_time.utcoffset() != timezone.utc.utcoffset(decision_time):
-        raise ExecutionGateError("decision_time_utc must be timezone-aware UTC")
-    return decision_time
+    try:
+        return require_utc_datetime(decision_time)
+    except UtcTimestampError as exc:
+        raise ExecutionGateError("decision_time_utc must be timezone-aware UTC") from exc
 
 
 def _validate_pricing_evidence(
@@ -451,26 +429,28 @@ def build_approved_execution_plan(
     if not authorization_reference or not authorization_reference.strip():
         raise ExecutionGateError("authorization_reference is required for paid compute")
 
+    if not isinstance(effective_policy, Mapping):
+        raise ExecutionGateError("effective policy must be a mapping")
     if effective_policy.get("profile") != request.gpu_profile:
         raise ExecutionGateError("effective policy profile does not match the request")
 
-    try:
-        gpu_count = int(effective_policy.get("gpu_count", 0))
-        allowed_runtime = int(effective_policy.get("max_runtime_minutes", 0))
-    except (TypeError, ValueError) as exc:
-        raise ExecutionGateError("effective policy contains invalid numeric limits") from exc
+    gpu_count = effective_policy.get("gpu_count")
+    if type(gpu_count) is not int or gpu_count < 1:
+        raise ExecutionGateError("effective policy gpu_count must be a positive integer")
+    allowed_runtime = effective_policy.get("max_runtime_minutes")
+    if type(allowed_runtime) is not int or allowed_runtime < 1:
+        raise ExecutionGateError("effective policy max_runtime_minutes must be a positive integer")
 
     if gpu_count != 1:
         raise ExecutionGateError("paid MVP requires exactly one GPU")
     if request.max_runtime_minutes > allowed_runtime:
         raise ExecutionGateError("requested runtime exceeds the effective policy")
 
-    try:
-        allowed_cost = Decimal(str(effective_policy.get("max_cost_usd")))
-    except Exception as exc:
-        raise ExecutionGateError("effective policy max_cost_usd must be a decimal number") from exc
-    if not allowed_cost.is_finite() or allowed_cost <= 0:
-        raise ExecutionGateError("effective policy max_cost_usd must be finite and positive")
+    allowed_cost = parse_positive_decimal_string(
+        effective_policy.get("max_cost_usd"),
+        "effective policy max_cost_usd",
+        error_type=ExecutionGateError,
+    )
     if request.max_cost_usd > allowed_cost:
         raise ExecutionGateError("requested cost exceeds the effective policy")
 

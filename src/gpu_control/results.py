@@ -1,22 +1,37 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 from enum import Enum
 from importlib.resources import files
-import json
 from pathlib import Path, PurePosixPath
 import re
-from typing import Any, Mapping, Sequence
-
-import yaml
+from typing import Any, Literal, Mapping, Sequence
 
 from .canonical_json import canonical_json as encode_canonical_json
 from .canonical_json import sha256_fingerprint
-from .lifecycle import JobObservation, JobState, SubmissionReceipt, validate_observation
+from .lifecycle import (
+    JobObservation,
+    JobState,
+    SubmissionReceipt,
+    is_terminal_job_state,
+    validate_observation,
+)
+from .hex import (
+    LOWERCASE_SHA256_PATTERN,
+)
+from .json_object import JsonObjectError, load_json_object
+from .object_contracts import require_exact_keys, require_schema_version
+from .text_contract import require_control_text
+from .utc_timestamp import (
+    UtcTimestampError,
+    format_utc_timestamp,
+    parse_utc_timestamp,
+)
+from .yaml_policy import load_yaml_policy_mapping
 
 
-_SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+_SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
 _MAX_RESULT_MANIFEST_JSON_BYTES = 256 * 1024
 _ARTIFACT_KEYS = {
     "name",
@@ -39,14 +54,6 @@ _MANIFEST_KEYS = {
     "artifacts",
     "schema_version",
 }
-_TERMINAL_STATES = {
-    JobState.SUCCEEDED,
-    JobState.FAILED,
-    JobState.CANCELLED,
-    JobState.TIMED_OUT,
-}
-
-
 class ResultContractError(ValueError):
     """Raised when collected provider output violates the result contract."""
 
@@ -72,8 +79,7 @@ class ResultPolicy:
     schema_version: int = 1
 
     def validate_shape(self) -> None:
-        if self.schema_version != 1:
-            raise ResultContractError("unsupported result policy schema_version")
+        require_schema_version(self.schema_version, 1, "result policy", error_type=ResultContractError)
         positive_fields = {
             "max_log_bytes": self.max_log_bytes,
             "max_artifact_entries": self.max_artifact_entries,
@@ -85,8 +91,7 @@ class ResultPolicy:
             "max_total_collected_bytes": self.max_total_collected_bytes,
         }
         for field, value in positive_fields.items():
-            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-                raise ResultContractError(f"result policy {field} must be a positive integer")
+            _positive_int(value, field)
         if self.max_collected_file_bytes > self.max_total_collected_bytes:
             raise ResultContractError("max_collected_file_bytes cannot exceed max_total_collected_bytes")
         if self.max_total_collected_bytes > self.max_declared_artifact_bytes * self.max_artifact_entries:
@@ -105,15 +110,11 @@ def _positive_int(value: object, field: str) -> int:
     return value
 
 
-def _parse_result_policy(text: str) -> ResultPolicy:
-    try:
-        data = yaml.safe_load(text)
-    except yaml.YAMLError as exc:
-        raise ResultContractError("result policy must be valid YAML") from exc
-    if not isinstance(data, dict):
-        raise ResultContractError("result policy must contain a mapping")
-    if data.get("version") != 1:
-        raise ResultContractError("unsupported result policy version")
+def _parse_result_policy(data: dict[str, Any]) -> ResultPolicy:
+    require_schema_version(
+        data.get("version"), 1, "result policy", error_type=ResultContractError,
+        error_message="unsupported result policy version",
+    )
 
     logs = data.get("logs")
     artifacts = data.get("artifacts")
@@ -154,82 +155,48 @@ def load_result_policy(path: str | Path | None = None) -> ResultPolicy:
 
     if path is None:
         resource = files("gpu_control").joinpath("default_result_policy.yaml")
-        return _parse_result_policy(resource.read_text(encoding="utf-8"))
-    return _parse_result_policy(Path(path).read_text(encoding="utf-8"))
+        with resource.open("rb") as handle:
+            data = load_yaml_policy_mapping(handle, "result policy", error_type=ResultContractError)
+    else:
+        with Path(path).open("rb") as handle:
+            data = load_yaml_policy_mapping(handle, "result policy", error_type=ResultContractError)
+    return _parse_result_policy(data)
 
 
 def _parse_utc(value: str, field: str) -> datetime:
-    if not isinstance(value, str) or not value.strip():
-        raise ResultContractError(f"{field} is required")
-    normalized = value.strip()
-    if normalized.endswith("Z"):
-        normalized = normalized[:-1] + "+00:00"
     try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError as exc:
+        return parse_utc_timestamp(value, strip_whitespace=True)
+    except UtcTimestampError as exc:
+        if exc.reason == "required":
+            raise ResultContractError(f"{field} is required") from exc
+        if exc.reason in {"not_aware", "not_utc"}:
+            raise ResultContractError(f"{field} must be timezone-aware UTC") from exc
         raise ResultContractError(f"{field} must be an ISO 8601 timestamp") from exc
-    if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
-        raise ResultContractError(f"{field} must be timezone-aware UTC")
-    return parsed
 
 
 def _format_utc(value: datetime, field: str) -> str:
-    if not isinstance(value, datetime):
-        raise ResultContractError(f"{field} must be a datetime")
-    if value.tzinfo is None or value.utcoffset() != timezone.utc.utcoffset(value):
+    try:
+        return format_utc_timestamp(value)
+    except UtcTimestampError as exc:
+        if exc.reason == "not_datetime":
+            raise ResultContractError(f"{field} must be a datetime") from exc
         raise ResultContractError(f"{field} must be timezone-aware UTC")
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
-
-
-def _require_exact_keys(payload: Mapping[str, Any], expected: set[str], label: str) -> None:
-    actual = set(payload)
-    missing = expected - actual
-    unknown = actual - expected
-    if missing:
-        raise ResultContractError(f"{label} is missing fields: {', '.join(sorted(missing))}")
-    if unknown:
-        raise ResultContractError(f"{label} contains unknown fields: {', '.join(sorted(unknown))}")
 
 
 def _load_json_object(value: str, label: str) -> dict[str, Any]:
-    if not isinstance(value, str) or not value.strip():
-        raise ResultContractError(f"{label} JSON is required")
-    if len(value) > _MAX_RESULT_MANIFEST_JSON_BYTES or len(value.encode("utf-8")) > _MAX_RESULT_MANIFEST_JSON_BYTES:
-        raise ResultContractError(f"{label} JSON exceeds maximum size {_MAX_RESULT_MANIFEST_JSON_BYTES} bytes")
-
-    def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        result: dict[str, Any] = {}
-        for key, item in pairs:
-            if key in result:
-                raise ResultContractError(f"{label} contains duplicate field: {key}")
-            result[key] = item
-        return result
-
     try:
-        payload = json.loads(value, object_pairs_hook=reject_duplicates)
-    except ResultContractError:
-        raise
-    except (json.JSONDecodeError, TypeError) as exc:
-        raise ResultContractError(f"{label} must be valid JSON") from exc
-    if not isinstance(payload, dict):
-        raise ResultContractError(f"{label} must be a JSON object")
-    return payload
+        return load_json_object(value, label, max_bytes=_MAX_RESULT_MANIFEST_JSON_BYTES)
+    except JsonObjectError as exc:
+        raise ResultContractError(str(exc)) from exc
 
 
-def _validate_text(value: object, field: str, max_length: int) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise ResultContractError(f"{field} is required")
-    if value != value.strip():
-        raise ResultContractError(f"{field} must not contain surrounding whitespace")
-    if len(value) > max_length:
-        raise ResultContractError(f"{field} exceeds maximum length {max_length}")
-    if any(ord(character) < 32 or ord(character) == 127 for character in value):
-        raise ResultContractError(f"{field} must not contain control characters")
-    return value
+def validate_result_text(value: object, field: str, max_length: int) -> str:
+    """Validate bounded, trimmed text used by result-contract payloads."""
+    return require_control_text(value, field, max_length=max_length, error_type=ResultContractError)
 
 
 def _validate_artifact_name(value: object, policy: ResultPolicy) -> str:
-    name = _validate_text(value, "artifact name", policy.max_name_length)
+    name = validate_result_text(value, "artifact name", policy.max_name_length)
     if "\\" in name:
         raise ResultContractError("artifact name must use POSIX separators")
     segments = name.split("/")
@@ -257,8 +224,8 @@ class OutputArtifact:
             raise ResultContractError("artifact size_bytes must be a non-negative integer")
         if self.size_bytes > policy.max_declared_artifact_bytes:
             raise ResultContractError("artifact declared size exceeds result policy")
-        _validate_text(self.media_type, "artifact media_type", policy.max_media_type_length)
-        _validate_text(self.reference, "artifact reference", policy.max_reference_length)
+        validate_result_text(self.media_type, "artifact media_type", policy.max_media_type_length)
+        validate_result_text(self.reference, "artifact reference", policy.max_reference_length)
         if not isinstance(self.disposition, ArtifactDisposition):
             raise ResultContractError("artifact disposition is invalid")
         if self.disposition is ArtifactDisposition.COLLECTED and self.size_bytes > policy.max_collected_file_bytes:
@@ -278,7 +245,9 @@ class OutputArtifact:
     def from_dict(cls, payload: Mapping[str, Any], policy: ResultPolicy) -> OutputArtifact:
         if not isinstance(payload, Mapping):
             raise ResultContractError("artifact entry must be an object")
-        _require_exact_keys(payload, _ARTIFACT_KEYS, "artifact entry")
+        require_exact_keys(
+            payload, _ARTIFACT_KEYS, "artifact entry", error_type=ResultContractError
+        )
         try:
             disposition = ArtifactDisposition(payload["disposition"])
         except (TypeError, ValueError) as exc:
@@ -293,6 +262,47 @@ class OutputArtifact:
         )
         artifact.validate_shape(policy)
         return artifact
+
+
+def validate_result_payload(
+    *,
+    artifacts: tuple[OutputArtifact, ...],
+    log_bytes_retained: int,
+    logs_truncated: bool,
+    policy: ResultPolicy,
+    context: Literal["capture", "manifest"],
+) -> None:
+    """Validate the shared bounded artifact and log contract for stored results."""
+    prefix = "captured " if context == "capture" else ""
+    policy.validate_shape()
+    if (
+        isinstance(log_bytes_retained, bool)
+        or not isinstance(log_bytes_retained, int)
+        or log_bytes_retained < 0
+    ):
+        raise ResultContractError(f"{prefix}log_bytes_retained must be a non-negative integer")
+    if log_bytes_retained > policy.max_log_bytes:
+        raise ResultContractError(f"{prefix}retained logs exceed result policy")
+    if not isinstance(logs_truncated, bool):
+        raise ResultContractError(f"{prefix}logs_truncated must be a boolean")
+    if not isinstance(artifacts, tuple):
+        raise ResultContractError(f"{prefix}artifacts must be a tuple")
+    if len(artifacts) > policy.max_artifact_entries:
+        raise ResultContractError(f"{prefix}artifact count exceeds result policy")
+
+    seen_names: set[str] = set()
+    collected_total = 0
+    for artifact in artifacts:
+        if not isinstance(artifact, OutputArtifact):
+            raise ResultContractError(f"{prefix}artifacts must contain OutputArtifact values")
+        artifact.validate_shape(policy)
+        if artifact.name in seen_names:
+            raise ResultContractError(f"duplicate {prefix}artifact name: {artifact.name}")
+        seen_names.add(artifact.name)
+        if artifact.disposition is ArtifactDisposition.COLLECTED:
+            collected_total += artifact.size_bytes
+    if collected_total > policy.max_total_collected_bytes:
+        raise ResultContractError(f"{prefix}collected artifact total exceeds result policy")
 
 
 @dataclass(frozen=True)
@@ -311,10 +321,9 @@ class ResultManifest:
 
     def validate_shape(self, policy: ResultPolicy) -> datetime:
         policy.validate_shape()
-        if self.schema_version != 1:
-            raise ResultContractError("unsupported result manifest schema_version")
-        _validate_text(self.provider, "manifest provider", 128)
-        _validate_text(self.provider_job_id, "manifest provider_job_id", 512)
+        require_schema_version(self.schema_version, 1, "result manifest", error_type=ResultContractError)
+        validate_result_text(self.provider, "manifest provider", 128)
+        validate_result_text(self.provider_job_id, "manifest provider_job_id", 512)
         for field, value in (
             ("plan_fingerprint", self.plan_fingerprint),
             ("submission_receipt_fingerprint", self.submission_receipt_fingerprint),
@@ -322,36 +331,15 @@ class ResultManifest:
         ):
             if not isinstance(value, str) or not _SHA256_RE.fullmatch(value):
                 raise ResultContractError(f"{field} must be a lowercase sha256 fingerprint")
-        if not isinstance(self.terminal_state, JobState) or self.terminal_state not in _TERMINAL_STATES:
+        if not is_terminal_job_state(self.terminal_state):
             raise ResultContractError("terminal_state must be a terminal JobState")
-        if (
-            isinstance(self.log_bytes_retained, bool)
-            or not isinstance(self.log_bytes_retained, int)
-            or self.log_bytes_retained < 0
-        ):
-            raise ResultContractError("log_bytes_retained must be a non-negative integer")
-        if self.log_bytes_retained > policy.max_log_bytes:
-            raise ResultContractError("retained logs exceed result policy")
-        if not isinstance(self.logs_truncated, bool):
-            raise ResultContractError("logs_truncated must be a boolean")
-        if not isinstance(self.artifacts, tuple):
-            raise ResultContractError("artifacts must be a tuple")
-        if len(self.artifacts) > policy.max_artifact_entries:
-            raise ResultContractError("artifact count exceeds result policy")
-
-        seen_names: set[str] = set()
-        collected_total = 0
-        for artifact in self.artifacts:
-            if not isinstance(artifact, OutputArtifact):
-                raise ResultContractError("artifacts must contain OutputArtifact values")
-            artifact.validate_shape(policy)
-            if artifact.name in seen_names:
-                raise ResultContractError(f"duplicate artifact name: {artifact.name}")
-            seen_names.add(artifact.name)
-            if artifact.disposition is ArtifactDisposition.COLLECTED:
-                collected_total += artifact.size_bytes
-        if collected_total > policy.max_total_collected_bytes:
-            raise ResultContractError("collected artifact total exceeds result policy")
+        validate_result_payload(
+            artifacts=self.artifacts,
+            log_bytes_retained=self.log_bytes_retained,
+            logs_truncated=self.logs_truncated,
+            policy=policy,
+            context="manifest",
+        )
 
         return _parse_utc(self.collected_at_utc, "collected_at_utc")
 
@@ -380,10 +368,11 @@ class ResultManifest:
     def from_dict(cls, payload: Mapping[str, Any], policy: ResultPolicy) -> ResultManifest:
         if not isinstance(payload, Mapping):
             raise ResultContractError("result manifest must be an object")
-        _require_exact_keys(payload, _MANIFEST_KEYS, "result manifest")
+        require_exact_keys(
+            payload, _MANIFEST_KEYS, "result manifest", error_type=ResultContractError
+        )
         schema_version = payload["schema_version"]
-        if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version != 1:
-            raise ResultContractError("unsupported result manifest schema_version")
+        require_schema_version(schema_version, 1, "result manifest", error_type=ResultContractError)
         try:
             terminal_state = JobState(payload["terminal_state"])
         except (TypeError, ValueError) as exc:

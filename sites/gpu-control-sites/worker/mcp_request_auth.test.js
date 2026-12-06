@@ -29,7 +29,7 @@ test("owner allowlist status exposes only a count and scope, never identities", 
 });
 
 test("a multi-owner setting fails closed for both Sites identity and OAuth bearer", async () => {
-  const token = `gpc_at_${"a".repeat(43)}`;
+  const token = `gpc_at_${"a".repeat(42)}Q`;
   const DB = { prepare(sql) {
     assert.match(sql, /FROM mcp_oauth_tokens/);
     return { bind() { return { first: async () => ({ owner_id: "owner-a", client_id: "client",
@@ -51,6 +51,28 @@ test("ChatGPT Sites principal receives the existing read and execute scopes", as
     scopes: ["experiments:read", "experiments:execute"] });
 });
 
+test("an explicit OAuth bearer takes precedence over a conflicting Sites identity header", async () => {
+  const token = `gpc_at_${"b".repeat(42)}Q`;
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const DB = { prepare(sql) {
+    assert.match(sql, /FROM mcp_oauth_tokens/);
+    return { bind(value) {
+      return { first: async () => value === tokenHash ? {
+        owner_id: "owner-b", client_id: "client", scope: "experiments:read",
+        resource: "https://gpu-control.example/mcp", expires_at: 2_000_000_000,
+      } : null };
+    } };
+  } };
+  const env = { DB, GPU_CONTROL_ALLOWED_USER_IDS: "owner-a" };
+
+  assert.deepEqual(await authenticateMcpPrincipal(request({
+    authorization: `Bearer ${token}`, "oai-authenticated-user-id": "owner-a",
+  }), env), { denied: "forbidden" });
+  assert.equal(await authenticateMcpPrincipal(request({
+    authorization: "Bearer invalid", "oai-authenticated-user-id": "owner-a",
+  }), env), null);
+});
+
 test("unallowlisted platform identity is denied and malformed bearer never touches storage", async () => {
   assert.deepEqual(await authenticateMcpPrincipal(
     request({ "oai-authenticated-user-id": "owner-a" }),
@@ -61,7 +83,7 @@ test("unallowlisted platform identity is denied and malformed bearer never touch
 });
 
 test("OAuth bearer access is revoked immediately when its owner leaves the current allowlist", async () => {
-  const token = `gpc_at_${"a".repeat(43)}`;
+  const token = `gpc_at_${"a".repeat(42)}Q`;
   const tokenHash = createHash("sha256").update(token).digest("hex");
   const DB = {
     prepare(sql) {

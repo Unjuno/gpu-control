@@ -2,16 +2,22 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import worker from "./index.js";
 import { cancelLocalRun } from "./local_run_cancellation.js";
+import { callMcpTool } from "../test-support/mcp_tools_call.js";
+import { createMigratedSitesDatabase } from "../test-support/migrated_sites_database.js";
 
 const sourceSha = "b".repeat(40);
 const imageDigest = `sha256:${"a".repeat(64)}`;
 
-async function toolCall(env, user, name, args) {
-  return worker.fetch(new Request("https://site.invalid/mcp", {
-    method: "POST",
-    headers: { "content-type": "application/json", "oai-authenticated-user-id": user },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 99, method: "tools/call", params: { name, arguments: args } }),
-  }), env);
+function preparedPlanDatabase(owner, runId) {
+  const { sqlite, DB, close } = createMigratedSitesDatabase();
+  const now = Math.floor(Date.now() / 1000);
+  sqlite.prepare(`INSERT INTO plans
+    (id,owner_id,idempotency_key,fingerprint,workload,repository,source_sha,image_digest,parameters_json,
+     runtime_seconds,max_cost_usd,state,created_at,expires_at,provider)
+    VALUES (?,?,?,?,?,?,?,?,?,1,'0.00','prepared',?,?,?)`)
+    .run(runId, owner, `fixture-${runId}`, "a".repeat(64), "orbitune-runpod-training-canary-v1",
+      "Unjuno/orbitune", "b".repeat(40), imageDigest, "{}", now, now + 60, "runpod_gpu");
+  return { sqlite, close, env: { GPU_CONTROL_ALLOWED_USER_IDS: owner, DB } };
 }
 
 function cancellationEnvironment(initialState) {
@@ -48,7 +54,7 @@ function cancellationEnvironment(initialState) {
 
 test("cancels a queued owned run without asking Runner to clean up a container", async () => {
   const { env, run, updates } = cancellationEnvironment("queued");
-  const response = await toolCall(env, "test-owner", "experiment_cancel", { run_id: run.id });
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_cancel", { run_id: run.id });
   const rpc = await response.json();
   const result = JSON.parse(rpc.result.content[0].text);
 
@@ -60,7 +66,7 @@ test("cancels a queued owned run without asking Runner to clean up a container",
 
 test("requests cooperative cancellation for an owned running run", async () => {
   const { env, run, updates } = cancellationEnvironment("running");
-  const response = await toolCall(env, "test-owner", "experiment_cancel", { run_id: run.id });
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_cancel", { run_id: run.id });
   const rpc = await response.json();
   const result = JSON.parse(rpc.result.content[0].text);
 
@@ -104,9 +110,41 @@ test("ambiguous RunPod cancellation stays pending and is retried after receipt r
 
 test("does not let another Site user cancel an owned run", async () => {
   const { env, run, updates } = cancellationEnvironment("queued");
-  const response = await toolCall(env, "other-owner", "experiment_cancel", { run_id: run.id });
+  const response = await callMcpTool(worker, env, "other-owner", "experiment_cancel", { run_id: run.id });
   assert.equal(response.status, 403);
   assert.equal(updates(), 0);
+});
+
+test("cancels an owned prepared plan before provider submission and is idempotent", async () => {
+  const runId = "f".repeat(32);
+  const { sqlite, close, env } = preparedPlanDatabase("test-owner", runId);
+
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_cancel", { run_id: runId });
+  const rpc = await response.json();
+  const result = JSON.parse(rpc.result.content[0].text);
+  assert.equal(result.status, "ok");
+  assert.equal(result.machine_state.state, "cancelled");
+  assert.equal(result.machine_state.cleanup_state, "confirmed");
+  assert.match(result.human_summary, /no compute was allocated/);
+  assert.equal(sqlite.prepare("SELECT state FROM plans WHERE id=?").get(runId).state, "expired");
+  assert.equal(sqlite.prepare("SELECT count(*) AS n FROM runs WHERE id=?").get(runId).n, 1);
+
+  const repeated = await cancelLocalRun(env, "test-owner", runId, { synchronizeRunpod: async () => null });
+  assert.equal(repeated.status, "ok");
+  assert.equal(repeated.machine_state.state, "cancelled");
+  assert.equal(repeated.machine_state.cleanup_state, "confirmed");
+  assert.equal(sqlite.prepare("SELECT count(*) AS n FROM runs WHERE id=?").get(runId).n, 1);
+  close();
+});
+
+test("cannot cancel a prepared plan owned by a different Site user", async () => {
+  const runId = "9".repeat(32);
+  const { sqlite, close, env } = preparedPlanDatabase("test-owner", runId);
+  await assert.rejects(cancelLocalRun(env, "other-owner", runId, { synchronizeRunpod: async () => null }),
+    { message: "RUN_NOT_FOUND" });
+  assert.equal(sqlite.prepare("SELECT state FROM plans WHERE id=?").get(runId).state, "prepared");
+  assert.equal(sqlite.prepare("SELECT count(*) AS n FROM runs").get().n, 0);
+  close();
 });
 
 test("does not advertise cancellation for a terminal run", async () => {
@@ -120,7 +158,7 @@ test("does not advertise cancellation for a terminal run", async () => {
       workload: "tiny-stories-inference-v1", repository: "Unjuno/gpu-control", source_sha: sourceSha,
       image_digest: imageDigest, parameters_json: JSON.stringify({ prompt: "A", max_new_tokens: 1, seed: 1 }) };
   } }; } });
-  const response = await toolCall(env, "test-owner", "experiment_status", { run_id: runId });
+  const response = await callMcpTool(worker, env, "test-owner", "experiment_status", { run_id: runId });
   const result = JSON.parse((await response.json()).result.content[0].text);
   assert.deepEqual(result.next_allowed_actions, ["experiment_status"]);
 });

@@ -2,18 +2,19 @@
 import json
 import base64
 import hashlib
-import math
 import os
 import re
 import stat
 
+from custom_training_output_contract import (
+    valid_artifact_manifest,
+    valid_artifact_manifests,
+    valid_metrics_manifest,
+)
+from custom_training_handles import require_custom_training_handle
 from custom_training_sandbox import create_training_sandbox, create_training_stage_sandbox
-
-
-def _handle(value):
-    if not isinstance(value, str) or re.fullmatch(r"custom-training-[a-f0-9]{32}", value) is None:
-        raise ValueError("invalid_sandbox_handle")
-    return value
+from provider_runtime.artifact_transfer_limit import MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES
+from provider_runtime.lowercase_hex import is_lowercase_hex
 
 
 class CustomTrainingBackend:
@@ -35,7 +36,7 @@ class CustomTrainingBackend:
         create_training_stage_sandbox(plan, app=self.app, image=self.stage_image,
             source_volume=self.source_volume, checkpoint_volume=self.checkpoint_volume,
             create=self.create, source_token=source_token)
-        return _handle(f"custom-training-{plan['run_id']}")
+        return require_custom_training_handle(f"custom-training-{plan['run_id']}")
 
     @staticmethod
     def _valid_stage_binding(staged, plan):
@@ -45,7 +46,7 @@ class CustomTrainingBackend:
                 staged.get("dependencies_lock") == plan["dependencies_lock"] and
                 staged.get("entrypoint") == plan["command"][1] and
                 isinstance(staged.get("wheelhouse_sha256"), str) and
-                re.fullmatch(r"[0-9a-f]{64}", staged["wheelhouse_sha256"]) is not None and
+                is_lowercase_hex(staged["wheelhouse_sha256"], 64) and
                 type(staged.get("wheelhouse_packages")) is int and
                 1 <= staged["wheelhouse_packages"] <= 128 and
                 type(staged.get("wheelhouse_bytes")) is int and
@@ -53,38 +54,11 @@ class CustomTrainingBackend:
 
     @staticmethod
     def _valid_metrics(value):
-        if (not isinstance(value, dict) or value.get("filename") != "metrics.json" or
-                type(value.get("size_bytes")) is not int or not 1 <= value["size_bytes"] <= 8192 or
-                not isinstance(value.get("sha256"), str) or
-                re.fullmatch(r"[0-9a-f]{64}", value["sha256"]) is None or
-                not isinstance(value.get("values"), dict) or not 1 <= len(value["values"]) <= 64):
-            return False
-        for key, item in value["values"].items():
-            if (not isinstance(key, str) or re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,63}", key) is None or
-                    not (type(item) in {int, float, bool} or
-                         isinstance(item, str) and len(item.encode("utf-8")) <= 256) or
-                    type(item) is float and not math.isfinite(item)):
-                return False
-        return True
+        return valid_metrics_manifest(value)
 
     @staticmethod
     def _valid_artifacts(value):
-        if not isinstance(value, list) or len(value) > 14:
-            return False
-        seen = set()
-        for item in value:
-            if (not isinstance(item, dict) or set(item) != {"artifact_id", "path", "size_bytes", "sha256"} or
-                    not isinstance(item.get("path"), str) or not item["path"].startswith("artifacts/") or
-                    "*" in item["path"] or any(not part or part in {".", ".."} or
-                        re.fullmatch(r"[A-Za-z0-9_.-]+", part) is None for part in item["path"].split("/")) or
-                    not isinstance(item.get("artifact_id"), str) or
-                    item["artifact_id"] != hashlib.sha256(item["path"].encode()).hexdigest() or
-                    type(item.get("size_bytes")) is not int or not 1 <= item["size_bytes"] <= 256 * 1024 * 1024 or
-                    not isinstance(item.get("sha256"), str) or re.fullmatch(r"[0-9a-f]{64}", item["sha256"]) is None or
-                    item["artifact_id"] in seen):
-                return False
-            seen.add(item["artifact_id"])
-        return True
+        return valid_artifact_manifests(value)
 
     def _start_gpu_from_stage(self, stage, plan, handle, cancel_requested=False):
         code = stage.poll()
@@ -93,12 +67,12 @@ class CustomTrainingBackend:
         if cancel_requested:
             cleanup = self._finish_stage(stage, plan["run_id"], cleanup=True)
             return {"state": "cancelled" if cleanup else "cleanup_pending", "gpu_used": False,
-                    "checkpoint": None, "cleanup": "confirmed" if cleanup else "pending"}
+                    "checkpoint": None, "cleanup_state": "confirmed" if cleanup else "pending"}
         if type(code) is not int or code != 0:
             self._finish_stage(stage, plan["run_id"], cleanup=True)
             return {"state": "failed", "exit_code": code if type(code) is int else None,
                     "gpu_used": False, "checkpoint": None,
-                    "cleanup": "confirmed" if self.cleanup_source(plan["run_id"]) and
+                    "cleanup_state": "confirmed" if self.cleanup_source(plan["run_id"]) and
                     self.cleanup_checkpoint(plan["run_id"]) else "pending",
                     "failure_code": "TRAINING_SOURCE_STAGE_FAILED"}
         if not self._finish_stage(stage, plan["run_id"], cleanup=False):
@@ -117,7 +91,7 @@ class CustomTrainingBackend:
             self._finish_stage(stage, plan["run_id"], cleanup=True)
             return {"state": "failed", "exit_code": code, "gpu_used": False,
                     "checkpoint": None,
-                    "cleanup": "confirmed" if self.cleanup_source(plan["run_id"]) and
+                    "cleanup_state": "confirmed" if self.cleanup_source(plan["run_id"]) and
                     self.cleanup_checkpoint(plan["run_id"]) else "pending",
                     "failure_code": "TRAINING_SOURCE_BINDING_MISMATCH"}
         manifest = plan.get("manifest")
@@ -125,7 +99,7 @@ class CustomTrainingBackend:
         if python_version not in {"3.11", "3.12"}:
             cleanup = self._finish_stage(stage, plan["run_id"], cleanup=True)
             return {"state": "failed", "exit_code": code, "gpu_used": False,
-                    "checkpoint": None, "cleanup": "confirmed" if cleanup else "pending",
+                    "checkpoint": None, "cleanup_state": "confirmed" if cleanup else "pending",
                     "failure_code": "TRAINING_MANIFEST_INVALID"}
         sandbox_plan = {key: plan[key] for key in ("run_id", "commit", "command", "runtime_seconds", "gpu",
                                                    "manifest_sha256", "lock_sha256", "dependencies_lock")}
@@ -164,7 +138,7 @@ class CustomTrainingBackend:
             return False
 
     def inspect(self, handle, plan, cancel_requested=False):
-        handle = _handle(handle)
+        handle = require_custom_training_handle(handle)
         sandbox = self.lookup(handle)
         if sandbox is None:
             stage = self.lookup(f"custom-training-stage-{plan['run_id']}")
@@ -182,7 +156,7 @@ class CustomTrainingBackend:
                 cleanup = ("confirmed" if self.cleanup_source is not None and
                            self.cleanup_source(plan["run_id"]) is True else "pending")
                 return {"state": "uncertain", "exit_code": None, "gpu_used": False,
-                        "checkpoint": None, "cleanup": cleanup,
+                        "checkpoint": None, "cleanup_state": cleanup,
                         "failure_code": "PROVIDER_SANDBOX_NOT_FOUND"}
             staged_result = self._start_gpu_from_stage(stage, plan, handle, cancel_requested)
             if staged_result is None:
@@ -199,7 +173,7 @@ class CustomTrainingBackend:
             except Exception:
                 cleanup = "pending"
             return {"state": "failed", "exit_code": None, "gpu_used": False,
-                    "checkpoint": None, "cleanup": cleanup,
+                    "checkpoint": None, "cleanup_state": cleanup,
                     "failure_code": "PROVIDER_SANDBOX_NOT_FOUND"}
         code = sandbox.poll()
         if code is None:
@@ -257,7 +231,7 @@ class CustomTrainingBackend:
         checkpoint = result.get("checkpoint") if expected else None
         if (not isinstance(checkpoint, dict) or checkpoint.get("filename") != "checkpoint.pt" or
                 not isinstance(checkpoint.get("sha256"), str) or
-                re.fullmatch(r"[0-9a-f]{64}", checkpoint["sha256"]) is None or
+                not is_lowercase_hex(checkpoint["sha256"], 64) or
                 type(checkpoint.get("size_bytes")) is not int or
                 not 1 <= checkpoint["size_bytes"] <= 1024 ** 3):
             expected = False
@@ -267,7 +241,7 @@ class CustomTrainingBackend:
                 "gpu": result.get("gpu") if expected else None,
                 "checkpoint": checkpoint, "metrics": result.get("metrics") if expected else None,
                 "artifacts": result.get("artifacts") if expected else [],
-                "cleanup": cleanup,
+                "cleanup_state": cleanup,
                 "failure_code": (None if state == "succeeded" else
                                  result.get("failure_code") if isinstance(result, dict) else
                                  "CUSTOM_TRAINING_RESULT_INVALID"),
@@ -294,15 +268,24 @@ class CustomTrainingBackend:
         except Exception:
             return None
 
+    @staticmethod
+    def _read_chunk(stream, *, expected_size, offset, max_bytes):
+        """Read one bounded range from an already safely opened artifact file."""
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size != expected_size:
+            return None
+        stream.seek(offset)
+        return stream.read(min(max_bytes, expected_size - offset))
+
     def recover(self, plan):
         """Recover this run's deterministic handle or durable result without allocation."""
-        handle = _handle(f"custom-training-{plan['run_id']}")
+        handle = require_custom_training_handle(f"custom-training-{plan['run_id']}")
         return handle if (self.lookup(handle) is not None or
                           self.lookup(f"custom-training-stage-{plan['run_id']}") is not None or
                           self._read_saved_result(plan) is not None) else None
 
     def cancel(self, handle):
-        handle = _handle(handle)
+        handle = require_custom_training_handle(handle)
         sandbox = self.lookup(handle)
         if sandbox is not None:
             sandbox.terminate(wait=True)
@@ -312,11 +295,11 @@ class CustomTrainingBackend:
             return {"state": "uncertain"}
         if not self._finish_stage(stage, handle.removeprefix("custom-training-"), cleanup=True):
             return {"state": "uncertain"}
-        return {"state": "cancelled", "cleanup": "confirmed", "gpu_used": False}
+        return {"state": "cancelled", "cleanup_state": "confirmed", "gpu_used": False}
 
     def reconcile_cancelled_stage(self, run_id):
         """Retry cleanup only after the provider confirms both sandboxes are absent."""
-        if not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None:
+        if not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32):
             raise ValueError("invalid_run_id")
         sandbox = self.lookup(f"custom-training-{run_id}")
         if sandbox is not None:
@@ -335,26 +318,25 @@ class CustomTrainingBackend:
             return {"state": "uncertain"}
         if not source_ok or not checkpoint_ok:
             return {"state": "uncertain"}
-        return {"state": "cancelled", "cleanup": "confirmed", "gpu_used": False}
+        return {"state": "cancelled", "cleanup_state": "confirmed", "gpu_used": False}
 
     def checkpoint(self, run_id, manifest, offset, max_bytes):
         if (self.checkpoint_root is None or
-                not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None or
+                not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32) or
                 not isinstance(manifest, dict) or manifest.get("filename") != "checkpoint.pt" or
                 type(manifest.get("size_bytes")) is not int or not 1 <= manifest["size_bytes"] <= 1024 ** 3 or
                 not isinstance(manifest.get("sha256"), str) or
-                re.fullmatch(r"[a-f0-9]{64}", manifest["sha256"]) is None or
+                not is_lowercase_hex(manifest["sha256"], 64) or
                 type(offset) is not int or not 0 <= offset < manifest["size_bytes"] or
-                type(max_bytes) is not int or not 1 <= max_bytes <= 24576):
+                type(max_bytes) is not int or not 1 <= max_bytes <= MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES):
             raise ValueError("invalid_checkpoint_range")
         path = os.path.join(self.checkpoint_root, run_id, "checkpoint", "checkpoint.pt")
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, "rb") as stream:
-            info = os.fstat(stream.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_size != manifest["size_bytes"]:
+            chunk = self._read_chunk(stream, expected_size=manifest["size_bytes"],
+                                     offset=offset, max_bytes=max_bytes)
+            if chunk is None:
                 raise ValueError("checkpoint_manifest_mismatch")
-            stream.seek(offset)
-            chunk = stream.read(min(max_bytes, manifest["size_bytes"] - offset))
         return {"offset": offset, "data": base64.b64encode(chunk).decode("ascii"),
                 "next_offset": offset + len(chunk), "eof": offset + len(chunk) == manifest["size_bytes"],
                 "size_bytes": manifest["size_bytes"], "sha256": manifest["sha256"]}
@@ -362,12 +344,11 @@ class CustomTrainingBackend:
     def artifact(self, run_id, manifest, offset, max_bytes):
         path_value = manifest.get("path") if isinstance(manifest, dict) else None
         parts = path_value.split("/") if isinstance(path_value, str) else []
-        artifact_id = hashlib.sha256(path_value.encode("utf-8")).hexdigest() if path_value else ""
-        if (self.checkpoint_root is None or not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None or
-                not self._valid_artifacts([manifest]) or manifest.get("artifact_id") != artifact_id or
+        if (self.checkpoint_root is None or not isinstance(run_id, str) or not is_lowercase_hex(run_id, 32) or
+                not valid_artifact_manifest(manifest) or
                 any(part in {"", ".", ".."} for part in parts) or
                 type(offset) is not int or not 0 <= offset < manifest["size_bytes"] or
-                type(max_bytes) is not int or not 1 <= max_bytes <= 24576):
+                type(max_bytes) is not int or not 1 <= max_bytes <= MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES):
             raise ValueError("invalid_artifact_range")
         root = os.path.join(self.checkpoint_root, run_id, "checkpoint")
         current = root
@@ -386,8 +367,10 @@ class CustomTrainingBackend:
                 digest.update(chunk)
             if digest.hexdigest() != manifest["sha256"]:
                 raise ValueError("artifact_checksum_mismatch")
-            stream.seek(offset)
-            chunk = stream.read(min(max_bytes, manifest["size_bytes"] - offset))
+            chunk = self._read_chunk(stream, expected_size=manifest["size_bytes"],
+                                     offset=offset, max_bytes=max_bytes)
+            if chunk is None:
+                raise ValueError("artifact_manifest_mismatch")
         return {"artifact_id": manifest["artifact_id"], "path": manifest["path"],
                 "offset": offset, "data": base64.b64encode(chunk).decode("ascii"),
                 "next_offset": offset + len(chunk), "eof": offset + len(chunk) == manifest["size_bytes"],

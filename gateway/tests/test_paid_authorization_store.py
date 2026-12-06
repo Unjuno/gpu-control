@@ -1,16 +1,29 @@
 from dataclasses import replace
+import inspect
 
 from sqlalchemy import insert, update
 
 from gpu_gateway.paid_authorization_bridge import VerifiedPaidAuthorization
 from gpu_gateway.migrations import paid_authorizations
 from gpu_gateway.store import Store, runs
+from gpu_gateway.paid_authorization_store import PaidAuthorizationStore
+from gpu_gateway.paid_authorization_coordinator import PaidAuthorizationCoordinator
 
 
 RUN_ID = "0123456789abcdef0123456789abcdef"
 OWNER = "owner-a"
 PLAN = "a" * 64
 APPROVAL = "b" * 32
+
+
+def test_paid_authorization_storage_has_a_narrow_store_and_coordinator_boundary(tmp_path):
+    store = Store(f"sqlite:///{tmp_path / 'paid-auth-boundary.db'}")
+    assert isinstance(store.paid_authorization_store, PaidAuthorizationStore)
+    assert not hasattr(store, "persist_verified_paid_authorization")
+    assert not hasattr(store, "read_paid_authorization")
+    assert "authorization_store" in inspect.signature(PaidAuthorizationCoordinator).parameters
+    assert "store" not in inspect.signature(PaidAuthorizationCoordinator).parameters
+    store.engine.dispose()
 
 
 def _verified(*, authorization_id="auth-1", run_id=RUN_ID, owner=OWNER,
@@ -58,19 +71,19 @@ def test_paid_authorization_is_persisted_and_reloaded_only_for_exact_approval(tm
     verified = _verified()
     envelope = _envelope(verified)
 
-    assert store.persist_verified_paid_authorization(
+    assert store.paid_authorization_store.persist_verified(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=PLAN, approval_id=APPROVAL,
         envelope=envelope, verified=verified, now=100,
     ) is True
-    stored = store.read_paid_authorization(
+    stored = store.paid_authorization_store.read_current(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=PLAN, approval_id=APPROVAL, now=120,
     )
     assert stored["authorization_id"] == "auth-1"
     assert stored["envelope"] == envelope
-    assert store.read_paid_authorization(
+    assert store.paid_authorization_store.read_current(
         run_id=RUN_ID, owner="owner-b", plan_fingerprint=PLAN, approval_id=APPROVAL, now=120,
     ) is None
-    assert store.read_paid_authorization(
+    assert store.paid_authorization_store.read_current(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=PLAN, approval_id="e" * 32, now=120,
     ) is None
     store.engine.dispose()
@@ -83,17 +96,17 @@ def test_paid_authorization_refuses_stale_approval_and_plan(tmp_path):
     verified = _verified()
     envelope = _envelope(verified)
 
-    assert store.persist_verified_paid_authorization(
+    assert store.paid_authorization_store.persist_verified(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=PLAN, approval_id="e" * 32,
         envelope=envelope, verified=verified, now=100,
     ) is False
     wrong_plan = "f" * 64
     wrong_plan_verified = replace(verified, gateway_plan_fingerprint=wrong_plan)
-    assert store.persist_verified_paid_authorization(
+    assert store.paid_authorization_store.persist_verified(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=wrong_plan, approval_id=APPROVAL,
         envelope=_envelope(wrong_plan_verified), verified=wrong_plan_verified, now=100,
     ) is False
-    assert store.persist_verified_paid_authorization(
+    assert store.paid_authorization_store.persist_verified(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=PLAN, approval_id=APPROVAL,
         envelope=envelope, verified=verified, now=180,
     ) is False
@@ -106,7 +119,7 @@ def test_paid_authorization_reload_rejects_envelope_tampering(tmp_path):
     _approved_run(store)
     verified = _verified()
     envelope = _envelope(verified)
-    assert store.persist_verified_paid_authorization(
+    assert store.paid_authorization_store.persist_verified(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=PLAN, approval_id=APPROVAL,
         envelope=envelope, verified=verified, now=100,
     ) is True
@@ -117,7 +130,7 @@ def test_paid_authorization_reload_rejects_envelope_tampering(tmp_path):
             paid_authorizations.c.run_id == RUN_ID,
         ).values(envelope=changed))
 
-    assert store.read_paid_authorization(
+    assert store.paid_authorization_store.read_current(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=PLAN, approval_id=APPROVAL, now=120,
     ) is None
     store.engine.dispose()
@@ -128,7 +141,7 @@ def test_paid_authorization_replacement_requires_a_new_browser_approval(tmp_path
     store.initialize()
     _approved_run(store)
     first = _verified()
-    assert store.persist_verified_paid_authorization(
+    assert store.paid_authorization_store.persist_verified(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=PLAN, approval_id=APPROVAL,
         envelope=_envelope(first), verified=first, now=100,
     ) is True
@@ -141,14 +154,14 @@ def test_paid_authorization_replacement_requires_a_new_browser_approval(tmp_path
     second = replace(_verified(authorization_id="auth-2", valid_until=240),
                      approval_id=next_approval, decision_record_id=next_approval)
     second_envelope = _envelope(second)
-    assert store.persist_verified_paid_authorization(
+    assert store.paid_authorization_store.persist_verified(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=PLAN, approval_id=next_approval,
         envelope=second_envelope, verified=second, now=110,
     ) is True
-    assert store.read_paid_authorization(
+    assert store.paid_authorization_store.read_current(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=PLAN, approval_id=APPROVAL, now=120,
     ) is None
-    assert store.read_paid_authorization(
+    assert store.paid_authorization_store.read_current(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=PLAN, approval_id=next_approval, now=120,
     )["authorization_id"] == "auth-2"
     store.engine.dispose()
@@ -159,35 +172,35 @@ def test_paid_authorization_reload_requires_live_browser_and_envelope_approval(t
     store.initialize()
     _approved_run(store)
     verified = _verified()
-    assert store.persist_verified_paid_authorization(
+    assert store.paid_authorization_store.persist_verified(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=PLAN, approval_id=APPROVAL,
         envelope=_envelope(verified), verified=verified, now=100,
     ) is True
 
     with store.transaction() as connection:
         connection.execute(update(runs).where(runs.c.id == RUN_ID).values(approved_until=300))
-    assert store.read_paid_authorization(
+    assert store.paid_authorization_store.read_current(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=PLAN, approval_id=APPROVAL, now=120,
     ) is not None
     with store.transaction() as connection:
         connection.execute(update(runs).where(runs.c.id == RUN_ID).values(state="submitting"))
-    assert store.read_paid_authorization(
+    assert store.paid_authorization_store.read_current(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=PLAN, approval_id=APPROVAL, now=120,
     ) is not None
     with store.transaction() as connection:
         connection.execute(update(runs).where(runs.c.id == RUN_ID).values(cancel_requested=True))
-    assert store.read_paid_authorization(
+    assert store.paid_authorization_store.read_current(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=PLAN, approval_id=APPROVAL, now=120,
     ) is None
     with store.transaction() as connection:
         connection.execute(update(runs).where(runs.c.id == RUN_ID).values(cancel_requested=False))
-    assert store.read_paid_authorization(
+    assert store.paid_authorization_store.read_current(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=PLAN, approval_id=APPROVAL, now=200,
     ) is None
 
     with store.transaction() as connection:
         connection.execute(update(runs).where(runs.c.id == RUN_ID).values(approved_until=150))
-    assert store.read_paid_authorization(
+    assert store.paid_authorization_store.read_current(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=PLAN, approval_id=APPROVAL, now=160,
     ) is None
 
@@ -195,7 +208,7 @@ def test_paid_authorization_reload_requires_live_browser_and_envelope_approval(t
         connection.execute(update(runs).where(runs.c.id == RUN_ID).values(
             state="cancelled", approved_until=300,
         ))
-    assert store.read_paid_authorization(
+    assert store.paid_authorization_store.read_current(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=PLAN, approval_id=APPROVAL, now=120,
     ) is None
     store.engine.dispose()
@@ -206,13 +219,13 @@ def test_paid_authorization_reload_reads_clock_after_acquiring_run_lock(tmp_path
     store.initialize()
     _approved_run(store)
     verified = _verified()
-    assert store.persist_verified_paid_authorization(
+    assert store.paid_authorization_store.persist_verified(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=PLAN, approval_id=APPROVAL,
         envelope=_envelope(verified), verified=verified, now=100,
     ) is True
     clock_values = iter((181,))
 
-    assert store.read_paid_authorization(
+    assert store.paid_authorization_store.read_current(
         run_id=RUN_ID, owner=OWNER, plan_fingerprint=PLAN,
         approval_id=APPROVAL, now=lambda: next(clock_values),
     ) is None

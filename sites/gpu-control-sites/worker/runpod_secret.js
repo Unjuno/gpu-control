@@ -1,5 +1,9 @@
-const HEX_32_RE = /^[0-9a-f]{32}$/;
-const HEX_64_RE = /^[0-9a-f]{64}$/;
+import { secureRandomBytes } from "./secure_random.js";
+import { decodePaddedBase64 } from "./base64.js";
+import { isLowercaseHex, lowercaseHexPattern } from "./hex.js";
+
+const HEX_32_RE = new RegExp(lowercaseHexPattern(16));
+const HEX_64_RE = new RegExp(lowercaseHexPattern(32));
 
 export class RunpodSecretError extends Error {
   constructor(code) {
@@ -10,11 +14,11 @@ export class RunpodSecretError extends Error {
 }
 
 function fromBase64(value, code, expectedLength = null) {
-  if (typeof value !== "string" || value.length < 4 || value.length > 512 ||
-      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+  if (typeof value !== "string" || value.length < 4 || value.length > 512) {
     throw new RunpodSecretError(code);
   }
-  const bytes = Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
+  const bytes = decodePaddedBase64(value);
+  if (!bytes) throw new RunpodSecretError(code);
   if (expectedLength !== null && bytes.length !== expectedLength) throw new RunpodSecretError(code);
   return bytes;
 }
@@ -35,7 +39,7 @@ async function encryptionKey(keyB64, usage) {
 }
 
 function aad({ runId, ownerId, planFingerprint, keyId }) {
-  if (!/^[0-9a-f]{32}$/.test(runId) || typeof ownerId !== "string" || ownerId.length < 1 || ownerId.length > 256 ||
+  if (!isLowercaseHex(runId, 16) || typeof ownerId !== "string" || ownerId.length < 1 || ownerId.length > 256 ||
       !HEX_64_RE.test(planFingerprint) || !HEX_32_RE.test(keyId)) {
     throw new RunpodSecretError("RUNPOD_SECRET_BINDING_INVALID");
   }
@@ -46,7 +50,7 @@ export async function sealCompletionKey({ stateEncryptionKeyB64, completionKeyBy
   if (!(completionKeyBytes instanceof Uint8Array) || completionKeyBytes.length !== 32) {
     throw new RunpodSecretError("RUNPOD_COMPLETION_KEY_INVALID");
   }
-  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const iv = secureRandomBytes(12);
   const key = await encryptionKey(stateEncryptionKeyB64, "encrypt");
   const ciphertext = new Uint8Array(await crypto.subtle.encrypt(
     { name: "AES-GCM", iv, additionalData: aad(binding), tagLength: 128 }, key, completionKeyBytes,

@@ -1,7 +1,10 @@
-import { safeJson, validGatewayApprovedPlan } from "./experiment_input_contract.js";
-import { validGoogleColabApprovedPlan } from "./google_colab_plan.js";
+import { parseJsonTextOrNull } from "./json_codec.js";
+import { validGatewayApprovedPlan } from "./experiment_input_contract.js";
+import { GOOGLE_COLAB_WORKLOAD, validGoogleColabApprovedPlan, decodeLegacyGoogleColabResult } from "./retired_colab_history.js";
 import { providerAdapterConfigured } from "./provider_adapter_client.js";
 import { executionOrigin } from "./execution_origin.js";
+import { providerResponseCleanupState, runCleanupConfirmedAfterTerminal,
+  successfulRunOutputAvailable } from "./run_output_policy.js";
 
 export async function listExperiments(env, owner, args) {
   const limit = args.limit || 20;
@@ -26,7 +29,8 @@ export async function listExperiments(env, owner, args) {
     workload: row.workload, repository: row.repository, source_sha: row.source_sha,
     provider: row.provider || executionOrigin({ ...row, id: row.run_id }),
     execution_origin: executionOrigin({ ...row, id: row.run_id }),
-    result_available: Boolean(row.result_json || row.result_artifact_id),
+    result_available: successfulRunOutputAvailable(row) &&
+      Boolean(row.result_json || row.result_artifact_id),
     cleanup_state: row.cleanup_state || "unknown" }));
   const now = Math.floor(Date.now() / 1000);
   const delegatedBindings = [owner];
@@ -51,20 +55,23 @@ export async function listExperiments(env, owner, args) {
       ORDER BY created_at DESC, run_id DESC LIMIT ?`)
       .bind(now, ...delegatedBindings, args.state ?? null, args.state ?? null, limit + 1).all();
     delegatedExperiments = delegatedRows.flatMap((row) => {
-      const plan = safeJson(row.approved_plan_json);
+      const plan = parseJsonTextOrNull(row.approved_plan_json);
       if (!validGatewayApprovedPlan(plan) && !validGoogleColabApprovedPlan(plan)) return [];
-      const response = safeJson(row.provider_response_json);
-      const result = response?.result || response?.machine_state?.result || null;
+      const response = parseJsonTextOrNull(row.provider_response_json);
+      const result = response?.result || response?.machine_state?.result ||
+        decodeLegacyGoogleColabResult(response, row.run_id);
       const state = row.projected_state;
-      const cleanup = response?.machine_state?.cleanup_state || result?.cleanup_state ||
-        (response?.cleanup_confirmed === true || (state === "cancelled" && !row.submit_attempted_at)
-          ? "confirmed" : "unknown");
+      const observedCleanup = providerResponseCleanupState(response, result);
+      const cleanup = observedCleanup === "unknown" && state === "cancelled" && !row.submit_attempted_at
+        ? "confirmed" : observedCleanup;
       const finishedAt = row.terminal_at || (state === "cancelled" ? row.cancelled_at : null) ||
         (["succeeded", "failed", "expired"].includes(state) ? row.updated_at : null);
       return [{ run_id: row.run_id, state, created_at: row.created_at, updated_at: row.updated_at,
         finished_at: finishedAt, workload: row.workload, repository: plan.repository,
         source_sha: plan.source_sha, image_digest: plan.image_digest, provider: plan.provider,
-        execution_origin: plan.provider, result_available: Boolean(result), cleanup_state: cleanup,
+        execution_origin: plan.provider,
+        result_available: runCleanupConfirmedAfterTerminal({ state, cleanup_state: cleanup }) && Boolean(result),
+        cleanup_state: cleanup,
         ...(row.source_run_id ? { source_run_id: row.source_run_id } : {}) }];
     });
   } catch (error) {

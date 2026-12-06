@@ -1,5 +1,11 @@
 import { canonicalJson } from "./canonical_json.js";
-import { readBoundedResponseBytes } from "./http_response_body.js";
+import { decodePaddedBase64 } from "./base64.js";
+import { readBoundedJsonObject } from "./http_response_body.js";
+import { secureRandomHex } from "./secure_random.js";
+import { encodeHex, isLowercaseHex, lowercaseHexFragment } from "./hex.js";
+import { isValidOwnerId } from "./owner_identity.js";
+import { isMcpResultEnvelope } from "./mcp_result_envelope.js";
+import { PROVIDER_ADAPTER_HTTP_ERROR_STATUSES } from "./provider_adapter_http_errors.js";
 
 const DELEGATION_TTL_SECONDS = 60;
 // The authenticated Modal adapter can cold-start in roughly the same window as
@@ -12,6 +18,9 @@ const MAX_RESPONSE_BYTES = 64 * 1024;
 const TOOL = /^(?:experiment_(?:capabilities|prepare|submit|status|result|artifact|cancel|list)|runpod_queue_request|training_(?:submit|status|artifact|cancel|checkpoint))$/;
 const PROVIDER_ADAPTER_HOSTNAME =
   "unjuno--gpu-control-provider-adapter-provider-adapter-api.us-east.modal.run";
+const ZERO_GPU_REQUEST_ID = new RegExp(
+  `^(?:${lowercaseHexFragment(16)}-${lowercaseHexFragment(6)})(?![\\s\\S])`,
+);
 
 // GATEWAY_DELEGATION_* error codes are retained because clients and stored
 // diagnostics already consume them. This transport calls the Modal provider
@@ -22,12 +31,11 @@ export function canonical(value) {
 }
 
 function decodeBase64(value) {
-  if (typeof value !== "string" || value.length > 8192 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
+  if (typeof value !== "string" || value.length > 8192) {
     throw new Error("GATEWAY_DELEGATION_NOT_CONFIGURED");
   }
-  let raw;
-  try { raw = atob(value); } catch { throw new Error("GATEWAY_DELEGATION_NOT_CONFIGURED"); }
-  const bytes = Uint8Array.from(raw, (character) => character.charCodeAt(0));
+  const bytes = decodePaddedBase64(value);
+  if (!bytes) throw new Error("GATEWAY_DELEGATION_NOT_CONFIGURED");
   if (bytes.byteLength < 32 || bytes.byteLength > 4096) throw new Error("GATEWAY_DELEGATION_NOT_CONFIGURED");
   return bytes;
 }
@@ -44,30 +52,31 @@ function endpoint(env, tool) {
   return new URL(`/internal/sites/v1/tools/${tool}`, base.origin).toString();
 }
 
-function randomHex(byteLength) {
-  const bytes = crypto.getRandomValues(new Uint8Array(byteLength));
-  return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 async function signature(payload, encodedKey) {
   const key = await crypto.subtle.importKey(
     "raw", decodeBase64(encodedKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const value = await crypto.subtle.sign(
     "HMAC", key, new TextEncoder().encode(canonical(payload)));
-  return [...new Uint8Array(value)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return encodeHex(new Uint8Array(value));
 }
 
 async function boundedJson(response) {
-  const bytes = await readBoundedResponseBytes(response, {
+  return readBoundedJsonObject(response, {
     maxBytes: MAX_RESPONSE_BYTES,
     tooLargeCode: "GATEWAY_DELEGATION_RESPONSE_TOO_LARGE",
     missingBodyCode: "GATEWAY_DELEGATION_INVALID_RESPONSE",
+    invalidJsonCode: "GATEWAY_DELEGATION_INVALID_RESPONSE",
   });
-  let result;
-  try { result = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
-  catch { throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE"); }
-  if (!result || typeof result !== "object" || Array.isArray(result)) throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
-  return result;
+}
+
+/** Derive a run-scoped ZeroGPU callback bearer using domain-separated adapter HMAC. */
+export async function deriveZeroGpuCompletionCapability(env, runId, fingerprint, requestId, expiresAt) {
+  if (!isLowercaseHex(runId, 16) || !isLowercaseHex(fingerprint, 32) ||
+      !ZERO_GPU_REQUEST_ID.test(requestId || "") ||
+      !Number.isSafeInteger(expiresAt)) throw new Error("GATEWAY_DELEGATION_INVALID_ARGUMENTS");
+  return signature({ domain: "gpu-control/zero-gpu-completion-capability/v1",
+    run_id: runId, plan_fingerprint: fingerprint, request_id: requestId, expires_at: expiresAt },
+  env.PROVIDER_ADAPTER_HMAC_KEY_B64);
 }
 
 export function providerAdapterConfigured(env) {
@@ -85,9 +94,20 @@ export function providerAdapterConfigured(env) {
   } catch { return false; }
 }
 
+// Keep the RunPod-facing distinction between absent relay credentials and a
+// present but malformed adapter configuration in the adapter owner. Callers
+// consume this status rather than inspecting secret bindings themselves.
+export function providerAdapterConfigurationStatus(env) {
+  if (typeof env?.PROVIDER_ADAPTER_URL !== "string" ||
+      typeof env?.PROVIDER_ADAPTER_PROXY_TOKEN_ID !== "string" || !env.PROVIDER_ADAPTER_PROXY_TOKEN_ID ||
+      typeof env?.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET !== "string" || !env.PROVIDER_ADAPTER_PROXY_TOKEN_SECRET)
+    return "not_configured";
+  return providerAdapterConfigured(env) ? "configured" : "invalid";
+}
+
 export async function callProviderAdapterTool(env, owner, tool, argumentsValue, fetchImpl = fetch, now = null) {
   if (!providerAdapterConfigured(env)) throw new Error("GATEWAY_DELEGATION_NOT_CONFIGURED");
-  if (typeof owner !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$/.test(owner) ||
+  if (!isValidOwnerId(owner) ||
       !argumentsValue || typeof argumentsValue !== "object" || Array.isArray(argumentsValue)) {
     throw new Error("GATEWAY_DELEGATION_INVALID_ARGUMENTS");
   }
@@ -95,7 +115,7 @@ export async function callProviderAdapterTool(env, owner, tool, argumentsValue, 
   if (!Number.isSafeInteger(issuedAt) || issuedAt < 0) throw new Error("GATEWAY_DELEGATION_INVALID_ARGUMENTS");
   const payload = {
     version: 1, key_id: env.PROVIDER_ADAPTER_KEY_ID, owner, tool,
-    arguments: argumentsValue, nonce: randomHex(16), issued_at: issuedAt,
+    arguments: argumentsValue, nonce: secureRandomHex(16), issued_at: issuedAt,
     expires_at: issuedAt + DELEGATION_TTL_SECONDS,
   };
   const controller = new AbortController();
@@ -112,14 +132,36 @@ export async function callProviderAdapterTool(env, owner, tool, argumentsValue, 
     });
     const value = await boundedJson(response);
     if (!response.ok) {
-      const code = typeof value.code === "string" && /^[a-z0-9_]{1,64}$/.test(value.code)
-        ? value.code : "gateway_delegation_failed";
+      const code = value.code;
+      if (typeof code !== "string" || !PROVIDER_ADAPTER_HTTP_ERROR_STATUSES[code]?.includes(response.status))
+        throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
       throw new Error(`GATEWAY_DELEGATION_${code.toUpperCase()}`);
     }
+    // The public MCP normalizer is deliberately forgiving for local domain
+    // values. At this authenticated remote boundary, malformed success data
+    // must fail closed instead of being projected as a successful tool result.
+    // The experiment_* tools return the shared MCP envelope. Other adapter
+    // routes have intentionally different contracts (RunPod's relay receipt
+    // and training's provider state) and are validated by their domain owners.
+    if (tool.startsWith("experiment_") && !isMcpResultEnvelope(value))
+      throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
     return value;
   } catch (error) {
-    if (error?.name === "AbortError") throw new Error("GATEWAY_DELEGATION_TIMEOUT");
-    if (typeof error?.message === "string" && error.message.startsWith("GATEWAY_DELEGATION_")) throw error;
+    if (error?.name === "AbortError") {
+      console.warn(JSON.stringify({ event: "provider_adapter_call_failed", tool, code: "GATEWAY_DELEGATION_TIMEOUT",
+        ...(isLowercaseHex(argumentsValue.run_id, 16)
+          ? { run_id: argumentsValue.run_id } : {}) }));
+      throw new Error("GATEWAY_DELEGATION_TIMEOUT");
+    }
+    if (typeof error?.message === "string" && error.message.startsWith("GATEWAY_DELEGATION_")) {
+      console.warn(JSON.stringify({ event: "provider_adapter_call_failed", tool,
+        code: error.message, ...(isLowercaseHex(argumentsValue.run_id, 16)
+          ? { run_id: argumentsValue.run_id } : {}) }));
+      throw error;
+    }
+    console.warn(JSON.stringify({ event: "provider_adapter_call_failed", tool, code: "GATEWAY_DELEGATION_FAILED",
+      ...(isLowercaseHex(argumentsValue.run_id, 16)
+        ? { run_id: argumentsValue.run_id } : {}) }));
     throw new Error("GATEWAY_DELEGATION_FAILED");
   } finally { clearTimeout(timeout); }
 }

@@ -2,28 +2,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-import hashlib
-import json
 from typing import Any, Iterable, Mapping
 
+from ..canonical_json import sha256_digest
 from ..execution import ApprovedExecutionPlan
-from .runpod_v2 import RunPodV2Error
+from ..object_contracts import require_schema_version
+from .runpod_time import format_utc, parse_utc, require_utc
+from .runpod_errors import RunPodError
+from .runpod_inventory_evidence import (
+    MAX_RUNPOD_INVENTORY_EVIDENCE_TTL_SECONDS,
+    validate_inventory_evidence_ttl_seconds,
+)
 
 
 _TERMINATED = "TERMINATED"
-
-
-def _utc(value: datetime, field: str) -> datetime:
-    if not isinstance(value, datetime) or value.tzinfo is None:
-        raise RunPodV2Error(f"{field} must be timezone-aware UTC")
-    normalized = value.astimezone(timezone.utc)
-    if value.utcoffset() != timezone.utc.utcoffset(value):
-        raise RunPodV2Error(f"{field} must be UTC")
-    return normalized
-
-
-def _iso(value: datetime) -> str:
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 @dataclass(frozen=True)
@@ -44,33 +36,39 @@ class RunPodAccountOccupancyEvidence:
 
     def _validate_common(self, plan: ApprovedExecutionPlan, *, now_utc: datetime) -> None:
         plan.validate_shape()
-        if self.schema_version != 1:
-            raise RunPodV2Error("unsupported RunPod occupancy evidence schema_version")
+        require_schema_version(self.schema_version, 1, "RunPod occupancy evidence", error_type=RunPodError)
         if self.plan_fingerprint != plan.fingerprint():
-            raise RunPodV2Error("RunPod occupancy evidence does not match approved plan fingerprint")
+            raise RunPodError("RunPod occupancy evidence does not match approved plan fingerprint")
         if not self.verification_reference.strip():
-            raise RunPodV2Error("RunPod occupancy verification_reference is required")
-        try:
-            checked = datetime.fromisoformat(self.checked_at_utc.replace("Z", "+00:00"))
-            valid_until = datetime.fromisoformat(self.valid_until_utc.replace("Z", "+00:00"))
-        except ValueError as exc:
-            raise RunPodV2Error("RunPod occupancy timestamps must be ISO 8601") from exc
-        checked = _utc(checked, "checked_at_utc")
-        valid_until = _utc(valid_until, "valid_until_utc")
-        now = _utc(now_utc, "now_utc")
+            raise RunPodError("RunPod occupancy verification_reference is required")
+        checked = parse_utc(
+            self.checked_at_utc,
+            "checked_at_utc",
+            empty_message="RunPod occupancy timestamps must be ISO 8601",
+            whitespace_message=None,
+            invalid_message="RunPod occupancy timestamps must be ISO 8601",
+        )
+        valid_until = parse_utc(
+            self.valid_until_utc,
+            "valid_until_utc",
+            empty_message="RunPod occupancy timestamps must be ISO 8601",
+            whitespace_message=None,
+            invalid_message="RunPod occupancy timestamps must be ISO 8601",
+        )
+        now = require_utc(now_utc, "now_utc")
         if valid_until <= checked:
-            raise RunPodV2Error("RunPod occupancy validity window is invalid")
-        if (valid_until - checked).total_seconds() > 60:
-            raise RunPodV2Error("RunPod occupancy evidence may be valid for at most 60 seconds")
+            raise RunPodError("RunPod occupancy validity window is invalid")
+        if (valid_until - checked).total_seconds() > MAX_RUNPOD_INVENTORY_EVIDENCE_TTL_SECONDS:
+            raise RunPodError("RunPod occupancy evidence may be valid for at most 60 seconds")
         if now < checked:
-            raise RunPodV2Error("RunPod occupancy evidence is newer than submission time")
+            raise RunPodError("RunPod occupancy evidence is newer than submission time")
         if now >= valid_until:
-            raise RunPodV2Error("RunPod occupancy evidence expired before submission")
+            raise RunPodError("RunPod occupancy evidence expired before submission")
 
     def validate_before_create(self, plan: ApprovedExecutionPlan, *, now_utc: datetime) -> None:
         self._validate_common(plan, now_utc=now_utc)
         if self.active_pod_ids:
-            raise RunPodV2Error("RunPod account is busy; another non-terminated Pod exists")
+            raise RunPodError("RunPod account is busy; another non-terminated Pod exists")
 
     def validate_after_create(
         self,
@@ -81,9 +79,9 @@ class RunPodAccountOccupancyEvidence:
     ) -> None:
         self._validate_common(plan, now_utc=now_utc)
         if not isinstance(expected_pod_id, str) or not expected_pod_id.strip():
-            raise RunPodV2Error("expected created Pod id is required")
+            raise RunPodError("expected created Pod id is required")
         if self.active_pod_ids != (expected_pod_id.strip(),):
-            raise RunPodV2Error(
+            raise RunPodError(
                 "RunPod account exclusivity was lost after create; expected only the newly created Pod"
             )
 
@@ -98,21 +96,22 @@ def build_account_occupancy_evidence(
     """Normalize an account-level List Pods response into short-lived evidence."""
 
     plan.validate_shape()
-    checked = _utc(checked_at_utc, "checked_at_utc")
-    if isinstance(ttl_seconds, bool) or not isinstance(ttl_seconds, int) or not 1 <= ttl_seconds <= 60:
-        raise RunPodV2Error("RunPod occupancy ttl_seconds must be between 1 and 60")
+    checked = require_utc(checked_at_utc, "checked_at_utc")
+    ttl_seconds = validate_inventory_evidence_ttl_seconds(
+        ttl_seconds, evidence_kind="occupancy"
+    )
 
     active: list[str] = []
     normalized: list[dict[str, str]] = []
     for pod in pods:
         if not isinstance(pod, Mapping):
-            raise RunPodV2Error("RunPod occupancy Pod entry must be an object")
+            raise RunPodError("RunPod occupancy Pod entry must be an object")
         pod_id = pod.get("id")
         status = pod.get("status")
         if not isinstance(pod_id, str) or not pod_id.strip():
-            raise RunPodV2Error("RunPod occupancy Pod id is required")
+            raise RunPodError("RunPod occupancy Pod id is required")
         if not isinstance(status, str) or not status.strip():
-            raise RunPodV2Error("RunPod occupancy Pod status is required")
+            raise RunPodError("RunPod occupancy Pod status is required")
         pod_id = pod_id.strip()
         status = status.strip().upper()
         normalized.append({"id": pod_id, "status": status})
@@ -120,14 +119,12 @@ def build_account_occupancy_evidence(
             active.append(pod_id)
 
     normalized.sort(key=lambda item: (item["id"], item["status"]))
-    digest = hashlib.sha256(
-        json.dumps(normalized, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    digest = sha256_digest(normalized)
     until = datetime.fromtimestamp(checked.timestamp() + ttl_seconds, tz=timezone.utc)
     return RunPodAccountOccupancyEvidence(
         plan_fingerprint=plan.fingerprint(),
         active_pod_ids=tuple(sorted(active)),
-        checked_at_utc=_iso(checked),
-        valid_until_utc=_iso(until),
+        checked_at_utc=format_utc(checked, "checked_at_utc"),
+        valid_until_utc=format_utc(until, "checked_at_utc"),
         verification_reference=f"runpod-account-pods:sha256:{digest}",
     )

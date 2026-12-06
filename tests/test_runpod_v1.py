@@ -24,6 +24,7 @@ from gpu_control.providers.runpod_v2 import (
     RunPodV2Error,
 )
 from conftest import issue_live_permit_for_plan
+from runpod_http_test_support import FakeRawResponse, FakeResponse
 
 
 DIGEST = "sha256:" + "a" * 64
@@ -146,6 +147,32 @@ def test_v1_create_payload_uses_current_official_field_names_and_trusted_volume(
     assert "cloud" not in payload
 
 
+@pytest.mark.parametrize("disk_gb", [True, 0, 1.0])
+def test_v1_create_payload_rejects_invalid_disk_size(disk_gb: object) -> None:
+    with pytest.raises(RunPodV2Error, match="RunPod REST v1 disk_gb must be a positive integer"):
+        build_create_pod_payload_v1(
+            plan(), image(plan()), cloud="SECURE", disk_gb=disk_gb  # type: ignore[arg-type]
+        )
+
+
+def test_v1_create_payload_rejects_invalid_cloud_type() -> None:
+    with pytest.raises(RunPodV2Error, match="RunPod REST v1 cloud must be SECURE or COMMUNITY"):
+        build_create_pod_payload_v1(
+            plan(), image(plan()), cloud=[]  # type: ignore[arg-type]
+        )
+
+
+@pytest.mark.parametrize("gpu_count", [True, 0, 1.0])
+def test_v1_pod_normalization_rejects_invalid_gpu_count(gpu_count: object) -> None:
+    pod = raw_pod(plan())
+    pod["gpu"] = {"id": "NVIDIA GeForce RTX 4090", "count": gpu_count}
+    with pytest.raises(
+        RunPodV2Error,
+        match="RunPod REST v1 Pod gpu.count must be a positive integer",
+    ):
+        normalize_v1_pod(pod, require_machine=True)
+
+
 def test_network_volume_create_is_forced_to_secure_cloud() -> None:
     value = plan()
     with pytest.raises(RunPodV2Error, match="requires SECURE"):
@@ -188,6 +215,10 @@ def test_v1_pod_normalization_revalidates_machine_price_and_volume_identity() ->
     }
     with pytest.raises(RunPodV2Error, match="volume id mismatch"):
         normalize_v1_pod(wrong_volume, require_machine=True, expected_network_volume=volume())
+    invalid_gpu = raw_pod(value)
+    invalid_gpu["gpu"] = []
+    with pytest.raises(RunPodV2Error, match="RunPod REST v1 Pod gpu must be a JSON object"):
+        normalize_v1_pod(invalid_gpu, require_machine=True)
 
 
 def test_v1_inventory_requires_array_unique_ids_and_known_statuses() -> None:
@@ -214,21 +245,6 @@ def test_v1_inventory_requires_array_unique_ids_and_known_statuses() -> None:
         )
     with pytest.raises(RunPodV2Error, match="unknown"):
         normalize_v1_inventory([{"id": "pod-a", "name": "a", "desiredStatus": "PROVISIONING"}])
-
-
-class FakeResponse:
-    def __init__(self, status: int, payload: object | None = None) -> None:
-        self.status = status
-        self._raw = b"" if payload is None else json.dumps(payload).encode("utf-8")
-
-    def __enter__(self):  # type: ignore[no-untyped-def]
-        return self
-
-    def __exit__(self, exc_type, exc, tb):  # type: ignore[no-untyped-def]
-        return False
-
-    def read(self, size: int = -1) -> bytes:
-        return self._raw if size < 0 else self._raw[:size]
 
 
 def test_v1_http_client_uses_fixed_origin_array_list_and_delete_204() -> None:
@@ -271,6 +287,18 @@ def test_v1_http_client_uses_fixed_origin_array_list_and_delete_204() -> None:
     assert [request.get_method() for request, _ in calls] == ["GET", "POST", "GET", "DELETE"]
     assert all(timeout == 3.0 for _, timeout in calls)
     assert all(request.get_header("Authorization") == "Bearer secret-token" for request, _ in calls)
+
+
+def test_v1_http_client_rejects_duplicate_fields_in_array_response() -> None:
+    client = RunPodV1HttpClient(
+        "secret-token",
+        opener=lambda *args, **kwargs: FakeRawResponse(
+            200,
+            b'[{"id":"pod-a","id":"pod-b"}]',
+        ),
+    )
+    with pytest.raises(RunPodV2Error, match="invalid JSON"):
+        client.list_pods()
 
 
 def test_parked_v1_http_client_rejects_raw_create_without_network_call(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -324,6 +352,17 @@ def test_v1_http_errors_do_not_leak_api_key() -> None:
     assert "HTTP 403" in message
     assert "access denied" in message
     assert "super-secret-api-key" not in message
+
+
+def test_v1_http_error_detail_uses_version_order_and_trims_whitespace() -> None:
+    body = io.BytesIO(json.dumps({"message": " first ", "detail": "second"}).encode("utf-8"))
+
+    def opener(request, timeout):  # type: ignore[no-untyped-def]
+        raise HTTPError(request.full_url, 400, "Bad Request", {}, body)
+
+    client = RunPodV1HttpClient("secret-token", opener=opener)
+    with pytest.raises(RunPodV2Error, match="HTTP 400: first"):
+        client.get_pod("pod-123")
 
 
 def test_v1_bad_pod_identifier_is_rejected_before_network() -> None:

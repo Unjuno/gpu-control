@@ -7,7 +7,6 @@ complete source-row snapshot is locked and revalidated.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import shutil
@@ -16,11 +15,14 @@ from pathlib import Path
 
 from sqlalchemy import delete, select, update
 
+from .artifact_identity import artifact_scope_name
 from .artifacts import ArtifactStore
 from .config import Settings
-from .local_oauth import oauth_clients, oauth_codes, oauth_sessions, oauth_tokens
-from .service import TERMINAL
-from .store import Store, control, runs
+from .oauth_schema import oauth_clients, oauth_codes, oauth_sessions, oauth_tokens
+from .owner_identity import owner_identity_digest
+from .run_state import RUN_CLEANUP_SETTLED_STATES, TERMINAL_RUN_STATES
+from .run_schema import control, runs
+from .store import Store
 
 
 def _fsync_tree(path: Path) -> None:
@@ -52,7 +54,7 @@ def owner_for(issuer: str, subject: str) -> str:
     issuer = issuer.rstrip("/")
     if not issuer or not subject or "\x00" in issuer or "\x00" in subject:
         raise ValueError("issuer and subject must be nonempty and NUL-free")
-    return hashlib.sha256((issuer + "\x00" + subject).encode()).hexdigest()
+    return owner_identity_digest(issuer, subject)
 
 
 def _verify_artifacts(store: ArtifactStore, owner: str, run: dict) -> None:
@@ -98,8 +100,8 @@ def migrate(database_url: str, artifact_dir: str, old_issuer: str, new_issuer: s
             raise ValueError("no runs belong to the source issuer and subject")
         if collisions:
             raise ValueError("destination owner has colliding idempotency keys")
-        unsettled = [row["id"] for row in source if row["state"] not in TERMINAL or
-                     row["cleanup_state"] not in {"complete", "not_required"} or row["slot_reserved"]]
+        unsettled = [row["id"] for row in source if row["state"] not in TERMINAL_RUN_STATES or
+                     row["cleanup_state"] not in RUN_CLEANUP_SETTLED_STATES or row["slot_reserved"]]
         if unsettled:
             raise ValueError("all source runs must be terminal, cleaned, and have no reserved slot")
         artifact_store = ArtifactStore(artifact_dir) if artifact_dir else None
@@ -124,8 +126,8 @@ def migrate(database_url: str, artifact_dir: str, old_issuer: str, new_issuer: s
             if root.is_symlink() or not root.is_dir():
                 raise ValueError("artifact root must exist and be a real directory")
             for row in artifact_runs:
-                old_path = root / ArtifactStore._scope(old_owner, row["id"])
-                new_path = root / ArtifactStore._scope(new_owner, row["id"])
+                old_path = root / artifact_scope_name(old_owner, row["id"])
+                new_path = root / artifact_scope_name(new_owner, row["id"])
                 backup_path = root / f".owner-migration-backup-{old_owner[:12]}-{row['id']}"
                 if old_path.is_symlink() or not old_path.is_dir() or new_path.is_symlink():
                     raise ValueError("artifact source missing or a scope path is a symlink")
@@ -194,8 +196,8 @@ def migrate(database_url: str, artifact_dir: str, old_issuer: str, new_issuer: s
                 current_by_id = {row["id"]: row for row in current}
                 if current_by_id != source_by_id:
                     raise ValueError("source run records changed during migration")
-                if any(row["state"] not in TERMINAL or
-                       row["cleanup_state"] not in {"complete", "not_required"} or
+                if any(row["state"] not in TERMINAL_RUN_STATES or
+                       row["cleanup_state"] not in RUN_CLEANUP_SETTLED_STATES or
                        row["slot_reserved"] for row in current):
                     raise ValueError("source runs are no longer settled")
                 keys = [row["idempotency_key"] for row in current]

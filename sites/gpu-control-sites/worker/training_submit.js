@@ -1,33 +1,41 @@
-import { authorizeTrainingMcpSubmit, getTrainingAuthorization, supportsMcpTrainingSubmit,
+import { authorizeSitesNativeTrainingSubmit, getTrainingAuthorization, supportsSitesNativeTrainingSubmit,
   trainingAuthorizationUrl } from "./training_authorization.js";
 import { trainingRuntimeProfileFingerprint } from "./training_contract.js";
 import { assessModalTrainingBudget, readProviderBudgetPolicy } from "./provider_budget_policy.js";
-import { claimTrainingDispatch } from "./training_dispatch_claim.js";
+import { readModalGpuWorkloadAdmission } from "./modal_gpu_policy.js";
+import { claimTrainingDispatch, persistTrainingDispatchRejection } from "./training_dispatch_claim.js";
 import { trainingPlanState } from "./training_plan_state.js";
 import { readModalGpuAccountEvidence } from "./modal_account_evidence.js";
 import { MAP_TRAINING_MAX_MONTHLY_MICROUSD, MAP_TRAINING_WORKSPACE_USAGE_LIMIT_USD,
   OWNER_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
 import { ownerTrainingAdmissionEnabled, ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
+import { parseJsonText } from "./json_codec.js";
 import { trainingControlPlaneSha } from "./training_security_configuration.js";
 import { canonicalJson as canonical } from "./canonical_json.js";
 import { previewTrainingPlan } from "./training_preview.js";
+import { isLowercaseHex } from "./hex.js";
 
 /** Revalidate and dispatch one exact owner-bound plan without creating a replacement. */
-export async function submitTrainingPlan(env, owner, args, delegate, isConfigured, getSourceToken = async () => null) {
+export async function submitTrainingPlan(env, owner, args, delegate, isConfigured,
+  getSourceToken = async () => null, authMethod = null) {
   const { run_id: runId, plan_fingerprint: fingerprint, approved_plan: approved } = args;
   const row = await env.DB.prepare(`SELECT plan_json, dispatch_claimed_at, expires_at FROM training_plans
     WHERE owner_id=? AND id=? AND fingerprint=?`).bind(owner, runId, fingerprint).first();
   if (!row) throw new Error("RUN_NOT_FOUND");
-  const plan = JSON.parse(row.plan_json);
-  const mcpSubmitAuthorization = supportsMcpTrainingSubmit(plan);
+  const plan = parseJsonText(row.plan_json);
+  // The Sites-hosted ChatGPT transport is the only MCP surface whose native
+  // destructive-action confirmation is part of the supported product path.
+  // Generic public OAuth clients may call the same tool without such a UI, so
+  // they must use the exact-plan Sites confirmation page instead.
+  const sitesNativeAuthorization = authMethod === "chatgpt_sites" && supportsSitesNativeTrainingSubmit(plan);
   const { admission_token: _admissionToken, ...approvedPlan } = approved;
   if (canonical(approvedPlan, "INVALID_ARGUMENTS") !== canonical(plan, "INVALID_ARGUMENTS")) {
     throw new Error("INVALID_ARGUMENTS");
   }
   if (row.dispatch_claimed_at !== null) return trainingPlanState(env, owner, runId);
   const controlPlaneSha = trainingControlPlaneSha(env);
-  if (typeof controlPlaneSha !== "string" || !/^[0-9a-f]{40}$/.test(controlPlaneSha)) {
+  if (typeof controlPlaneSha !== "string" || !isLowercaseHex(controlPlaneSha, 20)) {
     return { schema_version: 2, status: "blocked", human_summary: "学習の認証境界が設定されていません。",
       machine_state: { run_id: runId }, next_allowed_actions: ["training_status"],
       blocking_reason: "TRAINING_AUTHORIZATION_NOT_CONFIGURED" };
@@ -40,18 +48,20 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
     const trainingBudget = assessModalTrainingBudget(budgetPolicy, {
       maxCostMicrousd: plan.max_cost_microusd,
       monthlyLimitMicrousd: ownerSelected ? plan.monthly_budget_microusd : mapConfig.monthly_microusd,
-      requireGpuAdmission: true,
     });
     if (!trainingBudget.policyAvailable) return { schema_version: 2, status: "blocked",
       human_summary: "Modal GPUの予算ポリシーを確認できないため、実験は開始していません。",
       machine_state: { run_id: runId, provider_budget_policy_state: "unavailable" },
       next_allowed_actions: ["experiment_capabilities", "training_status"],
       blocking_reason: "PROVIDER_BUDGET_POLICY_UNAVAILABLE" };
-    if (!trainingBudget.gpuAdmissionEnabled) return { schema_version: 2, status: "blocked",
-      human_summary: "Modal GPUのD1受付ポリシーが停止中です。予算予約と実験開始は行っていません。",
-      machine_state: { run_id: runId, provider: "modal_gpu", budget_admission_enabled: false },
+    const gpuWorkloadAdmission = await readModalGpuWorkloadAdmission(env.DB, env);
+    if (!gpuWorkloadAdmission.available || !gpuWorkloadAdmission.enabled) return { schema_version: 2, status: "blocked",
+      human_summary: !gpuWorkloadAdmission.available
+        ? "Modal GPU workload受付ポリシーを確認できません。予算予約と実験開始は行っていません。"
+        : "Modal GPU workload受付が停止中です。予算予約と実験開始は行っていません。",
+      machine_state: { run_id: runId, provider: "modal_gpu", workload_admission_enabled: false },
       next_allowed_actions: ["experiment_capabilities", "training_status"],
-      blocking_reason: "MODAL_GPU_WORKLOAD_ADMISSION_DISABLED" };
+      blocking_reason: gpuWorkloadAdmission.blocker };
     if (!trainingBudget.limitsSatisfied) return { schema_version: 2, status: "blocked",
       human_summary: "実験上限がModal計算ルート共通の予算上限を超えています。",
       machine_state: { run_id: runId, provider: "modal", budget_policy_available: true },
@@ -74,7 +84,6 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
       human_summary: "計画の時間上限がModalに設定された上限と一致しません。",
       machine_state: { run_id: runId }, next_allowed_actions: [], blocking_reason: "TRAINING_RUNTIME_MISMATCH" };
   }
-  const sourceToken = ownerSelected ? await getSourceToken(plan.repository) : null;
   if (!ownerSelected) {
     const accountEvidence = await readModalGpuAccountEvidence(env, {
       key: "MAP_TRAINING_ACCOUNT_EVIDENCE_JSON", gpu: "L4",
@@ -91,6 +100,35 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
         blocking_reason: "MAP_TRAINING_ACCOUNT_EVIDENCE_STALE_OR_MISMATCHED" };
     }
   }
+  const now = Math.floor(Date.now() / 1000);
+  let authorization = await getTrainingAuthorization(env.DB, owner, runId, fingerprint);
+  if (sitesNativeAuthorization && (!authorization || authorization.expires_at <= now || authorization.consumed_at !== null)) {
+    const authorized = await authorizeSitesNativeTrainingSubmit(env.DB, owner, runId, fingerprint,
+      controlPlaneSha, now);
+    if (authorized) authorization = await getTrainingAuthorization(env.DB, owner, runId, fingerprint);
+  }
+  const validAuthorizationSource = sitesNativeAuthorization
+    ? ["site_owner_plan_confirmation", "chatgpt_mcp_write_confirmation"].includes(authorization?.authorization_source)
+    : authorization?.authorization_source === "site_owner_plan_confirmation";
+  const expectedAuthorization = authorization && validAuthorizationSource &&
+    authorization.authorized_by === owner && authorization.control_plane_sha === controlPlaneSha &&
+    authorization.decision_record_id === `training-plan:${runId}:${fingerprint}` &&
+    authorization.target_repository === plan.repository && authorization.target_sha === plan.commit &&
+    authorization.image_digest === plan.image_digest && authorization.provider === plan.provider &&
+    authorization.provider_resource_id === plan.provider_resource_id && authorization.gpu_count === plan.gpu_count &&
+    authorization.runtime_seconds === plan.runtime_seconds && authorization.max_cost_microusd === plan.max_cost_microusd &&
+    authorization.authorized_at !== null && authorization.expires_at > now && authorization.consumed_at === null;
+  if (!expectedAuthorization) return { schema_version: 2, status: "blocked",
+    human_summary: sitesNativeAuthorization
+      ? "このMCPのplan実行確認を安全に記録できませんでした。計算は開始していません。"
+      : "このplanはまだSite上で有料実行の確認が済んでいません。authorization_urlを開いて確認してください。",
+    machine_state: { run_id: runId, authorization_state: "required",
+      ...(!sitesNativeAuthorization ? { authorization_url: trainingAuthorizationUrl(runId, fingerprint) } : {}) },
+    next_allowed_actions: ["training_status"],
+    blocking_reason: "TRAINING_AUTHORIZATION_REQUIRED" };
+  // Do not mint a GitHub installation token, re-read private source, or call
+  // the provider adapter until the exact plan has a valid owner authorization.
+  const sourceToken = ownerSelected ? await getSourceToken(plan.repository) : null;
   const current = await previewTrainingPlan(env, owner, plan, async () => sourceToken);
   const { executable, ...currentPlan } = current.machine_state;
   if (current.status !== "ok" || canonical(currentPlan, "INVALID_ARGUMENTS") !== canonical(plan, "INVALID_ARGUMENTS")) {
@@ -124,35 +162,8 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
           : adapterReadiness?.blocker || "OWNER_TRAINING_ADAPTER_READINESS_UNAVAILABLE" };
     }
   }
-  const now = Math.floor(Date.now() / 1000);
-  let authorization = await getTrainingAuthorization(env.DB, owner, runId, fingerprint);
-  if (mcpSubmitAuthorization && (!authorization || authorization.expires_at <= now || authorization.consumed_at !== null)) {
-    const authorized = await authorizeTrainingMcpSubmit(env.DB, owner, runId, fingerprint,
-      controlPlaneSha, now);
-    if (authorized) authorization = await getTrainingAuthorization(env.DB, owner, runId, fingerprint);
-  }
-  const validAuthorizationSource = mcpSubmitAuthorization
-    ? ["site_owner_plan_confirmation", "chatgpt_mcp_write_confirmation"].includes(authorization?.authorization_source)
-    : authorization?.authorization_source === "site_owner_plan_confirmation";
-  const expectedAuthorization = authorization && validAuthorizationSource &&
-    authorization.authorized_by === owner && authorization.control_plane_sha === controlPlaneSha &&
-    authorization.decision_record_id === `training-plan:${runId}:${fingerprint}` &&
-    authorization.target_repository === plan.repository && authorization.target_sha === plan.commit &&
-    authorization.image_digest === plan.image_digest && authorization.provider === plan.provider &&
-    authorization.provider_resource_id === plan.provider_resource_id && authorization.gpu_count === plan.gpu_count &&
-    authorization.runtime_seconds === plan.runtime_seconds && authorization.max_cost_microusd === plan.max_cost_microusd &&
-    authorization.authorized_at !== null && authorization.expires_at > now && authorization.consumed_at === null;
-  if (!expectedAuthorization) return { schema_version: 2, status: "blocked",
-    human_summary: mcpSubmitAuthorization
-      ? "このMCPのplan実行確認を安全に記録できませんでした。計算は開始していません。"
-      : "このplanはまだSite上で有料実行の確認が済んでいません。authorization_urlを開いて確認してください。",
-    machine_state: { run_id: runId, authorization_state: "required",
-      ...(!mcpSubmitAuthorization ? { authorization_url: trainingAuthorizationUrl(runId, fingerprint) } : {}) },
-    next_allowed_actions: ["training_status"],
-    blocking_reason: "TRAINING_AUTHORIZATION_REQUIRED" };
-  // Mint the read-only GitHub App token only after owner, exact plan, and
-  // execution authorization are verified. It is forwarded only to the trusted
-  // source stager and is never written to the D1 plan or run record.
+  // The read-only GitHub App token is forwarded only to the trusted source
+  // stager and is never written to the D1 plan or run record.
   const monthlyLimit = ownerSelected
     ? ownerConfig.monthly_microusd
     : mapConfig.monthly_microusd;
@@ -202,13 +213,11 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
     });
     if (response?.state === "blocked" &&
         ["TRAINING_ADMISSION_DISABLED", "TRAINING_AUTHORIZATION_EXPIRED"].includes(response.reason)) {
-      await env.DB.prepare(`UPDATE training_plans SET dispatch_rejection=?
-        WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL`)
-        .bind(response.reason, owner, runId, fingerprint).run();
-      return { schema_version: 2, status: "blocked",
-        human_summary: "プロバイダーは学習の受付を拒否しました。",
-        machine_state: { run_id: runId, state: "blocked" },
-        next_allowed_actions: ["training_status"], blocking_reason: response.reason };
+      await persistTrainingDispatchRejection(env.DB, {
+        owner, runId, fingerprint, reason: response.reason,
+        source: ownerSelected ? "owner_selected_training" : "map_training",
+      });
+      return trainingPlanState(env, owner, runId);
     }
     if (["running", "staging"].includes(response?.state)) state = response.state;
   } catch {

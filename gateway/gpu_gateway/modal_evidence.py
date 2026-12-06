@@ -9,12 +9,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from decimal import Decimal
-import hashlib
-import json
 import re
 from typing import Any
 
+from gpu_control.canonical_json import sha256_digest
 from gpu_control.pricing import PricingVerificationError, parse_utc_timestamp
+from gpu_control.utc_timestamp import format_utc_timestamp
 
 
 _SAFE_KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/ -]{0,127}$")
@@ -93,7 +93,7 @@ def collect_modal_billing_observation(
         observed = parse_utc_timestamp(observed_at_utc, "observed_at_utc")
     except PricingVerificationError as exc:
         raise ValueError(str(exc)) from exc
-    timestamp = observed.isoformat().replace("+00:00", "Z")
+    timestamp = format_utc_timestamp(observed)
 
     billing = _required_attr(workspace, "billing")
     rates_method = _required_attr(billing, "rates")
@@ -135,6 +135,4 @@ def collect_modal_billing_observation(
         "quota_evidence": "NOT_AVAILABLE_FROM_THIS_RESPONSE",
         "selection_eligible": False,
     }
-    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"),
-                           ensure_ascii=True, allow_nan=False).encode("utf-8")
-    return payload | {"fingerprint": hashlib.sha256(canonical).hexdigest()}
+    return payload | {"fingerprint": sha256_digest(payload)}

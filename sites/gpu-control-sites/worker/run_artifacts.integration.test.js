@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import worker from "./index.js";
+import { callMcpTool } from "../test-support/mcp_tools_call.js";
 
 const sourceSha = "b".repeat(40);
 
@@ -9,7 +10,7 @@ test("artifact chunks require the authenticated owner and verify stored content"
   const runId = "9".repeat(32);
   const bytes = Buffer.from('{"status":"passed","output":"hello"}', "utf8");
   const digest = createHash("sha256").update(bytes).digest("hex");
-  const row = { id: runId, state: "succeeded", result_artifact_id: "result.json",
+  const row = { id: runId, state: "succeeded", cleanup_state: "confirmed", result_artifact_id: "result.json",
     result_artifact_sha256: digest, result_artifact_size: bytes.length,
     fingerprint: "a".repeat(64), source_sha: sourceSha };
   let bucketReads = 0;
@@ -33,12 +34,7 @@ test("artifact chunks require the authenticated owner and verify stored content"
   } };
 
   async function artifactCall(user, args) {
-    return worker.fetch(new Request("https://site.invalid/mcp", {
-      method: "POST",
-      headers: { "content-type": "application/json", "oai-authenticated-user-id": user },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 42, method: "tools/call",
-        params: { name: "experiment_artifact", arguments: args } }),
-    }), env);
+    return callMcpTool(worker, env, user, "experiment_artifact", args, { id: 42 });
   }
 
   const args = { run_id: runId, artifact_id: "result.json", offset: 0, max_bytes: 12 };

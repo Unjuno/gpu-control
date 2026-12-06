@@ -3,16 +3,24 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import hmac
-import json
 import re
 import secrets
 from typing import Any, Mapping
 
+from .canonical_json import canonical_json_bytes
+from .object_contracts import require_schema_version
+from .hex import (
+    LOWERCASE_HEX_12_FRAGMENT,
+    LOWERCASE_HEX_40_FRAGMENT,
+    LOWERCASE_HEX_64_PATTERN,
+    LOWERCASE_SHA256_PATTERN,
+)
 
-_SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
-_HEX_64_RE = re.compile(r"^[0-9a-f]{64}$")
+
+_SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
+_HEX_64_RE = re.compile(LOWERCASE_HEX_64_PATTERN)
 _KEY_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
-_EXECUTION_NAME_RE = re.compile(r"^gpu-control-[0-9a-f]{12}-[0-9a-f]{12}$")
+_EXECUTION_NAME_RE = re.compile(rf"^gpu-control-{LOWERCASE_HEX_12_FRAGMENT}-{LOWERCASE_HEX_12_FRAGMENT}$")
 
 
 class CompletionEvidenceError(ValueError):
@@ -35,16 +43,6 @@ def _require_sha256(value: object, field: str) -> str:
 def _require_secret_key(secret_key: bytes) -> None:
     if not isinstance(secret_key, bytes) or len(secret_key) < 32:
         raise CompletionEvidenceError("completion secret key must contain at least 32 bytes")
-
-
-def _require_schema_version(value: object, *, label: str) -> None:
-    if isinstance(value, bool) or not isinstance(value, int) or value != 2:
-        raise CompletionEvidenceError(f"unsupported {label} schema_version")
-
-
-def _require_schema_version_v3(value: object, *, label: str) -> None:
-    if isinstance(value, bool) or not isinstance(value, int) or value != 3:
-        raise CompletionEvidenceError(f"unsupported {label} schema_version")
 
 
 def _require_process_exit_code(value: object) -> int:
@@ -79,7 +77,7 @@ def _canonical_payload(
         "result_sha256": result_sha256,
         "source_sha": source_sha,
     }
-    return json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return canonical_json_bytes(payload)
 
 
 def _canonical_payload_v3(
@@ -103,7 +101,7 @@ def _canonical_payload_v3(
         "result_sha256": result_sha256,
         "source_sha": source_sha,
     }
-    return json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return canonical_json_bytes(payload)
 
 
 @dataclass(frozen=True)
@@ -119,7 +117,7 @@ class CompletionChallenge:
     schema_version: int = 2
 
     def validate_shape(self) -> None:
-        _require_schema_version(self.schema_version, label="completion challenge")
+        require_schema_version(self.schema_version, 2, "completion challenge", error_type=CompletionEvidenceError)
         if not isinstance(self.key_id, str) or not _KEY_ID_RE.fullmatch(self.key_id):
             raise CompletionEvidenceError("key_id is invalid")
         if not isinstance(self.nonce, str) or not _HEX_64_RE.fullmatch(self.nonce):
@@ -130,7 +128,7 @@ class CompletionChallenge:
         expected_name = execution_name_for(self.plan_fingerprint, self.nonce)
         if self.execution_name != expected_name:
             raise CompletionEvidenceError("execution_name does not match plan_fingerprint and nonce")
-        if not isinstance(self.source_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", self.source_sha):
+        if not isinstance(self.source_sha, str) or not re.fullmatch(LOWERCASE_HEX_40_FRAGMENT, self.source_sha):
             raise CompletionEvidenceError("source_sha must be a lowercase 40-character commit SHA")
         _require_sha256(self.image_digest, "image_digest")
 
@@ -183,7 +181,7 @@ class CompletionEvidence:
     schema_version: int = 2
 
     def validate_shape(self) -> None:
-        _require_schema_version(self.schema_version, label="completion evidence")
+        require_schema_version(self.schema_version, 2, "completion evidence", error_type=CompletionEvidenceError)
         if not isinstance(self.key_id, str) or not _KEY_ID_RE.fullmatch(self.key_id):
             raise CompletionEvidenceError("key_id is invalid")
         if not isinstance(self.nonce, str) or not _HEX_64_RE.fullmatch(self.nonce):
@@ -193,7 +191,7 @@ class CompletionEvidence:
             raise CompletionEvidenceError("execution_name is invalid")
         if self.execution_name != execution_name_for(self.plan_fingerprint, self.nonce):
             raise CompletionEvidenceError("execution_name does not match plan_fingerprint and nonce")
-        if not isinstance(self.source_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", self.source_sha):
+        if not isinstance(self.source_sha, str) or not re.fullmatch(LOWERCASE_HEX_40_FRAGMENT, self.source_sha):
             raise CompletionEvidenceError("source_sha must be a lowercase 40-character commit SHA")
         _require_sha256(self.image_digest, "image_digest")
         _require_sha256(self.result_sha256, "result_sha256")
@@ -222,7 +220,7 @@ class CompletionEvidence:
         }
         if set(payload) != expected:
             raise CompletionEvidenceError("completion evidence fields do not match schema")
-        _require_schema_version(payload["schema_version"], label="completion evidence")
+        require_schema_version(payload["schema_version"], 2, "completion evidence", error_type=CompletionEvidenceError)
         value = cls(
             key_id=payload["key_id"],  # type: ignore[arg-type]
             nonce=payload["nonce"],  # type: ignore[arg-type]
@@ -254,7 +252,7 @@ class CompletionEvidenceV3:
     schema_version: int = 3
 
     def validate_shape(self) -> None:
-        _require_schema_version_v3(self.schema_version, label="completion v3 evidence")
+        require_schema_version(self.schema_version, 3, "completion v3 evidence", error_type=CompletionEvidenceError)
         if not isinstance(self.key_id, str) or not _KEY_ID_RE.fullmatch(self.key_id):
             raise CompletionEvidenceError("key_id is invalid")
         if not isinstance(self.nonce, str) or not _HEX_64_RE.fullmatch(self.nonce):
@@ -264,7 +262,7 @@ class CompletionEvidenceV3:
             raise CompletionEvidenceError("execution_name is invalid")
         if self.execution_name != execution_name_for(self.plan_fingerprint, self.nonce):
             raise CompletionEvidenceError("execution_name does not match plan_fingerprint and nonce")
-        if not isinstance(self.source_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", self.source_sha):
+        if not isinstance(self.source_sha, str) or not re.fullmatch(LOWERCASE_HEX_40_FRAGMENT, self.source_sha):
             raise CompletionEvidenceError("source_sha must be a lowercase 40-character commit SHA")
         _require_sha256(self.image_digest, "image_digest")
         _require_sha256(self.result_sha256, "result_sha256")

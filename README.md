@@ -19,40 +19,40 @@ objective
 
 ## Current status
 
-**Current source and hosted release status must be read separately.** This
-checkout is on the PR #70 candidate branch, which is open and blocked on
-required review. The owner-selected GitHub repository to
-Modal GPU lane is implemented in this source candidate, but its admission is
-off under `policies/repository-state.yaml` and it is not accepted as a live
-ChatGPT capability. Historical fixed-workload GPU acceptances below apply to
-their recorded source/deployment revisions only. See the
-[architecture map](docs/architecture/repository-map.md) and
-[refactoring backlog](docs/architecture/refactoring-backlog.md).
+The source and release snapshot is [`docs/STATUS.md`](docs/STATUS.md). It
+records the candidate product-code revision, evidence boundary, and deployment
+state; GitHub is authoritative for the live PR relationship, review, and CI.
+The Colab-retirement and four-provider lifecycle candidate is consolidated in
+the main-based PR [#74](https://github.com/Unjuno/gpu-control/pull/74), including
+the source changes developed through PR #81. It has not been deployed, so it
+does not change the currently hosted MCP. Repository policy keeps paid
+provider execution parked. Do not treat historical acceptance records below
+as current availability or account configuration.
 
-The last recorded fixed-workload production snapshot used the authenticated ChatGPT Sites MCP endpoint at
-`https://gpu-control-sites.unjuno.chatgpt.site`. It exposes registered workloads
-for exactly four compute providers: Modal, RunPod, Kaggle and Hugging Face.
-Vercel, Neon, Railway, an external PostgreSQL database and the retired macOS
-Keychain Runner are not runtime dependencies.
+The intended compute services are Modal, Kaggle, Hugging Face Hub/ZeroGPU, and
+RunPod. Google Colab is retired from GPU Control's execution route; its
+append-only D1 history and owner-scoped read compatibility remain. Historical
+Vercel, Neon, Railway, external PostgreSQL, and macOS Keychain Runner paths are
+not runtime dependencies. See the [architecture map](docs/architecture/repository-map.md)
+and [refactoring backlog](docs/architecture/refactoring-backlog.md).
 
-Historical bounded GPU execution was accepted for all four fixed-workload
-providers. RunPod run
+### Historical acceptance evidence
+
+The following are bounded runs accepted on their dated source and deployment
+revisions. They do not establish the current deployed state: RunPod run
 `a4284e1e…e31d71` returned one RTX 2000 Ada; Modal run `d9df87e1…82be`
 returned one Tesla T4; Kaggle run `87d37302…de87` completed the fixed 100-step
 training workload on a Tesla T4 and published its immutable private artifact;
-and Hugging Face run `58ca7f86…117a` evaluated that exact artifact on a ZeroGPU
-RTX PRO 6000 Blackwell MIG slice. Every run returned `gpu_used=true` and
-confirmed cleanup. Kaggle and Hugging Face prohibit paid fallback.
+and Hugging Face run `58ca7f86…117a` evaluated that artifact on a ZeroGPU
+RTX PRO 6000 Blackwell MIG slice. Those records reported `gpu_used=true` and
+confirmed cleanup. Kaggle and Hugging Face prohibited paid fallback.
 
-The following provider prices and limits are historical snapshots, not live
-account configuration. Modal execution is usage-billed. The previously
-observed Workspace usage limit was `$30`,
-while GPU Control independently enforces a stricter `$1` monthly project ledger
-and `$0.01` per Modal GPU run. RunPod has a `$1` per-run ceiling. Kaggle and
-Hugging Face plans are fixed at `$0` with paid fallback prohibited. Credits are
-not treated as a guarantee of zero charges.
+Historical limits are not live account settings. The last recorded Modal
+Workspace usage limit was `$30`; GPU Control's internal Modal ledger had a `$1`
+monthly ceiling and `$0.01` per-run ceiling, and RunPod had a `$1` per-run
+ceiling. Credits were not treated as a guarantee of zero charges.
 
-| Capability | Current state |
+| Capability | Historical acceptance |
 | --- | --- |
 | Standalone CLI and locked install | Ready |
 | ChatGPT MCP endpoint | Sites Worker is published at `https://gpu-control-sites.unjuno.chatgpt.site`; owner-scoped capabilities and experiment-list tools were accepted from this ChatGPT account |
@@ -73,22 +73,13 @@ not treated as a guarantee of zero charges.
 | Paid RunPod workflow | Enabled only for the fixed registered canary with a `$1` per-run ceiling |
 | Live paid GPU execution | Accepted for bounded RunPod and Modal canaries; not a generic GPU shell |
 
-The current hosted product path is the ChatGPT Sites Worker with D1/R2. The
-Site URL is public, while every stateful MCP call requires authenticated Sites
-identity plus the server-side owner allowlist. D1 owns plans, one-use
-authorization, provider-specific budgets, run state and cleanup evidence; R2
-stores bounded artifacts. Each experiment requires one exact-plan write
-confirmation, after which submit, monitoring, result retrieval and cleanup are
-one lifecycle and do not require repeated conversational approval. A genuine
-separate-account denial remains a live acceptance item. PR #68 remains an open
-Draft until the final exact-head review and normal ChatGPT-chat acceptance are
-complete.
+These historical records describe the earlier hosted Sites Worker with D1/R2.
+The current hosted and source-candidate boundary is summarized in
+[`docs/STATUS.md`](docs/STATUS.md); check it before relying on a capability.
 
 See [docs/architecture/README.md](docs/architecture/README.md) for source
 ownership, current boundaries and ordered architecture work. See
 [docs/CHATGPT_SETUP.md](docs/CHATGPT_SETUP.md) for the ChatGPT integration,
-[docs/GOOGLE_COLAB_CLI.md](docs/GOOGLE_COLAB_CLI.md) for Colab CLI vs.
-GPU Control and CI usage,
 [docs/RELEASE_MATRIX.md](docs/RELEASE_MATRIX.md) for current acceptance gates,
 [docs/STATUS.md](docs/STATUS.md) for current capability blockers, and
 [docs/SITES_MODAL_RUNPOD_DELIVERY.md](docs/SITES_MODAL_RUNPOD_DELIVERY.md) for

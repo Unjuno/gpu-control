@@ -1,5 +1,6 @@
 import { prepareModalComputeBudgetReservation, utcMonthKey } from "./provider_budget_policy.js";
 import { MAP_TRAINING_MAX_MONTHLY_MICROUSD } from "./training_policy.js";
+import { isLowercaseHex } from "./hex.js";
 
 // The persisted chatgpt_mcp_write_confirmation enum is a legacy schema value
 // shared by all authenticated MCP clients. Authorization must already be
@@ -14,9 +15,9 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
   if (!authorization || !["site_owner_plan_confirmation", "chatgpt_mcp_write_confirmation"]
       .includes(authorization.authorization_source) ||
       authorization.authorized_by !== owner || authorization.decision_record_id !== `training-plan:${runId}:${fingerprint}` ||
-      !/^[0-9a-f]{40}$/.test(authorization.control_plane_sha || "") ||
-      !/^[0-9a-f]{32}$/.test(authorization.authorization_id || "") ||
-      !/^[0-9a-f]{64}$/.test(authorization.authorization_reference || "")) {
+      !isLowercaseHex(authorization.control_plane_sha || "", 20) ||
+      !isLowercaseHex(authorization.authorization_id || "", 16) ||
+      !isLowercaseHex(authorization.authorization_reference || "", 32)) {
     throw new Error("TRAINING_AUTHORIZATION_INVALID");
   }
   const date = new Date(now * 1000);
@@ -24,7 +25,8 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
   const periodKey = utcMonthKey(now);
   const budgetReservation = modalReservation ? {
     runId, source: modalReservation.source, fingerprint, periodKey,
-    requestedMicrousd: modalReservation.requestedMicrousd, now, requireGpuAdmission: true,
+    requestedMicrousd: modalReservation.requestedMicrousd, now,
+    requireModalGpuWorkloadAdmission: true,
   } : null;
   const budgetInsert = budgetReservation ? prepareModalComputeBudgetReservation(db, budgetReservation) : null;
   const modalBudgetClaimGate = budgetReservation ? `
@@ -76,5 +78,30 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
   const claimIndex = budgetInsert ? 1 : 0;
   const results = await db.batch(statements);
   return results?.[claimIndex]?.results?.[0] || null;
+}
+
+/** Atomically record a provider's definite pre-allocation rejection and release its unused Modal reservation. */
+export async function persistTrainingDispatchRejection(db, {
+  owner, runId, fingerprint, reason, source,
+}) {
+  if (!isLowercaseHex(runId || "", 16) || !isLowercaseHex(fingerprint || "", 32) ||
+      typeof owner !== "string" || !owner ||
+      !["TRAINING_ADMISSION_DISABLED", "TRAINING_AUTHORIZATION_EXPIRED"].includes(reason) ||
+      !["map_training", "owner_selected_training"].includes(source)) {
+    throw new TypeError("invalid_training_dispatch_rejection");
+  }
+  return db.batch([
+    db.prepare(`UPDATE training_plans SET dispatch_rejection=?
+      WHERE owner_id=? AND id=? AND fingerprint=? AND dispatch_claimed_at IS NOT NULL
+        AND dispatch_rejection IS NULL AND cleanup_confirmed_at IS NULL
+        AND provider_result_json IS NULL AND provider_observation_json IS NULL`)
+      .bind(reason, owner, runId, fingerprint),
+    db.prepare(`DELETE FROM modal_compute_budget_reservations
+      WHERE run_id=? AND source=? AND plan_fingerprint=?
+        AND EXISTS (SELECT 1 FROM training_plans p WHERE p.owner_id=? AND p.id=?
+          AND p.fingerprint=? AND p.dispatch_rejection=? AND p.cleanup_confirmed_at IS NULL
+          AND p.provider_result_json IS NULL AND p.provider_observation_json IS NULL)`)
+      .bind(runId, source, fingerprint, owner, runId, fingerprint, reason),
+  ]);
 }
 

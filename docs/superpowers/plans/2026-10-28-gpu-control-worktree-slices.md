@@ -1,5 +1,11 @@
 # Current worktree review slices
 
+> **Historical worktree snapshot (2026-10-31).** The branch, changed-file
+> inventory, test results, and review assignments below describe that checkout
+> only. They are not current worktree or PR instructions. Use the
+> [architecture backlog](../../architecture/refactoring-backlog.md) for open
+> tasks and [Project status](../../STATUS.md) for current release facts.
+
 ## Current checkout reconciliation — 2026-10-31 latest turn
 
 Rechecked the active checkout after adding the P4 signed credit verifier.

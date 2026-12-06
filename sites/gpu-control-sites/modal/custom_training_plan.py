@@ -7,6 +7,33 @@ import hashlib
 import json
 import re
 import time
+from provider_runtime.git_commit import is_git_commit_sha
+from modal_resource_identity import OWNER_TRAINING_PROVIDER_RESOURCE_ID
+from owner_training_readiness_contract import OWNER_TRAINING_READINESS_FIELDS
+from provider_runtime.lowercase_hex import is_lowercase_hex
+
+
+_ADAPTER_ENVIRONMENT_KEYS = (
+    "OWNER_TRAINING_RUNTIME_IMAGE_ID", "OWNER_TRAINING_HOURLY_MICROUSD",
+    "OWNER_TRAINING_QUOTE_EXPIRES_AT", "OWNER_TRAINING_STAGING_HOURLY_MICROUSD",
+    "OWNER_TRAINING_MAX_RUNTIME_SECONDS", "OWNER_TRAINING_MAX_COST_MICROUSD",
+    "OWNER_TRAINING_MONTHLY_MICROUSD", "OWNER_TRAINING_ADMISSION_ENABLED",
+)
+_PROFILE_INTEGER_PATTERN = re.compile(r"(?:0|[1-9][0-9]{0,11})")
+
+
+def _profile_integer(value, *, accept_integer=False):
+    """Parse the one canonical decimal form used by owner-profile settings."""
+    if accept_integer and type(value) is int:
+        return value
+    if not isinstance(value, str) or _PROFILE_INTEGER_PATTERN.fullmatch(value) is None:
+        return None
+    return int(value)
+
+
+def owner_training_adapter_environment(environ):
+    """Project the owner-selected profile fields into the adapter function."""
+    return {key: environ[key] for key in _ADAPTER_ENVIRONMENT_KEYS if key in environ}
 
 
 def owner_training_admission_enabled(environ):
@@ -14,41 +41,28 @@ def owner_training_admission_enabled(environ):
     return environ.get("OWNER_TRAINING_ADMISSION_ENABLED") == "true"
 
 
-def owner_training_profile_settings(environ):
+def owner_training_profile_settings(environ, *, control_plane_sha):
     """Parse adapter-owned settings once for readiness and exact-plan validation."""
-    def integer(name):
-        value = environ.get(name, "")
-        if not isinstance(value, str) or re.fullmatch(r"(?:0|[1-9][0-9]{0,11})", value) is None:
-            return None
-        return int(value)
-
     return {"image_id": environ.get("OWNER_TRAINING_RUNTIME_IMAGE_ID", ""),
-            "hourly_microusd": integer("OWNER_TRAINING_HOURLY_MICROUSD"),
-            "staging_hourly_microusd": integer("OWNER_TRAINING_STAGING_HOURLY_MICROUSD"),
-            "quote_expires_at": integer("OWNER_TRAINING_QUOTE_EXPIRES_AT"),
-            "max_runtime_seconds": integer("OWNER_TRAINING_MAX_RUNTIME_SECONDS"),
-            "max_cost_microusd": integer("OWNER_TRAINING_MAX_COST_MICROUSD"),
-            "monthly_microusd": integer("OWNER_TRAINING_MONTHLY_MICROUSD"),
-            "control_plane_sha": environ.get("MAP_TRAINING_CONTROL_PLANE_SHA", "")}
+            "hourly_microusd": _profile_integer(environ.get("OWNER_TRAINING_HOURLY_MICROUSD", "")),
+            "staging_hourly_microusd": _profile_integer(environ.get("OWNER_TRAINING_STAGING_HOURLY_MICROUSD", "")),
+            "quote_expires_at": _profile_integer(environ.get("OWNER_TRAINING_QUOTE_EXPIRES_AT", "")),
+            "max_runtime_seconds": _profile_integer(environ.get("OWNER_TRAINING_MAX_RUNTIME_SECONDS", "")),
+            "max_cost_microusd": _profile_integer(environ.get("OWNER_TRAINING_MAX_COST_MICROUSD", "")),
+            "monthly_microusd": _profile_integer(environ.get("OWNER_TRAINING_MONTHLY_MICROUSD", "")),
+            "control_plane_sha": control_plane_sha}
 
 
 def owner_training_profile_status(config, *, admission_enabled, now=None):
     """Return only coarse readiness for the runtime profile pinned by the adapter."""
     now = int(time.time()) if now is None else now
-    def integer(value):
-        if type(value) is int:
-            return value
-        if isinstance(value, str) and re.fullmatch(r"(?:0|[1-9][0-9]{0,11})", value):
-            return int(value)
-        return None
-
     config = config if isinstance(config, dict) else {}
-    hourly = integer(config.get("hourly_microusd"))
-    staging_hourly = integer(config.get("staging_hourly_microusd"))
-    quote_expires = integer(config.get("quote_expires_at"))
-    max_runtime = integer(config.get("max_runtime_seconds"))
-    max_cost = integer(config.get("max_cost_microusd"))
-    monthly = integer(config.get("monthly_microusd"))
+    hourly = _profile_integer(config.get("hourly_microusd"), accept_integer=True)
+    staging_hourly = _profile_integer(config.get("staging_hourly_microusd"), accept_integer=True)
+    quote_expires = _profile_integer(config.get("quote_expires_at"), accept_integer=True)
+    max_runtime = _profile_integer(config.get("max_runtime_seconds"), accept_integer=True)
+    max_cost = _profile_integer(config.get("max_cost_microusd"), accept_integer=True)
+    monthly = _profile_integer(config.get("monthly_microusd"), accept_integer=True)
     profile_configured = (
         isinstance(config.get("image_id"), str) and re.fullmatch(r"im-[A-Za-z0-9]{8,128}", config["image_id"]) is not None and
         hourly is not None and 1 <= hourly <= 1_000_000_000 and
@@ -59,8 +73,7 @@ def owner_training_profile_status(config, *, admission_enabled, now=None):
         monthly is not None and 1 <= monthly <= 30_000_000
     )
     admission_enabled = admission_enabled is True
-    control_plane_configured = isinstance(config.get("control_plane_sha"), str) and re.fullmatch(
-        r"[0-9a-f]{40}", config["control_plane_sha"]) is not None
+    control_plane_configured = is_git_commit_sha(config.get("control_plane_sha"))
     blocker = None if profile_configured and control_plane_configured and admission_enabled else (
         "OWNER_TRAINING_PROFILE_NOT_CONFIGURED" if not profile_configured else
         "TRAINING_AUTHORIZATION_NOT_CONFIGURED" if not control_plane_configured else
@@ -71,12 +84,15 @@ def owner_training_profile_status(config, *, admission_enabled, now=None):
                   "max_runtime_seconds", "max_cost_microusd", "monthly_microusd", "control_plane_sha")
         canonical = json.dumps([config[field] for field in fields], separators=(",", ":"))
         profile_fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
-    return {"profile_configured": profile_configured,
+    result = {"profile_configured": profile_configured,
             "control_plane_configured": control_plane_configured,
             "admission_enabled": admission_enabled,
             "profile_fingerprint": profile_fingerprint,
             "ready": profile_configured and control_plane_configured and admission_enabled,
             "blocker": blocker}
+    if set(result) != set(OWNER_TRAINING_READINESS_FIELDS):
+        raise AssertionError("owner training readiness contract drift")
+    return result
 
 
 def validate_custom_command(command):
@@ -122,14 +138,14 @@ def validate_custom_plan(plan, *, image_id, hourly_microusd, quote_expires_at, g
     if not isinstance(plan, dict) or set(plan) != keys:
         raise ValueError("invalid_plan")
     for key in ("run_id", "registration_id", "execution_spec_id"):
-        if not isinstance(plan[key], str) or re.fullmatch(r"[a-f0-9]{32}", plan[key]) is None:
+        if not isinstance(plan[key], str) or not is_lowercase_hex(plan[key], 32):
             raise ValueError("invalid_plan")
-    if (not isinstance(plan["commit"], str) or re.fullmatch(r"[a-f0-9]{40}", plan["commit"]) is None or
+    if (not is_git_commit_sha(plan["commit"]) or
             not isinstance(plan["repository"], str) or
             re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}", plan["repository"]) is None or
             plan["repository"].split("/")[1] in (".", "..")):
         raise ValueError("invalid_source")
-    if (not isinstance(control_plane_sha, str) or re.fullmatch(r"[0-9a-f]{40}", control_plane_sha) is None or
+    if (not is_git_commit_sha(control_plane_sha) or
             plan.get("control_plane_sha") != control_plane_sha):
         raise ValueError("training_control_plane_mismatch")
     command = plan["command"]
@@ -147,8 +163,8 @@ def validate_custom_plan(plan, *, image_id, hourly_microusd, quote_expires_at, g
             any(profile not in {"T4", "L4"} for profile in manifest["gpu_profiles"]) or
             not isinstance(manifest.get("outputs"), list) or
             not isinstance(plan["manifest_sha256"], str) or
-            re.fullmatch(r"[0-9a-f]{64}", plan["manifest_sha256"]) is None or
-            not isinstance(lock_sha256, str) or re.fullmatch(r"[0-9a-f]{64}", lock_sha256) is None or
+            not is_lowercase_hex(plan["manifest_sha256"], 64) or
+            not isinstance(lock_sha256, str) or not is_lowercase_hex(lock_sha256, 64) or
             plan["lock_sha256"] != lock_sha256 or
             not isinstance(plan["dependencies_lock"], str) or
             plan["dependencies_lock"] != manifest.get("dependencies_lock") or
@@ -159,7 +175,7 @@ def validate_custom_plan(plan, *, image_id, hourly_microusd, quote_expires_at, g
     if (not isinstance(image_id, str) or re.fullmatch(r"im-[A-Za-z0-9]{8,128}", image_id) is None or
             plan["image_id"] != image_id or plan["image_digest"] != image_id or
             plan["provider"] != "modal" or
-            plan["provider_resource_id"] != "gpu-control-provider-adapter/owner_training" or
+            plan["provider_resource_id"] != OWNER_TRAINING_PROVIDER_RESOURCE_ID or
             gpu not in {"L4", "T4"} or plan["gpu"] != gpu or
             type(plan["gpu_count"]) is not int or plan["gpu_count"] != 1):
         raise ValueError("training_profile_mismatch")

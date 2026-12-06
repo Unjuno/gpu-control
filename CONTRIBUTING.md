@@ -26,6 +26,32 @@ uv run pytest
 
 Keep `uv.lock` synchronized with `pyproject.toml`.
 
+The canonical GPU-limit, result, and paid-execution policies live in
+`policies/`. After changing one, run `python scripts/sync_policy_resources.py`
+to refresh the installable `gpu_control` package copies; CI rejects stale
+copies.
+
+## Parallel work
+
+Use current GitHub state and the [architecture backlog](docs/architecture/refactoring-backlog.md)
+to assign each change. Before editing, record the intended PR/base (or source
+branch), owning branch/worktree, exact base SHA, owned paths or domain,
+dependencies, and acceptance checks in the issue/PR description or agent task
+handoff. Check for an existing worktree or PR that already owns the same
+slice.
+
+Give each worktree one writer. Prefer independent domain slices; serialize
+changes to shared contracts, registries, D1 migrations, policy/agent
+instructions, generated outputs, and build/deployment files. Assign one
+integration owner for changes that cross those boundaries. Do not reset,
+clean, switch, or remove another worktree, or overwrite uncommitted changes.
+
+Integrate dependent slices in order by commit. After integration, rerun the
+affected checks against the combined source; individual branch results do not
+prove the combination. Record evidence against the exact source SHA, and keep
+source, CI/review, merge, deployment, and live acceptance as separate states
+in the [architecture progress log](docs/architecture/refactoring-progress.md).
+
 ## Design expectations
 
 Prefer changes that are:

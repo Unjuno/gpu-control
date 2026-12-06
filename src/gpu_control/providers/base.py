@@ -1,11 +1,29 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol, runtime_checkable
 
 from ..execution import ApprovedExecutionPlan
 from ..lifecycle import CleanupState, JobObservation, JobState, SubmissionReceipt
 from ..results import OutputArtifact
+from ..text_contract import require_control_text
+from ..utc_timestamp import UtcTimestampError, format_utc_timestamp
+from ..validation import is_canonical_provider_identifier
+
+
+class ProviderContractError(ValueError):
+    """Raised when a provider adapter violates the control-plane contract."""
+
+
+def format_provider_utc_timestamp(value: datetime, field: str) -> str:
+    """Format provider-boundary UTC timestamps with the stable contract error."""
+    try:
+        return format_utc_timestamp(value)
+    except UtcTimestampError as exc:
+        if exc.reason == "not_datetime":
+            raise ProviderContractError(f"{field} must be a datetime") from exc
+        raise ProviderContractError(f"{field} must be timezone-aware UTC") from exc
 
 
 @dataclass(frozen=True)
@@ -86,3 +104,41 @@ class ProviderAdapter(Protocol):
         for providers whose result transport survives resource deletion.
         """
         ...
+
+
+def require_adapter_provider(
+    adapter: ProviderAdapter,
+    *,
+    expected_provider: str | None = None,
+) -> str:
+    """Validate an adapter's declared provider and optionally bind it to a plan."""
+    try:
+        provider = adapter.provider_name
+    except Exception as exc:
+        raise ProviderContractError("provider adapter must expose provider_name") from exc
+    provider = require_control_text(
+        provider,
+        "provider adapter name",
+        max_length=64,
+        error_type=ProviderContractError,
+    )
+    if not is_canonical_provider_identifier(provider):
+        raise ProviderContractError(
+            "provider adapter name must be a canonical lowercase identifier"
+        )
+    if expected_provider is not None and provider != expected_provider:
+        raise ProviderContractError(
+            f"provider adapter {provider!r} does not match lifecycle provider "
+            f"{expected_provider!r}"
+        )
+    return provider
+
+
+def require_provider_job_id(value: object) -> str:
+    """Validate the bounded provider job identifier shared by lifecycle paths."""
+    return require_control_text(
+        value,
+        "provider_job_id",
+        max_length=512,
+        error_type=ProviderContractError,
+    )

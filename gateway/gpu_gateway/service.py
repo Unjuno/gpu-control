@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import hashlib
-import json
 import time
 import uuid
 from dataclasses import dataclass
@@ -11,26 +9,35 @@ from typing import Any, Callable
 from jsonschema import Draft202012Validator, ValidationError as SchemaError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, insert, select, update
+from gpu_control.canonical_json import sha256_digest
+from gpu_control.object_contracts import require_schema_version
 
-from .config import Settings, Workload
+from .config import Settings
+from .workload_config import Workload
+from .errors import GatewayError
+from .scopes import EXPERIMENTS_CANCEL, EXPERIMENTS_READ, EXPERIMENTS_RUN
 from .store import Store, control, runs
-from .registry import (candidate_plan_authorization_kind,
-                       default_artifact_registry, default_registry)
-from .contracts import (PlanV2, ResultV2, plan_fingerprint, plan_payload,
-                        validate_candidate_gpu_success, validate_result_binding)
-from .candidate_receipts import verify_candidate_receipt
-from .admission import (evaluate_admission, load_local_cpu_policy,
-                        matches_registered_local_workload)
-from .provider_selection import current_bound_candidate
+from .registry import default_artifact_registry, default_registry
+from .contracts import PlanV2
+from .run_public_view import project_public_run
+from .run_state import TERMINAL_RUN_STATES
+from .experiment_submission import submit_experiment
+from .experiment_plan_admission import prepare_bound_gpu_plan, prepare_local_plan
+from .experiment_input_fields import (
+    IDEMPOTENCY_KEY_MAX_LENGTH,
+    IDEMPOTENCY_KEY_MIN_LENGTH,
+    IDEMPOTENCY_KEY_PATTERN,
+    GATEWAY_RUNTIME_MAX_SECONDS,
+    GATEWAY_RUNTIME_MIN_SECONDS,
+    MAX_COST_USD_PATTERN,
+    WORKLOAD_ID_MAX_LENGTH,
+    WORKLOAD_ID_MIN_LENGTH,
+)
+from gpu_control.hex import (
+    LOWERCASE_HEX_32_PATTERN,
+)
 
-TERMINAL = {"succeeded", "failed", "cancelled", "expired"}
 
-
-class GatewayError(Exception):
-    def __init__(self, code: str, message: str, status: int = 400, *, headers=None):
-        self.code, self.message, self.status = code, message, status
-        self.headers = dict(headers or {})
-        super().__init__(message)
 
 
 @dataclass(frozen=True)
@@ -41,32 +48,32 @@ class Principal:
 
     def require(self, scope: str):
         if scope not in self.scopes:
-            raise GatewayError("insufficient_scope", f"Required scope: {scope}", 403)
+            raise GatewayError(
+                "insufficient_scope", f"Required scope: {scope}", 403,
+                required_scope=scope,
+            )
 
 
 class Prepare(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    workload: str = Field(min_length=1, max_length=100)
+    workload: str = Field(min_length=WORKLOAD_ID_MIN_LENGTH,
+                          max_length=WORKLOAD_ID_MAX_LENGTH)
     parameters: dict[str, Any] = Field(default_factory=dict)
-    runtime_seconds: int = Field(default=60, ge=1, le=3600)
-    max_cost_usd: str = Field(default="0.10", pattern=r"^(0|[1-9][0-9]{0,2})(\.[0-9]{1,6})?$")
-    idempotency_key: str = Field(min_length=8, max_length=128, pattern=r"^[a-zA-Z0-9_.:-]+$")
+    runtime_seconds: int = Field(default=60, ge=GATEWAY_RUNTIME_MIN_SECONDS,
+                                 le=GATEWAY_RUNTIME_MAX_SECONDS)
+    max_cost_usd: str = Field(default="0.10", pattern=MAX_COST_USD_PATTERN)
+    idempotency_key: str = Field(min_length=IDEMPOTENCY_KEY_MIN_LENGTH,
+                                 max_length=IDEMPOTENCY_KEY_MAX_LENGTH,
+                                 pattern=IDEMPOTENCY_KEY_PATTERN)
 
 
 class RunID(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    run_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    run_id: str = Field(pattern=LOWERCASE_HEX_32_PATTERN)
 
 
 def digest(value: Any) -> str:
-    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
-
-
-def public_run(row: dict) -> dict:
-    # Never expose provider credentials, internal handles or exception messages.
-    fields = ("id", "state", "created_at", "fingerprint", "plan", "result",
-              "error", "cancel_requested", "approved_until", "last_observed_at")
-    return {key: row.get(key) for key in fields}
+    return sha256_digest(value)
 
 
 class ExperimentService:
@@ -76,7 +83,7 @@ class ExperimentService:
         self.artifact_registry = default_artifact_registry()
 
     def integrations(self, principal: Principal) -> dict:
-        principal.require("experiments:read")
+        principal.require(EXPERIMENTS_READ)
         return {"providers": [{"id": entry.name, "enabled": bool(entry.enabled(self.settings)),
                                "execution": entry.execution, "note": entry.note}
                               for entry in self.registry.values()],
@@ -100,38 +107,43 @@ class ExperimentService:
             raise GatewayError("not_found", "Experiment not found", 404)
         return row
 
-    def _public_run(self, row: dict) -> dict:
-        """Re-verify persisted candidate GPU success evidence on every read."""
-        public = public_run(row)
-        plan_data, result_data = row.get("plan"), row.get("result")
-        if (row.get("state") != "succeeded" or not isinstance(plan_data, dict) or
-                plan_data.get("selection_binding") is None):
-            return public
-        try:
-            plan = PlanV2.model_validate_json(json.dumps(plan_data, allow_nan=False))
-            if not isinstance(result_data, dict):
-                raise ValueError("candidate result is missing")
-            core = {key: value for key, value in result_data.items()
-                    if key in ResultV2.model_fields}
-            result = ResultV2.model_validate_json(json.dumps(core, allow_nan=False))
-            fingerprint = plan_fingerprint(plan)
-            if row.get("fingerprint") != fingerprint:
-                raise ValueError("candidate plan fingerprint changed")
-            validate_result_binding(plan, fingerprint, result)
-            validate_candidate_gpu_success(result)
-            verify_candidate_receipt(
-                result_data.get("candidate_receipt"),
-                self.settings.candidate_receipt_trusted_keys,
-                now=int(self.clock()), plan=plan, fingerprint=fingerprint,
-                run_id=row["id"], result=result_data, require_current=False,
-            )
-        except (ValueError, TypeError, KeyError, json.JSONDecodeError):
-            public.update(state="failed", error="result_integrity_failed",
-                          result={"failure_code": "result_integrity_failed"})
-        return public
+    def public_run(self, row: dict) -> dict:
+        return project_public_run(row, settings=self.settings, clock=self.clock)
+
+    def persist_prepared_run(self, *, principal: Principal, idempotency_key: str,
+                              request_hash: str, fingerprint: str, plan: dict,
+                              now: int, state: str = "awaiting_approval",
+                              approved_until: int = 0, approval_id: str = "",
+                              admission: dict | None = None) -> dict:
+        """Atomically own idempotency, capacity and persistence for every prepare route."""
+        with self.store.transaction() as connection:
+            self.store.lock_control(connection)
+            old = connection.execute(select(runs).where(
+                runs.c.owner == principal.owner,
+                runs.c.idempotency_key == idempotency_key,
+            )).mappings().first()
+            if old:
+                if old["request_hash"] != request_hash:
+                    raise GatewayError("idempotency_conflict", "Use a new idempotency key for different inputs", 409)
+                return self.public_run(dict(old))
+            count = connection.execute(select(func.count()).select_from(runs).where(
+                runs.c.owner == principal.owner,
+                runs.c.state.not_in(list(TERMINAL_RUN_STATES)),
+            )).scalar_one()
+            if count >= self.settings.max_open_requests:
+                raise GatewayError("request_limit", "Too many unfinished experiments", 429)
+            run_id = uuid.uuid4().hex
+            connection.execute(insert(runs).values(
+                id=run_id, owner=principal.owner,
+                idempotency_key=idempotency_key, request_hash=request_hash,
+                fingerprint=fingerprint, plan=plan, state=state, created_at=now,
+                approved_until=approved_until, approval_id=approval_id,
+                admission=admission,
+            ))
+        return self.public_run(self.owned(principal, run_id))
 
     def prepare(self, principal: Principal, request: Prepare) -> dict:
-        principal.require("experiments:run")
+        principal.require(EXPERIMENTS_RUN)
         w = self.workloads.get(request.workload)
         if w is None or w.provider not in self.registry:
             raise GatewayError("unknown_workload", "Use an operator-registered workload")
@@ -159,21 +171,10 @@ class ExperimentService:
                 "runtime_seconds": request.runtime_seconds, "max_cost_usd": request.max_cost_usd,
                 "estimated_compute_usd": str(estimate), "provider": w.provider}
         request_hash = digest(request.model_dump())
-        with self.store.transaction() as connection:
-            self.store.lock_control(connection)
-            old = connection.execute(select(runs).where(runs.c.owner == principal.owner, runs.c.idempotency_key == request.idempotency_key)).mappings().first()
-            if old:
-                if old["request_hash"] != request_hash:
-                    raise GatewayError("idempotency_conflict", "Use a new idempotency key for different inputs", 409)
-                return self._public_run(dict(old))
-            count = connection.execute(select(func.count()).select_from(runs).where(runs.c.owner == principal.owner, runs.c.state.not_in(list(TERMINAL)))).scalar_one()
-            if count >= self.settings.max_open_requests:
-                raise GatewayError("request_limit", "Too many unfinished experiments", 429)
-            run_id = uuid.uuid4().hex
-            connection.execute(insert(runs).values(id=run_id, owner=principal.owner,
-                idempotency_key=request.idempotency_key, request_hash=request_hash,
-                fingerprint=digest(plan), plan=plan, state="awaiting_approval", created_at=now))
-        return self._public_run(self.owned(principal, run_id))
+        return self.persist_prepared_run(
+            principal=principal, idempotency_key=request.idempotency_key,
+            request_hash=request_hash, fingerprint=digest(plan), plan=plan, now=now,
+        )
 
     def existing_prepare(self, principal: Principal, request_payload: dict) -> dict | None:
         """Return an owner-scoped idempotent prepare before volatile admission checks.
@@ -183,7 +184,7 @@ class ExperimentService:
         already-persisted run instead of selecting a new resource or failing before
         the idempotency record is consulted.
         """
-        principal.require("experiments:run")
+        principal.require(EXPERIMENTS_RUN)
         if not isinstance(request_payload, dict):
             raise GatewayError("invalid_request", "Prepare request is invalid")
         key = request_payload.get("idempotency_key")
@@ -203,12 +204,18 @@ class ExperimentService:
                 "idempotency_conflict",
                 "Use a new idempotency key for different inputs", 409,
             )
-        return self._public_run(dict(row))
+        return self.public_run(dict(row))
 
     @staticmethod
     def _matches_prepared_request(plan: Any, request_payload: dict) -> bool:
         """Recognize pre-upgrade plan-hash rows without trusting volatile evidence."""
-        if not isinstance(plan, dict) or plan.get("schema_version") != 2:
+        if not isinstance(plan, dict):
+            return False
+        try:
+            require_schema_version(
+                plan.get("schema_version"), 2, "prepared run plan", error_type=ValueError,
+            )
+        except ValueError:
             return False
         try:
             if (plan.get("repository") != request_payload.get("repository") or
@@ -230,138 +237,16 @@ class ExperimentService:
 
     def prepare_bound_gpu(self, principal: Principal, plan: PlanV2,
                           idempotency_key: str, request_hash: str | None = None) -> dict:
-        """Persist an exact selected GPU plan after one last evidence check."""
-        principal.require("experiments:run")
-        if not isinstance(plan, PlanV2) or plan.selection_binding is None:
-            raise GatewayError("invalid_plan", "A candidate-bound GPU plan is required")
-        workload = self.workloads.get(plan.workload)
-        if workload is None or not workload.requires_gpu or workload.provider != plan.provider:
-            raise GatewayError("plan_changed", "The registered GPU workload changed", 409)
-        try:
-            Draft202012Validator(workload.parameter_schema).validate(plan.parameters)
-            digest(plan.parameters)
-        except (SchemaError, ValueError, TypeError):
-            raise GatewayError("invalid_parameters", "Parameters do not match the registered schema") from None
-        if workload.provider == "huggingface_space":
-            self._require_owned_external_artifact(principal, plan.parameters)
-        if (plan.runtime_seconds > workload.max_runtime_seconds or
-                plan.max_cost_usd < 0 or plan.max_cost_usd > workload.max_cost_usd):
-            raise GatewayError("plan_changed", "Runtime or cost exceeds registered workload policy", 409)
-        now = int(self.clock())
-        current = current_bound_candidate(
-            self.store, self.settings, self.workloads, plan, now=now)
-        if current.selected is None:
-            raise GatewayError("provider_evidence_stale",
-                               "The exact selected GPU resource is no longer admissible", 409)
-        payload = plan_payload(plan)
-        request_hash = request_hash or digest({"plan": payload, "idempotency_key": idempotency_key})
-        fingerprint = plan_fingerprint(plan)
-        with self.store.transaction() as connection:
-            self.store.lock_control(connection)
-            old = connection.execute(select(runs).where(
-                runs.c.owner == principal.owner,
-                runs.c.idempotency_key == idempotency_key,
-            )).mappings().first()
-            if old:
-                if old["request_hash"] != request_hash:
-                    raise GatewayError("idempotency_conflict", "Use a new idempotency key for different inputs", 409)
-                return self._public_run(dict(old))
-            count = connection.execute(select(func.count()).select_from(runs).where(
-                runs.c.owner == principal.owner, runs.c.state.not_in(list(TERMINAL)),
-            )).scalar_one()
-            if count >= self.settings.max_open_requests:
-                raise GatewayError("request_limit", "Too many unfinished experiments", 429)
-            run_id = uuid.uuid4().hex
-            connection.execute(insert(runs).values(
-                id=run_id, owner=principal.owner,
-                idempotency_key=idempotency_key, request_hash=request_hash,
-                fingerprint=fingerprint, plan=payload,
-                state="awaiting_approval", created_at=now,
-            ))
-        return self._public_run(self.owned(principal, run_id))
-
-    def _require_owned_external_artifact(self, principal: Principal, parameters: dict) -> None:
-        """Bind ZeroGPU evaluation to one completed artifact owned by this principal."""
-        expected = {
-            "service": "huggingface_hub",
-            "repo_id": parameters.get("artifact_repo_id"),
-            "repo_type": "model",
-            "path_in_repo": parameters.get("artifact_path"),
-            "revision": parameters.get("artifact_revision"),
-            "sha256": parameters.get("artifact_sha256"),
-            "private": True,
-        }
-        with self.store.engine.connect() as connection:
-            rows = connection.execute(select(runs).where(
-                runs.c.owner == principal.owner,
-                runs.c.state == "succeeded",
-            ).order_by(runs.c.created_at.desc()).limit(100)).mappings()
-            for row in rows:
-                result = row.get("result")
-                references = result.get("external_artifacts") if isinstance(result, dict) else None
-                if not isinstance(references, list) or result.get("cleanup_state") != "complete":
-                    continue
-                for reference in references:
-                    if (isinstance(reference, dict) and
-                            all(reference.get(key) == value for key, value in expected.items()) and
-                            reference.get("run_id") == row["id"] and
-                            reference.get("source_sha") == row["plan"].get("source_sha")):
-                        return
-        raise GatewayError(
-            "artifact_not_owned",
-            "ZeroGPU evaluation requires an exact private artifact from a completed owned run",
-            409,
-        )
+        """Validate and persist one exact candidate-bound GPU plan."""
+        return prepare_bound_gpu_plan(self, principal, plan, idempotency_key, request_hash)
 
     def prepare_local(self, principal: Principal, plan: PlanV2, idempotency_key: str,
                       policy: dict, decision, request_hash: str | None = None) -> dict:
-        """Persist an operator-preauthorized local plan as distinct from Web approval."""
-        principal.require("experiments:run")
-        workload = self.workloads.get(plan.workload)
-        if workload is None or workload.provider != "local_cpu":
-            raise GatewayError("unknown_workload", "Use an operator-registered local CPU workload")
-        if not matches_registered_local_workload(plan, self.workloads):
-            raise GatewayError("plan_changed", "Plan source or registered workload changed", 409)
-        try:
-            Draft202012Validator(workload.parameter_schema).validate(plan.parameters)
-            digest(plan.parameters)
-        except (SchemaError, ValueError, TypeError):
-            raise GatewayError("invalid_parameters", "Parameters do not match the registered schema") from None
-        current = evaluate_admission(plan, policy, int(self.clock()))
-        if (not current.allowed or not decision.allowed or current.policy_digest != decision.policy_digest or
-                plan.authorization_policy_version != policy.get("version")):
-            raise GatewayError("admission_denied", current.blocking_reason or "Admission decision changed", 409)
-        fingerprint = plan_fingerprint(plan)
-        payload = plan_payload(plan)
-        request_hash = request_hash or digest({"plan": payload, "idempotency_key": idempotency_key})
-        now = int(self.clock())
-        with self.store.transaction() as connection:
-            self.store.lock_control(connection)
-            old = connection.execute(select(runs).where(
-                runs.c.owner == principal.owner, runs.c.idempotency_key == idempotency_key
-            )).mappings().first()
-            if old:
-                if old["request_hash"] != request_hash:
-                    raise GatewayError("idempotency_conflict", "Use a new idempotency key for different inputs", 409)
-                return self._public_run(dict(old))
-            count = connection.execute(select(func.count()).select_from(runs).where(
-                runs.c.owner == principal.owner, runs.c.state.not_in(list(TERMINAL))
-            )).scalar_one()
-            if count >= self.settings.max_open_requests:
-                raise GatewayError("request_limit", "Too many unfinished experiments", 429)
-            run_id = uuid.uuid4().hex
-            connection.execute(insert(runs).values(
-                id=run_id, owner=principal.owner, idempotency_key=idempotency_key,
-                request_hash=request_hash, fingerprint=fingerprint,
-                plan=payload, state="authorized", created_at=now,
-                approved_until=current.valid_until or 0,
-                admission={"mode": "local_policy", "policy_version": plan.authorization_policy_version,
-                           "policy_digest": current.policy_digest, "valid_until": current.valid_until},
-            ))
-        return self._public_run(self.owned(principal, run_id))
+        """Validate and persist one operator-preauthorized local plan."""
+        return prepare_local_plan(self, principal, plan, idempotency_key, policy, decision, request_hash)
 
     def approve(self, principal: Principal, run_id: str, fingerprint: str) -> dict:
-        principal.require("experiments:run")
+        principal.require(EXPERIMENTS_RUN)
         if not principal.browser:
             raise GatewayError("browser_approval_required", "Approve the exact plan in the authenticated Web UI", 403)
         with self.store.transaction() as connection:
@@ -374,95 +259,20 @@ class ExperimentService:
             if row["state"] not in {"awaiting_approval", "approved"}:
                 raise GatewayError("invalid_state", "This experiment cannot be approved", 409)
             connection.execute(update(runs).where(runs.c.id == run_id).values(state="approved", approval_id=uuid.uuid4().hex, approved_until=int(self.clock()) + self.settings.approval_ttl_seconds))
-        return self._public_run(self.owned(principal, run_id))
+        return self.public_run(self.owned(principal, run_id))
 
     def submit(self, principal: Principal, run_id: str) -> dict:
-        principal.require("experiments:run")
-        with self.store.transaction() as connection:
-            admission = self.store.lock_control(connection)
-            row = connection.execute(select(runs).where(runs.c.id == run_id, runs.c.owner == principal.owner)).mappings().first()
-            if row is None:
-                raise GatewayError("not_found", "Experiment not found", 404)
-            if row["state"] in {"queued", "submitting", "submit_unknown", "running"} | TERMINAL:
-                return self._public_run(dict(row))
-            if isinstance(row["plan"], dict) and row["plan"].get("selection_binding") is not None:
-                try:
-                    candidate_plan = PlanV2.model_validate_json(
-                        json.dumps(row["plan"], allow_nan=False))
-                    if plan_fingerprint(candidate_plan) != row["fingerprint"]:
-                        raise ValueError("stored plan fingerprint changed")
-                    revalidation = current_bound_candidate(
-                        self.store, self.settings, self.workloads,
-                        candidate_plan, now=int(self.clock()),
-                        connection=connection, lock_observation=True,
-                    )
-                except (ValueError, TypeError, KeyError, OverflowError):
-                    revalidation = None
-                if revalidation is None or revalidation.selected is None:
-                    raise GatewayError(
-                        "provider_evidence_stale",
-                        "The exact approved GPU resource or its evidence changed", 409,
-                    )
-            local_admission = row["admission"]
-            if local_admission is not None:
-                plan = None
-                try:
-                    policy = load_local_cpu_policy()
-                    plan = PlanV2.model_validate_json(json.dumps(row["plan"], allow_nan=False))
-                    decision = evaluate_admission(plan, policy, int(self.clock()))
-                except (OSError, ValueError, TypeError):
-                    decision = None
-                if (local_admission.get("mode") != "local_policy" or decision is None or
-                        not matches_registered_local_workload(plan, self.workloads) or
-                        not decision.allowed or decision.policy_digest != local_admission.get("policy_digest") or
-                        decision.valid_until != local_admission.get("valid_until") or
-                        digest(row["plan"]) != row["fingerprint"]):
-                    raise GatewayError("admission_revoked", "Current local CPU policy no longer authorizes this plan", 409)
-                if row["state"] != "authorized" or row["approved_until"] <= int(self.clock()):
-                    raise GatewayError("admission_expired", "Local CPU authorization has expired", 409)
-            elif row["state"] != "approved" or row["approved_until"] <= int(self.clock()):
-                raise GatewayError("approval_required", "Current Web approval of this exact plan is required", 409)
-            p = row["plan"]["provider"]
-            registration = self.registry.get(p)
-            if registration is None:
-                raise GatewayError("provider_unavailable", "Provider backend is not registered", 409)
-            if not registration.enabled(self.settings):
-                raise GatewayError("provider_disabled", "This provider is not enabled on the gateway", 409)
-            if (isinstance(row["plan"], dict) and
-                    row["plan"].get("selection_binding") is not None and
-                    not registration.supports_candidate_binding):
-                raise GatewayError(
-                    "gpu_backend_unavailable",
-                    "Provider backend has not passed candidate-bound execution acceptance", 409,
-                )
-            if (isinstance(row["plan"], dict) and
-                    row["plan"].get("selection_binding") is not None):
-                authorization_kind = candidate_plan_authorization_kind(row["plan"])
-                if authorization_kind == "paid" and not registration.supports_paid_execution:
-                    raise GatewayError(
-                        "paid_authorization_required",
-                        "Provider registration has not passed separately authorized paid execution acceptance", 409,
-                    )
-                if authorization_kind == "credit" and not registration.supports_credit_execution:
-                    raise GatewayError(
-                        "credit_authorization_required",
-                        "Provider registration has not passed separately authorized credit use acceptance", 409,
-                    )
-            if admission["active_count"] >= self.settings.max_inflight:
-                raise GatewayError("concurrency_limit", "An experiment is already in flight", 409)
-            connection.execute(update(control).where(control.c.id == 1).values(active_count=control.c.active_count + 1))
-            connection.execute(update(runs).where(runs.c.id == run_id).values(state="queued", slot_reserved=True))
-        return self._public_run(self.owned(principal, run_id))
+        return submit_experiment(self, principal, run_id)
 
     def cancel(self, principal: Principal, run_id: str) -> dict:
-        principal.require("experiments:cancel")
+        principal.require(EXPERIMENTS_CANCEL)
         with self.store.transaction() as connection:
             self.store.lock_control(connection)
             row = connection.execute(select(runs).where(runs.c.id == run_id, runs.c.owner == principal.owner)).mappings().first()
             if row is None:
                 raise GatewayError("not_found", "Experiment not found", 404)
-            if row["state"] in TERMINAL:
-                return self._public_run(dict(row))
+            if row["state"] in TERMINAL_RUN_STATES:
+                return self.public_run(dict(row))
             if row["state"] not in {"awaiting_approval", "approved", "authorized", "queued"}:
                 provider = row["plan"].get("provider") if isinstance(row["plan"], dict) else None
                 registration = self.registry.get(provider)
@@ -478,10 +288,10 @@ class ExperimentService:
                 connection.execute(update(runs).where(runs.c.id == run_id).values(state="cancelled", slot_reserved=False, cancel_requested=True))
             else:
                 connection.execute(update(runs).where(runs.c.id == run_id).values(cancel_requested=True))
-        return self._public_run(self.owned(principal, run_id))
+        return self.public_run(self.owned(principal, run_id))
 
     def cancellation_supported(self, run: dict) -> bool:
-        if run.get("state") in TERMINAL:
+        if run.get("state") in TERMINAL_RUN_STATES:
             return False
         if run.get("state") in {"awaiting_approval", "approved", "authorized", "queued"}:
             return True
@@ -491,23 +301,31 @@ class ExperimentService:
         return bool(registration is not None and registration.supports_cancellation)
 
     def get(self, principal: Principal, run_id: str) -> dict:
-        principal.require("experiments:read")
-        return self._public_run(self.owned(principal, run_id))
+        principal.require(EXPERIMENTS_READ)
+        return self.public_run(self.owned(principal, run_id))
 
     def list(self, principal: Principal) -> dict:
-        principal.require("experiments:read")
+        principal.require(EXPERIMENTS_READ)
         with self.store.engine.connect() as connection:
             rows = connection.execute(select(runs).where(runs.c.owner == principal.owner).order_by(runs.c.created_at.desc(), runs.c.id).limit(50)).mappings()
             heartbeat = connection.execute(select(control.c.worker_seen_at).where(control.c.id == 1)).scalar_one()
             experiments = []
             for row in rows:
-                verified = self._public_run(dict(row))
+                verified = self.public_run(dict(row))
                 experiments.append({"id": row["id"], "state": verified["state"],
                                     "created_at": row["created_at"], "error": verified["error"],
                                     "last_observed_at": row["last_observed_at"],
                                     "workload": row["plan"]["workload"],
                                     "provider": row["plan"]["provider"]})
             return {"experiments": experiments, "worker_last_seen_at": heartbeat}
+
+    def worker_heartbeat(self, principal: Principal) -> int | None:
+        """Read only the Worker heartbeat for paginated experiment-list views."""
+        principal.require(EXPERIMENTS_READ)
+        with self.store.engine.connect() as connection:
+            return connection.execute(
+                select(control.c.worker_seen_at).where(control.c.id == 1)
+            ).scalar_one()
 
     def invoke(self, principal: Principal, name: str, arguments: dict) -> dict:
         try:

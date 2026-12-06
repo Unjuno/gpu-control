@@ -521,7 +521,7 @@ shell after all Gateway processes have stopped:
 
 ```sh
 set -eu
-python /opt/gpu-control/gateway/deploy/backup_generation.py \
+/opt/gpu-control/venv/bin/python /opt/gpu-control/gateway/deploy/backup_generation.py \
   --output-dir /secure/gateway-backups \
   --artifact-dir /var/lib/gpu-control/artifacts \
   --confirm-services-stopped
@@ -549,7 +549,7 @@ delete the only known-good generation.
 
 ```sh
 generation_dir=/secure/gateway-backups/gpu-control-REPLACE_WITH_PRINTED_GENERATION_ID
-python /opt/gpu-control/gateway/deploy/backup_generation.py \
+/opt/gpu-control/venv/bin/python /opt/gpu-control/gateway/deploy/backup_generation.py \
   --verify-generation "$generation_dir"
 ```
 
@@ -676,7 +676,7 @@ count_gateway_tables "$source_host" "$source_port" "$source_db" \
   "$source_admin" "$source_passfile" > "$source_counts"
 source_schema_version=$(read_gateway_schema_version "$source_host" \
   "$source_port" "$source_db" "$source_admin" "$source_passfile")
-python /opt/gpu-control/gateway/deploy/backup_generation.py \
+/opt/gpu-control/venv/bin/python /opt/gpu-control/gateway/deploy/backup_generation.py \
   --verify-generation "$generation_dir"
 createdb --host "$restore_host" --port "$restore_port" \
   --username "$restore_admin" "$restore_db"

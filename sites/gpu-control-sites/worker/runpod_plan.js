@@ -2,6 +2,7 @@ import { readRunpodConfiguration } from "./runpod_configuration.js";
 import { canonicalJson } from "./canonical_json.js";
 import { sha256Hex as sha256 } from "./sha256.js";
 import { runpodAdmissionBlocker } from "./runpod_admission.js";
+import { parseJsonText } from "./json_codec.js";
 import {
   RUNPOD_COST_ESTIMATE_ASSUMPTIONS,
   RUNPOD_DEFAULT_INITIALIZATION_SECONDS,
@@ -11,6 +12,8 @@ import {
   RUNPOD_WORKER_IDLE_TIMEOUT_SECONDS,
 } from "./runpod_execution_policy.js";
 import { WORKLOADS } from "./workload_registry.js";
+import { isLowercaseHex, lowercaseHexFragment, lowercaseHexPattern } from "./hex.js";
+import { isValidExperimentIdempotencyKey } from "./idempotency_key_contract.js";
 
 export const RUNPOD_WORKLOAD = WORKLOADS.runpod_canary.id;
 export const RUNPOD_REPOSITORY = WORKLOADS.runpod_canary.repository;
@@ -22,31 +25,34 @@ export const RUNPOD_PLAN_TTL_SECONDS = 600;
 function canonical(value) { return canonicalJson(value, "RUNPOD_PLAN_INVALID"); }
 
 function imageDigest(image) {
-  const match = typeof image === "string" ? image.match(/@(sha256:[0-9a-f]{64})$/) : null;
+  const match = typeof image === "string" ? image.match(new RegExp(`@(sha256:${lowercaseHexFragment(32)})$`)) : null;
   return match?.[1] ?? null;
 }
 
-export function validRunpodPrepare(input, env) {
-  const configuration = readRunpodConfiguration(env);
+function validRunpodPrepareWithConfiguration(input, configuration) {
   return configuration !== null && input && typeof input === "object" && !Array.isArray(input) &&
     Object.keys(input).sort().join(",") === "commit,idempotency_key,max_cost_usd,parameters,repository,runtime_seconds,workload" &&
     input.workload === RUNPOD_WORKLOAD && input.repository === RUNPOD_REPOSITORY &&
     input.commit === configuration.sourceSha && input.runtime_seconds === RUNPOD_RUNTIME_SECONDS &&
     input.max_cost_usd === RUNPOD_COST_CEILING_USD && input.parameters &&
     typeof input.parameters === "object" && !Array.isArray(input.parameters) && Object.keys(input.parameters).length === 0 &&
-    typeof input.idempotency_key === "string" && /^[A-Za-z0-9_.:-]{8,128}$/.test(input.idempotency_key) &&
+    isValidExperimentIdempotencyKey(input.idempotency_key) &&
     imageDigest(configuration.image) !== null;
 }
 
+export function validRunpodPrepare(input, env) {
+  return validRunpodPrepareWithConfiguration(input, readRunpodConfiguration(env));
+}
+
 export function validRunpodApprovedPlan(plan) {
-  const sha256Digest = /^[0-9a-f]{64}$/;
+  const sha256Digest = new RegExp(lowercaseHexPattern(32));
   if (!plan || typeof plan !== "object" || Array.isArray(plan) || plan.schema_version !== 2 ||
       plan.provider !== "runpod_gpu" || plan.workload !== RUNPOD_WORKLOAD || plan.max_cost_usd !== RUNPOD_COST_CEILING_USD ||
       plan.cost_ceiling_microusd !== RUNPOD_COST_CEILING_MICROUSD || plan.gpu_count !== 1 ||
       plan.cloud !== "SERVERLESS" || plan.paid !== true || plan.credit_eligible !== false ||
       !sha256Digest.test(plan.owner_binding_sha256 || "") || !sha256Digest.test((plan.image_digest || "").replace(/^sha256:/, "")) ||
       typeof plan.image !== "string" || !plan.image.endsWith(`@${plan.image_digest}`) ||
-      typeof plan.source_sha !== "string" || !/^[0-9a-f]{40}$/.test(plan.source_sha) ||
+      typeof plan.source_sha !== "string" || !isLowercaseHex(plan.source_sha, 20) ||
       typeof plan.data_center_id !== "string" || !/^[A-Za-z0-9_-]{4,128}$/.test(plan.data_center_id) ||
       typeof plan.hourly_price_usd !== "string" || !/^[0-9]+\.[0-9]{6}$/.test(plan.hourly_price_usd) ||
       plan.estimated_initialization_seconds !== RUNPOD_DEFAULT_INITIALIZATION_SECONDS ||
@@ -66,9 +72,7 @@ function estimatedCost(hourlyPriceUsd) {
   return { microusd, usd: (microusd / 1_000_000).toFixed(6) };
 }
 
-function configuredOffer(env, checkedAt) {
-  const configuration = readRunpodConfiguration(env);
-  if (!configuration) throw new Error("RUNPOD_PROVIDER_NOT_CONFIGURED");
+function configuredOffer(configuration, checkedAt) {
   const hourlyPriceUsd = configuration.maximumHourlyPriceUsd;
   return {
     gpuId: configuration.gpuId,
@@ -84,8 +88,10 @@ function configuredOffer(env, checkedAt) {
 }
 
 export async function prepareRunpodExperiment(env, owner, args, { client = null, now = null } = {}) {
-  if (!validRunpodPrepare(args, env)) throw new Error("REGISTERED_WORKLOAD_OR_ARGUMENTS_INVALID");
   const configuration = readRunpodConfiguration(env);
+  if (!validRunpodPrepareWithConfiguration(args, configuration)) {
+    throw new Error("REGISTERED_WORKLOAD_OR_ARGUMENTS_INVALID");
+  }
   const admissionBlocker = runpodAdmissionBlocker(env);
   if (admissionBlocker) return runpodPrepareBlocked(admissionBlocker);
   const checkedAt = now === null ? Math.floor(Date.now() / 1000) : now;
@@ -96,7 +102,7 @@ export async function prepareRunpodExperiment(env, owner, args, { client = null,
     FROM plans WHERE owner_id=? AND idempotency_key=?`).bind(owner, args.idempotency_key).first();
   if (existing) {
     let plan;
-    try { plan = JSON.parse(existing.provider_plan_json); } catch { throw new Error("IDEMPOTENCY_RECORD_INVALID"); }
+    try { plan = parseJsonText(existing.provider_plan_json); } catch { throw new Error("IDEMPOTENCY_RECORD_INVALID"); }
     if (!plan || plan.workload !== RUNPOD_WORKLOAD || plan.repository !== RUNPOD_REPOSITORY ||
         plan.source_sha !== configuration.sourceSha || plan.image_digest !== imageDigest(configuration.image) ||
         plan.owner_binding_sha256 !== await sha256(owner) ||
@@ -107,7 +113,7 @@ export async function prepareRunpodExperiment(env, owner, args, { client = null,
   // management/catalog permissions. The operator-pinned value is a
   // conservative maximum; submit/result still use the endpoint API and the
   // owner-bound authenticated completion receipt.
-  const offer = client === null ? configuredOffer(env, checkedAt) : await client.getVerifiedOffer();
+  const offer = client === null ? configuredOffer(configuration, checkedAt) : await client.getVerifiedOffer();
   if (offer.checkedAt < checkedAt - 30 || offer.checkedAt > checkedAt + 30 ||
       offer.validForSeconds > RUNPOD_PLAN_TTL_SECONDS) {
     throw new Error("RUNPOD_PRICING_EVIDENCE_INVALID");

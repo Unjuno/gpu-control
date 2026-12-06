@@ -16,6 +16,7 @@ _RUNPOD_OFFLINE_ADAPTER_TESTS = {
     "test_runpod_v1",
     "test_runpod_v1_adapter",
     "test_runpod_v2",
+    "test_runpod_v2_client",
 }
 
 

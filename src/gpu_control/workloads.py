@@ -5,8 +5,12 @@ from decimal import Decimal
 from enum import Enum
 import re
 
-from .canonical_json import canonical_json as encode_canonical_json
-from .canonical_json import sha256_fingerprint
+from .canonical_json import (
+    canonical_json as encode_canonical_json,
+    json_compatible_value,
+    sha256_fingerprint,
+)
+from .text_contract import require_control_text, require_nonempty_canonical_text
 from .validation import ValidationError, validate_repo, validate_sha
 
 
@@ -29,20 +33,6 @@ class ResultTransport(str, Enum):
 
 
 _WORKLOAD_ID = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
-
-
-def _json_value(value):  # type: ignore[no-untyped-def]
-    if isinstance(value, Enum):
-        return value.value
-    if isinstance(value, Decimal):
-        return format(value.normalize(), "f")
-    if isinstance(value, tuple):
-        return [_json_value(item) for item in value]
-    if isinstance(value, dict):
-        return {key: _json_value(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_json_value(item) for item in value]
-    return value
 
 
 @dataclass(frozen=True)
@@ -82,9 +72,7 @@ class WorkloadRequirements:
             raise ValueError(str(exc)) from exc
         for field, value in (("operating_system", self.operating_system),
                              ("architecture", self.architecture)):
-            if (not isinstance(value, str) or not value or value != value.strip() or
-                    any(ord(char) < 32 or ord(char) == 127 for char in value)):
-                raise ValueError(f"{field} must be nonempty canonical text")
+            require_nonempty_canonical_text(value, field, error_type=ValueError)
         if not isinstance(self.accelerator_kind, AcceleratorKind):
             raise ValueError("accelerator_kind is unsupported")
         if not isinstance(self.network_requirement, NetworkRequirement):
@@ -100,11 +88,14 @@ class WorkloadRequirements:
                 raise ValueError(f"{field} must be a nonnegative integer")
         if self.minimum_memory_mib == 0 or self.max_runtime_seconds == 0 or self.max_result_bytes == 0:
             raise ValueError("memory, runtime, and result-size limits must be positive")
-        if (not isinstance(self.runtime_requirements, tuple) or
-                any(not isinstance(item, str) or not item or item != item.strip() or
-                    any(ord(char) < 32 or ord(char) == 127 for char in item)
-                    for item in self.runtime_requirements) or
-                len(set(self.runtime_requirements)) != len(self.runtime_requirements)):
+        if not isinstance(self.runtime_requirements, tuple):
+            raise ValueError("runtime_requirements must be unique canonical strings")
+        try:
+            for item in self.runtime_requirements:
+                require_control_text(item, "runtime_requirements", error_type=ValueError)
+        except ValueError as exc:
+            raise ValueError("runtime_requirements must be unique canonical strings") from exc
+        if len(set(self.runtime_requirements)) != len(self.runtime_requirements):
             raise ValueError("runtime_requirements must be unique canonical strings")
         if (self.max_queue_wait_seconds is not None and
                 (type(self.max_queue_wait_seconds) is not int or
@@ -125,7 +116,7 @@ class WorkloadRequirements:
                 raise ValueError("GPU requirements need a profile, positive count, and minimum VRAM")
 
     def to_dict(self) -> dict[str, object]:
-        return _json_value(asdict(self))
+        return json_compatible_value(asdict(self))
 
     def canonical_json(self) -> str:
         return encode_canonical_json(self.to_dict())

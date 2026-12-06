@@ -19,14 +19,17 @@ from gpu_control.providers.runpod_network_volume import (
     collect_runpod_network_volume_result,
 )
 from gpu_control.providers.runpod_v2 import RunPodV2Error
+from runpod_training_result_test_support import (
+    RUNPOD_TRAINING_TEST_SOURCE_SHA,
+    RUNPOD_TRAINING_TEST_WORKLOAD_ID,
+    training_result_payload,
+)
 
 
 SECRET = bytes(range(32))
 PLAN = "sha256:" + "1" * 64
 IMAGE = "sha256:" + "2" * 64
-SOURCE = "d" * 40
 NONCE = "a" * 64
-WORKLOAD_ID = "orbitune-runpod-training-canary-v1"
 NOW = datetime(2026, 8, 30, 13, 30, tzinfo=timezone.utc)
 
 
@@ -36,53 +39,17 @@ def challenge() -> CompletionChallenge:
         nonce=NONCE,
         plan_fingerprint=PLAN,
         execution_name=execution_name_for(PLAN, NONCE),
-        source_sha=SOURCE,
+        source_sha=RUNPOD_TRAINING_TEST_SOURCE_SHA,
         image_digest=IMAGE,
     )
 
 
-def training_payload(**overrides: object) -> dict[str, object]:
-    payload: dict[str, object] = {
-        "schema_version": 1,
-        "workload_id": WORKLOAD_ID,
-        "source_sha": SOURCE,
-        "status": "pass",
-        "purpose": "GPU/container/training/checkpoint infrastructure canary; not a musical-quality benchmark",
-        "architecture": "orbitune-midi-gpt-v0",
-        "tokenizer": "theory-remi-v0",
-        "parameters": 10_200_960,
-        "device_type": "cpu",
-        "cuda_available": False,
-        "gpu_name": None,
-        "torch_version": "2.10.0",
-        "cuda_version": None,
-        "steps": 1,
-        "batch_size": 1,
-        "seq_len": 16,
-        "tokens_processed": 16,
-        "elapsed_seconds": 0.25,
-        "tokens_per_second": 64.0,
-        "first_training_loss": 5.0,
-        "final_training_loss": 4.0,
-        "validation_history": [{"step": 1, "loss": 3.5}],
-        "peak_vram_bytes": 0,
-        "artifacts": [
-            {
-                "name": "canary-base.pt",
-                "bytes": 1024,
-                "sha256": "sha256:" + "3" * 64,
-                "media_type": "application/x-pytorch-checkpoint",
-                "transport": "container-local-only",
-            }
-        ],
-    }
-    payload.update(overrides)
-    return payload
-
-
 def signed_files(*, status: str = "pass", exit_code: int = 0) -> tuple[bytes, bytes]:
     result_bytes = json.dumps(
-        training_payload(status=status), ensure_ascii=True, sort_keys=True, separators=(",", ":")
+        training_result_payload(status=status),
+        ensure_ascii=True,
+        sort_keys=True,
+        separators=(",", ":"),
     ).encode("utf-8")
     evidence = sign_completion_v3(
         challenge(),
@@ -190,7 +157,7 @@ def test_volume_result_uses_signed_exit_code_not_provider_status() -> None:
         completion_bytes,
         challenge=challenge(),
         secret_key=SECRET,
-        expected_workload_id=WORKLOAD_ID,
+        expected_workload_id=RUNPOD_TRAINING_TEST_WORKLOAD_ID,
         collection_reference="runpod-s3:test",
     )
     assert value.state is JobState.SUCCEEDED
@@ -206,7 +173,7 @@ def test_volume_result_rejects_status_exit_disagreement_and_tampering() -> None:
             completion_bytes,
             challenge=challenge(),
             secret_key=SECRET,
-            expected_workload_id=WORKLOAD_ID,
+            expected_workload_id=RUNPOD_TRAINING_TEST_WORKLOAD_ID,
             collection_reference="runpod-s3:test",
         )
 
@@ -218,7 +185,7 @@ def test_volume_result_rejects_status_exit_disagreement_and_tampering() -> None:
             clean_completion,
             challenge=challenge(),
             secret_key=SECRET,
-            expected_workload_id=WORKLOAD_ID,
+            expected_workload_id=RUNPOD_TRAINING_TEST_WORKLOAD_ID,
             collection_reference="runpod-s3:test",
         )
 
@@ -236,7 +203,7 @@ def test_collector_fetches_exact_two_named_objects() -> None:
         client,
         challenge=challenge(),
         secret_key=SECRET,
-        expected_workload_id=WORKLOAD_ID,
+        expected_workload_id=RUNPOD_TRAINING_TEST_WORKLOAD_ID,
     )
     assert value.state is JobState.SUCCEEDED
     urls = [request.full_url for request, _ in opener.requests]

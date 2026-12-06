@@ -1,30 +1,61 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from decimal import Decimal
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from .utc_timestamp import (
+    UtcTimestampError,
+    parse_utc_timestamp as decode_utc_timestamp,
+)
 
 
 class PricingVerificationError(ValueError):
     """Raised when provider pricing evidence is malformed or unusable."""
 
 
+def parse_positive_decimal(
+    value: object,
+    field: str,
+    *,
+    error_type: type[ValueError] = PricingVerificationError,
+) -> Decimal:
+    """Parse a finite positive decimal while preserving the caller's error type."""
+    try:
+        parsed = Decimal(str(value))
+    except (InvalidOperation, ValueError) as exc:
+        raise error_type(f"{field} must be a decimal number") from exc
+    if not parsed.is_finite() or parsed <= 0:
+        raise error_type(f"{field} must be finite and positive")
+    return parsed
+
+
+def parse_positive_decimal_string(
+    value: object,
+    field: str,
+    *,
+    error_type: type[ValueError] = PricingVerificationError,
+) -> Decimal:
+    """Parse a strictly textual finite positive decimal for serialized plans."""
+    if not isinstance(value, str) or not value.strip():
+        raise error_type(f"{field} must be a decimal string")
+    try:
+        parsed = Decimal(value)
+    except InvalidOperation as exc:
+        raise error_type(f"{field} must be a decimal string") from exc
+    if not parsed.is_finite() or parsed <= 0:
+        raise error_type(f"{field} must be finite and positive")
+    return parsed
+
+
 def parse_utc_timestamp(value: str, field: str) -> datetime:
     if not isinstance(value, str) or not value.strip():
         raise PricingVerificationError(f"{field} is required")
-
-    normalized = value.strip()
-    if normalized.endswith("Z"):
-        normalized = normalized[:-1] + "+00:00"
-
     try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError as exc:
+        return decode_utc_timestamp(value, strip_whitespace=True)
+    except UtcTimestampError as exc:
+        if exc.reason in {"not_aware", "not_utc"}:
+            raise PricingVerificationError(f"{field} must be timezone-aware UTC") from exc
         raise PricingVerificationError(f"{field} must be an ISO 8601 timestamp") from exc
-
-    if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
-        raise PricingVerificationError(f"{field} must be timezone-aware UTC")
-    return parsed
 
 
 @dataclass(frozen=True)

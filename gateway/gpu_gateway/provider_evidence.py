@@ -7,9 +7,7 @@ an API-pinned public-key set. It performs no provider or database I/O.
 """
 from __future__ import annotations
 
-import base64
 import hashlib
-import json
 import re
 from typing import Any, Mapping
 
@@ -19,14 +17,25 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey,
     Ed25519PublicKey,
 )
+from gpu_control.canonical_json import canonical_json_bytes
+from gpu_control.hex import (
+    LOWERCASE_HEX_64_PATTERN,
+)
+from gpu_control.object_contracts import require_schema_version
+from gpu_control.signature_encoding import (
+    SignatureEncodingError,
+    decode_ed25519_signature,
+    encode_ed25519_signature,
+)
+from .provider_identity import is_gateway_provider_id
+from .signing_key_identity import SIGNING_KEY_ID_LABEL_FIELD_PATTERN
 
 
 MAX_OBSERVATION_TTL_SECONDS = 300
 MAX_ENVELOPE_BYTES = 1_048_576
-_PROVIDER = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$")
-_SHA256 = re.compile(r"^[0-9a-f]{64}$")
-_KEY_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+_SHA256 = re.compile(LOWERCASE_HEX_64_PATTERN)
+_KEY_ID = re.compile(SIGNING_KEY_ID_LABEL_FIELD_PATTERN)
 _FIELDS = frozenset({
     "schema_version", "key_id", "provider", "source", "source_revision",
     "version", "observed_at", "expires_at", "payload_sha256", "payload",
@@ -38,12 +47,9 @@ class ProviderEvidenceError(ValueError):
     """Provider observation envelope is malformed, stale, or unauthenticated."""
 
 
-def _canonical(value: object) -> bytes:
+def canonical_observation_bytes(value: object) -> bytes:
     try:
-        encoded = json.dumps(
-            value, ensure_ascii=True, sort_keys=True, separators=(",", ":"),
-            allow_nan=False,
-        ).encode("ascii")
+        encoded = canonical_json_bytes(value)
     except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as exc:
         raise ProviderEvidenceError("observation is not canonical finite JSON") from exc
     if len(encoded) > MAX_ENVELOPE_BYTES:
@@ -52,19 +58,19 @@ def _canonical(value: object) -> bytes:
 
 
 def _b64url_encode(value: bytes) -> str:
-    return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
+    try:
+        return encode_ed25519_signature(value)
+    except SignatureEncodingError as exc:
+        raise ProviderEvidenceError("observation signature length is invalid") from exc
 
 
 def _b64url_decode(value: object) -> bytes:
-    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{86}", value):
-        raise ProviderEvidenceError("observation signature encoding is invalid")
     try:
-        decoded = base64.urlsafe_b64decode(value + "==")
-    except (ValueError, base64.binascii.Error) as exc:
-        raise ProviderEvidenceError("observation signature encoding is invalid") from exc
-    if len(decoded) != 64:
-        raise ProviderEvidenceError("observation signature length is invalid")
-    return decoded
+        return decode_ed25519_signature(value)
+    except SignatureEncodingError as exc:
+        reason = "length" if exc.reason == "length" else "encoding"
+        raise ProviderEvidenceError(
+            f"observation signature {reason} is invalid") from exc
 
 
 def _timestamp(value: object, field: str) -> int:
@@ -86,7 +92,7 @@ def build_signed_observation(
     private_key_pem: bytes,
 ) -> dict[str, Any]:
     """Create a canonical Ed25519-signed observation envelope in the worker."""
-    if not isinstance(provider, str) or not _PROVIDER.fullmatch(provider):
+    if not is_gateway_provider_id(provider):
         raise ProviderEvidenceError("provider identifier is invalid")
     if not isinstance(source, str) or not _IDENTIFIER.fullmatch(source):
         raise ProviderEvidenceError("source identifier is invalid")
@@ -102,7 +108,7 @@ def build_signed_observation(
         raise ProviderEvidenceError("observation validity window is invalid")
     if not isinstance(payload, Mapping):
         raise ProviderEvidenceError("observation payload must be an object")
-    payload_bytes = _canonical(payload)
+    payload_bytes = canonical_observation_bytes(payload)
     unsigned: dict[str, Any] = {
         "schema_version": 1,
         "key_id": key_id,
@@ -115,7 +121,7 @@ def build_signed_observation(
         "payload_sha256": hashlib.sha256(payload_bytes).hexdigest(),
         "payload": dict(payload),
     }
-    signing_bytes = _canonical(unsigned)
+    signing_bytes = canonical_observation_bytes(unsigned)
     try:
         key = serialization.load_pem_private_key(private_key_pem, password=None)
     except (TypeError, ValueError) as exc:
@@ -123,7 +129,7 @@ def build_signed_observation(
     if not isinstance(key, Ed25519PrivateKey):
         raise ProviderEvidenceError("worker signing key must be Ed25519")
     envelope = unsigned | {"signature": _b64url_encode(key.sign(signing_bytes))}
-    _canonical(envelope)
+    canonical_observation_bytes(envelope)
     return envelope
 
 
@@ -137,20 +143,23 @@ def verify_signed_observation(
     """Verify canonical shape, payload digest, freshness, key, and signature."""
     if not isinstance(envelope, Mapping) or set(envelope) != _FIELDS:
         raise ProviderEvidenceError("observation envelope fields are invalid")
-    serialized = _canonical(envelope)
+    serialized = canonical_observation_bytes(envelope)
     if not isinstance(trusted_public_keys, Mapping):
         raise ProviderEvidenceError("trusted public keys must be a mapping")
     if type(now) is not int or now < 0:
         raise ProviderEvidenceError("now must be a nonnegative integer timestamp")
-    if envelope["schema_version"] != 1 or type(envelope["schema_version"]) is not int:
-        raise ProviderEvidenceError("observation schema version is unsupported")
+    require_schema_version(
+        envelope["schema_version"], 1, "observation",
+        error_type=ProviderEvidenceError,
+        error_message="observation schema version is unsupported",
+    )
     key_id = envelope["key_id"]
     provider = envelope["provider"]
     source = envelope["source"]
     revision = envelope["source_revision"]
     if not isinstance(key_id, str) or not _KEY_ID.fullmatch(key_id):
         raise ProviderEvidenceError("signing key ID is invalid")
-    if not isinstance(provider, str) or not _PROVIDER.fullmatch(provider):
+    if not is_gateway_provider_id(provider):
         raise ProviderEvidenceError("provider identifier is invalid")
     if not isinstance(source, str) or not _IDENTIFIER.fullmatch(source):
         raise ProviderEvidenceError("source identifier is invalid")
@@ -175,7 +184,7 @@ def verify_signed_observation(
     payload_digest = envelope["payload_sha256"]
     if not isinstance(payload_digest, str) or not _SHA256.fullmatch(payload_digest):
         raise ProviderEvidenceError("observation payload digest is invalid")
-    if hashlib.sha256(_canonical(payload)).hexdigest() != payload_digest:
+    if hashlib.sha256(canonical_observation_bytes(payload)).hexdigest() != payload_digest:
         raise ProviderEvidenceError("observation payload digest mismatch")
     public_pem = trusted_public_keys.get(key_id)
     if not isinstance(public_pem, bytes):
@@ -188,7 +197,10 @@ def verify_signed_observation(
         raise ProviderEvidenceError("trusted public key must be Ed25519")
     unsigned = {key: value for key, value in envelope.items() if key != "signature"}
     try:
-        public_key.verify(_b64url_decode(envelope["signature"]), _canonical(unsigned))
+        public_key.verify(
+            _b64url_decode(envelope["signature"]),
+            canonical_observation_bytes(unsigned),
+        )
     except InvalidSignature as exc:
         raise ProviderEvidenceError("observation signature verification failed") from exc
     return dict(envelope)

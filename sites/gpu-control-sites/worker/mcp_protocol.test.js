@@ -1,14 +1,45 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { CURRENT_MCP_VERSION, LEGACY_MCP_VERSIONS, parseMcpProtocolRequest } from "./mcp_protocol.js";
+import { CURRENT_MCP_VERSION, LEGACY_MCP_VERSIONS, normalizeJsonrpcIdentifier, parseMcpProtocolRequest } from "./mcp_protocol.js";
 
 const origin = "https://gpu-control.example";
 const readPrincipal = { scopes: ["experiments:read"] };
 const readJson = async (request) => request.json();
+const identifierCases = JSON.parse(readFileSync(new URL("../contracts/jsonrpc-identifier-cases.json", import.meta.url), "utf8"));
 function request(message, headers = {}) {
   return new Request(`${origin}/mcp`, { method: "POST", headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(message) });
 }
+
+test("Sites JSON-RPC identifier normalization matches the shared cross-runtime cases", () => {
+  for (const { value, normalized } of identifierCases.valid) {
+    assert.equal(normalizeJsonrpcIdentifier(value), normalized);
+  }
+  for (const value of identifierCases.invalid) {
+    assert.equal(normalizeJsonrpcIdentifier(value), null);
+  }
+});
+
+test("MCP rejects invalid request IDs and non-string methods before dispatch", async () => {
+  for (const id of identifierCases.invalid) {
+    const invalid = await parseMcpProtocolRequest(request({ jsonrpc: "2.0", id,
+      method: "tools/list", params: {} }), readPrincipal, readJson);
+    assert.equal(invalid.response.status, 400);
+    const body = await invalid.response.json();
+    assert.equal(body.id, null);
+    assert.equal(body.error.code, -32600);
+  }
+
+  const invalidMethod = await parseMcpProtocolRequest(request({ jsonrpc: "2.0", id: 7,
+    method: { name: "tools/list" } }), readPrincipal, readJson);
+  assert.equal((await invalidMethod.response.json()).error.code, -32600);
+
+  const invalidIdWithoutMethod = await parseMcpProtocolRequest(request({ jsonrpc: "2.0", id: true }),
+    readPrincipal, readJson);
+  assert.equal(invalidIdWithoutMethod.response.status, 400);
+  assert.equal((await invalidIdWithoutMethod.response.json()).error.message, "Invalid request id");
+});
 
 test("MCP protocol negotiation defaults to the oldest supported client version", async () => {
   const parsed = await parseMcpProtocolRequest(request({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),

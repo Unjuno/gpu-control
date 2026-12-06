@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from gpu_gateway.config import Settings
-from gpu_gateway.huggingface_artifacts import HuggingFaceArtifactStore
+from gpu_gateway import _sites_provider_runtime as _provider_runtime_loader  # noqa: F401
+from gpu_gateway._provider_runtime.huggingface_artifacts import HuggingFaceArtifactStore
 
 
 @dataclass

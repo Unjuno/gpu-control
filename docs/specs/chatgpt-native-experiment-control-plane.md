@@ -1,3 +1,13 @@
+> **Original user-provided product intent; not current implementation authority.**
+> The conversational experiment goal remains relevant, but this early proposal's
+> provider list, hosting/database choices, and execution details may have been
+> superseded. Current product requirements and open work live in the
+> [architecture backlog](../architecture/refactoring-backlog.md), source/module
+> ownership in the [repository map](../architecture/repository-map.md), and
+> changing release facts in [Project status](../STATUS.md). Use this file as
+> historical context, not as an instruction to restore retired providers or
+> infrastructure.
+
 ## 1. 〈本論〉
 
 そうです。前のゴール設定は少し広げすぎました。

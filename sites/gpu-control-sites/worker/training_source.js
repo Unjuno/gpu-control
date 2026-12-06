@@ -1,5 +1,9 @@
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
-import { readBoundedResponseBytes } from "./http_response_body.js";
+import { readGithubApiJson } from "./github_api_read.js";
+import { isLowercaseHex, lowercaseHexFragment } from "./hex.js";
+import { parseGithubRepositoryIdentity } from "./github_repository_identity.js";
+import { projectTrainingRun } from "./training_run_projection.js";
+import { parseJsonText } from "./json_codec.js";
 
 export const MAP_TRAINING_REPOSITORY = "unjuno/model-as-a-paper";
 
@@ -9,11 +13,7 @@ export function parseTrainingRepository(repository) {
   const slug = repository.startsWith("https://github.com/")
     ? repository.slice("https://github.com/".length)
     : repository;
-  const parts = slug.split("/");
-  if (parts.length !== 2 ||
-      !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(parts[0]) ||
-      !/^[A-Za-z0-9_.-]{1,100}$/.test(parts[1]) ||
-      [".", ".."].includes(parts[1]) || repository.trim() !== repository) {
+  if (!parseGithubRepositoryIdentity(slug) || repository.trim() !== repository) {
     throw new Error("TRAINING_SOURCE_INVALID");
   }
   return slug.toLowerCase();
@@ -21,25 +21,10 @@ export function parseTrainingRepository(repository) {
 
 export function parseTrainingSource(repository, commit) {
   const slug = parseTrainingRepository(repository);
-  if (typeof commit !== "string" || commit.length !== 40 || !/^[0-9a-f]{40}$/.test(commit)) {
+  if (typeof commit !== "string" || commit.length !== 40 || !isLowercaseHex(commit, 20)) {
     throw new Error("TRAINING_SOURCE_INVALID");
   }
   return { repository: slug.toLowerCase(), commit };
-}
-
-async function readGithubJson(response) {
-  if (response.status === 404) throw new Error("TRAINING_GITHUB_REPOSITORY_NOT_PUBLIC");
-  if (response.status === 403 || response.status === 429) throw new Error("TRAINING_GITHUB_RATE_LIMITED");
-  if (!response.ok) throw new Error("TRAINING_GITHUB_LOOKUP_FAILED");
-  const bytes = await readBoundedResponseBytes(response, {
-    maxBytes: 16_384, tooLargeCode: "TRAINING_GITHUB_RESPONSE_TOO_LARGE",
-    missingBodyCode: "TRAINING_GITHUB_RESPONSE_INVALID",
-  });
-  try {
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-  } catch {
-    throw new Error("TRAINING_GITHUB_RESPONSE_INVALID");
-  }
 }
 
 function validGithubBranch(branch) {
@@ -55,17 +40,9 @@ function validGithubBranch(branch) {
 // The ChatGPT GitHub connector's OAuth token is not available to this Worker.
 export async function resolvePublicDefaultBranchCommit(repository, fetchImpl = fetch, installationToken = null) {
   const slug = parseTrainingRepository(repository);
-  const headers = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28",
-    ...(installationToken ? { authorization: `Bearer ${installationToken}` } : {}) };
   const request = async (url) => {
-    let response;
-    try {
-      response = await fetchImpl(url, { method: "GET", headers, redirect: "error",
-        signal: AbortSignal.timeout(5_000) });
-    } catch {
-      throw new Error("TRAINING_GITHUB_LOOKUP_FAILED");
-    }
-    return readGithubJson(response);
+    return readGithubApiJson(url, { fetchImpl, installationToken, maxBytes: 16_384,
+      notFoundCode: "TRAINING_GITHUB_REPOSITORY_NOT_PUBLIC" });
   };
   const metadata = await request(`https://api.github.com/repos/${slug}`);
   if (!metadata || typeof metadata.private !== "boolean" || (metadata.private && !installationToken) || metadata.archived === true ||
@@ -79,7 +56,7 @@ export async function resolvePublicDefaultBranchCommit(repository, fetchImpl = f
   commitsUrl.searchParams.set("per_page", "1");
   const commits = await request(commitsUrl.toString());
   const commit = Array.isArray(commits) ? commits[0]?.sha : null;
-  if (typeof commit !== "string" || !/^[0-9a-f]{40}$/.test(commit)) {
+  if (typeof commit !== "string" || !isLowercaseHex(commit, 20)) {
     throw new Error("TRAINING_GITHUB_DEFAULT_COMMIT_UNAVAILABLE");
   }
   return { repository: slug, commit, default_branch: metadata.default_branch,
@@ -88,16 +65,10 @@ export async function resolvePublicDefaultBranchCommit(repository, fetchImpl = f
 
 export async function verifyGithubCommit(repository, commit, fetchImpl = fetch, installationToken = null) {
   const source = parseTrainingSource(repository, commit);
-  let response;
-  try {
-    response = await fetchImpl(`https://api.github.com/repos/${source.repository}/git/commits/${source.commit}`, {
-      method: "GET", redirect: "error", headers: { accept: "application/vnd.github+json",
-        "x-github-api-version": "2022-11-28",
-        ...(installationToken ? { authorization: `Bearer ${installationToken}` } : {}) },
-      signal: AbortSignal.timeout(5_000),
-    });
-  } catch { throw new Error("TRAINING_GITHUB_LOOKUP_FAILED"); }
-  const value = await readGithubJson(response);
+  const value = await readGithubApiJson(
+    `https://api.github.com/repos/${source.repository}/git/commits/${source.commit}`,
+    { fetchImpl, installationToken, maxBytes: 16_384,
+      notFoundCode: "TRAINING_GITHUB_REPOSITORY_NOT_PUBLIC" });
   if (value?.sha !== source.commit) throw new Error("TRAINING_GITHUB_COMMIT_UNAVAILABLE");
   return { ...source, visibility: value.repository?.private === true ? "private" : "public" };
 }
@@ -152,7 +123,7 @@ function hasConfiguredExecutionProfile(row, env) {
   if (row.repository !== MAP_TRAINING_REPOSITORY || row.commit !== config.source_sha) return false;
   const imageId = config.image_id;
   if (imageId) return /^im-[A-Za-z0-9]{8,128}$/.test(imageId);
-  return /^sha256:[0-9a-f]{64}$/.test(config.image_digest || "");
+  return new RegExp(`^sha256:${lowercaseHexFragment(32)}$`).test(config.image_digest || "");
 }
 
 export async function listTrainingSources(db, owner, env = {}) {
@@ -160,20 +131,20 @@ export async function listTrainingSources(db, owner, env = {}) {
     FROM training_registrations WHERE owner_id = ?
     ORDER BY created_at DESC, id DESC LIMIT 50`).bind(owner).all();
   const { results: storedRuns } = await db.prepare(`SELECT p.id AS run_id, r.repository, r.source_sha AS "commit",
-      p.dispatch_claimed_at, p.cleanup_confirmed_at, p.provider_result_json
+      p.dispatch_claimed_at, p.cancelled_at, p.expires_at, p.dispatch_rejection,
+      p.cleanup_confirmed_at, p.provider_result_json, p.provider_observation_json
     FROM training_plans p JOIN training_registrations r
       ON p.registration_id=r.id AND p.owner_id=r.owner_id
     WHERE p.owner_id=? AND p.dispatch_claimed_at IS NOT NULL
     ORDER BY p.dispatch_claimed_at DESC, p.id DESC LIMIT 50`).bind(owner).all();
-  const runs = storedRuns.map(({ provider_result_json: resultJson, cleanup_confirmed_at, ...run }) => {
-    let result = null;
-    if (typeof resultJson === "string" && resultJson.length <= 65536) {
-      try { result = JSON.parse(resultJson); } catch { result = null; }
-    }
-    const terminal = result && ["succeeded", "failed", "cancelled"].includes(result.state) &&
-      result.cleanup === "confirmed" && cleanup_confirmed_at !== null;
-    return { ...run, state: terminal ? result.state : "dispatching",
-      cleanup_state: cleanup_confirmed_at !== null ? "confirmed" : "unknown" };
+  const now = Math.floor(Date.now() / 1000);
+  const runs = storedRuns.map((row) => {
+    const outcome = projectTrainingRun(row, now);
+    const { cancelled_at, expires_at, dispatch_rejection, provider_result_json,
+      provider_observation_json, cleanup_confirmed_at, ...run } = row;
+    return { ...run, state: outcome.state, cleanup_state: outcome.cleanup_state,
+      ...(outcome.execution_state ? { execution_state: outcome.execution_state } : {}),
+      ...(outcome.state === "blocked" && dispatch_rejection ? { reason: dispatch_rejection } : {}) };
   });
   const { results: specs } = await db.prepare(`SELECT id AS execution_spec_id, registration_id, spec_json, created_at
     FROM training_execution_specs WHERE owner_id=?
@@ -191,13 +162,13 @@ export async function listTrainingSources(db, owner, env = {}) {
   return { schema_version: 2, status: "ok",
     human_summary: "登録済みソースと送信済み学習計画の一覧です。can_prepare=trueのソースはtraining_previewで条件と費用を確認できます。実行結果はtraining_statusで確認できます。",
     machine_state: { registrations, runs,
-      execution_specs: specs.map(({ spec_json, ...item }) => ({ ...item, ...JSON.parse(spec_json) })) },
+      execution_specs: specs.map(({ spec_json, ...item }) => ({ ...item, ...parseJsonText(spec_json) })) },
     next_allowed_actions: nextActions, blocking_reason: null };
 }
 
 // Used by planning to resolve the immutable source through the caller's registration.
 export async function getOwnedTrainingSource(db, owner, registrationId) {
-  if (typeof registrationId !== "string" || !/^[0-9a-f]{32}$/.test(registrationId)) {
+  if (typeof registrationId !== "string" || !isLowercaseHex(registrationId, 16)) {
     throw new Error("TRAINING_REGISTRATION_NOT_FOUND");
   }
   const row = await db.prepare(`SELECT id AS registration_id, repository, source_sha AS "commit"

@@ -10,12 +10,23 @@ import weakref
 
 from .execution import ApprovedExecutionPlan, ExecutionGateError
 from .paid_authorization import PaidAuthorizationEvidence
+from .text_contract import require_control_text
+from .hex import (
+    LOWERCASE_HEX_40_PATTERN,
+    LOWERCASE_SHA256_PATTERN,
+)
+from .utc_timestamp import (
+    UtcTimestampError,
+    parse_utc_timestamp,
+    require_utc_datetime,
+)
+from .validation import is_canonical_provider_identifier
+from .namespace_name import is_namespace_name
+from .object_contracts import require_schema_version
 
 
-_SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
-_SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
-_PROVIDER_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
-_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+_SHA40_RE = re.compile(LOWERCASE_HEX_40_PATTERN)
+_SHA256_RE = re.compile(LOWERCASE_SHA256_PATTERN)
 _MAX_AUTHORIZATION_TTL_SECONDS = 900
 _FIELDS = {
     "schema_version",
@@ -69,31 +80,24 @@ def _is_issued_live_permit(permit: LiveExecutionPermit) -> bool:
 
 
 def _text(value: object, field: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise HumanAuthorizationError(f"{field} is required")
-    if value != value.strip():
-        raise HumanAuthorizationError(f"{field} must not contain surrounding whitespace")
-    if any(ord(character) < 32 or ord(character) == 127 for character in value):
-        raise HumanAuthorizationError(f"{field} must not contain control characters")
-    return value
+    return require_control_text(value, field, error_type=HumanAuthorizationError)
 
 
 def _utc(value: object, field: str) -> datetime:
     text = _text(value, field)
-    normalized = text[:-1] + "+00:00" if text.endswith("Z") else text
     try:
-        parsed = datetime.fromisoformat(normalized)
-    except ValueError as exc:
+        return parse_utc_timestamp(text)
+    except UtcTimestampError as exc:
+        if exc.reason in {"not_aware", "not_utc"}:
+            raise HumanAuthorizationError(f"{field} must be timezone-aware UTC") from exc
         raise HumanAuthorizationError(f"{field} must be an ISO 8601 timestamp") from exc
-    if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
-        raise HumanAuthorizationError(f"{field} must be timezone-aware UTC")
-    return parsed
 
 
 def _require_now_utc(value: datetime) -> datetime:
-    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() != timezone.utc.utcoffset(value):
-        raise HumanAuthorizationError("now_utc must be timezone-aware UTC")
-    return value
+    try:
+        return require_utc_datetime(value)
+    except UtcTimestampError as exc:
+        raise HumanAuthorizationError("now_utc must be timezone-aware UTC") from exc
 
 
 def _cost(value: object) -> Decimal:
@@ -128,8 +132,7 @@ class HumanAuthorizationEvidence:
     schema_version: int = 1
 
     def validate_shape(self) -> tuple[datetime, datetime, Decimal]:
-        if self.schema_version != 1:
-            raise HumanAuthorizationError("unsupported human authorization schema_version")
+        require_schema_version(self.schema_version, 1, "human authorization", error_type=HumanAuthorizationError)
         _text(self.authorization_id, "authorization_id")
         _text(self.actor, "actor")
         _text(self.decision_record_id, "decision_record_id")
@@ -137,13 +140,13 @@ class HumanAuthorizationEvidence:
             raise HumanAuthorizationError("control_plane_sha must be a lowercase 40-character commit SHA")
         if not _SHA256_RE.fullmatch(self.plan_fingerprint):
             raise HumanAuthorizationError("plan_fingerprint must be a lowercase sha256 fingerprint")
-        if not _REPO_RE.fullmatch(self.target_repo):
+        if not is_namespace_name(self.target_repo):
             raise HumanAuthorizationError("target_repo must be a canonical owner/repository name")
         if not _SHA40_RE.fullmatch(self.target_sha):
             raise HumanAuthorizationError("target_sha must be a lowercase 40-character commit SHA")
         if not _SHA256_RE.fullmatch(self.image_digest):
             raise HumanAuthorizationError("image_digest must be a lowercase sha256 digest")
-        if not _PROVIDER_RE.fullmatch(self.provider):
+        if not is_canonical_provider_identifier(self.provider):
             raise HumanAuthorizationError("provider must be a canonical lowercase provider identifier")
         _text(self.provider_resource_id, "provider_resource_id")
         if isinstance(self.gpu_count, bool) or not isinstance(self.gpu_count, int) or self.gpu_count != 1:

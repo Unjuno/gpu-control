@@ -86,6 +86,27 @@ def test_bundled_and_repository_paid_policies_match() -> None:
     assert bundled == repository
 
 
+def test_paid_policy_loader_rejects_duplicate_yaml_keys(tmp_path: Path) -> None:
+    path = tmp_path / "duplicate-paid-policy.yaml"
+    path.write_text("version: 1\nversion: 1\n", encoding="utf-8")
+
+    with pytest.raises(PaidAuthorizationError, match="unique strings"):
+        load_paid_execution_policy(path)
+
+
+def test_paid_authorization_requires_exact_integer_policy_version() -> None:
+    policy = enabled_policy()
+    policy["version"] = True
+
+    with pytest.raises(PaidAuthorizationError, match="policy version"):
+        authorize(context(), policy)
+
+
+def test_paid_authorization_rejects_non_mapping_policy_input() -> None:
+    with pytest.raises(PaidAuthorizationError, match="policy must be a mapping"):
+        authorize_paid_execution(context(), [])  # type: ignore[arg-type]
+
+
 def test_live_paid_compute_is_disabled_by_default() -> None:
     with pytest.raises(PaidAuthorizationError, match="remains disabled"):
         authorize_paid_execution(context())
@@ -206,6 +227,15 @@ def test_policy_requires_single_flight_and_authorization_before_queue() -> None:
     policy = enabled_policy()
     policy["concurrency"]["authorization_before_concurrency"] = False
     with pytest.raises(PaidAuthorizationError, match="before paid concurrency"):
+        authorize(context(), policy)
+
+
+@pytest.mark.parametrize("value", [True, 1.0, "1"])
+def test_paid_policy_requires_exact_integer_single_flight_limit(value: object) -> None:
+    policy = enabled_policy()
+    policy["concurrency"]["max_in_flight"] = value
+
+    with pytest.raises(PaidAuthorizationError, match="exactly one"):
         authorize(context(), policy)
 
 
