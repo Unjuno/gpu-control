@@ -1868,6 +1868,15 @@ Extend host-dependency and private-API checks to nested runtime modules so a
 future package split cannot bypass the current top-level-only rule (ADR 0493).
 
 
+### A732 — Remove the inert Project Checks provider gate (completed in source)
+
+Delete the unused `demo_submission_only` module/test and enforce the actual
+provider boundary by rejecting imports of `gpu_control.providers` from
+Project Checks runtime modules, including literal dynamic imports. Extend
+prefix matching in the shared import scanner and preserve other consumers
+(ADR 0495).
+
+
 ### A729 — Keep recent architecture decisions indexed (completed in source)
 
 Link the twelve newest numbered ADRs from the architecture index and guard

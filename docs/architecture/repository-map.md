@@ -52,8 +52,8 @@ Gateway `service.py` is 346 lines and `experiment_plan_admission.py` is 119
 lines. At A713, `experiment_list.py` is 92 lines and
 `experiment_submission.py` is 102 lines. At A714, `provider_evidence.py` is
 206 lines and `provider_observation_store.py` is 117 lines.
-**Runtime graph snapshot:** measured against A727 source commit
-`13daa7ad5f8beeedf3aa01cb7656fb05a26d445a` on 2026-12-06.
+**Runtime graph snapshot:** measured against A732 source commit
+`656cbcb0f2dbe4d102ae626c321cd2541b70707b` on 2026-12-06.
 These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway,
 Modal, and Project Checks counts, while the Sites Worker architecture check

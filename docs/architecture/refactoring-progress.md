@@ -1,3 +1,20 @@
+# 2026-12-06 — A732: remove the inert Project Checks provider gate
+
+Repository search found `project_control.ci_submission.demo_submission_only`
+only in its own test. The active GitHub workflow never called it, so it was not
+an admission control. Deleted that module and test, extended the shared import
+scanner to match hierarchical module prefixes, and prohibited Project Checks
+imports from `gpu_control.providers` as well as host/provider-runtime packages.
+Refreshed the Project Checks graph to 11 runtime modules / 24 edges and bound
+the map to the A732 source commit.
+
+Source commit: `656cbcb0f2dbe4d102ae626c321cd2541b70707b`.
+
+Validation: all root Python tests pass with the existing skip; Project Checks
+unit tests pass (25); trusted-container Docker smoke passes; `compileall` and
+`git diff --check` pass. The map count test verifies 11/24. No provider,
+credential, budget, deployment, or experiment operation was performed.
+
 # 2026-12-06 — A731: guard nested Project Checks boundaries
 
 A second-pass source review found the A728 host-dependency check used

@@ -18,6 +18,7 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0495](decisions/0495-remove-inert-project-checks-provider-gate.md): remove an unused pseudo-gate and enforce provider isolation at the import boundary.
 - [ADR 0494](decisions/0494-keep-recent-architecture-decisions-indexed.md): keep the twelve newest decisions discoverable from the architecture index.
 - [ADR 0493](decisions/0493-guard-project-checks-module-graph.md): measure and guard the Project Checks runtime dependency graph.
 - [ADR 0492](decisions/0492-isolate-project-check-execution-workflow.md): give execute-mode orchestration and bounded report persistence one owner.
