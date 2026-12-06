@@ -1826,3 +1826,11 @@ Move command parsing, event/owner validation, and live comment revalidation
 into `project_control.command`. Keep JSON, transport, and timestamp policy in
 their established owners; update the environment inventory and enforce
 delegation without runner aliases (ADR 0489).
+
+
+### A725 — Isolate trusted Project Checks container execution (completed in source)
+
+Move environment scrubbing, trusted image build, bounded process I/O, container
+limits, output validation, and cleanup to `project_control.execution`. Retain
+the shared core hardening policy and JSON decoder; migrate tests and inventory,
+then enforce unique ownership and delegation (ADR 0490).

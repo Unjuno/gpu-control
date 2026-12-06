@@ -1,3 +1,20 @@
+# 2026-12-06 — A725: isolate trusted Project Checks container execution
+
+Moved the scrubbed environment, shared Docker hardening call, bounded process
+runner, trusted build context, output validation, and container cleanup to
+`project_control/execution.py`. The orchestration runner delegates to
+`execute`; tests assert unique owners. Updated environment and architecture
+inventories to reflect the execution boundary.
+
+Source commit: `37de474e79f80e07359a52b5b099823e10bb085a`.
+
+Validation: Project Checks unit suite passes (23 tests); architecture
+ownership and workflow environment checks pass; trusted-container Docker
+smoke passes; complete root Python suite passes with its existing skip;
+`compileall`, decision-link tests, and `git diff --check` pass. No provider,
+credential, budget, admission, deployment, or experiment state was changed.
+Exact-head PR checks pending.
+
 # 2026-12-06 — A724: isolate Project Checks command admission
 
 Moved `/gpu check` parsing, immutable request binding, GitHub event and owner
