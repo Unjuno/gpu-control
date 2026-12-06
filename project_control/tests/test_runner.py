@@ -45,6 +45,7 @@ class Tests(unittest.TestCase):
 
     def test_owner_account_admitted(self):
         admitted = validate_event(self.event, self.env, self.policy)
+        self.assertTrue(type(admitted).__dataclass_params__.frozen)
         self.assertEqual(admitted.source_request(), self.request)
         self.assertEqual(admitted.control_sha, self.env["GITHUB_SHA"])
         self.assertEqual(admitted.workflow_run_id, self.env["GITHUB_RUN_ID"])
