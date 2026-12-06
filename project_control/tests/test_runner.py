@@ -18,6 +18,7 @@ from project_control.errors import Rejected
 from project_control.github_api import NoRedirect, api
 from project_control.input_json import load_json
 from project_control.receipt import public_receipt
+from project_control.source import fetch_sources
 
 
 class Tests(unittest.TestCase):
@@ -98,7 +99,7 @@ class Tests(unittest.TestCase):
 
     def test_source_download_validated(self):
         with tempfile.TemporaryDirectory() as directory:
-            blobs = r.fetch_sources(self.request, self.policy, directory, self.get_api())
+            blobs = fetch_sources(self.request, self.policy, directory, self.get_api())
             self.assertIn("orbitune/tokenizer/vocab.py", blobs)
             self.assertTrue((Path(directory) / ".execution.json").exists())
             self.assertEqual((Path(directory) / "orbitune/tokenizer/vocab.py").read_bytes(), b"x = 1\n")
@@ -106,27 +107,27 @@ class Tests(unittest.TestCase):
     def test_wrong_source_identity_and_private_files_rejected(self):
         for kwargs in ({"private": True}, {"owner": 42}, {"sha": "c" * 40}, {"corrupt": True}, {"symlink": True}, {"payload": b"x" * 131073}):
             with self.subTest(kwargs=str(kwargs)[:50]), tempfile.TemporaryDirectory() as directory, self.assertRaises(Rejected):
-                r.fetch_sources(self.request, self.policy, directory, self.get_api(**kwargs))
+                fetch_sources(self.request, self.policy, directory, self.get_api(**kwargs))
 
     def test_no_source_overwrite_or_path_traversal(self):
         policy = copy.deepcopy(self.policy)
         policy["workloads"]["orbitune-tokenizer"]["files"] = ["../../elsewhere.py"]
         with tempfile.TemporaryDirectory() as directory, self.assertRaises(Rejected):
-            r.fetch_sources(self.request, policy, directory, self.get_api())
+            fetch_sources(self.request, policy, directory, self.get_api())
         with tempfile.TemporaryDirectory() as directory:
-            r.fetch_sources(self.request, self.policy, directory, self.get_api())
+            fetch_sources(self.request, self.policy, directory, self.get_api())
             with self.assertRaises(Rejected):
-                r.fetch_sources(self.request, self.policy, directory, self.get_api())
+                fetch_sources(self.request, self.policy, directory, self.get_api())
 
     def test_new_script_project_needs_registry_only(self):
         policy = copy.deepcopy(self.policy)
         policy["workloads"]["orbitune-tokenizer"].update(profile="python-script-v1", entrypoint="smoke.py", files=["smoke.py"], args=[])
         with tempfile.TemporaryDirectory() as directory:
-            blobs = r.fetch_sources(self.request, policy, directory, self.get_api(payload=b"print('ok')\n"))
+            blobs = fetch_sources(self.request, policy, directory, self.get_api(payload=b"print('ok')\n"))
             self.assertEqual(list(blobs), ["smoke.py"])
         policy["workloads"]["orbitune-tokenizer"]["entrypoint"] = "outside.py"
         with tempfile.TemporaryDirectory() as directory, self.assertRaises(Rejected):
-            r.fetch_sources(self.request, policy, directory, self.get_api())
+            fetch_sources(self.request, policy, directory, self.get_api())
 
     def test_live_comment_binding(self):
         actual = copy.deepcopy(self.event["comment"])
@@ -263,17 +264,21 @@ class Tests(unittest.TestCase):
         runner_tree = ast.parse((ROOT / "runner.py").read_text(encoding="utf-8"))
         api_tree = ast.parse((ROOT / "github_api.py").read_text(encoding="utf-8"))
         json_tree = ast.parse((ROOT / "input_json.py").read_text(encoding="utf-8"))
+        source_tree = ast.parse((ROOT / "source.py").read_text(encoding="utf-8"))
         api_owners = [node for node in api_tree.body
                       if isinstance(node, ast.FunctionDef) and node.name == "api"]
         redirect_owners = [node for node in api_tree.body
                            if isinstance(node, ast.ClassDef) and node.name == "NoRedirect"]
         json_owners = [node for node in json_tree.body
                        if isinstance(node, ast.FunctionDef) and node.name == "load_json"]
+        source_owners = [node for node in source_tree.body
+                         if isinstance(node, ast.FunctionDef) and node.name == "fetch_sources"]
         self.assertEqual(len(api_owners), 1)
         self.assertEqual(len(redirect_owners), 1)
         self.assertEqual(len(json_owners), 1)
+        self.assertEqual(len(source_owners), 1)
         self.assertFalse(any(isinstance(node, (ast.FunctionDef, ast.ClassDef))
-                             and node.name in {"api", "NoRedirect", "load_json"}
+                             and node.name in {"api", "NoRedirect", "load_json", "fetch_sources"}
                              for node in runner_tree.body))
         imported_owners = {
             node.module: {alias.name for alias in node.names}
@@ -281,6 +286,7 @@ class Tests(unittest.TestCase):
         }
         self.assertIn("api", imported_owners.get("project_control.github_api", set()))
         self.assertIn("load_json", imported_owners.get("project_control.input_json", set()))
+        self.assertIn("fetch_sources", imported_owners.get("project_control.source", set()))
         self.assertTrue(any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                             and node.func.id == "api" for node in ast.walk(runner_tree)))
 
