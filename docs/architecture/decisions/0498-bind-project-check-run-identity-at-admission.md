@@ -1,6 +1,8 @@
 # ADR 0498: Bind Project Checks run identity at admission
 
-- **Status:** accepted in source; exact-head CI pending.
+- **Status:** accepted in source; exact-head PR CI passed; independent security
+  review remains unavailable because the review launcher rejected the target
+  worktree before scanning.
 - **Date:** 2026-12-06
 - **Scope:** the owner-admitted Project Checks command through its public receipt.
 

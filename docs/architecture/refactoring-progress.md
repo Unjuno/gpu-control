@@ -14,7 +14,17 @@ Validation: Project Checks unit suite (26), full root Python suite, Docker
 smoke and `compileall` pass; existing root skip remains. No provider,
 credential, budget, deployment, or experiment operation occurred.
 
-Source commit: `8d6cbc8fe59a989388f0d716fabba99869e7a774`.
+Source commits: `8d6cbc8fe59a989388f0d716fabba99869e7a774`,
+`0e64ca6bb29133d106f543f8f6e5c8da4ca6f18c` (follow-up immutability guard).
+
+Exact-head PR #74 CI on `0e64ca6bb29133d106f543f8f6e5c8da4ca6f18c` passed:
+CI, Project bridge tests, GPU Control provider and Gateway contracts, and
+Publish Runpod canary image. PR #74 is open and unmerged. The Codex Security
+diff setup validated the exact range `b10882e8c051f95703b33f92f5cb0c44f7ab7410`
+to `0e64ca6bb29133d106f543f8f6e5c8da4ca6f18c`, but scan startup rejected the
+target with `Review changes requires a non-bare Git worktree with a resolvable
+HEAD`. No independent review result is claimed. No provider, credential,
+budget, deployment, or experiment operation occurred.
 
 # 2026-12-06 — A734: split RunPod architecture and fixture guards
 
