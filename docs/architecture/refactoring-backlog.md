@@ -1743,3 +1743,10 @@ Rename private `_canonical` in `provider_evidence.py` to
 `canonical_observation_bytes`; migrate signing, verification, storage reads and
 writes, and fixtures. Enforce that provider-observation storage uses the one
 bounded evidence encoder (ADR 0479).
+
+
+### A715 — Enforce module-local Gateway private helpers (completed in source)
+
+Add one architecture scan that rejects cross-module private imports and
+private calls through other objects. Keep the intentional copied provider
+runtime loader import as the sole documented exception (ADR 0480).

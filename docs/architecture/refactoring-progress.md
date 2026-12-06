@@ -1,3 +1,17 @@
+# 2026-12-06 — A715: enforce module-local Gateway private helpers
+
+Added a Gateway-wide architecture scan that rejects relative imports of
+underscore-prefixed names and calls to private attributes through objects
+other than `self`, `cls`, or `super()`. Preserved one explicit exception for
+the copied provider-runtime loader import. This guards the public module seams
+established in recent Gateway batches and prevents them from regressing.
+Source commit: `8fa51d960f9a71879d9474e616acd77df534923d`.
+
+Validation: Gateway architecture guard passes (15 tests); complete root
+Python suite passes with its existing skip; `git diff --check` passes. No
+runtime graph or behavior changed. Exact-head CI will be recorded after this
+batch is pushed. No provider or hosted resource was used.
+
 # 2026-12-06 — A714: name the provider-observation encoding contract
 
 Renamed the provider-evidence module's private `_canonical` helper to
@@ -12,7 +26,7 @@ Validation: the complete Gateway suite and root Python suite pass; focused
 provider evidence, observation storage, database runtime, canonical encoder,
 and architecture graph tests pass. Gateway graph remains 90 modules / 290
 edges. `git diff --check` passes. Exact-head PR #74 CI passed on
-`4f0e33f7b4d4b68709859ea72125811e1ce8d04e`: CI, provider/Gateway contracts,
+`60a4fb456dc1cdc891300c192ef080e30b5ec1bf`: CI, provider/Gateway contracts,
 Gateway API/PostgreSQL contracts, Project bridge, and publish all succeeded.
 No provider or hosted resource was used.
 
@@ -29,7 +43,7 @@ all use-case callers. Source commit:
 Validation: complete Gateway and root Python suites pass; Gateway architecture
 and graph-count guards pass. Gateway graph is 90 modules / 290 edges.
 `git diff --check` passes. The A714 exact-head PR #74 CI on
-`4f0e33f7b4d4b68709859ea72125811e1ce8d04e` includes and passes this change.
+`60a4fb456dc1cdc891300c192ef080e30b5ec1bf` includes and passes this change.
 No provider or hosted resource was used.
 
 # 2026-12-06 — A712: expose prepared-run persistence as an explicit service API
@@ -45,7 +59,7 @@ architecture guard still requires use cases to delegate. Source commit:
 Validation: complete Gateway and root Python suites pass; architecture and
 repository graph guards pass. Gateway graph remains 90 modules / 291 edges.
 `git diff --check` passes. A714's full local suites and exact-head PR #74 CI
-on `4f0e33f7b4d4b68709859ea72125811e1ce8d04e` include and pass this change.
+on `60a4fb456dc1cdc891300c192ef080e30b5ec1bf` include and pass this change.
 The earlier A712 commit did not retain a separate exact-head run after the
 branch advanced. No provider or hosted resource was used.
 
