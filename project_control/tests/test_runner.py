@@ -13,6 +13,8 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent))
 from project_control import runner as r
+from project_control.errors import Rejected
+from project_control.receipt import public_receipt
 
 
 class Tests(unittest.TestCase):
@@ -36,14 +38,14 @@ class Tests(unittest.TestCase):
             event = copy.deepcopy(self.event)
             if key == "sender": event[key]["id"] = 42
             else: event[key]["user"]["id"] = 42
-            with self.subTest(key=key), self.assertRaises(r.Rejected):
+            with self.subTest(key=key), self.assertRaises(Rejected):
                 r.validate_event(event, self.env, self.policy)
 
     def test_reruns_other_branches_and_wrong_identity_rejected(self):
         for key, value in {"GITHUB_REF": "refs/pull/99/merge", "GITHUB_RUN_ATTEMPT": "2",
                            "GITHUB_ACTOR_ID": "42", "GITHUB_EVENT_NAME": "pull_request_target",
                            "GITHUB_SHA": "main", "GITHUB_RUN_ID": "1;echo wrong"}.items():
-            with self.subTest(key=key), self.assertRaises(r.Rejected):
+            with self.subTest(key=key), self.assertRaises(Rejected):
                 r.validate_event(self.event, dict(self.env, **{key: value}), self.policy)
 
     def test_pr_comments_closed_issues_and_edits_rejected(self):
@@ -51,18 +53,18 @@ class Tests(unittest.TestCase):
                    ("issue", "number", 49), ("comment", "updated_at", "2026-09-21T00:00:01Z")]
         for obj, key, value in changes:
             event = copy.deepcopy(self.event); event[obj][key] = value
-            with self.subTest(key=key), self.assertRaises(r.Rejected):
+            with self.subTest(key=key), self.assertRaises(Rejected):
                 r.validate_event(event, self.env, self.policy)
 
     def test_input_schema(self):
         bad = ["/gpu check\n[]", "/gpu check\n{}", "/gpu check\n{\"sha\":\"a\",\"sha\":\"b\"}",
                "/gpu run\n{}", "/gpu check\n{\"x\":NaN}", "/gpu check\n" + "x" * 4100]
         for body in bad:
-            with self.subTest(body=body[:40]), self.assertRaises(r.Rejected):
+            with self.subTest(body=body[:40]), self.assertRaises(Rejected):
                 r.parse_request(body, self.policy)
         for values in ({"sha": "main"}, {"sha": "a" * 39}, {"sha": True},
                        {"repository": "someone/repo"}, {"command": "rm -rf /"}, {"workload": "unknown"}):
-            with self.subTest(values=values), self.assertRaises(r.Rejected):
+            with self.subTest(values=values), self.assertRaises(Rejected):
                 r.parse_request("/gpu check\n" + json.dumps(dict(self.request, **values)), self.policy)
 
     def test_shared_json_decoder_preserves_runner_rejection_codes(self):
@@ -74,7 +76,7 @@ class Tests(unittest.TestCase):
             ("not-json", "invalid_json"),
         )
         for raw, expected in cases:
-            with self.subTest(raw=raw), self.assertRaisesRegex(r.Rejected, expected):
+            with self.subTest(raw=raw), self.assertRaisesRegex(Rejected, expected):
                 r.load_json(raw)
 
     def get_api(self, *, private=False, owner=241447786, sha=None, symlink=False, corrupt=False, payload=b"x = 1\n"):
@@ -100,17 +102,17 @@ class Tests(unittest.TestCase):
 
     def test_wrong_source_identity_and_private_files_rejected(self):
         for kwargs in ({"private": True}, {"owner": 42}, {"sha": "c" * 40}, {"corrupt": True}, {"symlink": True}, {"payload": b"x" * 131073}):
-            with self.subTest(kwargs=str(kwargs)[:50]), tempfile.TemporaryDirectory() as directory, self.assertRaises(r.Rejected):
+            with self.subTest(kwargs=str(kwargs)[:50]), tempfile.TemporaryDirectory() as directory, self.assertRaises(Rejected):
                 r.fetch_sources(self.request, self.policy, directory, self.get_api(**kwargs))
 
     def test_no_source_overwrite_or_path_traversal(self):
         policy = copy.deepcopy(self.policy)
         policy["workloads"]["orbitune-tokenizer"]["files"] = ["../../elsewhere.py"]
-        with tempfile.TemporaryDirectory() as directory, self.assertRaises(r.Rejected):
+        with tempfile.TemporaryDirectory() as directory, self.assertRaises(Rejected):
             r.fetch_sources(self.request, policy, directory, self.get_api())
         with tempfile.TemporaryDirectory() as directory:
             r.fetch_sources(self.request, self.policy, directory, self.get_api())
-            with self.assertRaises(r.Rejected):
+            with self.assertRaises(Rejected):
                 r.fetch_sources(self.request, self.policy, directory, self.get_api())
 
     def test_new_script_project_needs_registry_only(self):
@@ -120,7 +122,7 @@ class Tests(unittest.TestCase):
             blobs = r.fetch_sources(self.request, policy, directory, self.get_api(payload=b"print('ok')\n"))
             self.assertEqual(list(blobs), ["smoke.py"])
         policy["workloads"]["orbitune-tokenizer"]["entrypoint"] = "outside.py"
-        with tempfile.TemporaryDirectory() as directory, self.assertRaises(r.Rejected):
+        with tempfile.TemporaryDirectory() as directory, self.assertRaises(Rejected):
             r.fetch_sources(self.request, policy, directory, self.get_api())
 
     def test_live_comment_binding(self):
@@ -130,7 +132,7 @@ class Tests(unittest.TestCase):
         now = r.datetime.fromisoformat("2026-09-21T00:00:02+00:00").timestamp()
         r.verify_live_comment(self.event, self.policy, get, now)
         actual["body"] += "changed"
-        with self.assertRaises(r.Rejected): r.verify_live_comment(self.event, self.policy, get, now)
+        with self.assertRaises(Rejected): r.verify_live_comment(self.event, self.policy, get, now)
 
     def test_runner_queue_delay_is_tolerated_but_stale_comment_is_rejected(self):
         actual = copy.deepcopy(self.event["comment"])
@@ -138,7 +140,7 @@ class Tests(unittest.TestCase):
         def get(path): return self.event["issue"] if path.endswith("/issues/48") else actual
         created = r.datetime.fromisoformat("2026-09-21T00:00:00+00:00").timestamp()
         r.verify_live_comment(self.event, self.policy, get, created + 2 * 60 * 60)
-        with self.assertRaises(r.Rejected):
+        with self.assertRaises(Rejected):
             r.verify_live_comment(self.event, self.policy, get, created + r.MAX_COMMENT_AGE_SECONDS + 1)
 
     def test_docker_contract(self):
@@ -156,8 +158,8 @@ class Tests(unittest.TestCase):
         self.assertNotIn("--env-file", args)
         self.assertNotIn("--mount", args)
         self.assertNotIn("--volume", args)
-        with self.assertRaises(r.Rejected): r.container_args("image:latest", "check-123")
-        with self.assertRaises(r.Rejected): r.container_args("sha256:" + "A" * 64, "check-123")
+        with self.assertRaises(Rejected): r.container_args("image:latest", "check-123")
+        with self.assertRaises(Rejected): r.container_args("sha256:" + "A" * 64, "check-123")
 
     def test_no_credential_forwarding(self):
         with patch.dict(os.environ, {"GITHUB_TOKEN": "sentinel", "RUNPOD_API_KEY": "sentinel", "MODAL_TOKEN_SECRET": "sentinel"}):
@@ -168,11 +170,11 @@ class Tests(unittest.TestCase):
         self.assertEqual((code, raw), (0, b"fine\n"))
 
     def test_bounded_process_overflow(self):
-        with self.assertRaises(r.Rejected):
+        with self.assertRaises(Rejected):
             r.bounded_process([sys.executable, "-c", "print('x' * 10000)"], limit=100)
 
     def test_bounded_process_timeout(self):
-        with self.assertRaises(r.Rejected):
+        with self.assertRaises(Rejected):
             r.bounded_process([sys.executable, "-c", "import time;time.sleep(5)"], seconds=0.1)
 
     def test_parked_gate_denies_every_real_provider(self):
@@ -191,7 +193,7 @@ class Tests(unittest.TestCase):
         good = dict(base, state="passed", source_blobs={source_path: "c" * 40},
                     metrics={"values": {"checks": 6, "loss": 1.25},
                              "image_id": "sha256:" + "d" * 64, "elapsed_seconds": 1.5})
-        self.assertEqual(r.public_receipt(good, base, self.policy), good)
+        self.assertEqual(public_receipt(good, base, self.policy), good)
 
         forged = [
             dict(good, stdout="attacker controlled"),
@@ -204,16 +206,37 @@ class Tests(unittest.TestCase):
             dict(good, metrics={"values": {"loss": 1.0}, "image_id": "sha256:" + "d" * 64, "elapsed_seconds": 999}),
         ]
         for report in forged:
-            with self.subTest(report=str(report)[:100]), self.assertRaises(r.Rejected):
-                r.public_receipt(report, base, self.policy)
+            with self.subTest(report=str(report)[:100]), self.assertRaises(Rejected):
+                public_receipt(report, base, self.policy)
 
         failed = dict(base, state="failed", code="project_check_failed")
-        self.assertEqual(r.public_receipt(failed, base, self.policy), failed)
-        with self.assertRaises(r.Rejected):
-            r.public_receipt(dict(failed, stderr="forged"), base, self.policy)
+        self.assertEqual(public_receipt(failed, base, self.policy), failed)
+        with self.assertRaises(Rejected):
+            public_receipt(dict(failed, stderr="forged"), base, self.policy)
+
+    def test_receipt_sanitizer_has_one_owner_and_runner_delegates(self):
+        import ast
+
+        runner_path = ROOT / "runner.py"
+        receipt_path = ROOT / "receipt.py"
+        runner_tree = ast.parse(runner_path.read_text(encoding="utf-8"))
+        receipt_tree = ast.parse(receipt_path.read_text(encoding="utf-8"))
+        receipt_owners = [node for node in receipt_tree.body
+                          if isinstance(node, ast.FunctionDef) and node.name == "public_receipt"]
+        self.assertEqual(len(receipt_owners), 1)
+        self.assertFalse(any(isinstance(node, ast.FunctionDef) and node.name == "public_receipt"
+                             for node in runner_tree.body))
+        self.assertTrue(any(isinstance(node, ast.ImportFrom)
+                            and node.module == "project_control.receipt"
+                            and any(alias.name == "public_receipt" for alias in node.names)
+                            for node in runner_tree.body))
+        main = next(node for node in runner_tree.body
+                    if isinstance(node, ast.FunctionDef) and node.name == "main")
+        self.assertTrue(any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                            and node.func.id == "public_receipt" for node in ast.walk(main)))
 
     def test_fixed_api_no_untrusted_hosts(self):
-        with self.assertRaises(r.Rejected): r.api("https://evil.example/")
+        with self.assertRaises(Rejected): r.api("https://evil.example/")
         self.assertIsNone(r.NoRedirect().redirect_request(None, None, None, None, None, "https://example.org"))
 
 
