@@ -5,10 +5,10 @@ from decimal import Decimal
 from enum import Enum
 import re
 
-from .canonical_json import sha256_fingerprint
+from .canonical_json import json_compatible_value, sha256_fingerprint
 from .pricing import PricingVerificationError, parse_utc_timestamp
 from .text_contract import require_control_text, require_nonempty_canonical_text
-from .workloads import AcceleratorKind, NetworkRequirement, ResultTransport, _json_value
+from .workloads import AcceleratorKind, NetworkRequirement, ResultTransport
 
 
 class Availability(str, Enum):
@@ -74,7 +74,7 @@ class CostBreakdown:
 
     @classmethod
     def from_dict(cls, value: object) -> "CostBreakdown":
-        names = set(cls.__dataclass_fields__)
+        names = {field.name for field in fields(cls)}
         if not isinstance(value, dict) or set(value) != names:
             raise ValueError("cost breakdown fields are invalid")
         parsed = {}
@@ -112,7 +112,7 @@ class QuotaEvidence:
                              ("remaining_credits_usd", self.remaining_credits_usd)):
             if not isinstance(value, Decimal) or not value.is_finite() or value < 0:
                 raise ValueError(f"{field} must be a finite nonnegative Decimal")
-        known_components = set(CostBreakdown.__dataclass_fields__)
+        known_components = {field.name for field in fields(CostBreakdown)}
         if (not isinstance(self.covered_components, tuple) or not self.covered_components or
                 any(not isinstance(item, str) for item in self.covered_components) or
                 len(set(self.covered_components)) != len(self.covered_components) or
@@ -334,7 +334,7 @@ class CapabilityEvidence:
         payload["costs"] = self.costs.to_dict()
         payload["quota_evidence"] = (None if self.quota_evidence is None else
                                       self.quota_evidence.to_dict())
-        return _json_value(payload)
+        return json_compatible_value(payload)
 
     @classmethod
     def from_dict(cls, value: object) -> "CapabilityEvidence":

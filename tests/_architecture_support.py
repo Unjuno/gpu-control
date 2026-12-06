@@ -56,6 +56,40 @@ WORKLOAD_PAYLOAD_ROOTS = (
 
 CONTROL_PLANE_IMPORT_ROOTS = {"gpu_control", "gpu_gateway", "gpu_control_sites"}
 
+
+def _python_private_api_violations(
+    tree: ast.AST,
+    filename: str,
+    package_prefix: str,
+    *,
+    allowed_private_imports: frozenset[tuple[int, str | None, tuple[str, ...]]] = frozenset(),
+) -> list[str]:
+    """Find cross-module private imports and private attribute access in one package."""
+    violations = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            private_names = tuple(alias.name for alias in node.names if alias.name.startswith("_"))
+            same_package = (
+                node.level > 0 or node.module == package_prefix or
+                bool(node.module and node.module.startswith(package_prefix + "."))
+            )
+            if (same_package and private_names and
+                    (node.level, node.module, private_names) not in allowed_private_imports):
+                violations.append(
+                    f"{filename}:{node.lineno} imports private names {list(private_names)}"
+                )
+        elif isinstance(node, ast.Attribute) and node.attr.startswith("_"):
+            receiver = node.value
+            if isinstance(receiver, ast.Name) and receiver.id in {"self", "cls"}:
+                continue
+            if (isinstance(receiver, ast.Call) and isinstance(receiver.func, ast.Name)
+                    and receiver.func.id == "super"):
+                continue
+            violations.append(
+                f"{filename}:{node.lineno} accesses private API {ast.unparse(node)}"
+            )
+    return violations
+
 def _environment_reads(tree: ast.AST, *, mapping_function: str | None = None) -> set[str]:
     """Return literal environment keys read through Python's common APIs.
 

@@ -5,8 +5,11 @@ from decimal import Decimal
 from enum import Enum
 import re
 
-from .canonical_json import canonical_json as encode_canonical_json
-from .canonical_json import sha256_fingerprint
+from .canonical_json import (
+    canonical_json as encode_canonical_json,
+    json_compatible_value,
+    sha256_fingerprint,
+)
 from .text_contract import require_control_text, require_nonempty_canonical_text
 from .validation import ValidationError, validate_repo, validate_sha
 
@@ -30,20 +33,6 @@ class ResultTransport(str, Enum):
 
 
 _WORKLOAD_ID = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
-
-
-def _json_value(value):  # type: ignore[no-untyped-def]
-    if isinstance(value, Enum):
-        return value.value
-    if isinstance(value, Decimal):
-        return format(value.normalize(), "f")
-    if isinstance(value, tuple):
-        return [_json_value(item) for item in value]
-    if isinstance(value, dict):
-        return {key: _json_value(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_json_value(item) for item in value]
-    return value
 
 
 @dataclass(frozen=True)
@@ -127,7 +116,7 @@ class WorkloadRequirements:
                 raise ValueError("GPU requirements need a profile, positive count, and minimum VRAM")
 
     def to_dict(self) -> dict[str, object]:
-        return _json_value(asdict(self))
+        return json_compatible_value(asdict(self))
 
     def canonical_json(self) -> str:
         return encode_canonical_json(self.to_dict())

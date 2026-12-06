@@ -6,7 +6,7 @@ from pathlib import Path
 from _architecture_support import (
     CORE_PACKAGE, GATEWAY_PACKAGE, REPOSITORY_ROOT, WORKLOAD_PAYLOAD_ROOTS,
     _control_plane_imports, _find_import_cycle, _import_roots,
-    _python_module_graph,
+    _python_module_graph, _python_private_api_violations,
 )
 
 
@@ -37,6 +37,35 @@ def test_import_root_scanner_detects_host_imports_and_literal_dynamic_loaders(tm
 def test_reusable_core_implementation_imports_are_acyclic() -> None:
     graph = _python_module_graph(CORE_PACKAGE, "gpu_control")
     assert _find_import_cycle(graph) is None
+
+
+def test_reusable_core_does_not_cross_module_private_apis() -> None:
+    violations = []
+    for path in sorted(CORE_PACKAGE.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        violations.extend(_python_private_api_violations(
+            tree, str(path.relative_to(REPOSITORY_ROOT)), "gpu_control",
+        ))
+    assert violations == [], "Reusable core private APIs must remain module-local:\n" + "\n".join(violations)
+
+
+def test_private_api_scanner_covers_import_forms_and_attribute_reads() -> None:
+    tree = ast.parse(
+        "from .module import _relative_private\n"
+        "from gpu_control.module import _qualified_private\n"
+        "from gpu_control import _package_private\n"
+        "value = client._internal_value\n"
+        "client._internal_call()\n"
+        "self._same_object_helper()\n"
+        "super()._base_helper()\n"
+    )
+    assert _python_private_api_violations(tree, "fixture.py", "gpu_control") == [
+        "fixture.py:1 imports private names ['_relative_private']",
+        "fixture.py:2 imports private names ['_qualified_private']",
+        "fixture.py:3 imports private names ['_package_private']",
+        "fixture.py:4 accesses private API client._internal_value",
+        "fixture.py:5 accesses private API client._internal_call",
+    ]
 
 def test_workload_payloads_do_not_import_control_plane_packages() -> None:
     violations = []

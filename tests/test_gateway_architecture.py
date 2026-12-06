@@ -4,48 +4,9 @@ import ast
 import re
 
 from _architecture_support import (
-    GATEWAY_PACKAGE, REPOSITORY_ROOT, _python_module_graph, _find_import_cycle,
+    GATEWAY_PACKAGE, REPOSITORY_ROOT, _find_import_cycle,
+    _python_module_graph, _python_private_api_violations,
 )
-
-
-def _gateway_private_import_violations(tree: ast.AST, filename: str) -> list[str]:
-    violations = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.ImportFrom):
-            continue
-        private_names = [alias.name for alias in node.names if alias.name.startswith("_")]
-        if not private_names:
-            continue
-        same_gateway_package = (
-            node.level > 0 or node.module == "gpu_gateway" or
-            bool(node.module and node.module.startswith("gpu_gateway."))
-        )
-        intentional_runtime_loader = (
-            node.level == 1 and node.module is None and
-            private_names == ["_sites_provider_runtime"]
-        )
-        if same_gateway_package and not intentional_runtime_loader:
-            violations.append(
-                f"{filename}:{node.lineno} imports private names {private_names}"
-            )
-    return violations
-
-
-def _gateway_private_attribute_violations(tree: ast.AST, filename: str) -> list[str]:
-    violations = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Attribute) or not node.attr.startswith("_"):
-            continue
-        receiver = node.value
-        if isinstance(receiver, ast.Name) and receiver.id in {"self", "cls"}:
-            continue
-        if (isinstance(receiver, ast.Call) and isinstance(receiver.func, ast.Name)
-                and receiver.func.id == "super"):
-            continue
-        violations.append(
-            f"{filename}:{node.lineno} accesses private API {ast.unparse(node)}"
-        )
-    return violations
 
 
 def test_gateway_worker_tick_delegates_submission_and_recovery_stages() -> None:
@@ -252,10 +213,12 @@ def test_gateway_modules_do_not_depend_on_other_modules_private_apis() -> None:
     for path in sorted(GATEWAY_PACKAGE.glob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         violations.extend(
-            _gateway_private_import_violations(tree, path.name)
-        )
-        violations.extend(
-            _gateway_private_attribute_violations(tree, path.name)
+            _python_private_api_violations(
+                tree,
+                path.name,
+                "gpu_gateway",
+                allowed_private_imports=frozenset({(1, None, ("_sites_provider_runtime",))}),
+            )
         )
     assert violations == [], (
         "Gateway private APIs must remain module-local, except for the explicit "
@@ -269,7 +232,12 @@ def test_gateway_private_api_import_guard_covers_absolute_imports() -> None:
         "from gpu_gateway import _internal\n"
         "from . import _sites_provider_runtime as loader\n"
     )
-    assert _gateway_private_import_violations(tree, "fixture.py") == [
+    assert _python_private_api_violations(
+        tree,
+        "fixture.py",
+        "gpu_gateway",
+        allowed_private_imports=frozenset({(1, None, ("_sites_provider_runtime",))}),
+    ) == [
         "fixture.py:1 imports private names ['_submit']",
         "fixture.py:2 imports private names ['_internal']",
     ]
@@ -282,7 +250,7 @@ def test_gateway_private_attribute_guard_covers_reads_and_calls() -> None:
         "self._local_helper()\n"
         "super()._base_helper()\n"
     )
-    assert _gateway_private_attribute_violations(tree, "fixture.py") == [
+    assert _python_private_api_violations(tree, "fixture.py", "gpu_gateway") == [
         "fixture.py:1 accesses private API plan._internal",
         "fixture.py:2 accesses private API plan._execute",
     ]

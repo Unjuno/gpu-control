@@ -221,7 +221,7 @@ def test_schema_version_validation_has_one_strict_owner() -> None:
         "providers/finalization.py",
         "providers/runpod_contracts.py",
         "providers/runpod_current_pricing.py",
-        "providers/runpod_log_results.py",
+        "providers/runpod_result_contract.py",
         "providers/runpod_network_volume.py",
         "providers/runpod_occupancy.py",
         "providers/runpod_pricing.py",

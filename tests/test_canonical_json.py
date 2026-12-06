@@ -1,6 +1,8 @@
 import ast
 import hashlib
 import json
+from decimal import Decimal
+from enum import Enum
 from pathlib import Path
 
 import pytest
@@ -8,6 +10,7 @@ import pytest
 from gpu_control.canonical_json import (
     canonical_json,
     canonical_json_bytes,
+    json_compatible_value,
     sha256_digest,
     sha256_fingerprint,
 )
@@ -79,6 +82,21 @@ def test_canonical_json_is_stable_across_mapping_order_and_nested_values():
 def test_canonical_json_rejects_non_finite_numbers():
     with pytest.raises(ValueError):
         canonical_json({"nested": [float("nan")]})
+
+
+def test_json_compatible_value_has_one_decimal_enum_and_collection_owner():
+    class Mode(Enum):
+        GPU = "gpu"
+
+    assert json_compatible_value({
+        "mode": Mode.GPU,
+        "cost": Decimal("1.2500"),
+        "profiles": ("t4", Mode.GPU),
+    }) == {
+        "mode": "gpu",
+        "cost": "1.25",
+        "profiles": ["t4", "gpu"],
+    }
 
 
 def test_python_encoders_order_unicode_keys_by_code_point_in_shared_vectors():

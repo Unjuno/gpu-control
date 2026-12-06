@@ -103,7 +103,7 @@ class RunPodAdapter:
         if self.result_client is not None:
             if self.network_volume is None:
                 raise RunPodAdapterError("RunPod result client requires trusted network-volume evidence")
-            if self.result_client._evidence != self.network_volume:
+            if self.result_client.network_volume_evidence != self.network_volume:
                 raise RunPodAdapterError("RunPod result client is bound to a different network volume")
             if self.completion_launch is None:
                 raise RunPodAdapterError("RunPod result client requires an authenticated completion launch")

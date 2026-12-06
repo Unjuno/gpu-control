@@ -6,7 +6,6 @@ import hashlib
 import hmac
 import json
 import re
-from types import MappingProxyType
 from typing import Any, Callable, Mapping
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -22,11 +21,11 @@ from ..http_security import open_no_redirect, read_bounded
 from ..lifecycle import JobState
 from ..object_contracts import require_schema_version
 from ..utc_timestamp import UtcTimestampError, require_utc_datetime
-from .runpod_log_results import (
-    _freeze_json,
-    _json_object,
-    _validate_common_result_identity,
-    _validate_result_schema,
+from .runpod_result_contract import (
+    freeze_runpod_result_payload,
+    parse_runpod_result_object,
+    validate_runpod_result_identity,
+    validate_runpod_result_schema,
 )
 from .runpod_errors import RunPodError
 from .runpod_clock import utc_now
@@ -169,6 +168,11 @@ class RunPodNetworkVolumeS3Client:
         self._opener = opener or open_no_redirect
         self._clock = clock
 
+    @property
+    def network_volume_evidence(self) -> RunPodNetworkVolumeEvidence:
+        """Return the immutable volume binding used by this S3 client."""
+        return self._evidence
+
     def _request(self, object_key: str) -> Request:
         key = _validate_object_key(object_key)
         now = self._clock()
@@ -278,8 +282,10 @@ def authenticate_runpod_volume_result(
     if not isinstance(collection_reference, str) or not collection_reference.strip():
         raise RunPodError("RunPod network-volume collection_reference is required")
 
-    result_payload = _json_object(result_bytes, "result")
-    completion_payload = _json_object(completion_bytes, "completion v3")
+    result_payload = parse_runpod_result_object(result_bytes, "result", source_kind="object")
+    completion_payload = parse_runpod_result_object(
+        completion_bytes, "completion v3", source_kind="object",
+    )
     try:
         evidence = CompletionEvidenceV3.from_dict(completion_payload)
         result_digest = "sha256:" + hashlib.sha256(result_bytes).hexdigest()
@@ -292,12 +298,12 @@ def authenticate_runpod_volume_result(
     except CompletionEvidenceError as exc:
         raise RunPodError(str(exc)) from exc
 
-    status = _validate_common_result_identity(
+    status = validate_runpod_result_identity(
         result_payload,
         challenge=challenge,
         expected_workload_id=expected_workload_id,
     )
-    _validate_result_schema(result_payload)
+    validate_runpod_result_schema(result_payload)
     if status == "pass":
         if evidence.process_exit_code != 0:
             raise RunPodError("authenticated pass result disagrees with signed nonzero process exit code")
@@ -307,7 +313,7 @@ def authenticate_runpod_volume_result(
             raise RunPodError("authenticated fail result disagrees with signed zero process exit code")
         state = JobState.FAILED
 
-    frozen_payload = _freeze_json(result_payload)
+    frozen_payload = freeze_runpod_result_payload(result_payload)
     assert isinstance(frozen_payload, Mapping)
     return AuthenticatedRunPodVolumeResult(
         state=state,
@@ -331,7 +337,7 @@ def collect_runpod_network_volume_result(
         raise RunPodError("RunPod network-volume collector requires the fixed-origin S3 client")
     result_bytes = client.get_object(RESULT_OBJECT_KEY)
     completion_bytes = client.get_object(COMPLETION_V3_OBJECT_KEY)
-    evidence = client._evidence
+    evidence = client.network_volume_evidence
     reference = (
         f"runpod-s3:{evidence.data_center_id}:{evidence.network_volume_id}:"
         f"{challenge.execution_name}:completion-v3"
