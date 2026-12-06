@@ -48,12 +48,21 @@ def test_project_checks_is_acyclic_and_does_not_depend_on_host_applications() ->
     assert cycle is None, "Project Checks runtime imports must remain acyclic: " + " -> ".join(cycle or [])
 
     forbidden_prefixes = {"gpu_gateway", "gpu_control_sites", "provider_runtime"}
+    test_root = PROJECT_CONTROL_PACKAGE / "tests"
     violations = []
-    for path in sorted(PROJECT_CONTROL_PACKAGE.glob("*.py")):
+    for path in sorted(PROJECT_CONTROL_PACKAGE.rglob("*.py")):
+        if path.is_relative_to(test_root):
+            continue
         for module in sorted(_import_roots(path, forbidden_prefixes)):
             violations.append(f"{path.relative_to(REPOSITORY_ROOT)} imports {module}")
+        violations.extend(_python_private_api_violations(
+            ast.parse(path.read_text(encoding="utf-8"), filename=str(path)),
+            str(path.relative_to(REPOSITORY_ROOT)),
+            "project_control",
+        ))
     assert violations == [], (
-        "Project Checks must not depend on host applications or provider runtimes:\n"
+        "Project Checks must not depend on host applications or provider runtimes, "
+        "or cross module-private APIs:\n"
         + "\n".join(violations)
     )
 
