@@ -1,3 +1,19 @@
+# 2026-12-06 — A728: guard the Project Checks runtime module graph
+
+Added Project Checks to the shared static Python graph measurement and excluded
+its tests from the runtime count. The guarded graph has 12 runtime modules and
+24 internal import edges; the cycle detector passes. Architecture tests also
+keep reusable `gpu_control` independent from `project_control`, and prevent
+Project Checks from importing Gateway, Sites Worker, or provider-runtime
+modules. Refreshed the repository map to the A727 source checkpoint and added
+an exact count assertion.
+
+Source commit: `af988bc741684c1af8048c99650dcccec7097bbb`.
+
+Validation: focused architecture graph and import-boundary tests pass; full
+root Python suite passes with its existing skip; `compileall` and
+`git diff --check` pass. Exact-head PR checks pending.
+
 # 2026-12-06 — A727: isolate Project Checks execution workflow
 
 Moved live-comment revalidation, source staging, trusted execution, bounded

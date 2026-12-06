@@ -1851,3 +1851,11 @@ Move execute-mode orchestration and bounded report persistence out of the CLI
 entrypoint into `project_control.workflow`. Inject verification, source staging,
 and trusted execution for offline lifecycle tests. Keep runner mode dispatch as
 the composition root and enforce one workflow owner (ADR 0492).
+
+
+### A728 — Guard the Project Checks runtime module graph (completed in source)
+
+Measure runtime imports separately from tests, enforce acyclic dependencies,
+keep reusable `gpu_control` independent from `project_control`, and prevent
+Project Checks from importing Gateway, Sites, or provider-runtime modules.
+Record and guard the graph size in the repository map (ADR 0493).
