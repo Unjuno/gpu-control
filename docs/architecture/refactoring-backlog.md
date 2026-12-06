@@ -1777,3 +1777,11 @@ both log and Network Volume collectors. Move Enum/Decimal/collection
 JSON-shape conversion to `canonical_json.py`, and use public dataclass
 reflection consistently. Preserve provider-specific transport and error
 boundaries (ADR 0483).
+
+
+### A719 — Enforce the canonical domain JSON conversion owner (completed in source)
+
+Guard that `canonical_json.py` uniquely defines `json_compatible_value`, that
+`WorkloadRequirements.to_dict()` and `CapabilityEvidence.to_dict()` call it,
+and that the retired `_json_value` helper has no remaining references (ADR
+0484).

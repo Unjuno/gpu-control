@@ -1,3 +1,19 @@
+# 2026-12-06 — A719: enforce the canonical domain JSON conversion owner
+
+Added an AST ownership contract requiring `canonical_json.py` to define
+`json_compatible_value` exactly once, requiring workloads and capabilities to
+call it from their `to_dict()` boundaries, and rejecting references to the
+removed `_json_value` helper throughout the reusable core. This makes A718's
+single-owner decision enforceable without changing runtime behavior or the
+import graph.
+
+Source commit: `24a486c1caaae9e9c8762e8cfcbb57c921ef80a3`.
+
+Validation: complete root Python suite passes with its existing skip;
+`compileall` and `git diff --check` pass. This test-only batch adds no runtime
+graph edges and uses no provider or hosted resources. Exact-head PR checks
+pending.
+
 # 2026-12-06 — A718: share private-boundary guards and canonical result owners
 
 Generalized the AST guard for cross-module private imports and attribute

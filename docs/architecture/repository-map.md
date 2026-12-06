@@ -40,7 +40,10 @@ moves RunPod result validation and immutable projection to the contract used by
 both log and Network Volume result paths, and makes `canonical_json.py` the
 single owner of domain-to-JSON value conversion. The new result-contract module
 adds three core modules and three static import edges; its public API is used by
-both RunPod collectors.
+both RunPod collectors. A719 adds a source guard requiring workloads and
+capabilities to use the canonical domain-value converter and forbidding the
+retired `_json_value` name; this test-only batch leaves the runtime graph
+unchanged.
 At A707, the affected Modal modules are `provider_adapter_core.py` (222
 lines) and `provider_adapter_observation.py` (126 lines). At A710, Gateway
 `worker.py` is 216 lines, `worker_submission.py` is 296 lines,
