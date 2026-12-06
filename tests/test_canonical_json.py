@@ -99,6 +99,56 @@ def test_json_compatible_value_has_one_decimal_enum_and_collection_owner():
     }
 
 
+def test_domain_json_value_conversion_has_one_owner_and_shared_callers():
+    package = Path(__file__).parents[1] / "src" / "gpu_control"
+    owner_path = package / "canonical_json.py"
+    owner_tree = ast.parse(owner_path.read_text(encoding="utf-8"), filename=str(owner_path))
+    definitions = [
+        node for node in owner_tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "json_compatible_value"
+    ]
+    assert len(definitions) == 1, "canonical_json.py must uniquely own domain JSON conversion"
+
+    callers = {
+        "workloads.py": "WorkloadRequirements",
+        "capabilities.py": "CapabilityEvidence",
+    }
+    for filename, class_name in callers.items():
+        path = package / filename
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        imports_owner = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "canonical_json"
+            and any(alias.name == "json_compatible_value" for alias in node.names)
+            for node in tree.body
+        )
+        model = next(
+            node for node in tree.body
+            if isinstance(node, ast.ClassDef) and node.name == class_name
+        )
+        to_dict = next(
+            node for node in model.body
+            if isinstance(node, ast.FunctionDef) and node.name == "to_dict"
+        )
+        calls_owner = any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "json_compatible_value"
+            for node in ast.walk(to_dict)
+        )
+        assert imports_owner and calls_owner, (
+            f"{filename}:{class_name}.to_dict must use canonical_json.json_compatible_value"
+        )
+
+    legacy_calls = []
+    for path in package.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and node.id == "_json_value":
+                legacy_calls.append(f"{path.relative_to(package)}:{node.lineno}")
+    assert legacy_calls == [], "Legacy domain JSON conversion remains: " + ", ".join(legacy_calls)
+
+
 def test_python_encoders_order_unicode_keys_by_code_point_in_shared_vectors():
     vectors_path = (
         Path(__file__).parents[1]
