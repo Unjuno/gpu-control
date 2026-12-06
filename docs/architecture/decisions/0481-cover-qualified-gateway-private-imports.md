@@ -1,6 +1,6 @@
 # ADR 0481: Cover package-qualified Gateway private imports
 
-- **Status:** accepted in source; exact-head CI pending.
+- **Status:** accepted in source; exact-head CI passed on the source commit.
 - **Date:** 2026-12-06
 - **Scope:** Gateway architecture regression checks.
 

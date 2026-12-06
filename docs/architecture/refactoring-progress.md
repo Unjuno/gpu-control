@@ -6,11 +6,14 @@ fixtures for absolute package and package-root private imports, plus the
 intentional provider-runtime loader exception. Source commit:
 `07dbfd026c95ca73b684f8a4fef6dc82a39b8ed2`.
 
-Validation: Gateway architecture and architecture-map graph tests pass (17
+Validation: Gateway architecture and architecture-map graph tests pass (18
 tests); `git diff --check` passes. Existing production Gateway files have no
 package-qualified private imports. This is test-only; runtime graph and
-behavior are unchanged. Exact-head CI pending. No provider or hosted resource
-was used.
+behavior are unchanged. Exact-head PR #74 checks passed on
+`959ae19f4c7371951528a764f07d89c4cea67ecf`: CI, provider/Gateway contracts,
+Gateway API/PostgreSQL contracts, Project bridge, and the RunPod canary image
+build all succeeded; image publication was skipped for the PR event. No
+provider or hosted resource was used.
 
 # 2026-12-06 — A715: enforce module-local Gateway private helpers
 
