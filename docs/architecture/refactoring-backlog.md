@@ -1877,6 +1877,14 @@ prefix matching in the shared import scanner and preserve other consumers
 (ADR 0495).
 
 
+### A733 — Split Gateway architecture tests by protected boundary (completed in source)
+
+Replace the broad Gateway architecture test module with focused worker lifecycle,
+contract ownership, and private API boundary suites. Preserve all existing
+assertions and names, keep root CI discovery intact, and update the structural
+reproduction commands (ADR 0496).
+
+
 ### A729 — Keep recent architecture decisions indexed (completed in source)
 
 Link the twelve newest numbered ADRs from the architecture index and guard

@@ -1,3 +1,17 @@
+# 2026-12-06 — A733: split Gateway architecture test owners
+
+The 652-line `tests/test_gateway_architecture.py` combined worker lifecycle,
+Gateway contract ownership, and private API guard contracts. Moved its 17
+existing test functions without changing their names or assertions into three
+focused suites. Root pytest discovery still owns CI execution; architecture
+reproduction commands now identify each focused suite.
+
+Source commit: `859f0d78`.
+
+Validation: all 17 moved Gateway architecture tests pass in their new owners.
+No runtime behavior, provider, credential, budget, deployment, or experiment
+operation changed.
+
 # 2026-12-06 — A732: remove the inert Project Checks provider gate
 
 Repository search found `project_control.ci_submission.demo_submission_only`
