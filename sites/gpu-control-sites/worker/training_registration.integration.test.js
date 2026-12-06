@@ -62,6 +62,7 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
     db.exec(readFileSync(new URL("../drizzle/0042_github_live_user_authorization.sql", import.meta.url), "utf8"));
     db.exec(readFileSync(new URL("../drizzle/0031_training_cleanup_confirmation.sql", import.meta.url), "utf8"));
     db.exec(readFileSync(new URL("../drizzle/0040_training_terminal_result.sql", import.meta.url), "utf8"));
+    db.exec(readFileSync(new URL("../drizzle/0046_training_provider_observation.sql", import.meta.url), "utf8"));
     db.exec(`CREATE TABLE provider_budget_policies (
       provider TEXT PRIMARY KEY, monthly_limit_microusd INTEGER, per_run_limit_microusd INTEGER NOT NULL);
       INSERT INTO provider_budget_policies VALUES ('runpod_gpu', NULL, 1000000);
