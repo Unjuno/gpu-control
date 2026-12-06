@@ -1,3 +1,21 @@
+# 2026-12-06 — A727: isolate Project Checks execution workflow
+
+Moved live-comment revalidation, source staging, trusted execution, bounded
+failure mapping, and report persistence into `project_control.workflow`.
+`runner.py` now dispatches execute mode to this use-case owner. Added injected
+offline lifecycle coverage for successful reports and rejected comments, plus
+an AST ownership/delegation guard. Updated the real-Docker smoke test to import
+the execution owner instead of the former runner implementation; added the
+repository `src` path for its standalone execution.
+
+Source commit: `13daa7ad5f8beeedf3aa01cb7656fb05a26d445a`.
+
+Validation: Project Checks unit suite passes (26 tests); trusted-container
+Docker smoke passes; complete root Python suite passes with its existing skip;
+`compileall` and `git diff --check` pass. No provider, credential, budget,
+admission, deployment, or experiment state was changed. Exact-head PR checks
+pending.
+
 # 2026-12-06 — A726: isolate sanitized Project Checks publication
 
 Moved the reporter's artifact read, strict receipt reconstruction, Markdown

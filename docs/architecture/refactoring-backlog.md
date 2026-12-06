@@ -1843,3 +1843,11 @@ GitHub comment creation into `project_control.publisher`. Keep scoped token
 retrieval in the trusted reporter entrypoint, use the canonical receipt and
 transport owners, and verify publication failures without retaining runner
 aliases (ADR 0491).
+
+
+### A727 — Isolate Project Checks execution workflow (completed in source)
+
+Move execute-mode orchestration and bounded report persistence out of the CLI
+entrypoint into `project_control.workflow`. Inject verification, source staging,
+and trusted execution for offline lifecycle tests. Keep runner mode dispatch as
+the composition root and enforce one workflow owner (ADR 0492).
