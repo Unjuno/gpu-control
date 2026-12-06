@@ -1,3 +1,16 @@
+# 2026-12-06 — A717: use public dataclass reflection and guard private reads
+
+Replaced `CostBreakdown.__dataclass_fields__` with
+`dataclasses.fields(CostBreakdown)` and expanded the Gateway architecture guard
+to reject private attribute reads as well as calls through other objects.
+Focused source fixtures preserve `self` and `super()` helper access. Source
+commit: `76b373daf77e8407a672a810e41dabd1039e950b`.
+
+Validation: Gateway architecture, import-boundary, and graph-count suites
+pass (26 tests); the Gateway credit-authorization bridge suite passes (14
+tests); `git diff --check` passes. Gateway remains 90 modules / 290 edges.
+Exact-head CI pending. No provider or hosted resource was used.
+
 # 2026-12-06 — A716: cover package-qualified Gateway private imports
 
 Extended A715's Gateway private import guard from relative-only imports to

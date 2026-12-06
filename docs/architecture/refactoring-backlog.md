@@ -1758,3 +1758,11 @@ Extend the module-local private import guard to reject package-qualified
 `gpu_gateway` imports as well as relative imports. Keep the exact provider
 runtime loader exception and exercise both paths with source fixtures (ADR
 0481).
+
+
+### A717 — Avoid cross-module private attribute reads (completed in source)
+
+Replace Gateway's direct read of `CostBreakdown.__dataclass_fields__` with the
+public `dataclasses.fields()` API. Extend the private-boundary guard to cover
+attribute reads as well as method calls and verify local `self`/`super()`
+helpers remain allowed (ADR 0482).

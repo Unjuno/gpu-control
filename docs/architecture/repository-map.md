@@ -32,6 +32,11 @@ service API so list and submission do not independently inject its security
 settings and clock. A714 exposes bounded provider-observation encoding as a
 named evidence contract used by its storage owner. The module-size inventories
 keep their own dated source checkpoints.
+A715 and A716 make the Gateway private-API boundary machine-checked for both
+relative and package-qualified imports; A717 extends it to all private
+attribute reads and replaces the sole detected cross-module private metadata
+read with the standard dataclass reflection API. These checks do not alter the
+runtime dependency graph.
 At A707, the affected Modal modules are `provider_adapter_core.py` (222
 lines) and `provider_adapter_observation.py` (126 lines). At A710, Gateway
 `worker.py` is 216 lines, `worker_submission.py` is 296 lines,
@@ -40,8 +45,8 @@ Gateway `service.py` is 346 lines and `experiment_plan_admission.py` is 119
 lines. At A713, `experiment_list.py` is 92 lines and
 `experiment_submission.py` is 102 lines. At A714, `provider_evidence.py` is
 206 lines and `provider_observation_store.py` is 117 lines.
-**Runtime graph snapshot:** measured against A714 source commit
-`feb7904027240a69f32568ed48f58d1e85fb6e29` on 2026-12-06.
+**Runtime graph snapshot:** measured against A717 source commit
+`76b373daf77e8407a672a810e41dabd1039e950b` on 2026-12-06.
 These are the canonical structural measurements;
 `tests/test_architecture_map_graph_counts.py` guards Python core, Gateway and
 Modal counts, while the Sites Worker architecture check guards its graph row.

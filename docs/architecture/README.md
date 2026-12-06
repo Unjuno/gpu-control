@@ -18,6 +18,7 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0482](decisions/0482-use-public-dataclass-reflection-api.md): replace private dataclass metadata access with `dataclasses.fields()` and enforce private attribute boundaries.
 - [ADR 0481](decisions/0481-cover-qualified-gateway-private-imports.md): cover both relative and package-qualified imports in the Gateway private API guard.
 - [ADR 0480](decisions/0480-forbid-gateway-cross-module-private-apis.md): enforce Gateway module-local private helpers.
 - [ADR 0479](decisions/0479-name-provider-observation-encoding-contract.md): expose bounded provider-observation bytes as an explicit evidence contract.
