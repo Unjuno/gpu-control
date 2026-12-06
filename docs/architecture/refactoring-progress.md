@@ -1,3 +1,17 @@
+# 2026-12-06 — A730: refresh the current PR source evidence
+
+Rechecked PR #74 through GitHub after A727–A729. The exact head is
+`e19b0ce38a29acb429216a0b6eb814cecfcdb120`; every exact-head check completed
+successfully, `publish-image` was skipped, the review list is empty, and the PR
+remains open and unmerged. GitHub reports 1,587 commits, 1,327 changed files,
+and `mergeable_state=blocked`. Refreshed the current-state entries in
+`docs/STATUS.md`; the GitHub connection and deployment observations remain at
+their explicitly dated earlier checkpoints.
+
+Validation: PR metadata, reviews, and exact-head check-runs were read from
+GitHub; `git diff --check` passes. No merge, deployment, provider call, or
+account mutation occurred.
+
 # 2026-12-06 — A729: index recent architecture decisions
 
 Updated the architecture entrypoint to link ADRs 0483–0493, which had not been
