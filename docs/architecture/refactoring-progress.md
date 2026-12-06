@@ -10,7 +10,11 @@ their explicitly dated earlier checkpoints.
 
 Validation: PR metadata, reviews, and exact-head check-runs were read from
 GitHub; `git diff --check` passes. No merge, deployment, provider call, or
-account mutation occurred.
+account mutation occurred. The follow-up status edit initially caused the
+Python 3.12 CI contract to fail because it copied the mutable PR head into
+`docs/STATUS.md`. Removed that SHA to honor the existing status contract; all
+five `test_project_status_contract.py` cases now pass. The replacement head's
+exact CI is pending.
 
 # 2026-12-06 — A729: index recent architecture decisions
 
