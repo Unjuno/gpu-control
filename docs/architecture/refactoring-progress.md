@@ -10,9 +10,12 @@ separate GitHub Actions CPU-check bridge, not the GPU provider execution path.
 Source commit: `8c343106bb2bc4b42faa64ab0bdd9c42c300476d`.
 
 Validation: Project Checks unit suite passes (21 tests); complete root Python
-suite passes with its existing skip; `compileall` and `git diff --check` pass.
-No provider, credential, budget, admission, deployment, or experiment state
-was changed. Exact-head PR checks pending.
+suite passes with its existing skip; the local Docker smoke reproduces the
+trusted reporter path successfully; `compileall` and `git diff --check` pass.
+The first exact-head Project Checks run caught a missing `math` import in the
+runner's execution metrics path; restored the import and repeated all local
+checks. The corrected exact-head CI is pending. No provider, credential,
+budget, admission, deployment, or experiment state was changed.
 
 # 2026-12-06 — A719: enforce the canonical domain JSON conversion owner
 
