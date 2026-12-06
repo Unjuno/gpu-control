@@ -392,7 +392,7 @@ inventory test.
 
 | Runtime owner | Environment names | Purpose |
 | --- | --- | --- |
-| `project_control.command.validate_event` + `project_control.runner.main` | `GITHUB_ACTOR_ID`, `GITHUB_EVENT_NAME`, `GITHUB_EVENT_PATH`, `GITHUB_REF`, `GITHUB_REPOSITORY`, `GITHUB_RUN_ATTEMPT`, `GITHUB_RUN_ID`, `GITHUB_SHA`, `GITHUB_TOKEN`, `PATH`, `RUNNER_TEMP` | Sanitized event identity, isolated runner paths, and report-only GitHub API access. |
+| `project_control.command.validate_event` + `project_control.runner.main` + `project_control.execution.clean_environment` | `GITHUB_ACTOR_ID`, `GITHUB_EVENT_NAME`, `GITHUB_EVENT_PATH`, `GITHUB_REF`, `GITHUB_REPOSITORY`, `GITHUB_RUN_ATTEMPT`, `GITHUB_RUN_ID`, `GITHUB_SHA`, `GITHUB_TOKEN`, `PATH`, `RUNNER_TEMP` | Sanitized event identity, isolated runner paths, bounded container execution, and report-only GitHub API access. |
 
 ## CI token permission scopes
 

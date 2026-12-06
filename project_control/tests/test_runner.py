@@ -21,6 +21,7 @@ from project_control.command import (
     verify_live_comment,
 )
 from project_control.errors import Rejected
+from project_control.execution import bounded_process, clean_environment, container_args
 from project_control.github_api import NoRedirect, api
 from project_control.input_json import load_json
 from project_control.receipt import public_receipt
@@ -173,7 +174,7 @@ class Tests(unittest.TestCase):
             verify_live_comment(self.event, self.policy, get, created + MAX_COMMENT_AGE_SECONDS + 1)
 
     def test_docker_contract(self):
-        args = r.container_args("sha256:" + "a" * 64, "check-123")
+        args = container_args("sha256:" + "a" * 64, "check-123")
         from gpu_control.container_runtime import container_hardening_args
         self.assertEqual(
             args[4:4 + len(container_hardening_args())],
@@ -187,24 +188,24 @@ class Tests(unittest.TestCase):
         self.assertNotIn("--env-file", args)
         self.assertNotIn("--mount", args)
         self.assertNotIn("--volume", args)
-        with self.assertRaises(Rejected): r.container_args("image:latest", "check-123")
-        with self.assertRaises(Rejected): r.container_args("sha256:" + "A" * 64, "check-123")
+        with self.assertRaises(Rejected): container_args("image:latest", "check-123")
+        with self.assertRaises(Rejected): container_args("sha256:" + "A" * 64, "check-123")
 
     def test_no_credential_forwarding(self):
         with patch.dict(os.environ, {"GITHUB_TOKEN": "sentinel", "RUNPOD_API_KEY": "sentinel", "MODAL_TOKEN_SECRET": "sentinel"}):
-            self.assertFalse(any("TOKEN" in key or "KEY" in key for key in r.clean_environment()))
+            self.assertFalse(any("TOKEN" in key or "KEY" in key for key in clean_environment()))
 
     def test_bounded_process_success(self):
-        code, raw = r.bounded_process([sys.executable, "-c", "print('fine')"])
+        code, raw = bounded_process([sys.executable, "-c", "print('fine')"])
         self.assertEqual((code, raw), (0, b"fine\n"))
 
     def test_bounded_process_overflow(self):
         with self.assertRaises(Rejected):
-            r.bounded_process([sys.executable, "-c", "print('x' * 10000)"], limit=100)
+            bounded_process([sys.executable, "-c", "print('x' * 10000)"], limit=100)
 
     def test_bounded_process_timeout(self):
         with self.assertRaises(Rejected):
-            r.bounded_process([sys.executable, "-c", "import time;time.sleep(5)"], seconds=0.1)
+            bounded_process([sys.executable, "-c", "import time;time.sleep(5)"], seconds=0.1)
 
     def test_parked_gate_denies_every_real_provider(self):
         from project_control import ci_submission as module
@@ -269,6 +270,7 @@ class Tests(unittest.TestCase):
 
         runner_tree = ast.parse((ROOT / "runner.py").read_text(encoding="utf-8"))
         command_tree = ast.parse((ROOT / "command.py").read_text(encoding="utf-8"))
+        execution_tree = ast.parse((ROOT / "execution.py").read_text(encoding="utf-8"))
         api_tree = ast.parse((ROOT / "github_api.py").read_text(encoding="utf-8"))
         json_tree = ast.parse((ROOT / "input_json.py").read_text(encoding="utf-8"))
         source_tree = ast.parse((ROOT / "source.py").read_text(encoding="utf-8"))
@@ -284,13 +286,18 @@ class Tests(unittest.TestCase):
             node.name for node in command_tree.body
             if isinstance(node, ast.FunctionDef)
         }
+        execution_owners = {
+            node.name for node in execution_tree.body
+            if isinstance(node, ast.FunctionDef)
+        }
         self.assertEqual(len(api_owners), 1)
         self.assertEqual(len(redirect_owners), 1)
         self.assertEqual(len(json_owners), 1)
         self.assertEqual(len(source_owners), 1)
         self.assertFalse(any(isinstance(node, (ast.FunctionDef, ast.ClassDef))
                              and node.name in {"api", "NoRedirect", "load_json", "fetch_sources",
-                                               "parse_request", "validate_event", "verify_live_comment"}
+                                               "parse_request", "validate_event", "verify_live_comment",
+                                               "clean_environment", "container_args", "bounded_process", "execute"}
                              for node in runner_tree.body))
         imported_owners = {
             node.module: {alias.name for alias in node.names}
@@ -302,6 +309,9 @@ class Tests(unittest.TestCase):
         self.assertIn("validate_event", imported_owners.get("project_control.command", set()))
         self.assertIn("verify_live_comment", imported_owners.get("project_control.command", set()))
         self.assertTrue({"parse_request", "validate_event", "verify_live_comment"} <= command_owners)
+        self.assertIn("execute", imported_owners.get("project_control.execution", set()))
+        self.assertTrue({"clean_environment", "container_args", "bounded_process", "execute"}
+                        <= execution_owners)
         self.assertTrue(any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                             and node.func.id == "api" for node in ast.walk(runner_tree)))
 

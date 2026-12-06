@@ -163,9 +163,9 @@ def test_repository_owned_cpu_lanes_share_one_container_hardening_policy() -> No
         "gpu_control.container_runtime:\n" + "\n".join(map(str, duplicates))
     )
 
-    runner = (REPOSITORY_ROOT / "project_control" / "runner.py").read_text(encoding="utf-8")
+    execution = (REPOSITORY_ROOT / "project_control" / "execution.py").read_text(encoding="utf-8")
     backend = (GATEWAY_PACKAGE / "local_backend.py").read_text(encoding="utf-8")
-    assert "from gpu_control.container_runtime import container_hardening_args" in runner
+    assert "from gpu_control.container_runtime import container_hardening_args" in execution
     assert "from gpu_control.container_runtime import container_hardening_args" in backend
 
 def test_provider_finalization_uses_the_core_result_payload_validators() -> None:
