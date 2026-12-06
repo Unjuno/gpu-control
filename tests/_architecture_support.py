@@ -304,7 +304,12 @@ def _control_plane_imports(path: Path) -> set[str]:
     """Return control-plane roots used by import statements or literal loaders."""
     return _import_roots(path, CONTROL_PLANE_IMPORT_ROOTS)
 
-def _python_module_graph(package_root: Path, package_name: str) -> dict[str, set[str]]:
+def _python_module_graph(
+    package_root: Path,
+    package_name: str,
+    *,
+    excluded_roots: tuple[Path, ...] = (),
+) -> dict[str, set[str]]:
     """Return explicit runtime imports between implementation modules.
 
     Package ``__init__.py`` files are omitted because they are public API
@@ -314,6 +319,8 @@ def _python_module_graph(package_root: Path, package_name: str) -> dict[str, set
     """
     modules = {}
     for path in sorted(package_root.rglob("*.py")):
+        if any(path.is_relative_to(root) for root in excluded_roots):
+            continue
         if path.name == "__init__.py":
             continue
         relative = path.relative_to(package_root).with_suffix("")

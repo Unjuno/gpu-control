@@ -9,9 +9,11 @@ from _architecture_support import (
     _python_module_graph, _python_private_api_violations,
 )
 
+PROJECT_CONTROL_PACKAGE = REPOSITORY_ROOT / "project_control"
+
 
 def test_reusable_core_does_not_depend_on_gateway_or_site_hosts() -> None:
-    forbidden_prefixes = {"gpu_gateway", "gpu_control_sites", "provider_runtime"}
+    forbidden_prefixes = {"gpu_gateway", "gpu_control_sites", "provider_runtime", "project_control"}
     violations = []
     for path in sorted(CORE_PACKAGE.rglob("*.py")):
         for module in sorted(_import_roots(path, forbidden_prefixes)):
@@ -37,6 +39,23 @@ def test_import_root_scanner_detects_host_imports_and_literal_dynamic_loaders(tm
 def test_reusable_core_implementation_imports_are_acyclic() -> None:
     graph = _python_module_graph(CORE_PACKAGE, "gpu_control")
     assert _find_import_cycle(graph) is None
+
+
+def test_project_checks_is_acyclic_and_does_not_depend_on_host_applications() -> None:
+    graph = _python_module_graph(PROJECT_CONTROL_PACKAGE, "project_control",
+                                 excluded_roots=(PROJECT_CONTROL_PACKAGE / "tests",))
+    cycle = _find_import_cycle(graph)
+    assert cycle is None, "Project Checks runtime imports must remain acyclic: " + " -> ".join(cycle or [])
+
+    forbidden_prefixes = {"gpu_gateway", "gpu_control_sites", "provider_runtime"}
+    violations = []
+    for path in sorted(PROJECT_CONTROL_PACKAGE.glob("*.py")):
+        for module in sorted(_import_roots(path, forbidden_prefixes)):
+            violations.append(f"{path.relative_to(REPOSITORY_ROOT)} imports {module}")
+    assert violations == [], (
+        "Project Checks must not depend on host applications or provider runtimes:\n"
+        + "\n".join(violations)
+    )
 
 
 def test_reusable_core_does_not_cross_module_private_apis() -> None:

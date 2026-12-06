@@ -13,6 +13,7 @@ from _architecture_support import (
 )
 
 MODAL_ROOT = REPOSITORY_ROOT / "sites" / "gpu-control-sites" / "modal"
+PROJECT_CONTROL_ROOT = REPOSITORY_ROOT / "project_control"
 sys.path.insert(0, str(MODAL_ROOT))
 from test_architecture_graph import _modal_import_graph
 
@@ -43,6 +44,15 @@ def test_repository_map_graph_counts_match_source_architecture_guards() -> None:
         snapshot,
         r"\| Modal provider runtime \| (\d+) \| (\d+) \|",
         _modal_import_graph(MODAL_ROOT),
+    )
+    _assert_graph_count(
+        snapshot,
+        r"\| Project Checks runtime \| (\d+) \| (\d+) \|",
+        _python_module_graph(
+            PROJECT_CONTROL_ROOT,
+            "project_control",
+            excluded_roots=(PROJECT_CONTROL_ROOT / "tests",),
+        ),
     )
 
 
