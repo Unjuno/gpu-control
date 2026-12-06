@@ -27,6 +27,7 @@ from project_control.input_json import load_json
 from project_control.publisher import publish_result
 from project_control.receipt import public_receipt
 from project_control.source import fetch_sources
+from project_control.workflow import execute_check
 
 
 class Tests(unittest.TestCase):
@@ -145,6 +146,40 @@ class Tests(unittest.TestCase):
         verify_live_comment(self.event, self.policy, get, now)
         actual["body"] += "changed"
         with self.assertRaises(Rejected): verify_live_comment(self.event, self.policy, get, now)
+
+    def test_workflow_persists_success_and_bounded_failure(self):
+        base = {"schema_version": 1, "repository": self.request["repository"],
+                "source_sha": self.request["sha"], "workload": self.request["workload"]}
+        with tempfile.TemporaryDirectory() as directory:
+            report_path = Path(directory) / "report.json"
+            observed = []
+
+            def verify(event, policy):
+                observed.append("verify")
+
+            def stage(request, policy, source):
+                observed.append("stage")
+                return {"source.py": "blob-sha"}
+
+            def run(source, name, workload):
+                observed.append("run")
+                return {"steps": 1}
+
+            execute_check(self.event, self.request, self.policy, base, "1234", directory,
+                          report_path, verify=verify, stage=stage, run=run)
+            self.assertEqual(observed, ["verify", "stage", "run"])
+            self.assertEqual(json.loads(report_path.read_text()), dict(
+                base, state="passed", source_blobs={"source.py": "blob-sha"}, metrics={"steps": 1}))
+
+            def reject(event, policy):
+                raise Rejected("comment_expired")
+
+            with self.assertRaises(SystemExit) as raised:
+                execute_check(self.event, self.request, self.policy, base, "1234", directory,
+                              report_path, verify=reject, stage=stage, run=run)
+            self.assertEqual(raised.exception.code, 1)
+            self.assertEqual(json.loads(report_path.read_text()), dict(
+                base, state="failed", code="comment_expired"))
 
     def test_live_comment_timestamp_uses_utc_contract(self):
         for timestamp in (
@@ -277,6 +312,7 @@ class Tests(unittest.TestCase):
         command_tree = ast.parse((ROOT / "command.py").read_text(encoding="utf-8"))
         execution_tree = ast.parse((ROOT / "execution.py").read_text(encoding="utf-8"))
         publisher_tree = ast.parse((ROOT / "publisher.py").read_text(encoding="utf-8"))
+        workflow_tree = ast.parse((ROOT / "workflow.py").read_text(encoding="utf-8"))
         api_tree = ast.parse((ROOT / "github_api.py").read_text(encoding="utf-8"))
         json_tree = ast.parse((ROOT / "input_json.py").read_text(encoding="utf-8"))
         source_tree = ast.parse((ROOT / "source.py").read_text(encoding="utf-8"))
@@ -300,6 +336,10 @@ class Tests(unittest.TestCase):
             node.name for node in publisher_tree.body
             if isinstance(node, ast.FunctionDef)
         }
+        workflow_owners = {
+            node.name for node in workflow_tree.body
+            if isinstance(node, ast.FunctionDef)
+        }
         self.assertEqual(len(api_owners), 1)
         self.assertEqual(len(redirect_owners), 1)
         self.assertEqual(len(json_owners), 1)
@@ -308,18 +348,27 @@ class Tests(unittest.TestCase):
                              and node.name in {"api", "NoRedirect", "load_json", "fetch_sources",
                                                "parse_request", "validate_event", "verify_live_comment",
                                                "clean_environment", "container_args", "bounded_process", "execute",
-                                               "publish_result"}
+                                               "publish_result", "execute_check"}
                              for node in runner_tree.body))
         imported_owners = {
             node.module: {alias.name for alias in node.names}
             for node in runner_tree.body if isinstance(node, ast.ImportFrom)
         }
         self.assertIn("load_json", imported_owners.get("project_control.input_json", set()))
-        self.assertIn("fetch_sources", imported_owners.get("project_control.source", set()))
+        self.assertIn("execute_check", imported_owners.get("project_control.workflow", set()))
         self.assertIn("validate_event", imported_owners.get("project_control.command", set()))
         self.assertIn("verify_live_comment", imported_owners.get("project_control.command", set()))
         self.assertTrue({"parse_request", "validate_event", "verify_live_comment"} <= command_owners)
-        self.assertIn("execute", imported_owners.get("project_control.execution", set()))
+        self.assertEqual(workflow_owners, {"execute_check"})
+        self.assertIn("execute", {alias.name for node in workflow_tree.body
+                                   if isinstance(node, ast.ImportFrom)
+                                   and node.module == "project_control.execution" for alias in node.names})
+        self.assertIn("fetch_sources", {alias.name for node in workflow_tree.body
+                                         if isinstance(node, ast.ImportFrom)
+                                         and node.module == "project_control.source" for alias in node.names})
+        self.assertIn("verify_live_comment", {alias.name for node in workflow_tree.body
+                                               if isinstance(node, ast.ImportFrom)
+                                               and node.module == "project_control.command" for alias in node.names})
         self.assertTrue({"clean_environment", "container_args", "bounded_process", "execute"}
                         <= execution_owners)
         publisher_imports = {

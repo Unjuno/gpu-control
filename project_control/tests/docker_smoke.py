@@ -5,7 +5,8 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from project_control.runner import execute
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+from project_control.execution import execute
 
 CODE = '''import json, os, socket
 assert os.getuid() == 10001
