@@ -1909,6 +1909,15 @@ Preserve all 26 test bodies and root unittest discovery; put shared fixtures in
 a test-only support module (ADR 0499).
 
 
+### A737 — Remove the shadowed RunPod lease completion method (completed in source)
+
+`RunPodAccountLeaseCoordinator` defined `finish_pre_submission_abort` twice;
+Python silently replaced the first definition with the second. Keep the later,
+more complete definition and add a source-structure regression check requiring
+exactly one method. Confirmed there are no other duplicate class method names
+in Python core, Gateway runtime, or Project Checks runtime (ADR 0500).
+
+
 ### A729 — Keep recent architecture decisions indexed (completed in source)
 
 Link the twelve newest numbered ADRs from the architecture index and guard

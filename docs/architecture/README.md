@@ -18,6 +18,8 @@ conversations a reliable front end for external compute.
 
 ## Current architecture and release references
 
+- [ADR 0500](decisions/0500-remove-shadowed-runpod-lease-method.md): remove
+  the duplicate RunPod pre-submission completion definition.
 - [ADR 0499](decisions/0499-split-project-check-test-owners.md): split
   Project Checks behavioral and architecture tests by responsibility.
 - [ADR 0498](decisions/0498-bind-project-check-run-identity-at-admission.md): carry validated Project Checks run identity from admission through receipt creation.

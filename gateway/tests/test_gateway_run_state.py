@@ -1,3 +1,4 @@
+import ast
 import re
 from pathlib import Path
 
@@ -113,3 +114,24 @@ def test_gateway_cleanup_vocabulary_has_one_owner() -> None:
         source = (package / module_name).read_text(encoding="utf-8")
         assert '{"complete", "not_required"}' not in source, module_name
         assert '{"not_required", "pending", "complete", "unknown"}' not in source, module_name
+
+
+def test_runpod_lease_coordinator_defines_pre_submission_finish_once() -> None:
+    coordinator = (
+        Path(__file__).parents[1]
+        / "gpu_gateway"
+        / "runpod_account_lease_coordinator.py"
+    )
+    tree = ast.parse(coordinator.read_text(encoding="utf-8"), filename=str(coordinator))
+    implementation = next(
+        node for node in tree.body
+        if isinstance(node, ast.ClassDef)
+        and node.name == "RunPodAccountLeaseCoordinator"
+    )
+    definitions = [
+        node for node in implementation.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name == "finish_pre_submission_abort"
+    ]
+
+    assert len(definitions) == 1

@@ -1,3 +1,22 @@
+# 2026-12-06 — A737: remove a shadowed RunPod coordinator method
+
+The RunPod account lease coordinator defined `finish_pre_submission_abort`
+twice in the same class. Python silently shadowed the earlier method with the
+later equivalent implementation. Removed the dead definition and added an AST
+guard that requires exactly one coordinator method with that name. A read-only
+AST inventory found no other duplicate class method names in Python core,
+Gateway runtime, or Project Checks runtime.
+
+Validation: focused Gateway run-state and provider-account lease suites pass
+(10 tests); full Gateway suite passes (825 passed, 32 skipped); root Python
+suite passes (934 passed, 1 skipped); `git diff --check` passes. No runtime
+call site, persisted state, provider operation, credential, budget, or
+deployment changed. Codex Security scan `1cc116a9-c875-48b8-92ba-2a8cd5ea236d`
+completed with zero findings for the targeted coordinator and test surfaces.
+Its coverage is marked partial: the directory inventory included generated
+files, and repository documentation changed outside the `gateway` scan scope
+while it ran; the scanned runtime/test files did not change during the scan.
+
 # 2026-12-06 — A736: split Project Checks tests by responsibility
 
 Split the mixed Project Checks test suite into admission/source,
