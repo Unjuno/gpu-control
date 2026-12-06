@@ -19,7 +19,6 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 ROOT = Path(__file__).resolve().parent
 REPOSITORY_ROOT = ROOT.parent
@@ -30,26 +29,14 @@ if str(SOURCE_ROOT) not in sys.path:
     sys.path.insert(0, str(SOURCE_ROOT))
 from gpu_control.container_runtime import container_hardening_args
 from gpu_control.hex import LOWERCASE_HEX_40_PATTERN, LOWERCASE_SHA256_PATTERN
-from gpu_control.json_object import JsonObjectError, load_json_value
 from gpu_control.utc_timestamp import UtcTimestampError, parse_utc_timestamp
 from project_control.errors import Rejected, require
+from project_control.github_api import api
+from project_control.input_json import load_json
 from project_control.receipt import public_receipt
 HEX40 = re.compile(LOWERCASE_HEX_40_PATTERN)
 SHA256 = re.compile(LOWERCASE_SHA256_PATTERN)
 MAX_COMMENT_AGE_SECONDS = 6 * 60 * 60  # tolerate hosted-runner queueing, still bound stale requests
-
-
-def load_json(raw):
-    try:
-        return load_json_value(raw, "Project Control JSON")
-    except JsonObjectError as exc:
-        if exc.reason == "duplicate_field":
-            raise Rejected("duplicate_json_key") from None
-        if exc.reason in {"non_standard_constant", "non_finite_number"}:
-            raise Rejected("nonfinite_json") from None
-        raise Rejected("invalid_json") from None
-    except (ValueError, TypeError, RecursionError, UnicodeError):
-        raise Rejected("invalid_json") from None
 
 
 def parse_request(body, policy):
@@ -84,26 +71,6 @@ def validate_event(event, env, policy):
         return parse_request(comment["body"], policy)
     except (KeyError, TypeError, AttributeError):
         raise Rejected("malformed_event") from None
-
-
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
-def api(path, *, token=None, payload=None):
-    require(path.startswith("/repos/"), "fixed_github_api_only")
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": "gpu-control-project-check"}
-    if token:
-        headers["Authorization"] = "Bearer " + token
-    data = None if payload is None else json.dumps(payload, allow_nan=False).encode()
-    if data is not None:
-        headers["Content-Type"] = "application/json"
-    req = Request("https://api.github.com" + path, data=data, headers=headers)
-    with build_opener(NoRedirect).open(req, timeout=20) as response:
-        raw = response.read(1048577)
-    require(len(raw) <= 1048576, "response_too_large")
-    return load_json(raw)
 
 
 def verify_live_comment(event, policy, get=api, now=None):

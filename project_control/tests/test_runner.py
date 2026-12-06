@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent))
 from project_control import runner as r
 from project_control.errors import Rejected
+from project_control.github_api import NoRedirect, api
+from project_control.input_json import load_json
 from project_control.receipt import public_receipt
 
 
@@ -78,7 +80,7 @@ class Tests(unittest.TestCase):
         )
         for raw, expected in cases:
             with self.subTest(raw=raw), self.assertRaisesRegex(Rejected, expected):
-                r.load_json(raw)
+                load_json(raw)
 
     def get_api(self, *, private=False, owner=241447786, sha=None, symlink=False, corrupt=False, payload=b"x = 1\n"):
         blob = hashlib.sha1(b"blob " + str(len(payload)).encode() + b"\0" + payload).hexdigest()
@@ -255,9 +257,36 @@ class Tests(unittest.TestCase):
         self.assertTrue(any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                             and node.func.id == "public_receipt" for node in ast.walk(main)))
 
+    def test_github_transport_and_json_decoder_have_single_owners(self):
+        import ast
+
+        runner_tree = ast.parse((ROOT / "runner.py").read_text(encoding="utf-8"))
+        api_tree = ast.parse((ROOT / "github_api.py").read_text(encoding="utf-8"))
+        json_tree = ast.parse((ROOT / "input_json.py").read_text(encoding="utf-8"))
+        api_owners = [node for node in api_tree.body
+                      if isinstance(node, ast.FunctionDef) and node.name == "api"]
+        redirect_owners = [node for node in api_tree.body
+                           if isinstance(node, ast.ClassDef) and node.name == "NoRedirect"]
+        json_owners = [node for node in json_tree.body
+                       if isinstance(node, ast.FunctionDef) and node.name == "load_json"]
+        self.assertEqual(len(api_owners), 1)
+        self.assertEqual(len(redirect_owners), 1)
+        self.assertEqual(len(json_owners), 1)
+        self.assertFalse(any(isinstance(node, (ast.FunctionDef, ast.ClassDef))
+                             and node.name in {"api", "NoRedirect", "load_json"}
+                             for node in runner_tree.body))
+        imported_owners = {
+            node.module: {alias.name for alias in node.names}
+            for node in runner_tree.body if isinstance(node, ast.ImportFrom)
+        }
+        self.assertIn("api", imported_owners.get("project_control.github_api", set()))
+        self.assertIn("load_json", imported_owners.get("project_control.input_json", set()))
+        self.assertTrue(any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                            and node.func.id == "api" for node in ast.walk(runner_tree)))
+
     def test_fixed_api_no_untrusted_hosts(self):
-        with self.assertRaises(Rejected): r.api("https://evil.example/")
-        self.assertIsNone(r.NoRedirect().redirect_request(None, None, None, None, None, "https://example.org"))
+        with self.assertRaises(Rejected): api("https://evil.example/")
+        self.assertIsNone(NoRedirect().redirect_request(None, None, None, None, None, "https://example.org"))
 
 
 if __name__ == "__main__":
