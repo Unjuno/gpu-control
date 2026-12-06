@@ -1,5 +1,7 @@
+import base64
 import copy
 from datetime import datetime
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -12,6 +14,28 @@ from project_control.source import fetch_sources
 
 
 class Tests(ProjectCheckTestCase):
+    def get_api(self, *, private=False, owner=241447786, sha=None, symlink=False, corrupt=False, payload=b"x = 1\n"):
+        blob = hashlib.sha1(b"blob " + str(len(payload)).encode() + b"\0" + payload).hexdigest()
+
+        def get(path):
+            if path == "/repos/Unjuno/orbitune":
+                return {"id": 1338946604, "owner": {"id": owner}, "private": private}
+            if "/commits/" in path:
+                return {"sha": sha or self.request["sha"]}
+            if "/contents/" in path:
+                data = {
+                    "type": "file",
+                    "encoding": "base64",
+                    "content": base64.b64encode(payload).decode(),
+                    "sha": "0" * 40 if corrupt else blob,
+                }
+                if symlink:
+                    data["target"] = "../../secret"
+                return data
+            raise AssertionError(path)
+
+        return get
+
     def test_owner_account_admitted(self):
         admitted = validate_event(self.event, self.env, self.policy)
         self.assertTrue(type(admitted).__dataclass_params__.frozen)

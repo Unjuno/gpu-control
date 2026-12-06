@@ -1,7 +1,5 @@
 """Shared fixtures for Project Checks test suites."""
 
-import base64
-import hashlib
 import json
 from pathlib import Path
 import sys
@@ -23,17 +21,3 @@ class ProjectCheckTestCase(unittest.TestCase):
                       "comment": {"id": 25, "user": {"id": 241447786, "type": "User"},
                                   "created_at": "2026-09-21T00:00:00Z", "updated_at": "2026-09-21T00:00:00Z",
                                   "body": "/gpu check\n" + json.dumps(self.request)}}
-
-    def get_api(self, *, private=False, owner=241447786, sha=None, symlink=False, corrupt=False, payload=b"x = 1\n"):
-        blob = hashlib.sha1(b"blob " + str(len(payload)).encode() + b"\0" + payload).hexdigest()
-        def get(path):
-            if path == "/repos/Unjuno/orbitune":
-                return {"id": 1338946604, "owner": {"id": owner}, "private": private}
-            if "/commits/" in path: return {"sha": sha or self.request["sha"]}
-            if "/contents/" in path:
-                data = {"type": "file", "encoding": "base64", "content": base64.b64encode(payload).decode(),
-                        "sha": "0" * 40 if corrupt else blob}
-                if symlink: data["target"] = "../../secret"
-                return data
-            raise AssertionError(path)
-        return get
