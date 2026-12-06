@@ -1893,6 +1893,14 @@ their own independently runnable suite. Preserve every test assertion and
 normal pytest discovery (ADR 0497).
 
 
+### A735 — Bind Project Checks run identity at admission (completed in source)
+
+Have command admission return the immutable source request and validated
+GitHub run identity together, including the single receipt base. The runner
+must consume that value instead of rereading validated SHA/run-ID environment
+fields while composing execution and publication (ADR 0498).
+
+
 ### A729 — Keep recent architecture decisions indexed (completed in source)
 
 Link the twelve newest numbered ADRs from the architecture index and guard

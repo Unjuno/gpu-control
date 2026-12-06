@@ -1,3 +1,21 @@
+# 2026-12-06 — A735: bind Project Checks run identity at admission
+
+Command admission returned only the source request, after validating the
+GitHub control SHA and workflow run ID. The CLI composition root then reread
+those two values from the process environment to construct the receipt base.
+Added immutable `AdmittedCheck` as the admission result; it carries the source
+request, validated control/run identity and comment ID, and creates both the
+source request view and fixed receipt binding. The runner now consumes that
+binding instead of re-reading validated environment fields. Added contracts
+for the exact binding and a regression guard against runner reads of those
+fields.
+
+Validation: Project Checks unit suite (26), full root Python suite, Docker
+smoke and `compileall` pass; existing root skip remains. No provider,
+credential, budget, deployment, or experiment operation occurred.
+
+Source commit: `8d6cbc8fe59a989388f0d716fabba99869e7a774`.
+
 # 2026-12-06 — A734: split RunPod architecture and fixture guards
 
 The RunPod architecture module mixed provider/runtime dependency checks with
