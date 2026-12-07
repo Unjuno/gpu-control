@@ -1,19 +1,29 @@
 # ChatGPT-Selected Repository Experiments
 
-Status: target architecture with a partial source implementation in PR #70.
-That PR is open and blocked on required review; owner-selected admission remains
-disabled by repository policy. Do not describe this candidate as deployed or
-available in ordinary ChatGPT yet.
+Status: architecture implemented in merged PR #70 and deployed to Sites v95;
+owner-selected execution is still blocked by live account configuration.
+GitHub `main` contains merge commit
+`7c4ea0b0649c8b87ab0b92b6dc5eb528f84726cb`; Sites v95 uses AppGen source commit
+`1910c7cf70c337386791eba0fbd5ebcf384c7b06` and reports MCP ready.
 
-Live MCP capability observation on 2026-11-28 confirms the currently connected
-Site still advertises only fixed workloads. It reports RunPod as
-`registered_workload_only` and has no
-`machine_state.owner_selected_training` projection. The presence of
-`training_*` tools in the plugin does not prove that the PR #70 source path is
-published or usable; the deployed `training_register` tool description still
-asks for an exact commit, while PR #70 resolves it server-side when omitted.
-No provider health, prepare, submit or GPU work was requested during that
-read-only check.
+Live check on 2026-11-29: the Site is publicly viewable, but an unauthenticated
+MCP `tools/list` request and a request forging an
+`oai-authenticated-user-id` returned HTTP 401. The authenticated owner
+capability response reports one configured owner and
+`current_owner_authorized=true`, and owner-authenticated `training_list`
+succeeds. A separate second ChatGPT account and owner revocation have not been
+tested.
+
+The same capability response reports `GITHUB_APP_NOT_CONFIGURED`, no connected
+GitHub App, no ready Modal adapter profile, and owner-selected admission
+disabled. The fixed Modal GPU admission switch is also disabled. Therefore the
+merged code and deployed MCP do not yet make arbitrary owner-selected training
+usable. No provider health, prepare, submit or GPU operation was performed for
+this live check.
+
+The dedicated Codex Security diff-scan connector refused this worktree before
+starting a scan; this is not a no-findings result. A second signed-in ChatGPT
+principal and owner revocation have not been tested.
 
 ## Product outcome
 
@@ -25,7 +35,7 @@ results. The owner should not need to pre-register every repository as a
 control-plane workload or visit a separate browser authorization page for
 every run. A user-configured provider budget lease bounds repeated runs.
 
-## Verified boundary in the current source candidate
+## Verified boundary in merged source
 
 - GPU Control uses its own read-only GitHub App installation selection. The
   ChatGPT GitHub connector's OAuth token is not passed to the Sites Worker.
@@ -41,11 +51,11 @@ every run. A user-configured provider budget lease bounds repeated runs.
   `training_submit` rechecks the plan, binds the ChatGPT write
   confirmation, reserves the owner/monthly and single-run limit, then delegates
   to the Modal adapter.
-- The candidate includes a trusted source-staging sandbox and a separate
+- The implementation includes a trusted source-staging sandbox and a separate
   isolated Modal GPU Sandbox. The workload receives no GitHub/provider token,
   uses the manifest-declared Python entrypoint, and returns bounded metrics,
   checkpoints/artifacts and cleanup evidence.
-- The PR #70 candidate has two owner-selected implementations: the Modal
+- The implementation has two owner-selected paths: the Modal
   `training_*` route and a Google Colab hosted-MCP provider routed through the
   shared `experiment_*` lifecycle. They keep provider-specific plans and
   execution policies behind one authenticated owner/run ledger. Colab admission
@@ -54,11 +64,12 @@ every run. A user-configured provider budget lease bounds repeated runs.
   fixed RunPod, Kaggle and Hugging Face paths remain workload-specific and do
   not mean those providers can execute arbitrary owner-selected repositories.
 - `policies/repository-state.yaml` keeps owner-selected admission disabled and
-  repository mode parked. PR #70 has not been merged or deployed as of this
-  snapshot; hosted tool schema, migrations, credentials, account limits and an
-  end-to-end ChatGPT GPU run still need separate release verification.
+  repository mode parked. The merged and deployed source is only one release
+  condition: owner GitHub App credentials/installation, Modal adapter/profile,
+  provider limits and a bounded end-to-end run still require separate
+  verification.
 
-## Implementation evidence in PR #70 source
+## Implementation evidence in merged main and Sites v95
 
 - The implementation surface is `worker/github_app_connection.js`,
   `training_source.js`, `training_contract.js`, `training_preview.js`,
@@ -205,5 +216,11 @@ specific limit and the smallest action needed to change it.
 
 ## Current completion
 
-This file records the required architecture; it is not evidence that the
-implementation, deployment, or ChatGPT acceptance criteria have been met.
+The source implementation is merged and Sites v95 is deployed. The anonymous
+MCP denial and authenticated-owner read path are verified. The end-user goal is
+not complete: GitHub App configuration is absent, Modal adapter/profile
+readiness is false, and owner-selected admission is disabled. The dedicated
+Security diff scan did not start. Do not claim that ChatGPT can currently run
+an arbitrary selected repository. The next acceptable milestone is
+least-privilege GitHub connection and non-executing provider readiness; compute
+stays disabled until the account and budget gates are verified.
