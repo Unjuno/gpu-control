@@ -110,6 +110,13 @@ for path in paths[paths.index(oauth_migration) + 1:]:
     conn.executescript(path.read_text(encoding="utf-8"))
 assert "provider_observation_json" in {row[1] for row in conn.execute("PRAGMA table_info(training_plans)")}
 assert conn.execute("SELECT provider_observation_json FROM training_plans WHERE id=?", ("2" * 32,)).fetchone() == (None,)
+assert {row[1] for row in conn.execute("PRAGMA table_info(experiment_run_context)")} == {
+    "owner_id", "run_id", "label", "created_at",
+}
+conn.execute("INSERT INTO experiment_run_context VALUES (?,?,?,?)",
+             ("owner", "f" * 32, "MAP-44M smoke", shared_created_at))
+assert conn.execute("SELECT label FROM experiment_run_context WHERE owner_id=? AND run_id=?",
+                    ("owner", "f" * 32)).fetchone() == ("MAP-44M smoke",)
 oauth_tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'mcp_oauth_%'")}
 assert oauth_tables == {"mcp_oauth_clients", "mcp_oauth_registration_limits", "mcp_oauth_authorization_requests",
                        "mcp_oauth_authorization_codes", "mcp_oauth_tokens"}

@@ -5,6 +5,7 @@ import { RUNPOD_WORKLOAD, validRunpodApprovedPlan, validRunpodPrepare } from "./
 import { canonicalJson } from "./canonical_json.js";
 import { validGoogleColabApprovedPlan, validGoogleColabPrepare } from "./google_colab_plan.js";
 import { validTrainingToolArguments } from "./training_input_contract.js";
+import { validRunLabel } from "./experiment_run_context.js";
 
 // Keep the established import contract while training argument defaults live
 // beside the training tool validators.
@@ -127,8 +128,13 @@ export function validToolArguments(name, args, env) {
   if (["github_connection_start", "github_connection_status", "github_connection_disconnect",
     "github_repositories", "colab_connection_start", "colab_connection_status",
     "colab_connection_disconnect", "colab_capabilities"].includes(name)) return Object.keys(args).length === 0;
-  if (name === "experiment_prepare") return validGoogleColabPrepare(args) || validPlan(args, env) || validRunpodPrepare(args, env) ||
-    validGatewayPrepare(args) || validRegisteredPrepare(args) || validRegisteredZeroGpuPrepare(args);
+  if (name === "experiment_prepare") {
+    const { run_label: runLabel, ...prepareArgs } = args;
+    if (runLabel !== undefined && !validRunLabel(runLabel)) return false;
+    return validGoogleColabPrepare(prepareArgs) || validPlan(prepareArgs, env) ||
+      validRunpodPrepare(prepareArgs, env) || validGatewayPrepare(prepareArgs, env) ||
+      validRegisteredPrepare(prepareArgs) || validRegisteredZeroGpuPrepare(prepareArgs);
+  }
   if (name === "experiment_submit" && args.provider_approved_plan !== undefined) return Object.keys(args).sort().join(",") === "plan_fingerprint,provider_approved_plan,run_id" &&
     typeof args.run_id === "string" && /^[0-9a-f]{32}$/.test(args.run_id) &&
     typeof args.plan_fingerprint === "string" && /^[0-9a-f]{64}$/.test(args.plan_fingerprint) &&

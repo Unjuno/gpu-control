@@ -31,6 +31,13 @@ When adding a client integration, do not recreate retired infrastructure.
    fully lost response. Existing explicit-parameter calls remain supported.
 4. Never request, accept, display, or pass a provider credential in chat.
 
+When preparing a run, include a short `run_label` derived from the user's
+experiment request when the tool schema supports it. This owner-scoped display
+metadata helps distinguish runs from different chats; it is not a ChatGPT
+conversation ID and must not contain secrets. Do not ask the user to invent a
+label. Keep the returned run ID internal and use the central `experiment_list`
+or `training_list` to recover the same run later.
+
 When the user asks for Colab, call `colab_capabilities` as well as
 `experiment_capabilities`. Use the latter's current `providers` entry for
 `google_colab` (`enabled`, `blocker`, quota and cost fields) as the authority

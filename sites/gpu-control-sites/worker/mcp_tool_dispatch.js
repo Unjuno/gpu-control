@@ -24,6 +24,7 @@ import { validGatewayPrepare, validToolArguments } from "./experiment_input_cont
 import { modalGpuWorkloadAdmissionEnabled, readModalGpuProviderEvidence } from "./modal_gpu_policy.js";
 import { prepareGoogleColabExperiment } from "./google_colab_plan.js";
 import { submitGoogleColabExperiment, googleColabRunTool } from "./google_colab_lifecycle.js";
+import { attachRunLabels, persistRunLabel } from "./experiment_run_context.js";
 
 const ZERO_GPU_WORKLOAD = WORKLOADS.huggingface_evaluation.id;
 export { readModalGpuProviderEvidence as modalGpuProviderEvidence };
@@ -44,6 +45,24 @@ async function isOwnedTrainingRun(env, owner, runId) {
  * HTTP transport and public MCP envelope construction stay in the entrypoint.
  */
 export async function dispatchMcpTool(name, args, request, env, context, principal, services) {
+  const owner = principal?.owner_id;
+  const isPrepare = name === "experiment_prepare" || name === "training_prepare";
+  const runLabel = isPrepare ? args?.run_label : undefined;
+  const input = isPrepare ? Object.fromEntries(Object.entries(args || {}).filter(([key]) => key !== "run_label")) : args;
+  const response = await dispatchMcpToolCore(name, input, request, env, context, principal, services);
+  if (!owner || !env?.DB) return response;
+  if (isPrepare) {
+    const runId = response?.machine_state?.run_id || response?.run_id;
+    if (response?.status === "ok" && typeof runId === "string" && /^[0-9a-f]{32}$/.test(runId)) {
+      if (runLabel !== undefined) await persistRunLabel(env.DB, owner, runId, runLabel);
+      return attachRunLabels(env.DB, owner, response, runId);
+    }
+    return response;
+  }
+  return attachRunLabels(env.DB, owner, response, args?.run_id || null);
+}
+
+async function dispatchMcpToolCore(name, args, request, env, context, principal, services) {
   const owner = principal?.owner_id;
   if (!owner) throw new Error(principal?.denied === "forbidden" ? "SITE_USER_NOT_AUTHORIZED" : "AUTHENTICATED_SITE_USER_REQUIRED");
   if (!env.DB) return { schema_version: 2, status: "blocked", human_summary: "D1 database is not configured.", machine_state: {}, next_allowed_actions: [], blocking_reason: "D1_NOT_CONFIGURED" };
