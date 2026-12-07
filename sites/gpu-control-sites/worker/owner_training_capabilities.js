@@ -30,6 +30,7 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
   const siteProfileFingerprint = await trainingRuntimeProfileFingerprint(ownerTrainingExecutionConfig(env));
   const budgetAvailable = modalBudgetAssessment.limitsSatisfied && modalBudgetAssessment.monthlyRemainingPositive &&
     runtimeConfig.max_cost_microusd <= OWNER_TRAINING_MAX_COST_MICROUSD;
+  const budgetPolicyAvailable = providerBudgetPolicyReady && modalProviderBudget?.policy_available === true;
 
   const capability = {
     execution_kind: "owner_selected_python",
@@ -47,11 +48,12 @@ export async function getOwnerTrainingCapability(env, owner, budgetPolicy) {
     admission_enabled: admissionEnabled,
     provider_budget_policy_ready: providerBudgetPolicyReady,
     provider_budget_admission_enabled: modalProviderBudget?.modal_gpu_admission_enabled === true,
-    budget_policy: budgetAvailable ? {
+    budget_policy: budgetPolicyAvailable ? {
       state: "ready", provider: "modal", scope: "modal_compute_shared_across_routes",
       monthly_limit_usd: modalProviderBudget.monthly_limit_usd,
       per_run_limit_usd: modalProviderBudget.per_run_limit_usd,
     } : { state: "unavailable", provider: "modal", scope: "modal_compute_shared_across_routes" },
+    training_budget_compatible: budgetAvailable,
     adapter_readiness_available: false,
     adapter_profile_configured: false,
     adapter_control_plane_configured: false,
