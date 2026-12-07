@@ -26,7 +26,9 @@ export async function persistRunLabel(db, owner, runId, label, now = Math.floor(
 
 /** Add owner-scoped labels to run details and lists without exposing other owners' metadata. */
 export async function attachRunLabels(db, owner, response, requestedRunId = null) {
-  const state = response?.machine_state;
+  const hasMachineState = response?.machine_state && typeof response.machine_state === "object" &&
+    !Array.isArray(response.machine_state);
+  const state = hasMachineState ? response.machine_state : response;
   if (!state || typeof state !== "object" || Array.isArray(state)) return response;
   const groups = ["experiments", "runs"].filter((key) => Array.isArray(state[key]));
   const ids = new Set(groups.flatMap((key) => state[key]
@@ -42,9 +44,9 @@ export async function attachRunLabels(db, owner, response, requestedRunId = null
     // Some legacy and test database adapters support `.first()` but not D1's `.all()`.
     if (typeof statement.all !== "function") return response;
     ({ results: rows = [] } = await statement.all());
-  } catch (error) {
-    if (String(error?.message || "").includes("no such table")) return response;
-    throw error;
+  } catch {
+    // Labels are presentation metadata; a storage hiccup must not break run reads.
+    return response;
   }
   const labels = new Map(rows.map((row) => [row.run_id, row.label]));
   const machineState = { ...state };
@@ -54,5 +56,5 @@ export async function attachRunLabels(db, owner, response, requestedRunId = null
   });
   const label = detailId ? labels.get(detailId) : null;
   if (label) machineState.run_label = label;
-  return { ...response, machine_state: machineState };
+  return hasMachineState ? { ...response, machine_state: machineState } : machineState;
 }
