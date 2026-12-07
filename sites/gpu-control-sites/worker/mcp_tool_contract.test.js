@@ -7,6 +7,13 @@ import { validToolArguments } from "./experiment_input_contract.js";
 test("advertises the bounded registered inference contract", async () => {
   const tools = listMcpTools("2026-07-28", "2025-03-26");
   const prepare = tools.find((tool) => tool.name === "experiment_prepare");
+  assert.equal(prepare.inputSchema.properties.run_label.maxLength, 80);
+  assert.equal(validToolArguments("experiment_prepare", {
+    workload_id: "tiny-stories-inference-v1", run_label: "MAP-44M trial 1",
+  }, {}), true);
+  assert.equal(validToolArguments("experiment_prepare", {
+    workload_id: "tiny-stories-inference-v1", run_label: "bad\nlabel",
+  }, {}), false);
   assert.deepEqual(prepare.inputSchema.properties.workload.enum,
     ["tiny-stories-inference-v1", "runpod-gpu-canary-v1", "orbitune-kaggle-100-step-v1",
       "orbitune-zero-gpu-eval-v1", "modal-gpu-vector-add-v1"]);
@@ -51,6 +58,10 @@ test("advertises the bounded registered inference contract", async () => {
   assert.deepEqual(trainingPrepare.inputSchema.required, []);
   assert.match(trainingPreview.description, /passing only registration_id/);
   assert.match(trainingPrepare.description, /generates an idempotency key/);
+  assert.equal(trainingPrepare.inputSchema.properties.run_label.maxLength, 80);
+  assert.equal(validToolArguments("training_prepare", {
+    registration_id: "a".repeat(32), idempotency_key: "b".repeat(16), run_label: "MAP-44M trial 2",
+  }, {}), true);
   assert.match(trainingSubmit.description, /share the Sites-side \$30 monthly and \$1 per-run reservation ceiling/);
   assert.doesNotMatch(trainingSubmit.description, /separate per-run and monthly control-plane limits/);
   const artifact = tools.find((tool) => tool.name === "experiment_artifact");

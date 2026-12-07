@@ -2,6 +2,7 @@ import { MAP_TRAINING_MAX_COST_MICROUSD, MAP_TRAINING_MAX_RUNTIME_SECONDS } from
 import { MAP_TRAINING_REPOSITORY } from "./training_source.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { MAX_EXPERIMENT_ARTIFACT_CHUNK_BYTES } from "./artifact_transfer_policy.js";
+import { validRunLabel } from "./experiment_run_context.js";
 
 function randomHex(byteLength) {
   const bytes = crypto.getRandomValues(new Uint8Array(byteLength));
@@ -42,8 +43,9 @@ export function validTrainingToolArguments(name, args, env) {
     args.approved_plan && typeof args.approved_plan === "object" && !Array.isArray(args.approved_plan) &&
     Object.keys(args.approved_plan).length <= 32;
   if (name === "training_prepare") {
-    const { idempotency_key: key, ...inputs } = args;
+    const { idempotency_key: key, run_label: runLabel, ...inputs } = args;
     return typeof key === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(key) &&
+      (runLabel === undefined || validRunLabel(runLabel)) &&
       validTrainingToolArguments("training_preview", inputs, env);
   }
   if (name === "training_preview") {
