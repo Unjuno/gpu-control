@@ -92,8 +92,15 @@ test("keeps MCP guidance and operation annotations client-neutral", () => {
   assert.equal(submit.inputSchema.properties.positive_compute_units_attested.type, "boolean");
   assert.match(submit.inputSchema.properties.positive_compute_units_attested.description,
     /never infer it from subscription tier alone/);
+  assert.match(submit.inputSchema.properties.provider_approved_plan.description,
+    /Required when experiment_prepare returns provider_approved_plan/);
+  assert.match(submit.inputSchema.properties.provider_approved_plan.description,
+    /Pass that exact object unchanged; do not omit it or reconstruct it/);
+  assert.match(submit.inputSchema.properties.approved_plan.description,
+    /Modal CPU workload only/);
   assert.match(prepare.description, /without asking the user the same question again/);
   assert.match(submit.description, /do not ask a second conversational confirmation/);
+  assert.match(submit.description, /pass the exact provider_approved_plan returned by experiment_prepare/);
   assert.match(submit.description, /continue status monitoring, terminal result retrieval, and required cleanup verification/);
   const reconcile = byName.experiment_reconcile;
   assert.match(reconcile.description, /explicit tool call/);
