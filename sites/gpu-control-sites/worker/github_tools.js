@@ -18,7 +18,7 @@ export async function handleGithubTool(name, env, owner) {
       human_summary: "GitHub App接続の初期設定が完了していません。GPU実験は開始していません。",
       machine_state: { configured: false }, next_allowed_actions: [], blocking_reason: "GITHUB_APP_NOT_CONFIGURED" };
     const link = await createGithubInstallationUrl(env.DB, owner, env.GITHUB_APP_SLUG);
-    return { schema_version: 2, status: "ok", human_summary: "GitHub Appの接続リンクを作成しました。アカウントの全リポジトリへの読み取り権限でinstall後、GitHub利用者本人の確認を完了してください。実験で使うリポジトリには、その都度1件だけの短期読み取りtokenを使います。",
+    return { schema_version: 2, status: "ok", human_summary: "GitHub接続リンクを作成しました。All repositories設定がすでに保存済みなら、権限を再保存する必要はありません。このリンクを開き、GitHubの再認証が出た場合は完了してください。その後、GPU ControlへのGitHub本人確認も最後まで進め、『GitHub接続完了』ページに戻れば接続完了です。リンクは10分で失効します。実験は開始しません。",
       machine_state: { connected: false, authorization_url: link.authorization_url,
         expires_at: link.expires_at, requested_repository_permissions: { contents: "read", metadata: "read" },
         repository_selection: "all" }, next_allowed_actions: ["github_connection_status"], blocking_reason: null };
@@ -31,8 +31,10 @@ export async function handleGithubTool(name, env, owner) {
     const connection = await githubConnectionStatus(env.DB, owner);
     const setupConfigured = githubAppOwnerConnectionConfigured(env);
     return { schema_version: 2, status: "ok", human_summary: !setupConfigured && !connection.connected
-      ? "GitHub接続を開始するためのOAuth設定が未完了です。"
-      : "GitHub repository connection state.",
+      ? "GPU Control側のGitHub OAuth設定が未完了のため接続できません。管理者設定が必要です。"
+      : !connection.connected
+        ? "GitHubはまだGPU Controlに接続されていません。All repositories設定が保存済みなら再保存は不要です。github_connection_startの新しいリンクを開き、GitHub再認証とGPU Controlへの本人確認を完了してください。『GitHub接続完了』ページに戻った後、接続状態を再確認します。"
+        : "GitHub account is connected to GPU Control.",
       machine_state: { configured: true, setup_configured: setupConfigured, ...connection },
       next_allowed_actions: connection.connected ? ["github_repositories", "github_connection_disconnect"]
         : setupConfigured ? ["github_connection_start"] : [], blocking_reason: null };
