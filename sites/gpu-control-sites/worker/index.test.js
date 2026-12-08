@@ -134,6 +134,9 @@ test("GitHub App connection tools are owner-scoped and fail closed until configu
   const db = new DatabaseSync(":memory:");
   try {
     db.exec(readFileSync(new URL("../drizzle/0030_github_app_connections.sql", import.meta.url), "utf8"));
+    db.exec(readFileSync(new URL("../drizzle/0035_github_owner_identity.sql", import.meta.url), "utf8"));
+    db.exec(readFileSync(new URL("../drizzle/0041_github_user_repository_scope.sql", import.meta.url), "utf8"));
+    db.exec(readFileSync(new URL("../drizzle/0042_github_live_user_authorization.sql", import.meta.url), "utf8"));
     const env = { ...environment(), GPU_CONTROL_ALLOWED_USER_IDS: "test-owner", DB: {
       prepare(sql) {
         return { bind(...values) {
@@ -163,8 +166,24 @@ test("GitHub App connection tools are owner-scoped and fail closed until configu
     assert.equal((await call("test-owner", "github_connection_start")).blocking_reason, "GITHUB_APP_NOT_CONFIGURED");
     assert.deepEqual((await call("test-owner", "github_connection_status")).machine_state,
       { configured: false, connected: false });
+
+    env.GITHUB_APP_ID = "123";
+    env.GITHUB_APP_SLUG = "gpu-control-github-read-access";
+    env.GITHUB_APP_PRIVATE_KEY = "configured-private-key";
+    env.GITHUB_APP_CLIENT_ID = "Iv1.test-client";
+    env.GITHUB_APP_CLIENT_SECRET = "x".repeat(32);
+    env.GITHUB_APP_OAUTH_CALLBACK_URL = "https://gpu-control-sites.unjuno.chatgpt.site/github/oauth/callback";
+    env.GITHUB_APP_TOKEN_ENCRYPTION_KEY = Buffer.alloc(32).toString("base64url");
+    const disconnected = await call("test-owner", "github_connection_status");
+    assert.equal(disconnected.machine_state.setup_configured, true);
+    assert.equal(disconnected.machine_state.connected, false);
+    assert.match(disconnected.human_summary, /再保存は不要です/);
+    assert.match(disconnected.human_summary, /本人確認を完了してください/);
+    assert.deepEqual(disconnected.next_allowed_actions, ["github_connection_start"]);
+
     const repos = await call("test-owner", "github_repositories");
-    assert.equal(repos.blocking_reason, "GITHUB_APP_NOT_CONFIGURED");
+    assert.equal(repos.status, "blocked");
+    assert.equal(repos.blocking_reason, "GITHUB_CONNECTION_REQUIRED");
     assert.deepEqual(repos.machine_state.repositories, []);
     assert.equal((await call("test-owner", "github_connection_disconnect")).machine_state.disconnected, true);
 
