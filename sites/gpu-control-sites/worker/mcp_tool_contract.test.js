@@ -47,8 +47,14 @@ test("advertises the bounded registered inference contract", async () => {
   assert.match(trainingInspect.description, /training_preview performs the same contract checks/);
   assert.match(trainingInspect.description, /optional detailed diagnostic/);
   const githubStart = tools.find((tool) => tool.name === "github_connection_start");
-  assert.match(githubStart.description, /Choose All repositories to cover current and future repositories/);
+  assert.match(githubStart.description, /If All repositories is already saved, do not change or resave that setting/);
+  assert.match(githubStart.description, /GPU Control user-authorization page/);
+  assert.match(githubStart.description, /GitHub connection complete/);
+  assert.match(githubStart.description, /link expires in 10 minutes/);
   assert.match(githubStart.description, /scoped to one repository/);
+  const githubStatus = tools.find((tool) => tool.name === "github_connection_status");
+  assert.match(githubStatus.description, /All repositories installation alone is not a completed owner link/);
+  assert.match(githubStatus.description, /Do not resave an already-saved All repositories setting/);
   const githubRepositories = tools.find((tool) => tool.name === "github_repositories");
   assert.match(githubRepositories.description, /All-repository installations cover current and future repositories/);
   const trainingPreview = tools.find((tool) => tool.name === "training_preview");
