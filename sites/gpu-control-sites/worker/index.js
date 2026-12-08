@@ -121,6 +121,7 @@ export default {
     }
     if (url.pathname === "/health" && request.method === "GET") return json({ ok: true, service: "gpu-control-sites", storage: !!env.DB });
     if (url.pathname === "/github/setup") return githubOAuthRoutes.setup(request, env);
+    if (url.pathname === "/github/oauth/start") return githubOAuthRoutes.start(request, env);
     if (url.pathname === "/github/oauth/callback") return githubOAuthRoutes.callback(request, env);
     if (url.pathname === "/google/setup") return handleGoogleColabSetup(request, env);
     if (url.pathname === "/google/oauth/callback") return handleGoogleColabOAuthCallback(request, env);

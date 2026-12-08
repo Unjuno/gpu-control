@@ -175,6 +175,26 @@ export async function createGithubInstallationUrl(db, owner, appSlug, now = Math
   return { authorization_url: url.toString(), expires_at: now + INSTALL_STATE_TTL_SECONDS };
 }
 
+export async function createGithubOAuthStartUrl(db, owner, callbackUrl, now = Math.floor(Date.now() / 1000)) {
+  if (!validOwner(owner) || typeof callbackUrl !== "string" || !Number.isSafeInteger(now)) {
+    throw new Error("GITHUB_CONNECTION_INVALID");
+  }
+  let callback;
+  try { callback = new URL(callbackUrl); } catch { throw new Error("GITHUB_CONNECTION_INVALID"); }
+  if (callback.protocol !== "https:" || callback.pathname !== "/github/oauth/callback" ||
+      callback.username || callback.password || callback.search || callback.hash) {
+    throw new Error("GITHUB_CONNECTION_INVALID");
+  }
+  const state = randomHex();
+  await db.prepare(`INSERT INTO github_installation_states
+    (state_hash, owner_id, created_at, expires_at, consumed_at)
+    VALUES (?, ?, ?, ?, NULL)`)
+    .bind(await sha256(state), owner, now, now + INSTALL_STATE_TTL_SECONDS).run();
+  const url = new URL("/github/oauth/start", callback.origin);
+  url.searchParams.set("state", state);
+  return { authorization_url: url.toString(), expires_at: now + INSTALL_STATE_TTL_SECONDS };
+}
+
 function validInstallation(value, expectedId) {
   return value && typeof value === "object" && String(value.id) === expectedId &&
     value.suspended_at == null && ["selected", "all"].includes(value.repository_selection) &&
@@ -204,6 +224,27 @@ export async function beginGithubInstallationOAuth(db, state, installationId, in
     RETURNING owner_id`).bind(await sha256(oauthState), installationId, installation.account.login,
       stateHash, now).first();
   if (!claimed) throw new Error("GITHUB_INSTALLATION_STATE_REPLAYED");
+  return githubAuthorizationResponse(env, oauthState, verifier);
+}
+
+export async function beginGithubExistingInstallationOAuth(db, state, env,
+  now = Math.floor(Date.now() / 1000)) {
+  if (typeof state !== "string" || !/^[a-f0-9]{64}$/.test(state) ||
+      !githubAppOAuthConfigured(env) || !Number.isSafeInteger(now)) {
+    throw new Error("GITHUB_CONNECTION_INVALID");
+  }
+  const stateHash = await sha256(state);
+  const oauthState = randomHex();
+  const verifier = randomBase64Url();
+  const claimed = await db.prepare(`UPDATE github_installation_states
+    SET oauth_state_hash=?
+    WHERE state_hash=? AND consumed_at IS NULL AND expires_at>? AND oauth_state_hash IS NULL
+    RETURNING owner_id`).bind(await sha256(oauthState), stateHash, now).first();
+  if (!claimed) throw new Error("GITHUB_INSTALLATION_STATE_REPLAYED");
+  return githubAuthorizationResponse(env, oauthState, verifier);
+}
+
+async function githubAuthorizationResponse(env, oauthState, verifier) {
   const url = new URL("https://github.com/login/oauth/authorize");
   url.searchParams.set("client_id", env.GITHUB_APP_CLIENT_ID);
   url.searchParams.set("redirect_uri", env.GITHUB_APP_OAUTH_CALLBACK_URL);
@@ -338,8 +379,18 @@ export async function completeGithubInstallationOAuth(env, db, oauthState, token
     .bind(stateHash).first();
   if (!intent || intent.expires_at <= now) throw new Error("GITHUB_INSTALLATION_STATE_EXPIRED");
   if (intent.consumed_at !== null) throw new Error("GITHUB_INSTALLATION_STATE_REPLAYED");
-  if (!validInstallationId(intent.pending_installation_id)) throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
   const identity = await readGithubOAuthIdentity(tokens.access_token, fetchImpl);
+  if (!validInstallationId(intent.pending_installation_id)) {
+    const installation = await findGithubUserInstallation(tokens.access_token, env.GITHUB_APP_ID,
+      identity.login, fetchImpl);
+    const claimed = await db.prepare(`UPDATE github_installation_states SET pending_installation_id=?, pending_account_login=?
+      WHERE oauth_state_hash=? AND owner_id=? AND consumed_at IS NULL AND expires_at>?
+        AND pending_installation_id IS NULL RETURNING owner_id`)
+      .bind(String(installation.id), installation.account.login, stateHash, intent.owner_id, now).first();
+    if (!claimed) throw new Error("GITHUB_INSTALLATION_STATE_REPLAYED");
+    intent.pending_installation_id = String(installation.id);
+    intent.pending_account_login = installation.account.login;
+  }
   const authorizedRepositories = [];
   let totalCount = null;
   const pageSize = 25;
@@ -422,6 +473,36 @@ export async function completeGithubInstallationOAuth(env, db, oauthState, token
     throw new Error("GITHUB_INSTALLATION_STATE_REPLAYED");
   }
   return { connected: true, account_login: intent.pending_account_login };
+}
+
+async function findGithubUserInstallation(userToken, appId, preferredLogin, fetchImpl) {
+  if (typeof appId !== "string" || !/^\d{1,20}$/.test(appId)) {
+    throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
+  }
+  const installations = [];
+  let totalCount = null;
+  const pageSize = 10;
+  for (let page = 1; page <= 50; page += 1) {
+    const response = await githubApiWithUserToken(
+      `/user/installations?per_page=${pageSize}&page=${page}`, userToken, fetchImpl);
+    if (!Number.isSafeInteger(response.total_count) || response.total_count < 0 || response.total_count > 500 ||
+        !Array.isArray(response.installations) || response.installations.length > pageSize ||
+        (totalCount !== null && totalCount !== response.total_count)) {
+      throw new Error("GITHUB_USER_INSTALLATION_ACCESS_INVALID");
+    }
+    totalCount = response.total_count;
+    for (const installation of response.installations) {
+      if (String(installation?.app_id) === appId &&
+          validInstallation(installation, String(installation.id))) installations.push(installation);
+    }
+    if (page * pageSize >= totalCount || response.installations.length === 0) break;
+  }
+  if (totalCount === null || installations.length === 0) throw new Error("GITHUB_APP_INSTALLATION_REQUIRED");
+  const matchingAccount = installations.filter((installation) =>
+    installation.account.login.toLowerCase() === preferredLogin.toLowerCase());
+  const candidates = matchingAccount.length > 0 ? matchingAccount : installations;
+  if (candidates.length !== 1) throw new Error("GITHUB_APP_INSTALLATION_AMBIGUOUS");
+  return candidates[0];
 }
 
 export async function githubConnectionStatus(db, owner) {
