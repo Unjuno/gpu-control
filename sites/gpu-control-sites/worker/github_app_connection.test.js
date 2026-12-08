@@ -6,11 +6,13 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   beginGithubInstallationOAuth,
+  beginGithubExistingInstallationOAuth,
   completeGithubInstallationOAuth,
   createGithubAppJwt,
   createGithubInstallationToken,
   createOwnedRepositoryReadToken,
   createGithubInstallationUrl,
+  createGithubOAuthStartUrl,
   disconnectGithubApp,
   exchangeGithubOAuthCode,
   githubAppOwnerConnectionConfigured,
@@ -142,6 +144,50 @@ test("install callback requires user access to the exact installation before bin
         1_800_000_032)), { message: "GITHUB_INSTALLATION_STATE_REPLAYED" });
     await disconnectGithubApp(db, "site-owner");
     assert.deepEqual(await githubConnectionStatus(db, "site-owner"), { connected: false });
+  } finally { db.close(); }
+});
+
+test("existing all-repository installation can be linked without resaving its settings", async () => {
+  const db = database();
+  try {
+    const start = await createGithubOAuthStartUrl(db, "site-owner", env.GITHUB_APP_OAUTH_CALLBACK_URL, 1_800_000_000);
+    const state = new URL(start.authorization_url).searchParams.get("state");
+    assert.equal(new URL(start.authorization_url).origin, "https://gpu-control.example");
+    const authorization = await beginGithubExistingInstallationOAuth(db, state, env, 1_800_000_001);
+    const oauthUrl = new URL(authorization.authorization_url);
+    const oauthState = oauthUrl.searchParams.get("state");
+    const verifier = authorization.pkce_cookie.match(/__Host-gpu-control-oauth=[a-f0-9]{64}\.([A-Za-z0-9_-]{43})/)[1];
+    assert.equal(oauthUrl.searchParams.get("code_challenge"), createHash("sha256").update(verifier).digest("base64url"));
+    const calls = [];
+    const linked = await completeGithubInstallationOAuth(env, db, oauthState, testTokens, async (url) => {
+      calls.push(String(url));
+      if (String(url) === "https://api.github.com/user") return mockResponse({ id: 7654321, login: "Unjuno" });
+      if (String(url) === "https://api.github.com/user/installations?per_page=10&page=1") {
+        return mockResponse({ total_count: 1, installations: [{ id: 98765, app_id: 12345,
+          account: { login: "Unjuno" }, repository_selection: "all", suspended_at: null,
+          permissions: { contents: "read", metadata: "read" } }] });
+      }
+      assert.equal(String(url), "https://api.github.com/user/installations/98765/repositories?per_page=25&page=1");
+      return mockResponse({ total_count: 1, repositories: [{ id: 7, full_name: "Unjuno/model-as-a-paper" }] });
+    }, 1_800_000_002);
+    assert.deepEqual(linked, { connected: true, account_login: "Unjuno" });
+    assert.equal(calls.length, 3);
+    assert.deepEqual(await githubConnectionStatus(db, "site-owner"), { connected: true,
+      account_login: "Unjuno", connected_at: 1_800_000_002 });
+  } finally { db.close(); }
+});
+
+test("existing installation discovery fails closed when the owner has no matching app installation", async () => {
+  const db = database();
+  try {
+    const start = await createGithubOAuthStartUrl(db, "site-owner", env.GITHUB_APP_OAUTH_CALLBACK_URL, 1_800_000_000);
+    const state = new URL(start.authorization_url).searchParams.get("state");
+    const authorization = await beginGithubExistingInstallationOAuth(db, state, env, 1_800_000_001);
+    await assert.rejects(completeGithubInstallationOAuth(env, db,
+      new URL(authorization.authorization_url).searchParams.get("state"), testTokens, async (url) => {
+        if (String(url) === "https://api.github.com/user") return mockResponse({ id: 7654321, login: "Unjuno" });
+        return mockResponse({ total_count: 0, installations: [] });
+      }, 1_800_000_002), { message: "GITHUB_APP_INSTALLATION_REQUIRED" });
   } finally { db.close(); }
 });
 

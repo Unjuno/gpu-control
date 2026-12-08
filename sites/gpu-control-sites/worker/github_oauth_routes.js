@@ -1,4 +1,5 @@
 import {
+  beginGithubExistingInstallationOAuth,
   beginGithubInstallationOAuth,
   completeGithubInstallationOAuth,
   exchangeGithubOAuthCode,
@@ -49,6 +50,26 @@ export function createGithubOAuthRoutes({ htmlPage, escapeHtml, fetchImpl = fetc
     }
   }
 
+  async function start(request, env) {
+    if (request.method !== "GET") return htmlPage("GitHub接続", "<p>この接続開始linkはGETのみ受け付けます。</p>", 405);
+    if (!env.DB || !githubAppOAuthConfigured(env) || !githubAppTokenStorageConfigured(env)) return htmlPage("GitHub接続を確認できません",
+      "<p>GPU Control側のGitHub App設定がまだ完了していません。</p>", 503);
+    const url = new URL(request.url);
+    const callbackUrl = new URL(env.GITHUB_APP_OAUTH_CALLBACK_URL);
+    if (url.origin !== callbackUrl.origin || url.pathname !== "/github/oauth/start") {
+      return htmlPage("GitHub接続を完了できません", "<p>接続先URLが設定と一致しません。</p>", 400);
+    }
+    try {
+      const authorization = await beginGithubExistingInstallationOAuth(env.DB,
+        url.searchParams.get("state") || "", env);
+      return new Response(null, { status: 302, headers: { location: authorization.authorization_url,
+        "set-cookie": authorization.pkce_cookie, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+    } catch {
+      return htmlPage("GitHub接続を開始できません",
+        "<p>接続linkが期限切れ、使用済み、またはGitHub App設定が不完全です。チャットで新しい接続linkを作成してください。</p>", 400);
+    }
+  }
+
   async function callback(request, env) {
     if (request.method !== "GET") return htmlPage("GitHub接続", "<p>このcallbackはGETのみ受け付けます。</p>", 405);
     if (!env.DB || !githubAppOAuthConfigured(env) || !githubAppTokenStorageConfigured(env)) return htmlPage("GitHub接続を確認できません",
@@ -74,13 +95,14 @@ export function createGithubOAuthRoutes({ htmlPage, escapeHtml, fetchImpl = fetc
         "<p>本人確認stateまたはPKCE verifierを確認できません。新しい接続linkを作成してください。</p>", 400));
     }
     try {
-      const tokens = await exchangeGithubOAuthCode(env, code, codeVerifier);
+      const tokens = await exchangeGithubOAuthCode(env, code, codeVerifier, { fetchImpl });
       if (mcpOAuth) {
         const completed = await completeMcpOAuthGitHubLogin(env.DB, state, tokens.access_token,
           fetch, Math.floor(Date.now() / 1000), (owner) => isMcpOwnerAllowed(owner, env));
         return finish(completed.response, "mcp");
       }
-      const connected = await completeGithubInstallationOAuth(env, env.DB, state, tokens);
+      const connected = await completeGithubInstallationOAuth(env, env.DB, state, tokens,
+        fetchImpl, Math.floor(Date.now() / 1000));
       return finish(htmlPage("GitHub接続完了", `<p>${escapeHtml(connected.account_login)}のGitHub accountをGPU Controlへ接続しました。</p>
         <p>GitHub利用者本人がinstallationへアクセスできることを確認しました。期限付きuser tokenは暗号化して保存し、読み取り時にGitHub権限を再確認します。</p>
         <p>GitHub installationの現在のContents readとMetadata read範囲を照合します。source read用tokenはrepositoryごとに短期発行し、GPU Controlの実験コンテナへ渡しません。</p>
@@ -91,5 +113,5 @@ export function createGithubOAuthRoutes({ htmlPage, escapeHtml, fetchImpl = fetc
     }
   }
 
-  return { setup, callback };
+  return { setup, start, callback };
 }

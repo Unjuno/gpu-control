@@ -65,6 +65,34 @@ test("GitHub setup accepts an update callback for an all-repository installation
   } finally { sqlite.close(); }
 });
 
+test("existing installation OAuth start redirects to GitHub without opening installation settings", async () => {
+  const sqlite = new DatabaseSync(":memory:");
+  for (const migration of ["0030_github_app_connections.sql", "0033_github_installation_user_authorization.sql",
+    "0035_github_owner_identity.sql", "0041_github_user_repository_scope.sql",
+    "0042_github_live_user_authorization.sql"]) {
+    sqlite.exec(readFileSync(new URL(`../drizzle/${migration}`, import.meta.url), "utf8"));
+  }
+  const db = {
+    prepare(sql) { return { bind(...values) {
+      const statement = sqlite.prepare(sql);
+      return { run: async () => statement.run(...values), first: async () => statement.get(...values) };
+    } }; },
+  };
+  try {
+    const link = await createGithubInstallationUrl(db, "site-owner", env.GITHUB_APP_SLUG);
+    const state = new URL(link.authorization_url).searchParams.get("state");
+    const response = await routes.start(new Request(`https://gpu-control.example/github/oauth/start?state=${state}`),
+      { ...env, DB: db });
+    assert.equal(response.status, 302);
+    assert.match(response.headers.get("location"), /^https:\/\/github\.com\/login\/oauth\/authorize\?/);
+    assert.match(response.headers.get("set-cookie"), /__Host-gpu-control-oauth=/);
+    const row = sqlite.prepare("SELECT pending_installation_id, oauth_state_hash FROM github_installation_states WHERE owner_id=?")
+      .get("site-owner");
+    assert.equal(row.pending_installation_id, null);
+    assert.match(row.oauth_state_hash, /^[a-f0-9]{64}$/);
+  } finally { sqlite.close(); }
+});
+
 test("invalid GitHub callback state is rejected and clears the one-time cookie", async () => {
   const response = await routes.callback(new Request("https://gpu-control.example/github/oauth/callback?state=invalid&code=ignored", {
     headers: { cookie: "__Host-gpu-control-oauth=invalid.verifier" },
