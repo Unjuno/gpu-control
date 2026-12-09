@@ -390,36 +390,27 @@ authenticated client that can assemble the ranges and compare SHA-256.
 
 ## Connecting owner repositories on GitHub
 
-The authenticated Sites owner can connect a read-only GitHub App to an account
-or organization. Choose **All repositories** to cover its current and future
-public and private repositories, or keep a narrower selected-repository scope.
-The App must be configured with Contents: read, Metadata: read, all-repository
-installation support, Setup URL
-https://gpu-control-sites.unjuno.chatgpt.site/github/setup, and OAuth Callback
-URL https://gpu-control-sites.unjuno.chatgpt.site/github/oauth/callback.
-The Sites Worker needs GITHUB_APP_ID, GITHUB_APP_SLUG,
-GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET,
-GITHUB_APP_OAUTH_CALLBACK_URL, the private key, and a random 32-byte
-`GITHUB_APP_TOKEN_ENCRYPTION_KEY` in server-side secret storage. The install
-callback alone does not prove who initiated the install: the owner completes a
-GitHub user authorization step, and the Worker verifies access to the exact
-installation. The short-lived user token and rotating refresh token are
-encrypted at rest with owner-and-identity-bound AES-GCM; each repository list
-and source-token request rechecks the current GitHub user and repository IDs.
-If GitHub access is revoked, the source is no longer selectable. Applying
-migration 0042 clears earlier installation bindings; reconnect once after that
-migration. Never put any GitHub token, private key, or installation token in
+The authenticated Sites owner can use a read-only GitHub App installation.
+Choose **All repositories** to cover its current and future public and private
+repositories, or keep a narrower selected-repository scope. The App must have
+only Contents: read and Metadata: read permissions. Set
+`GITHUB_APP_OWNER_LOGIN` to the exact login authorized to install the App; this
+setting is checked against the live installation account, not accepted as a
+credential. The App's private key is held in Sites secret storage. GitHub App
+installation tokens are minted with read-only permissions and scoped to one
+repository per source read. Repositories are listed live from the installation,
+so newly added repos in an All repositories installation are visible without
+relinking. Never put any GitHub token, private key, or installation token in
 ChatGPT, a training container, repository files, or logs.
 
-In ChatGPT, call `github_connection_status`. If it is disconnected, call
-`github_connection_start` and open its one-time link; install the App with
-**All repositories** for the account or organization, then authorize GPU
-Control on GitHub to prove your account can access that installation. This
-grants source-read access only. Each repository read is checked against the
-linked GitHub user's current access and uses a short-lived Contents/Metadata
-read token scoped to exactly one repository. Then call `github_repositories`
-to verify the visible repositories and `training_register` with the repository
-name. The server pins
+In ChatGPT, call `github_connection_status`. If disconnected, call
+`github_connection_start`; the server resolves the configured account's
+existing App installation and binds it to the authenticated Sites owner
+without another GitHub user OAuth login. If no exact, active installation with
+the required read-only permissions is found, the call reports that reason and
+does not fall back to another account. Then call `github_repositories` to verify
+the visible repositories and `training_register` with the repository name. The
+server pins
 the current default-branch commit and creates the registration ID; the user
 does not need to find a commit or create an ID. For a run request, continue
 directly to `training_prepare`, which validates `.gpu-control/experiment.json`,

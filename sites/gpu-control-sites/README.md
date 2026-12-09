@@ -259,18 +259,21 @@ model checkpoint is too large to copy through a chat transcript.
 
 ## Owner-selected GitHub source (PR #70 source candidate)
 
-For a custom repository, the owner connects the GitHub App once with
-`github_connection_start`, selecting only repositories GPU Control may read.
-The App's only repository permissions are Contents read and Metadata read.
-`/github/setup` is the App Setup URL and
-`/github/oauth/callback` is its OAuth Callback URL. The Worker also requires
-the App OAuth client ID and client secret plus the exact callback URL in
-server-side secret storage. Installation IDs from the Setup URL are not treated
-as proof of user identity: GitHub user authorization must confirm the user can
-access that installation. Its short-lived token is discarded after verification.
-Migration 0033 invalidates prior GitHub installation bindings and pending setup
-states; each owner must connect once again after migration.
-`github_repositories` lists the selected repositories; `training_register`
+For the single-owner ChatGPT Site, set `GITHUB_APP_OWNER_LOGIN` to the GitHub
+account already authorized to install the private GPU Control App. The owner
+calls `github_connection_start`; the server finds that account's existing App
+installation through the App's own signed API identity and binds it to the
+already-authenticated Sites owner. It does not request another GitHub user
+OAuth login. The App installation must grant only Contents read and Metadata
+read. GitHub installation tokens are minted with the requested repository
+scope and are never returned to MCP or passed to training code. If the account
+has no installation, the connection fails with a specific reason; it does not
+silently fall back to another GitHub account. OAuth-based links remain for
+deployments that do not configure `GITHUB_APP_OWNER_LOGIN`.
+
+`github_repositories` lists the current repositories available to that
+installation. For an All repositories installation, this includes future repos
+as well. `training_register`
 accepts the repository name and pins its current default-branch commit. The
 server creates the registration ID. For a run request, `training_prepare`
 validates the manifest and lockfile at that immutable commit while also

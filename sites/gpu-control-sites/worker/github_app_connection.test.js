@@ -8,6 +8,7 @@ import {
   beginGithubInstallationOAuth,
   beginGithubExistingInstallationOAuth,
   completeGithubInstallationOAuth,
+  connectOwnedGithubAppInstallation,
   createGithubAppJwt,
   createGithubInstallationToken,
   createOwnedRepositoryReadToken,
@@ -15,6 +16,7 @@ import {
   createGithubOAuthStartUrl,
   disconnectGithubApp,
   exchangeGithubOAuthCode,
+  getOwnedGithubInstallation,
   githubAppOwnerConnectionConfigured,
   githubAppOAuthConfigured,
   githubConnectionStatus,
@@ -40,6 +42,7 @@ function database() {
   sqlite.exec(readFileSync(new URL("../drizzle/0035_github_owner_identity.sql", import.meta.url), "utf8"));
   sqlite.exec(readFileSync(new URL("../drizzle/0041_github_user_repository_scope.sql", import.meta.url), "utf8"));
   sqlite.exec(readFileSync(new URL("../drizzle/0042_github_live_user_authorization.sql", import.meta.url), "utf8"));
+  sqlite.exec(readFileSync(new URL("../drizzle/0048_github_installation_authorization_mode.sql", import.meta.url), "utf8"));
   const db = {
     prepare(sql) {
       return { bind(...values) {
@@ -175,6 +178,93 @@ test("existing all-repository installation can be linked without resaving its se
     assert.deepEqual(await githubConnectionStatus(db, "site-owner"), { connected: true,
       account_login: "Unjuno", connected_at: 1_800_000_002 });
   } finally { db.close(); }
+});
+
+test("existing read-only App installation binds to the authenticated Sites owner without user OAuth", async () => {
+  const db = database();
+  const appOnlyEnv = { ...env, GITHUB_APP_OWNER_LOGIN: "Unjuno" };
+  const requests = [];
+  const fetchImpl = async (url, init = {}) => {
+    const parsed = new URL(url);
+    requests.push({ url: parsed.toString(), pathname: parsed.pathname, method: init.method || "GET", body: init.body,
+      authorization: init.headers?.authorization || "" });
+    if (parsed.pathname === "/app/installations" && parsed.searchParams.get("page") === "1") {
+      return mockResponse([{ id: 98765, app_id: 12345, account: { login: "Unjuno" },
+        repository_selection: "all", suspended_at: null,
+        permissions: { contents: "read", metadata: "read" } }]);
+    }
+    if (parsed.pathname === "/app/installations/98765/access_tokens") return mockResponse({
+      token: "ghs-installation-read-token", expires_at: new Date(Date.now() + 60_000).toISOString(),
+      permissions: { contents: "read", metadata: "read" },
+    });
+    if (parsed.pathname === "/app/installations/98765") return mockResponse({ id: 98765,
+      account: { login: "Unjuno" }, repository_selection: "all", suspended_at: null,
+      permissions: { contents: "read", metadata: "read" } });
+    if (parsed.pathname === "/installation/repositories") return mockResponse({ total_count: 2, repositories: [
+      { id: 7, full_name: "Unjuno/model-as-a-paper", private: false, default_branch: "main" },
+      { id: 8, full_name: "Unjuno/private-research", private: true, default_branch: "main" },
+    ] });
+    throw new Error(`unexpected GitHub request: ${parsed.pathname}`);
+  };
+  try {
+    assert.equal(githubAppOwnerConnectionConfigured({ ...appOnlyEnv,
+      GITHUB_APP_CLIENT_ID: undefined, GITHUB_APP_CLIENT_SECRET: undefined,
+      GITHUB_APP_OAUTH_CALLBACK_URL: undefined, GITHUB_APP_TOKEN_ENCRYPTION_KEY: undefined }), true);
+    const connected = await connectOwnedGithubAppInstallation(appOnlyEnv, db, "site-owner", {
+      fetchImpl, now: 1_800_000_000,
+    });
+    assert.deepEqual(connected, { connected: true, account_login: "Unjuno",
+      repository_selection: "all", repository_count: 2 });
+    const stored = await getOwnedGithubInstallation(db, "site-owner");
+    assert.equal(stored.authorization_mode, "app_installation");
+    assert.equal(stored.access_token_ciphertext, "");
+    assert.equal(stored.refresh_token_ciphertext, "");
+    assert.deepEqual(await githubConnectionStatus(db, "site-owner"), { connected: true,
+      account_login: "Unjuno", connected_at: 1_800_000_000 });
+
+    const listed = await listOwnedGithubRepositories(appOnlyEnv, db, "site-owner", { fetchImpl });
+    assert.deepEqual(listed.map((item) => item.repository), [
+      "unjuno/model-as-a-paper", "unjuno/private-research",
+    ]);
+    assert.equal(requests.some((item) => item.url.endsWith("/user")), false);
+    const tokenRequest = requests.find((item) => item.pathname === "/app/installations/98765/access_tokens");
+    assert.equal(tokenRequest.method, "POST");
+    assert.deepEqual(JSON.parse(tokenRequest.body), { permissions: { contents: "read", metadata: "read" } });
+    const repositoryListRequest = requests.find((item) => item.url.includes("/installation/repositories"));
+    assert.match(repositoryListRequest.authorization, /^Bearer ghs-installation-read-token$/);
+    assert.equal(JSON.stringify(listed).includes("ghs-installation-read-token"), false);
+  } finally { db.close(); }
+});
+
+test("direct App binding rejects another account, ambiguous installs, and excessive permissions", async () => {
+  const cases = [
+    { name: "different account", expected: "GITHUB_APP_INSTALLATION_REQUIRED", installations: [
+      { id: 98765, app_id: 12345, account: { login: "SomeoneElse" }, repository_selection: "all",
+        suspended_at: null, permissions: { contents: "read", metadata: "read" } },
+    ] },
+    { name: "ambiguous account installs", expected: "GITHUB_APP_INSTALLATION_AMBIGUOUS", installations: [
+      { id: 98765, app_id: 12345, account: { login: "Unjuno" }, repository_selection: "all",
+        suspended_at: null, permissions: { contents: "read", metadata: "read" } },
+      { id: 98766, app_id: 12345, account: { login: "Unjuno" }, repository_selection: "all",
+        suspended_at: null, permissions: { contents: "read", metadata: "read" } },
+    ] },
+    { name: "write permission", expected: "GITHUB_INSTALLATION_SCOPE_INVALID", installations: [
+      { id: 98765, app_id: 12345, account: { login: "Unjuno" }, repository_selection: "all",
+        suspended_at: null, permissions: { contents: "write", metadata: "read" } },
+    ] },
+  ];
+  for (const scenario of cases) {
+    const db = database();
+    const fetchImpl = async (url) => {
+      assert.equal(new URL(url).pathname, "/app/installations");
+      return mockResponse(scenario.installations);
+    };
+    try {
+      await assert.rejects(connectOwnedGithubAppInstallation({ ...env, GITHUB_APP_OWNER_LOGIN: "Unjuno" }, db,
+        "site-owner", { fetchImpl }), { message: scenario.expected }, scenario.name);
+      assert.equal(await getOwnedGithubInstallation(db, "site-owner") ?? null, null, scenario.name);
+    } finally { db.close(); }
+  }
 });
 
 test("existing installation discovery fails closed when the owner has no matching app installation", async () => {
@@ -522,6 +612,9 @@ test("expired GitHub user tokens refresh in storage before current repository au
 test("GitHub OAuth code exchange keeps the client secret server-side and returns expiring tokens for encrypted storage", async () => {
   assert.equal(githubAppOAuthConfigured(env), true);
   assert.equal(githubAppOwnerConnectionConfigured(env), true);
+  assert.equal(githubAppOwnerConnectionConfigured({ ...env, GITHUB_APP_OWNER_LOGIN: "Unjuno",
+    GITHUB_APP_CLIENT_ID: undefined, GITHUB_APP_CLIENT_SECRET: undefined,
+    GITHUB_APP_OAUTH_CALLBACK_URL: undefined, GITHUB_APP_TOKEN_ENCRYPTION_KEY: undefined }), true);
   assert.equal(githubAppOwnerConnectionConfigured({ ...env, GITHUB_APP_TOKEN_ENCRYPTION_KEY: "short" }), false);
   let request;
   const verifier = "a".repeat(43);

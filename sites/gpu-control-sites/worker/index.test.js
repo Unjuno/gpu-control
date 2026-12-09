@@ -137,6 +137,7 @@ test("GitHub App connection tools are owner-scoped and fail closed until configu
     db.exec(readFileSync(new URL("../drizzle/0035_github_owner_identity.sql", import.meta.url), "utf8"));
     db.exec(readFileSync(new URL("../drizzle/0041_github_user_repository_scope.sql", import.meta.url), "utf8"));
     db.exec(readFileSync(new URL("../drizzle/0042_github_live_user_authorization.sql", import.meta.url), "utf8"));
+    db.exec(readFileSync(new URL("../drizzle/0048_github_installation_authorization_mode.sql", import.meta.url), "utf8"));
     const env = { ...environment(), GPU_CONTROL_ALLOWED_USER_IDS: "test-owner", DB: {
       prepare(sql) {
         return { bind(...values) {
@@ -178,7 +179,7 @@ test("GitHub App connection tools are owner-scoped and fail closed until configu
     assert.equal(disconnected.machine_state.setup_configured, true);
     assert.equal(disconnected.machine_state.connected, false);
     assert.match(disconnected.human_summary, /再保存は不要です/);
-    assert.match(disconnected.human_summary, /本人確認を完了してください/);
+    assert.match(disconnected.human_summary, /github_connection_startを一度実行して接続を完了します/);
     assert.deepEqual(disconnected.next_allowed_actions, ["github_connection_start"]);
 
     const repos = await call("test-owner", "github_repositories");
