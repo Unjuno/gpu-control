@@ -37,6 +37,7 @@ test("GitHub setup accepts an update callback for an all-repository installation
     "0042_github_live_user_authorization.sql"]) {
     sqlite.exec(readFileSync(new URL(`../drizzle/${migration}`, import.meta.url), "utf8"));
   }
+  sqlite.exec(readFileSync(new URL("../drizzle/0048_github_installation_authorization_mode.sql", import.meta.url), "utf8"));
   const db = {
     prepare(sql) {
       return { bind(...values) {
@@ -72,6 +73,7 @@ test("existing installation OAuth start redirects to GitHub without opening inst
     "0042_github_live_user_authorization.sql"]) {
     sqlite.exec(readFileSync(new URL(`../drizzle/${migration}`, import.meta.url), "utf8"));
   }
+  sqlite.exec(readFileSync(new URL("../drizzle/0048_github_installation_authorization_mode.sql", import.meta.url), "utf8"));
   const db = {
     prepare(sql) { return { bind(...values) {
       const statement = sqlite.prepare(sql);

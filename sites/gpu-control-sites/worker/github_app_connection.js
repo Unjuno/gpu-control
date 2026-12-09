@@ -22,6 +22,10 @@ function validInstallationId(value) {
   return typeof value === "string" && /^[1-9][0-9]{0,19}$/.test(value);
 }
 
+function validGitHubLogin(value) {
+  return typeof value === "string" && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}[A-Za-z0-9])?$/.test(value);
+}
+
 function derLength(length) {
   if (length < 0x80) return Uint8Array.of(length);
   const bytes = [];
@@ -87,7 +91,8 @@ export function githubAppTokenStorageConfigured(env) {
 }
 
 export function githubAppOwnerConnectionConfigured(env) {
-  return githubAppOAuthConfigured(env) && githubAppTokenStorageConfigured(env);
+  return githubAppConfigured(env) && (validGitHubLogin(env?.GITHUB_APP_OWNER_LOGIN) ||
+    githubAppOAuthConfigured(env) && githubAppTokenStorageConfigured(env));
 }
 
 export async function createGithubAppJwt(env, now = Math.floor(Date.now() / 1000)) {
@@ -555,6 +560,70 @@ export async function verifyGithubInstallation(env, installationId, options = {}
     suspended_at: result.suspended_at ?? null };
 }
 
+/** Find the single installation explicitly assigned to this Sites owner. */
+export async function listGithubAppInstallations(env, options = {}) {
+  const installations = [];
+  const pageSize = 10;
+  let complete = false;
+  for (let page = 1; page <= 50; page += 1) {
+    const result = await appRequest(env, `/app/installations?per_page=${pageSize}&page=${page}`, options);
+    if (!Array.isArray(result) || result.length > pageSize) {
+      throw new Error("GITHUB_APP_API_RESPONSE_INVALID");
+    }
+    for (const installation of result) {
+      if (String(installation?.app_id) !== env.GITHUB_APP_ID) continue;
+      const id = String(installation?.id ?? "");
+      const login = installation?.account?.login;
+      if (!validInstallationId(id) || !validGitHubLogin(login)) continue;
+      installations.push({ id, account: { login }, repository_selection: installation.repository_selection,
+        permissions: installation.permissions, suspended_at: installation.suspended_at ?? null,
+        eligible: validInstallation(installation, id) });
+    }
+    if (result.length < pageSize) { complete = true; break; }
+  }
+  if (!complete) throw new Error("GITHUB_APP_API_RESPONSE_INVALID");
+  return installations;
+}
+
+/** Bind an already-authorized, read-only GitHub App installation without a second user OAuth grant. */
+export async function connectOwnedGithubAppInstallation(env, db, owner, options = {}) {
+  const expectedLogin = env?.GITHUB_APP_OWNER_LOGIN;
+  if (!validOwner(owner) || !githubAppConfigured(env) || !validGitHubLogin(expectedLogin)) {
+    throw new Error("GITHUB_APP_OWNER_BINDING_NOT_CONFIGURED");
+  }
+  const candidates = (await listGithubAppInstallations(env, options)).filter((item) =>
+    item.account.login.toLowerCase() === expectedLogin.toLowerCase());
+  if (candidates.length === 0) throw new Error("GITHUB_APP_INSTALLATION_REQUIRED");
+  if (candidates.length !== 1) throw new Error("GITHUB_APP_INSTALLATION_AMBIGUOUS");
+  const installation = candidates[0];
+  if (installation.eligible !== true) throw new Error("GITHUB_INSTALLATION_SCOPE_INVALID");
+  const existing = await getOwnedGithubInstallation(db, owner);
+  if (existing && (existing.installation_id !== installation.id ||
+      existing.account_login.toLowerCase() !== installation.account.login.toLowerCase())) {
+    throw new Error("GITHUB_CONNECTION_RELINK_REQUIRED");
+  }
+  if (existing?.authorization_mode === "app_installation") {
+    return { connected: true, account_login: installation.account.login,
+      repository_selection: installation.repository_selection, already_connected: true };
+  }
+  // Validate access using the installation token before persisting the owner binding.
+  const repositories = await listGithubInstallationRepositories(env, installation.id, options);
+  if (repositories.length === 0) throw new Error("GITHUB_APP_INSTALLATION_EMPTY");
+  const now = options.now ?? Math.floor(Date.now() / 1000);
+  await db.prepare(`INSERT INTO github_app_installations
+    (owner_id, installation_id, account_login, repository_selection, connected_at,
+     user_authorized_repositories_json, authorization_mode)
+    VALUES (?, ?, ?, 'selected', ?, '[]', 'app_installation')
+    ON CONFLICT(owner_id) DO UPDATE SET installation_id=excluded.installation_id,
+      account_login=excluded.account_login, repository_selection='selected', connected_at=excluded.connected_at,
+      user_authorized_repositories_json='[]', authorization_mode='app_installation',
+      access_token_ciphertext='', access_token_iv='', refresh_token_ciphertext='', refresh_token_iv='',
+      access_token_expires_at=0, refresh_token_expires_at=0`)
+    .bind(owner, installation.id, installation.account.login, now).run();
+  return { connected: true, account_login: installation.account.login,
+    repository_selection: installation.repository_selection, repository_count: repositories.length };
+}
+
 export async function createGithubInstallationToken(env, installationId, repository, options = {}) {
   if (!validInstallationId(installationId) || typeof repository !== "string" ||
       !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9_.-]{1,100}$/.test(repository)) {
@@ -619,6 +688,17 @@ export async function listGithubInstallationRepositories(env, installationId, op
 export async function listOwnedGithubRepositories(env, db, owner, options = {}) {
   const connection = await getOwnedGithubInstallation(db, owner);
   if (!connection) throw new Error("GITHUB_CONNECTION_REQUIRED");
+  if (connection.authorization_mode === "app_installation") {
+    if (!validGitHubLogin(env?.GITHUB_APP_OWNER_LOGIN) ||
+        connection.account_login.toLowerCase() !== env.GITHUB_APP_OWNER_LOGIN.toLowerCase()) {
+      throw new Error("GITHUB_APP_OWNER_BINDING_MISMATCH");
+    }
+    const installation = await verifyGithubInstallation(env, connection.installation_id, options);
+    if (installation.account.login.toLowerCase() !== connection.account_login.toLowerCase()) {
+      throw new Error("GITHUB_APP_OWNER_BINDING_MISMATCH");
+    }
+    return listGithubInstallationRepositories(env, connection.installation_id, options);
+  }
   const identity = await db.prepare(`SELECT github_user_id FROM github_owner_identities WHERE owner_id=?`)
     .bind(owner).first();
   if (!identity || !/^[1-9][0-9]{0,19}$/.test(identity.github_user_id || "")) {
@@ -674,7 +754,8 @@ export async function getOwnedGithubInstallation(db, owner) {
   if (!validOwner(owner)) throw new Error("GITHUB_CONNECTION_INVALID");
   return db.prepare(`SELECT installation_id, account_login, repository_selection, user_authorized_repositories_json,
       access_token_ciphertext, access_token_iv, refresh_token_ciphertext, refresh_token_iv,
-      access_token_expires_at, refresh_token_expires_at
+      access_token_expires_at, refresh_token_expires_at,
+      authorization_mode
     FROM github_app_installations WHERE owner_id=?`).bind(owner).first();
 }
 
