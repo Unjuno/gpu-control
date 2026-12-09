@@ -34,11 +34,16 @@ export async function handleGithubTool(name, env, owner) {
           GITHUB_INSTALLATION_SCOPE_INVALID: "GitHub Appの権限がContents readとMetadata readだけではありません。",
           GITHUB_CONNECTION_RELINK_REQUIRED: "別のGitHubアカウントが既に紐付いています。切断後に接続先を変更してください。",
           GITHUB_APP_INSTALLATION_EMPTY: "GitHub Appインストールから読み取り可能なリポジトリを確認できませんでした。",
+          GITHUB_APP_AUTH_REJECTED: "GitHubがGPU ControlのApp認証を拒否しました。GitHub App IDと秘密鍵の組み合わせを管理者設定で確認してください。ユーザーの再ログインでは解消しません。",
+          GITHUB_APP_PERMISSION_OR_RATE_LIMIT: "GitHubがApp API要求を拒否しました。Appの読み取り権限、インストール状態、またはAPIレート制限を確認してください。ユーザーの再ログインは不要です。",
+          GITHUB_APP_RESOURCE_NOT_FOUND: "GitHub Appまたはインストールが見つかりません。App IDとアカウント名の管理設定を確認してください。",
+          GITHUB_APP_API_TEMPORARY: "GitHub App APIが一時的に利用できません。時間をおいて同じ接続処理を再試行できます。",
           GITHUB_APP_API_FAILED: "GitHub App APIへ接続できませんでした。時間をおいて再試行してください。",
         };
-        return { schema_version: 2, status: code === "GITHUB_APP_API_FAILED" ? "error" : "blocked",
+        const retryable = code === "GITHUB_APP_API_FAILED" || code === "GITHUB_APP_API_TEMPORARY";
+        return { schema_version: 2, status: retryable ? "error" : "blocked",
           human_summary: `${messages[code] || "GitHub App接続の照合に失敗しました。"} 実験は開始していません。`,
-          machine_state: { connected: false }, next_allowed_actions: code === "GITHUB_APP_API_FAILED"
+          machine_state: { connected: false, failure_code: code }, next_allowed_actions: retryable
             ? ["github_connection_start"] : [], blocking_reason: code };
       }
     }

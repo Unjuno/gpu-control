@@ -18,6 +18,7 @@ import {
   exchangeGithubOAuthCode,
   getOwnedGithubInstallation,
   githubAppOwnerConnectionConfigured,
+  listGithubAppInstallations,
   githubAppOAuthConfigured,
   githubConnectionStatus,
   listGithubInstallationRepositories,
@@ -281,6 +282,16 @@ test("existing installation discovery fails closed when the owner has no matchin
   } finally { db.close(); }
 });
 
+test("GitHub App API failures keep safe status classes without returning response bodies", async () => {
+  const cases = [[401, "GITHUB_APP_AUTH_REJECTED"], [403, "GITHUB_APP_PERMISSION_OR_RATE_LIMIT"],
+    [404, "GITHUB_APP_RESOURCE_NOT_FOUND"], [429, "GITHUB_APP_API_TEMPORARY"],
+    [503, "GITHUB_APP_API_TEMPORARY"]];
+  for (const [status, expected] of cases) {
+    await assert.rejects(listGithubAppInstallations(env, { fetchImpl: async () =>
+      new Response("sensitive provider response", { status }) }), { message: expected });
+  }
+});
+
 test("GitHub user-scope pagination stays below the bounded response size for 100 repositories", async () => {
   const db = database();
   const intent = await createGithubInstallationUrl(db, "site-owner", env.GITHUB_APP_SLUG, 1_800_000_000);
@@ -390,7 +401,7 @@ test("an unlinked GitHub user cannot bind the setup callback's installation ID",
     const oauthState = new URL(authorization.authorization_url).searchParams.get("state");
     await assert.rejects(completeGithubInstallationOAuth(env, db, oauthState, testTokens,
       async () => mockResponse({ message: "Not Found" }, 404), 1_800_000_020),
-    { message: "GITHUB_APP_API_FAILED" });
+    { message: "GITHUB_APP_RESOURCE_NOT_FOUND" });
     assert.deepEqual(await githubConnectionStatus(db, "site-owner"), { connected: false });
     const rows = db.prepare("SELECT consumed_at, completion_nonce FROM github_installation_states WHERE owner_id=?")
       .bind("site-owner");

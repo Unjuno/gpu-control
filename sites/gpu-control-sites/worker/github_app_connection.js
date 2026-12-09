@@ -526,7 +526,13 @@ export async function disconnectGithubApp(db, owner) {
 }
 
 async function githubJson(response) {
-  if (!response.ok || response.status >= 300) throw new Error("GITHUB_APP_API_FAILED");
+  if (!response.ok || response.status >= 300) {
+    if (response.status === 401) throw new Error("GITHUB_APP_AUTH_REJECTED");
+    if (response.status === 403) throw new Error("GITHUB_APP_PERMISSION_OR_RATE_LIMIT");
+    if (response.status === 404) throw new Error("GITHUB_APP_RESOURCE_NOT_FOUND");
+    if (response.status === 429 || response.status >= 500) throw new Error("GITHUB_APP_API_TEMPORARY");
+    throw new Error("GITHUB_APP_API_FAILED");
+  }
   const bytes = await readBoundedResponseBytes(response, {
     maxBytes: 32_768,
     tooLargeCode: "GITHUB_APP_API_RESPONSE_INVALID",
