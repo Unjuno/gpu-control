@@ -37,6 +37,8 @@ export async function handleGithubTool(name, env, owner) {
           GITHUB_APP_AUTH_REJECTED: "GitHubがGPU ControlのApp認証を拒否しました。GitHub App IDと秘密鍵の組み合わせを管理者設定で確認してください。ユーザーの再ログインでは解消しません。",
           GITHUB_APP_PERMISSION_OR_RATE_LIMIT: "GitHubがApp API要求を拒否しました。Appの読み取り権限、インストール状態、またはAPIレート制限を確認してください。ユーザーの再ログインは不要です。",
           GITHUB_APP_RESOURCE_NOT_FOUND: "GitHub Appまたはインストールが見つかりません。App IDとアカウント名の管理設定を確認してください。",
+          GITHUB_APP_REQUEST_REJECTED: "GitHub AppのAPI要求形式が拒否されました。管理者がGitHub API契約とApp設定を確認してください。再ログインは不要です。",
+          GITHUB_APP_NETWORK_UNAVAILABLE: "Sites WorkerからGitHub APIへ通信できません。実行環境の外向き通信/DNSを確認してください。ユーザーの再ログインでは解消しません。",
           GITHUB_APP_API_TEMPORARY: "GitHub App APIが一時的に利用できません。時間をおいて同じ接続処理を再試行できます。",
           GITHUB_APP_API_FAILED: "GitHub App APIへ接続できませんでした。時間をおいて再試行してください。",
         };

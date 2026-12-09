@@ -531,7 +531,7 @@ async function githubJson(response) {
     if (response.status === 403) throw new Error("GITHUB_APP_PERMISSION_OR_RATE_LIMIT");
     if (response.status === 404) throw new Error("GITHUB_APP_RESOURCE_NOT_FOUND");
     if (response.status === 429 || response.status >= 500) throw new Error("GITHUB_APP_API_TEMPORARY");
-    throw new Error("GITHUB_APP_API_FAILED");
+    throw new Error("GITHUB_APP_REQUEST_REJECTED");
   }
   const bytes = await readBoundedResponseBytes(response, {
     maxBytes: 32_768,
@@ -551,8 +551,13 @@ async function appRequest(env, path, { method = "GET", body, fetchImpl = fetch, 
       headers: { accept: "application/vnd.github+json", authorization: `Bearer ${jwt}`,
         "x-github-api-version": API_VERSION, ...(body ? { "content-type": "application/json" } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(5_000) });
-  } catch {
-    throw new Error("GITHUB_APP_API_FAILED");
+  } catch (error) {
+    const reason = error?.name === "TimeoutError" || error?.name === "AbortError" ? "timeout" : "network";
+    const operation = path.includes("/access_tokens") ? "create_installation_token"
+      : path.includes("?") ? "list_app_installations" : "verify_app_installation";
+    console.error("gpu_control_github_app_request_failed", { operation, reason,
+      error_name: typeof error?.name === "string" && /^[A-Za-z]{1,40}$/.test(error.name) ? error.name : "unknown" });
+    throw new Error(reason === "timeout" ? "GITHUB_APP_API_TEMPORARY" : "GITHUB_APP_NETWORK_UNAVAILABLE");
   }
   return githubJson(response);
 }

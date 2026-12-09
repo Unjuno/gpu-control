@@ -284,12 +284,18 @@ test("existing installation discovery fails closed when the owner has no matchin
 
 test("GitHub App API failures keep safe status classes without returning response bodies", async () => {
   const cases = [[401, "GITHUB_APP_AUTH_REJECTED"], [403, "GITHUB_APP_PERMISSION_OR_RATE_LIMIT"],
-    [404, "GITHUB_APP_RESOURCE_NOT_FOUND"], [429, "GITHUB_APP_API_TEMPORARY"],
+    [404, "GITHUB_APP_RESOURCE_NOT_FOUND"], [422, "GITHUB_APP_REQUEST_REJECTED"], [429, "GITHUB_APP_API_TEMPORARY"],
     [503, "GITHUB_APP_API_TEMPORARY"]];
   for (const [status, expected] of cases) {
     await assert.rejects(listGithubAppInstallations(env, { fetchImpl: async () =>
       new Response("sensitive provider response", { status }) }), { message: expected });
   }
+  await assert.rejects(listGithubAppInstallations(env, { fetchImpl: async () => {
+    throw new TypeError("network failure containing private request details");
+  } }), { message: "GITHUB_APP_NETWORK_UNAVAILABLE" });
+  await assert.rejects(listGithubAppInstallations(env, { fetchImpl: async () => {
+    const error = new Error("request timed out"); error.name = "TimeoutError"; throw error;
+  } }), { message: "GITHUB_APP_API_TEMPORARY" });
 });
 
 test("GitHub user-scope pagination stays below the bounded response size for 100 repositories", async () => {
