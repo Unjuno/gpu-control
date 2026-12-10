@@ -269,6 +269,19 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
       env.OWNER_TRAINING_MAX_COST_MICROUSD = "1000000";
       env.MAP_TRAINING_CONTROL_PLANE_SHA = sourceSha;
       env.OWNER_TRAINING_ADMISSION_ENABLED = "true";
+      const configuredCustom = (await call("selected-owner", "training_list", {})).machine_state.registrations
+        .find((item) => item.registration_id === selectedRepo.machine_state.registration_id);
+      assert.equal(configuredCustom.execution_profile_configured, true);
+      assert.equal(configuredCustom.can_prepare, false);
+      assert.equal(configuredCustom.preview_available, true);
+      assert.equal(configuredCustom.source_readiness, "unchecked");
+      const currentQuoteExpiry = env.OWNER_TRAINING_QUOTE_EXPIRES_AT;
+      env.OWNER_TRAINING_QUOTE_EXPIRES_AT = "1";
+      const expiredCustom = (await call("selected-owner", "training_list", {})).machine_state.registrations
+        .find((item) => item.registration_id === selectedRepo.machine_state.registration_id);
+      assert.equal(expiredCustom.execution_profile_configured, false);
+      assert.equal(expiredCustom.can_prepare, false);
+      env.OWNER_TRAINING_QUOTE_EXPIRES_AT = currentQuoteExpiry;
       const readyInspection = await call("selected-owner", "training_inspect",
         { registration_id: selectedRepo.machine_state.registration_id });
       assert.equal(readyInspection.status, "ok");

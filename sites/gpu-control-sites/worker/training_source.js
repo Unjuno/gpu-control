@@ -1,3 +1,4 @@
+import { ownerTrainingExecutionConfig, trainingRuntimeProfileConfigured } from "./training_runtime_profile.js";
 import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { readBoundedResponseBytes } from "./http_response_body.js";
 
@@ -149,7 +150,10 @@ export async function registerTrainingSource(db, owner, input, { resolveCommit =
 
 function hasConfiguredExecutionProfile(row, env) {
   const config = mapTrainingConfiguration(env);
-  if (row.repository !== MAP_TRAINING_REPOSITORY || row.commit !== config.source_sha) return false;
+  if (row.repository !== MAP_TRAINING_REPOSITORY) {
+    return trainingRuntimeProfileConfigured(ownerTrainingExecutionConfig(env));
+  }
+  if (row.commit !== config.source_sha) return false;
   const imageId = config.image_id;
   if (imageId) return /^im-[A-Za-z0-9]{8,128}$/.test(imageId);
   return /^sha256:[0-9a-f]{64}$/.test(config.image_digest || "");
@@ -188,8 +192,12 @@ export async function listTrainingSources(db, owner, env = {}) {
     ORDER BY created_at DESC, id DESC LIMIT 50`).bind(owner).all();
   const registrations = results.map((row) => {
     const executionProfileConfigured = hasConfiguredExecutionProfile(row, env);
+    // A custom source has not been read here: GitHub access, manifest and
+    // budget still need preview, even when the shared runtime is configured.
+    const customSource = row.repository !== MAP_TRAINING_REPOSITORY;
     return { ...row, state: "registered", execution_profile_configured: executionProfileConfigured,
-      can_prepare: executionProfileConfigured };
+      can_prepare: customSource ? false : executionProfileConfigured,
+      ...(customSource ? { preview_available: true, source_readiness: "unchecked" } : {}) };
   });
   // Preview performs the same manifest/lock checks as inspect and adds current
   // runtime, GPU, quote and budget readiness. Keep inspect available as an
@@ -197,7 +205,7 @@ export async function listTrainingSources(db, owner, env = {}) {
   const nextActions = registrations.length ? ["training_preview"] : [];
   if (runs.length) nextActions.push("training_status");
   return { schema_version: 2, status: "ok",
-    human_summary: "登録済みソースと送信済み学習計画の一覧です。can_prepare=trueのソースはtraining_previewで条件と費用を確認できます。実行結果はtraining_statusで確認できます。",
+    human_summary: "登録済みソースと学習計画の一覧です。独自ソースのcan_prepareは未確認のためfalseです。preview_available=trueならtraining_previewでアクセス・manifest・条件・費用を確認してください。実行結果はtraining_statusで確認できます。",
     machine_state: { registrations, runs,
       execution_specs: specs.map(({ spec_json, ...item }) => ({ ...item, ...JSON.parse(spec_json) })) },
     next_allowed_actions: nextActions, blocking_reason: null };
