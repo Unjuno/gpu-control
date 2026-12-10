@@ -32,3 +32,20 @@ def test_offline_install_requires_matching_wheel_hash(tmp_path):
     with pytest.raises(subprocess.CalledProcessError):
         install_locked_dependencies(source, "requirements.lock", wheels, tmp_path / "bad-runtime",
                                     drop_privileges=False)
+
+
+def test_offline_install_uses_available_budget_without_the_old_90_second_ceiling(tmp_path, monkeypatch):
+    source = tmp_path / "source"; source.mkdir()
+    (source / "requirements.lock").write_text("fixture==1 --hash=sha256:" + "a" * 64)
+    wheels = tmp_path / "wheels"; wheels.mkdir()
+    (wheels / "fixture-1-py3-none-any.whl").write_bytes(b"fixture")
+    calls = []
+    monkeypatch.setattr(subprocess, "run", lambda args, **kwargs: calls.append(kwargs["timeout"]))
+    install_locked_dependencies(source, "requirements.lock", wheels, tmp_path / "runtime",
+                                drop_privileges=False, timeout_seconds=210)
+    assert 0 < calls[0] <= 45
+    assert 150 < calls[1] <= 180
+    calls.clear()
+    install_locked_dependencies(source, "requirements.lock", wheels, tmp_path / "runtime2",
+                                drop_privileges=False, timeout_seconds=60)
+    assert 0 < calls[1] <= 60
