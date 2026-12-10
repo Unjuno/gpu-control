@@ -352,7 +352,22 @@ def _run_custom_training_worker(envelope_input):
         # metrics, logs, checkpoints or artifact metadata into that store.
         return {**envelope, "result": {key: result[key] for key in
             ("state", "phase", "execution_state", "reason") if key in result}}
-    except ValueError:
+    except ValueError as exc:
+        # Never print exception text or inputs: they may contain credentials.
+        # Only fixed labels derived from an allowlisted source location are
+        # emitted. A stack location does not prove that no RPC was sent.
+        locations = {
+            ("custom_training_sandbox.py", "create_training_stage_sandbox"): "stage_sandbox_call",
+            ("_common.py", "_resolve_app_id_and_client"): "modal_app_resolution",
+            ("custom_training_lifecycle.py", "_dispatch_locked"): "lifecycle_dispatch",
+        }
+        label = "other"
+        trace = exc.__traceback__
+        while trace is not None:
+            code = trace.tb_frame.f_code
+            label = locations.get((Path(code.co_filename).name, code.co_name), label)
+            trace = trace.tb_next
+        print(f"owner_training_invalid_input location={label}")
         return {**envelope, "error": "invalid_delegation"}
     except Exception as exc:
         print(f"Owner training worker failure: {type(exc).__module__}.{type(exc).__name__}")

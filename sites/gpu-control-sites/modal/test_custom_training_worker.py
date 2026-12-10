@@ -101,3 +101,17 @@ def test_terminal_result_is_hydrated_only_for_owner_and_fingerprint(monkeypatch)
     with pytest.raises(ValueError):
         adapter._call_custom_training_worker('other', 'training_status',
             {'run_id': run, 'plan_fingerprint': fingerprint})
+
+
+def test_worker_value_error_logs_only_safe_fixed_trace(monkeypatch, capsys):
+    monkeypatch.setattr(adapter.modal, 'current_function_call_id', lambda: 'fc-12345678')
+    monkeypatch.setattr(adapter, '_open_custom_worker', lambda _: ('owner', 'training_submit', {}))
+    def reject(*args, **kwargs):
+        raise ValueError('secret-token-DO-NOT-LOG')
+    monkeypatch.setattr(adapter, '_dispatch_custom_training', reject)
+    result = adapter._run_custom_training_worker({})
+    output = capsys.readouterr().out
+    assert result['error'] == 'invalid_delegation'
+    assert 'owner_training_invalid_input' in output
+    assert 'secret-token-DO-NOT-LOG' not in output
+    assert 'owner' not in output.replace('owner_training_invalid_input', '')
