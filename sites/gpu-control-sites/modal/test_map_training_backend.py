@@ -306,3 +306,20 @@ def test_legacy_cleanup_requires_known_run_terminal_and_empty_provider(monkeypat
     assert legacy_cleanup_evidence(backend, run, fingerprint, {**record, "call_id": "fc-different"}, False, probe) is None
     stats.num_total_runners = 1
     assert legacy_cleanup_evidence(backend, run, fingerprint, record, False, probe) is None
+
+
+def test_legacy_container_probe_uses_fixed_app_and_fails_closed(monkeypatch):
+    from map_training_backend import _legacy_containers_empty, LEGACY_APP_ID
+    from modal.client import _Client
+    seen = []
+    tasks = []
+    async def task_list(request, **kwargs):
+        seen.append((request.environment_name, request.app_id, kwargs))
+        return SimpleNamespace(tasks=tasks)
+    async def from_env(cls):
+        return SimpleNamespace(_stub=SimpleNamespace(TaskList=task_list))
+    monkeypatch.setattr(_Client, "from_env", classmethod(from_env))
+    assert _legacy_containers_empty() is True
+    tasks.append(object())
+    assert _legacy_containers_empty() is False
+    assert seen == [("main", LEGACY_APP_ID, {"timeout": 8, "retry": None})] * 2
