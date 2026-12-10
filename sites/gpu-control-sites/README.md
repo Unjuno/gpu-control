@@ -299,6 +299,16 @@ off while repository mode is parked. Release requires exact-head review and
 CI, required D1 migrations, verified runtime/account limits and a fresh
 owner-authorized ChatGPT GPU lifecycle with result and cleanup evidence.
 
+`modal/build_owner_training_image.py` defines the fixed Python 3.12 GPU
+Sandbox image and prints its immutable Modal image ID after a build. Running it
+requires the project's pinned Modal SDK and an authorized Modal workspace; an
+image build can consume compute. It does not deploy the adapter or start a
+training run. The resulting image supports Python 3.12 only. The current plan
+contract also accepts Python 3.11, so admission must remain disabled until the
+configured image's Python version is checked during planning and independently
+validated at the adapter. Do not reuse the MAP-specific image for this lane
+without verifying its contents.
+
 For deployment, build the reviewed MAP source with
 `workloads/map-training/build.sh` and provision the private corpus and
 checkpoint Volumes referenced by `modal/map_training_app.py`. The selected
