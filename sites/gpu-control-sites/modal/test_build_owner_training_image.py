@@ -13,8 +13,8 @@ def test_image_contains_only_fixed_runtime_files():
 
     class Image:
         @staticmethod
-        def debian_slim(**kwargs):
-            calls.append(("base", kwargs))
+        def from_registry(reference):
+            calls.append(("base", reference))
             return Image()
 
         def run_function(self, function, **kwargs):
@@ -26,7 +26,7 @@ def test_image_contains_only_fixed_runtime_files():
             return self
 
     owner_training_image(SimpleNamespace(Image=Image))
-    assert calls[:2] == [("base", {"python_version": "3.12"}),
+    assert calls[:2] == [("base", builder.BASE_IMAGE),
                          ("build_step", builder.install_git_for_runtime,
                           {"cpu": (1, 1), "memory": (1024, 1024), "timeout": 180})]
     assert [call[1] for call in calls[2:]] == list(RUNTIME_FILES)
@@ -45,7 +45,9 @@ def test_build_targets_existing_main_app_only_after_workspace_check(monkeypatch,
             return "existing-app"
     workspace = SimpleNamespace(name="unjuno", hydrate=lambda: None)
     modal = SimpleNamespace(App=App, Workspace=SimpleNamespace(from_context=lambda: workspace))
+    monkeypatch.delenv("MODAL_IMAGE_BUILDER_VERSION", raising=False)
     assert builder.build_reviewed_image(modal, tmp_path) == "built"
+    assert builder.os.environ["MODAL_IMAGE_BUILDER_VERSION"] == builder.IMAGE_BUILDER_VERSION
     assert calls == [("lookup", "gpu-control-provider-adapter",
                       {"environment_name": "main", "create_if_missing": False}), ("build", "existing-app")]
     calls.clear()
@@ -55,13 +57,17 @@ def test_build_targets_existing_main_app_only_after_workspace_check(monkeypatch,
     assert calls == []
 
 
-def test_builder_calls_match_the_pinned_modal_sdk():
+def test_builder_calls_match_the_pinned_modal_sdk(monkeypatch):
     modal = pytest.importorskip("modal")
+    from modal._image import _get_image_builder_version, _Image
     inspect.signature(modal.Image.build).bind(object(), object())
     inspect.signature(modal.App.lookup).bind("gpu-control-provider-adapter",
                                              environment_name="main", create_if_missing=False)
     assert callable(modal.Workspace.from_context)
     assert builder.owner_training_image(modal) is not None
+    monkeypatch.setenv("MODAL_IMAGE_BUILDER_VERSION", builder.IMAGE_BUILDER_VERSION)
+    version = _get_image_builder_version(builder.IMAGE_BUILDER_VERSION)
+    assert _Image._registry_setup_commands(builder.BASE_IMAGE, version, []) == [f"FROM {builder.BASE_IMAGE}"]
 
 
 def test_build_material_comes_from_exact_commit(tmp_path, monkeypatch):

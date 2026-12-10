@@ -6,12 +6,15 @@ both control planes only after reviewing and verifying the image.
 """
 import argparse
 import hashlib
+import os
 import re
 import subprocess
 import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+BASE_IMAGE = "python:3.12-slim@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f"
+IMAGE_BUILDER_VERSION = "2025.06"
 RUNTIME_FILES = (
     "custom_sandbox_entrypoint.py",
     "custom_training_job.py",
@@ -34,7 +37,7 @@ def install_git_for_runtime():
 
 def owner_training_image(modal_module, source_root=ROOT):
     """Assemble only the trusted entrypoint and its local dependencies."""
-    image = modal_module.Image.debian_slim(python_version="3.12").run_function(
+    image = modal_module.Image.from_registry(BASE_IMAGE).run_function(
         install_git_for_runtime, cpu=(1, 1), memory=(1024, 1024), timeout=180)
     for name in RUNTIME_FILES:
         source = source_root / name
@@ -50,6 +53,9 @@ def build_reviewed_image(modal_module, source_root):
     workspace.hydrate()
     if workspace.name != "unjuno":
         raise ValueError("runtime_image_workspace_mismatch")
+    # Keep registry setup on the reviewed builder behavior without changing
+    # Workspace settings or accepting an inherited, older builder override.
+    os.environ["MODAL_IMAGE_BUILDER_VERSION"] = IMAGE_BUILDER_VERSION
     app = modal_module.App.lookup("gpu-control-provider-adapter", environment_name="main",
                                   create_if_missing=False)
     return owner_training_image(modal_module, source_root).build(app)
