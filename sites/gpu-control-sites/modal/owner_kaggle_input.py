@@ -19,6 +19,37 @@ from owner_source_runner import run_owner_source
 from custom_training_dependencies import MAX_PACKAGES, MAX_WHEELHOUSE_BYTES, validate_hashed_lock
 from custom_training_job import install_locked_dependencies
 from custom_training_plan import validate_custom_command, validate_output_paths
+from owner_kaggle_metadata import make_owner_dataset_metadata
+
+
+def resolve_owner_dataset_mount(input_root, *, owner, run_id):
+    """Find one known Kaggle mount layout; all mounted bytes are still hashed.
+
+    Paths are derived from the bound owner and run, never from provider output.
+    Refuse ambiguous or symlinked candidates rather than choose another input.
+    """
+    slug = make_owner_dataset_metadata(owner, run_id)['id'].split('/')[1]
+    root = Path(input_root)
+    if not root.is_dir():
+        raise ValueError('dataset_mount_unavailable')
+    matches = []
+    for parts in ((slug,), (owner, slug), ('datasets', owner, slug)):
+        candidate = root
+        for part in parts:
+            candidate = candidate / part
+            try:
+                mode = candidate.lstat().st_mode
+            except FileNotFoundError:
+                break
+            if not stat.S_ISDIR(mode):
+                raise ValueError('dataset_mount_invalid')
+        else:
+            matches.append(candidate)
+    if not matches:
+        raise ValueError('dataset_mount_unavailable')
+    if len(matches) != 1:
+        raise ValueError('dataset_mount_ambiguous')
+    return matches[0]
 
 
 def read_mounted_source_bundle(dataset_root, expected_sha256, *, deadline=None):

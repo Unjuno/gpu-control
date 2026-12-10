@@ -18,7 +18,7 @@ from owner_kaggle_metadata import make_owner_kaggle_metadata
 MODULES = (
     'custom_training_dependencies.py', 'custom_training_job.py',
     'custom_training_plan.py', 'custom_training_process.py', 'custom_training_source.py',
-    'owner_kaggle_input.py', 'owner_source_bundle.py', 'owner_source_runner.py',
+    'owner_kaggle_input.py', 'owner_kaggle_metadata.py', 'owner_source_bundle.py', 'owner_source_runner.py',
 )
 
 
@@ -32,7 +32,7 @@ def stage_owner_kernel(destination, *, owner, run_id, accelerator, source_sha256
     validate_custom_command(['python', entrypoint])
     if type(runtime_seconds) is not int or not 1 <= runtime_seconds <= 3600:
         raise ValueError('invalid_runtime')
-    config = {'dataset': '/kaggle/input/gc-source-' + run_id,
+    config = {'input_root': '/kaggle/input', 'owner': owner, 'run_id': run_id,
               'source_sha256': source_sha256, 'manifest_sha256': manifest_sha256,
               'lock_sha256': lock_sha256, 'wheelhouse_sha256': wheelhouse_sha256,
               'entrypoint': entrypoint, 'runtime_seconds': runtime_seconds}
@@ -58,11 +58,12 @@ def stage_owner_kernel(destination, *, owner, run_id, accelerator, source_sha256
               '    bundle = pathlib.Path(tmp) / "worker.zip"\n'
               '    bundle.write_bytes(worker)\n'
               '    sys.path.insert(0, str(bundle))\n'
-              '    from owner_kaggle_input import run_mounted_owner_source\n'
+              '    from owner_kaggle_input import resolve_owner_dataset_mount, run_mounted_owner_source\n'
               '    output = pathlib.Path("/kaggle/working")\n'
               '    checkpoint = output / "checkpoint"\n'
               '    checkpoint.mkdir(mode=0o700, exist_ok=False)\n'
-              '    result = run_mounted_owner_source(config["dataset"], config["source_sha256"],\n'
+              '    dataset = resolve_owner_dataset_mount(config["input_root"], owner=config["owner"], run_id=config["run_id"])\n'
+              '    result = run_mounted_owner_source(dataset, config["source_sha256"],\n'
               '        config["entrypoint"], manifest_sha256=config["manifest_sha256"],\n'
               '        lock_sha256=config["lock_sha256"], wheelhouse_sha256=config["wheelhouse_sha256"],\n'
               '        work_root=tmp, checkpoint_dir=checkpoint, runtime_seconds=config["runtime_seconds"])\n'

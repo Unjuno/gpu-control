@@ -6,9 +6,37 @@ import zipfile
 
 import pytest
 
-from owner_kaggle_input import read_mounted_source_bundle, run_mounted_owner_source, copy_mounted_wheelhouse
+from owner_kaggle_input import (read_mounted_source_bundle, run_mounted_owner_source,
+                                copy_mounted_wheelhouse, resolve_owner_dataset_mount)
 from owner_source_bundle import build_owner_source_bundle
 from test_owner_source_bundle import repository_with_commit
+
+
+@pytest.mark.parametrize('layout', ['{slug}', '{owner}/{slug}', 'datasets/{owner}/{slug}'])
+def test_resolves_known_kaggle_dataset_mounts(tmp_path, layout):
+    slug = 'gc-source-' + 'a' * 32
+    expected = tmp_path / layout.format(owner='example', slug=slug)
+    expected.mkdir(parents=True)
+    assert resolve_owner_dataset_mount(tmp_path, owner='example', run_id='a' * 32) == expected
+
+
+def test_rejects_missing_ambiguous_or_linked_dataset_mount(tmp_path):
+    slug = 'gc-source-' + 'a' * 32
+    with pytest.raises(ValueError, match='dataset_mount_unavailable'):
+        resolve_owner_dataset_mount(tmp_path, owner='example', run_id='a' * 32)
+    (tmp_path / slug).mkdir()
+    (tmp_path / 'example' / slug).mkdir(parents=True)
+    with pytest.raises(ValueError, match='dataset_mount_ambiguous'):
+        resolve_owner_dataset_mount(tmp_path, owner='example', run_id='a' * 32)
+    (tmp_path / 'example' / slug).rmdir()
+    (tmp_path / 'example' / slug).symlink_to(tmp_path / slug, target_is_directory=True)
+    with pytest.raises(ValueError, match='dataset_mount_invalid'):
+        resolve_owner_dataset_mount(tmp_path, owner='example', run_id='a' * 32)
+
+
+def test_rejects_unsafe_mount_identity(tmp_path):
+    with pytest.raises(ValueError):
+        resolve_owner_dataset_mount(tmp_path, owner='../example', run_id='a' * 32)
 
 
 def test_reads_exact_mounted_archive_only_if_digest_matches(tmp_path):

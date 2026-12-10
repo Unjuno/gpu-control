@@ -84,6 +84,11 @@ generated script against an isolated fixture and checks its checkpoint. The
 result marks GPU usage as unverified: a successful process is not evidence of
 GPU use. Kaggle mount layout, Python dependencies, provider-enforced limits,
 network isolation, secret isolation and live output recovery remain unproven.
+The staged script recognizes the slug, owner/slug and datasets/owner/slug
+mount layouts. Missing, ambiguous or symlinked candidates fail closed, and
+source and wheel hashes are still checked before execution. The layouts are
+covered by local fixture tests, not a live Kaggle run; see Kaggle's
+[mount-path documentation](https://github.com/Kaggle/kaggle-cli/blob/main/docs/benchmarks.md).
 The script reads modules from its enclosing provider image, which must be built
 from the reviewed immutable commit before any submission is enabled.
 An assembly helper now connects the existing stage binding to the dataset and

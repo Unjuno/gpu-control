@@ -44,10 +44,12 @@ def test_invalid_plan_does_not_create_staging(tmp_path, change):
     assert not (tmp_path / 'bad').exists()
 
 
-def test_generated_script_runs_bound_source_from_isolated_worker_bundle(tmp_path):
+@pytest.mark.parametrize('layout', ['{slug}', '{owner}/{slug}', 'datasets/{owner}/{slug}'])
+def test_generated_script_runs_bound_source_from_isolated_worker_bundle(tmp_path, layout):
     repo, _, git = repository_with_commit(tmp_path)
-    dataset = tmp_path / 'dataset'
-    dataset.mkdir()
+    input_root = tmp_path / 'input'
+    dataset = input_root / layout.format(owner='example', slug='gc-source-' + 'a' * 32)
+    dataset.mkdir(parents=True)
     wheel = dataset / 'fixture-1.0-py3-none-any.whl'
     with zipfile.ZipFile(wheel, 'w') as z:
         z.writestr('fixture/__init__.py', 'VALUE = 42\n')
@@ -80,7 +82,7 @@ def test_generated_script_runs_bound_source_from_isolated_worker_bundle(tmp_path
     script = (tmp_path / 'kernel' / 'runner.py').read_text()
     # Substitute the provider mount paths to test on local CPU; the embedded
     # worker and plan verification remain unchanged.
-    script = script.replace('/kaggle/input/gc-source-' + 'a' * 32, str(dataset))
+    script = script.replace('/kaggle/input', str(input_root))
     script = script.replace('/kaggle/working', str(output))
     runner = tmp_path / 'runner.py'
     runner.write_text(script)
