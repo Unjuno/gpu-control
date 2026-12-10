@@ -113,8 +113,10 @@ composition test exercises upload, provider readback and recovery with fake
 callbacks. Readback helpers now construct the official Kaggle SDK calls with
 explicit versions, but only fake SDK responses have been tested. These pieces
 are not wired to live provider calls or deployed.
-Cooperative deadlines do not
-replace a hard timeout on downloads, decompression and provider callbacks.
+An experimental fixed readback subprocess strips unrelated credentials and
+uses process and file limits plus a parent watchdog. A per-run disposable
+filesystem with a total quota is still required, including if its parent is
+terminated; cooperative deadlines alone cannot bound blocking provider calls.
 A cancellation can arrive after the send fence and before the
 provider call; status, cancellation and cleanup must reconcile that race.
 
