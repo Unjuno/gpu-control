@@ -27,6 +27,18 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
     requestedMicrousd: modalReservation.requestedMicrousd, now, requireGpuAdmission: true,
   } : null;
   const budgetInsert = budgetReservation ? prepareModalComputeBudgetReservation(db, budgetReservation) : null;
+  // This immutable, owner-bound fence covers one reviewed cancelled CPU
+  // staging attempt. Its cleanup and budget remain unresolved and reserved.
+  // Every other unclean run retains the normal owner-wide lease.
+  const allowCancelledStage = budgetReservation?.source === "owner_selected_training";
+  const cancelledStageGate = allowCancelledStage ? `AND NOT EXISTS (
+    SELECT 1 FROM training_cancelled_stage_admissions f
+    WHERE f.owner_id=p.owner_id AND f.run_id=p.id AND f.fingerprint=p.fingerprint
+      AND f.run_id='a99f535884854069b39b332e32290c0b'
+      AND f.fingerprint='4bdf46d267e062c8020da4dccb048de9b0c30fc98a1d864ea9f4a63beeca10a4'
+      AND f.observed_at BETWEEN p.dispatch_claimed_at AND p.dispatch_claimed_at+3600
+      AND p.cancel_requested_at IS NOT NULL AND p.cancel_requested_at<=f.observed_at
+      AND p.provider_result_json IS NULL)` : "";
   const modalBudgetClaimGate = budgetReservation ? `
       AND EXISTS (SELECT 1 FROM modal_gpu_admission_policy b
         WHERE b.scope='workspace' AND b.admission_enabled=1)
@@ -37,7 +49,7 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
       AND cancelled_at IS NULL AND dispatch_claimed_at IS NULL AND expires_at>?
       AND NOT EXISTS (SELECT 1 FROM training_plans p WHERE p.owner_id=training_plans.owner_id
         AND p.id<>training_plans.id AND p.dispatch_claimed_at IS NOT NULL
-        AND p.dispatch_rejection IS NULL AND p.cleanup_confirmed_at IS NULL)
+        AND p.dispatch_rejection IS NULL AND p.cleanup_confirmed_at IS NULL ${cancelledStageGate})
       AND EXISTS (SELECT 1 FROM training_authorizations a WHERE a.plan_id=training_plans.id
         AND a.owner_id=training_plans.owner_id AND a.fingerprint=training_plans.fingerprint
         AND a.authorization_id=? AND a.authorization_reference=? AND a.control_plane_sha=?

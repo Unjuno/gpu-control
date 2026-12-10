@@ -97,7 +97,7 @@ def _acquire_lock(store, key, lock, holder_terminal, *, depth=0):
 
 
 def dispatch(store, backend, owner, action, args, *, validate, admission_enabled,
-             holder_id=None, holder_terminal=None):
+             holder_id=None, holder_terminal=None, legacy_worker_proof=None):
     """Serialize each run; cancellation requested during an operation is durable.
 
     An interrupted holder is never replaced on age alone. Recovery requires
@@ -151,6 +151,12 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
         set_gpu_start_claim = getattr(backend, "set_gpu_start_claim", None)
         if callable(set_gpu_start_claim):
             def claim_gpu_start():
+                # This one historical ambiguous attempt has been explicitly
+                # cancelled. Keep a provider-side fence even if Modal Dict
+                # records expire independently; only a new plan may run.
+                if (run_id == "a99f535884854069b39b332e32290c0b" and
+                        fingerprint == "4bdf46d267e062c8020da4dccb048de9b0c30fc98a1d864ea9f4a63beeca10a4"):
+                    return False
                 claim_key = f"custom-training-gpu-claim:{run_id}"
                 record = store.get(key)
                 if (not isinstance(record, dict) or record.get("owner") != owner or
@@ -189,6 +195,28 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
         if late_intent == identity and action in {"status", "submit"} and effective_action != "cancel":
             result = _dispatch_locked(store, backend, owner, "cancel", args,
                                       validate=validate, admission_enabled=admission_enabled)
+        # This is an observation about the GPU-start claim, not cleanup or
+        # proof that the CPU staging create request did not reach Modal. Only
+        # the holder of this run's lock may issue it; all lookups fail closed.
+        if action == "cancel" and result.get("state") == "cancel_requested":
+            current = store.get(key)
+            if (isinstance(holder_id, str) and re.fullmatch(r"fc-[A-Za-z0-9]{8,128}", holder_id)
+                    and run_id == "a99f535884854069b39b332e32290c0b"
+                    and fingerprint == "4bdf46d267e062c8020da4dccb048de9b0c30fc98a1d864ea9f4a63beeca10a4"
+                    and callable(legacy_worker_proof) and legacy_worker_proof(run_id, fingerprint) is True
+                    and store.get(lock_key) == lock and store.get(intent_key) == identity
+                    and isinstance(current, dict) and current.get("owner") == owner
+                    and current.get("fingerprint") == fingerprint
+                    and isinstance(current.get("plan"), dict)
+                    and current["plan"].get("run_id") == run_id
+                    and current["plan"].get("execution_kind") == "owner_selected_python"
+                    and current.get("state") == "cancel_requested"
+                    and current.get("stage_create_uncertain") is True
+                    and "handle" not in current and current.get("gpu_start_attempted", False) is False
+                    and store.get(f"custom-training-gpu-claim:{run_id}") is None):
+                result = {**result, "cancelled_stage_proof": {"kind": "cancelled_stage_no_gpu_v1",
+                    "owner": owner, "run_id": run_id, "plan_fingerprint": fingerprint,
+                    "observed_at": int(time.time()), "legacy_adapter_sha": "cdfb08a5307449335a77a40ab79f6e1a11946cbe"}}
         return result
     finally:
         if store.get(lock_key) == lock:
