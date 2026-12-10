@@ -355,9 +355,9 @@ def _run_custom_training_worker(envelope_input):
     except ValueError as exc:
         # Never print exception text or inputs: they may contain credentials.
         # Only fixed labels derived from an allowlisted source location are
-        # emitted, so operators can distinguish preflight from provider errors.
+        # emitted. A stack location does not prove that no RPC was sent.
         locations = {
-            ("custom_training_sandbox.py", "create_training_stage_sandbox"): "stage_validation",
+            ("custom_training_sandbox.py", "create_training_stage_sandbox"): "stage_sandbox_call",
             ("_common.py", "_resolve_app_id_and_client"): "modal_app_resolution",
             ("custom_training_lifecycle.py", "_dispatch_locked"): "lifecycle_dispatch",
         }
