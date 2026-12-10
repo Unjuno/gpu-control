@@ -544,7 +544,7 @@ async function githubJson(response) {
 
 // Only emit fixed labels: exception text can contain URLs or credentials.
 function githubFetchFailureKind(error) {
-  const message = String(error?.message || "").toLowerCase();
+  const message = [error?.message, error?.cause?.message].filter((value) => typeof value === "string").join(" ").toLowerCase();
   if (error?.name === "TimeoutError" || error?.name === "AbortError") return "timeout";
   if (/different request|different invocation|global scope/.test(message)) return "request_context";
   if (/redirect/.test(message)) return "redirect";
@@ -552,6 +552,8 @@ function githubFetchFailureKind(error) {
   if (/certificate|\btls\b|\bssl\b/.test(message)) return "tls";
   if (/subrequest|limit exceeded|too many requests/.test(message)) return "runtime_limit";
   if (/disallow|not permitted|blocked|forbidden/.test(message)) return "runtime_denied";
+  if (/invalid url|invalid header|invalid request|unsupported/.test(message)) return "request_invalid";
+  if (/connection|fetch failed|network/.test(message)) return "connection";
   return "other";
 }
 
@@ -568,9 +570,12 @@ async function appRequest(env, path, { method = "GET", body, fetchImpl = fetch, 
     const reason = error?.name === "TimeoutError" || error?.name === "AbortError" ? "timeout" : "network";
     const operation = path.includes("/access_tokens") ? "create_installation_token"
       : path.includes("?") ? "list_app_installations" : "verify_app_installation";
-    console.error("gpu_control_github_app_request_failed", { operation, reason, failure_kind: githubFetchFailureKind(error),
+    const failureKind = githubFetchFailureKind(error);
+    console.error("gpu_control_github_app_request_failed", { operation, reason, failure_kind: failureKind,
       error_name: typeof error?.name === "string" && /^[A-Za-z]{1,40}$/.test(error.name) ? error.name : "unknown" });
-    throw new Error(reason === "timeout" ? "GITHUB_APP_API_TEMPORARY" : "GITHUB_APP_NETWORK_UNAVAILABLE");
+    const failure = new Error(reason === "timeout" ? "GITHUB_APP_API_TEMPORARY" : "GITHUB_APP_NETWORK_UNAVAILABLE");
+    failure.failureKind = failureKind;
+    throw failure;
   }
   return githubJson(response);
 }

@@ -45,7 +45,9 @@ export async function handleGithubTool(name, env, owner) {
         const retryable = code === "GITHUB_APP_API_FAILED" || code === "GITHUB_APP_API_TEMPORARY";
         return { schema_version: 2, status: retryable ? "error" : "blocked",
           human_summary: `${messages[code] || "GitHub App接続の照合に失敗しました。"} 実験は開始していません。`,
-          machine_state: { connected: false, failure_code: code }, next_allowed_actions: retryable
+          machine_state: { connected: false, failure_code: code,
+            ...(["timeout", "request_context", "redirect", "dns", "tls", "runtime_limit", "runtime_denied", "request_invalid", "connection", "other"].includes(error?.failureKind)
+              ? { failure_kind: error.failureKind } : {}) }, next_allowed_actions: retryable
             ? ["github_connection_start"] : [], blocking_reason: code };
       }
     }
