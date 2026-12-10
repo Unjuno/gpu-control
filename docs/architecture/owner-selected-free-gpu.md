@@ -139,3 +139,14 @@ different account with read-only repository scope; the owner's existing
 and has a read token, so it must not be reused as an arbitrary-code worker.
 Do not infer future connector permissions or the availability of another
 ZeroGPU Space from that observation; recheck before a provider write.
+
+On 2026-12-11, a separate owner-controlled private ZeroGPU Space with no
+configured Space secrets ran the diagnostic in
+`examples/huggingface_zero_gpu_diagnostic.py` through its UI. It reported a
+real NVIDIA RTX PRO 6000 Blackwell MIG GPU, performed a 512-square matrix
+multiplication and returned checksum 134217728. This is live evidence for that
+diagnostic only: it does not demonstrate GPU Control integration, arbitrary
+repository evaluation, network isolation, secret isolation for general code,
+artifact retrieval, or future quota and billing conditions. The Space remains
+private and can sleep; no user repository or checkpoint was loaded for this
+test.
