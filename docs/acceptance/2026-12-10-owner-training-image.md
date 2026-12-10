@@ -11,3 +11,18 @@ This is evidence for one image candidate, not a production release or GPU accept
 - Billing summary immediately afterwards showed metered workspace cost $0.40 and billed cost $0.00 for the current cycle. Billing may be delayed; this is not an exact incremental image-build charge or a guarantee of future cost.
 
 The image has not been configured in Sites or the deployed adapter. No GPU, source-staging transfer, owner-selected workload, private dataset mount, production admission, or ChatGPT-to-GPU acceptance was performed. Platform compatibility with the separately built staging image and real Volume cleanup remain unverified. The adapter must be deployed with `modal==1.6.4` or a separately reviewed compatible SDK.
+
+## Provider adapter deployment
+
+After the image-only check, provider adapter version `v36` was deployed to
+`unjuno/main` from isolated committed source `97f2d6c7f91f9d217263303d4c9f5e8b99c6ef11`
+using Modal SDK 1.6.4. The GitHub App connection, owner authorization,
+capabilities, training list, and a historical MAP status were read successfully
+through the existing MCP after deployment. The historical MAP result still has
+cleanup state `unknown`.
+
+At this observation, owner-selected execution was still disabled: the Sites
+runtime profile was unconfigured, the adapter runtime profile and control-plane
+identity were unconfigured, and admission was false. No GPU Sandbox was started.
+The immediately observed Workspace billing summary remained $0.40 metered and
+$0.00 billed; reporting may lag actual consumption.
