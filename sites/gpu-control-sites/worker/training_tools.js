@@ -7,6 +7,7 @@ import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { listTrainingSources, MAP_TRAINING_REPOSITORY, parseTrainingRepository, registerTrainingSource,
   resolvePublicDefaultBranchCommit, verifyGithubCommit } from "./training_source.js";
 import { inspectTrainingSource } from "./training_inspection.js";
+import { recordCancelledStageAdmission } from "./cancelled_stage_proof.js";
 
 const trainingTools = new Set([
   "training_checkpoint", "training_artifact", "training_status", "training_cancel",
@@ -90,6 +91,13 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       local.machine_state.plan_fingerprint, { state, observed_at: observedAt })) {
       throw new Error("TRAINING_OBSERVATION_PERSIST_FAILED");
     }
+    if (state === "cancel_requested" && local.machine_state.cancel_requested_at !== null &&
+        remote?.cancelled_stage_attestation) {
+      try {
+        await recordCancelledStageAdmission(env, owner, args.run_id, local.machine_state.plan_fingerprint,
+          remote.cancelled_stage_attestation, observedAt);
+      } catch { console.error("cancelled_stage_admission_observation_not_saved"); }
+    }
     const nextActions = ["staging", "running"].includes(state) ? ["training_status", "training_cancel"]
       : state === "cleanup_pending" ? ["training_status"]
       : ["cancel_requested", "uncertain"].includes(state) ? ["training_status"]
@@ -112,7 +120,8 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
       local.machine_state.plan_fingerprint, persistedResult, observedAt) && cleanupConfirmed) {
       throw new Error("TRAINING_CLEANUP_PERSIST_FAILED");
     }
-    const { legacy_cleanup_evidence: _internalEvidence, cleanup_state: _remoteCleanup,
+    const { legacy_cleanup_evidence: _internalEvidence, cancelled_stage_attestation: _stageAttestation,
+      cleanup_state: _remoteCleanup,
       cleanup: _remoteCleanupAlias, ...publicRemote } = remote;
     return { ...local, human_summary: adapterOutcomeUnknown
         ? "Modalの実行結果を確定できないため、provider resource・cleanup状態は不明です。二重実行を避けて同じrunの照合を続けます。"

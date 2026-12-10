@@ -168,6 +168,7 @@ def _service():
     owner_training_config = owner_training_profile_settings(os.environ)
     owner_training = owner_training_profile_status(owner_training_config,
         admission_enabled=owner_training_admission_enabled(os.environ))
+    owner_training["legacy_cancel_gpu_fence_v1"] = True
     return ProviderAdapter(kaggle, huggingface,
                            ModalGpuBackend(submission_store=submission_store),
                            artifact_store=artifact_store, owner_training=owner_training)
@@ -266,6 +267,29 @@ def _custom_holder_terminal(holder_id, *, lookup=None):
         return False
 
 
+def _reviewed_legacy_worker_failed_before_result(run_id, fingerprint):
+    # Narrow compatibility for the one reviewed 2026-12-10 attempt. Its
+    # Modal v42 deployment used commit cdfb08a and its retained worker result
+    # is bound to this exact historical call. Not a general cleanup proof.
+    if (run_id != "a99f535884854069b39b332e32290c0b" or
+            fingerprint != "4bdf46d267e062c8020da4dccb048de9b0c30fc98a1d864ea9f4a63beeca10a4"):
+        return False
+    call_id = "fc-01M9G0T8NHMMQHWFZS40F6WWBN"
+    try:
+        result = modal.FunctionCall.from_id(call_id).get(timeout=0)
+        return (isinstance(result, dict) and result.get("kind") == "owner-training-worker-v1" and
+                result.get("holder_id") == call_id and result.get("error") == "invalid_delegation")
+    except Exception:
+        return False
+
+
+def _sign_cancelled_stage_attestation(proof):
+    key_id, key = _auth_key()
+    signature = hmac.new(key, b"gpu-control-cancelled-stage-v1\0" + canonical_json_bytes(proof),
+                         hashlib.sha256).hexdigest()
+    return {"key_id": key_id, "payload": proof, "signature": signature}
+
+
 def _dispatch_custom_training(owner, tool, arguments, *, holder_id):
     from custom_training_lifecycle import dispatch
     from custom_training_plan import (owner_training_admission_enabled,
@@ -297,7 +321,8 @@ def _dispatch_custom_training(owner, tool, arguments, *, holder_id):
     admission = owner_training_admission_enabled(os.environ)
     return dispatch(submission_store, _custom_training_backend(), owner, tool.removeprefix("training_"),
                     custom_args, validate=validate, admission_enabled=admission,
-                    holder_id=holder_id, holder_terminal=_custom_holder_terminal)
+                    holder_id=holder_id, holder_terminal=_custom_holder_terminal,
+                    legacy_worker_proof=_reviewed_legacy_worker_failed_before_result)
 
 
 def _seal_custom_worker(owner, tool, arguments):
@@ -351,7 +376,7 @@ def _run_custom_training_worker(envelope_input):
         # FunctionCall results can be retained by Modal. Do not copy private
         # metrics, logs, checkpoints or artifact metadata into that store.
         return {**envelope, "result": {key: result[key] for key in
-            ("state", "phase", "execution_state", "reason") if key in result}}
+            ("state", "phase", "execution_state", "reason", "cancelled_stage_proof") if key in result}}
     except ValueError as exc:
         # Never print exception text or inputs: they may contain credentials.
         # Only fixed labels derived from an allowlisted source location are
@@ -788,6 +813,13 @@ async def invoke(tool: str, request: Request):
                 else:
                     # Web request IDs do not support FunctionCall.get recovery.
                     result = await asyncio.to_thread(_call_custom_training_worker, owner, verified_tool, arguments)
+                proof = result.pop("cancelled_stage_proof", None)
+                if proof is not None:
+                    if (verified_tool != "training_cancel" or not isinstance(proof, dict) or
+                            proof.get("owner") != owner or proof.get("run_id") != arguments.get("run_id") or
+                            proof.get("plan_fingerprint") != arguments.get("plan_fingerprint")):
+                        raise ValueError("invalid_cancelled_stage_proof")
+                    result["cancelled_stage_attestation"] = _sign_cancelled_stage_attestation(proof)
             else:
                 if verified_tool == "training_artifact":
                     raise ValueError("artifact_not_available_for_registered_workload")

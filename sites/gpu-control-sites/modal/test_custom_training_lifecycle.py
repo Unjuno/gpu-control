@@ -724,3 +724,101 @@ def test_invalid_token_during_an_active_claim_does_not_release_it():
                       holder_id="fc-current", holder_terminal=lambda _: False)
     assert result == {"state": "uncertain"}
     assert store[f"custom-training-lock:{run}"] == lock
+
+
+def test_cancelled_uncertain_stage_can_attest_no_gpu_claim_only_under_lock():
+    run, fp = "a99f535884854069b39b332e32290c0b", "4bdf46d267e062c8020da4dccb048de9b0c30fc98a1d864ea9f4a63beeca10a4"
+    identity = {"owner": "owner", "fingerprint": fp}
+    plan = {"run_id": run, "execution_kind": "owner_selected_python"}
+    base = {**identity, "plan": plan, "state": "cancel_requested", "stage_create_uncertain": True}
+    args = {"run_id": run, "plan_fingerprint": fp, "approved_plan": plan}
+    backend = SimpleNamespace(recover=lambda _: None, cancel=lambda _: {"state": "uncertain"},
+                              reconcile_cancelled_stage=lambda _: {"state": "uncertain"})
+    def call(store):
+        return dispatch(store, backend, "owner", "cancel", args, validate=lambda *_: None,
+                        admission_enabled=True, holder_id="fc-12345678", holder_terminal=lambda _: False,
+                        legacy_worker_proof=lambda *_: True)
+    store = Store({f"custom-training:{run}": base, f"custom-training-cancel:{run}": identity})
+    proof = call(store)["cancelled_stage_proof"]
+    assert proof["kind"] == "cancelled_stage_no_gpu_v1" and proof["run_id"] == run
+    assert proof["plan_fingerprint"] == fp and type(proof["observed_at"]) is int
+    assert store[f"custom-training:{run}"] == base
+    for update in ({"gpu_start_attempted": True}, {"handle": "custom-training-" + run},
+                   {"stage_create_uncertain": False}):
+        s = Store({f"custom-training:{run}": {**base, **update}, f"custom-training-cancel:{run}": identity})
+        result = call(s)
+        assert "cancelled_stage_proof" not in result
+    s = Store({f"custom-training:{run}": base, f"custom-training-cancel:{run}": identity,
+               f"custom-training-gpu-claim:{run}": identity})
+    assert "cancelled_stage_proof" not in call(s)
+    s = Store({f"custom-training:{run}": base, f"custom-training-cancel:{run}": identity,
+               f"custom-training-lock:{run}": {**identity, "holder_id": "fc-other", "token": "c" * 32}})
+    assert "cancelled_stage_proof" not in call(s)
+    s = Store({f"custom-training:{run}": base, f"custom-training-cancel:{run}": identity})
+    without_historical_result = dispatch(s, backend, "owner", "cancel", args, validate=lambda *_: None,
+        admission_enabled=True, holder_id="fc-12345678", legacy_worker_proof=lambda *_: False)
+    assert "cancelled_stage_proof" not in without_historical_result
+
+
+@pytest.mark.parametrize("keep_record,keep_intent", [(False, False), (True, False), (False, True), (True, True)])
+def test_durable_site_cancel_cannot_restart_gpu_after_provider_keys_expire(keep_record, keep_intent):
+    run, fp = "a" * 32, "b" * 64
+    identity = {"owner": "owner", "fingerprint": fp}
+    plan = {"run_id": run, "execution_kind": "owner_selected_python"}
+    record = {**identity, "plan": plan, "state": "cancel_requested", "stage_create_uncertain": True}
+    values = {}
+    if keep_record: values[f"custom-training:{run}"] = record
+    if keep_intent: values[f"custom-training-cancel:{run}"] = identity
+    store = Store(values)
+    backend = SimpleNamespace(recover=lambda _: None, start=lambda *_a, **_k: pytest.fail("must not start"))
+    args = {"run_id": run, "plan_fingerprint": fp, "approved_plan": plan}
+    result = dispatch(store, backend, "owner", "cancel", args, validate=lambda *_: None,
+                      admission_enabled=True, holder_id="fc-12345678")
+    assert result["state"] == "cancel_requested"
+    assert store[f"custom-training:{run}"]["state"] == "cancel_requested"
+    assert store[f"custom-training-cancel:{run}"] == identity
+    assert f"custom-training-gpu-claim:{run}" not in store
+    if not keep_record:
+        assert store[f"custom-training:{run}"]["gpu_start_attempted"] is True
+
+
+def test_reviewed_ambiguous_run_gpu_claim_is_permanently_fenced():
+    run = "a99f535884854069b39b332e32290c0b"
+    fp = "4bdf46d267e062c8020da4dccb048de9b0c30fc98a1d864ea9f4a63beeca10a4"
+    plan = {"run_id": run, "execution_kind": "owner_selected_python"}
+    store = Store({f"custom-training:{run}": {"owner": "owner", "fingerprint": fp,
+        "plan": plan, "state": "staging", "handle": "custom-training-" + run}})
+    class Backend:
+        def set_gpu_start_claim(self, callback): self.claim = callback
+        def inspect(self, *_):
+            assert self.claim() is False
+            return {"state": "uncertain"}
+    result = dispatch(store, Backend(), "owner", "status", {"run_id": run, "plan_fingerprint": fp,
+        "approved_plan": plan}, validate=lambda *_: None, admission_enabled=True)
+    assert result == {"state": "uncertain"}
+    assert f"custom-training-gpu-claim:{run}" not in store
+
+
+def test_reviewed_fence_prevents_real_backend_gpu_create_after_staging(monkeypatch, tmp_path):
+    from custom_training_backend import CustomTrainingBackend
+    run = "a99f535884854069b39b332e32290c0b"
+    fp = "4bdf46d267e062c8020da4dccb048de9b0c30fc98a1d864ea9f4a63beeca10a4"
+    plan = {"run_id": run, "execution_kind": "owner_selected_python", "commit": "c" * 40,
+      "command": ["python", "train.py"], "runtime_seconds": 120, "gpu": "T4",
+      "manifest_sha256": "d" * 64, "lock_sha256": "e" * 64, "dependencies_lock": "requirements.lock",
+      "manifest": {"python_version": "3.12"}}
+    handle = "custom-training-" + run
+    store = Store({f"custom-training:{run}": {"owner": "owner", "fingerprint": fp,
+        "plan": plan, "state": "staging", "handle": handle}})
+    backend = CustomTrainingBackend(app=None, image=None, source_volume=None, checkpoint_volume=None,
+        create=lambda *_a, **_k: pytest.fail("must not create GPU"), lookup=lambda _: None, stage=None,
+        source_root=str(tmp_path))
+    monkeypatch.setattr(backend, "_finish_stage", lambda *_a, **_k: True)
+    monkeypatch.setattr(backend, "_valid_stage_binding", lambda *_: True)
+    monkeypatch.setattr(backend, "_stage_checkpoint_visible", lambda *_: True)
+    stage = SimpleNamespace(poll=lambda: 0)
+    monkeypatch.setattr(backend, "inspect", lambda *_: backend._start_gpu_from_stage(stage, plan, handle))
+    result = dispatch(store, backend, "owner", "status", {"run_id": run, "plan_fingerprint": fp,
+        "approved_plan": plan}, validate=lambda *_: None, admission_enabled=True)
+    assert result == {"state": "uncertain"}
+    assert f"custom-training-gpu-claim:{run}" not in store

@@ -115,3 +115,40 @@ def test_worker_value_error_logs_only_safe_fixed_trace(monkeypatch, capsys):
     assert 'owner_training_invalid_input' in output
     assert 'secret-token-DO-NOT-LOG' not in output
     assert 'owner' not in output.replace('owner_training_invalid_input', '')
+
+
+def test_worker_retains_only_bounded_cancelled_stage_proof(monkeypatch):
+    monkeypatch.setattr(adapter.modal, 'current_function_call_id', lambda: 'fc-12345678')
+    monkeypatch.setattr(adapter, '_open_custom_worker', lambda _: ('owner', 'training_cancel', {}))
+    proof = {'kind': 'cancelled_stage_no_gpu_v1', 'run_id': 'a' * 32,
+             'plan_fingerprint': 'b' * 64, 'observed_at': 123}
+    monkeypatch.setattr(adapter, '_dispatch_custom_training',
+        lambda *a, **kw: {'state': 'cancel_requested', 'cancelled_stage_proof': proof,
+                         'source_token': 'must-not-be-retained'})
+    response = adapter._run_custom_training_worker({})
+    assert response['result'] == {'state': 'cancel_requested', 'cancelled_stage_proof': proof}
+    assert 'must-not-be-retained' not in repr(response)
+
+
+def test_cancelled_stage_attestation_uses_cross_language_signature_vector(monkeypatch):
+    monkeypatch.setattr(adapter, '_auth_key', lambda: ('key1', bytes([7]) * 32))
+    payload = {'kind': 'cancelled_stage_no_gpu_v1', 'owner': 'owner',
+      'run_id': 'a99f535884854069b39b332e32290c0b',
+      'plan_fingerprint': '4bdf46d267e062c8020da4dccb048de9b0c30fc98a1d864ea9f4a63beeca10a4',
+      'observed_at': 1796909000, 'legacy_adapter_sha': 'cdfb08a5307449335a77a40ab79f6e1a11946cbe'}
+    assert adapter._sign_cancelled_stage_attestation(payload)['signature'] == \
+        '0daca5d7960757f934365f18b74f796e00f11f5701c84273fcfa26fc2e4ecf6f'
+
+
+def test_legacy_evidence_requires_exact_worker_result_and_binding(monkeypatch):
+    run = 'a99f535884854069b39b332e32290c0b'
+    fp = '4bdf46d267e062c8020da4dccb048de9b0c30fc98a1d864ea9f4a63beeca10a4'
+    call_id = 'fc-01M9G0T8NHMMQHWFZS40F6WWBN'
+    response = {'kind': 'owner-training-worker-v1', 'holder_id': call_id, 'error': 'invalid_delegation'}
+    monkeypatch.setattr(adapter.modal.FunctionCall, 'from_id', lambda value: SimpleNamespace(
+        get=lambda *, timeout: response if value == call_id and timeout == 0 else None))
+    assert adapter._reviewed_legacy_worker_failed_before_result(run, fp) is True
+    assert adapter._reviewed_legacy_worker_failed_before_result('a' * 32, fp) is False
+    assert adapter._reviewed_legacy_worker_failed_before_result(run, 'b' * 64) is False
+    response['error'] = 'provider_operation_failed'
+    assert adapter._reviewed_legacy_worker_failed_before_result(run, fp) is False
