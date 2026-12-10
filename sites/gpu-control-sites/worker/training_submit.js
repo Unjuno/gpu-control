@@ -96,6 +96,7 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
   if (current.status !== "ok" || canonical(currentPlan, "INVALID_ARGUMENTS") !== canonical(plan, "INVALID_ARGUMENTS")) {
     throw new Error("TRAINING_PLAN_EXPIRED");
   }
+  let legacyFenceReady = false;
   if (ownerSelected) {
     // Recheck the adapter-owned execution gates immediately before reserving
     // monthly budget or consuming the one-use authorization. Capabilities are
@@ -104,6 +105,7 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
     try {
       const capabilities = await delegate(env, owner, "experiment_capabilities", {});
       adapterReadiness = capabilities?.machine_state?.owner_selected_training;
+      legacyFenceReady = adapterReadiness?.legacy_cancel_gpu_fence_v1 === true;
     } catch {
       adapterReadiness = null;
     }
@@ -159,7 +161,7 @@ export async function submitTrainingPlan(env, owner, args, delegate, isConfigure
   const claimed = await claimTrainingDispatch(env.DB, owner, runId, fingerprint, now,
     monthlyLimit, authorization, ownerSelected ? OWNER_TRAINING_MAX_MONTHLY_MICROUSD : MAP_TRAINING_MAX_MONTHLY_MICROUSD,
     { source: ownerSelected ? "owner_selected_training" : "map_training",
-      requestedMicrousd: plan.max_cost_microusd });
+      requestedMicrousd: plan.max_cost_microusd, legacyFenceReady });
   if (!claimed) {
     const active = await env.DB.prepare(`SELECT id FROM training_plans WHERE owner_id=? AND id<>?
       AND dispatch_claimed_at IS NOT NULL AND dispatch_rejection IS NULL AND cleanup_confirmed_at IS NULL

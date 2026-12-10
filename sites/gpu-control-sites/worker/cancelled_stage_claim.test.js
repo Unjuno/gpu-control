@@ -42,7 +42,7 @@ function setup(raw,{proof=true,otherPending=false}={}) {
     raw.prepare("INSERT INTO training_authorizations VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(id,owner,fp,auth.authorization_id,auth.authorization_reference,auth.control_plane_sha,auth.authorization_source,owner,auth.decision_record_id,now-2,null,now+600);
   }return authorizations;
 }
-const attempt=(db,id,auth)=>claimTrainingDispatch(db,owner,id,id[0].repeat(64),now,30000000,auth,30000000,{source:"owner_selected_training",requestedMicrousd:500000});
+const attempt=(db,id,auth,legacyFenceReady=true)=>claimTrainingDispatch(db,owner,id,id[0].repeat(64),now,30000000,auth,30000000,{source:"owner_selected_training",requestedMicrousd:500000,legacyFenceReady});
 
 test("cancelled CPU-stage evidence permits one active new plan while preserving old cleanup and budget", async()=>{
   const {raw,db}=fixture(), auth=setup(raw), one="b".repeat(32),two="c".repeat(32);
@@ -62,6 +62,8 @@ test("missing, stale, or insufficient evidence cannot bypass another unresolved 
   for(const options of [{proof:false},{otherPending:true}]){const {raw,db}=fixture(),a=setup(raw,options),one="b".repeat(32);assert.equal(await attempt(db,one,a[one]),null);assert.equal(raw.prepare("SELECT count(*) n FROM modal_compute_budget_reservations").get().n,1);raw.close();}
   const {raw,db}=fixture(),a=setup(raw),one="b".repeat(32);raw.prepare("UPDATE training_cancelled_stage_admissions SET observed_at=?").run(now-4000);assert.equal(await attempt(db,one,a[one]),null);raw.close();
   const age=fixture(),auth=setup(age.raw),next="b".repeat(32);age.raw.prepare("UPDATE training_plans SET dispatch_claimed_at=? WHERE id=?").run(now-3601,old);assert.equal(await attempt(age.db,next,auth[next]),null);age.raw.close();
+  const rollback=fixture(), rollbackAuth=setup(rollback.raw), rollbackRun="b".repeat(32);
+  assert.equal(await attempt(rollback.db,rollbackRun,rollbackAuth[rollbackRun],false),null);rollback.raw.close();
 });
 
 test("a failed D1 transaction rolls back the new claim and budget reservation",async()=>{

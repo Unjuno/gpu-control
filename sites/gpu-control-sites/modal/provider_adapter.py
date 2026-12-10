@@ -168,6 +168,7 @@ def _service():
     owner_training_config = owner_training_profile_settings(os.environ)
     owner_training = owner_training_profile_status(owner_training_config,
         admission_enabled=owner_training_admission_enabled(os.environ))
+    owner_training["legacy_cancel_gpu_fence_v1"] = True
     return ProviderAdapter(kaggle, huggingface,
                            ModalGpuBackend(submission_store=submission_store),
                            artifact_store=artifact_store, owner_training=owner_training)

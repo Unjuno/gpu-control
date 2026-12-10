@@ -30,7 +30,8 @@ export async function claimTrainingDispatch(db, owner, runId, fingerprint, now, 
   // This immutable, owner-bound fence covers one reviewed cancelled CPU
   // staging attempt. Its cleanup and budget remain unresolved and reserved.
   // Every other unclean run retains the normal owner-wide lease.
-  const allowCancelledStage = budgetReservation?.source === "owner_selected_training";
+  const allowCancelledStage = budgetReservation?.source === "owner_selected_training" &&
+    modalReservation?.legacyFenceReady === true;
   const cancelledStageGate = allowCancelledStage ? `AND NOT EXISTS (
     SELECT 1 FROM training_cancelled_stage_admissions f
     WHERE f.owner_id=p.owner_id AND f.run_id=p.id AND f.fingerprint=p.fingerprint
