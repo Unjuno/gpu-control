@@ -180,13 +180,13 @@ export async function listTrainingSources(db, owner, env = {}) {
     FROM training_registrations WHERE owner_id = ?
     ORDER BY created_at DESC, id DESC LIMIT 50`).bind(owner).all();
   const { results: storedRuns } = await db.prepare(`SELECT p.id AS run_id, r.repository, r.source_sha AS "commit",
-      p.dispatch_claimed_at, p.cleanup_confirmed_at, p.provider_result_json, p.provider_observation_json
+      p.dispatch_claimed_at, p.cleanup_confirmed_at, p.provider_result_json, p.provider_observation_json, p.cancel_requested_at
     FROM training_plans p JOIN training_registrations r
       ON p.registration_id=r.id AND p.owner_id=r.owner_id
     WHERE p.owner_id=? AND p.dispatch_claimed_at IS NOT NULL
     ORDER BY p.dispatch_claimed_at DESC, p.id DESC LIMIT 50`).bind(owner).all();
   const runs = storedRuns.map(({ provider_result_json: resultJson, provider_observation_json: observationJson,
-    cleanup_confirmed_at, ...run }) => {
+    cleanup_confirmed_at, cancel_requested_at, ...run }) => {
     let result = null;
     if (typeof resultJson === "string" && resultJson.length <= 65536) {
       try { result = JSON.parse(resultJson); } catch { result = null; }
@@ -198,7 +198,7 @@ export async function listTrainingSources(db, owner, env = {}) {
     const observedState = ["staging", "running", "cleanup_pending", "cancel_requested", "cancelled",
       "succeeded", "failed", "uncertain"].includes(observation?.state) ? observation.state : null;
     const state = result && ["succeeded", "failed", "cancelled"].includes(result.state)
-      ? result.state : observedState || "dispatching";
+      ? result.state : cancel_requested_at != null ? "cancel_requested" : observedState || "dispatching";
     return { ...run, state, result_available: Boolean(result),
       cleanup_state: cleanup_confirmed_at !== null ? "confirmed" : "unknown",
       ...(observation?.observed_at ? { observed_at: observation.observed_at } : {}) };

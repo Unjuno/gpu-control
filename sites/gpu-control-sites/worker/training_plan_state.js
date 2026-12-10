@@ -11,15 +11,20 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
     await db.prepare(`UPDATE training_plans SET cancelled_at=?
       WHERE owner_id=? AND id=? AND cancelled_at IS NULL AND dispatch_claimed_at IS NULL AND expires_at>?`)
       .bind(now, owner, runId, now).run();
+    await db.prepare(`UPDATE training_plans SET cancel_requested_at=?
+      WHERE owner_id=? AND id=? AND cancel_requested_at IS NULL AND dispatch_claimed_at IS NOT NULL
+        AND dispatch_rejection IS NULL AND cleanup_confirmed_at IS NULL`)
+      .bind(now, owner, runId).run();
   }
   const row = await db.prepare(`SELECT fingerprint, plan_json, expires_at, cancelled_at, dispatch_claimed_at, dispatch_rejection,
-      cleanup_confirmed_at, provider_result_json, provider_observation_json
+      cleanup_confirmed_at, provider_result_json, provider_observation_json, cancel_requested_at
     FROM training_plans WHERE owner_id=? AND id=?`).bind(owner, runId).first();
   if (!row) throw new Error("RUN_NOT_FOUND");
   const providerResult = readProviderResult(row.provider_result_json);
   const providerObservation = readProviderObservation(row.provider_observation_json);
   const authorization = await getTrainingAuthorization(db, owner, runId, row.fingerprint);
   const state = providerResult ? providerResult.state
+    : row.cancel_requested_at != null ? "cancel_requested"
     : providerObservation?.state ?? (row.cancelled_at !== null ? "cancelled"
     : row.dispatch_rejection ? "blocked"
     : row.dispatch_claimed_at !== null ? "dispatching" : row.expires_at <= now ? "expired" : "prepared");
@@ -65,10 +70,11 @@ export async function trainingPlanState(env, owner, runId, cancel = false, isCon
       : "保存済みの学習計画の状態です。",
     machine_state: { run_id: runId, state, execution_kind: plan.execution_kind || "map_training",
       plan_fingerprint: row.fingerprint,
-      expires_at: row.expires_at, cancelled_at: row.cancelled_at,
+      expires_at: row.expires_at, cancelled_at: row.cancelled_at, cancel_requested_at: row.cancel_requested_at ?? null,
       cleanup_state: row.dispatch_claimed_at === null ? "not_required"
         : row.cleanup_confirmed_at !== null ? "confirmed" : "unknown",
       ...(providerResult || providerObservation || {}),
+      state,
       authorization_state: state !== "prepared" ? "none" : !submitAdmissionReady ? "unavailable" : authorized ? "authorized" : "required",
       ...(!mcpSubmitAuthorization && submitAdmissionReady && providerConfigured && !authorized && state === "prepared"
         ? { authorization_url: trainingAuthorizationUrl(runId, row.fingerprint) } : {}),
