@@ -1,5 +1,5 @@
 import { readPublicTrainingContract } from "./training_contract.js";
-import { getOwnedTrainingSource, MAP_TRAINING_REPOSITORY } from "./training_source.js";
+import { getOwnedTrainingSource } from "./training_source.js";
 
 function inspectionFailure(source, error) {
   const reason = error?.message === "GITHUB_REPOSITORY_NOT_SELECTED" ? error.message
@@ -25,10 +25,10 @@ export async function inspectTrainingSource(env, owner, registrationId, getSourc
   const source = await getOwnedTrainingSource(env.DB, owner, registrationId);
   let inspected;
   try {
-    const installationToken = source.repository === MAP_TRAINING_REPOSITORY
+    const installationToken = source.execution_kind === "map_training"
       ? null : await getSourceToken(source.repository);
     inspected = await readPublicTrainingContract(source.repository, source.commit, fetch, installationToken,
-      source.repository === MAP_TRAINING_REPOSITORY ? null : executionConfig);
+      source.execution_kind === "map_training" ? null : executionConfig);
   } catch (error) {
     return inspectionFailure(source, error);
   }

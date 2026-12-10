@@ -10,6 +10,7 @@ import { claimTrainingDispatch } from "./training_dispatch_claim.js";
 import { confirmTrainingChallenge, issueTrainingChallenge } from "./training_authorization.js";
 import { getOwnedTrainingSource } from "./training_source.js";
 import { trainingRuntimeProfileFingerprint } from "./training_contract.js";
+import { handleTrainingTool } from "./training_tools.js";
 import { canonicalJson } from "./canonical_json.js";
 import { beginGithubInstallationOAuth, completeGithubInstallationOAuth, createGithubInstallationUrl } from "./github_app_connection.js";
 
@@ -24,6 +25,7 @@ function environment() {
     CPU_WORKLOAD_REPOSITORY: "Unjuno/gpu-control",
     CPU_WORKLOAD_SOURCE_SHA: sourceSha,
     CPU_WORKLOAD_IMAGE_DIGEST: imageDigest,
+    MAP_TRAINING_SOURCE_SHA: sourceSha,
   };
 }
 
@@ -61,6 +63,7 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
     db.exec(readFileSync(new URL("../drizzle/0041_github_user_repository_scope.sql", import.meta.url), "utf8"));
     db.exec(readFileSync(new URL("../drizzle/0042_github_live_user_authorization.sql", import.meta.url), "utf8"));
     db.exec(readFileSync(new URL("../drizzle/0048_github_installation_authorization_mode.sql", import.meta.url), "utf8"));
+    db.exec(readFileSync(new URL("../drizzle/0049_training_registration_lane.sql", import.meta.url), "utf8"));
     db.exec(readFileSync(new URL("../drizzle/0031_training_cleanup_confirmation.sql", import.meta.url), "utf8"));
     db.exec(readFileSync(new URL("../drizzle/0040_training_terminal_result.sql", import.meta.url), "utf8"));
     db.exec(readFileSync(new URL("../drizzle/0046_training_provider_observation.sql", import.meta.url), "utf8"));
@@ -269,6 +272,55 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
       env.OWNER_TRAINING_MAX_COST_MICROUSD = "1000000";
       env.MAP_TRAINING_CONTROL_PLANE_SHA = sourceSha;
       env.OWNER_TRAINING_ADMISSION_ENABLED = "true";
+      // The same MAP repository can contain an owner-selected later commit.
+      // It must use a scoped GitHub token and remain in that lane even if the
+      // configured legacy SHA changes later.
+      env.MAP_TRAINING_SOURCE_SHA = sourceSha;
+      const mapCommit = "f".repeat(40);
+      const historicalMapCommit = "a".repeat(40);
+      let scopedReads = 0;
+      const mockedFetch = globalThis.fetch;
+      globalThis.fetch = async (url, options) => {
+        const parsed = new URL(String(url));
+        if ([mapCommit, historicalMapCommit].some((commit) =>
+            parsed.pathname === `/repos/unjuno/model-as-a-paper/git/commits/${commit}`)) {
+          assert.equal(options.headers.authorization, "Bearer single-repo-token");
+          return new Response(JSON.stringify({ sha: parsed.pathname.split("/").at(-1) }), { status: 200 });
+        }
+        if (parsed.pathname.startsWith("/repos/unjuno/model-as-a-paper/contents/")) {
+          assert.equal(options.headers.authorization, "Bearer single-repo-token");
+          parsed.pathname = parsed.pathname.replace("/repos/unjuno/model-as-a-paper/", "/repos/sample-owner/sample-model/");
+          return mockedFetch(parsed, options);
+        }
+        return mockedFetch(url, options);
+      };
+      const context = { env, owner: "selected-owner", getSourceToken: async () => {
+        scopedReads++; return "single-repo-token";
+      } };
+      const alternate = await handleTrainingTool("training_register",
+        { repository: "unjuno/model-as-a-paper", commit: mapCommit }, context);
+      assert.equal((await getOwnedTrainingSource(env.DB, "selected-owner", alternate.machine_state.registration_id)).execution_kind,
+        "owner_selected_python");
+      env.MAP_TRAINING_SOURCE_SHA = mapCommit;
+      const alternatePreview = await handleTrainingTool("training_preview",
+        { registration_id: alternate.machine_state.registration_id }, context);
+      assert.equal(alternatePreview.status, "ok", JSON.stringify(alternatePreview));
+      assert.equal(alternatePreview.machine_state.execution_kind, "owner_selected_python");
+      assert.ok(scopedReads >= 2);
+      db.prepare("INSERT INTO training_registrations (id,owner_id,repository,source_sha,created_at,execution_kind) VALUES (?,?,?,?,?,?)")
+        .run("a".repeat(32), "selected-owner", "unjuno/model-as-a-paper", historicalMapCommit, 1, "map_training");
+      const collision = await handleTrainingTool("training_register",
+        { repository: "unjuno/model-as-a-paper", commit: historicalMapCommit }, context);
+      assert.equal(collision.blocking_reason, "TRAINING_REGISTRATION_LANE_CONFLICT");
+      assert.equal((await getOwnedTrainingSource(env.DB, "selected-owner", "a".repeat(32))).execution_kind, "map_training");
+      delete env.MAP_TRAINING_SOURCE_SHA;
+      const beforeNoConfig = scopedReads;
+      const noConfig = await handleTrainingTool("training_register",
+        { repository: "unjuno/model-as-a-paper", commit: mapCommit }, context);
+      assert.equal(noConfig.status, "ok");
+      assert.ok(scopedReads > beforeNoConfig);
+      env.MAP_TRAINING_SOURCE_SHA = sourceSha;
+      globalThis.fetch = mockedFetch;
       const configuredCustom = (await call("selected-owner", "training_list", {})).machine_state.registrations
         .find((item) => item.registration_id === selectedRepo.machine_state.registration_id);
       assert.equal(configuredCustom.execution_profile_configured, true);
@@ -468,13 +520,16 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
     delete env.MAP_TRAINING_QUOTE_EXPIRES_AT;
     assert.equal((await call("other-owner", "training_preview", specPreview)).error,
       "SITE_USER_NOT_AUTHORIZED");
-    const otherSource = await call("test-owner", "training_register", { ...args, commit: "f".repeat(40) });
+    db.prepare("INSERT INTO training_registrations (id,owner_id,repository,source_sha,created_at,execution_kind) VALUES (?,?,?,?,?,?)")
+      .run("e".repeat(32), "test-owner", "unjuno/model-as-a-paper", "f".repeat(40), 1, "map_training");
+    const otherSource = { machine_state: { registration_id: "e".repeat(32) } };
     assert.equal((await call("test-owner", "training_preview",
       { ...specPreview, registration_id: otherSource.machine_state.registration_id })).error,
       "TRAINING_REGISTRATION_NOT_FOUND");
     const registrationId = own[0].registration_id;
     assert.deepEqual({ ...await getOwnedTrainingSource(env.DB, "test-owner", registrationId) }, {
       registration_id: registrationId, repository: "unjuno/model-as-a-paper", commit: sourceSha,
+      execution_kind: "map_training",
     });
     await assert.rejects(getOwnedTrainingSource(env.DB, "other-owner", registrationId),
       { message: "TRAINING_REGISTRATION_NOT_FOUND" });

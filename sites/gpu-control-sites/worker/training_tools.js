@@ -3,6 +3,7 @@ import { previewTrainingPlan } from "./training_preview.js";
 import { submitTrainingPlan } from "./training_submit.js";
 import { loadApprovedTrainingPlan, persistTrainingProviderObservation, persistTrainingTerminalResult, trainingPlanState } from "./training_plan_state.js";
 import { ownerTrainingExecutionConfig } from "./training_runtime_profile.js";
+import { mapTrainingConfiguration } from "./map_training_configuration.js";
 import { listTrainingSources, MAP_TRAINING_REPOSITORY, parseTrainingRepository, registerTrainingSource,
   resolvePublicDefaultBranchCommit, verifyGithubCommit } from "./training_source.js";
 import { inspectTrainingSource } from "./training_inspection.js";
@@ -109,17 +110,20 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     getSourceToken, ownerTrainingExecutionConfig(env));
   if (name === "training_register") {
     const repository = parseTrainingRepository(args.repository);
-    const isMap = repository === MAP_TRAINING_REPOSITORY;
+    const configuredMapSha = mapTrainingConfiguration(env).source_sha;
+    const isMap = repository === MAP_TRAINING_REPOSITORY &&
+      /^[0-9a-f]{40}$/.test(configuredMapSha || "") && args.commit === configuredMapSha;
     let installationToken = null;
     if (!isMap && (args.dataset !== undefined || args.run_name !== undefined || args.steps !== undefined)) {
-      return registerTrainingSource(env.DB, owner, args);
+      return registerTrainingSource(env.DB, owner, args, { executionKind: "owner_selected_python" });
     }
     if (!isMap) installationToken = await getSourceToken(repository);
     if (!isMap && args.commit !== undefined) {
       await verifyGithubCommit(repository, args.commit, fetch, installationToken);
     }
     const resolver = (slug) => resolvePublicDefaultBranchCommit(slug, fetch, installationToken);
-    return registerTrainingSource(env.DB, owner, args, { resolveCommit: resolver });
+    return registerTrainingSource(env.DB, owner, args, { resolveCommit: resolver,
+      executionKind: isMap ? "map_training" : "owner_selected_python" });
   }
   throw new Error("TRAINING_TOOL_NOT_SUPPORTED");
 }
