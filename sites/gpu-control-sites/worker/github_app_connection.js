@@ -678,6 +678,11 @@ export async function createGithubInstallationToken(env, installationId, reposit
       result.repositories[0]?.full_name?.toLowerCase() !== repository.toLowerCase()) {
     throw new Error("GITHUB_INSTALLATION_TOKEN_SCOPE_INVALID");
   }
+  // A fixed boolean helps diagnose older staging versions without exposing
+  // the credential, its length, contents, repository, or installation.
+  console.info("gpu_control_installation_token_legacy_transport", {
+    compatible: result.token.length <= 512 && /^[A-Za-z0-9_-]+$/.test(result.token),
+  });
   return { token: result.token, expires_at: Math.floor(expires / 1000) };
 }
 
