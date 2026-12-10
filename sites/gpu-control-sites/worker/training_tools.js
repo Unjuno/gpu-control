@@ -33,11 +33,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     });
     if (["not_found", "uncertain", "checkpoint_not_ready"].includes(remote?.state)) throw new Error("RESULT_NOT_READY");
     if (remote?.state !== "succeeded" || !remote.checkpoint_chunk) throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
-    return { schema_version: 2, status: "ok", human_summary: timeoutRecovery
-        ? "時間切れ時のcheckpointの一部です。部分保存の可能性があり、読み込みや再開は未検証です。全chunkを結合してSHA-256を照合してください。"
-        : "チェックポイントの一部です。全chunkを結合してSHA-256を照合してください。",
+    return { schema_version: 2, status: "ok", human_summary: "checkpointの一部です。部分保存の可能性があり、読み込みや再開は未検証です。全chunkを結合してSHA-256を照合してください。",
       machine_state: { run_id: args.run_id, ...remote.checkpoint_chunk,
-        integrity: "unverified_until_full_file_sha256_matches", ...(timeoutRecovery ? { checkpoint_completeness: "unknown" } : {}) },
+        integrity: "unverified_until_full_file_sha256_matches", checkpoint_completeness: "unknown" },
       next_allowed_actions: remote.checkpoint_chunk.eof ? [] : ["training_checkpoint"], blocking_reason: null };
   }
   if (name === "training_artifact") {

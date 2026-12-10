@@ -116,6 +116,22 @@ test("missing owner-training adapter journal stays uncertain and cannot resubmit
   ]);
 });
 
+test("checkpoint read during dispatching still warns that it may be partial", async () => {
+  const runId = "a".repeat(32), fingerprint = "b".repeat(64);
+  const row = { fingerprint, plan_json: JSON.stringify({ execution_kind: "owner_selected_python", run_id: runId }),
+    expires_at: 2000000000, cancelled_at: null, dispatch_claimed_at: 1, dispatch_rejection: null,
+    cleanup_confirmed_at: null, provider_result_json: null, provider_observation_json: null };
+  const env = { DB: { prepare(sql) { return { bind() { return {
+    first: async () => sql.includes("FROM training_plans") ? row : null,
+  }; } }; } } };
+  const response = await handleTrainingTool("training_checkpoint", { run_id: runId, offset: 0, max_bytes: 8 }, {
+    env, owner: "owner", isConfigured: () => true,
+    delegate: async () => ({ state: "succeeded", checkpoint_chunk: { data: "YQ==", offset: 0, eof: true } }),
+  });
+  assert.equal(response.machine_state.checkpoint_completeness, "unknown");
+  assert.match(response.human_summary, /部分保存/);
+});
+
 test("a durable terminal training result survives adapter journal loss", async () => {
   const runId = "c".repeat(32);
   const fingerprint = "d".repeat(64);
