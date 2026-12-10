@@ -1,6 +1,9 @@
 from pathlib import Path
+import subprocess
 from types import SimpleNamespace
 
+import pytest
+import build_owner_training_image as builder
 from build_owner_training_image import RUNTIME_FILES, owner_training_image
 
 
@@ -26,3 +29,29 @@ def test_image_contains_only_fixed_runtime_files():
     assert [call[1] for call in calls[2:]] == list(RUNTIME_FILES)
     assert all(call[2] == {"remote_path": f"/opt/gpu-control/{call[1]}", "copy": True}
                for call in calls[2:])
+
+
+def test_build_material_comes_from_exact_commit(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    builder_path = repo / "build_owner_training_image.py"
+    builder_path.write_text("reviewed builder\n")
+    for name in RUNTIME_FILES:
+        (repo / name).write_text(f"reviewed {name}\n")
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "commit", "-qm", "fixture"], check=True)
+    commit = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+    monkeypatch.setattr(builder, "ROOT", repo)
+    monkeypatch.setattr(builder, "__file__", str(builder_path))
+    (repo / RUNTIME_FILES[0]).write_text("unreviewed modification\n")
+    output = tmp_path / "output"
+    output.mkdir()
+    builder.committed_runtime(commit, output)
+    assert (output / RUNTIME_FILES[0]).read_text() == f"reviewed {RUNTIME_FILES[0]}\n"
+    builder_path.write_text("unreviewed builder\n")
+    with pytest.raises(ValueError, match="builder_has_uncommitted_changes"):
+        builder.committed_runtime(commit, output)
+    with pytest.raises(ValueError, match="source_commit_does_not_match_head"):
+        builder.committed_runtime("a" * 40, output)

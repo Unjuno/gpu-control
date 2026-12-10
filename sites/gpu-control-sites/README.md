@@ -302,7 +302,12 @@ owner-authorized ChatGPT GPU lifecycle with result and cleanup evidence.
 `modal/build_owner_training_image.py` defines the fixed Python 3.12 GPU
 Sandbox image and prints its immutable Modal image ID after a build. Running it
 requires the project's pinned Modal SDK and an authorized Modal workspace; an
-image build can consume compute. It does not deploy the adapter or start a
+image build can consume compute. The `--commit` argument must be the reviewed
+full HEAD SHA; runtime files are copied from that commit and their SHA-256
+digests are printed with the image ID. The builder does not independently
+verify the active workspace or enforce a dollar cap: do not run it until the
+target workspace and the remaining authorized budget have been verified and
+a provider-side cap sufficient for the authorized total is in place. It does not deploy the adapter or start a
 training run. The resulting image supports Python 3.12 only. Set
 `OWNER_TRAINING_RUNTIME_PYTHON_VERSION=3.12` alongside its image ID in both
 Sites and the adapter; the plan and adapter reject a different manifest Python

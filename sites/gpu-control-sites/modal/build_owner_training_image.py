@@ -4,8 +4,12 @@ This only builds an image. It does not deploy an app, enable admission, create a
 Sandbox, or run repository code. Record the resulting immutable image ID in
 both control planes only after reviewing and verifying the image.
 """
-from pathlib import Path
+import argparse
+import hashlib
 import re
+import subprocess
+import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 RUNTIME_FILES = (
@@ -17,25 +21,59 @@ RUNTIME_FILES = (
 )
 
 
-def owner_training_image(modal_module):
+def owner_training_image(modal_module, source_root=ROOT):
     """Assemble only the trusted entrypoint and its local dependencies."""
     image = modal_module.Image.debian_slim(python_version="3.12").apt_install("git")
     for name in RUNTIME_FILES:
-        source = ROOT / name
+        source = source_root / name
         if not source.is_file() or source.is_symlink():
             raise ValueError("runtime_source_missing")
         image = image.add_local_file(str(source), remote_path=f"/opt/gpu-control/{name}", copy=True)
     return image
 
 
+def committed_runtime(commit, destination):
+    """Materialize exactly the committed code and verify the running builder."""
+    if not re.fullmatch(r"[0-9a-f]{40}", commit or ""):
+        raise ValueError("full_source_commit_required")
+    root = Path(subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "--show-toplevel"], text=True).strip())
+    head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+    if head != commit:
+        raise ValueError("source_commit_does_not_match_head")
+    relative = ROOT.relative_to(root)
+    files = (Path(__file__).name, *RUNTIME_FILES)
+    digests = {}
+    for name in files:
+        path = (relative / name).as_posix()
+        data = subprocess.check_output(["git", "-C", str(root), "show", f"{commit}:{path}"])
+        if not data or len(data) > 1024 * 1024:
+            raise ValueError("runtime_source_invalid")
+        if name == Path(__file__).name:
+            if Path(__file__).read_bytes() != data:
+                raise ValueError("builder_has_uncommitted_changes")
+        else:
+            (destination / name).write_bytes(data)
+        digests[name] = hashlib.sha256(data).hexdigest()
+    return digests
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--commit", required=True, help="Reviewed, full 40-character source commit at HEAD")
+    args = parser.parse_args()
     import modal
-    with modal.enable_output():
-        image = owner_training_image(modal).build()
+    with tempfile.TemporaryDirectory(prefix="gpu-control-image-") as temp:
+        source = Path(temp)
+        digests = committed_runtime(args.commit, source)
+        with modal.enable_output():
+            image = owner_training_image(modal, source).build()
     image_id = image.object_id
     if not isinstance(image_id, str) or not re.fullmatch(r"im-[A-Za-z0-9]{8,128}", image_id):
         raise ValueError("runtime_image_id_invalid")
     print(f"Owner training image (Python 3.12): {image_id}")
+    print(f"Source commit: {args.commit}")
+    for name, digest in digests.items():
+        print(f"{name} sha256:{digest}")
 
 
 if __name__ == "__main__":
