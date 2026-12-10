@@ -30,7 +30,15 @@ run identity. An uncertain submit is reconciled, never repeated blindly.
   ZeroGPU is a bounded Space function, not a general long-running job runner;
   quota and eligible runtime must be checked per run. If such isolation or
   free-only quota enforcement cannot be established, report the precise
-  blocker rather than advertise generic execution.
+  blocker rather than advertise generic execution. Hugging Face documents that
+  the GPU worker is forked from the Space process and that multiprocessing
+  pools cannot be used inside the GPU function. A fork alone therefore does
+  not prove secret or request isolation; any proposed boundary must be tested
+  against the actual provider process and credential model.
+
+References: [Kaggle kernel metadata](https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels_metadata.md),
+[Hugging Face ZeroGPU](https://huggingface.co/docs/hub/spaces-zerogpu), and
+[Hugging Face ZeroGPU process model](https://github.com/huggingface/skills/blob/main/skills/huggingface-spaces/references/zerogpu.md).
 
 Private GitHub source and outputs must remain private when copied to a provider.
 Provider authentication is confined to trusted staging/control components;
