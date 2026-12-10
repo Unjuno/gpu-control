@@ -1,0 +1,65 @@
+import hashlib
+import json
+import os
+
+import pytest
+
+from owner_kaggle_dataset_stage import stage_owner_dataset
+
+
+def test_stages_bound_private_input_files_without_credentials(tmp_path):
+    archive = b'source snapshot'
+    wheels = tmp_path / 'wheels'
+    wheels.mkdir()
+    (wheels / 'example-1-py3-none-any.whl').write_bytes(b'wheel')
+    wheel_sha = hashlib.sha256(b'wheel').hexdigest()
+    wheelhouse_sha = hashlib.sha256(wheel_sha.encode()).hexdigest()
+    stage = tmp_path / 'stage'
+    stage_owner_dataset(stage, 'owner', 'a' * 32, archive, hashlib.sha256(archive).hexdigest(),
+                        wheels, wheelhouse_sha)
+    assert (stage / 'source.zip').read_bytes() == archive
+    assert (stage / 'example-1-py3-none-any.whl').read_bytes() == b'wheel'
+    metadata = json.loads((stage / 'dataset-metadata.json').read_text())
+    assert metadata['id'] == 'owner/gc-source-' + 'a' * 32
+    assert metadata['licenses'] == [{'name': 'unknown'}]
+
+
+def test_rejects_wrong_wheelhouse_digest_and_removes_stage(tmp_path):
+    wheels = tmp_path / 'wheels'
+    wheels.mkdir()
+    (wheels / 'example-1-py3-none-any.whl').write_bytes(b'wheel')
+    stage = tmp_path / 'stage'
+    with pytest.raises(ValueError, match='wheelhouse_digest_mismatch'):
+        stage_owner_dataset(stage, 'owner', 'a' * 32, b'x', hashlib.sha256(b'x').hexdigest(),
+                            wheels, '0' * 64)
+    assert not stage.exists()
+
+
+def test_refuses_symlinked_wheels(tmp_path):
+    wheels = tmp_path / 'wheels'
+    wheels.mkdir()
+    (tmp_path / 'secret').write_bytes(b'secret')
+    (wheels / 'example-1-py3-none-any.whl').symlink_to(tmp_path / 'secret')
+    with pytest.raises((ValueError, OSError)):
+        stage_owner_dataset(tmp_path / 'stage', 'owner', 'a' * 32, b'x', hashlib.sha256(b'x').hexdigest(),
+                            wheels, '0' * 64)
+    assert not (tmp_path / 'stage').exists()
+
+
+def test_pins_wheel_directory_if_path_is_replaced(tmp_path, monkeypatch):
+    wheels = tmp_path / 'wheels'
+    wheels.mkdir()
+    name = 'example-1-py3-none-any.whl'
+    (wheels / name).write_bytes(b'original')
+    digest = hashlib.sha256(hashlib.sha256(b'original').hexdigest().encode()).hexdigest()
+    original_listdir = os.listdir
+    def replace_after_list(directory):
+        result = original_listdir(directory)
+        wheels.rename(tmp_path / 'old-wheels')
+        wheels.mkdir()
+        (wheels / name).write_bytes(b'replacement')
+        return result
+    monkeypatch.setattr('owner_kaggle_dataset_stage.os.listdir', replace_after_list)
+    stage_owner_dataset(tmp_path / 'stage', 'owner', 'a' * 32, b'x', hashlib.sha256(b'x').hexdigest(),
+                        wheels, digest)
+    assert (tmp_path / 'stage' / name).read_bytes() == b'original'
