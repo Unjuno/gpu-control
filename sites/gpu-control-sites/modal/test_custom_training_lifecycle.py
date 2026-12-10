@@ -124,6 +124,9 @@ def test_declared_artifact_reads_require_success_and_confirmed_cleanup():
         artifact=lambda _run, _manifest, offset, maximum: {"offset": offset, "max_bytes": maximum})
     store = Store()
     dispatch(store, backend, "owner", "submit", args, validate=lambda *_: None, admission_enabled=True)
+    assert dispatch(store, backend, "owner", "status", {
+        "run_id": run, "plan_fingerprint": fingerprint, "approved_plan": plan},
+        validate=lambda *_: None, admission_enabled=True)["state"] == "succeeded"
     result = dispatch(store, backend, "owner", "artifact", {
         "run_id": run, "plan_fingerprint": fingerprint, "artifact_id": artifact_id,
         "offset": 0, "max_bytes": 100}, validate=lambda *_: None, admission_enabled=True)
@@ -465,3 +468,18 @@ def test_ambiguous_stage_creation_cannot_confirm_cancel_without_handle():
     assert dispatch(store, backend, 'owner', 'cancel', args, validate=lambda *_: None,
                     admission_enabled=True) == {'state': 'cancel_requested'}
     assert store[f'custom-training:{run}']['stage_create_uncertain'] is True
+
+
+def test_terminal_checkpoint_read_does_not_spawn_or_acquire_a_run_lock():
+    run, fingerprint = 'a' * 32, 'b' * 64
+    checkpoint = {'filename': 'checkpoint.pt', 'sha256': 'c' * 64, 'size_bytes': 5}
+    class ReadOnlyStore(Store):
+        def put(self, *args, **kwargs):
+            pytest.fail('terminal artifact reads must not mutate the run store')
+    store = ReadOnlyStore({f'custom-training:{run}': {'owner': 'owner', 'fingerprint': fingerprint,
+        'state': 'succeeded', 'plan': {'run_id': run}, 'handle': 'custom-training-' + run,
+        'terminal': {'state': 'succeeded', 'cleanup': 'confirmed', 'checkpoint': checkpoint}}})
+    backend = SimpleNamespace(checkpoint=lambda *_: {'verified': True})
+    assert dispatch(store, backend, 'owner', 'checkpoint', {'run_id': run, 'plan_fingerprint': fingerprint,
+        'offset': 0, 'max_bytes': 5}, validate=lambda *_: None, admission_enabled=False) == {
+            'state': 'succeeded', 'checkpoint_chunk': {'verified': True}}

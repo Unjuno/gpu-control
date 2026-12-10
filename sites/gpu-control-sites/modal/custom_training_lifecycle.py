@@ -40,6 +40,13 @@ def dispatch(store, backend, owner, action, args, *, validate, admission_enabled
     current = store.get(key)
     if current is not None and (current.get("owner") != owner or current.get("fingerprint") != fingerprint):
         raise ValueError("run_identity_mismatch")
+    if action in {"checkpoint", "artifact"}:
+        # Terminal records are immutable. Reading their private bytes directly
+        # avoids placing artifact chunks in Modal's spawned-result store.
+        if not isinstance(current, dict) or current.get("terminal") is None:
+            return {"state": "checkpoint_not_ready" if action == "checkpoint" else "artifact_not_ready"}
+        return _dispatch_locked(store, backend, owner, action, args,
+                                validate=validate, admission_enabled=admission_enabled)
     if action == "cancel":
         plan = args.get("approved_plan")
         if current is None and (not isinstance(plan, dict) or plan.get("run_id") != run_id):

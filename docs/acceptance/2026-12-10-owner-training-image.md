@@ -31,10 +31,23 @@ $0.00 billed; reporting may lag actual consumption.
 
 A local, not-yet-deployed candidate serializes a run's status, submit and
 cancel actions and records GPU start intent before allocation. Offline tests
-exercise overlapping cancellation and a lost GPU-create response. The provider
-adapter does not yet supply a verified terminal holder identity for lock
-recovery. An interrupted holder can therefore leave a run locked; this is an
-availability blocker, not evidence that recovery is complete. The proposed
-recovery protocol and Modal ASGI call identity must be independently verified
-before enabling owner-selected admission. A missing sandbox after an ambiguous
-GPU create now preserves source and returns unknown cleanup in the candidate.
+exercise overlapping cancellation and a lost GPU-create response. A Modal CPU-only diagnostic found that an ASGI request's current function call
+ID returned NotFound from FunctionCall.get both during and after the request.
+A separate spawned function's ID matched current_function_call_id; a zero-time
+poll timed out while it was running and returned its result afterwards, including
+from a reconstructed FunctionCall. A third probe returned FunctionTimeoutError
+both on timeout and after reconnecting. All diagnostic Apps subsequently showed
+stopped and zero tasks. One initial ASGI probe failed at startup because App.run
+was not protected by a main guard; no conclusion was drawn from that attempt.
+
+The local candidate moves submit/status/cancel to a spawned worker, with encrypted
+and authenticated short-lived inputs. Modal may retain the ciphertext; private
+artifact chunks and training logs are not copied into spawned-function results.
+Terminal results remain owner-bound in the existing run store. These changes
+are not deployed. Independent review identified an unresolved failure: if a
+recovery process dies after acquiring the recovery guard, that guard can remain
+and block future status and cancellation. Modal Dict exposes atomic insert but
+not compare-and-delete; a crash-safe fenced recovery design remains required.
+Queue expiry and actual provider cleanup also remain unverified. A missing
+sandbox after an ambiguous GPU create preserves source and returns unknown
+cleanup in the candidate. Owner-selected admission must remain disabled.
