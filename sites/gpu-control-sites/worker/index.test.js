@@ -335,6 +335,10 @@ test("read-only capabilities do not call Modal", async () => {
     });
     assert.deepEqual(result.providers.map((provider) => provider.id),
       ["modal_cpu", "modal_gpu", "runpod_gpu", "kaggle", "huggingface_space", "google_colab"]);
+    assert.equal(result.providers.find((provider) => provider.id === "kaggle").execution_interface,
+      "registered_workload_only");
+    assert.equal(result.providers.find((provider) => provider.id === "huggingface_space").execution_interface,
+      "registered_workload_only");
     assert.equal(result.providers[1].enabled, false);
     assert.equal(result.providers[1].configured, false);
     assert.equal(result.provider_budgets[0].provider, "modal");
