@@ -14,8 +14,15 @@ Modal Volume and its SHA-256 matched the recorded
 `bc450720ff6b5a6fc09cc2a829a746b8236c271b6339ddd6596d9e1cf4565c53`.
 After the volume-mount fix, the owner MCP also returned the first 1024 bytes;
 full retrieval through MCP and checkpoint reload were not tested. An independent
-ordinary ChatGPT chat listed the same run and reported its result and cleanup;
-starting a new run from that chat was not tested. The earlier cancelled run
+ordinary ChatGPT chat listed the same run and reported its result and cleanup.
+The same chat was then asked in natural language to execute the registered
+synthetic experiment once with a $0.40 cap and a 300-second GPU limit. After
+ChatGPT's native one-time write confirmation, run
+`3a282f8df7564defb4fbe093953f01fb` succeeded on Tesla T4 with 10 steps,
+`gpu_used=true` and cleanup confirmed. ChatGPT first returned while staging;
+a follow-up status request in the same chat returned the terminal result. This
+does not establish autonomous notifications or automatic waiting to completion.
+The earlier cancelled run
 `a99f535884854069b39b332e32290c0b` still has unknown cleanup; a specifically
 bound provider-side GPU start fence protects new dispatch without claiming that
 cleanup occurred. The current owner-training price quote expires on
@@ -24,7 +31,7 @@ cleanup occurred. The current owner-training price quote expires on
 Sites production used environment revision 75 and the Modal adapter from
 `09136f68e697227780d6b6d69683ab54b0dd4336`; the owner training runtime image
 was built from `9035ebdd38b9a5de194805440196dec94ab3f3bd`. The account-wide
-Modal billing summary observed after the run was $0.53991708 metered and $0
+Modal billing summary observed after both runs was $0.57999714 metered and $0
 billed after credits and adjustments; it is not a per-run invoice and may lag.
 
 ## Source/release checkpoint — 2026-11-29
