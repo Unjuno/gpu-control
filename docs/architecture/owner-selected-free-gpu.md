@@ -157,6 +157,11 @@ operation and returned the same checksum and GPU model. The matching example
 is `examples/huggingface_zero_gpu_subprocess_diagnostic.py`. This establishes
 that this short subprocess pattern worked once; an environment-filtered
 subprocess is not an OS sandbox and does not prove secret or network isolation.
+A CPU-only attempt in that Space to create a user and network namespace with
+`unshare --user --map-root-user --net` returned exit code 1 with an
+`Operation not permitted` classification. This rules out
+that attempted mechanism in that observed runtime, not every possible
+isolation technique or future provider configuration.
 Separate unauthenticated GETs to the Space's Hub landing page and app root
 returned 401 and 404 respectively. This does not establish authorization for
 every API, queue, websocket or replay path. Standard Spaces permit outbound
