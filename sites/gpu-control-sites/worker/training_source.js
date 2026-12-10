@@ -136,7 +136,7 @@ export async function registerTrainingSource(db, owner, input, { resolveCommit =
   }
   return { schema_version: 2, status: "ok",
     human_summary: executionSpecId
-      ? "MAP-44Mの学習ソースと固定学習設定を登録しました。training_listで実行プロファイルを確認できます。"
+      ? "MAP-44Mの設定済み固定コミットと学習設定を登録しました。既定ブランチの最新コミットとは限りません。training_listで実行プロファイルを確認できます。"
       : resolved.visibility === "public"
         ? "GitHub repositoryの既定ブランチからimmutable commitを固定しました。登録だけでは実行できません。次はtraining_previewで実験契約、GPU、runtime、見積もりをまとめて確認します。"
         : "学習ソースを登録しました。登録だけでは実行できません。次はtraining_previewで実験契約、GPU、runtime、見積もりをまとめて確認します。",
