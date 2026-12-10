@@ -58,7 +58,7 @@ def stage_owner_dataset(destination, owner, run_id, archive, source_sha256, whee
             raise ValueError('wheelhouse_digest_mismatch')
         completed = True
         return {'dataset_id': metadata['id'], 'source_sha256': source_sha256,
-                'wheelhouse_sha256': actual, 'wheelhouse_bytes': total}
+                'wheelhouse_sha256': actual, 'wheelhouse_bytes': total, 'wheelhouse_packages': len(wheels)}
     finally:
         os.close(wheel_dir)
         if created and not completed:

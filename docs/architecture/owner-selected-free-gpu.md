@@ -86,6 +86,10 @@ GPU use. Kaggle mount layout, Python dependencies, provider-enforced limits,
 network isolation, secret isolation and live output recovery remain unproven.
 The script reads modules from its enclosing provider image, which must be built
 from the reviewed immutable commit before any submission is enabled.
+An assembly helper now connects the existing stage binding to the dataset and
+kernel files, and removes incomplete local output on a mismatch. Its caller
+must establish owner authorization and plan authenticity first; the helper
+does not verify either, upload inputs, or submit a job.
 
 Explicit provider arguments in the training preview/prepare contract return
 `OWNER_SELECTED_PROVIDER_NOT_READY` for Kaggle and Hugging Face until their
