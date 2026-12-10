@@ -468,6 +468,17 @@ The runtime image builder bounds its Git installation function to one CPU,
 build, subsequent image layers, storage or control-plane charges; it is not a
 whole-build monetary ceiling.
 
+The Modal provider adapter must be deployed with the SDK pinned in
+`sites/gpu-control-sites/modal/requirements-provider-deploy.txt` (currently
+`modal==1.6.4`). SDK 1.5.5 cannot accept the explicit `runtime="gvisor"`
+Sandbox setting and fails before creating the Sandbox. The deploy SDK version
+is independent of the SDK previously used to build the fixed runtime image.
+Use `prepare_provider_deploy.py --commit <reviewed-full-sha>` to build a local
+snapshot containing only committed allowlisted provider files. After the
+release gates pass, the same helper with `--execute` checks the SDK and
+Workspace and deploys that snapshot to the existing `main` adapter. The helper
+does not itself approve or enable an experiment.
+
 At this stage, `training_inspect` validates the manifest and returns structured
 compatibility checks. The current branch contains a gated Modal prototype for
 fixed CPU source staging followed by a network-blocked GPU Sandbox. It is not

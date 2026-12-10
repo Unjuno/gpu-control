@@ -64,6 +64,15 @@ def test_builder_calls_match_the_pinned_modal_sdk(monkeypatch):
     inspect.signature(modal.App.lookup).bind("gpu-control-provider-adapter",
                                              environment_name="main", create_if_missing=False)
     assert callable(modal.Workspace.from_context)
+    monkeypatch.setenv("MODAL_IMAGE_BUILDER_VERSION", "2026.10")
+    assert _get_image_builder_version("2026.10") == "2026.10"
+    assert "runtime" in inspect.signature(modal.Sandbox.create).parameters
+    inspect.signature(modal.Sandbox.create).bind("python", runtime="gvisor", block_network=True,
+                                                 cpu=(1, 1), memory=(1024, 1024))
+    inspect.signature(modal.Sandbox.create).bind("python", runtime="gvisor", gpu="L4",
+        outbound_domain_allowlist=["github.com"], cpu=(1, 1), memory=(1024, 1024), timeout=600)
+    assert "sub_path" in inspect.signature(modal.Volume.with_mount_options).parameters
+    inspect.signature(modal.Volume.with_mount_options).bind(object(), sub_path="/run", read_only=True)
     assert builder.owner_training_image(modal) is not None
     monkeypatch.setenv("MODAL_IMAGE_BUILDER_VERSION", builder.IMAGE_BUILDER_VERSION)
     version = _get_image_builder_version(builder.IMAGE_BUILDER_VERSION)

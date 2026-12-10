@@ -78,7 +78,7 @@ def create_training_stage_sandbox(plan, *, app, image, source_volume, checkpoint
                   # receive a repository-scoped GitHub token. Keep its egress
                   # to the exact GitHub and PyPI hosts needed for source and
                   # hash-pinned wheel retrieval. Modal added domain allowlists
-                  # in SDK 1.5.0; requirements-worker pins 1.5.5.
+                  # in SDK 1.5.0; runtime selection requires SDK 1.6.4.
                   outbound_domain_allowlist=["github.com", "pypi.org", "files.pythonhosted.org"],
                   volumes={"/source-store": source_volume,
                            "/checkpoint-store": checkpoint_volume}, env=env)

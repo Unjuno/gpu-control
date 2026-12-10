@@ -24,6 +24,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from canonical_json import canonical_json_bytes
 from custom_training_tool_args import uses_custom_training_lane
+from provider_image_manifest import ignore_provider_image_path, provider_source_root
 
 
 APP_NAME = "gpu-control-provider-adapter"
@@ -36,11 +37,7 @@ OWNER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,255}$")
 NONCE = re.compile(r"^[0-9a-f]{32}$")
 RUNPOD_ENDPOINT_ID = "wwlos460xbfw5q"
 
-REPOSITORY_ROOT = next(
-    (parent for parent in Path(__file__).resolve().parents if (parent / "sites" / "gpu-control-sites" / "modal").is_dir()),
-    Path("/root"),
-)
-MODAL_ROOT = REPOSITORY_ROOT / "sites" / "gpu-control-sites" / "modal"
+MODAL_ROOT = provider_source_root(__file__)
 
 app = modal.App(APP_NAME)
 data_volume = modal.Volume.from_name("gpu-control-provider-adapter-data", create_if_missing=True)
@@ -68,7 +65,8 @@ adapter_image = (
 )
 adapter_image = (
     adapter_image
-    .add_local_dir(str(MODAL_ROOT), remote_path="/root/site-modal", copy=True)
+    .add_local_dir(str(MODAL_ROOT), remote_path="/root/site-modal", copy=True,
+                   ignore=ignore_provider_image_path)
     .env({"PYTHONPATH": "/root/provider-runtime:/root/site-modal"})
 )
 
