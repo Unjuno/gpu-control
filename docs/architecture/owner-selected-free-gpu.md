@@ -90,6 +90,12 @@ An assembly helper now connects the existing stage binding to the dataset and
 kernel files, and removes incomplete local output on a mismatch. Its caller
 must establish owner authorization and plan authenticity first; the helper
 does not verify either, upload inputs, or submit a job.
+There is also an unconnected, one-shot dataset uploader with mocked tests. It
+requires a genuinely durable atomic claim store that outlives the dataset, a
+credential-bound Kaggle owner and a control worker isolated from workloads.
+It uploads a fresh private snapshot of verified files and treats uncertain
+responses as uncertain instead of retrying. None of these prerequisites or
+Kaggle's private-upload behavior has been established in a live run yet.
 
 Explicit provider arguments in the training preview/prepare contract return
 `OWNER_SELECTED_PROVIDER_NOT_READY` for Kaggle and Hugging Face until their
