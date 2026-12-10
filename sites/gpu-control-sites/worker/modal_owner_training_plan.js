@@ -39,7 +39,7 @@ export async function previewModalOwnerTrainingPlan(env, args, source, getSource
       machine_state: { ...inspected, max_runtime_seconds: maxRuntime, max_cost_ceiling_microusd: maxCost },
       next_allowed_actions: [], blocking_reason: "TRAINING_BUDGET_OR_RUNTIME_INVALID" };
   }
-  const stagingRuntime = 300;
+  const stagingRuntime = 600;
   const estimatedCost = Math.ceil((rate * (runtime + 300) + stagingRate * stagingRuntime) / 3240);
   if (estimatedCost > budget) return { schema_version: 2, status: "blocked",
     human_summary: "この費用上限ではModal GPUと起動時間の見積もりをカバーできません。",

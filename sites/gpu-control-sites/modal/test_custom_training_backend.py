@@ -5,11 +5,23 @@ import json
 import pytest
 
 from custom_training_backend import CustomTrainingBackend
+from custom_training_dependencies import MAX_WHEELHOUSE_BYTES
 
 
 class Volume:
     def with_mount_options(self, **options):
         return options
+
+
+def test_stage_binding_obeys_the_same_wheelhouse_size_limit():
+    plan = {"commit": "a" * 40, "manifest_sha256": "b" * 64, "lock_sha256": "c" * 64,
+            "dependencies_lock": "requirements.lock", "command": ["python", "train.py"]}
+    staged = {"commit": plan["commit"], "manifest_sha256": plan["manifest_sha256"],
+              "lock_sha256": plan["lock_sha256"], "dependencies_lock": plan["dependencies_lock"],
+              "entrypoint": "train.py", "wheelhouse_sha256": "d" * 64,
+              "wheelhouse_packages": 2, "wheelhouse_bytes": MAX_WHEELHOUSE_BYTES}
+    assert CustomTrainingBackend._valid_stage_binding(staged, plan)
+    assert not CustomTrainingBackend._valid_stage_binding({**staged, "wheelhouse_bytes": MAX_WHEELHOUSE_BYTES + 1}, plan)
 
 
 def test_stages_before_creation_and_observes_same_sandbox(tmp_path):
@@ -129,6 +141,40 @@ def test_stage_failure_does_not_allocate_gpu():
     assert backend.start(plan) == "custom-training-" + "a" * 32
     result = backend.inspect("custom-training-" + "a" * 32, plan)
     assert result["state"] == "failed" and result["gpu_used"] is False
+
+
+@pytest.mark.parametrize("stage_exit", [0, 1])
+def test_stage_failure_never_confirms_cleanup_when_stop_or_commit_fails(tmp_path, stage_exit):
+    events = []
+    stops = []
+    def terminate(*, wait):
+        stops.append(wait)
+        if stage_exit == 1 or len(stops) > 1:
+            raise RuntimeError("termination failed")
+    stage = SimpleNamespace(poll=lambda: stage_exit,
+                            terminate=terminate)
+    backend = CustomTrainingBackend(app=None, image=None, source_volume=Volume(), checkpoint_volume=Volume(),
+        create=lambda *_args, **_kwargs: pytest.fail("GPU must not start"), lookup=lambda *_: None,
+        stage=lambda: None, source_root=str(tmp_path),
+        cleanup_source=lambda _id: events.append("source") or True,
+        cleanup_checkpoint=lambda _id: events.append("checkpoint") or True)
+    plan = {"run_id": "a" * 32}
+    result = backend._start_gpu_from_stage(stage, plan, "custom-training-" + "a" * 32)
+    assert result["cleanup"] == "pending"
+    assert events == []
+
+
+def test_stage_failure_never_confirms_cleanup_when_volume_commit_fails():
+    stage = SimpleNamespace(poll=lambda: 1, terminate=lambda *, wait: None)
+    def failed_commit():
+        raise RuntimeError("commit failed")
+    backend = CustomTrainingBackend(app=None, image=None, source_volume=Volume(), checkpoint_volume=Volume(),
+        create=lambda *_args, **_kwargs: pytest.fail("GPU must not start"), lookup=lambda *_: None,
+        stage=lambda: None, commit_source=failed_commit,
+        cleanup_source=lambda _id: pytest.fail("must not delete after failed commit"),
+        cleanup_checkpoint=lambda _id: pytest.fail("must not delete after failed commit"))
+    result = backend._start_gpu_from_stage(stage, {"run_id": "a" * 32}, "custom-training-" + "a" * 32)
+    assert result["state"] == "failed" and result["cleanup"] == "pending"
 
 
 def test_declared_artifact_chunk_is_owner_run_scoped_and_reverified(tmp_path):

@@ -2,15 +2,19 @@
 import hashlib
 import os
 import re
+import resource
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
+from functools import partial
 from pathlib import Path
 
 
 MAX_LOCK_BYTES = 64 * 1024
 MAX_PACKAGES = 128
-MAX_WHEELHOUSE_BYTES = 1024 * 1024 * 1024
+MAX_WHEELHOUSE_BYTES = 4 * 1024 * 1024 * 1024
 PACKAGE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]{0,127})==([A-Za-z0-9][A-Za-z0-9.!+_-]{0,127})$")
 HASH = re.compile(r"^--hash=sha256:([0-9a-f]{64})$")
 
@@ -45,7 +49,7 @@ def validate_hashed_lock(path):
         name = re.sub(r"[-_.]+", "-", match.group(1)).lower()
         if name in packages:
             raise ValueError("training_lock_duplicate_package")
-        packages[name] = {value.group(1) for value in hashes}
+        packages[name] = {"requirement": fields[0], "hashes": {value.group(1) for value in hashes}}
         if len(packages) > MAX_PACKAGES:
             raise ValueError("training_lock_package_limit")
     if not packages:
@@ -53,7 +57,15 @@ def validate_hashed_lock(path):
     return packages
 
 
-def download_locked_wheels(lock_path, destination, *, python_version, timeout=90, run=subprocess.run):
+def _limit_child_file_size(limit):
+    """Apply to the pip child, never the trusted staging process."""
+    _, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+    if hard != resource.RLIM_INFINITY:
+        limit = min(limit, hard)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
+
+
+def download_locked_wheels(lock_path, destination, *, python_version, timeout=220, run=subprocess.run):
     """Download binary wheels from PyPI without executing package build hooks."""
     if python_version not in {"3.11", "3.12"}:
         raise ValueError("training_python_version_invalid")
@@ -65,19 +77,40 @@ def download_locked_wheels(lock_path, destination, *, python_version, timeout=90
            "--no-deps", "--only-binary=:all:", "--require-hashes", "--no-cache-dir",
            "--python-version", python_version, "--implementation", "cp",
            "--abi", f"cp{python_version.replace('.', '')}", "--abi", "abi3", "--abi", "none",
-           "--dest", str(destination), "--index-url", "https://pypi.org/simple",
-           "-r", str(lock_path)]
+           "--dest", str(destination), "--index-url", "https://pypi.org/simple"]
     env = {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
            "HOME": "/dev/null", "PIP_CONFIG_FILE": "/dev/null", "PIP_NO_INPUT": "1",
            "PIP_DISABLE_PIP_VERSION_CHECK": "1", "PIP_NO_CACHE_DIR": "1",
            "PYTHONNOUSERSITE": "1", "LC_ALL": "C"}
     try:
-        run(pip, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL, check=True, timeout=timeout)
         from packaging.utils import parse_wheel_filename
         found = set()
         total = 0
-        for item in destination.iterdir():
+        wheel_hashes = []
+        deadline = time.monotonic() + timeout
+        for requested_name, record in expected.items():
+            remaining = MAX_WHEELHOUSE_BYTES - total
+            seconds = deadline - time.monotonic()
+            if remaining <= 0:
+                raise ValueError("training_wheelhouse_too_large")
+            if seconds <= 0:
+                raise subprocess.TimeoutExpired(pip, timeout)
+            # Download one pinned package at a time. The child cannot write a
+            # single file larger than the remaining total allowance. Pip can
+            # temporarily hold additional copies and metadata; this limits
+            # individual files and final output, not aggregate temporary disk.
+            before = set(destination.iterdir())
+            with tempfile.TemporaryDirectory(prefix="gpu-control-pip-", dir=destination.parent) as temp:
+                requirement = Path(temp) / "requirement.lock"
+                hashes = " ".join(f"--hash=sha256:{digest}" for digest in sorted(record["hashes"]))
+                requirement.write_text(f"{record['requirement']} {hashes}\n", encoding="utf-8")
+                run([*pip, "-r", str(requirement)], env={**env, "TMPDIR": temp}, stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=seconds,
+                    preexec_fn=partial(_limit_child_file_size, remaining))
+            added = set(destination.iterdir()) - before
+            if len(added) != 1:
+                raise ValueError("training_wheelhouse_invalid")
+            item = added.pop()
             if item.is_symlink() or not item.is_file() or item.suffix != ".whl":
                 raise ValueError("training_wheelhouse_invalid")
             try:
@@ -86,17 +119,17 @@ def download_locked_wheels(lock_path, destination, *, python_version, timeout=90
                 raise ValueError("training_wheelhouse_invalid") from exc
             name = re.sub(r"[-_.]+", "-", str(package)).lower()
             digest = _sha256_file(item)
-            if name not in expected or digest not in expected[name]:
+            if name != requested_name or digest not in record["hashes"]:
                 raise ValueError("training_wheel_hash_mismatch")
+            if name in found:
+                raise ValueError("training_wheelhouse_invalid")
             found.add(name)
+            wheel_hashes.append(digest)
             total += item.stat().st_size
             if total > MAX_WHEELHOUSE_BYTES:
                 raise ValueError("training_wheelhouse_too_large")
         if found != set(expected):
             raise ValueError("training_wheelhouse_incomplete")
-        wheel_hashes = []
-        for item in destination.iterdir():
-            wheel_hashes.append(_sha256_file(item))
         return {"packages": len(found), "bytes": total,
                 "sha256": hashlib.sha256("\n".join(sorted(wheel_hashes)).encode("ascii")).hexdigest()}
     except Exception:

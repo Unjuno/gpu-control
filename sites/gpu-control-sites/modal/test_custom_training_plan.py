@@ -28,8 +28,8 @@ def inputs():
             "provider": "modal", "provider_resource_id": "gpu-control-provider-adapter/owner_training",
             "gpu": "L4", "gpu_count": 1, "runtime_seconds": 120,
             "max_cost_microusd": 100000, "hourly_microusd": 400000, "quote_expires_at": now + 600,
-            "estimated_cost_microusd": 70371, "monthly_budget_microusd": 30000000, "task": "train",
-            "staging_hourly_microusd": 200000, "staging_runtime_seconds": 300,
+            "estimated_cost_microusd": 88889, "monthly_budget_microusd": 30000000, "task": "train",
+            "staging_hourly_microusd": 200000, "staging_runtime_seconds": 600,
             "staging_cpu_cores": 1, "staging_memory_mib": 1024, "control_plane_sha": "1" * 40}
     settings.update(manifest=manifest, lock_sha256="f" * 64)
     return plan, settings

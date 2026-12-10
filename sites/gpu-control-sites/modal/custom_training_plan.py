@@ -183,12 +183,12 @@ def validate_custom_plan(plan, *, image_id, python_version, hourly_microusd, quo
             type(budget) is not int or not 1 <= budget <= min(1_000_000, max_cost_ceiling_microusd) or
             type(plan.get("monthly_budget_microusd")) is not int or plan["monthly_budget_microusd"] != monthly_microusd or
             plan.get("staging_hourly_microusd") != staging_hourly_microusd or
-            plan.get("staging_runtime_seconds") != 300 or plan.get("staging_cpu_cores") != 1 or
+            plan.get("staging_runtime_seconds") != 600 or plan.get("staging_cpu_cores") != 1 or
             plan.get("staging_memory_mib") != 1024 or
             plan.get("task") not in {"train", "evaluate"} or
             type(plan.get("estimated_cost_microusd")) is not int or
             plan["estimated_cost_microusd"] !=
-              (hourly_microusd * (runtime + 300) + staging_hourly_microusd * 300 + 3239) // 3240 or
+              (hourly_microusd * (runtime + 300) + staging_hourly_microusd * 600 + 3239) // 3240 or
             plan["estimated_cost_microusd"] > budget or
-            hourly_microusd * (runtime + 300) + staging_hourly_microusd * 300 > budget * 3240):
+            hourly_microusd * (runtime + 300) + staging_hourly_microusd * 600 > budget * 3240):
         raise ValueError("training_budget_invalid")

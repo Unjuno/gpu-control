@@ -126,7 +126,7 @@ def artifacts_manifest(output_dir, paths, *, max_file_bytes=256 * 1024 * 1024,
     return manifests
 
 
-def probe_gpu(gpu_profile, *, python=None, drop_privileges=True):
+def probe_gpu(gpu_profile, *, python=None, drop_privileges=True, timeout_seconds=15):
     """Probe the assigned CUDA device from trusted wrapper code."""
     if gpu_profile not in {"T4", "L4"}:
         raise ValueError("invalid_gpu_profile")
@@ -142,7 +142,7 @@ def probe_gpu(gpu_profile, *, python=None, drop_privileges=True):
     result = subprocess.run([python or sys.executable, "-c", probe], stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                             env={"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/dev/null"},
-                            timeout=15, check=True, **privilege)
+                            timeout=min(15, timeout_seconds), check=True, **privilege)
     try:
         value = json.loads(result.stdout)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -155,7 +155,8 @@ def probe_gpu(gpu_profile, *, python=None, drop_privileges=True):
     return {"name": name, "capability": value["capability"], "cuda": value.get("cuda")}
 
 
-def install_locked_dependencies(source, lock_relative_path, wheelhouse, runtime_dir, *, drop_privileges=True):
+def install_locked_dependencies(source, lock_relative_path, wheelhouse, runtime_dir, *, drop_privileges=True,
+                                timeout_seconds=135):
     """Install a complete hashed wheel lock offline in an isolated venv."""
     source = Path(source).resolve(strict=True)
     lock = source / lock_relative_path
@@ -168,9 +169,15 @@ def install_locked_dependencies(source, lock_relative_path, wheelhouse, runtime_
     wheels = list(wheelhouse.iterdir())
     if not wheels or any(item.is_symlink() or not item.is_file() or item.suffix != ".whl" for item in wheels):
         raise ValueError("invalid_wheelhouse")
+    deadline = time.monotonic() + timeout_seconds
+    def remaining(maximum):
+        value = min(maximum, deadline - time.monotonic())
+        if value <= 0:
+            raise subprocess.TimeoutExpired("dependency installation", timeout_seconds)
+        return value
     runtime_dir = Path(runtime_dir)
     subprocess.run([sys.executable, "-m", "venv", str(runtime_dir)], stdin=subprocess.DEVNULL,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=45, check=True)
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=remaining(45), check=True)
     if drop_privileges:
         if os.name != "posix" or os.geteuid() != 0:
             raise ValueError("cannot_drop_workload_privileges")
@@ -193,7 +200,7 @@ def install_locked_dependencies(source, lock_relative_path, wheelhouse, runtime_
                     "--find-links", str(wheelhouse), "-r", str(lock)],
                    cwd=str(source), env=env, stdin=subprocess.DEVNULL,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                   timeout=90, check=True, **privilege)
+                   timeout=remaining(90), check=True, **privilege)
     return python
 
 
@@ -220,6 +227,9 @@ def run_custom_training(repository, commit, entrypoint, runtime_seconds, checkpo
     """Execute a pinned source with a private, per-run checkpoint directory."""
     if not isinstance(run_id, str) or re.fullmatch(r"[a-f0-9]{32}", run_id) is None:
         raise ValueError("invalid_run_id")
+    if type(runtime_seconds) is not int or runtime_seconds < 1:
+        raise ValueError("invalid_runtime")
+    deadline = time.monotonic() + runtime_seconds
     checkpoint_dir = Path(checkpoint_dir)
     checkpoint_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
     if drop_privileges:
@@ -266,16 +276,31 @@ def run_custom_training(repository, commit, entrypoint, runtime_seconds, checkpo
                 item.chmod(0o555 if item.is_dir() else 0o444)
             source.chmod(0o555)
         runtime_dir = Path(temp) / "runtime"
+        def preparation_failed(code):
+            return {"state": "failed", "failure_code": code, "run_id": run_id,
+                    "source_sha": staged["commit"], "gpu_profile": gpu_profile,
+                    "manifest_sha256": expected_manifest_sha256, "lock_sha256": expected_lock_sha256,
+                    "gpu_used": False, "checkpoint": None, "output": "", "output_truncated": False}
+        remaining = deadline - time.monotonic()
+        if remaining <= 1:
+            return preparation_failed("TRAINING_RUNTIME_LIMIT")
         try:
             training_python = install_locked_dependencies(source, dependencies_lock, wheelhouse,
-                                                          runtime_dir, drop_privileges=drop_privileges)
+                runtime_dir, drop_privileges=drop_privileges, timeout_seconds=remaining)
+        except subprocess.TimeoutExpired:
+            return preparation_failed("TRAINING_RUNTIME_LIMIT")
         except (subprocess.SubprocessError, OSError, ValueError):
-            return {"state": "failed", "failure_code": "TRAINING_DEPENDENCY_INSTALL_FAILED",
-                    "run_id": run_id, "source_sha": staged["commit"],
-                    "gpu_profile": gpu_profile, "manifest_sha256": expected_manifest_sha256,
-                    "lock_sha256": expected_lock_sha256, "gpu_used": False,
-                    "checkpoint": None, "output": "", "output_truncated": False}
-        gpu = probe_gpu(gpu_profile, python=str(training_python))
+            return preparation_failed("TRAINING_DEPENDENCY_INSTALL_FAILED")
+        remaining = deadline - time.monotonic()
+        if remaining <= 1:
+            return preparation_failed("TRAINING_RUNTIME_LIMIT")
+        try:
+            gpu = probe_gpu(gpu_profile, python=str(training_python), timeout_seconds=remaining)
+        except subprocess.TimeoutExpired:
+            return preparation_failed("TRAINING_RUNTIME_LIMIT")
+        remaining = math.floor(deadline - time.monotonic())
+        if remaining < 1:
+            return preparation_failed("TRAINING_RUNTIME_LIMIT")
         last_gpu_sample = 0.0
         def sample_gpu_activity():
             nonlocal last_gpu_sample
@@ -286,7 +311,7 @@ def run_custom_training(repository, commit, entrypoint, runtime_seconds, checkpo
             return gpu_activity_probe()
         # Preserve the venv path. Resolving its symlink points at the base
         # interpreter and bypasses the locked dependencies installed above.
-        result = run_command([os.fspath(training_python), entrypoint], source, runtime_seconds, cancelled=cancelled,
+        result = run_command([os.fspath(training_python), entrypoint], source, remaining, cancelled=cancelled,
                              checkpoint_dir=checkpoint_dir, drop_privileges=drop_privileges,
                              output_limit=8192, on_poll=sample_gpu_activity)
     checkpoint = checkpoint_manifest(checkpoint_dir)

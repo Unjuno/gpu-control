@@ -8,6 +8,7 @@ import re
 import stat
 
 from custom_training_sandbox import create_training_sandbox, create_training_stage_sandbox
+from custom_training_dependencies import MAX_WHEELHOUSE_BYTES
 
 
 def _handle(value):
@@ -49,7 +50,7 @@ class CustomTrainingBackend:
                 type(staged.get("wheelhouse_packages")) is int and
                 1 <= staged["wheelhouse_packages"] <= 128 and
                 type(staged.get("wheelhouse_bytes")) is int and
-                1 <= staged["wheelhouse_bytes"] <= 1024 ** 3)
+                1 <= staged["wheelhouse_bytes"] <= MAX_WHEELHOUSE_BYTES)
 
     @staticmethod
     def _valid_metrics(value):
@@ -95,11 +96,10 @@ class CustomTrainingBackend:
             return {"state": "cancelled" if cleanup else "cleanup_pending", "gpu_used": False,
                     "checkpoint": None, "cleanup": "confirmed" if cleanup else "pending"}
         if type(code) is not int or code != 0:
-            self._finish_stage(stage, plan["run_id"], cleanup=True)
+            cleanup = self._finish_stage(stage, plan["run_id"], cleanup=True)
             return {"state": "failed", "exit_code": code if type(code) is int else None,
                     "gpu_used": False, "checkpoint": None,
-                    "cleanup": "confirmed" if self.cleanup_source(plan["run_id"]) and
-                    self.cleanup_checkpoint(plan["run_id"]) else "pending",
+                    "cleanup": "confirmed" if cleanup else "pending",
                     "failure_code": "TRAINING_SOURCE_STAGE_FAILED"}
         if not self._finish_stage(stage, plan["run_id"], cleanup=False):
             return {"state": "staging", "phase": "source_commit_pending"}
@@ -114,11 +114,10 @@ class CustomTrainingBackend:
         except Exception:
             staged = None
         if not self._valid_stage_binding(staged, plan):
-            self._finish_stage(stage, plan["run_id"], cleanup=True)
+            cleanup = self._finish_stage(stage, plan["run_id"], cleanup=True)
             return {"state": "failed", "exit_code": code, "gpu_used": False,
                     "checkpoint": None,
-                    "cleanup": "confirmed" if self.cleanup_source(plan["run_id"]) and
-                    self.cleanup_checkpoint(plan["run_id"]) else "pending",
+                    "cleanup": "confirmed" if cleanup else "pending",
                     "failure_code": "TRAINING_SOURCE_BINDING_MISMATCH"}
         manifest = plan.get("manifest")
         python_version = manifest.get("python_version") if isinstance(manifest, dict) else None

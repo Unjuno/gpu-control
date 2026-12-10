@@ -68,7 +68,7 @@ def test_stage_sandbox_is_cpu_bounded_and_keeps_token_out_of_gpu_plan():
     assert args == ("python", "/root/site-modal/custom_training_stage_entrypoint.py")
     assert options["name"] == "custom-training-stage-" + "a" * 32
     assert options["runtime"] == "gvisor" and "gpu" not in options
-    assert options["cpu"] == (1, 1) and options["memory"] == (1024, 1024) and options["timeout"] == 300
+    assert options["cpu"] == (1, 1) and options["memory"] == (1024, 1024) and options["timeout"] == 600
     assert options["outbound_domain_allowlist"] == [
         "github.com", "pypi.org", "files.pythonhosted.org"]
     assert "block_network" not in options
