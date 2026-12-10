@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+import base64
 import hashlib
 import json
 
@@ -429,6 +430,21 @@ def test_missing_sandboxes_after_ambiguous_gpu_create_never_delete_source():
     backend.set_gpu_start_probe(lambda: True)
     assert backend.inspect('custom-training-' + run_id, {'run_id': run_id}) == {
         'state': 'uncertain', 'cleanup': 'unknown'}
+
+
+def test_checkpoint_can_read_through_trusted_volume_mount_symlink(tmp_path):
+    run = 'a' * 32
+    data = b'checkpoint'
+    volume = tmp_path / 'volume'
+    checkpoint = volume / run / 'checkpoint'
+    checkpoint.mkdir(parents=True)
+    (checkpoint / 'checkpoint.pt').write_bytes(data)
+    mount = tmp_path / 'mount'
+    mount.symlink_to(volume, target_is_directory=True)
+    backend = CustomTrainingBackend(app=None, image=None, source_volume=Volume(), checkpoint_volume=Volume(),
+        create=lambda *_args, **_kwargs: None, lookup=lambda *_: None, stage=lambda: None, checkpoint_root=str(mount))
+    metadata = {'filename': 'checkpoint.pt', 'size_bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+    assert base64.b64decode(backend.checkpoint(run, metadata, 0, len(data))['data']) == data
 
 
 def test_checkpoint_parent_symlink_cannot_escape_owner_run(tmp_path):
