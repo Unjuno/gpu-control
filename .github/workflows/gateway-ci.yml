@@ -32,6 +32,7 @@ jobs:
       - name: Sites-owned provider runtime and compatibility contracts
         env:
           PYTHONPATH: ${{ github.workspace }}/gateway:${{ github.workspace }}/sites/gpu-control-sites/modal
+          GPU_CONTROL_REQUIRE_KAGGLE_SDK: "1"
         run: >-
           python -m pytest --noconftest -q
           sites/gpu-control-sites/modal/test_provider_runtime.py

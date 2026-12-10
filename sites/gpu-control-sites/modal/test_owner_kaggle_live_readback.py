@@ -79,3 +79,56 @@ def test_download_requires_empty_private_staging_directory(tmp_path):
     with pytest.raises(ValueError, match='invalid_readback_directory'):
         pull_exact_kernel(api, owner='example', run_id=RUN, version=1, destination=tmp_path)
     assert api.calls == []
+
+
+def test_pinned_sdk_sends_exact_kernel_version_to_provider(monkeypatch, tmp_path):
+    # Exercise the real SDK's request construction, with a fake transport: an
+    # older SDK silently returned the newest kernel even when a version was
+    # provided. No credential or external provider call is involved.
+    from contextlib import nullcontext
+    from hashlib import sha256
+    from importlib import metadata
+    import os
+    import socket
+
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.setenv('KAGGLE_CONFIG_DIR', str(tmp_path))
+    for name in ('KAGGLE_API_TOKEN', 'KAGGLE_USERNAME', 'KAGGLE_KEY'):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(socket, 'create_connection', lambda *args, **kwargs: pytest.fail('unexpected network'))
+    monkeypatch.setattr(socket.socket, 'connect', lambda *args, **kwargs: pytest.fail('unexpected network'))
+    if os.environ.get('GPU_CONTROL_REQUIRE_KAGGLE_SDK') != '1':
+        pytest.importorskip('kaggle')
+    assert metadata.version('kaggle') == '2.2.5'
+    from kaggle.api.kaggle_api_extended import KaggleApi
+    from owner_kaggle_kernel_verify import verify_private_kernel_contents
+
+    requests = []
+    metadata = SimpleNamespace(ref=KERNEL, id=1, title='gc-run-' + RUN, language='python',
+        kernel_type='script', is_private=True, enable_gpu=True, enable_tpu=False,
+        enable_internet=False, category_ids=[], dataset_data_sources=[DATASET],
+        kernel_data_sources=[], competition_data_sources=[], model_data_sources=[],
+        docker_image='', machine_shape='NvidiaTeslaT4')
+
+    def get_kernel(request):
+        requests.append(('pull', request.user_name, request.kernel_slug, request.version_label))
+        return SimpleNamespace(blob=SimpleNamespace(source='print(1)'), metadata=metadata)
+
+    def get_status(request):
+        requests.append(('status', request.user_name, request.kernel_slug, request.version_label))
+        return SimpleNamespace(status='running', failure_message='')
+
+    client = SimpleNamespace(kernels=SimpleNamespace(kernels_api_client=SimpleNamespace(
+        get_kernel=get_kernel, get_kernel_session_status=get_status)))
+    api = KaggleApi()
+    monkeypatch.setattr(api, 'build_kaggle_client', lambda: nullcontext(client))
+    monkeypatch.setattr(api, 'kernels_list_with_response', lambda **_: SimpleNamespace(
+        next_page_token='', kernels=[SimpleNamespace(ref=KERNEL, is_private=True, current_version_number=1)]))
+    result = verify_private_kernel_contents(owner='example', run_id=RUN, version=1,
+        accelerator='NvidiaTeslaT4', runner_sha256=sha256(b'print(1)').hexdigest(),
+        observe_exact=lambda _: observe_private_kernel(api, owner='example', run_id=RUN, version=1),
+        pull_exact=lambda _: pull_exact_kernel(api, owner='example', run_id=RUN, version=1, destination=tmp_path))
+    assert result['binding_verified'] is True
+    assert requests == [('status', 'example', 'gc-run-' + RUN, 'v1'),
+                        ('pull', 'example', 'gc-run-' + RUN, 'v1'),
+                        ('status', 'example', 'gc-run-' + RUN, 'v1')]
