@@ -101,3 +101,19 @@ def test_terminal_result_is_hydrated_only_for_owner_and_fingerprint(monkeypatch)
     with pytest.raises(ValueError):
         adapter._call_custom_training_worker('other', 'training_status',
             {'run_id': run, 'plan_fingerprint': fingerprint})
+
+
+def test_sandbox_backend_uses_initialized_container_app(monkeypatch):
+    # Modal rejects the module-level definition if it has not been initialized
+    # inside the worker. Passing None resolves the running container's app.
+    from modal.app import _App
+    from modal.sandbox._common import _resolve_app_id_and_client
+    sentinel = object()
+    container_app = SimpleNamespace(app_id="ap-test1234", _client=sentinel)
+    monkeypatch.setattr(_App, "_get_container_app", staticmethod(lambda: container_app))
+    monkeypatch.setattr(adapter.Path, "is_dir", lambda self: True)
+    backend = adapter._custom_training_backend()
+    assert backend.app is None
+    assert _resolve_app_id_and_client(backend.app, None) == ("ap-test1234", sentinel)
+    with pytest.raises(ValueError, match="not been initialized"):
+        _resolve_app_id_and_client(modal.App("uninitialized"), None)

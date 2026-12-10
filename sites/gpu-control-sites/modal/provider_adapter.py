@@ -235,7 +235,11 @@ def _custom_training_backend():
             return existing
 
     return CustomTrainingBackend(
-        app=app, image=image, stage_image=adapter_image,
+        # In a running Modal function the module-level App is not necessarily
+        # initialized. Let Sandbox.create use the current container's App;
+        # passing the uninitialized definition causes a ValueError before
+        # the provider can create the staging Sandbox.
+        app=None, image=image, stage_image=adapter_image,
         source_volume=custom_source_volume, checkpoint_volume=custom_checkpoint_volume,
         create=create, lookup=lookup,
         stage=stage, cleanup_source=cleanup_source,
