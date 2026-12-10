@@ -11,7 +11,8 @@ function setup() {
     cancel_requested_at INTEGER)`);
   sqlite.exec(readFileSync(new URL('../drizzle/0053_owner_provider_operation_claims.sql', import.meta.url), 'utf8'));
   const identity = { owner: 'owner', runId: 'a'.repeat(32), fingerprint: 'b'.repeat(64),
-    bindingSha256: 'c'.repeat(64), operation: 'kaggle_dataset_create', datasetVersion: null, now: 100 };
+    bindingSha256: 'c'.repeat(64), operation: 'kaggle_dataset_create', datasetVersion: null,
+    datasetId: `example/gc-source-${'a'.repeat(32)}`, now: 100 };
   sqlite.prepare('INSERT INTO training_plans VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL)')
     .run(identity.runId, identity.owner, identity.fingerprint,
       JSON.stringify({ provider: 'kaggle', execution_kind: 'owner_selected_python' }), 99);
@@ -47,6 +48,7 @@ test('claim is owner/plan/binding scoped and kernel requires completed dataset',
     await advanceOwnerProviderOperation(db, identity, 'sending');
     await advanceOwnerProviderOperation(db, identity, 'completed', 1);
     assert.equal(await claimOwnerProviderOperation(db, { ...kernel, datasetVersion: 2 }), null);
+    assert.equal(await claimOwnerProviderOperation(db, { ...kernel, datasetId: `other/gc-source-${identity.runId}` }), null);
     assert.equal((await claimOwnerProviderOperation(db, kernel)).created, true);
   } finally { sqlite.close(); }
 });

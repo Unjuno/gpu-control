@@ -106,8 +106,12 @@ dataset stayed private. These gaps must be resolved or explicitly enforced by
 the deployment boundary before a live route is enabled.
 An append-only D1 migration and internal claim functions now model one-time
 dataset and kernel operations with owner/plan binding, cancellation checks,
-and a dataset-version dependency. They are not wired to the provider helpers
-or deployed. A cancellation can arrive after the send fence and before the
+and a dataset-version dependency. A draft dispatcher compares verified input
+and runner hashes against its bound resource descriptor; archive and kernel
+verification currently use injected download/status callbacks. These pieces
+are not wired to real provider calls or deployed. Cooperative deadlines do not
+replace a hard timeout on downloads, decompression and provider callbacks.
+A cancellation can arrive after the send fence and before the
 provider call; status, cancellation and cleanup must reconcile that race.
 
 Explicit provider arguments in the training preview/prepare contract return

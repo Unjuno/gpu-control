@@ -5,6 +5,7 @@ CREATE TABLE owner_provider_operation_claims (
   fingerprint TEXT NOT NULL,
   operation TEXT NOT NULL CHECK (operation IN ('kaggle_dataset_create', 'kaggle_kernel_push')),
   binding_sha256 TEXT NOT NULL CHECK (length(binding_sha256) = 64),
+  dataset_id TEXT NOT NULL,
   dataset_version INTEGER,
   state TEXT NOT NULL CHECK (state IN ('claimed', 'sending', 'preflight_blocked', 'completed')),
   provider_version INTEGER CHECK (provider_version IS NULL OR provider_version >= 1),
