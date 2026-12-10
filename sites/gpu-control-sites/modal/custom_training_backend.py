@@ -18,8 +18,10 @@ def _handle(value):
 
 
 def _open_owned_file(root, parts):
-    """Open below the trusted mount without following any path component."""
-    directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    """Open below the trusted mount without following untrusted path components."""
+    # Modal supplies the trusted mount root as a symlink. Only that fixed root
+    # may be followed; every owner-controlled component below it is no-follow.
+    directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
     try:
         for part in parts[:-1]:
             next_directory = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
