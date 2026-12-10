@@ -21,9 +21,21 @@ RUNTIME_FILES = (
 )
 
 
+def install_git_for_runtime():
+    """Run one bounded, noninteractive OS-package install in the builder."""
+    import subprocess
+    env = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+           "DEBIAN_FRONTEND": "noninteractive", "LC_ALL": "C"}
+    subprocess.run(["apt-get", "update"], env=env, check=True, timeout=60)
+    subprocess.run(["apt-get", "install", "-y", "--no-install-recommends", "git"],
+                   env=env, check=True, timeout=90)
+    subprocess.run(["apt-get", "clean"], env=env, check=True, timeout=10)
+
+
 def owner_training_image(modal_module, source_root=ROOT):
     """Assemble only the trusted entrypoint and its local dependencies."""
-    image = modal_module.Image.debian_slim(python_version="3.12").apt_install("git")
+    image = modal_module.Image.debian_slim(python_version="3.12").run_function(
+        install_git_for_runtime, cpu=(1, 1), memory=(1024, 1024), timeout=180)
     for name in RUNTIME_FILES:
         source = source_root / name
         if not source.is_file() or source.is_symlink():

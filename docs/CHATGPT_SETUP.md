@@ -463,6 +463,11 @@ GPU image platform tags must be independently verified to match before this
 lane is enabled; large CUDA dependency transfer, Volume persistence and GPU
 installation still need real end-to-end checks.
 
+The runtime image builder bounds its Git installation function to one CPU,
+1 GiB and 180 seconds. This bound does not apply to the preceding base-image
+build, subsequent image layers, storage or control-plane charges; it is not a
+whole-build monetary ceiling.
+
 At this stage, `training_inspect` validates the manifest and returns structured
 compatibility checks. The current branch contains a gated Modal prototype for
 fixed CPU source staging followed by a network-blocked GPU Sandbox. It is not

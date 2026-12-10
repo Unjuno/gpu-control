@@ -17,8 +17,8 @@ def test_image_contains_only_fixed_runtime_files():
             calls.append(("base", kwargs))
             return Image()
 
-        def apt_install(self, *packages):
-            calls.append(("apt", packages))
+        def run_function(self, function, **kwargs):
+            calls.append(("build_step", function, kwargs))
             return self
 
         def add_local_file(self, source, **kwargs):
@@ -26,7 +26,9 @@ def test_image_contains_only_fixed_runtime_files():
             return self
 
     owner_training_image(SimpleNamespace(Image=Image))
-    assert calls[:2] == [("base", {"python_version": "3.12"}), ("apt", ("git",))]
+    assert calls[:2] == [("base", {"python_version": "3.12"}),
+                         ("build_step", builder.install_git_for_runtime,
+                          {"cpu": (1, 1), "memory": (1024, 1024), "timeout": 180})]
     assert [call[1] for call in calls[2:]] == list(RUNTIME_FILES)
     assert all(call[2] == {"remote_path": f"/opt/gpu-control/{call[1]}", "copy": True}
                for call in calls[2:])
@@ -59,6 +61,7 @@ def test_builder_calls_match_the_pinned_modal_sdk():
     inspect.signature(modal.App.lookup).bind("gpu-control-provider-adapter",
                                              environment_name="main", create_if_missing=False)
     assert callable(modal.Workspace.from_context)
+    assert builder.owner_training_image(modal) is not None
 
 
 def test_build_material_comes_from_exact_commit(tmp_path, monkeypatch):
