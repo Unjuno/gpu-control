@@ -447,11 +447,6 @@ class CustomTrainingBackend:
             info = os.fstat(stream.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_size != manifest["size_bytes"]:
                 raise ValueError("artifact_manifest_mismatch")
-            digest = hashlib.sha256()
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(chunk)
-            if digest.hexdigest() != manifest["sha256"]:
-                raise ValueError("artifact_checksum_mismatch")
             stream.seek(offset)
             chunk = stream.read(min(max_bytes, manifest["size_bytes"] - offset))
         return {"artifact_id": manifest["artifact_id"], "path": manifest["path"],

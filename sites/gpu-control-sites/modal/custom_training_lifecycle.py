@@ -52,7 +52,8 @@ def _read_terminal_receipt(backend, owner, action, args):
                      value.get("artifact_id") == args.get("artifact_id")), None)
     if artifact is None:
         return {"state": "artifact_not_ready"}
-    # The backend revalidates ID/path, bounds, file type and full SHA-256.
+    # The backend revalidates ID/path, bounds and file type. The receiver
+    # verifies the complete assembled file against this expected SHA-256.
     return {"state": "succeeded", "artifact_chunk": backend.artifact(
         args["run_id"], artifact, args.get("offset"), args.get("max_bytes"))}
 

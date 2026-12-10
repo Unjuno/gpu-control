@@ -57,8 +57,9 @@ export async function handleTrainingTool(name, args, { env, owner, delegate, isC
     });
     if (["not_found", "uncertain", "artifact_not_ready"].includes(remote?.state)) throw new Error("RESULT_NOT_READY");
     if (remote?.state !== "succeeded" || !remote.artifact_chunk) throw new Error("GATEWAY_DELEGATION_INVALID_RESPONSE");
-    return { schema_version: 2, status: "ok", human_summary: "宣言済み成果物の一部を取得しました。",
-      machine_state: { run_id: args.run_id, ...remote.artifact_chunk },
+    return { schema_version: 2, status: "ok", human_summary: "宣言済み成果物の一部です。全chunkを結合してSHA-256を照合してください。",
+      machine_state: { run_id: args.run_id, ...remote.artifact_chunk,
+        integrity: "unverified_until_full_file_sha256_matches" },
       next_allowed_actions: remote.artifact_chunk.eof ? [] : ["training_artifact"], blocking_reason: null };
   }
   if (name === "training_status" || name === "training_cancel") {

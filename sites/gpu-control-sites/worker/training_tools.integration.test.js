@@ -295,3 +295,24 @@ test("MAP runtime-limit failures keep one checkpoint-recovery action available",
     assert.deepEqual(calls[0].args.approved_plan, { ...plan, run_id: runId });
   } finally { db.close(); }
 });
+
+test("artifact chunks require assembled SHA-256 verification", async () => {
+  const runId = 'a'.repeat(32), fingerprint = 'b'.repeat(64);
+  const plan = { execution_kind: 'owner_selected_python', run_id: runId, commit: 'c'.repeat(40), image_id: 'im-12345678' };
+  const row = { fingerprint, plan_json: JSON.stringify(plan), expires_at: 2000000000, cancelled_at: null,
+    dispatch_claimed_at: 1, dispatch_rejection: null, cleanup_confirmed_at: 2,
+    provider_result_json: JSON.stringify({state:'succeeded', checkpoint:{filename:'checkpoint.pt',size_bytes:5,sha256:'d'.repeat(64)}, artifacts:[]}),
+    provider_observation_json: null };
+  const DB = { prepare(sql) { return { bind() { return { first: async () => {
+    if (sql.includes('FROM training_plans')) return row;
+    if (sql.includes('FROM training_authorizations')) return null;
+    throw new Error('unexpected query');
+  } }; } }; } };
+  const response = await handleTrainingTool('training_artifact',
+    {run_id:runId,artifact_id:'e'.repeat(64),offset:0,max_bytes:5}, {
+      env:{DB}, owner:'owner', isConfigured:()=>true,
+      delegate:async()=>({state:'succeeded',artifact_chunk:{data:'aGVsbG8=',eof:true,sha256:'f'.repeat(64)}})
+    });
+  assert.equal(response.machine_state.integrity, 'unverified_until_full_file_sha256_matches');
+  assert.match(response.human_summary, /SHA-256/);
+});

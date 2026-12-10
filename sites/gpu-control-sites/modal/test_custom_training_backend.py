@@ -230,7 +230,7 @@ def test_stage_failure_never_confirms_cleanup_when_volume_reload_fails():
     assert result["state"] == "failed" and result["cleanup"] == "pending"
 
 
-def test_declared_artifact_chunk_is_owner_run_scoped_and_reverified(tmp_path):
+def test_declared_artifact_chunk_is_owner_run_scoped_and_reports_expected_digest(tmp_path):
     run_id = "a" * 32
     payload = b"metrics-data"
     artifact_path = "artifacts/eval.csv"
@@ -247,8 +247,9 @@ def test_declared_artifact_chunk_is_owner_run_scoped_and_reverified(tmp_path):
     assert chunk["data"] == "bWV0cmk="
     assert chunk["next_offset"] == 5 and chunk["eof"] is False
     path.write_bytes(b"metric-error")
-    with pytest.raises(ValueError, match="artifact_checksum_mismatch"):
-        backend.artifact(run_id, artifact, 0, 5)
+    changed = backend.artifact(run_id, artifact, 0, 5)
+    assert changed["sha256"] == artifact["sha256"]
+    assert hashlib.sha256(path.read_bytes()).hexdigest() != changed["sha256"]
 
 
 def test_reconcile_cancelled_stage_retries_cleanup_only_after_stage_is_absent():

@@ -63,3 +63,8 @@ journal expires. Path components are opened without following symlinks. Tests
 cover journal loss and owner binding offline; real seven-day expiry and Volume
 reads remain unverified. Queue expiry, SDK/server terminal semantics, cleanup,
 and production admission remain unverified. Owner-selected admission is disabled.
+
+Declared training artifacts are read in bounded chunks without rehashing the
+whole object for each chunk. The MCP response explicitly marks integrity
+unverified until the receiver assembles the complete file and checks its
+recorded SHA-256; a successful chunk response does not certify the file.
