@@ -49,6 +49,13 @@ export function validTrainingToolArguments(name, args, env) {
       validTrainingToolArguments("training_preview", inputs, env);
   }
   if (name === "training_preview") {
+    const provider = args.provider;
+    if (provider !== undefined && !["modal", "kaggle", "huggingface_space"].includes(provider)) return false;
+    if (provider !== undefined) {
+      const { provider: _provider, ...remaining } = args;
+      args = remaining;
+    }
+    const freeProvider = provider === "kaggle" || provider === "huggingface_space";
     const keys = Object.keys(args).sort().join(",");
     const byRegistration = keys === "registration_id" &&
       typeof args.registration_id === "string" && /^[0-9a-f]{32}$/.test(args.registration_id);
@@ -65,8 +72,8 @@ export function validTrainingToolArguments(name, args, env) {
       (!bySpec || (args.runtime_seconds === MAP_TRAINING_MAX_RUNTIME_SECONDS &&
         args.max_cost_microusd <= MAP_TRAINING_MAX_COST_MICROUSD)) &&
       Number.isSafeInteger(args.runtime_seconds) &&
-      args.runtime_seconds >= 120 && args.runtime_seconds <= 3000 &&
-      Number.isSafeInteger(args.max_cost_microusd) && args.max_cost_microusd >= 1 &&
+      args.runtime_seconds >= (freeProvider ? 1 : 120) && args.runtime_seconds <= 3000 &&
+      Number.isSafeInteger(args.max_cost_microusd) && args.max_cost_microusd >= (freeProvider ? 0 : 1) &&
       args.max_cost_microusd <= 1_000_000;
   }
   if (name === "training_list") return Object.keys(args).length === 0;

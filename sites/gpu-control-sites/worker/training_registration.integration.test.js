@@ -136,6 +136,17 @@ test("training registration is authenticated, owner-scoped, and repeatable", asy
     const first = await call("test-owner", "training_register", args);
     assert.equal(first.machine_state.state, "registered");
     assert.equal(first.machine_state.executable, undefined);
+    const plansBeforeFreeRequest = db.prepare("SELECT count(*) AS count FROM training_plans").get().count;
+    for (const provider of ["kaggle", "huggingface_space"]) {
+      const freeRequest = await call("test-owner", "training_prepare", {
+        registration_id: first.machine_state.registration_id, provider,
+        runtime_seconds: 60, max_cost_microusd: 0,
+      });
+      assert.equal(freeRequest.status, "blocked");
+      assert.equal(freeRequest.machine_state.provider, provider);
+      assert.equal(freeRequest.blocking_reason, "OWNER_SELECTED_PROVIDER_NOT_READY");
+    }
+    assert.equal(db.prepare("SELECT count(*) AS count FROM training_plans").get().count, plansBeforeFreeRequest);
     const configured = { ...args, dataset: "papers", run_name: "map44m-first", steps: 100 };
     const spec = await call("test-owner", "training_register", configured);
     const specRetry = await call("test-owner", "training_register", configured);

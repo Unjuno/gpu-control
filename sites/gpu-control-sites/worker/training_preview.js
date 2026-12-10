@@ -10,6 +10,11 @@ import { mapTrainingConfiguration } from "./map_training_configuration.js";
 
 /** Resolve an owner source and build the currently supported exact plan. */
 export async function previewTrainingPlan(env, owner, args, getSourceToken = async () => null) {
+  if (args.provider === "kaggle" || args.provider === "huggingface_space") {
+    return { schema_version: 2, status: "blocked", blocking_reason: "OWNER_SELECTED_PROVIDER_NOT_READY",
+      human_summary: "指定された無料プロバイダーでは、所有者の任意リポジトリ実行はまだ利用できません。有料プロバイダーには切り替えていません。",
+      machine_state: { provider: args.provider, paid_fallback_allowed: false }, next_allowed_actions: [] };
+  }
   const ownerConfig = ownerTrainingExecutionConfig(env);
   const mapConfig = mapTrainingConfiguration(env);
   const source = args.registration_id
