@@ -1,5 +1,32 @@
 # Project status
 
+## Live owner GPU acceptance — 2026-12-10
+
+This newer evidence supersedes the 2026-11-29 source/release checkpoint below.
+From the authenticated owner MCP, run `caeacb7fd9aa4584a844cba9fed2fa42`
+executed `Unjuno/model-as-a-paper` commit `201099cb37708949cc0531872ede272ab519e70d`
+on a Modal Tesla T4. The synthetic integration workload completed 10 steps with
+exit code 0, `gpu_used=true`, initial loss 9.795000 and final loss 9.745607;
+cleanup was confirmed. This is not evidence of real-data model quality.
+
+The run's 178,349,951-byte checkpoint was independently downloaded from the
+Modal Volume and its SHA-256 matched the recorded
+`bc450720ff6b5a6fc09cc2a829a746b8236c271b6339ddd6596d9e1cf4565c53`.
+After the volume-mount fix, the owner MCP also returned the first 1024 bytes;
+full retrieval through MCP and checkpoint reload were not tested. An independent
+ordinary ChatGPT chat listed the same run and reported its result and cleanup;
+starting a new run from that chat was not tested. The earlier cancelled run
+`a99f535884854069b39b332e32290c0b` still has unknown cleanup; a specifically
+bound provider-side GPU start fence protects new dispatch without claiming that
+cleanup occurred. The current owner-training price quote expires on
+2026-12-17 12:16:57 UTC and must be refreshed to keep preparing new runs.
+
+Sites production used environment revision 75 and the Modal adapter from
+`09136f68e697227780d6b6d69683ab54b0dd4336`; the owner training runtime image
+was built from `9035ebdd38b9a5de194805440196dec94ab3f3bd`. The account-wide
+Modal billing summary observed after the run was $0.53991708 metered and $0
+billed after credits and adjustments; it is not a per-run invoice and may lag.
+
 ## Source/release checkpoint — 2026-11-29
 
 - **User's security requirement:** keep the Site publicly viewable, but only
